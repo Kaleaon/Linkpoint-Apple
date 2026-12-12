@@ -478,4 +478,41 @@ final class SnapshotCaptureLogicTests: XCTestCase {
         XCTAssertFalse(state.canUpload)
         XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.unavailableMessage)
     }
+
+    func testNoOpEditMutatorsReturnFalseAndPreserveActiveQuote() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile"
+        )
+        let maxName = String(repeating: "N", count: SnapshotCaptureLogic.maxNameLength)
+        let maxDesc = String(repeating: "D", count: SnapshotCaptureLogic.maxDescriptionLength)
+        state.updateName(maxName)
+        state.updateDescription(maxDesc)
+
+        let gen = state.beginQuote()!
+        let quote = SnapshotUploadQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/uploader-noop")!,
+            fee: 10,
+            generation: gen,
+            payloadDimensions: state.uploadDimensions,
+            payloadByteCount: 8_192
+        )
+        XCTAssertTrue(state.completeQuote(generation: gen, quote: quote))
+        XCTAssertTrue(state.hasActiveQuote)
+
+        // No-op taps and typing past max length return false and keep the quote intact.
+        XCTAssertFalse(state.selectFramingMode(.crop))
+        XCTAssertFalse(state.selectResolution(.screen))
+        XCTAssertFalse(state.selectLocalFormat(.jpeg))
+        XCTAssertFalse(state.updateName(maxName + "EXTRA"))
+        XCTAssertFalse(state.updateDescription(maxDesc + "EXTRA"))
+        XCTAssertTrue(state.hasActiveQuote)
+        XCTAssertEqual(state.pendingQuote, quote)
+
+        // An actual value change returns true and invalidates the pending quote.
+        XCTAssertTrue(state.selectFramingMode(.fit))
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertNil(state.pendingQuote)
+    }
 }

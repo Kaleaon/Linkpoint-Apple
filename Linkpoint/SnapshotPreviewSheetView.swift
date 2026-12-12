@@ -245,6 +245,7 @@ private struct SnapshotShareSheetRepresentable: UIViewControllerRepresentable {
 
 // MARK: - Native SwiftUI Snapshot Preview Sheet
 
+@MainActor
 struct SnapshotPreviewSheetView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -411,32 +412,34 @@ struct SnapshotPreviewSheetView: View {
             ZStack(alignment: .bottomTrailing) {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.black.opacity(0.85))
-
-                if let image = capturedImage {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(
-                            contentMode: state.framingMode == .crop ? .fill : .fit
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "photo")
-                            .linkpointFont(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("No frame captured")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                    .overlay {
+                        if let image = capturedImage {
+                            Image(uiImage: image)
+                                .resizable()
+                                .aspectRatio(
+                                    contentMode: state.framingMode == .crop ? .fill : .fit
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            VStack(spacing: 8) {
+                                Image(systemName: "photo")
+                                    .linkpointFont(.largeTitle)
+                                    .foregroundStyle(.secondary)
+                                Text("No frame captured")
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
-                }
+                    .clipped()
 
                 // Crop / Fit corner toggle (default Crop)
                 HStack(spacing: 4) {
                     ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
                         Button {
-                            state.selectFramingMode(mode)
-                            invalidateCachedPayload()
+                            if state.selectFramingMode(mode) {
+                                invalidateCachedPayload()
+                            }
                         } label: {
                             Text(mode.label)
                                 .linkpointFont(.caption)
@@ -452,6 +455,7 @@ struct SnapshotPreviewSheetView: View {
                                 .foregroundStyle(.white)
                         }
                         .buttonStyle(.plain)
+                        .disabled(state.isBusy)
                         .accessibilityAddTraits(state.framingMode == mode ? [.isSelected] : [])
                         .accessibilityLabel("\(mode.label) framing mode")
                         .accessibilityIdentifier("snapshot_framing_\(mode.rawValue)")
@@ -494,8 +498,9 @@ struct SnapshotPreviewSheetView: View {
                             label: preset.label,
                             isSelected: state.resolution == preset
                         ) {
-                            state.selectResolution(preset)
-                            invalidateCachedPayload()
+                            if state.selectResolution(preset) {
+                                invalidateCachedPayload()
+                            }
                         }
                         .disabled(state.isBusy)
                         .accessibilityIdentifier("snapshot_resolution_\(preset.rawValue)")
@@ -514,8 +519,9 @@ struct SnapshotPreviewSheetView: View {
                         label: fmt.label,
                         isSelected: state.localFormat == fmt
                     ) {
-                        state.selectLocalFormat(fmt)
-                        invalidateCachedPayload()
+                        if state.selectLocalFormat(fmt) {
+                            invalidateCachedPayload()
+                        }
                     }
                     .disabled(state.isBusy)
                     .accessibilityIdentifier("snapshot_format_\(fmt.rawValue)")
@@ -547,8 +553,9 @@ struct SnapshotPreviewSheetView: View {
                     text: Binding(
                         get: { state.name },
                         set: { newValue in
-                            state.updateName(newValue)
-                            invalidateCachedPayload()
+                            if state.updateName(newValue) {
+                                invalidateCachedPayload()
+                            }
                         }
                     )
                 )
@@ -578,8 +585,9 @@ struct SnapshotPreviewSheetView: View {
                     text: Binding(
                         get: { state.description },
                         set: { newValue in
-                            state.updateDescription(newValue)
-                            invalidateCachedPayload()
+                            if state.updateDescription(newValue) {
+                                invalidateCachedPayload()
+                            }
                         }
                     ),
                     axis: .vertical
@@ -739,6 +747,7 @@ struct SnapshotPreviewSheetView: View {
         guard !state.isBusy else { return }
         cancelQuoteTask()
         pendingJ2kBytes = nil
+        state.invalidatePendingQuote()
         focusedField = nil
         onTextInputFocusChanged(false)
         let nextImage = await onRetake(state.hideHudBeforeCapture)
@@ -747,8 +756,6 @@ struct SnapshotPreviewSheetView: View {
             state.applyRetake(
                 newSourceDimensions: SnapshotImageRenderer.pixelDimensions(of: nextImage)
             )
-        } else {
-            state.invalidatePendingQuote()
         }
     }
 

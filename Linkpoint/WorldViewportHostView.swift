@@ -27,6 +27,11 @@ final class WorldViewportHostController: ObservableObject {
     private(set) var engine: MetalWorldRenderEngine?
     private(set) var focusController: WorldInputFocusController?
     private weak var boundRenderingStore: RenderingSettingsStore?
+    private(set) var isSnapshotPreviewPresented: Bool = false
+
+    var hasActiveOverlay: Bool {
+        cockpit.activeTool != .none || selectedPick != nil || isSnapshotPreviewPresented
+    }
 
     func attachIfNeeded(renderingStore: RenderingSettingsStore, aoStore: ClientAoStore, aoAdapter: ClientAoSessionAdapter) {
         if boundRenderingStore === renderingStore && (engine != nil || initErrorMessage != nil) {
@@ -88,6 +93,7 @@ final class WorldViewportHostController: ObservableObject {
     }
 
     func detach() {
+        isSnapshotPreviewPresented = false
         focusController?.worldActive = false
         focusController?.overlayOpen = false
         focusController = nil
@@ -126,7 +132,19 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
-        focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+        focusController?.overlayOpen = hasActiveOverlay
+    }
+
+    func setSnapshotPreviewPresented(_ presented: Bool) {
+        isSnapshotPreviewPresented = presented
+        let anyOverlay = hasActiveOverlay
+        focusController?.overlayOpen = anyOverlay
+        if !presented {
+            focusController?.textInputFocused = false
+            if !anyOverlay {
+                focusController?.noteOverlayClosed()
+            }
+        }
     }
 
     func handlePick(_ pick: WorldPickResult?) {
@@ -134,13 +152,14 @@ final class WorldViewportHostController: ObservableObject {
         if pick != nil {
             cockpit.closeTool()
         }
-        focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+        focusController?.overlayOpen = hasActiveOverlay
     }
 
     func dismissPick() {
         selectedPick = nil
-        focusController?.overlayOpen = cockpit.activeTool != .none
-        if cockpit.activeTool == .none {
+        let anyOverlay = hasActiveOverlay
+        focusController?.overlayOpen = anyOverlay
+        if !anyOverlay {
             focusController?.noteOverlayClosed()
         }
     }
@@ -217,21 +236,16 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            let anyOverlay = nextTool != .none || controller.selectedPick != nil || showingSnapshotPreviewSheet
+            let anyOverlay = controller.hasActiveOverlay
             controller.focusController?.overlayOpen = anyOverlay
             if !anyOverlay {
                 controller.focusController?.noteOverlayClosed()
             }
         }
         .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
-            let anyOverlay = controller.cockpit.activeTool != .none || controller.selectedPick != nil || isPresented
-            controller.focusController?.overlayOpen = anyOverlay
+            controller.setSnapshotPreviewPresented(isPresented)
             if !isPresented {
-                controller.focusController?.textInputFocused = false
                 capturedSnapshotImage = nil
-                if !anyOverlay {
-                    controller.focusController?.noteOverlayClosed()
-                }
             }
         }
         .sheet(isPresented: $showingGesturesSheet) {
@@ -563,27 +577,48 @@ struct WorldViewportHostView: View {
 
 // MARK: - Viewport Frame Capture Anchor
 
-/// Holds a weak reference to the hosting `UIView` / `UIWindow` so Phototools
-/// can freeze a snapshot frame without modifying `MetalWorldRenderer`.
+/// Holds a weak reference to the viewport anchor `UIView` so Phototools can
+/// freeze the hosting `UIViewController`'s viewport bounds without capturing
+/// presented modal sheets or surrounding docked chrome, and without modifying
+/// `MetalWorldRenderer`.
 @MainActor
 private final class SnapshotViewportCaptureBox {
     weak var anchorView: UIView?
 
     func captureImage() -> UIImage? {
-        guard let targetView = anchorView?.window ?? anchorView?.superview ?? anchorView,
+        guard let anchor = anchorView,
+              let targetView = hostingViewControllerView(from: anchor) ?? anchor.superview ?? anchor,
               targetView.bounds.width > 0,
               targetView.bounds.height > 0 else {
             return nil
         }
+
+        let cropRect = anchor.convert(anchor.bounds, to: targetView)
+        guard cropRect.width > 0, cropRect.height > 0 else {
+            return nil
+        }
+
         let format = UIGraphicsImageRendererFormat()
         format.scale = targetView.traitCollection.displayScale > 0
             ? targetView.traitCollection.displayScale
             : UIScreen.main.scale
         format.opaque = true
-        let renderer = UIGraphicsImageRenderer(bounds: targetView.bounds, format: format)
-        return renderer.image { _ in
+        let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
+        return renderer.image { ctx in
+            ctx.cgContext.translateBy(x: -cropRect.origin.x, y: -cropRect.origin.y)
             targetView.drawHierarchy(in: targetView.bounds, afterScreenUpdates: true)
         }
+    }
+
+    private func hostingViewControllerView(from view: UIView) -> UIView? {
+        var responder: UIResponder? = view.next
+        while let current = responder {
+            if let vc = current as? UIViewController {
+                return vc.view
+            }
+            responder = current.next
+        }
+        return nil
     }
 }
 

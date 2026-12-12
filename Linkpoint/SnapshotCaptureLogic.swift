@@ -627,36 +627,41 @@ struct SnapshotPreviewState: Equatable {
 
     // MARK: - User Edit Mutations (Invalidate Stale Quotes)
 
-    mutating func updateName(_ raw: String) {
+    @discardableResult
+    mutating func updateName(_ raw: String) -> Bool {
         let clamped = SnapshotCaptureLogic.clampName(raw)
-        guard clamped != name else { return }
+        guard clamped != name else { return false }
         name = clamped
-        invalidatePendingQuote()
+        return invalidatePendingQuote()
     }
 
-    mutating func updateDescription(_ raw: String) {
+    @discardableResult
+    mutating func updateDescription(_ raw: String) -> Bool {
         let clamped = SnapshotCaptureLogic.clampDescription(raw)
-        guard clamped != description else { return }
+        guard clamped != description else { return false }
         description = clamped
-        invalidatePendingQuote()
+        return invalidatePendingQuote()
     }
 
-    mutating func selectResolution(_ next: SnapshotPreviewPolicy.Resolution) {
-        guard next != resolution else { return }
+    @discardableResult
+    mutating func selectResolution(_ next: SnapshotPreviewPolicy.Resolution) -> Bool {
+        guard next != resolution else { return false }
         resolution = next
-        invalidatePendingQuote()
+        return invalidatePendingQuote()
     }
 
-    mutating func selectFramingMode(_ next: SnapshotPreviewPolicy.FramingMode) {
-        guard next != framingMode else { return }
+    @discardableResult
+    mutating func selectFramingMode(_ next: SnapshotPreviewPolicy.FramingMode) -> Bool {
+        guard next != framingMode else { return false }
         framingMode = next
-        invalidatePendingQuote()
+        return invalidatePendingQuote()
     }
 
-    mutating func selectLocalFormat(_ next: SnapshotPreviewPolicy.LocalFormat) {
-        guard next != localFormat else { return }
+    @discardableResult
+    mutating func selectLocalFormat(_ next: SnapshotPreviewPolicy.LocalFormat) -> Bool {
+        guard next != localFormat else { return false }
         localFormat = next
-        invalidatePendingQuote()
+        return invalidatePendingQuote()
     }
 
     mutating func setHideHudBeforeCapture(_ hide: Bool) {
