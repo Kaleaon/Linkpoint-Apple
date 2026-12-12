@@ -162,6 +162,8 @@ struct ManagedWebSheetView: View {
     let interceptBridge: Bool
     let failureMessage: String
     var loadingStatus: String? = nil
+    var retryHint: String? = nil
+    var closeHint: String? = nil
     let onBridgeAction: (AccountCreationAction) -> Void
     let onBlockedNavigation: () -> Void
     let onClose: () -> Void
@@ -188,6 +190,7 @@ struct ManagedWebSheetView: View {
 
                 if state.showsProgressOverlay {
                     ProgressView()
+                        .accessibilityLabel(loadingStatus ?? "Loading \(title)")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.scheme.background.color)
                         .linkpointLoadingStatus(loadingStatus ?? "Loading \(title)")
@@ -197,17 +200,20 @@ struct ManagedWebSheetView: View {
                     VStack(spacing: 16) {
                         AccessibleErrorBanner(message: failureMessage)
                             .multilineTextAlignment(.center)
+                            .linkpointAssertiveAlert(failureMessage)
                         Button("Retry") {
                             state.retry()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityHint(retryHint ?? "Reloads \(title)")
                         .accessibilityIdentifier("web_sheet_retry_button")
                         Button("Close", action: onClose)
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityHint(closeHint ?? "Closes \(title)")
                             .accessibilityIdentifier("web_sheet_close_button")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,6 +227,7 @@ struct ManagedWebSheetView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
+                    .linkpointAssertiveAlert(errorLine)
                     .accessibilityIdentifier("join-error")
             }
         }
@@ -231,6 +238,7 @@ struct ManagedWebSheetView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("CLOSE", action: onClose)
                     .accessibilityLabel("Close")
+                    .accessibilityHint(closeHint ?? "Closes \(title)")
             }
         }
     }
@@ -272,6 +280,8 @@ struct AccountCreationSheetView: View {
                 interceptBridge: true,
                 failureMessage: "Account creation couldn't load the sign-up page.",
                 loadingStatus: "Loading account sign-up page",
+                retryHint: "Reloads the account sign-up page",
+                closeHint: "Closes the account creation sheet",
                 onBridgeAction: handleBridgeAction,
                 onBlockedNavigation: {
                     webState.handleErrorMessage(Self.leftFlowLine)
@@ -330,6 +340,7 @@ struct AccountCreationDocumentView: View {
                 url: document.url,
                 interceptBridge: false,
                 failureMessage: "This page couldn't load.",
+                closeHint: "Returns to account creation",
                 onBridgeAction: { _ in },
                 onBlockedNavigation: {},
                 onClose: { dismiss() },

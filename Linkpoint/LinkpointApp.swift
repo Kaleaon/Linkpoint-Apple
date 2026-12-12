@@ -107,6 +107,10 @@ struct LinkpointApp: App {
                 .linkpointFont(.body)
                 .environment(\.linkpointTextScale, bridge.accessibilitySettings.textScale.multiplier)
                 .tint(bridge.appearanceTheme.scheme.primary.color)
+                // System chrome polarity (status bar, sheets, alerts,
+                // navigation toolbars): follows resolved `effectiveLight`
+                // so void-background layout packs override light palettes
+                // to dark chrome.
                 .preferredColorScheme(bridge.appearanceTheme.extra.isLight ? .light : .dark)
                 // Accessibility reduce motion (U-74): the saved
                 // in-app reduce-motion toggle, published for UI

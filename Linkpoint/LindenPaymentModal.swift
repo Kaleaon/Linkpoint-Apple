@@ -1049,6 +1049,7 @@ struct BalanceAndPaymentsView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: 44)
+                            .accessibilityLabel("Refresh Linden dollar balance")
                             .accessibilityIdentifier("balance_dialog_refresh_button")
                         }
                         Button {
@@ -1165,10 +1166,12 @@ struct BalanceAndPaymentsView: View {
         }
         .padding(12)
         .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
         if let target = notice.paymentTarget {
             return AnyView(
                 Button { noticeTarget = target } label: { row }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Opens payment sheet for \(notice.targetName.isEmpty ? "this recipient" : notice.targetName)")
                     .accessibilityIdentifier("payment_notice_\(notice.id)")
             )
         }

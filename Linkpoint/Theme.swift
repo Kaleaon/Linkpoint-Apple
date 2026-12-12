@@ -1030,6 +1030,32 @@ enum LinkpointAccent {
         case .primary, .custom: return scheme.onPrimary
         }
     }
+
+    /// Composite a translucent `accent` fill (default 0.15 alpha) over
+    /// `base` (default `scheme.surface`) to obtain the effective opaque
+    /// capsule background colour.
+    func tintedCapsuleBackground(
+        for accent: LinkpointRGB,
+        alpha: Double = 0.15,
+        over base: LinkpointRGB? = nil
+    ) -> LinkpointRGB {
+        ColorContrast.blend(base ?? scheme.surface, accent, fraction: alpha)
+    }
+
+    /// Legible foreground colour for text drawn over a tinted capsule
+    /// (`accent` at `alpha` over `scheme.surface`), clamped to WCAG AA
+    /// normal text (4.5:1) via `ColorContrast.ensureMinContrast`.
+    func tintedCapsuleForeground(
+        for accent: LinkpointRGB,
+        alpha: Double = 0.15,
+        over base: LinkpointRGB? = nil
+    ) -> LinkpointRGB {
+        let effectiveBg = tintedCapsuleBackground(for: accent, alpha: alpha, over: base)
+        return ColorContrast.ensureMinContrast(
+            fg: accent,
+            bg: effectiveBg,
+            minRatio: ColorContrast.wcagAAText)
+    }
 }
 
 /// Caches the most recently resolved `LinkpointTheme` for a

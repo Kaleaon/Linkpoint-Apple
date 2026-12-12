@@ -233,6 +233,7 @@ struct UpdateSettingsView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityHint("Opens the App Store page to install the update")
                         .accessibilityIdentifier("update_now_button")
                         Button("Skip this version") {
                             controller.skip(release: release)
@@ -240,6 +241,7 @@ struct UpdateSettingsView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityHint("Hides prompts for this release")
                         .accessibilityIdentifier("update_skip_button")
                     case .failed(let message, _):
                         AccessibleStatusBanner(message, role: .error, font: .body)
@@ -249,6 +251,7 @@ struct UpdateSettingsView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityHint("Checks the App Store for updates again")
                         .accessibilityIdentifier("update_retry_button")
                     default:
                         Button("Check for updates") {
@@ -258,6 +261,7 @@ struct UpdateSettingsView: View {
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .disabled(controller.state == .checking)
+                        .accessibilityHint("Checks the App Store for a newer version of Linkpoint")
                         .accessibilityIdentifier("settings_check_updates")
                         if controller.state == .checking {
                             AccessibleLoadingRow("Checking for updates…", font: .footnote)

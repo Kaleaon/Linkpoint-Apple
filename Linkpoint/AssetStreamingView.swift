@@ -161,6 +161,7 @@ struct AssetStreamingView: View {
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Diagnostics · 5020, card [NET-03-STRM], polled every second while connected — no event, the 1 s poll is the screen's own timer (D-U69-3). Counts are real; in M2 textures and sculpts read 0 because their fetchers are unwired in the core (K-U69-1), meshes and materials are live. \"—\" before the first poll is \"not measured yet\", never a zero. No rate, no ETA, no percentage anywhere — bytes this session only.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // Settings NETWORK pointer (spec §9): no new
@@ -185,6 +186,7 @@ struct AssetStreamingView: View {
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Settings · 4030 NETWORK — unchanged in M2. When the adaptation claim lands, the Maximum Bandwidth row enables and the card gains a rate row — both are that claim's UI, not this spec's.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // Cache screen pointer (spec §9): pointer
@@ -202,6 +204,7 @@ struct AssetStreamingView: View {
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Cache · 5010 — the store is live; the fetch paths are the next claim, not this sheet.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // On-demand (spec §4): contract-only in M2.
@@ -223,6 +226,7 @@ struct AssetStreamingView: View {
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("M3: the streaming pill — \"STREAMING n pending\" over the 3D viewport's bottom edge, shown when n > 0, tap navigates to Diagnostics · 5020. The pill is spec-only until the 3D view lands; the count it will read is the card's total pending.")
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
@@ -241,6 +245,7 @@ struct AssetStreamingView: View {
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model.")
+                        .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()

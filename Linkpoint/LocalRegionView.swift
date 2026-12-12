@@ -45,6 +45,7 @@ struct LocalRegionView: View {
                 } footer: {
                     if runtime.status == .stopped {
                         Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
+                            .linkpointFont(.footnote)
                     }
                 }
 

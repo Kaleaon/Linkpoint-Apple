@@ -566,7 +566,9 @@ struct InventoryView: View {
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 TextField("Search loaded folders & items…", text: $filterQuery)
+                    .linkpointFont(.body)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 if !filterQuery.isEmpty {
@@ -1073,13 +1075,14 @@ private struct InventoryFolderRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(folder.name)
-                        .lineLimit(1)
+                        .linkpointFont(.body)
+                        .lineLimit(2)
                         .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
                     if showLocation, let parentId = folder.parentId {
                         Text(snapshot.folderBreadcrumb(parentId))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
             }
@@ -1143,7 +1146,8 @@ private struct InventoryItemRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text((isFavourite ? "★ " : "") + item.name)
-                        .lineLimit(1)
+                        .linkpointFont(.body)
+                        .lineLimit(2)
                     Text(subtitle)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -1212,7 +1216,7 @@ private struct InventoryActionSheetView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.name)
                             .linkpointFont(.headline)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .linkpointHeading(.h2)
                         Text(meta)
                             .linkpointFont(.caption)
@@ -1362,6 +1366,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     Text(InventoryRefreshPolicy.rezInWorldTitle)
+                                        .linkpointFont(.body)
                                     Text(InventoryRefreshPolicy.rezInWorldSubtitle)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -1377,6 +1382,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
+                                        .linkpointFont(.body)
                                     Text(InventoryRefreshPolicy.unpackSubtitle)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -1604,13 +1610,14 @@ private struct InventoryMovePickerView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                        .lineLimit(1)
+                                        .linkpointFont(.body)
+                                        .lineLimit(2)
                                     Text(isCurrentParent
                                          ? "\(breadcrumb) · Current folder"
                                          : breadcrumb)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
                                 }
                             }
                         }

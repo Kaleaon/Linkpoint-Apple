@@ -128,14 +128,18 @@ private struct GroupConversationListView: View {
     var body: some View {
         List {
             if !bridge.groupChatInvites.isEmpty {
-                Section(AppLocalization.string(.groupChatSessionInvitations, locale: locale)) {
+                Section {
                     ForEach(bridge.groupChatInvites) { invite in
                         GroupChatInviteRowView(invite: invite)
                     }
+                } header: {
+                    Text(AppLocalization.string(.groupChatSessionInvitations, locale: locale))
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             if conversations.isEmpty {
                 Text(AppLocalization.string(.groupChatEmptyList, locale: locale))
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(conversations) { conversation in
@@ -194,12 +198,13 @@ private struct GroupConversationRowView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayTitle)
+                        .linkpointFont(.body)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.tail)
                 }
                 Spacer()
@@ -245,6 +250,7 @@ private struct GroupChatInviteRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Group chat invitation")
+                .linkpointFont(.body)
                 .fontWeight(.semibold)
             Text(invite.fromName.isEmpty
                  ? "From an unknown resident"
@@ -454,6 +460,7 @@ private struct GroupTranscriptView: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if lines.isEmpty {
                         Text("Group session joined. Messages sent while you are connected appear here.")
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(12)
                     } else {
@@ -461,6 +468,7 @@ private struct GroupTranscriptView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     Text(line.fromName)
+                                        .linkpointFont(.subheadline)
                                         .fontWeight(.bold)
                                         .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                                     Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
@@ -476,6 +484,7 @@ private struct GroupTranscriptView: View {
                                 // accent text + surf2 background,
                                 // in iOS form).
                                 Text(line.text)
+                                    .linkpointFont(.body)
                                     .fontWeight(line.isMention ? .bold : .regular)
                                     .padding(6)
                                     .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
