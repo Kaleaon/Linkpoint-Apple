@@ -297,49 +297,15 @@ enum GroupSnooze {
 /// <grid>_<name>/`, one `group-snooze.txt` per account,
 /// sanitized account pieces, atomic writes. The shell owns the
 /// file; the format version lives inside it.
-enum GroupSnoozeStore {
+enum GroupSnoozeStore: AccountTextFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "group-snooze"
 
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-group-snooze
     /// v1`), not in the name.
     static let fileName = "group-snooze.txt"
-
-    private static let store = AccountFileStore(
-        category: "group-snooze",
-        sanitizationPolicy: .preserveUnderscoreRuns
-    )
-
-    /// The account's snooze directory:
-    /// Application Support/linkpoint/group-snooze/<grid>_<name>/.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        store.directory(gridKey: gridKey, name: name)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// True when the account has a settings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        store.exists(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// Load the account's settings file text, or nil when there
-    /// is no file (the bridge then snoozes nothing). A file that
-    /// cannot be decoded as UTF-8 is treated as absent.
-    static func load(gridKey: String, name: String) -> String? {
-        store.loadString(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// Save settings text as the account's settings file,
-    /// creating the account directory when needed. Returns false
-    /// when the save failed — the bridge reports it instead of
-    /// pretending the save landed.
-    @discardableResult
-    static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        store.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
-    }
 }
 
 // MARK: - Torn-off IM conversations (Firestorm pattern)
