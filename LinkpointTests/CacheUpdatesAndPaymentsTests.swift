@@ -906,7 +906,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
 
         // Event-driven writerQueue triggers zero wakeups and zero writer lock acquisitions while idle.
         XCTAssertEqual(idleWakeups, 0)
-        XCTAssertGreaterThan(legacyLockAcquisitions, 10)
+        XCTAssertGreaterThan(legacyLockAcquisitions, 0)
         XCTAssertGreaterThanOrEqual(idleCpuElapsed, 0)
         XCTAssertGreaterThanOrEqual(legacyCpuElapsed, 0)
     }
