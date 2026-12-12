@@ -325,10 +325,32 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
     func testAutoBugReporterEndpointValidationFingerprintsAndBreadcrumbs() {
         XCTAssertTrue(AutoBugReporter.isValidEndpoint("https://linkpoint-reports.vercel.app/report"))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("HTTPS://linkpoint-reports.vercel.app/report"))
         XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8787/report"))
         XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://localhost:8787/report"))
-        XCTAssertFalse(AutoBugReporter.isValidEndpoint("http://example.com/report"))
-        XCTAssertFalse(AutoBugReporter.isValidEndpoint(""))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("HTTP://LOCALHOST:8787/report"))
+        XCTAssertTrue(AutoBugReporter.isValidEndpoint("http://[::1]:8787/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "https://linkpoint-reports.vercel.app/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "http://127.0.0.1:8787/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "http://localhost:8787/report"))
+        XCTAssertNotNil(DiagnosticsSettings.validatedEndpointURL(from: "http://[::1]:8787/report"))
+
+        let invalidEndpoints = [
+            "http://example.com/report",
+            "",
+            "   ",
+            "http://localhost.example.invalid/report",
+            "http://127.0.0.1.example.invalid/report",
+            "http://localhost@192.168.1.1/report",
+            "https://user:pass@linkpoint-reports.vercel.app/report",
+            "http://192.168.1.1/report",
+            "file:///tmp/report",
+            "https:///report",
+        ]
+        for invalid in invalidEndpoints {
+            XCTAssertFalse(AutoBugReporter.isValidEndpoint(invalid), "Expected invalid endpoint to be rejected: \(invalid)")
+            XCTAssertNil(DiagnosticsSettings.validatedEndpointURL(from: invalid), "Expected validatedEndpointURL to reject: \(invalid)")
+        }
 
         // Verify SHA-256 first-12-bytes (24 hex chars) matches reference SHA-256("ERROR|NSError|Socket closed").
         let fp = AutoBugReporter.fingerprint(
@@ -362,6 +384,40 @@ final class DiagnosticsAndShellTests: XCTestCase {
         reporter.uploadReportNow(reportId: "non-existent-report-id")
         reporter.dismissCrashPrompt("non-existent-report-id")
         XCTAssertTrue(reporter.reviewedReportIds.contains("non-existent-report-id"))
+    }
+
+    func testDiagnosticsReporterFlushRejectsInvalidEndpoints() async {
+        let savedOverride = DiagnosticsSettings.endpointOverride
+        defer { DiagnosticsSettings.endpointOverride = savedOverride }
+
+        let reportId = DiagnosticsReporter.shared.capture(
+            kind: .manual,
+            title: "Invalid endpoint flush test",
+            detail: "Report must remain queued when endpoint validation fails"
+        )
+        defer { _ = DiagnosticsStore.delete(id: reportId) }
+
+        let invalidEndpoints = [
+            "http://localhost.example.invalid/report",
+            "http://127.0.0.1.example.invalid/report",
+            "http://localhost@192.168.1.1/report",
+            "http://192.168.1.1/report",
+            "file:///tmp/report",
+            "https:///report",
+        ]
+        for invalid in invalidEndpoints {
+            DiagnosticsSettings.endpointOverride = invalid
+            let sent = await DiagnosticsReporter.shared.flush()
+            XCTAssertEqual(sent, 0, "Expected flush to send 0 reports for invalid endpoint: \(invalid)")
+            XCTAssertTrue(
+                DiagnosticsReporter.shared.lastFlushDescription.localizedCaseInsensitiveContains("invalid endpoint"),
+                "Expected rejection message in lastFlushDescription for \(invalid), got: \(DiagnosticsReporter.shared.lastFlushDescription)"
+            )
+            XCTAssertTrue(
+                DiagnosticsReporter.shared.pendingReports().contains { $0.id == reportId },
+                "Expected report to stay queued for invalid endpoint: \(invalid)"
+            )
+        }
     }
 
     func testNoAppContextNeverAutoUploads() {

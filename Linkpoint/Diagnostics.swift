@@ -294,13 +294,37 @@ enum DiagnosticsSettings {
         return override.isEmpty ? defaultEndpoint : override
     }
 
-    /// Non-empty `https://` or loopback `http://` endpoint.
-    static func isValidEndpoint(_ raw: String) -> Bool {
+    /// Validates a diagnostics collector endpoint using `URLComponents`.
+    /// Accepts only `https` with a non-empty host, or `http` with an exact
+    /// loopback host (`127.0.0.1`, `localhost`, or `::1`), and rejects any
+    /// URL with embedded credentials (`user` or `password`).
+    static func validatedEndpointURL(from raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
-        return trimmed.hasPrefix("https://")
-            || trimmed.hasPrefix("http://127.0.0.1")
-            || trimmed.hasPrefix("http://localhost")
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              components.user == nil,
+              components.password == nil,
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
+        switch scheme {
+        case "https":
+            return components.url
+        case "http":
+            guard host == "127.0.0.1" || host == "localhost" || host == "::1" else {
+                return nil
+            }
+            return components.url
+        default:
+            return nil
+        }
+    }
+
+    /// Non-empty `https://` or loopback `http://` endpoint validated via `URLComponents`.
+    static func isValidEndpoint(_ raw: String) -> Bool {
+        validatedEndpointURL(from: raw) != nil
     }
 
     /// True when both a valid collector endpoint and a non-empty
@@ -729,8 +753,26 @@ final class DiagnosticsReporter {
         }
         var sent = 0
         let endpoint = DiagnosticsSettings.effectiveEndpoint
-        let authKey = DiagnosticsSettings.authKey
-        guard DiagnosticsSettings.isCollectorConfigured(endpoint: endpoint, authKey: authKey) else {
+        let trimmedEndpoint = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedEndpoint.isEmpty {
+            let remaining = pendingCount
+            if remaining == 0 {
+                setLastFlushDescription("Nothing to send")
+            } else {
+                setLastFlushDescription("Collector not configured — \(remaining) report(s) queued locally")
+            }
+            return 0
+        }
+        guard let url = DiagnosticsSettings.validatedEndpointURL(from: trimmedEndpoint) else {
+            let remaining = pendingCount
+            let description = remaining == 0
+                ? "Invalid endpoint — must use HTTPS or loopback HTTP"
+                : "Invalid endpoint — \(remaining) report(s) still queued"
+            setLastFlushDescription(description)
+            return 0
+        }
+        let authKey = DiagnosticsSettings.authKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !authKey.isEmpty else {
             let remaining = pendingCount
             if remaining == 0 {
                 setLastFlushDescription("Nothing to send")
@@ -740,8 +782,7 @@ final class DiagnosticsReporter {
             return 0
         }
         for (id, json) in DiagnosticsStore.loadAll() {
-            guard let url = URL(string: endpoint),
-                  let body = json.data(using: .utf8) else {
+            guard let body = json.data(using: .utf8) else {
                 break
             }
             var request = URLRequest(url: url)

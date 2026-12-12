@@ -281,9 +281,10 @@ final class AutoBugReporter {
             && !authKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The Android `isValidEndpoint`: non-empty, and `https://`
-    /// or loopback `http://`. Anything else is not an endpoint
-    /// this reporter will POST to.
+    /// Validates the endpoint via `DiagnosticsSettings.isValidEndpoint(_:)`
+    /// (`URLComponents`-backed: `https` with a non-empty host, or `http` with
+    /// an exact loopback host `127.0.0.1`, `localhost`, or `::1`, and no
+    /// embedded credentials).
     static func isValidEndpoint(_ raw: String) -> Bool {
         DiagnosticsSettings.isValidEndpoint(raw)
     }
