@@ -164,6 +164,7 @@ struct AssetStreamingView: View {
                     // Diagnostics · 5020, card [NET-03-STRM], 1 s poll timer (D-U69-3);
                     // in M2 textures and sculpts read 0 (K-U69-1), meshes and materials live.
                     Text(LocalizedStringKey("streaming.status.footer"))
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // Settings NETWORK pointer (spec §9): no new
@@ -190,6 +191,7 @@ struct AssetStreamingView: View {
                 } footer: {
                     // Settings · 4030 NETWORK — unchanged in M2 until adaptation claim lands.
                     Text(LocalizedStringKey("streaming.network.footer"))
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // Cache screen pointer (spec §9): pointer
@@ -211,6 +213,7 @@ struct AssetStreamingView: View {
                 } footer: {
                     // Cache · 5010 — store is live; fetch paths are the next claim.
                     Text(LocalizedStringKey("streaming.cache.footer"))
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     // On-demand (spec §4): contract-only in M2.
@@ -234,6 +237,7 @@ struct AssetStreamingView: View {
                 } footer: {
                     // M3 streaming pill over 3D viewport bottom edge -> Diagnostics · 5020.
                     Text(LocalizedStringKey("streaming.ondemand.footer"))
+                        .linkpointFont(.footnote)
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
@@ -257,6 +261,7 @@ struct AssetStreamingView: View {
                     // lp_streaming_fetch_now, lp_streaming_tick; freeze firm 152, proposed max 163;
                     // sibling cycle-28 agent linux-seed header draft).
                     Text(LocalizedStringKey("streaming.capabilities.footer"))
+                        .linkpointFont(.footnote)
                 }
             }
             .linkpointFormSurface()

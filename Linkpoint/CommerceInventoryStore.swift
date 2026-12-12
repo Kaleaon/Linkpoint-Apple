@@ -194,14 +194,14 @@ final class CommerceInventoryStore {
         if let ownerId {
             objectOwnerIds[objectId] = ownerId
         }
-        return .unavailable
+        return .pendingCoreVerb
     }
 
     func paymentOwnerName(for target: PaymentTarget) -> String? {
         switch target {
         case .resident(_, let name):
             return name
-        case .object(let objectId, _, let ownerId):
+        case .inWorldObject(let objectId, _, _, let ownerId):
             if let groupId = groupOwnedObjects[objectId] {
                 return groupNames[groupId]
             }

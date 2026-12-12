@@ -229,8 +229,12 @@ struct AssetUploadView: View {
     private var kindHint: some View {
         VStack(alignment: .leading, spacing: 2) {
             AccessibleSectionHeader(kind.title)
-            Text(kind.extensionsLabel).linkpointFont(.subheadline).foregroundStyle(.secondary)
-            Text(kind.hint).linkpointFont(.callout).foregroundStyle(.secondary)
+            Text(kind.extensionsLabel)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(kind.hint)
+                .linkpointFont(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -649,6 +653,7 @@ struct UploadReceiptsCard: View {
                             valueToCopy: receipt.assetId.uuidString
                         )
                         .controlSize(.small)
+                        .accessibilityLabel("Copy UUID for \(receipt.name)")
                         .accessibilityIdentifier("upload_copy_uuid_\(receipt.assetId.uuidString)")
                     }
                 }

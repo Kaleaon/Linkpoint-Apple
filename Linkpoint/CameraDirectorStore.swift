@@ -399,7 +399,7 @@ final class CameraDirectorStore {
     }
 
     func directorDeleteKeyframe(id: String) {
-        directorEdit { $0.removeKeyframe(id: id) }
+        directorEdit { $0.withoutKeyframe(id: id) }
     }
 
     func directorSetCurve(_ curve: DirectorCurveValue) {
@@ -431,7 +431,7 @@ final class CameraDirectorStore {
     }
 
     func directorSetTotalDuration(_ seconds: Double) {
-        directorEdit { $0.scaledToTotalDuration(seconds) }
+        directorEdit { $0.withTotalDuration(seconds) }
     }
 
     func directorSetFocusDistance(_ metres: Float?) {
@@ -454,10 +454,7 @@ final class CameraDirectorStore {
 
     private func directorFallbackCamera() -> CameraStateValue? {
         guard hasActiveSession else { return nil }
-        return CameraPresetValue.rearView.resolve(
-            avatarPosition: CameraVec3(x: 0, y: 0, z: 0),
-            avatarYawRadians: 0
-        )
+        return CameraPresetSettingsValue.defaultState
     }
 
     private func directorReplaceTrack(_ track: DirectorTrackValue) {
@@ -498,7 +495,7 @@ final class CameraDirectorStore {
         if directorPlaybackState != nextState {
             directorPlaybackState = nextState
         }
-        let nextPlayhead = directorPlayer.playheadSeconds
+        let nextPlayhead = directorPlayer.trackTimeSeconds
         if directorPlayheadSeconds != nextPlayhead {
             directorPlayheadSeconds = nextPlayhead
         }

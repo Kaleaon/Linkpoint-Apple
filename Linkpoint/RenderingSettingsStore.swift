@@ -889,8 +889,19 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var movementAutoPilotIsIdle: Bool { movementAutoPilotState == .idle }
     var movementBatterySaverEnabled: Bool { graphicsRenderPreferences.batterySaverEnabled }
 
+    /// Camera-orbit callback wired by the active `WorldViewportHostView`
+    /// so D-pad and hardware-key turn pulses orbit the camera rig.
+    @ObservationIgnored var onMovementOrbitYaw: ((Float) -> Void)?
+
     func movementOrbitByYaw(_ radians: Float) {
-        _ = radians
+        onMovementOrbitYaw?(radians)
+    }
+
+    /// Update `movementBodyYaw` when the camera rig turns the avatar heading
+    /// in lockstep (`CameraRigMode.follow` or `.mouselook`).
+    func noteCameraCoupledAvatarYaw(_ yaw: Float) {
+        movementBodyYaw = CameraRigCouplingPolicy.wrapAngle(yaw)
+        onVerifiedHeadingYaw?(movementBodyYaw)
     }
 
     /// Hook notified on manual non-zero movement so NavigationCoordinator

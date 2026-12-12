@@ -4,6 +4,9 @@
 
 import Foundation
 import Observation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Pure-Swift snapshot of region state fed reactively from `session.region`.
 struct MinimapRegionInput: Equatable, Sendable {
@@ -48,8 +51,47 @@ final class TeleportStore {
     /// on OpenSim or local grids).
     private(set) var mapServerURL: String?
 
+    /// Bounded LRU cache (64 entries) and sanitized login `map-server-url`
+    /// for grid-aware world map tiles. Cleared on logout and grid switch.
+    let worldMapTileStore = WorldMapTileStore()
+    /// Known map blocks keyed by `"gridX,gridY"`.
+    private(set) var worldMapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
+
+    /// Browser-style back/forward teleport history stack.
+    let teleportHistoryStore = TeleportHistoryStore()
+    private(set) var canTeleportBack: Bool = false
+    private(set) var canTeleportForward: Bool = false
+
+    /// Grid search results and state for `GridSearchView`.
+    private(set) var gridSearchResults: GridSearchResultsPage = .empty
+    private(set) var gridSearchLoading: Bool = false
+    private(set) var gridSearchStatusMessage: String?
+
+    /// Cached terrain heightfield for the current region (populated when
+    /// LayerData terrain patches arrive from base).
+    private(set) var currentRegionTerrainHeights: [Float] = []
+
+    /// Whether the store currently has an active connected session.
+    var isSessionConnected: Bool { hasActiveSession }
+
+    /// Pluggable live protocol handlers for base session codecs pending in
+    /// `linkpoint-base` (see `docs/MAP-SEARCH-TELEPORT-IOS.md:L55-L61`).
+    @ObservationIgnored var directHandleTeleportHandler: ((UInt64, Float, Float, Float, String, @escaping (Result<String?, Error>) -> Void) -> Void)?
+    @ObservationIgnored var namedRegionTeleportHandler: ((String, Float, Float, Float, @escaping (Result<String?, Error>) -> Void) -> Void)?
+    @ObservationIgnored var mapBlocksRequestHandler: ((GridBounds) -> Void)?
+    @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
+    @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+
+    /// Cross-store providers wired by `SessionBridge` so `TeleportStore`
+    /// stays decoupled from `SocialChatStore` and `RenderingSettingsStore`.
+    @ObservationIgnored var groupMembershipsProvider: (() -> [GroupMembershipValue])?
+    @ObservationIgnored var waterHeightProvider: (() -> Float)?
+
     /// Epoch-guarded store behind `teleportSession` (s236 race hardening).
     @ObservationIgnored private let teleportSessionStore = TeleportSessionStore()
+    /// Last requested teleport target, retained so `retryTeleport()` can
+    /// re-execute Home, direct-handle, named-region, or SLurl teleports.
+    @ObservationIgnored private var lastTeleportTarget: TeleportTarget?
 
     /// Account binding for waypoint persistence.
     @ObservationIgnored private var minimapAccount: (gridKey: String, name: String)?
@@ -87,6 +129,12 @@ final class TeleportStore {
         hasActiveSession = true
         minimapAccount = (gridKey: gridKey, name: name)
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
+        worldMapTileStore.setGridContext(gridKey: gridKey, rawMapServerURL: nil)
+        worldMapBlocks = [:]
+        clearTeleportHistory()
+        lastTeleportTarget = nil
+        gridSearchResults = .empty
+        gridSearchStatusMessage = nil
         rebuildMinimapSnapshot()
     }
 
@@ -221,12 +269,59 @@ final class TeleportStore {
         teleportToSlurlDestination(dest)
     }
 
+    /// Updates the login `map-server-url` after sanitizing through
+    /// `MapSearchTeleportPolicy.loginMapServerURL`. Clears the bounded LRU
+    /// tile cache when the grid or map server URL changes.
+    func configureMapServerURL(_ raw: Any?, gridKey: String) {
+        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
+        worldMapTileStore.setGridContext(gridKey: gridKey, rawMapServerURL: raw)
+        rebuildMinimapSnapshot()
+    }
+
     /// Set the grid-supplied `map-server-url` after sanitizing through
     /// `MapSearchTeleportPolicy.loginMapServerURL`. Never falls back to
     /// Second Life tile hosts on OpenSim or local grids.
     func setMapServerURL(_ raw: Any?) {
         mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
         rebuildMinimapSnapshot()
+    }
+
+    /// Synchronizes published `canTeleportBack` and `canTeleportForward` flags
+    /// from `teleportHistoryStore`.
+    private func syncTeleportHistoryFlags() {
+        canTeleportBack = teleportHistoryStore.canGoBack
+        canTeleportForward = teleportHistoryStore.canGoForward
+    }
+
+    /// Clears teleport back/forward history (logout or grid switch).
+    func clearTeleportHistory() {
+        teleportHistoryStore.clear()
+        syncTeleportHistoryFlags()
+    }
+
+    /// Builds `AppContentShellInputs` bound to `teleportHistoryStore`.
+    func makeShellInputs(
+        title: String,
+        subtitle: String,
+        balance: String,
+        savedAccountCount: Int = 0,
+        accountLabel: String = "Resident",
+        gridLabel: String = "—"
+    ) -> AppContentShellInputs {
+        let base = AppContentShellInputs(
+            title: title,
+            subtitle: subtitle,
+            balance: balance,
+            savedAccountCount: savedAccountCount,
+            accountLabel: accountLabel,
+            gridLabel: gridLabel
+        )
+        return AppContentDispatcher.bindTeleportHistory(
+            to: base,
+            history: teleportHistoryStore,
+            onTeleportBack: { [weak self] in self?.teleportBack() },
+            onTeleportForward: { [weak self] in self?.teleportForward() }
+        )
     }
 
     func teleportToSlurlDestination(_ dest: SlurlDestination) {
@@ -237,30 +332,531 @@ final class TeleportStore {
             z: Float(dest.z),
             gridHost: dest.gridHost
         )
+        lastTeleportTarget = target
         let started = startTeleportSession(target: target)
         if let dispatchNamed = onDispatchNamedRegionTeleport {
             dispatchNamed(dest.region, Float(dest.x), Float(dest.y), Float(dest.z), started.attemptId)
+            teleportHistoryStore.record(TeleportHistoryRecord(
+                regionName: dest.region,
+                regionHandle: 0,
+                x: Float(dest.x),
+                y: Float(dest.y),
+                z: Float(dest.z)
+            ))
+            syncTeleportHistoryFlags()
         } else if hasActiveSession {
             onTeleportToSlurlRequested?(dest)
+            teleportHistoryStore.record(TeleportHistoryRecord(
+                regionName: dest.region,
+                regionHandle: 0,
+                x: Float(dest.x),
+                y: Float(dest.y),
+                z: Float(dest.z)
+            ))
+            syncTeleportHistoryFlags()
         } else {
             _ = failTeleportSession(attemptId: started.attemptId, error: "Not connected to Second Life")
         }
     }
 
-    /// Teleport to a direct region handle + local coordinates.
-    func teleportToRegionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String) {
-        let target = TeleportTarget.regionHandle(handle: handle, x: x, y: y, z: z, label: label)
-        let started = startTeleportSession(target: target)
+    /// Direct-handle teleport (used by WorldMapView, MinimapView waypoints,
+    /// GridSearchView inspectors, and teleport history).
+    func teleportToRegionHandle(
+        _ handle: UInt64,
+        x: Float,
+        y: Float,
+        z: Float,
+        label: String,
+        regionName: String? = nil,
+        recordHistory: Bool = true
+    ) {
+        let clampedX = min(255, max(0, x))
+        let clampedY = min(255, max(0, y))
+        let clampedZ = min(4096, max(0, z))
+        let target = TeleportTarget.regionHandle(
+            handle: handle,
+            x: clampedX,
+            y: clampedY,
+            z: clampedZ,
+            label: label
+        )
+        lastTeleportTarget = target
+
+        guard hasActiveSession else {
+            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life")
+            teleportSession = teleportSessionStore.session
+            return
+        }
+
+        let started = teleportSessionStore.startTeleportSession(destination: label, target: target)
+        let attemptId = started.attemptId
+        teleportSession = started
+
+        if let handler = directHandleTeleportHandler {
+            teleportSessionStore.updateTeleportProgress(
+                phase: .contacting,
+                stepPercent: 40,
+                statusText: "Contacting \(regionName ?? label)...",
+                regionName: regionName
+            )
+            teleportSession = teleportSessionStore.session
+            handler(handle, clampedX, clampedY, clampedZ, label) { [weak self] result in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch result {
+                    case .success(let arrivedRegion):
+                        let finalName = arrivedRegion ?? regionName ?? label
+                        self.teleportSessionStore.completeTeleportSession(regionName: finalName)
+                        self.teleportSession = self.teleportSessionStore.session
+                        if recordHistory {
+                            self.teleportHistoryStore.record(TeleportHistoryRecord(
+                                regionName: finalName,
+                                regionHandle: handle,
+                                x: clampedX,
+                                y: clampedY,
+                                z: clampedZ
+                            ))
+                            self.syncTeleportHistoryFlags()
+                        }
+                        self.onTeleportCompleted?()
+                    case .failure(let error):
+                        self.teleportSessionStore.failTeleportSession(
+                            reason: error.localizedDescription,
+                            attemptId: attemptId
+                        )
+                        self.teleportSession = self.teleportSessionStore.session
+                    }
+                }
+            }
+            return
+        }
+
+        if recordHistory {
+            let entryName = regionName ?? label
+            teleportHistoryStore.record(TeleportHistoryRecord(
+                regionName: entryName,
+                regionHandle: handle,
+                x: clampedX,
+                y: clampedY,
+                z: clampedZ
+            ))
+            syncTeleportHistoryFlags()
+        }
         if let dispatchHandle = onDispatchRegionHandleTeleport {
-            dispatchHandle(handle, x, y, z, started.attemptId)
+            dispatchHandle(handle, clampedX, clampedY, clampedZ, attemptId)
         } else {
             _ = failTeleportSession(
-                attemptId: started.attemptId,
-                error: hasActiveSession
-                    ? "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport."
-                    : "Not connected to Second Life"
+                attemptId: attemptId,
+                error: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport."
             )
         }
+    }
+
+    /// Teleport to a direct region handle + local coordinates.
+    func teleportToRegionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String) {
+        teleportToRegionHandle(handle, x: x, y: y, z: z, label: label)
+    }
+
+    /// Named-region teleport (used by SLurl Go, GridSearch sim-name fallback,
+    /// and history navigation when handle is 0).
+    func teleportToRegion(
+        name: String,
+        x: Float = 128,
+        y: Float = 128,
+        z: Float = 30,
+        recordHistory: Bool = true
+    ) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let clampedX = min(255, max(0, x))
+        let clampedY = min(255, max(0, y))
+        let clampedZ = min(4096, max(0, z))
+        let label = "\(trimmed) (\(Int(clampedX)), \(Int(clampedY)), \(Int(clampedZ)))"
+        let target = TeleportTarget.namedRegion(regionName: trimmed, x: clampedX, y: clampedY, z: clampedZ, gridHost: nil)
+        lastTeleportTarget = target
+
+        guard hasActiveSession else {
+            teleportSessionStore.failTeleportSession(reason: "Not connected to Second Life")
+            teleportSession = teleportSessionStore.session
+            return
+        }
+
+        let started = teleportSessionStore.startTeleportSession(destination: label, target: target)
+        let attemptId = started.attemptId
+        teleportSession = started
+
+        if let handler = namedRegionTeleportHandler {
+            teleportSessionStore.updateTeleportProgress(
+                phase: .contacting,
+                stepPercent: 40,
+                statusText: "Contacting \(trimmed)...",
+                regionName: trimmed
+            )
+            teleportSession = teleportSessionStore.session
+            handler(trimmed, clampedX, clampedY, clampedZ) { [weak self] result in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch result {
+                    case .success(let arrivedRegion):
+                        let finalName = arrivedRegion ?? trimmed
+                        self.teleportSessionStore.completeTeleportSession(regionName: finalName)
+                        self.teleportSession = self.teleportSessionStore.session
+                        if recordHistory {
+                            self.teleportHistoryStore.record(TeleportHistoryRecord(
+                                regionName: finalName,
+                                regionHandle: 0,
+                                x: clampedX,
+                                y: clampedY,
+                                z: clampedZ
+                            ))
+                            self.syncTeleportHistoryFlags()
+                        }
+                        self.onTeleportCompleted?()
+                    case .failure(let error):
+                        self.teleportSessionStore.failTeleportSession(
+                            reason: error.localizedDescription,
+                            attemptId: attemptId
+                        )
+                        self.teleportSession = self.teleportSessionStore.session
+                    }
+                }
+            }
+            return
+        }
+
+        if recordHistory {
+            teleportHistoryStore.record(TeleportHistoryRecord(
+                regionName: trimmed,
+                regionHandle: 0,
+                x: clampedX,
+                y: clampedY,
+                z: clampedZ
+            ))
+            syncTeleportHistoryFlags()
+        }
+        if let dispatchNamed = onDispatchNamedRegionTeleport {
+            dispatchNamed(trimmed, clampedX, clampedY, clampedZ, attemptId)
+        } else {
+            onTeleportToSlurlRequested?(SlurlDestination(
+                region: trimmed,
+                x: Int(clampedX.rounded()),
+                y: Int(clampedY.rounded()),
+                z: Int(clampedZ.rounded())
+            ))
+        }
+    }
+
+    /// Teleport to the active minimap waypoint via its region handle.
+    func teleportToWaypoint() {
+        guard let waypoint else { return }
+        let handle = UInt64(bitPattern: waypoint.regionHandle)
+        let regionName = waypoint.regionName ?? minimapSnapshot?.regionName ?? "Waypoint"
+        let label = "\(regionName) (\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded())))"
+        teleportToRegionHandle(
+            handle,
+            x: Float(waypoint.x),
+            y: Float(waypoint.y),
+            z: Float(waypoint.z),
+            label: label,
+            regionName: regionName
+        )
+    }
+
+    /// Dispatches a `MapSearchTeleportPolicy.InspectorTeleport` from GridSearchView.
+    /// Returns a user-facing failure message if the teleport cannot be started, or nil on launch.
+    @discardableResult
+    func teleportFromInspector(
+        _ target: MapSearchTeleportPolicy.InspectorTeleport,
+        fallbackName: String
+    ) -> String? {
+        guard hasActiveSession else {
+            return MapSearchTeleportPolicy.inspectorFailureMessage(
+                name: fallbackName,
+                reason: "Not connected to Second Life"
+            )
+        }
+        switch target {
+        case .byHandle(let handle, let x, let y, let z, let label):
+            teleportToRegionHandle(handle, x: x, y: y, z: z, label: label, regionName: fallbackName)
+            return nil
+        case .bySimName(let simName, let x, let y, let z):
+            teleportToRegion(name: simName, x: x, y: y, z: z)
+            return nil
+        case .unavailable:
+            return MapSearchTeleportPolicy.inspectorFailureMessage(
+                name: fallbackName,
+                reason: nil
+            )
+        }
+    }
+
+    /// Navigates backward in `teleportHistoryStore` without truncating forward history.
+    func teleportBack() {
+        guard let previous = teleportHistoryStore.goBack() else { return }
+        syncTeleportHistoryFlags()
+        if previous.regionHandle != 0 {
+            teleportToRegionHandle(
+                previous.regionHandle,
+                x: previous.x,
+                y: previous.y,
+                z: previous.z,
+                label: previous.displayLabel,
+                regionName: previous.regionName,
+                recordHistory: false
+            )
+        } else {
+            teleportToRegion(
+                name: previous.regionName,
+                x: previous.x,
+                y: previous.y,
+                z: previous.z,
+                recordHistory: false
+            )
+        }
+    }
+
+    /// Navigates forward in `teleportHistoryStore` without truncating history.
+    func teleportForward() {
+        guard let next = teleportHistoryStore.goForward() else { return }
+        syncTeleportHistoryFlags()
+        if next.regionHandle != 0 {
+            teleportToRegionHandle(
+                next.regionHandle,
+                x: next.x,
+                y: next.y,
+                z: next.z,
+                label: next.displayLabel,
+                regionName: next.regionName,
+                recordHistory: false
+            )
+        } else {
+            teleportToRegion(
+                name: next.regionName,
+                x: next.x,
+                y: next.y,
+                z: next.z,
+                recordHistory: false
+            )
+        }
+    }
+
+    // MARK: - World Map Tiles, Blocks, and Grid Search
+
+    /// Requests map blocks for `bounds`, seeding the current region immediately via
+    /// `MapSearchTeleportPolicy.seedBlock`.
+    func requestMapBlocks(bounds: GridBounds) {
+        guard hasActiveSession else { return }
+        if let snapshot = minimapSnapshot, snapshot.regionHandle != 0 {
+            let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+            let key = "\(grid.x),\(grid.y)"
+            let existingName = worldMapBlocks[key]?.name
+            if let seeded = MapSearchTeleportPolicy.seedBlock(
+                gridX: grid.x,
+                gridY: grid.y,
+                name: snapshot.regionName,
+                access: worldMapBlocks[key]?.access,
+                waterHeight: nil,
+                nearbyCount: snapshot.markers.count,
+                existingName: existingName
+            ) {
+                worldMapBlocks[key] = seeded
+            }
+        }
+        mapBlocksRequestHandler?(bounds)
+    }
+
+    /// Merges map blocks returned from `MapBlockReply` according to
+    /// `MapSearchTeleportPolicy.shouldStoreMapBlock`.
+    func mergeMapBlocks(_ blocks: [MapSearchTeleportPolicy.MapBlock]) {
+        for block in blocks where MapSearchTeleportPolicy.shouldStoreMapBlock(x: block.x, y: block.y) {
+            worldMapBlocks["\(block.x),\(block.y)"] = block
+        }
+    }
+
+    /// Updates the current region's terrain heightfield for procedural map tile rendering.
+    func updateCurrentRegionTerrain(heights: [Float]) {
+        currentRegionTerrainHeights = heights
+    }
+
+    #if canImport(UIKit)
+    /// Asynchronously loads a grid-aware map tile image using `MapSearchTeleportPolicy.tileURL`
+    /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Returns nil when `map-server-url`
+    /// is absent/invalid (never falling back to Second Life tile hosts).
+    func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> UIImage? {
+        if let cached = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel),
+           let image = UIImage(data: cached) {
+            return image
+        }
+        guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel) else {
+            return nil
+        }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode),
+                  let image = UIImage(data: data) else {
+                return nil
+            }
+            worldMapTileStore.storeTileData(data, x: x, y: y, zoomLevel: zoomLevel)
+            return image
+        } catch {
+            return nil
+        }
+    }
+
+    /// Renders a procedural terrain tile for the current region using
+    /// `WorldMapTerrainRenderer.renderTerrainRGBA` and `MapSearchTeleportPolicy.terrainBandColor`.
+    func renderCurrentRegionTerrainTile(tileSize: Int = 64) -> UIImage? {
+        guard !currentRegionTerrainHeights.isEmpty else { return nil }
+        let side = Int(Double(currentRegionTerrainHeights.count).squareRoot())
+        guard side > 0 && side * side <= currentRegionTerrainHeights.count else { return nil }
+        let waterHeight = waterHeightProvider?() ?? 20.0
+        let rgba = WorldMapTerrainRenderer.renderTerrainRGBA(
+            heights: currentRegionTerrainHeights,
+            gridWidth: side,
+            gridHeight: side,
+            waterHeight: waterHeight,
+            tileSize: tileSize
+        )
+        return imageFromRGBA(rgba, width: tileSize, height: tileSize)
+    }
+
+    private func imageFromRGBA(_ rgba: [UInt8], width: Int, height: Int) -> UIImage? {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let bytesPerRow = width * 4
+        let data = Data(rgba)
+        guard let provider = CGDataProvider(data: data as CFData),
+              let cgImage = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: bytesPerRow,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo,
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+              ) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage)
+    }
+    #endif
+
+    /// Executes a Grid Search query across Places, People, Events, or Groups.
+    /// Uses `directorySearchHandler` when base directory codecs are wired; otherwise
+    /// searches known session regions, nearby residents/friends, and group memberships.
+    func performGridSearch(tab: GridSearchTab, query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let handler = directorySearchHandler {
+            gridSearchLoading = true
+            gridSearchStatusMessage = nil
+            handler(tab, trimmed) { [weak self] result in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.gridSearchLoading = false
+                    switch result {
+                    case .success(let page):
+                        self.gridSearchResults = page
+                        self.gridSearchStatusMessage = page.statusNote
+                    case .failure(let error):
+                        self.gridSearchResults = .empty
+                        self.gridSearchStatusMessage = error.localizedDescription
+                    }
+                }
+            }
+            return
+        }
+
+        // Session-backed local matches while base directory codecs are pending.
+        let lower = trimmed.lowercased()
+        let places: [GridSearchPlaceResult] = worldMapBlocks.values
+            .filter { block in
+                MapSearchTeleportPolicy.isBlockOnline(block)
+                    && (lower.isEmpty || block.name.lowercased().contains(lower))
+            }
+            .sorted { $0.name < $1.name }
+            .map { block in
+                let flags: Int64 = block.access == 42 ? 0x02 : (block.access == 21 ? 0x01 : 0)
+                return GridSearchPlaceResult(
+                    id: "\(block.x),\(block.y)",
+                    name: block.name,
+                    description: "Online region (\(MapSearchTeleportPolicy.ratingName(access: block.access)))",
+                    simName: block.name,
+                    globalX: Double(block.x * 256 + 128),
+                    globalY: Double(block.y * 256 + 128),
+                    globalZ: 30,
+                    flags: flags
+                )
+            }
+
+        let people: [GridSearchPersonResult] = (minimapSnapshot?.markers ?? [])
+            .filter { marker in
+                (marker.kind == .friend || marker.kind == .other || marker.kind == .party)
+                    && (lower.isEmpty || (marker.name ?? "").lowercased().contains(lower))
+            }
+            .map { marker in
+                GridSearchPersonResult(
+                    id: marker.id,
+                    displayName: marker.name ?? "Unknown Resident",
+                    isOnline: true,
+                    isFriend: marker.kind == .friend
+                )
+            }
+
+        let memberships = groupMembershipsProvider?() ?? []
+        let groups: [GridSearchGroupResult] = memberships
+            .filter { lower.isEmpty || $0.name.lowercased().contains(lower) }
+            .map { membership in
+                GridSearchGroupResult(
+                    id: membership.id,
+                    name: membership.name,
+                    charter: "",
+                    memberCount: 1,
+                    openEnrollment: true,
+                    membershipFee: 0,
+                    isMember: true
+                )
+            }
+
+        gridSearchLoading = false
+        gridSearchResults = GridSearchResultsPage(
+            places: places,
+            people: people,
+            events: [],
+            groups: groups,
+            statusNote: "Showing active session results — full grid directory queries activate when base directory codecs connect."
+        )
+        gridSearchStatusMessage = gridSearchResults.statusNote
+    }
+
+    /// Requests to join a group from the Grid Search group inspector.
+    func joinDirectoryGroup(
+        groupId: UUID,
+        name: String,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(false, "Not connected to Second Life")
+            return
+        }
+        if let handler = joinGroupHandler {
+            handler(groupId) { result in
+                Task { @MainActor in
+                    switch result {
+                    case .success(let joined):
+                        completion(joined, joined ? "Joined \(name)" : "Could not join group")
+                    case .failure(let error):
+                        completion(false, error.localizedDescription)
+                    }
+                }
+            }
+            return
+        }
+        completion(false, "Could not join group — JoinGroup protocol codec is pending base wiring.")
     }
 
     // MARK: - Radar Resident Actions
@@ -517,6 +1113,32 @@ final class TeleportStore {
         if minimapSnapshot != nextSnapshot {
             minimapSnapshot = nextSnapshot
         }
+        // Seed current region in worldMapBlocks and record in teleport history.
+        if regionHandle != 0 {
+            let grid = MinimapGeometry.regionGridXY(handle: regionHandle)
+            let key = "\(grid.x),\(grid.y)"
+            if let seeded = MapSearchTeleportPolicy.seedBlock(
+                gridX: grid.x,
+                gridY: grid.y,
+                name: regionName,
+                access: worldMapBlocks[key]?.access,
+                waterHeight: waterHeightProvider?() ?? 20.0,
+                nearbyCount: markers.count,
+                existingName: worldMapBlocks[key]?.name
+            ) {
+                worldMapBlocks[key] = seeded
+            }
+            if let regionName, !regionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                teleportHistoryStore.record(TeleportHistoryRecord(
+                    regionName: regionName,
+                    regionHandle: UInt64(bitPattern: regionHandle),
+                    x: Float(selfPosition?.x ?? 128),
+                    y: Float(selfPosition?.y ?? 128),
+                    z: Float(selfPosition?.z ?? 30)
+                ))
+                syncTeleportHistoryFlags()
+            }
+        }
     }
 
     // MARK: - Logout Reset
@@ -537,5 +1159,13 @@ final class TeleportStore {
         latestMovementBodyYaw = 0
         hasVerifiedHeadingYaw = false
         minimapSnapshot = nil
+        worldMapTileStore.clear()
+        worldMapBlocks = [:]
+        clearTeleportHistory()
+        lastTeleportTarget = nil
+        gridSearchResults = .empty
+        gridSearchLoading = false
+        gridSearchStatusMessage = nil
+        currentRegionTerrainHeights = []
     }
 }

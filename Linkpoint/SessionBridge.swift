@@ -339,6 +339,12 @@ final class SessionBridge {
         teleportStore.onRadarTeleportStarted = { [weak self] in
             self?.renderingSettingsStore.noteRadarTeleport()
         }
+        teleportStore.groupMembershipsProvider = { [weak self] in
+            self?.socialChatStore.groupMemberships ?? []
+        }
+        teleportStore.waterHeightProvider = { [weak self] in
+            Float(self?.renderingSettingsStore.waterFogSettings.waterHeight ?? 20.0)
+        }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }

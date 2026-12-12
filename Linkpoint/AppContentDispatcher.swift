@@ -1091,6 +1091,23 @@ enum AppContentDispatcher {
             onOpenPresenceSettings: shell.onOpenPresenceSettings
         )
     }
+    /// Pure, testable helper binding `TeleportHistoryStore` navigation state
+    /// (`canGoBack`, `canGoForward`, `onTeleportBack`, `onTeleportForward`)
+    /// onto `AppContentShellInputs`.
+    static func bindTeleportHistory(
+        to shell: AppContentShellInputs,
+        history: TeleportHistoryStore,
+        onTeleportBack: @escaping () -> Void,
+        onTeleportForward: @escaping () -> Void
+    ) -> AppContentShellInputs {
+        var updated = shell
+        updated.canGoBack = history.canGoBack
+        updated.canGoForward = history.canGoForward
+        updated.onTeleportBack = onTeleportBack
+        updated.onTeleportForward = onTeleportForward
+        return updated
+    }
+
     /// Formats the compact header balance pill text — never invents
     /// a balance before `MoneyBalanceReply` arrives.
     static func formattedBalance(_ balance: Int?) -> String {
@@ -1243,16 +1260,20 @@ private struct WorldControlHostContent: View {
 /// non-design-pack chromes), and switches arms on tab selection
 /// while preserving per-tab state across switches.
 struct AppContentDispatcherView: View {
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
     var shell: AppContentShellInputs
     var initialTab: DesignPackTab = .chat
     private var externalSelectedTab: Binding<DesignPackTab>?
-    private var worldContent: () -> AnyView
+    private var worldContent: (() -> AnyView)?
 
     @State private var internalSelectedTab: DesignPackTab
     @State private var visitedTabs: Set<DesignPackTab>
+    @State private var showingGridSearch = false
     @State private var showingOutfits = false
 
     init(
@@ -1262,9 +1283,7 @@ struct AppContentDispatcherView: View {
         shell: AppContentShellInputs,
         initialTab: DesignPackTab = .chat,
         selectedTab: Binding<DesignPackTab>? = nil,
-        worldContent: @escaping () -> AnyView = {
-            AnyView(WorldControlHostView())
-        }
+        worldContent: (() -> AnyView)? = nil
     ) {
         self.layout = layout
         self.radar = radar
@@ -1294,8 +1313,40 @@ struct AppContentDispatcherView: View {
     var body: some View {
         GeometryReader { proxy in
             let wide = AppContentDispatcher.isWide(width: proxy.size.width)
+            let liveShell = AppContentShellInputs(
+                title: shell.title,
+                subtitle: shell.subtitle,
+                balance: shell.balance,
+                canGoBack: teleportStore.canTeleportBack || shell.canGoBack,
+                canGoForward: teleportStore.canTeleportForward || shell.canGoForward,
+                savedAccountCount: shell.savedAccountCount,
+                accountLabel: shell.accountLabel,
+                gridLabel: shell.gridLabel,
+                isKeyboardVisible: shell.isKeyboardVisible,
+                onOpenBalance: shell.onOpenBalance,
+                onOpenMyProfile: shell.onOpenMyProfile,
+                onOpenAppearance: shell.onOpenAppearance,
+                onLogout: shell.onLogout,
+                onSelectPresence: shell.onSelectPresence,
+                onTeleportBack: {
+                    if teleportStore.canTeleportBack {
+                        teleportStore.teleportBack()
+                    } else {
+                        shell.onTeleportBack()
+                    }
+                },
+                onTeleportForward: {
+                    if teleportStore.canTeleportForward {
+                        teleportStore.teleportForward()
+                    } else {
+                        shell.onTeleportForward()
+                    }
+                },
+                onOpenAltSwitcher: shell.onOpenAltSwitcher,
+                onOpenPresenceSettings: shell.onOpenPresenceSettings
+            )
             let context = AppContentDispatcher.makeShellContext(
-                shell: shell,
+                shell: liveShell,
                 selectedTab: activeTab,
                 isWide: wide,
                 presenceStatus: more.presenceStatus,
@@ -1307,6 +1358,9 @@ struct AppContentDispatcherView: View {
                     activeContent
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            }
+            .sheet(isPresented: $showingGridSearch) {
+                GridSearchView()
             }
         }
         .linkpointScreenSurface()
@@ -1357,7 +1411,12 @@ struct AppContentDispatcherView: View {
                     .accessibilityHidden(activeTab != .map)
             }
             if activeTab == .world {
-                worldContent()
+                if let worldContent {
+                    worldContent()
+                } else {
+                    WorldViewportHostView()
+                        .id(renderingSettingsStore.renderBackend)
+                }
             }
             if visitedTabs.contains(.more) {
                 MoreHubView(
@@ -1365,7 +1424,9 @@ struct AppContentDispatcherView: View {
                     presenceStatus: more.presenceStatus,
                     onOpenProfile: more.onOpenProfile,
                     onOpenScreen: { screen in
-                        if AppContentDispatcher.moreDestination(for: screen) == .outfits {
+                        if screen == .gridSearch {
+                            showingGridSearch = true
+                        } else if AppContentDispatcher.moreDestination(for: screen) == .outfits {
                             showingOutfits = true
                         }
                         more.onOpenScreen(screen)

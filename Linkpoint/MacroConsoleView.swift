@@ -115,6 +115,7 @@ struct MacroConsoleView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Run single command")
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityHint("Runs the entered macro command")
                     }
                     Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
                         .linkpointFont(.caption)
@@ -174,6 +175,7 @@ struct MacroConsoleView: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Refresh callbacks")
+                    .accessibilityHint("Refreshes the list of registered callbacks")
                 } header: {
                     Text("Callbacks")
                         .accessibilityAddTraits(.isHeader)
