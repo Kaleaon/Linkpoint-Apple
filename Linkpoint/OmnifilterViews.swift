@@ -52,6 +52,7 @@ struct OmnifilterSettingsView: View {
     @State private var importBody = ""
     @State private var exportBody: String?
     @State private var cmdLineDraft: CmdLinePreferences?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private enum Tab: String, CaseIterable {
         case rules = "Rules"
@@ -111,13 +112,14 @@ struct OmnifilterSettingsView: View {
             if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
             bridge.refreshFilterLog()
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Rules tab
 
     private var rulesTab: some View {
         Form {
-            mainToggleSection
+            globalToggleSection
             ruleSetSection
             ruleListSection
             if ruleDraft != nil {
@@ -132,7 +134,7 @@ struct OmnifilterSettingsView: View {
         }
     }
 
-    private var mainToggleSection: some View {
+    private var globalToggleSection: some View {
         Section {
             if let draft {
                 AccessibleSwitchRow(
@@ -156,6 +158,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Rules ship OFF. An auto-reply fires only on a rule you wrote or imported by hand — there is no suggested rule, no built-in rule, no rule imported silently.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -203,13 +206,22 @@ struct OmnifilterSettingsView: View {
                     .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
-                    Button("Delete set '\(draft.selectedRuleSet)'", role: .destructive) {
-                        var copy = draft
-                        copy = copy.withoutRuleSet(draft.selectedRuleSet)
-                        self.draft = copy
-                        selectedRuleName = nil
-                        ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                    let setName = draft.selectedRuleSet
+                    Button("Delete set '\(setName)'", role: .destructive) {
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Delete rule set '\(setName)'?",
+                            message: "This permanently deletes the rule set '\(setName)' and every rule inside it.",
+                            confirmLabel: "Delete set",
+                            confirmAccessibilityLabel: "Delete rule set \(setName)",
+                            onConfirm: {
+                                guard var copy = self.draft else { return }
+                                copy = copy.withoutRuleSet(setName)
+                                self.draft = copy
+                                selectedRuleName = nil
+                                ruleDraft = nil
+                                bridge.updateOmnifilterPreferences(copy)
+                            }
+                        )
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 } else {
@@ -235,7 +247,7 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("", isOn: Binding(
+                        Toggle("Enable \(rule.displayName)", isOn: Binding(
                             get: { rule.enabled },
                             set: { newValue in
                                 var copy = draft
@@ -267,6 +279,7 @@ struct OmnifilterSettingsView: View {
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityHint("Edits this message rule")
                         Spacer()
                         if rule.order > 0 {
                             Button("Up") { moveRule(rule, by: -1) }
@@ -295,14 +308,22 @@ struct OmnifilterSettingsView: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let selected = selectedRuleName, !selected.isEmpty {
                     Button("Delete rule '\(selected)'", role: .destructive) {
-                        var draft = draft
-                        var set = draft.selected()
-                        set.rules.removeAll { $0.name == selected }
-                        draft = draft.withRuleSet(set)
-                        self.draft = draft
-                        selectedRuleName = nil
-                        ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(draft)
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Delete rule '\(selected)'?",
+                            message: "This removes rule '\(selected)' from the active rule set.",
+                            confirmLabel: "Delete rule",
+                            confirmAccessibilityLabel: "Delete rule \(selected)",
+                            onConfirm: {
+                                guard var updated = self.draft else { return }
+                                var set = updated.selected()
+                                set.rules.removeAll { $0.name == selected }
+                                updated = updated.withRuleSet(set)
+                                self.draft = updated
+                                selectedRuleName = nil
+                                ruleDraft = nil
+                                bridge.updateOmnifilterPreferences(updated)
+                            }
+                        )
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
@@ -312,6 +333,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -519,8 +541,8 @@ struct OmnifilterSettingsView: View {
                         set: { delaySeconds = Double($0) }
                     ),
                     range: 0 ... 3,
-                    step: 0.1,
-                    unit: .seconds
+                    unit: .seconds,
+                    step: 0.1
                 )
                 Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
                     .linkpointFont(.footnote)
@@ -656,8 +678,18 @@ struct OmnifilterSettingsView: View {
                 Button("Refresh") { bridge.refreshFilterLog() }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Refresh filter log")
-                Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                Button("Clear log", role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction(
+                        title: "Clear filter log?",
+                        message: "This removes all logged filter actions from this session's audit trail.",
+                        confirmLabel: "Clear log",
+                        confirmAccessibilityLabel: "Clear filter log",
+                        onConfirm: {
+                            bridge.clearFilterLog()
+                        }
+                    )
+                }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
             Section {
                 if bridge.filterLogEntries.isEmpty {
@@ -711,6 +743,7 @@ struct OmnifilterSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text("Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb).")
+                    .linkpointFont(.footnote)
             }
             Section {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in

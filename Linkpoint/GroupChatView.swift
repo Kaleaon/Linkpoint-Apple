@@ -128,14 +128,18 @@ private struct GroupConversationListView: View {
     var body: some View {
         List {
             if !bridge.groupChatInvites.isEmpty {
-                Section(AppLocalization.string(.groupChatSessionInvitations, locale: locale)) {
+                Section {
                     ForEach(bridge.groupChatInvites) { invite in
                         GroupChatInviteRowView(invite: invite)
                     }
+                } header: {
+                    Text(AppLocalization.string(.groupChatSessionInvitations, locale: locale))
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             if conversations.isEmpty {
                 Text(AppLocalization.string(.groupChatEmptyList, locale: locale))
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(conversations) { conversation in
@@ -194,12 +198,13 @@ private struct GroupConversationRowView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayTitle)
+                        .linkpointFont(.body)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.tail)
                 }
                 Spacer()
@@ -245,6 +250,7 @@ private struct GroupChatInviteRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Group chat invitation")
+                .linkpointFont(.body)
                 .fontWeight(.semibold)
             Text(invite.fromName.isEmpty
                 ? "From an unknown resident"
@@ -287,6 +293,7 @@ private struct GroupSessionView: View {
 
     @State private var showNotices = false
     @State private var text = ""
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var isActive: Bool {
         bridge.groupChatSessions.contains { $0.id == groupId }
@@ -373,9 +380,17 @@ private struct GroupSessionView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
                     if isActive {
-                        Button("Leave") {
-                            bridge.leaveGroupChat(groupId: groupId)
-                            onBack()
+                        Button("Leave", role: .destructive) {
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Leave \(resolvedName)?",
+                                message: "Leaving exits this active group chat session and returns to the groups list.",
+                                confirmLabel: "Leave",
+                                confirmAccessibilityLabel: "Leave group chat \(resolvedName)",
+                                onConfirm: {
+                                    bridge.leaveGroupChat(groupId: groupId)
+                                    onBack()
+                                }
+                            )
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
@@ -407,6 +422,7 @@ private struct GroupSessionView: View {
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 }
 
@@ -456,6 +472,7 @@ private struct GroupTranscriptView: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if lines.isEmpty {
                         Text("Group session joined. Messages sent while you are connected appear here.")
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(12)
                     } else {
@@ -463,6 +480,7 @@ private struct GroupTranscriptView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     Text(line.fromName)
+                                        .linkpointFont(.subheadline)
                                         .fontWeight(.bold)
                                         .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                                     Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
@@ -478,6 +496,7 @@ private struct GroupTranscriptView: View {
                                 // accent text + surf2 background,
                                 // in iOS form).
                                 Text(line.text)
+                                    .linkpointFont(.body)
                                     .fontWeight(line.isMention ? .bold : .regular)
                                     .padding(6)
                                     .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
@@ -536,6 +555,7 @@ private struct GroupSessionComposerView: View {
     let onSend: (String) -> Bool
 
     @State private var text = ""
+    @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
     private var mentionCandidates: [String] {
         guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
@@ -549,6 +569,14 @@ private struct GroupSessionComposerView: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            if let currentError = errorFeedback.currentError {
+                ActionErrorBanner(
+                    message: currentError.message,
+                    retryLabel: currentError.retryLabel,
+                    onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
+                    onDismiss: { errorFeedback.dismiss() }
+                )
+            }
             if !mentionCandidates.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -581,8 +609,16 @@ private struct GroupSessionComposerView: View {
     }
 
     private func send() {
-        if onSend(text) {
+        let draft = text
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if onSend(draft) {
             text = ""
+            errorFeedback.dismiss()
+        } else {
+            errorFeedback.show(
+                "Could not send message. Check your connection and try again.",
+                onRetry: { send() }
+            )
         }
     }
 }

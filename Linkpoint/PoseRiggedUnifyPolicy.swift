@@ -53,6 +53,8 @@ struct PoserQuat: Equatable, Hashable, Sendable {
     var y: Float
     var z: Float
     var w: Float
+
+    static let identity = PoserQuat(x: 0, y: 0, z: 0, w: 1)
 }
 
 enum PoseRiggedUnifyPolicy {
@@ -69,6 +71,7 @@ enum PoseRiggedUnifyPolicy {
     /// `overridesDirty` without owning this store.
     struct SelfPoserOverrides: Equatable {
         private(set) var map: [String: PoserQuat] = [:]
+        init() {}
         @discardableResult
         mutating func set(_ value: [String: PoserQuat],
                           trackedAvatarIds: [Int64]) -> [Int64] {

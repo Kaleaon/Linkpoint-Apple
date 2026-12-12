@@ -85,6 +85,7 @@ enum TeleportTarget: Equatable, Hashable {
 
     /// Alias for `displayLabel` used by shell callers.
     var displayDestination: String { displayLabel }
+    var destinationLabel: String { displayDestination }
 
     /// Infer a typed target from a legacy string-only destination.
     static func inferred(from destination: String) -> TeleportTarget {
@@ -273,6 +274,17 @@ final class TeleportSessionStore {
                 attemptId: epoch.next()
             )
         }
+    }
+
+    /// Returns `true` when `state` is a shell-stamped `.failed` session
+    /// (`attemptId > 0`) that must not be cleared when the core
+    /// `teleportSession` StateFlow is `nil` (for example, an unbacked
+    /// SLurl teleport whose failure was stamped shell-side). Core-owned
+    /// states carry `attemptId == 0`, so a `nil` core flow still clears
+    /// completed or cancelled core sessions.
+    static func shouldPreserveWhenCoreIsNil(_ state: TeleportSessionState?) -> Bool {
+        guard let state else { return false }
+        return state.phase == .failed && state.attemptId > 0
     }
 
     /// Mark the session COMPLETED (`ViewerSession.kt:363-375`): 100%,

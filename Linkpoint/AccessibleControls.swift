@@ -1515,29 +1515,35 @@ extension AccessibleControlsDefaults {
         let label: String
         @Binding var value: Float
         let range: ClosedRange<Float>
-        let step: Float?
         let unit: SliderValueUnit
+        var step: Float.Stride?
+        var formattedValueOverride: String?
         var summary: String?
         var enabled: Bool = true
+        var onEditingChanged: ((Bool) -> Void)?
 
         init(
             label: String, value: Binding<Float>,
             range: ClosedRange<Float> = 0 ... 1,
-            step: Float? = nil,
             unit: SliderValueUnit = .percent,
-            summary: String? = nil, enabled: Bool = true
+            step: Float.Stride? = nil,
+            formattedValueOverride: String? = nil,
+            summary: String? = nil, enabled: Bool = true,
+            onEditingChanged: ((Bool) -> Void)? = nil
         ) {
             self.label = label
             self._value = value
             self.range = range
-            self.step = step
             self.unit = unit
+            self.step = step
+            self.formattedValueOverride = formattedValueOverride
             self.summary = summary
             self.enabled = enabled
+            self.onEditingChanged = onEditingChanged
         }
 
         private var formattedValue: String {
-            AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
+            formattedValueOverride ?? AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
         }
 
         var body: some View {
@@ -1548,6 +1554,7 @@ extension AccessibleControlsDefaults {
                     Spacer()
                     Text(formattedValue)
                         .linkpointFont(.subheadline)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
@@ -1556,18 +1563,23 @@ extension AccessibleControlsDefaults {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if let step {
-                    Slider(value: $value, in: range, step: step)
-                        .disabled(!enabled)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(label)
-                        .accessibilityValue(formattedValue)
-                } else {
-                    Slider(value: $value, in: range)
-                        .disabled(!enabled)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(label)
-                        .accessibilityValue(formattedValue)
+                sliderControl
+                    .disabled(!enabled)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(formattedValue)
+            }
+        }
+
+        @ViewBuilder
+        private var sliderControl: some View {
+            if let step {
+                Slider(value: $value, in: range, step: step) { editing in
+                    onEditingChanged?(editing)
+                }
+            } else {
+                Slider(value: $value, in: range) { editing in
+                    onEditingChanged?(editing)
                 }
             }
         }

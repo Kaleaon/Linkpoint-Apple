@@ -53,6 +53,7 @@ struct InventoryView: View {
     // exactly as the trunk's inventoryLoadAttempt does.
     @State private var inventoryLoadAttempt = 0
     @State private var canRetryInventoryLoad = false
+    @StateObject private var actionErrorFeedback = ActionErrorFeedbackState()
     // Mirror cycle 463 (#117B): Refresh bypasses the loaded
     // guard (Android forceRefreshNonce / lastHandledRefreshNonce).
     @State private var forceRefreshNonce = 0
@@ -242,6 +243,10 @@ struct InventoryView: View {
                 onUnpackBox: { item in
                     activeSheetTarget = nil
                     bridge.unpackBoxItem(item: item)
+                },
+                onPlayGesture: { item in
+                    activeSheetTarget = nil
+                    playGesture(item)
                 },
                 onWear: { item in
                     activeSheetTarget = nil
@@ -472,16 +477,25 @@ struct InventoryView: View {
             searchField(isGlobalSearch: visible.isGlobalSearch)
             filterTabRow
             if let error {
-                VStack(alignment: .leading, spacing: 4) {
-                    AccessibleStatusBanner(error, role: .error, font: .caption)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if canRetryInventoryLoad {
-                        Button("Retry") { inventoryLoadAttempt += 1 }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("inventory_retry_load")
-                    }
-                }
+                ActionErrorBanner(
+                    message: error,
+                    onRetry: canRetryInventoryLoad ? { inventoryLoadAttempt += 1 } : nil,
+                    onDismiss: {
+                        self.error = nil
+                        canRetryInventoryLoad = false
+                    },
+                    retryAccessibilityIdentifier: "inventory_retry_load"
+                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            if let actionError = actionErrorFeedback.currentError {
+                ActionErrorBanner(
+                    message: actionError.message,
+                    retryLabel: actionError.retryLabel,
+                    onRetry: actionErrorFeedback.canRetry ? { actionErrorFeedback.retry() } : nil,
+                    onDismiss: { actionErrorFeedback.dismiss() }
+                )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 4)
             }
@@ -579,7 +593,9 @@ struct InventoryView: View {
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 TextField("Search loaded folders & items…", text: $filterQuery)
+                    .linkpointFont(.body)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 if !filterQuery.isEmpty {
@@ -1008,13 +1024,34 @@ struct InventoryView: View {
 
     private func refreshCurrentFolder() async {
         guard let current else { return }
+        let folderId = current
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            bridge.fetchInventoryFolder(id: current) { _ in
+            bridge.fetchInventoryFolder(id: folderId) { err in
                 Task { @MainActor in
-                    bridge.refreshInventorySnapshot()
+                    if folderId == self.current {
+                        if let err {
+                            error = err.localizedDescription
+                            canRetryInventoryLoad = true
+                        } else {
+                            error = nil
+                            canRetryInventoryLoad = false
+                            bridge.refreshInventorySnapshot()
+                        }
+                    }
                     continuation.resume()
                 }
             }
+        }
+    }
+
+    private func playGesture(_ item: InventoryItemInfo) {
+        if bridge.playGesture(itemId: item.id.uuidString) {
+            actionErrorFeedback.dismiss()
+        } else {
+            actionErrorFeedback.show(
+                "Could not play gesture \"\(item.name)\". Check your connection and try again.",
+                onRetry: { playGesture(item) }
+            )
         }
     }
 
@@ -1090,13 +1127,14 @@ private struct InventoryFolderRow: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(folder.name)
-                            .lineLimit(1)
+                            .linkpointFont(.body)
+                            .lineLimit(2)
                             .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
                         if showLocation, let parentId = folder.parentId {
                             Text(snapshot.folderBreadcrumb(parentId))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .lineLimit(2)
                         }
                     }
                 }
@@ -1162,7 +1200,8 @@ private struct InventoryItemRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text((isFavourite ? "★ " : "") + item.name)
-                        .lineLimit(1)
+                        .linkpointFont(.body)
+                        .lineLimit(2)
                     Text(subtitle)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -1203,6 +1242,7 @@ private struct InventoryActionSheetView: View {
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
+    let onPlayGesture: (InventoryItemInfo) -> Void
     let onWear: (InventoryItemInfo) -> Void
     let onTakeOff: (InventoryItemInfo) -> Void
     let onAttach: (InventoryItemInfo) -> Void
@@ -1231,7 +1271,7 @@ private struct InventoryActionSheetView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.name)
                             .linkpointFont(.headline)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .linkpointHeading(.h2)
                         Text(meta)
                             .linkpointFont(.caption)
@@ -1350,8 +1390,7 @@ private struct InventoryActionSheetView: View {
                             .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
                             Button {
-                                dismiss()
-                                _ = bridge.playGesture(itemId: item.id.uuidString)
+                                onPlayGesture(item)
                             } label: {
                                 Label("Play Gesture", systemImage: "play")
                             }
@@ -1386,6 +1425,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     Text(InventoryRefreshPolicy.rezInWorldTitle)
+                                        .linkpointFont(.body)
                                     Text(InventoryRefreshPolicy.rezInWorldSubtitle)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -1401,6 +1441,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     Text("Unpack Box (Rez & Copy Contents)")
+                                        .linkpointFont(.body)
                                     Text(InventoryRefreshPolicy.unpackSubtitle)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -1631,13 +1672,14 @@ private struct InventoryMovePickerView: View {
                                         .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                            .lineLimit(1)
+                                            .linkpointFont(.body)
+                                            .lineLimit(2)
                                         Text(isCurrentParent
                                             ? "\(breadcrumb) · Current folder"
                                             : breadcrumb)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                            .lineLimit(2)
                                     }
                                 }
                             }
