@@ -416,7 +416,6 @@ struct MinimapView: View {
                 }
                 .position(x: point.x, y: point.y)
                 .accessibilityHidden(true)
-                .accessibilityLabel(markerLabel(marker, edgeClamped: true))
             )
         }
         let shape: AnyView
@@ -485,7 +484,6 @@ struct MinimapView: View {
             // bearing line). Neither reaches here.
             shape = AnyView(EmptyView())
         }
-        let label = markerLabel(marker, edgeClamped: point.clamped)
         return AnyView(
             ZStack {
                 shape
@@ -510,7 +508,6 @@ struct MinimapView: View {
             }
             .position(x: point.x, y: point.y)
             .accessibilityHidden(true)
-            .accessibilityLabel(label)
         )
     }
 
@@ -764,6 +761,7 @@ struct MinimapView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(snapshot.markers) { marker in
+                    let clamped = isMarkerEdgeClamped(marker, snapshot: snapshot)
                     Button {
                         selectedMarkerId = selectedMarkerId == marker.id ? nil : marker.id
                     } label: {
@@ -777,15 +775,27 @@ struct MinimapView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    // The row's label never claims an edge clamp:
-                    // clamping depends on the canvas zoom, which
-                    // lives in the strip, not this list.
-                    .accessibilityLabel(markerLabel(marker, edgeClamped: false))
+                    .accessibilityLabel(markerLabel(marker, edgeClamped: clamped))
                 }
             }
         }
+    }
+
+    /// Computes whether `marker` clamps to the minimap edge at the
+    /// current `zoom` span so the accessible marker list stays in
+    /// sync with the canvas (§5.5, §10).
+    private func isMarkerEdgeClamped(_ marker: MinimapMarker, snapshot: MinimapSnapshot) -> Bool {
+        guard let selfPosition = snapshot.selfPosition else { return false }
+        return MinimapGeometry.clampedPoint(
+            offsetDx: marker.x - selfPosition.x,
+            offsetDy: marker.y - selfPosition.y,
+            spanMetres: zoom.spanMetres,
+            canvasSize: 200
+        ).clamped
     }
 
     /// Muted-avatar dots (§11, O353.8, G-U79-7 — proposed, claim
