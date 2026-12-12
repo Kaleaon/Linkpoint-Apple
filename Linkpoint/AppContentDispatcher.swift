@@ -1253,7 +1253,14 @@ struct AppContentDispatcherView: View {
         initialTab: DesignPackTab = .chat,
         selectedTab: Binding<DesignPackTab>? = nil,
         worldContent: @escaping () -> AnyView = {
-            AnyView(WorldControlHostView())
+            #if canImport(UIKit)
+            AnyView(WorldViewportView())
+            #else
+            AnyView(
+                Text("3D Metal viewport requires iOS.")
+                    .accessibilityLabel("3D Metal viewport")
+            )
+            #endif
         }
     ) {
         self.layout = layout

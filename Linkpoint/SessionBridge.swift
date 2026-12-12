@@ -574,6 +574,13 @@ final class SessionBridge {
     /// through `updateRenderBackendStatus`.
     private(set) var renderBackendStatus: RenderBackendStatus = RenderBackendStatus.initial(
         requested: .default, capability: RenderBackendProbe.detectMetalCapability())
+    /// Live scene diagnostics snapshot fed by `FilamentMetalRenderEngine`
+    /// via `SceneDiagnostics.buildSnapshot` (~2 Hz while rendering).
+    private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
+    /// True while the app scene is `.active` in the foreground.
+    /// `WorldViewportView` observes this alongside `scenePhase` to stop
+    /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
+    private(set) var isSceneForegroundActive: Bool = true
     /// The DeltaFPS adaptive-quality session (mirror cycle 142, pc
     /// `be19cf5b` slice 5): the PC `SessionWindow`'s nullable
     /// `adaptiveQuality` controller, armed from the stored
@@ -2506,6 +2513,12 @@ final class SessionBridge {
     func updateRenderBackendStatus(_ status: RenderBackendStatus) {
         renderBackendStatus = status
         renderBackend = status.activeBackend
+    }
+
+    /// Publish the latest measured scene diagnostics snapshot from the live
+    /// Metal render engine (`SceneDiagnostics.buildSnapshot`).
+    func updateSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot?) {
+        sceneDiagnostics = snapshot
     }
 
     /// Dismiss the auto-fallback notice (the trunk's
@@ -10836,6 +10849,7 @@ final class SessionBridge {
     ///   `.active` resumes the pose timer if spatial voice is active.
     func scenePhaseChanged(_ phase: ScenePhase) {
         let active = (phase == .active)
+        isSceneForegroundActive = active
         isForegroundActive = active
         if !active {
             stopTeleportObservation()

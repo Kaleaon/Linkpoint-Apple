@@ -61,6 +61,7 @@ let package = Package(
             exclude: [
                 "Frameworks",
                 "Info.plist",
+                "Linkpoint-Bridging-Header.h",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
                 "AccessibilitySettingsView.swift",
@@ -85,6 +86,9 @@ let package = Package(
                 "DirectorViews.swift",
                 "DockedLayoutSettingsView.swift",
                 "DockedSessionWindow.swift",
+                "FilamentMetalBridge.h",
+                "FilamentMetalBridge.mm",
+                "FilamentMetalRenderEngine.swift",
                 "GameControllerInputBridge.swift",
                 "GamepadMappingView.swift",
                 "GesturesSheet.swift",
@@ -130,6 +134,7 @@ let package = Package(
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
                 "WorldMapView.swift",
+                "WorldViewportView.swift",
                 "Materials",
             ]
         ),

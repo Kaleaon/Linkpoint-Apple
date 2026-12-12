@@ -115,6 +115,28 @@ jobs:
         # `sh` (not ./) — files landed via the GitHub API can lose their +x bit.
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
+      - name: Cache Filament 1.81.0 iOS XCFrameworks
+        uses: actions/cache@v4
+        with:
+          path: |
+            Linkpoint-Apple/Linkpoint/Frameworks/filament
+            Linkpoint-Apple/Linkpoint/Frameworks/libfilament.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libbackend.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libfilabridge.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libfilaflat.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libutils.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libgeometry.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libibl-lite.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libshaders.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libsmol-v.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libzstd.xcframework
+            Linkpoint-Apple/Linkpoint/Frameworks/libabseil.xcframework
+          key: ${{ runner.os }}-filament-1.81.0-ios-v1
+
+      - name: Fetch Filament 1.81.0 iOS XCFrameworks
+        working-directory: Linkpoint-Apple
+        run: sh scripts/fetch-filament-ios.sh
+
       - name: Dump generated framework header (diagnostics)
         # The Swift shell was written against guessed Kotlin/Native export
         # spellings; print the real declarations for the types it pins so a

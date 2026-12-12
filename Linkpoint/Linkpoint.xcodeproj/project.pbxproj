@@ -424,6 +424,25 @@
 		A1B2C3D4E5F60420 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60421 /* LoginValidation.swift */; };
 		A1B2C3D4E5F60422 /* LaunchModalCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60423 /* LaunchModalCoordinator.swift */; };
 		A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */; };
+		A1B2C3D4E5F60520 /* WorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60521 /* WorldRenderEngine.swift */; };
+		A1B2C3D4E5F60522 /* FilamentMetalRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60523 /* FilamentMetalRenderEngine.swift */; };
+		A1B2C3D4E5F60524 /* WorldViewportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60525 /* WorldViewportView.swift */; };
+		A1B2C3D4E5F60426 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60427 /* FilamentMetalBridge.mm */; };
+		A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */; };
+		A1B2C3D4E5F6042C /* libfilament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042D /* libfilament.xcframework */; };
+		A1B2C3D4E5F6042E /* libbackend.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042F /* libbackend.xcframework */; };
+		A1B2C3D4E5F60430 /* libfilabridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60431 /* libfilabridge.xcframework */; };
+		A1B2C3D4E5F60432 /* libfilaflat.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60433 /* libfilaflat.xcframework */; };
+		A1B2C3D4E5F60434 /* libutils.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60435 /* libutils.xcframework */; };
+		A1B2C3D4E5F60436 /* libgeometry.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60437 /* libgeometry.xcframework */; };
+		A1B2C3D4E5F60438 /* libibl-lite.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60439 /* libibl-lite.xcframework */; };
+		A1B2C3D4E5F6043A /* libshaders.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6043B /* libshaders.xcframework */; };
+		A1B2C3D4E5F6043C /* libsmol-v.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6043D /* libsmol-v.xcframework */; };
+		A1B2C3D4E5F6043E /* libzstd.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6043F /* libzstd.xcframework */; };
+		A1B2C3D4E5F60440 /* libabseil.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60441 /* libabseil.xcframework */; };
+		A1B2C3D4E5F60442 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60443 /* Metal.framework */; };
+		A1B2C3D4E5F60444 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60445 /* QuartzCore.framework */; };
+		A1B2C3D4E5F60446 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60447 /* CoreVideo.framework */; };
 		A1B2C3D4E5F60F00 /* Outfits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F01 /* Outfits.swift */; };
 		A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */; };
 		A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */; };
@@ -878,6 +897,27 @@
 		A1B2C3D4E5F60421 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60423 /* LaunchModalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalAndLoginValidationTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60521 /* WorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60523 /* FilamentMetalRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalRenderEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60525 /* WorldViewportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60427 /* FilamentMetalBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = FilamentMetalBridge.mm; sourceTree = "<group>"; };
+		A1B2C3D4E5F60428 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F60429 /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Linkpoint-Bridging-Header.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngineTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6042D /* libfilament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libfilament.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F6042F /* libbackend.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libbackend.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60431 /* libfilabridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libfilabridge.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60433 /* libfilaflat.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libfilaflat.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60435 /* libutils.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libutils.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60437 /* libgeometry.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libgeometry.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60439 /* libibl-lite.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libibl-lite.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F6043B /* libshaders.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libshaders.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F6043D /* libsmol-v.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libsmol-v.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F6043F /* libzstd.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libzstd.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60441 /* libabseil.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/libabseil.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F60443 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		A1B2C3D4E5F60445 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		A1B2C3D4E5F60447 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60F01 /* Outfits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outfits.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSource.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitsPresentationTests.swift; sourceTree = "<group>"; };
@@ -895,6 +935,20 @@
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
 				A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */,
+				A1B2C3D4E5F6042C /* libfilament.xcframework in Frameworks */,
+				A1B2C3D4E5F6042E /* libbackend.xcframework in Frameworks */,
+				A1B2C3D4E5F60430 /* libfilabridge.xcframework in Frameworks */,
+				A1B2C3D4E5F60432 /* libfilaflat.xcframework in Frameworks */,
+				A1B2C3D4E5F60434 /* libutils.xcframework in Frameworks */,
+				A1B2C3D4E5F60436 /* libgeometry.xcframework in Frameworks */,
+				A1B2C3D4E5F60438 /* libibl-lite.xcframework in Frameworks */,
+				A1B2C3D4E5F6043A /* libshaders.xcframework in Frameworks */,
+				A1B2C3D4E5F6043C /* libsmol-v.xcframework in Frameworks */,
+				A1B2C3D4E5F6043E /* libzstd.xcframework in Frameworks */,
+				A1B2C3D4E5F60440 /* libabseil.xcframework in Frameworks */,
+				A1B2C3D4E5F60442 /* Metal.framework in Frameworks */,
+				A1B2C3D4E5F60444 /* QuartzCore.framework in Frameworks */,
+				A1B2C3D4E5F60446 /* CoreVideo.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1207,6 +1261,26 @@
 				A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */,
 				A1B2C3D4E5F60F13 /* VoiceMixerView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
+				A1B2C3D4E5F60521 /* WorldRenderEngine.swift */,
+				A1B2C3D4E5F60523 /* FilamentMetalRenderEngine.swift */,
+				A1B2C3D4E5F60525 /* WorldViewportView.swift */,
+				A1B2C3D4E5F60427 /* FilamentMetalBridge.mm */,
+				A1B2C3D4E5F60428 /* FilamentMetalBridge.h */,
+				A1B2C3D4E5F60429 /* Linkpoint-Bridging-Header.h */,
+				A1B2C3D4E5F6042D /* libfilament.xcframework */,
+				A1B2C3D4E5F6042F /* libbackend.xcframework */,
+				A1B2C3D4E5F60431 /* libfilabridge.xcframework */,
+				A1B2C3D4E5F60433 /* libfilaflat.xcframework */,
+				A1B2C3D4E5F60435 /* libutils.xcframework */,
+				A1B2C3D4E5F60437 /* libgeometry.xcframework */,
+				A1B2C3D4E5F60439 /* libibl-lite.xcframework */,
+				A1B2C3D4E5F6043B /* libshaders.xcframework */,
+				A1B2C3D4E5F6043D /* libsmol-v.xcframework */,
+				A1B2C3D4E5F6043F /* libzstd.xcframework */,
+				A1B2C3D4E5F60441 /* libabseil.xcframework */,
+				A1B2C3D4E5F60443 /* Metal.framework */,
+				A1B2C3D4E5F60445 /* QuartzCore.framework */,
+				A1B2C3D4E5F60447 /* CoreVideo.framework */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1349,6 +1423,7 @@
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */,
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
+				A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */,
 				A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */,
 				A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
@@ -1748,6 +1823,10 @@
 				A1B2C3D4E5F603F6 /* LocalChatPanelView.swift in Sources */,
 				A1B2C3D4E5F603F8 /* MessagesPanelView.swift in Sources */,
 				A1B2C3D4E5F60406 /* AccountFileStore.swift in Sources */,
+				A1B2C3D4E5F60520 /* WorldRenderEngine.swift in Sources */,
+				A1B2C3D4E5F60522 /* FilamentMetalRenderEngine.swift in Sources */,
+				A1B2C3D4E5F60524 /* WorldViewportView.swift in Sources */,
+				A1B2C3D4E5F60426 /* FilamentMetalBridge.mm in Sources */,
 				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
 				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
 				A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */,
@@ -1886,6 +1965,7 @@
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */,
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
+				A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */,
 				A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */,
 				A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
@@ -1986,6 +2066,15 @@
 		A1B2C3D4E5F60073 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/filament/include",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -2037,6 +2126,15 @@
 		A1B2C3D4E5F60074 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/filament/include",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
