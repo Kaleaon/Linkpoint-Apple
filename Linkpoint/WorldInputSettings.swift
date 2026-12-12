@@ -510,7 +510,7 @@ struct WorldInputSettingsView: View {
     }
 
     @ViewBuilder private var touchJoystickSection: some View {
-        Section(L10n.Shell.Controls.touchJoystick.key) {
+        Section {
             Picker(L10n.Shell.Controls.controlStyle.key, selection: $controlStyle) {
                 ForEach(MovementControlStyle.allCases, id: \.self) { style in
                     Text(style.label).tag(style)
@@ -530,6 +530,8 @@ struct WorldInputSettingsView: View {
             .disabled(controlStyle != .joystick)
             .accessibilityLabel("Joystick horizontal direction")
             .accessibilityHint("Turn steers left and right; Strafe sidesteps left and right. Only used when the control style is Touch Joystick.")
+        } header: {
+            Text(L10n.Shell.Controls.touchJoystick.key)
         } footer: {
             Text(L10n.Shell.Controls.theTouchJoystickIsThe.key)
                 .linkpointFont(.caption)
