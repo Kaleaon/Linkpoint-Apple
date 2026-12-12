@@ -211,9 +211,9 @@ struct WorldCockpitChip: View {
 struct WorldEssentialsCockpit: View {
     @Binding var state: WorldCockpitState
 
-    /// Open the voice controls (Android: `VOICE_MIXER`).
-    /// Host callback — the voice-mixer panel is a future piece.
-    var onOpenVoiceControls: () -> Void = {}
+    /// Open the voice controls (`VoiceMixerView`). When nil on iOS,
+    /// tapping the Voice chip presents `VoiceMixerView` directly.
+    var onOpenVoiceControls: (() -> Void)? = nil
     /// Recenter the XR rig (Android `xrManager.recenter()`).
     /// Host callback — no XR rig verb on iOS yet.
     var onRecenterXR: () -> Void = {}
@@ -229,7 +229,20 @@ struct WorldEssentialsCockpit: View {
     /// verb on iOS yet.
     var onClearBeacon: () -> Void = {}
 
+    #if canImport(UIKit)
+    @State private var showingVoiceMixer = false
+    #endif
+
     var body: some View {
+        cockpitRow
+            #if canImport(UIKit)
+            .sheet(isPresented: $showingVoiceMixer) {
+                VoiceMixerView()
+            }
+            #endif
+    }
+
+    private var cockpitRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 WorldCockpitChip(
@@ -237,7 +250,15 @@ struct WorldEssentialsCockpit: View {
                     systemImage: "mic.fill",
                     active: state.voiceActive,
                     accessibilityId: "world_voice_chip",
-                    onTap: onOpenVoiceControls
+                    onTap: {
+                        if let onOpenVoiceControls {
+                            onOpenVoiceControls()
+                        } else {
+                            #if canImport(UIKit)
+                            showingVoiceMixer = true
+                            #endif
+                        }
+                    }
                 )
                 WorldCockpitChip(
                     label: "Quick",

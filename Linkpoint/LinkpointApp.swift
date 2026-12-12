@@ -767,7 +767,7 @@ struct DockedSessionHost: View {
                 AnyView(CameraView())
             },
             "voice": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(VoiceModerationView())
+                AnyView(VoiceMixerView())
             },
         ]
     }
@@ -786,6 +786,7 @@ private enum SessionToolSheet: String, Identifiable {
     case director
     case lodSettings
     case voiceModeration
+    case soundSettings
     case privacy
     case motionSmoothing
     case language
@@ -1113,7 +1114,7 @@ struct SessionShellHost: View {
         case .parcel:
             presentedSheet = .tool(.localRegion)
         case .sound:
-            presentedSheet = .tool(.voiceModeration)
+            presentedSheet = .tool(.soundSettings)
         case .contacts:
             presentedSheet = .hub(.accountsAndLogs)
         case .blocked:
@@ -1166,6 +1167,9 @@ struct SessionShellHost: View {
             LodSettingsView()
         case .voiceModeration:
             VoiceModerationView()
+        case .soundSettings:
+            SoundSettingsView()
+                .environment(bridge)
         case .privacy:
             RecordingConsentView()
         case .motionSmoothing:
@@ -1459,6 +1463,7 @@ enum ActiveToolSheet: String, Identifiable, Hashable {
     case localRegion
     case quickPrefs
     case chatLogs
+    case voice
 
     var id: String { rawValue }
 }
@@ -1486,6 +1491,7 @@ enum SettingsDestination: Hashable {
     case clientAo
     case accessibility
     case language
+    case soundSettings
     case voiceModeration
     case privacy
     case omnifilter
@@ -1830,6 +1836,9 @@ struct ConnectedView: View {
                         Button(AppLocalization.string(.shellActionLocalRegion, locale: locale), systemImage: "server.rack") {
                             activeToolSheet = .localRegion
                         }
+                        Button("Voice", systemImage: "waveform") {
+                            activeToolSheet = .voice
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -1877,6 +1886,10 @@ struct ConnectedView: View {
                     Button(AppLocalization.string(.shellActionLocalRegion, locale: locale)) { activeToolSheet = .localRegion }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                    Button("Voice") { activeToolSheet = .voice }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("session_voice_button")
                 }
             }
         }
@@ -1984,6 +1997,15 @@ struct ConnectedView: View {
         }
         if let notice = bridge.selfModeratorMutedNotice {
             Text(notice)
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+        }
+        if bridge.voiceConnected {
+            Text("Voice: \(bridge.voiceChannelLabel) · \(bridge.microphoneMuted ? "Muted" : "Mic live")")
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+        } else if let voiceStatus = bridge.voiceStatusMessage {
+            Text(voiceStatus)
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
@@ -2136,6 +2158,9 @@ struct ConnectedView: View {
         case .chatLogs:
             ChatLogHistoryView()
                 .environment(bridge)
+        case .voice:
+            VoiceMixerView()
+                .environment(bridge)
         }
     }
 
@@ -2189,6 +2214,10 @@ struct ConnectedSettingsHubView: View {
                 }
 
                 Section("Audio & Privacy") {
+                    NavigationLink(value: SettingsDestination.soundSettings) {
+                        Label("Sound & Voice", systemImage: "speaker.wave.2")
+                    }
+                    .accessibilityIdentifier("session_sound_settings_button")
                     NavigationLink(value: SettingsDestination.voiceModeration) {
                         Label(AppLocalization.string(.shellActionVoiceModeration, locale: locale), systemImage: "mic")
                     }
@@ -2271,6 +2300,9 @@ struct ConnectedSettingsHubView: View {
             AccessibilitySettingsView(embeddedInNavigationStack: true)
         case .language:
             LanguageSettingsView(embeddedInNavigationStack: true)
+        case .soundSettings:
+            SoundSettingsView(embeddedInNavigationStack: true)
+                .environment(bridge)
         case .voiceModeration:
             VoiceModerationView(embeddedInNavigationStack: true)
         case .privacy:
@@ -2325,7 +2357,8 @@ private enum SettingsHubSheet: String, Identifiable {
     case groups
     case chatLogs
     case omnifilter
-    case voiceModeration
+    case voice
+    case soundSettings
     case privacy
     case macroConsole
     case textMode
@@ -2403,8 +2436,11 @@ struct SettingsHubView: View {
                     row("Message rules", systemImage: "line.3.horizontal.decrease.circle") {
                         activeSheet = .omnifilter
                     }
-                    row("Voice moderation", systemImage: "speaker.wave.2.fill") {
-                        activeSheet = .voiceModeration
+                    row("Voice", systemImage: "mic.fill", identifier: "session_voice_button") {
+                        activeSheet = .voice
+                    }
+                    row("Sound & voice", systemImage: "speaker.wave.2.fill", identifier: "session_sound_settings_button") {
+                        activeSheet = .soundSettings
                     }
                     row("Privacy", systemImage: "hand.raised.fill") { activeSheet = .privacy }
                 }
@@ -2544,8 +2580,11 @@ struct SettingsHubView: View {
         case .omnifilter:
             OmnifilterSettingsView()
                 .environment(bridge)
-        case .voiceModeration:
-            VoiceModerationView()
+        case .voice:
+            VoiceMixerView()
+                .environment(bridge)
+        case .soundSettings:
+            SoundSettingsView()
                 .environment(bridge)
         case .privacy:
             RecordingConsentView()
