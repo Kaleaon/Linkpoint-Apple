@@ -1,0 +1,227 @@
+// XCTest goldens for BuildStudioAssetPickerPolicy.swift
+// (mirror cycle 475, iOS; Android PR #306 merge 4fba852f).
+// Behaviour tests only — no source-string assertions.
+// UNVERIFIED-ON-APPLE: no Xcode/swift on the Linux VM.
+
+@testable import LinkpointCore
+import XCTest
+
+final class BuildStudioAssetPickerPolicyTests: XCTestCase {
+    private typealias Policy = BuildStudioAssetPickerPolicy
+
+    func testResolvedFaceCountMatchesPrimSculptAndMesh() {
+        XCTAssertEqual(Policy.resolvedFaceCount(primFaceCount: 6), 6)
+        XCTAssertEqual(Policy.resolvedFaceCount(primFaceCount: 3), 3)
+        XCTAssertEqual(Policy.resolvedFaceCount(primFaceCount: 1), 1)
+        XCTAssertEqual(Policy.resolvedFaceCount(sculptKind: .sculpt), 1)
+        XCTAssertEqual(Policy.resolvedFaceCount(sculptKind: .mesh), 8)
+        XCTAssertEqual(
+            Policy.resolvedFaceCount(meshFaceCount: 4, sculptKind: .mesh), 4
+        )
+        XCTAssertEqual(
+            Policy.resolvedFaceCount(
+                sculptKind: .mesh, materialIdCount: 2, explicitFaces: [5]
+            ), 6
+        )
+        XCTAssertEqual(Policy.resolvedFaceCount(primFaceCount: 0), 1)
+    }
+
+    func testTargetFacesRespectFaceCountAndClamp() {
+        XCTAssertEqual(Policy.resolveTargetFaces(faceIndex: -1, faceCount: 6),
+                       [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(Policy.resolveTargetFaces(faceIndex: -1, faceCount: 3),
+                       [0, 1, 2])
+        XCTAssertEqual(Policy.resolveTargetFaces(faceIndex: -1, faceCount: 1), [0])
+        XCTAssertEqual(Policy.resolveTargetFaces(faceIndex: 7, faceCount: 6), [5])
+        XCTAssertEqual(Policy.formatTargetFaceLabel(faceIndex: -1, faceCount: 6),
+                       "All Faces (6 faces)")
+        XCTAssertEqual(Policy.formatTargetFaceLabel(faceIndex: -1, faceCount: 1),
+                       "All Faces (1 face)")
+        XCTAssertEqual(Policy.formatTargetFaceLabel(faceIndex: 3, faceCount: 6),
+                       "Face F3")
+        XCTAssertEqual(Policy.formatTargetFaceLabel(faceIndex: -1), "All Faces")
+    }
+
+    func testInspectionFacePrefersFirstAssignedMaterial() {
+        let assigned = UUID()
+        let ids = [Policy.nilUuid, Policy.nilUuid, assigned]
+        XCTAssertEqual(
+            Policy.resolveInspectionFaceIndex(
+                faceIndex: -1, materialIds: ids, faceCount: 6
+            ), 2
+        )
+        XCTAssertEqual(
+            Policy.resolveInspectionFaceIndex(
+                faceIndex: -1, materialIds: ids, faceCount: 2
+            ), 0
+        )
+        XCTAssertEqual(
+            Policy.resolveInspectionFaceIndex(
+                faceIndex: 9, materialIds: ids, faceCount: 6
+            ), 5
+        )
+    }
+
+    func testParseRequiredUuidStrict() {
+        let id = UUID()
+        XCTAssertEqual(Policy.parseRequiredUuid(" \(id.uuidString) "), id)
+        XCTAssertNil(Policy.parseRequiredUuid(""))
+        XCTAssertNil(Policy.parseRequiredUuid("not-a-uuid"))
+        XCTAssertNil(Policy.parseRequiredUuid("1-2-3-4-5"))
+    }
+
+    func testTransactionalRollbackRestoresPreviousState() {
+        XCTAssertEqual(
+            Policy.resolvePbrCommitOutcome(
+                previousState: 0.25, nextState: 0.90, succeeded: true
+            ), 0.90
+        )
+        XCTAssertEqual(
+            Policy.resolvePbrCommitOutcome(
+                previousState: 0.25, nextState: 0.90, succeeded: false
+            ), 0.25
+        )
+        XCTAssertFalse(BuildStudioStatus(message: "ok").isError)
+        XCTAssertTrue(BuildStudioStatus(message: "bad", isError: true).isError)
+    }
+
+    func testBatchDecisionSingleFlushAndGuards() {
+        XCTAssertEqual(
+            Policy.batchDecision(inFlight: false, sides: [0, 1, 2, 3, 4, 5],
+                                 queuedCount: 6),
+            .flushOnce(validSides: [0, 1, 2, 3, 4, 5])
+        )
+        XCTAssertEqual(
+            Policy.batchDecision(inFlight: false, sides: [], queuedCount: 0),
+            .noValidSides
+        )
+        XCTAssertEqual(
+            Policy.batchDecision(inFlight: false, sides: [-1, -2], queuedCount: 0),
+            .noValidSides
+        )
+        XCTAssertEqual(
+            Policy.batchDecision(inFlight: true, sides: [0], queuedCount: 1),
+            .blockedInFlight
+        )
+        XCTAssertEqual(Policy.validBatchSides([2, 0, 2, -1, 0]), [2, 0])
+        // Partial queue must not flush (Android queuedAny defect).
+        XCTAssertEqual(
+            Policy.batchDecision(inFlight: false, sides: [0, 1, 2],
+                                 queuedCount: 2),
+            .queueIncomplete(validSides: [0, 1, 2], queuedCount: 2)
+        )
+    }
+
+    func testPickerFiltersByTypeUnwrapsLinksSearchesAndNames() {
+        let root = UUID()
+        let textures = UUID()
+        let materials = UUID()
+        let favorites = UUID()
+        let texAsset = UUID()
+        let matAsset = UUID()
+        let matItemId = UUID()
+        let folders = [
+            root: InventoryFolderInfo(
+                id: root, parentId: nil, name: "My Inventory",
+                typeDefault: -1, version: 1
+            ),
+            textures: InventoryFolderInfo(
+                id: textures, parentId: root, name: "Textures",
+                typeDefault: Policy.assetTexture, version: 1
+            ),
+            materials: InventoryFolderInfo(
+                id: materials, parentId: root, name: "Materials",
+                typeDefault: Policy.assetMaterial, version: 1
+            ),
+            favorites: InventoryFolderInfo(
+                id: favorites, parentId: materials, name: "Favorites",
+                typeDefault: -1, version: 1
+            ),
+        ]
+        let texItem = InventoryItemInfo(
+            id: UUID(), parentId: textures, name: "Copper Albedo",
+            assetType: Policy.assetTexture, description: "warm",
+            assetId: texAsset
+        )
+        let matItem = InventoryItemInfo(
+            id: matItemId, parentId: materials, name: "Brushed Copper PBR",
+            assetType: Policy.assetMaterial, description: "copper",
+            assetId: matAsset
+        )
+        let linkItem = InventoryItemInfo(
+            id: UUID(), parentId: favorites, name: "Copper Link",
+            assetType: Policy.assetLink, description: "",
+            assetId: matItemId
+        )
+        let snapshot = InventorySnapshot(
+            rootId: root, folders: folders,
+            items: [textures: [texItem], materials: [matItem],
+                    favorites: [linkItem]],
+            loaded: [root, textures, materials, favorites]
+        )
+
+        XCTAssertEqual(
+            Policy.defaultFolderId(in: snapshot, assetType: Policy.assetTexture),
+            textures
+        )
+        XCTAssertEqual(
+            Policy.defaultFolderId(in: snapshot, assetType: Policy.assetMaterial),
+            materials
+        )
+        XCTAssertEqual(
+            Policy.defaultFolderId(in: snapshot, assetType: 7), root
+        )
+
+        let texEntries = Policy.filterPickerEntries(
+            in: snapshot, currentFolderId: textures,
+            assetType: Policy.assetTexture, query: ""
+        )
+        XCTAssertFalse(texEntries.isGlobalSearch)
+        XCTAssertEqual(texEntries.items, [texItem])
+
+        let matEntries = Policy.filterPickerEntries(
+            in: snapshot, currentFolderId: materials,
+            assetType: Policy.assetMaterial, query: ""
+        )
+        XCTAssertEqual(matEntries.folders.map(\.id), [favorites])
+        XCTAssertEqual(matEntries.items, [matItem])
+
+        let linkEntries = Policy.filterPickerEntries(
+            in: snapshot, currentFolderId: favorites,
+            assetType: Policy.assetMaterial, query: ""
+        )
+        XCTAssertEqual(linkEntries.items, [linkItem])
+        XCTAssertEqual(
+            Policy.resolvePickerAssetId(in: snapshot, item: linkItem), matAsset
+        )
+
+        let search = Policy.filterPickerEntries(
+            in: snapshot, currentFolderId: root,
+            assetType: Policy.assetMaterial, query: "copper"
+        )
+        XCTAssertTrue(search.isGlobalSearch)
+        XCTAssertEqual(search.items.count, 2)
+
+        XCTAssertEqual(
+            Policy.resolveAssetDisplayName(in: snapshot, assetId: texAsset),
+            "Copper Albedo"
+        )
+        XCTAssertEqual(
+            Policy.resolveAssetDisplayName(in: snapshot, assetId: matAsset),
+            "Brushed Copper PBR"
+        )
+        XCTAssertEqual(
+            Policy.resolveAssetDisplayName(
+                in: snapshot, assetId: TextureEntry.blankId
+            ),
+            "Blank Texture"
+        )
+        XCTAssertNil(
+            Policy.resolveAssetDisplayName(in: snapshot, assetId: Policy.nilUuid)
+        )
+        XCTAssertEqual(
+            Policy.breadcrumbPath(in: snapshot, folderId: favorites).map(\.name),
+            ["My Inventory", "Materials", "Favorites"]
+        )
+    }
+}
