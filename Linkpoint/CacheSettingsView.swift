@@ -92,7 +92,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
 
@@ -101,17 +101,7 @@ struct CacheSettingsView: View {
     private var isEnabled: Bool { bridge.cachePreferences.isEnabled }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            Form {
+        Form {
                 Section {
                     // Budget — used / limit + free space, the
                     // trunk's "Cache Budget & Location" panel
@@ -120,18 +110,18 @@ struct CacheSettingsView: View {
                         Text("Used")
                         Spacer()
                         Text(usedText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                     }
                     HStack {
                         Text("Free space")
                         Spacer()
                         Text(freeText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                             .foregroundStyle(.secondary)
                     }
                     if cacheExceedsFreeSpace {
                         Text("Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     AccessibleLabeledSlider(
@@ -185,7 +175,7 @@ struct CacheSettingsView: View {
                     .accessibilityIdentifier("settings_cache_clear_all")
                     .disabled(!bridge.cacheReady)
                     Text("Per-account cache in the iOS Caches directory — never backed up to iCloud, never shared with another account. Cached bytes are asset data only; no password, token, or session key is ever cached.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Cache Budget")
@@ -217,10 +207,10 @@ struct CacheSettingsView: View {
                                 .disabled(!bridge.cacheReady)
                             }
                             Text(bucket.description)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                             Text(bucketStatsLine(bucket))
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
@@ -231,9 +221,8 @@ struct CacheSettingsView: View {
                     Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
                 }
             }
-            .navigationTitle("Cache")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { bridge.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!bridge.cacheReady)
@@ -254,6 +243,10 @@ struct CacheSettingsView: View {
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
+            .linkpointSheetChrome(
+                title: "Cache",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var usedText: String {

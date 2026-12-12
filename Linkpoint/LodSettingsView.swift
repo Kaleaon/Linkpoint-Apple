@@ -42,14 +42,13 @@ import SwiftUI
 /// the logged-in account, and applied to the renderer on the next
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // lodFactor — RenderVolumeLODFactor (spec §3.1).
                     AccessibleLabeledSlider(
@@ -117,7 +116,6 @@ struct LodSettingsView: View {
                     }
                 }
             }
-            .navigationTitle("LOD Settings")
             .onAppear {
                 // Load the live values into the draft — the bridge
                 // owns the persisted prefs; the draft is display state
@@ -126,6 +124,6 @@ struct LodSettingsView: View {
                 drawDistanceDraft = Double(bridge.drawDistance)
                 showLodDebugDraft = bridge.showLodDebug
             }
-        }
+            .linkpointSheetChrome(title: "LOD Settings")
     }
 }

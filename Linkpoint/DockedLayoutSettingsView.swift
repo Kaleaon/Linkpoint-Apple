@@ -47,7 +47,7 @@ struct DockedLayoutSettingsView: View {
                 }
                 if let statusText {
                     Text(statusText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                 }
             }
         }

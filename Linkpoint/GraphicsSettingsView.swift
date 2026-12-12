@@ -24,7 +24,7 @@
 //   defaults, never as invented iOS controls.
 // - The trunk's live V-Sync preview (display Hz + power state)
 //   reads the real iOS snapshot (`DevicePowerState.current` +
-//   `UIScreen.maximumFramesPerSecond`) — no invented battery API.
+//   active `UIWindowScene.screen.maximumFramesPerSecond`) — no invented battery API.
 // - Haptics: the toggle commits `hapticFeedbackEnabled` live and
 //   gates all app `.sensoryFeedback` triggers via `@Environment(\.hapticsEnabled)`.
 // - Every slider commits on edit end (the `LodSettingsView`
@@ -54,7 +54,7 @@ import SwiftUI
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -101,6 +101,7 @@ struct GraphicsSettingsView: View {
         return "Custom (~\(GraphicsPreset.byLevel(sliderLevel).label))"
     }
 
+    @MainActor
     private var liveVSyncDecision: VSyncDecision {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         return AdaptiveVSyncController().resolve(
@@ -110,6 +111,7 @@ struct GraphicsSettingsView: View {
         )
     }
 
+    @MainActor
     private var livePowerLabel: String {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         var label = "\(Int(DevicePowerState.currentDisplayRefreshHz().rounded())) Hz display"
@@ -137,20 +139,10 @@ struct GraphicsSettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            formContent
-        } else {
-            NavigationStack {
-                formContent
-            }
-        }
-    }
-
-    private var formContent: some View {
         Form {
                 Section {
                     Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Picker("3D render engine", selection: Binding(
                         get: { RenderBackend.byKey(prefs.renderBackendKey) },
@@ -170,13 +162,13 @@ struct GraphicsSettingsView: View {
                     .pickerStyle(.inline)
                     .accessibilityLabel("3D render engine")
                     Text(bridge.renderBackendStatus.statusLine)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_render_engine_status")
                     if bridge.renderBackendStatus.fallbackOccurred,
                        let reason = bridge.renderBackendStatus.fallbackReason {
                         Text(reason)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -203,7 +195,8 @@ struct GraphicsSettingsView: View {
                     )
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Picker("V-Sync mode", selection: Binding(
                             get: { prefs.vsyncMode },
                             set: { next in
@@ -221,7 +214,7 @@ struct GraphicsSettingsView: View {
                         .pickerStyle(.segmented)
                         .accessibilityLabel("V-Sync mode")
                         Text("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge) (\(livePowerLabel)).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings_vsync_live_summary")
                     }
@@ -295,7 +288,7 @@ struct GraphicsSettingsView: View {
                     Text(prefs.adaptiveQualityEnabled
                         ? "\(bridge.adaptiveQualityStatus). Steps the quality preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55) — never above the preset you chose. The Metal world view does not exist yet, so no frame-rate samples arrive and the level stays at your preset until the renderer leg wires the feed."
                         : "Off — your quality preset is never changed automatically. Turn it on to let the viewer step the preset down on sustained low FPS (below 24) and back up on sustained headroom (above 55), never above the preset you chose.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_adaptive_quality_summary")
                 } header: {
@@ -316,7 +309,7 @@ struct GraphicsSettingsView: View {
                     }
                     if prefs.savedPresets.isEmpty {
                         Text("Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(prefs.savedPresets, id: \.name) { preset in
@@ -328,7 +321,7 @@ struct GraphicsSettingsView: View {
                                 Spacer()
                                 if activeSavedPreset?.name.lowercased() == preset.name.lowercased() {
                                     Text("Active")
-                                        .font(.footnote)
+                                        .linkpointFont(.footnote)
                                         .foregroundStyle(.secondary)
                                 }
                                 Button(role: .destructive) {
@@ -488,7 +481,7 @@ struct GraphicsSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(level.label)
                                 Text(level.note)
-                                    .font(.footnote)
+                                    .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
                             }
                             .tag(level.value)
@@ -499,12 +492,13 @@ struct GraphicsSettingsView: View {
                     .accessibilityIdentifier("settings_shadow_detail_picker")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Spot shadow maps in use")
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -610,7 +604,7 @@ struct GraphicsSettingsView: View {
                             accessibilityIdentifier: "settings_glow_toggle"
                         )
                         Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     AccessibleLabeledSlider(
@@ -654,7 +648,7 @@ struct GraphicsSettingsView: View {
                         if bridge.showLodDebug {
                             LodDebugOverlayView()
                             Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -676,7 +670,6 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
-            .navigationTitle("Graphics & Quality")
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
@@ -714,6 +707,10 @@ struct GraphicsSettingsView: View {
             } message: {
                 Text("Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.")
             }
+            .linkpointSheetChrome(
+                title: "Graphics & Quality",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     @ViewBuilder
@@ -738,7 +735,7 @@ struct GraphicsSettingsView: View {
                 Text("Interpolation time")
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(motion.interpolationTime)) s")
-                    .font(.body.monospacedDigit())
+                    .linkpointFont(.body, monospacedDigit: true)
                     .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(motion.interpolationTime)) seconds")
             }
             Stepper(
@@ -750,7 +747,7 @@ struct GraphicsSettingsView: View {
             .disabled(true)
             .accessibilityLabel("Interpolation time, disabled")
             Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -758,7 +755,7 @@ struct GraphicsSettingsView: View {
                 Text("Interpolation phase out")
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(motion.phaseOut)) s")
-                    .font(.body.monospacedDigit())
+                    .linkpointFont(.body, monospacedDigit: true)
                     .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(motion.phaseOut)) seconds")
             }
             Stepper(
@@ -770,7 +767,7 @@ struct GraphicsSettingsView: View {
             .disabled(true)
             .accessibilityLabel("Interpolation phase out, disabled")
             Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -778,7 +775,7 @@ struct GraphicsSettingsView: View {
                 Text("Region crossing interpolation time")
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) s")
-                    .font(.body.monospacedDigit())
+                    .linkpointFont(.body, monospacedDigit: true)
                     .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) seconds")
             }
             Stepper(
@@ -790,18 +787,18 @@ struct GraphicsSettingsView: View {
             .disabled(true)
             .accessibilityLabel("Region crossing interpolation time, disabled")
             Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 4) {
             Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text("Tick state: \(bridge.motionTickStateLabel)")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
