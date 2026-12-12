@@ -165,7 +165,7 @@ struct ActionErrorBanner: View {
     var dismissAccessibilityIdentifier: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let card = VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
@@ -195,7 +195,11 @@ struct ActionErrorBanner: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Color.red.opacity(0.35), lineWidth: 1)
         )
-        .linkpointAssertiveAlert(message)
+        #if canImport(UIKit)
+        card.linkpointAssertiveAlert(message)
+        #else
+        card
+        #endif
     }
 
     @ViewBuilder
