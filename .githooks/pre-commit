@@ -1,0 +1,56 @@
+#!/bin/sh
+# Pre-commit hook: validate staged shell scripts, whitespace/conflict markers,
+# and run `swift build` when Swift sources or Package.swift are staged.
+set -eu
+if (set -o pipefail) 2>/dev/null; then
+  set -o pipefail
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+echo "== [pre-commit] Checking staged whitespace and conflict markers"
+git diff --cached --check
+
+STAGED_LIST="$(mktemp)"
+trap 'rm -f "$STAGED_LIST"' EXIT INT TERM
+git diff --cached --name-only --diff-filter=ACMR > "$STAGED_LIST"
+
+SWIFT_CHANGED=0
+SHELL_CHECKED=0
+
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+
+  case "$file" in
+    *.sh|.githooks/*)
+      echo "== [pre-commit] Checking POSIX sh syntax: $file"
+      git show ":$file" | sh -n
+      SHELL_CHECKED=$((SHELL_CHECKED + 1))
+      ;;
+  esac
+
+  case "$file" in
+    *.swift|Package.swift)
+      SWIFT_CHANGED=1
+      ;;
+  esac
+done < "$STAGED_LIST"
+
+if [ "$SHELL_CHECKED" -gt 0 ]; then
+  echo "OK: $SHELL_CHECKED staged shell script(s) passed sh -n."
+fi
+
+if [ "$SWIFT_CHANGED" -eq 1 ]; then
+  echo "== [pre-commit] Swift changes staged — running swift build"
+  if ! command -v swift >/dev/null 2>&1; then
+    echo "FAIL: 'swift' command not found in PATH." >&2
+    echo "Install Swift before committing Swift changes:" >&2
+    echo "  - macOS: install Xcode or run 'xcode-select --install'" >&2
+    echo "  - Linux: install the Swift 5.9+ toolchain from https://www.swift.org/install/linux/" >&2
+    exit 1
+  fi
+  swift build
+fi
+
+echo "PASS: pre-commit checks succeeded."
