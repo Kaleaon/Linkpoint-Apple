@@ -1,0 +1,269 @@
+// Mirror cycle 475 (iOS): Android PR #306 merge 4fba852f
+// "Add Build Studio inventory asset picker and transactional
+// batch PBR commits" (8f +1501/-175), translated to iOS
+// parameters: touch, single-window phone/tablet, safe areas,
+// strict lifecycle. iOS has no Build Studio sheet yet, so this
+// bounded chunk is the pure policy layer the sheet will drive:
+// resolved face counts, face targeting/inspection, strict UUID
+// parsing, typed status, transactional PBR commit outcome,
+// single-POST batch planning, and the inventory asset picker
+// (default folder, link unwrapping, type filter, loaded search,
+// breadcrumbs, display names) over the existing
+// InventorySnapshot. Remainder (catch-up): the SwiftUI picker
+// sheet itself (48 pt targets, safe-area insets), Build Studio
+// host wiring, and the live ModifyMaterialParams session send.
+//
+// Credited prior iOS work, not duplicated: InventorySnapshot /
+// InventoryVisibleEntries / resolveLinkedItem (Inventory.swift,
+// cycle 473 tabs/sharing), TextureEntry.blankId, PrimVolume
+// face geometry (PrimVolumeTests).
+//
+// Android defects deliberately NOT copied:
+//  - partial batch queue still flushed (queuedAny) -> the plan
+//    requires every valid side queued before the single flush.
+//  - defaultFolderIdForAssetType used map firstOrNull
+//    (nondeterministic with duplicate typeDefault) -> sorted
+//    deterministic pick.
+//  - UUID.fromString accepts non-canonical short forms ->
+//    Foundation UUID(uuidString:) canonical-only.
+//  - brittle source-string tests -> behaviour tests only.
+// UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed.
+
+import Foundation
+
+/// Typed status banner state (Android BuildStudioStatus):
+/// distinguishes error vs success styling.
+struct BuildStudioStatus: Equatable {
+    let message: String
+    var isError: Bool = false
+}
+
+enum BuildStudioAssetPickerPolicy {
+    static let assetTexture = 0     // AT_TEXTURE
+    static let assetMaterial = 57   // AT_MATERIAL
+    static let assetLink = 24       // AT_LINK
+    static let defaultMaxFaces = 8  // SimObject.DEFAULT_MAX_FACES
+    /// Picker rows / controls (Android 48 dp; above 44 pt HIG).
+    static let minTouchTarget: Double = 48
+    static let modifyMaterialParamsCap = "ModifyMaterialParams"
+    static let nilUuid = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    enum SculptKind: Equatable {
+        case none
+        case sculpt
+        case mesh
+    }
+
+    /// Android SimObject.resolvedFaceCount: decoded mesh count
+    /// wins when positive; sculpt is 1 face; mesh without
+    /// geometry infers from material ids / explicit texture
+    /// faces, else 8; parametric prims use PrimVolume's count.
+    static func resolvedFaceCount(
+        meshFaceCount: Int? = nil,
+        sculptKind: SculptKind = .none,
+        materialIdCount: Int = 0,
+        explicitFaces: [Int] = [],
+        primFaceCount: Int = defaultMaxFaces
+    ) -> Int {
+        if let meshFaceCount, meshFaceCount > 0 { return meshFaceCount }
+        switch sculptKind {
+        case .sculpt:
+            return 1
+        case .mesh:
+            let explicitMax = (explicitFaces.max() ?? -1) + 1
+            let inferred = max(materialIdCount, explicitMax)
+            return inferred > 0 ? inferred : defaultMaxFaces
+        case .none:
+            return max(primFaceCount, 1)
+        }
+    }
+
+    /// Face selection expansion bounded by the resolved count:
+    /// negative = all faces; otherwise clamped into range.
+    static func resolveTargetFaces(
+        faceIndex: Int,
+        faceCount: Int = defaultMaxFaces
+    ) -> [Int] {
+        let count = max(faceCount, 1)
+        return faceIndex < 0
+            ? Array(0..<count)
+            : [min(max(faceIndex, 0), count - 1)]
+    }
+
+    /// Face to inspect for PBR state: explicit index clamped;
+    /// "All Faces" prefers the first assigned non-NIL material.
+    static func resolveInspectionFaceIndex(
+        faceIndex: Int,
+        materialIds: [UUID],
+        faceCount: Int = defaultMaxFaces
+    ) -> Int {
+        let count = max(faceCount, 1)
+        if faceIndex >= 0 { return min(faceIndex, count - 1) }
+        let firstAssigned = materialIds.firstIndex { $0 != nilUuid } ?? -1
+        return (0..<count).contains(firstAssigned) ? firstAssigned : 0
+    }
+
+    static func formatTargetFaceLabel(
+        faceIndex: Int,
+        faceCount: Int? = nil
+    ) -> String {
+        if faceIndex >= 0 { return "Face F\(faceIndex)" }
+        if let faceCount, faceCount > 0 {
+            return "All Faces (\(faceCount) \(faceCount == 1 ? "face" : "faces"))"
+        }
+        return "All Faces"
+    }
+
+    /// Strict required-UUID parse (Legacy Texture / Base
+    /// Material): blank or malformed blocks the apply.
+    static func parseRequiredUuid(_ input: String) -> UUID? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        return UUID(uuidString: trimmed)
+    }
+
+    /// Transactional optimistic-commit outcome: keep the next
+    /// editor state only when the simulator confirmed.
+    static func resolvePbrCommitOutcome<State>(
+        previousState: State,
+        nextState: State,
+        succeeded: Bool
+    ) -> State {
+        succeeded ? nextState : previousState
+    }
+
+    // MARK: - Transactional batch PBR commit planning
+
+    enum BatchDecision: Equatable {
+        case blockedInFlight
+        case noValidSides
+        /// Some valid side failed to queue: do not flush a
+        /// partial batch (Android flushed queuedAny).
+        case queueIncomplete(validSides: [Int], queuedCount: Int)
+        /// Exactly one ModifyMaterialParams POST for these sides.
+        case flushOnce(validSides: [Int])
+    }
+
+    /// Distinct non-negative sides, order preserved (Android
+    /// commitFacesMaterialEdit filtering).
+    static func validBatchSides(_ sides: [Int]) -> [Int] {
+        var seen = Set<Int>()
+        return sides.filter { $0 >= 0 && seen.insert($0).inserted }
+    }
+
+    static func batchDecision(
+        inFlight: Bool,
+        sides: [Int],
+        queuedCount: Int
+    ) -> BatchDecision {
+        if inFlight { return .blockedInFlight }
+        let valid = validBatchSides(sides)
+        if valid.isEmpty { return .noValidSides }
+        if queuedCount < valid.count {
+            return .queueIncomplete(validSides: valid, queuedCount: queuedCount)
+        }
+        return .flushOnce(validSides: valid)
+    }
+
+    // MARK: - Inventory asset picker
+
+    /// Initial folder for an asset type: the system folder with
+    /// matching typeDefault (0 Textures, 57 Materials), else
+    /// root. Deterministic when duplicates exist.
+    static func defaultFolderId(
+        in snapshot: InventorySnapshot,
+        assetType: Int
+    ) -> UUID? {
+        let matches = snapshot.folders.values
+            .filter { $0.typeDefault == assetType }
+            .sorted { ($0.name.lowercased(), $0.id.uuidString)
+                < ($1.name.lowercased(), $1.id.uuidString) }
+        return matches.first?.id ?? snapshot.rootId
+    }
+
+    /// Real asset UUID for an item, unwrapping loaded AT_LINK
+    /// items; nil for unresolved links / NIL asset ids.
+    static func resolvePickerAssetId(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> UUID? {
+        let resolved = snapshot.resolveLinkedItem(item)
+        if resolved.assetType == assetLink { return nil }
+        guard let assetId = resolved.assetId, assetId != nilUuid else { return nil }
+        return assetId
+    }
+
+    private static func matchesAsset(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo,
+        assetType: Int
+    ) -> Bool {
+        let resolved = snapshot.resolveLinkedItem(item)
+        if resolved.assetType != assetType { return false }
+        return resolvePickerAssetId(in: snapshot, item: item) != nil
+    }
+
+    /// Picker entries: blank query = child folders + matching
+    /// items in the current folder; non-blank = search across
+    /// all loaded items by name/description. Sorted by name.
+    static func filterPickerEntries(
+        in snapshot: InventorySnapshot,
+        currentFolderId: UUID,
+        assetType: Int,
+        query: String
+    ) -> InventoryVisibleEntries {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            let items = (snapshot.items[currentFolderId] ?? [])
+                .filter { matchesAsset(in: snapshot, item: $0, assetType: assetType) }
+                .sorted { $0.name.lowercased() < $1.name.lowercased() }
+            return InventoryVisibleEntries(
+                isGlobalSearch: false,
+                folders: snapshot.children(of: currentFolderId),
+                items: items)
+        }
+        let needle = trimmed.lowercased()
+        let items = snapshot.items.values.flatMap { $0 }
+            .filter { matchesAsset(in: snapshot, item: $0, assetType: assetType) }
+            .filter {
+                $0.name.lowercased().contains(needle)
+                    || $0.description.lowercased().contains(needle)
+            }
+            .sorted { $0.name.lowercased() < $1.name.lowercased() }
+        return InventoryVisibleEntries(
+            isGlobalSearch: true, folders: [], items: items)
+    }
+
+    /// Loaded item name for a resolved asset id; Blank Texture
+    /// is named without an inventory lookup.
+    static func resolveAssetDisplayName(
+        in snapshot: InventorySnapshot,
+        assetId: UUID?
+    ) -> String? {
+        guard let assetId, assetId != nilUuid else { return nil }
+        if assetId == TextureEntry.blankId { return "Blank Texture" }
+        for list in snapshot.items.values {
+            for item in list
+            where resolvePickerAssetId(in: snapshot, item: item) == assetId {
+                return item.name.isEmpty ? nil : item.name
+            }
+        }
+        return nil
+    }
+
+    /// Cycle-safe breadcrumb path from root down to a folder.
+    static func breadcrumbPath(
+        in snapshot: InventorySnapshot,
+        folderId: UUID
+    ) -> [InventoryFolderInfo] {
+        var path: [InventoryFolderInfo] = []
+        var visited = Set<UUID>()
+        var current: UUID? = folderId
+        while let id = current, visited.insert(id).inserted {
+            guard let folder = snapshot.folders[id] else { break }
+            path.append(folder)
+            current = folder.parentId
+        }
+        return path.reversed()
+    }
+}
