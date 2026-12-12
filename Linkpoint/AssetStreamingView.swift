@@ -258,6 +258,8 @@ struct AssetStreamingView: View {
                     Text(LocalizedStringKey("streaming.capabilities.footer"))
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(
                 title: "Asset Streaming",
                 embeddedInNavigationStack: embeddedInNavigationStack

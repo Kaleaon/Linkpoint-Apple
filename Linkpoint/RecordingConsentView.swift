@@ -66,6 +66,8 @@ struct RecordingConsentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Privacy")
             .toolbar {
                 if !embeddedInNavigationStack {

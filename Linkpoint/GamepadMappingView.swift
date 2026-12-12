@@ -150,6 +150,8 @@ struct GamepadMappingDiagramView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Controller Mapping")
         .onAppear {
             controller.visualMapperActive = true
@@ -484,6 +486,8 @@ struct GamepadMappingDiagramView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Bind \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

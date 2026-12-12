@@ -239,6 +239,8 @@ struct ClientAoSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Animation Overrider")
             .navigationBarTitleDisplayMode(.inline)
     }

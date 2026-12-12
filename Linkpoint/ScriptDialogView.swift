@@ -118,6 +118,8 @@ struct ScriptDialogView: View {
                     }
                     .background(.bar)
                 }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }

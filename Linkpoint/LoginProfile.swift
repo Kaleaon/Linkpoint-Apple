@@ -195,6 +195,62 @@ enum LoginProfileStore {
     }
 }
 
+/// Pure login-button gating rules and inline status copy shared between
+/// `LoginView` and unit tests.
+enum LoginGatingPolicy {
+    static func canSubmit(
+        working: Bool,
+        name: String,
+        password: String,
+        tosAccepted: Bool
+    ) -> Bool {
+        !working
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !password.isEmpty
+            && tosAccepted
+    }
+
+    /// Returns an explicit inline explanation when `Log in` is disabled,
+    /// or `nil` when submission is enabled or already in flight.
+    static func disabledReason(
+        working: Bool,
+        name: String,
+        password: String,
+        tosAccepted: Bool
+    ) -> String? {
+        if working { return nil }
+        let nameBlank = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let passwordBlank = password.isEmpty
+        switch (nameBlank, passwordBlank, tosAccepted) {
+        case (true, true, false):
+            return "Enter your avatar name and password, and accept the Terms of Service to log in."
+        case (true, true, true):
+            return "Enter your avatar name and password to log in."
+        case (true, false, false):
+            return "Enter your avatar name and accept the Terms of Service to log in."
+        case (false, true, false):
+            return "Enter your password and accept the Terms of Service to log in."
+        case (true, false, true):
+            return "Enter your avatar name to log in."
+        case (false, true, true):
+            return "Enter your password to log in."
+        case (false, false, false):
+            return "Accept the Terms of Service above to enable Log in."
+        case (false, false, true):
+            return nil
+        }
+    }
+
+    /// VoiceOver polite status announcement when Terms of Service
+    /// acceptance changes on the login screen.
+    static func tosAnnouncement(accepted: Bool, gridLabel: String) -> String {
+        if accepted {
+            return "Terms of Service accepted for \(gridLabel)."
+        }
+        return "Terms of Service required for \(gridLabel). Log in is disabled until you agree."
+    }
+}
+
 /// Pure-Swift phase projection of `SessionBridge`'s `LoginState`
 /// so login retry eligibility and MFA token gating can be verified
 /// inside `LinkpointCore` without `UIKit` or `linkpoint_base`.
