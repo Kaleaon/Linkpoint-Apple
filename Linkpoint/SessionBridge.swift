@@ -988,6 +988,7 @@ final class SessionBridge: ObservableObject {
     /// logout; the bytes stay on disk under the account root.
     private var cacheManager: AssetCacheManager?
     private var streamingCacheController: StreamingCacheController?
+    private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
     /// The cycle-120 background asset cache engine (write-behind
     /// glTF cache + avatar prefetch + auto-purge monitor). Built
     /// with the cache manager on login, stopped on logout; the
@@ -2146,6 +2147,7 @@ final class SessionBridge: ObservableObject {
                 self.cacheAccount = nil
                 self.cacheManager = nil
                 self.streamingCacheController = nil
+                self.cacheOverviewCoordinator.reset()
                 self.cacheOverview = nil
                 // Background asset cache engine (mirror cycle 120):
                 // stop the writer/monitor/prefetch timers; the
@@ -9124,10 +9126,19 @@ final class SessionBridge: ObservableObject {
         // just built. A previous engine (re-login) is stopped
         // first — its hooks detach from the old manager's caches.
         backgroundCacheEngine?.stop()
-        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self] _ in
-            // The monitor timer fires on a utility queue; the
-            // bridge is @MainActor, so hop to main.
-            DispatchQueue.main.async { self?.refreshCacheOverview() }
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self, weak manager] overview in
+            // The monitor timer fires on a utility queue with a precomputed
+            // CacheOverview; hop to @MainActor and assign directly without
+            // recomputing manager.overview() on the main thread.
+            Task { @MainActor [weak self, weak manager] in
+                guard let self, let manager else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
         }
         engine.start()
         engine.startAvatarPrefetcher(
@@ -9147,14 +9158,18 @@ final class SessionBridge: ObservableObject {
 
     /// Refresh the published cache overview from the manager
     /// (the Cache sheet's Refresh button + the sheet's
-    /// onAppear). A nil manager leaves the overview nil — the
-    /// sheet shows "—", never zeros, before login.
+    /// onAppear) on a background utility task so `@MainActor`
+    /// never blocks on filesystem or cache locks. Overlapping
+    /// requests are coalesced with a sequence counter so older
+    /// snapshots cannot overwrite newer ones. A nil manager
+    /// leaves the overview nil — the sheet shows "—", never
+    /// zeros, before login.
     func refreshCacheOverview() {
-        guard let manager = cacheManager else {
-            cacheOverview = nil
-            return
-        }
-        cacheOverview = manager.overview()
+        cacheOverviewCoordinator.refresh(
+            manager: cacheManager,
+            isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+            apply: { [weak self] value in self?.cacheOverview = value }
+        )
     }
 
     /// The current cache preferences value, for the settings UI.
