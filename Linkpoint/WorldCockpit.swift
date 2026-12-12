@@ -132,6 +132,10 @@ struct WorldCockpitState: Equatable {
     /// (Android `camModeLabel`, e.g. "Orbit"). "Orbit" until
     /// the camera rig feeds it.
     var cameraModeLabel: String = "Orbit"
+    /// Build Studio inspector availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var buildStudioAvailable: Bool = false
 
     /// The AO chip label, verbatim from Android: `AO ·
     /// <slot shortLabel>` while enabled, else `AO`.
