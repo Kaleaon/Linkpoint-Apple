@@ -94,20 +94,6 @@ enum MovementDispatchConstants {
     static let keyTapTurnRad: Float = 0.08
 }
 
-// MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
-
-/// The portable step numbers for the world view's single-pointer controls
-/// (hosted here in pure Swift so both `LinkpointCore` and `Linkpoint` can
-/// reference them without importing UIKit).
-enum WorldStepInput {
-    /// A tap's step duration, in milliseconds (`STEP_NUDGE_MS = 350`).
-    static let nudgeMs: Int = 350
-    /// One turn tap's orbit step, in radians (`STEP_TURN_RAD = 0.28`).
-    static let turnStepRad: Float = 0.28
-    /// One zoom tap's camera move, in metres (`CAMERA_ZOOM_STEP_METERS = 1.4`).
-    static let zoomStepMeters: Float = 1.4
-}
-
 // MARK: - AutoPilot state (trunk `core/model/AutoPilotState`, B346-2)
 
 /// Shell mirror of the trunk's `AutoPilotState` (Idle / Following /

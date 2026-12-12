@@ -258,7 +258,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
 /// `WorldEssentialsCockpit`, `WorldZenToggle`, `WorldDrawerMount`,
 /// `WorldMovementPad`, and the auto-fallback banner.
 struct WorldViewportView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
 
