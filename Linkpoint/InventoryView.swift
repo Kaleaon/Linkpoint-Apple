@@ -898,7 +898,8 @@ struct InventoryView: View {
                 }
             }
             mutationBusy = false
-            commerceInventoryStore.refreshInventorySnapshot()
+            let refreshSnapshot: () -> Void = commerceInventoryStore.refreshInventorySnapshot
+            refreshSnapshot()
             bulkSelection.clear()
             isSelecting = false
             if !failures.isEmpty {
@@ -953,7 +954,8 @@ struct InventoryView: View {
                         if err != nil {
                             deepSearchErrors += 1
                         }
-                        commerceInventoryStore.refreshInventorySnapshot()
+                        let refreshSnapshot: () -> Void = commerceInventoryStore.refreshInventorySnapshot
+                        refreshSnapshot()
                     }
                 }
             }
