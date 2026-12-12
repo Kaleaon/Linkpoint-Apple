@@ -4,12 +4,13 @@
 # Default checks (Linux and macOS):
 #   1. POSIX shell syntax validation (`sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
-#   3. `swift build` (LinkpointCore)
-#   4. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml:L78-L87)
+#   3. Xcode project manifest parity (`python3 scripts/check-pbxproj-manifest.py`)
+#   4. `swift build` (LinkpointCore)
+#   5. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
 #
 # Optional macOS simulator mode (--simulator [path-to-linkpoint-base]):
-#   5. Builds linkpoint_base.xcframework (when missing) and runs `xcodebuild test`
-#      on an available iOS Simulator (mirrors .github/workflows/appetize.yml:L127-L164).
+#   6. Builds linkpoint_base.xcframework (when missing) and runs `xcodebuild test`
+#      on an available iOS Simulator (mirrors .github/workflows/appetize.yml).
 #
 # Usage:
 #   sh scripts/local-ci-check.sh
@@ -63,7 +64,7 @@ done
 
 cd "$REPO_ROOT"
 
-echo "== [1/4] Validating POSIX shell syntax (sh -n)"
+echo "== [1/5] Validating POSIX shell syntax (sh -n)"
 SCRIPT_COUNT=0
 for script in scripts/*.sh .githooks/*; do
   if [ -f "$script" ]; then
@@ -77,7 +78,7 @@ if [ "$SCRIPT_COUNT" -eq 0 ]; then
 fi
 echo "OK: $SCRIPT_COUNT shell script(s) and hook(s) passed sh -n."
 
-echo "== [2/4] Checking whitespace and merge-conflict markers"
+echo "== [2/5] Checking whitespace and merge-conflict markers"
 git diff --check
 git diff --cached --check
 if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
@@ -87,7 +88,16 @@ if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
 fi
 echo "OK: no whitespace errors or merge-conflict markers found."
 
-echo "== [3/4] Checking Swift toolchain and running swift build"
+echo "== [3/5] Verifying Xcode project manifest parity"
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "FAIL: 'python3' command not found in PATH." >&2
+  echo "Install Python 3 before running local CI checks." >&2
+  exit 1
+fi
+python3 scripts/check-pbxproj-manifest.py
+echo "OK: Xcode project manifest matches Swift sources on disk."
+
+echo "== [4/5] Checking Swift toolchain and running swift build"
 if ! command -v swift >/dev/null 2>&1; then
   echo "FAIL: 'swift' command not found in PATH." >&2
   echo "Install Swift before committing or pushing:" >&2
@@ -98,11 +108,11 @@ fi
 swift --version
 swift build
 
-echo "== [4/4] Running SwiftPM unit tests (swift test)"
+echo "== [5/5] Running SwiftPM unit tests (swift test)"
 swift test
 
 if [ "$RUN_SIMULATOR" -eq 1 ]; then
-  echo "== [5/5] Running Xcode iOS Simulator tests (LinkpointTests)"
+  echo "== [6/6] Running Xcode iOS Simulator tests (LinkpointTests)"
   if [ "$(uname -s)" != "Darwin" ]; then
     echo "FAIL: --simulator requires macOS with Xcode; this host is $(uname -s)." >&2
     exit 1
