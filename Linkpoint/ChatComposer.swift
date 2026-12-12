@@ -74,47 +74,67 @@ enum OmnifilterImportOutcome {
 /// pure classification, testable without a session. The bridge
 /// performs the side effects (macro run / core `sendChatLine`).
 enum ChatComposerRoute: Equatable {
-    /// Blank after trim — nothing happens.
+    /// Blank after trim (or bare trigger with no body) — nothing happens.
     case empty
     /// A `/lua` macro line — runs through `runMacroCommand`, never chat.
     case macro
-    /// A CmdLine candidate — the first word is a configured command
-    /// word; the core decides consumption (the shell never consumes
+    /// A CmdLine candidate on channel 0 — the first word is a configured
+    /// command word; the core decides consumption (the shell never consumes
     /// a line on its own word-table read).
-    case cmdLineCandidate(command: CmdLineCommandValue)
-    /// Ordinary chat — sent as Say on channel 0.
-    case chat
+    case cmdLineCandidate(command: CmdLineCommandValue, text: String, chatType: Int, channel: Int)
+    /// Ordinary or triggered chat — sent with resolved text, chatType, and channel.
+    case chat(text: String, chatType: Int, channel: Int)
 }
 
 enum ChatComposer {
-    /// Classify one composer line. `luaPrefix` is the configured
-    /// `/lua` prefix (default `/lua`); `cmdLine` is the account's
-    /// CmdLine preferences (disabled → no step 5, every line goes
-    /// to chat — the `/lua` check still runs, U-59 is independent
-    /// of the toggle).
+    /// Classify one composer line in strict pipeline order:
+    /// 1. Trim
+    /// 2. `/lua` prefix (always first, independent of channel/range)
+    /// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/shout`, `/<channel>`)
+    /// 4. Gesture expansion (reserved)
+    /// 5. CmdLine word match (ONLY on channel 0 when no trigger matched)
+    /// 6. Ordinary chat with resolved text, `chatType`, and `channel`
     static func classify(
-        line: String, luaPrefix: String, cmdLine: CmdLinePreferences
+        line: String,
+        luaPrefix: String,
+        cmdLine: CmdLinePreferences,
+        speechRange: LocalChatSpeechRange = .say,
+        channel: Int = 0
     ) -> ChatComposerRoute {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { return .empty }
-        if trimmed.hasPrefix(luaPrefix) { return .macro }
-        guard cmdLine.enabled else { return .chat }
-        let word = CmdLineParsing.firstWord(trimmed)
-        if let command = cmdLine.commandForWord(word) {
-            return .cmdLineCandidate(command: command)
+        switch LocalChatPipeline.classify(
+            line: line,
+            luaPrefix: luaPrefix,
+            speechRange: speechRange,
+            channel: channel,
+            cmdLineEnabled: cmdLine.enabled,
+            lookupCommand: { cmdLine.commandForWord($0) }
+        ) {
+        case .empty:
+            return .empty
+        case .macro:
+            return .macro
+        case .cmdLineCandidate(let command, let text, let chatType, let resolvedChannel):
+            return .cmdLineCandidate(
+                command: command,
+                text: text,
+                chatType: chatType,
+                channel: resolvedChannel
+            )
+        case .chat(let text, let chatType, let resolvedChannel):
+            return .chat(text: text, chatType: chatType, channel: resolvedChannel)
         }
-        return .chat
     }
 }
 
-/// The chat composer bar: a single-line field + Send button. The
-/// bridge owns the send (`SessionBridge.sendChatLine`); this view
-/// owns only the text and the submit gesture. Presented inline in
-/// `ConnectedView` until the iOS shell grows a CHAT · 2010 screen —
-/// the same placeholder pattern as the other sheets.
+/// The chat composer bar: speech-range picker (Whisper / Say / Shout),
+/// explicit channel selector, single-line field, mention-completion chips,
+/// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
+/// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
     @EnvironmentObject private var bridge: SessionBridge
     @State private var text = ""
+    @State private var speechRange: LocalChatSpeechRange = .say
+    @State private var channelInput = "0"
     @State private var lastOutcome: String?
 
     /// Chat-bar focus state (W9, mirror cycle 347): the field
@@ -138,6 +158,10 @@ struct ChatComposerView: View {
     /// from the presence chip above the composer.
     @State private var showingPresenceSettings = false
 
+    private var selectedChannel: Int {
+        Int(channelInput.trimmingCharacters(in: .whitespaces)) ?? 0
+    }
+
     // Mirror cycle 139 (chat modernisation): when the text ends
     // in an "@<partial>" token, a chip row offers the matching
     // names; tapping one completes the mention. The pool is the
@@ -153,26 +177,46 @@ struct ChatComposerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             // Mirror cycle 343: Android's ChatScreen header row
             // (PresenceStatusChip + "Logs" chip). The Logs half
             // is NOT re-added here — cycle 340's "Chat logs"
             // button in ConnectedView is its iOS form. The
             // presence chip is the new half: one tap opens the
             // Presence & Auto-Response settings.
-            PresenceStatusChip { showingPresenceSettings = true }
             HStack(spacing: 8) {
-                TextField("Say something…", text: $text, onCommit: submit)
+                PresenceStatusChip { showingPresenceSettings = true }
+                Spacer(minLength: 4)
+                channelSelector
+            }
+
+            Picker("Speech range", selection: $speechRange) {
+                ForEach(LocalChatSpeechRange.allCases) { range in
+                    Text(range.label).tag(range)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Speech range")
+            .accessibilityIdentifier("local_chat_speech_range_picker")
+
+            HStack(spacing: 8) {
+                TextField(speechRange.placeholder, text: $text, onCommit: submit)
                     .textFieldStyle(.roundedBorder)
                     .focused($fieldFocused)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
+                    .frame(minHeight: 44)
                     .accessibilityLabel("Chat message")
-                    .accessibilityHint("Type a message, a /lua macro line, or a chat command such as gtp or calc.")
+                    .accessibilityHint("Type a message, /me, /whisper, /shout, /channel, a /lua macro line, or a channel-0 chat command.")
+                    .accessibilityIdentifier("local_chat_input_field")
                 Button("Send") { submit() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .controlSize(.large)
+                    .frame(minHeight: 44)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityLabel("Send chat message")
+                    .accessibilityIdentifier("local_chat_send_button")
             }
             if !mentionCandidates.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -182,7 +226,7 @@ struct ChatComposerView: View {
                                 text = MentionCompletion.completed(text: text, fullName: name)
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .frame(minHeight: 44)
                             .accessibilityLabel("Mention \(name)")
                         }
                     }
@@ -196,20 +240,47 @@ struct ChatComposerView: View {
                 // The honest line while the composer has sent nothing
                 // yet: commands are listed, not hidden, and the
                 // `/lua` precedence is stated where the user types.
-                Text("Chat commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
+                Text("Triggers: /me, /whisper, /shout, /<channel>. Channel-0 commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            .sheet(isPresented: $showingPresenceSettings) {
-                PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
+        }
+        .sheet(isPresented: $showingPresenceSettings) {
+            PresenceSettingsView(config: bridge.presenceConfig)
+                .environmentObject(bridge)
+        }
+    }
+
+    private var channelSelector: some View {
+        HStack(spacing: 6) {
+            Text("Ch")
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            TextField("0", text: $channelInput)
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(.numbersAndPunctuation)
+                .multilineTextAlignment(.trailing)
+                .frame(minWidth: 56, maxWidth: 84, minHeight: 44)
+                .accessibilityLabel("Chat channel")
+                .accessibilityHint("Channel 0 is public local chat. Non-zero channels skip chat commands.")
+                .accessibilityIdentifier("local_chat_channel_field")
+            if selectedChannel != 0 {
+                Button("0") {
+                    channelInput = "0"
+                }
+                .buttonStyle(.bordered)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Reset chat channel to 0")
+                .accessibilityIdentifier("local_chat_channel_reset_button")
             }
         }
     }
 
     private func submit() {
         let line = text
-        bridge.sendChatLine(line) { outcome in
+        let range = speechRange
+        let channel = selectedChannel
+        bridge.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:
                 text = ""

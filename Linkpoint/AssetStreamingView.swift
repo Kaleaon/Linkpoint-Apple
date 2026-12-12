@@ -75,11 +75,17 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     @EnvironmentObject private var bridge: SessionBridge
+    @Environment(\.dismiss) private var dismiss
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
     private func countText(_ value: Int?) -> String {
         guard let value else { return "—" }
+        return "\(value)"
+    }
+
+    private func spokenCount(_ value: Int?) -> String {
+        guard let value else { return "Not measured yet" }
         return "\(value)"
     }
 
@@ -108,11 +114,13 @@ struct AssetStreamingView: View {
                         Text("Asset fetching off (text mode — U-60)")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus("Asset fetching off, text mode")
                     }
                     if let staleLine {
                         Text(staleLine)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(staleLine)
                     }
                     // Rows, in spec §3.1 order. The gate suppresses
                     // the queue, so the pending rows read "—" while
@@ -120,30 +128,38 @@ struct AssetStreamingView: View {
                     // and keeps its value.
                     LabeledContent("Textures pending") {
                         Text(countText(gateSuppressed(snapshot?.texturesPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.texturesPending)))
                     }
                     LabeledContent("Meshes pending") {
                         Text(countText(gateSuppressed(snapshot?.meshesPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.meshesPending)))
                     }
                     LabeledContent("Materials pending") {
                         Text(countText(gateSuppressed(snapshot?.materialsPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.materialsPending)))
                     }
                     LabeledContent("Sculpts pending") {
                         Text(countText(gateSuppressed(snapshot?.sculptsPending)))
+                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.sculptsPending)))
                     }
                     LabeledContent("Bytes downloaded this session") {
                         Text(countText(snapshot?.bytesDownloadedSession))
+                            .accessibilityLabel(spokenCount(snapshot?.bytesDownloadedSession))
                     }
                     LabeledContent("Highest-priority waiting") {
                         Text(topWaitingText)
+                            .accessibilityLabel(topWaitingText == "—" ? "None" : topWaitingText)
                     }
                     LabeledContent("Frame budget") {
                         Text(budgetText)
                     }
                     LabeledContent("On-demand in flight") {
                         Text(onDemandText)
+                            .accessibilityLabel(onDemandText == "—" ? "Not measured yet" : onDemandText)
                     }
                 } header: {
                     Text("ASSET STREAMING")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Diagnostics · 5020, card [NET-03-STRM], polled every second while connected — no event, the 1 s poll is the screen's own timer (D-U69-3). Counts are real; in M2 textures and sculpts read 0 because their fetchers are unwired in the core (K-U69-1), meshes and materials are live. \"—\" before the first poll is \"not measured yet\", never a zero. No rate, no ETA, no percentage anywhere — bytes this session only.")
                 }
@@ -167,6 +183,7 @@ struct AssetStreamingView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("NETWORK")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Settings · 4030 NETWORK — unchanged in M2. When the adaptation claim lands, the Maximum Bandwidth row enables and the card gains a rate row — both are that claim's UI, not this spec's.")
                 }
@@ -183,6 +200,7 @@ struct AssetStreamingView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("CACHE")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Cache · 5010 — the store is live; the fetch paths are the next claim, not this sheet.")
                 }
@@ -203,6 +221,7 @@ struct AssetStreamingView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("ON-DEMAND FETCH")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("M3: the streaming pill — \"STREAMING n pending\" over the 3D viewport's bottom edge, shown when n > 0, tap navigates to Diagnostics · 5020. The pill is spec-only until the 3D view lands; the count it will read is the card's total pending.")
                 }
@@ -210,6 +229,7 @@ struct AssetStreamingView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Streaming capabilities")
                             .linkpointFont(.headline)
+                            .accessibilityAddTraits(.isHeader)
                         Text("Priority queue, live reprioritization, on-demand, discard refinement, frame-budget pump, persistent cache, bandwidth adaptation, mesh LOD fetch — none live yet. A capability reads true only when it is live in the running build, never when it is specced.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -219,11 +239,17 @@ struct AssetStreamingView: View {
                     }
                 } header: {
                     Text("CAPABILITIES")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model.")
                 }
             }
             .navigationTitle("Asset Streaming")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
         }
     }
 

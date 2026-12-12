@@ -103,34 +103,33 @@ struct JoinWebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
-            // The bridge is intercepted BEFORE the frame navigates;
-            // intercepted URLs never load as pages.
-            if interceptBridge, let action = AccountCreationBridge.parse(url.absoluteString) {
+            // The bridge is intercepted BEFORE the frame navigates, and
+            // only for main-frame navigations initiated from the main
+            // frame so subframes cannot trigger prefill or sheet actions.
+            // Normal web navigation stays inside the join flow over HTTPS.
+            switch JoinWebViewNavigationPolicy.evaluateNavigation(
+                url: url,
+                interceptBridge: interceptBridge,
+                sourceFrameIsMainFrame: navigationAction.sourceFrame.isMainFrame,
+                targetFrameIsMainFrame: navigationAction.targetFrame?.isMainFrame,
+                parseBridge: { AccountCreationBridge.parse($0.absoluteString) }
+            ) {
+            case .interceptBridge(let action):
                 decisionHandler(.cancel)
                 onBridgeAction(action)
-                return
-            }
-            // Normal web navigation stays inside the join flow.
-            // View-local host check (the navigation rule, not the
-            // core gate — the core gate answers "system grid?", this
-            // answers "may this page load here?").
-            if let host = url.host, Self.isAllowedHost(host) {
+            case .allowWebNavigation:
                 decisionHandler(.allow)
-                return
+            case .cancelBlockedNavigation:
+                decisionHandler(.cancel)
+                onBlockedNavigation()
             }
-            decisionHandler(.cancel)
-            onBlockedNavigation()
         }
 
-        /// Whether a host is inside the join flow (`secondlife.com`
-        /// / `lindenlab.com`, or a subdomain of either).
-        /// Case-insensitive, suffix-exact — `lindenlab.com.evil`
-        /// and `notlindenlab.com` both fail.
-        private static func isAllowedHost(_ host: String) -> Bool {
-            AccountCreationURLs.allowedHosts.contains { domain in
-                host.caseInsensitiveCompare(domain) == .orderedSame
-                    || host.lowercased().hasSuffix("." + domain.lowercased())
-            }
+        /// Whether a web URL is permitted inside the join flow
+        /// (`https` scheme on `secondlife.com` / `lindenlab.com` or
+        /// a subdomain of either).
+        static func isAllowedWebURL(_ url: URL) -> Bool {
+            JoinWebViewNavigationPolicy.isAllowedWebURL(url)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -204,16 +203,18 @@ struct AccountCreationSheetView: View {
                     )
                     .id(reloadToken)
                     .opacity(loadFailed ? 0 : 1)
+                    .accessibilityHidden(loadFailed)
 
                     if loading && !loadFailed {
                         ProgressView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color(.systemBackground))
+                            .linkpointLoadingStatus("Loading account sign-up page")
                     }
 
                     if loadFailed {
                         VStack(spacing: 16) {
-                            Text("Account creation couldn't load the sign-up page.")
+                            AccessibleErrorBanner(message: "Account creation couldn't load the sign-up page.")
                                 .multilineTextAlignment(.center)
                             Button("Retry") {
                                 loadFailed = false
@@ -223,9 +224,11 @@ struct AccountCreationSheetView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             Button("Close", action: onClose)
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding()
@@ -234,9 +237,7 @@ struct AccountCreationSheetView: View {
                 }
 
                 if let errorLine {
-                    Text(errorLine)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.orange)
+                    AccessibleErrorBanner(message: errorLine, tint: .orange)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -248,6 +249,7 @@ struct AccountCreationSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("CLOSE", action: onClose)
+                        .accessibilityLabel("Close")
                 }
             }
             .sheet(item: $document) { document in
@@ -298,11 +300,12 @@ struct AccountCreationDocumentView: View {
             VStack(spacing: 0) {
                 if loadFailed {
                     VStack(spacing: 16) {
-                        Text("This page couldn't load.")
+                        AccessibleErrorBanner(message: "This page couldn't load.")
                             .multilineTextAlignment(.center)
                         Button("Close") { dismiss() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding()
@@ -322,6 +325,7 @@ struct AccountCreationDocumentView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("CLOSE") { dismiss() }
+                        .accessibilityLabel("Close")
                 }
             }
         }
