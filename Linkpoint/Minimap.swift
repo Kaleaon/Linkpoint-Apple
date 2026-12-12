@@ -451,6 +451,17 @@ enum MinimapGeometry {
         (dx * dx + dy * dy).squareRoot()
     }
 
+    /// Parses and clamps a region-local coordinate (`0...256`) from
+    /// keyboard text input. Returns `nil` when the trimmed string is
+    /// empty or not a finite number.
+    static func parseClampedCoordinate(_ raw: String) -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let value = Double(trimmed), value.isFinite else {
+            return nil
+        }
+        return min(max(value, 0), regionSizeMetres)
+    }
+
     /// The direction word from the bearing (§10): N/NE/E/SE/S/
     /// SW/W/NW, 45° sectors centred on north.
     static func directionWord(bearingDegrees: Double) -> String {

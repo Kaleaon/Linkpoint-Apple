@@ -172,7 +172,8 @@ final class NearbyLightFader {
 
         // UPDATE the existing nearby set (`calcNearbyLights`).
         var kept: [Int64: Entry] = [:]
-        for (localId, entry) in entries.sorted(by: { $0.value.distance < $1.value.distance }) {
+        kept.reserveCapacity(entries.count)
+        for (localId, entry) in entries {
             guard let candidate = byId[localId] else {
                 continue // object gone / light block gone: dropped.
             }

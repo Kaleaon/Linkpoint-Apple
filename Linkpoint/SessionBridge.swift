@@ -1386,8 +1386,8 @@ final class SessionBridge: ObservableObject {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
-            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "http://login.osgrid.org/"),
-            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "http://login.kitely.com/"),
+            linkpoint_base.Grid(key: "osgrid", label: "OSgrid (OpenSim)", loginUrl: "https://login.osgrid.org/"),
+            linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "https://login.kitely.com/"),
             linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
 #if DEBUG
@@ -8844,11 +8844,17 @@ final class SessionBridge: ObservableObject {
         let boundProjector = selectBoundProjector(
             candidates: projectorCandidates
         ) { residentProjectorTextureWidths[$0] }
-        let actions = filamentLightSync.sync(
-            faded: faded,
+        let shadowWinners = selectSpotShadowLights(
+            specs: specs,
             camera: cameraPosition,
             cameraAt: cameraAt,
             shadowDetail: shadowDetail,
+            excludingLocalId: boundProjector?.localId
+        )
+        let actions = filamentLightSync.sync(
+            specs: specs,
+            faded: faded,
+            shadowWinners: shadowWinners,
             suppressedLocalId: boundProjector?.localId
         )
         filamentLightCount = filamentLightSync.lightsCount
@@ -8875,15 +8881,16 @@ final class SessionBridge: ObservableObject {
         // masked-lit instances — opaque lit / terrain /
         // opaque unlit take none (the viewer fogs no opaque
         // object directly).
+        let fogParameters = WaterFogParameters(
+            fogColor: waterFogSettings.fogColor,
+            fogDensity: waterFogSettings.fogDensity,
+            fogMod: waterFogSettings.fogMod,
+            waterHeight: waterFogSettings.waterHeight,
+            lightDirectionZ: lightDirectionZ,
+            eyeZ: cameraPosition[2]
+        )
         waterFogBinding = WaterFogBinding(
-            parameters: WaterFogParameters(
-                fogColor: waterFogSettings.fogColor,
-                fogDensity: waterFogSettings.fogDensity,
-                fogMod: waterFogSettings.fogMod,
-                waterHeight: waterFogSettings.waterHeight,
-                lightDirectionZ: lightDirectionZ,
-                eyeZ: cameraPosition[2]
-            ),
+            parameters: fogParameters,
             eye: cameraPosition
         )
         // PBR glint + underwater variant (design §6, E-4 water
@@ -8908,14 +8915,6 @@ final class SessionBridge: ObservableObject {
                 lightDirection: lightDirection
             )
             waterGlintBinding = WaterGlintBinding(parameters: glintParameters)
-            let fogParameters = WaterFogParameters(
-                fogColor: waterFogSettings.fogColor,
-                fogDensity: waterFogSettings.fogDensity,
-                fogMod: waterFogSettings.fogMod,
-                waterHeight: waterFogSettings.waterHeight,
-                lightDirectionZ: lightDirectionZ,
-                eyeZ: cameraPosition[2]
-            )
             waterUnderwaterBinding = WaterUnderwaterBinding(
                 fogParameters: fogParameters,
                 eye: cameraPosition,
@@ -8933,12 +8932,7 @@ final class SessionBridge: ObservableObject {
         // the actions alone would lose winners that kept their
         // slot (no create emitted for them). The bound projector
         // is excluded: no shadow map exists for it.
-        spotShadowWinners = selectSpotShadowLights(
-            specs: specs.filter { $0.localId != boundProjector?.localId },
-            camera: cameraPosition,
-            cameraAt: cameraAt,
-            shadowDetail: shadowDetail
-        )
+        spotShadowWinners = shadowWinners
         return actions
     }
 

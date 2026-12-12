@@ -190,16 +190,13 @@ enum SlashCommandParser {
 // MARK: - Teleport history (Back / Forward)
 
 // One departure/arrival snapshot in the session's Teleport Back /
-// Forward navigation stack, mirroring Android `TeleportHistoryEntry`
-// (Models.kt, c1c850b5).
-struct TeleportHistoryEntry: Equatable {
-    let regionName: String
-    let regionHandle: Int64
-    let x: Float
-    let y: Float
-    let z: Float
-    let timestampMs: Int64
-}
+// Forward navigation stack: the canonical public
+// `TeleportHistoryEntry` in McpControlTeleportUiPolicy.swift
+// (identical fields/labels). The duplicate internal struct that
+// lived here was removed in mirror cycle 468 — it caused an
+// invalid-redeclaration compile failure (Appetize run
+// 48907154037); no caller mutated fields, so the public var
+// contract is a drop-in for RadarParity + RadarParityTests.
 
 /// Deferred history transition recorded only after a teleport succeeds
 /// (fixes audit follow-up 3: failed back/forward attempts no longer
