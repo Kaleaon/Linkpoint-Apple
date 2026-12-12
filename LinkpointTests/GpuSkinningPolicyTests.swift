@@ -34,7 +34,7 @@ final class GpuSkinningPolicyTests: XCTestCase {
         XCTAssertEqual(variant(alpha: 0.01), .hidden)
         XCTAssertEqual(variant(bom: true, texAlpha: true),
                        .litSkinnedMask)
-        XCTAssertEqual(variant(bom: true, alpha: 0.5),
+        XCTAssertEqual(variant(alpha: 0.5, bom: true),
                        .unlitSkinned)
         XCTAssertEqual(variant(bom: true), .litSkinned)
         // BoM branch precedes fullbright (Android order).
@@ -44,7 +44,7 @@ final class GpuSkinningPolicyTests: XCTestCase {
         XCTAssertEqual(variant(mode: .mask, glow: 0.1),
                        .unlitSkinned)
         XCTAssertEqual(variant(mode: .blend), .unlitSkinned)
-        XCTAssertEqual(variant(mode: .opaque, alpha: 0.01),
+        XCTAssertEqual(variant(alpha: 0.01, mode: .opaque),
                        .unlitSkinned)
     }
 

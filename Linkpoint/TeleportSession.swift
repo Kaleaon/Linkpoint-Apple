@@ -85,6 +85,7 @@ enum TeleportTarget: Equatable, Hashable {
 
     /// Alias for `displayLabel` used by shell callers.
     var displayDestination: String { displayLabel }
+    var destinationLabel: String { displayDestination }
 
     /// Infer a typed target from a legacy string-only destination.
     static func inferred(from destination: String) -> TeleportTarget {

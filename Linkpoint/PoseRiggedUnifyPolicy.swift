@@ -54,6 +54,8 @@ struct PoserQuat: Equatable, Hashable, Sendable {
     var z: Float
     var w: Float
 
+    static let identity = PoserQuat(x: 0, y: 0, z: 0, w: 1)
+
     init(x: Float, y: Float, z: Float, w: Float) {
         self.x = x
         self.y = y

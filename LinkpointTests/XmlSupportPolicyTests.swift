@@ -2,7 +2,11 @@
 // contract (Android PR #90 XmlSupportTest, translated).
 // UNVERIFIED-ON-APPLE (no Xcode here).
 import XCTest
+#if canImport(LinkpointCore)
 @testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
 
 final class XmlSupportPolicyTests: XCTestCase {
     typealias P = XmlSupportPolicy

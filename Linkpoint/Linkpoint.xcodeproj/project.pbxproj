@@ -96,6 +96,10 @@
 		A1B2C3D4E5F6036A /* ConsumedSeedHandoverPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6036B /* ConsumedSeedHandoverPolicy.swift */; };
 		A1B2C3D4E5F6036E /* InventoryRecordSkipPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6036F /* InventoryRecordSkipPolicy.swift */; };
 		A1B2C3D4E5F60372 /* MapSearchTeleportPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60373 /* MapSearchTeleportPolicy.swift */; };
+		A1B2C3D4E5F6F200 /* TeleportHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F201 /* TeleportHistoryStore.swift */; };
+		A1B2C3D4E5F6F202 /* WorldMapTileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F203 /* WorldMapTileStore.swift */; };
+		A1B2C3D4E5F6F204 /* GridSearchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F205 /* GridSearchModels.swift */; };
+		A1B2C3D4E5F6F208 /* GridSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F209 /* GridSearchView.swift */; };
 		A1B2C3D4E5F60376 /* NotificationCenterPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60377 /* NotificationCenterPolicy.swift */; };
 		A1B2C3D4E5F6037A /* PredictivePreloadOffloadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6037B /* PredictivePreloadOffloadPolicy.swift */; };
 		A1B2C3D4E5F6037E /* McpBridgeLifecyclePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6037F /* McpBridgeLifecyclePolicy.swift */; };
@@ -249,6 +253,7 @@
 		A1B2C3D4E5F6036C /* ConsumedSeedHandoverPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6036D /* ConsumedSeedHandoverPolicyTests.swift */; };
 		A1B2C3D4E5F60370 /* InventoryRecordSkipPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60371 /* InventoryRecordSkipPolicyTests.swift */; };
 		A1B2C3D4E5F60374 /* MapSearchTeleportPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60375 /* MapSearchTeleportPolicyTests.swift */; };
+		A1B2C3D4E5F6F20A /* WorldMapGridSearchTeleportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20B /* WorldMapGridSearchTeleportTests.swift */; };
 		A1B2C3D4E5F60378 /* NotificationCenterPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60379 /* NotificationCenterPolicyTests.swift */; };
 		A1B2C3D4E5F6037C /* PredictivePreloadOffloadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6037D /* PredictivePreloadOffloadPolicyTests.swift */; };
 		A1B2C3D4E5F60380 /* McpBridgeLifecyclePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60381 /* McpBridgeLifecyclePolicyTests.swift */; };
@@ -546,6 +551,10 @@
 		A1B2C3D4E5F6036B /* ConsumedSeedHandoverPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumedSeedHandoverPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6036F /* InventoryRecordSkipPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryRecordSkipPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60373 /* MapSearchTeleportPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSearchTeleportPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F201 /* TeleportHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportHistoryStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F203 /* WorldMapTileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMapTileStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F205 /* GridSearchModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridSearchModels.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F209 /* GridSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridSearchView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60377 /* NotificationCenterPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6037B /* PredictivePreloadOffloadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictivePreloadOffloadPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6037F /* McpBridgeLifecyclePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpBridgeLifecyclePolicy.swift; sourceTree = "<group>"; };
@@ -699,6 +708,7 @@
 		A1B2C3D4E5F6036D /* ConsumedSeedHandoverPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumedSeedHandoverPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60371 /* InventoryRecordSkipPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryRecordSkipPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60375 /* MapSearchTeleportPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSearchTeleportPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F20B /* WorldMapGridSearchTeleportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMapGridSearchTeleportTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60379 /* NotificationCenterPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6037D /* PredictivePreloadOffloadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictivePreloadOffloadPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60381 /* McpBridgeLifecyclePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpBridgeLifecyclePolicyTests.swift; sourceTree = "<group>"; };
@@ -996,6 +1006,10 @@
 				A1B2C3D4E5F6036B /* ConsumedSeedHandoverPolicy.swift */,
 				A1B2C3D4E5F6036F /* InventoryRecordSkipPolicy.swift */,
 				A1B2C3D4E5F60373 /* MapSearchTeleportPolicy.swift */,
+				A1B2C3D4E5F6F201 /* TeleportHistoryStore.swift */,
+				A1B2C3D4E5F6F203 /* WorldMapTileStore.swift */,
+				A1B2C3D4E5F6F205 /* GridSearchModels.swift */,
+				A1B2C3D4E5F6F209 /* GridSearchView.swift */,
 				A1B2C3D4E5F60377 /* NotificationCenterPolicy.swift */,
 				A1B2C3D4E5F6037B /* PredictivePreloadOffloadPolicy.swift */,
 				A1B2C3D4E5F6037F /* McpBridgeLifecyclePolicy.swift */,
@@ -1267,6 +1281,7 @@
 				A1B2C3D4E5F6036D /* ConsumedSeedHandoverPolicyTests.swift */,
 				A1B2C3D4E5F60371 /* InventoryRecordSkipPolicyTests.swift */,
 				A1B2C3D4E5F60375 /* MapSearchTeleportPolicyTests.swift */,
+				A1B2C3D4E5F6F20B /* WorldMapGridSearchTeleportTests.swift */,
 				A1B2C3D4E5F60379 /* NotificationCenterPolicyTests.swift */,
 				A1B2C3D4E5F6037D /* PredictivePreloadOffloadPolicyTests.swift */,
 				A1B2C3D4E5F60381 /* McpBridgeLifecyclePolicyTests.swift */,
@@ -1545,6 +1560,10 @@
 				A1B2C3D4E5F6036A /* ConsumedSeedHandoverPolicy.swift in Sources */,
 				A1B2C3D4E5F6036E /* InventoryRecordSkipPolicy.swift in Sources */,
 				A1B2C3D4E5F60372 /* MapSearchTeleportPolicy.swift in Sources */,
+				A1B2C3D4E5F6F200 /* TeleportHistoryStore.swift in Sources */,
+				A1B2C3D4E5F6F202 /* WorldMapTileStore.swift in Sources */,
+				A1B2C3D4E5F6F204 /* GridSearchModels.swift in Sources */,
+				A1B2C3D4E5F6F208 /* GridSearchView.swift in Sources */,
 				A1B2C3D4E5F60376 /* NotificationCenterPolicy.swift in Sources */,
 				A1B2C3D4E5F6037A /* PredictivePreloadOffloadPolicy.swift in Sources */,
 				A1B2C3D4E5F6037E /* McpBridgeLifecyclePolicy.swift in Sources */,
@@ -1801,6 +1820,7 @@
 				A1B2C3D4E5F6036C /* ConsumedSeedHandoverPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60370 /* InventoryRecordSkipPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60374 /* MapSearchTeleportPolicyTests.swift in Sources */,
+				A1B2C3D4E5F6F20A /* WorldMapGridSearchTeleportTests.swift in Sources */,
 				A1B2C3D4E5F60378 /* NotificationCenterPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6037C /* PredictivePreloadOffloadPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60380 /* McpBridgeLifecyclePolicyTests.swift in Sources */,
