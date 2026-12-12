@@ -63,10 +63,9 @@
 //   (`draw_distance_meters`, …); iOS stores one blob — the KEYS
 //   are pinned in the doc for cross-platform debugging, the blob
 //   is the iOS store.
-// - `hapticFeedbackEnabled` is a persisted pref key ONLY (default
-//   true, trunk parity). iOS has NO haptics infra (O115.1 stands);
-//   the view shows the toggle DISABLED with the honest line and
-//   nothing here performs haptics.
+// - `hapticFeedbackEnabled` is persisted per account (default
+//   true, trunk parity) and injected into SwiftUI via
+//   `@Environment(\.hapticsEnabled)` to gate all app haptics.
 //
 // RELATIONSHIP TO `LodPreferences` (F116.3, a trap, not a merge):
 // iOS already has `LodPreferences` (cycle 14) with VIEWER defaults
@@ -1153,8 +1152,8 @@ struct GraphicsRenderPreferences: Codable, Equatable {
     /// preloader engine has no iOS equivalent yet (O116.6).
     var predictiveTexturePreloading: Bool
     /// Tactile haptic feedback (default on). Trunk key
-    /// `haptic_feedback_enabled`. PREF KEY ONLY — iOS has no
-    /// haptics infra (O115.1); nothing performs haptics here.
+    /// `haptic_feedback_enabled`. Gates all SwiftUI `.sensoryFeedback`
+    /// triggers via `@Environment(\.hapticsEnabled)`.
     var hapticFeedbackEnabled: Bool
     /// User-saved named graphics presets (max 12). Trunk key
     /// `saved_graphics_presets_v1` (JSON, `SavedGraphicsPresetCodec`).
