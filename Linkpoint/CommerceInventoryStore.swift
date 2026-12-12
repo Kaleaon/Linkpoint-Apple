@@ -31,6 +31,36 @@ final class CommerceInventoryStore {
     /// `WearablesTransport` so there is no retain cycle.
     @ObservationIgnored lazy var wearablesController: WearablesController = WearablesController(transport: self)
 
+    /// Live Server-Side Appearance (SSA) upload / bake banner state for
+    /// `OutfitsView` and `ShapeStudioSheet`.
+    private(set) var appearanceSyncState: SsaAppearanceSyncState = .idle
+
+    private enum LastAppearanceSyncRetry {
+        case rebake
+        case save(
+            editedParams: [Int: Float],
+            saveAsNew: Bool,
+            newShapeName: String?,
+            newShapeDescription: String?,
+            existingAsset: SsaParsedWearableAsset?,
+            existingFetchFailed: Bool
+        )
+    }
+
+    @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
+    @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+
+    @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
+        transport: shapeSyncTransportOverride,
+        onStateChanged: { [weak self] nextState in
+            self?.appearanceSyncState = nextState
+        }
+    )
+
+    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+        self.shapeSyncTransportOverride = shapeSyncTransport
+    }
+
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
     /// `ViewerAsset` capability URLs and private notecard payloads stay
     /// out of `URLCache.shared` and persistent cookie storage. Reused
@@ -89,6 +119,28 @@ final class CommerceInventoryStore {
         return url
     }
 
+    /// The `UpdateAgentInventory` capability URL for in-place shape updates.
+    var updateAgentInventoryCapUrl: String? {
+        guard let url = capabilities[BodyShapeEditorPolicy.updateAgentInventoryCap], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// The `UpdateAvatarAppearance` capability URL for SSA bakes.
+    var updateAvatarAppearanceCapUrl: String? {
+        guard let url = capabilities[SsaShapeSaveBakePolicy.ssaCap], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// True when connected and the region advertises `UpdateAvatarAppearance`.
+    var hasSsaBakeCapability: Bool {
+        guard hasActiveSession else { return false }
+        return updateAvatarAppearanceCapUrl != nil
+    }
+
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
@@ -142,6 +194,7 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         wearablesController.resetForLogin()
+        cancelAppearanceSyncForLifecycleBoundary()
         activeGestureIds = []
     }
 
@@ -694,6 +747,206 @@ final class CommerceInventoryStore {
         )
     }
 
+    // MARK: - SSA Shape Studio & Manual Rebake
+
+    /// Returns the currently worn Shape entry (`slot == .shape`), falling
+    /// back to any shape link inside the Current Outfit Folder if
+    /// `wornBySlot` has not yet been populated from UDP.
+    func wornShapeEntry() -> WearableResolutionPolicy.Worn? {
+        if let direct = wearablesController.wornBySlot[.shape] {
+            return direct
+        }
+        guard let cofId = inventorySnapshot.currentOutfitFolderId(),
+              let cofItems = inventorySnapshot.items[cofId] else {
+            return nil
+        }
+        let policyInv = inventorySnapshot.toWearablePolicyInventory()
+        for entry in cofItems {
+            let resolved = inventorySnapshot.resolveLinkedItem(entry)
+            let slot = WearableResolutionPolicy.resolveWearableSlot(
+                entry.toWearablePolicyItem(),
+                inventory: policyInv,
+                worn: wearablesController.wornSorted
+            )
+            if slot == .shape {
+                return WearableResolutionPolicy.Worn(
+                    slot: .shape,
+                    itemId: resolved.id,
+                    assetId: resolved.assetId ?? WearablesController.nullUUID,
+                    name: WearableResolutionPolicy.isBlank(resolved.name) ? entry.name : resolved.name
+                )
+            }
+        }
+        return nil
+    }
+
+    /// Resolves the `InventoryItemInfo` for the currently worn Shape, if loaded.
+    func wornShapeInventoryItem() -> InventoryItemInfo? {
+        guard let worn = wornShapeEntry() else { return nil }
+        return inventorySnapshot.findItem(id: worn.itemId)
+    }
+
+    /// True when the worn shape item is loaded in inventory and its
+    /// effective permissions (`ownerMask & baseMask`) allow modification.
+    var canModifyWornShape: Bool {
+        guard let item = wornShapeInventoryItem() else { return false }
+        return SsaShapeSaveBakePolicy.canModify(
+            ownerMask: item.ownerMask,
+            baseMask: item.baseMask
+        )
+    }
+
+    /// Evaluates the RLVa triple gate for shape editing.
+    var rlvaBlocksShapeEdit: Bool {
+        let canAddGlobal = canAddOutfit(layer: nil)
+        let canRemoveGlobal = canRemoveOutfit(layer: nil)
+        let canModifyOutfit = AgentWearablesFoundationPolicy.canModifyOutfit(
+            canAdd: canAddGlobal,
+            canRemove: canRemoveGlobal
+        )
+        let shapeLayer = WearableResolutionPolicy.Slot.shape.rlvaLayerName
+        return BodyShapeEditorPolicy.rlvaBlocksShape(
+            canModifyOutfit: canModifyOutfit,
+            canAddShape: canAddOutfit(layer: shapeLayer),
+            canRemoveShape: canRemoveOutfit(layer: shapeLayer)
+        )
+    }
+
+    /// Current COF folder version (used by `UpdateAvatarAppearance`).
+    var currentOutfitFolderVersion: Int {
+        guard let cofId = inventorySnapshot.currentOutfitFolderId(),
+              let folder = inventorySnapshot.folders[cofId] else {
+            return 0
+        }
+        return folder.version
+    }
+
+    /// Fetches and parses the currently worn shape asset via `ViewerAsset`
+    /// (`bodypart_id=<assetId>`).
+    func fetchWornShapeAsset(assetId: UUID) async -> SsaParsedWearableAsset? {
+        guard hasActiveSession else { return nil }
+        return await shapeSyncCoordinator.fetchWornShapeAsset(
+            viewerAssetCapUrl: viewerAssetCapUrl,
+            assetId: assetId
+        )
+    }
+
+    /// Saves edited shape parameters in-place (`UpdateAgentInventory`) or
+    /// as a new wearable (`NewFileAgentInventory` + COF link), then bakes
+    /// appearance via `UpdateAvatarAppearance`.
+    @discardableResult
+    func saveEditedShape(
+        editedParams: [Int: Float],
+        saveAsNew: Bool,
+        newShapeName: String? = nil,
+        newShapeDescription: String? = nil,
+        existingAsset: SsaParsedWearableAsset? = nil,
+        existingFetchFailed: Bool = false
+    ) async -> SsaShapeSaveOutcome {
+        lastAppearanceSyncRetry = .save(
+            editedParams: editedParams,
+            saveAsNew: saveAsNew,
+            newShapeName: newShapeName,
+            newShapeDescription: newShapeDescription,
+            existingAsset: existingAsset,
+            existingFetchFailed: existingFetchFailed
+        )
+
+        let worn = wornShapeEntry()
+        let invItem = wornShapeInventoryItem()
+        let ownerIdString = (selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let creatorIdString = (invItem?.creatorId ?? selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let bodyPartsFolderId = inventorySnapshot.bodyPartsFolderId() ?? inventorySnapshot.rootId
+
+        let request = SsaShapeSaveRequest(
+            editedParams: editedParams,
+            saveAsNew: saveAsNew,
+            newShapeName: newShapeName,
+            newShapeDescription: newShapeDescription,
+            existingAsset: existingAsset,
+            existingFetchFailed: existingFetchFailed,
+            wornItemId: worn?.itemId,
+            wornItemName: invItem?.name ?? worn?.name,
+            wornItemKnown: invItem != nil,
+            wornItemCanModify: invItem.map {
+                SsaShapeSaveBakePolicy.canModify(ownerMask: $0.ownerMask, baseMask: $0.baseMask)
+            } ?? false,
+            bodyPartsFolderId: bodyPartsFolderId,
+            cofVersion: currentOutfitFolderVersion,
+            ownerId: ownerIdString,
+            creatorId: creatorIdString,
+            rlvaBlocked: rlvaBlocksShapeEdit
+        )
+
+        let outcome = await shapeSyncCoordinator.saveShape(
+            request: request,
+            connected: hasActiveSession,
+            capabilities: capabilities,
+            supportsLiveWearablePackets: supportsLiveWearablePackets,
+            onLinkNewShapeToCof: { [weak self] itemId, assetId, name, desc in
+                await self?.wearablesController.linkAndWearSavedShape(
+                    itemId: itemId,
+                    assetId: assetId,
+                    name: name,
+                    description: desc
+                )
+            }
+        )
+
+        if outcome.state == SsaShapeSaveBakePolicy.bakeAfterUploadFailed {
+            // Upload succeeded; tapping Retry should only re-request the bake.
+            lastAppearanceSyncRetry = .rebake
+        }
+        return outcome
+    }
+
+    /// Triggers a manual Server-Side Appearance rebake via `UpdateAvatarAppearance`.
+    @discardableResult
+    func requestManualRebake() async -> SsaAppearanceSyncState {
+        lastAppearanceSyncRetry = .rebake
+        return await shapeSyncCoordinator.requestManualRebake(
+            connected: hasActiveSession,
+            capabilities: capabilities,
+            cofVersion: currentOutfitFolderVersion
+        )
+    }
+
+    /// Retries the most recent failed save or manual rebake.
+    func retryLastAppearanceSync() async {
+        switch lastAppearanceSyncRetry {
+        case .rebake, .none:
+            _ = await requestManualRebake()
+        case .save(
+            let editedParams,
+            let saveAsNew,
+            let newShapeName,
+            let newShapeDescription,
+            let existingAsset,
+            let existingFetchFailed
+        ):
+            _ = await saveEditedShape(
+                editedParams: editedParams,
+                saveAsNew: saveAsNew,
+                newShapeName: newShapeName,
+                newShapeDescription: newShapeDescription,
+                existingAsset: existingAsset,
+                existingFetchFailed: existingFetchFailed
+            )
+        }
+    }
+
+    /// Clears non-active appearance sync banners (`idle`/`succeeded`/`failed`).
+    func clearAppearanceSyncStatus() {
+        shapeSyncCoordinator.clearStatus()
+    }
+
+    /// Cancels any active upload/bake task and resets `appearanceSyncState`
+    /// to `.idle` on disconnect, logout, or app backgrounding.
+    func cancelAppearanceSyncForLifecycleBoundary() {
+        lastAppearanceSyncRetry = nil
+        shapeSyncCoordinator.cancelForLifecycleBoundary()
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -704,6 +957,7 @@ final class CommerceInventoryStore {
         inventorySnapshot = InventorySnapshot()
         activeGestureIds = []
         wearablesController.resetForDisconnect()
+        cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
         unpackProgress = .idle

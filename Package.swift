@@ -119,6 +119,7 @@ let package = Package(
                 "RecordingConsentView.swift",
                 "ResidentProfileSheet.swift",
                 "SavedAccountsSheet.swift",
+                "ShapeStudioSheet.swift",
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",
