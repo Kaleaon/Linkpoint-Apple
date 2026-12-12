@@ -157,48 +157,19 @@ struct LoginView: View {
 
     private var startLabel: String {
         switch start {
-        case "home":
-            return String(
-                localized: "shell.login.start_home",
-                defaultValue: "Home",
-                bundle: .main,
-                locale: locale
-            )
+        case "home": return String(localized: "shell.login.start_home", locale: locale)
         case let value where value.hasPrefix("uri:"):
             if customStartMode, let dest = selectedDest { return dest.toDisplayLabel() }
-            if customStartMode {
-                return String(
-                    localized: "shell.login.start_custom",
-                    defaultValue: "Custom region or SLurl",
-                    bundle: .main,
-                    locale: locale
-                )
-            }
+            if customStartMode { return String(localized: "shell.login.start_custom", locale: locale) }
             if let dest = selectedDest { return dest.toDisplayLabel() }
             let region = String(value.dropFirst(4).split(separator: "&").first ?? "")
             return String(
-                localized: "shell.login.start_region_prefix",
-                defaultValue: "Region: {region}",
-                bundle: .main,
-                locale: locale
-            ).substitutingPlaceholders(["region": region])
-        default:
-            return String(
-                localized: "shell.login.start_last",
-                defaultValue: "Last location",
-                bundle: .main,
-                locale: locale
+                format: String(localized: "shell.login.start_region", locale: locale),
+                locale: locale,
+                region
             )
+        default: return String(localized: "shell.login.start_last_location", locale: locale)
         }
-    }
-
-    private var customProfileLabel: String {
-        String(
-            localized: "shell.login.custom_profile",
-            defaultValue: "-- Custom profile --",
-            bundle: .main,
-            locale: locale
-        )
     }
 
     private var viewerVersionLine: String {
@@ -208,77 +179,6 @@ struct LoginView: View {
             bundle: .main,
             locale: locale
         ).substitutingPlaceholders(["version": installedAppVersion()])
-    }
-
-    private var bugReportButtonLabel: String {
-        if bridge.diagnosticsCrashCount > 0 {
-            return String(
-                localized: "shell.login.send_bug_report_count",
-                defaultValue: "Send bug report ({count} saved)",
-                bundle: .main,
-                locale: locale
-            ).substitutingPlaceholders(["count": "\(bridge.diagnosticsCrashCount)"])
-        }
-        return String(
-            localized: "shell.login.send_bug_report",
-            defaultValue: "Send bug report",
-            bundle: .main,
-            locale: locale
-        )
-    }
-
-    private var customStartInvalidText: String {
-        String(
-            localized: "shell.login.custom_start_invalid",
-            defaultValue: "Enter a valid region name, Region/x/y/z, or SLurl",
-            bundle: .main,
-            locale: locale
-        )
-    }
-
-    private var loggingInStatusText: String {
-        String(
-            localized: "shell.login.logging_in",
-            defaultValue: "Logging in",
-            bundle: .main,
-            locale: locale
-        )
-    }
-
-    private var rememberNameLabel: String {
-        String(
-            localized: "shell.login.remember_name",
-            defaultValue: "Remember my name on this device",
-            bundle: .main,
-            locale: locale
-        )
-    }
-
-    private func readTermsLabel(for gridLabel: String) -> String {
-        String(
-            localized: "shell.login.read_tos",
-            defaultValue: "Read the {grid} Terms of Service",
-            bundle: .main,
-            locale: locale
-        ).substitutingPlaceholders(["grid": gridLabel])
-    }
-
-    private func termsWebsiteNote(for gridLabel: String) -> String {
-        String(
-            localized: "shell.login.tos_website_note",
-            defaultValue: "Before logging in, read the Terms of Service published by {grid} on its website.",
-            bundle: .main,
-            locale: locale
-        ).substitutingPlaceholders(["grid": gridLabel])
-    }
-
-    private func destinationLine(for dest: SlurlDestination) -> String {
-        String(
-            localized: "shell.login.custom_start_destination",
-            defaultValue: "Destination: {destination}",
-            bundle: .main,
-            locale: locale
-        ).substitutingDestination(dest.toDisplayLabel())
     }
 
     private func profileChipLabel(_ profile: LoginProfile) -> String {
@@ -374,7 +274,7 @@ struct LoginView: View {
                 // Grid picker — Menu is the iOS-native picker for a
                 // short list; no custom dropdown is invented.
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(LocalizedStringKey("login.grid_name"))
+                    Text(LocalizedStringKey("shell.login.grid"))
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     Menu {
@@ -504,40 +404,56 @@ struct LoginView: View {
                 // grid + start; REMOVE deletes the selected
                 // profile. All three controls are disabled while
                 // a login is in flight, like the rest of the form.
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(LocalizedStringKey("login.saved_profile"))
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
-                        Menu {
-                            Button(customProfileLabel) { applyProfile(nil) }
-                            ForEach(profiles, id: \.label) { profile in
-                                Button(profile.label) { applyProfile(profile) }
-                            }
-                        } label: {
-                            HStack {
-                                Text(selectedProfile?.label ?? customProfileLabel)
-                                Spacer()
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    Menu {
+                        Button(LocalizedStringKey("shell.login.custom_profile")) { applyProfile(nil) }
+                        ForEach(profiles, id: \.label) { profile in
+                            Button(profile.label) { applyProfile(profile) }
                         }
-                        .disabled(working)
-                        .accessibilityLabel(Text(LocalizedStringKey("login.select_saved_profile")))
-                        .accessibilityIdentifier("login_profile_picker")
-                        Button(LocalizedStringKey("login.save_profile")) { saveProfileFromForm() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                            .accessibilityIdentifier("login_save_profile")
-                        Button(LocalizedStringKey("login.remove_profile")) { removeSelectedProfile() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(working || selectedProfile == nil)
-                            .accessibilityIdentifier("login_remove_profile")
+                    } label: {
+                        HStack {
+                            Text(selectedProfile?.label ?? String(localized: "shell.login.custom_profile", locale: locale))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    }
+                    .disabled(working)
+                    .accessibilityLabel(Text(LocalizedStringKey("login.select_saved_profile")))
+                    .accessibilityIdentifier("login_profile_picker")
+                    HStack(spacing: 8) {
+                        Button {
+                            saveProfileFromForm()
+                        } label: {
+                            Text(LocalizedStringKey("login.save_profile"))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("login_save_profile")
+                        Button {
+                            removeSelectedProfile()
+                        } label: {
+                            Text(LocalizedStringKey("login.remove_profile"))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(working || selectedProfile == nil)
+                        .accessibilityIdentifier("login_remove_profile")
                     }
                 }
 
@@ -637,7 +553,7 @@ struct LoginView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     Menu {
-                        Button(LocalizedStringKey("shell.login.start_last")) {
+                        Button(LocalizedStringKey("shell.login.start_last_location")) {
                             customStartMode = false
                             selectedDest = nil
                             start = "last"
@@ -710,18 +626,22 @@ struct LoginView: View {
                                 .linkpointFont(13)
                                 .foregroundStyle(.secondary)
                         } else if let dest = selectedDest {
-                            Text(destinationLine(for: dest))
+                            Text(String(
+                                format: String(localized: "shell.login.custom_start_destination", locale: locale),
+                                locale: locale,
+                                dest.toDisplayLabel()
+                            ))
                                 .linkpointFont(13)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text(LocalizedStringKey("shell.login.custom_start_invalid"))
+                            Text(LocalizedStringKey("shell.login.custom_start_error"))
                                 .linkpointFont(13)
                                 .foregroundStyle(.red)
                                 // Mirror cycle 90 (PR #12): a
                                 // validation error is a polite live
                                 // region on the trunk — posted here
                                 // when the error line appears.
-                                .linkpointPoliteStatus(customStartInvalidText)
+                                .linkpointPoliteStatus(String(localized: "shell.login.custom_start_error", locale: locale))
                         }
                     }
                 }
@@ -740,9 +660,11 @@ struct LoginView: View {
                 Toggle(LocalizedStringKey("shell.login.remember_name"), isOn: $remember)
                     .disabled(working)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(rememberNameLabel)
+                    .accessibilityLabel(String(localized: "shell.login.remember_name", locale: locale))
                     .accessibilityValue(
-                        Text(LocalizedStringKey(remember ? "common.on" : "common.off"))
+                        remember
+                            ? String(localized: "shell.login.toggle_on", locale: locale)
+                            : String(localized: "shell.login.toggle_off", locale: locale)
                     )
 
                 // Terms of Service presentation + explicit
@@ -758,7 +680,11 @@ struct LoginView: View {
                 // sheet (the U-64 rule, same as FORGOT PASSWORD?).
                 VStack(alignment: .leading, spacing: 8) {
                     if let termsUrl = GridTerms.termsUrl(forGridKey: grid.key) {
-                        Button(readTermsLabel(for: grid.label)) {
+                        Button(String(
+                            format: String(localized: "shell.login.tos_read", locale: locale),
+                            locale: locale,
+                            grid.label
+                        )) {
                             openURL(termsUrl)
                         }
                         .linkpointFont(15)
@@ -766,11 +692,15 @@ struct LoginView: View {
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("login_tos_link")
                     } else {
-                        Text(termsWebsiteNote(for: grid.label))
+                        Text(String(
+                            format: String(localized: "shell.login.tos_website_notice", locale: locale),
+                            locale: locale,
+                            grid.label
+                        ))
                             .linkpointFont(13)
                             .foregroundStyle(.secondary)
                     }
-                    Toggle(LocalizedStringKey("shell.login.agree_tos"), isOn: Binding(
+                    Toggle(LocalizedStringKey("shell.login.tos_agree"), isOn: Binding(
                         get: { tosAccepted },
                         set: { accepted in
                             tosAccepted = accepted
@@ -807,7 +737,7 @@ struct LoginView: View {
                             // (LinkpointLoadingState) — the iOS
                             // translation speaks "Logging in" when
                             // the spinner appears.
-                            .linkpointLoadingStatus(loggingInStatusText)
+                            .linkpointLoadingStatus(String(localized: "shell.login.logging_in", locale: locale))
                     } else {
                         Text(LocalizedStringKey("shell.login.log_in"))
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -855,7 +785,13 @@ struct LoginView: View {
                 // previous crash is visible before login, and the
                 // post-crash popup (below) offers the same flow
                 // unprompted when a crash awaits review.
-                Button(bugReportButtonLabel) {
+                Button(bridge.diagnosticsCrashCount > 0
+                       ? String(
+                           format: String(localized: "shell.login.send_bug_report_count", locale: locale),
+                           locale: locale,
+                           Int64(bridge.diagnosticsCrashCount)
+                       )
+                       : String(localized: "shell.login.send_bug_report", locale: locale)) {
                     bugReportsSheetOpen = true
                 }
                 .buttonStyle(.bordered)
@@ -864,7 +800,7 @@ struct LoginView: View {
                 .disabled(working)
                 .accessibilityIdentifier("login_send_bug_report_button")
 
-                Text(LocalizedStringKey("shell.login.password_privacy_note"))
+                Text(LocalizedStringKey("shell.login.password_notice"))
                     .linkpointFont(13)
                     .foregroundStyle(.secondary)
 

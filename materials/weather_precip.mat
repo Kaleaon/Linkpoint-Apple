@@ -120,4 +120,3 @@ fragment {
         material.baseColor = vec4(litTint * finalAlpha, finalAlpha);
     }
 }
-
