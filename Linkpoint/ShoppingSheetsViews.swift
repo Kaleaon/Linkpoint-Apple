@@ -1,0 +1,312 @@
+// Linkpoint for iOS — shopping sheet + contents actions views
+// (mirror cycle 463, Android PR #117B shell half).
+//
+// Android ObjectBuySheet.kt (dedicated purchase-preview modal
+// shared by WorldActionSheet + ObjectDetailsDialog) and the
+// BuildStudioSheet CONTENTS actions, translated to iOS
+// parameters: a SwiftUI sheet (touch, safe areas, 44pt
+// targets), no hardcoded colours (semantic system colours —
+// Android test forbids hex Color(...) + CircularProgressIndicator;
+// iOS uses ProgressView), polite live region on the balance
+// strip / status line (Android linkpointPoliteStatus).
+//
+// HONEST WIRING: iOS has no WorldActionSheet/ObjectDetailsDialog
+// or BuildStudio surface and no base requestTaskInventory /
+// refreshBalance-for-buy / buyObjectAsync / copyTaskInventory /
+// wearFolderOutfitItems / removeTaskInventoryItem verbs
+// (D342.1, G-462-1). These views are callback-driven: the
+// caller supplies contents/balance and the onAppear/confirm
+// actions; until the session layer wires them, no purchase,
+// copy, wear or delete is performed or faked here.
+// UNVERIFIED-ON-APPLE: no Xcode here.
+
+import SwiftUI
+
+/// Purchase-preview sheet. On appear the caller must request
+/// task inventory + refresh balance (Android LaunchedEffect);
+/// confirm dispatches buyObjectAsync via `onConfirmBuy`, which
+/// returns the result for feedback/dismiss handling.
+struct ObjectBuySheetView: View {
+    let objectName: String
+    let saleType: Int
+    let saleTypeLabel: String
+    let salePrice: Int
+    let balance: Int?
+    /// nil = loading, [] = none reported.
+    let contents: [ShoppingTaskItem]?
+    let onAppearRequest: () -> Void
+    let onConfirmBuy: () async -> BuyObjectResult
+    let onPurchased: (String) -> Void
+    let onDismiss: () -> Void
+
+    @State private var submitting = false
+    @State private var feedbackError: String?
+
+    private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
+    private var unaffordable: Bool {
+        ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    balanceStrip
+                    contentsSection
+                    deliveryLine
+                    if unaffordable { insufficientBanner }
+                    if let feedbackError {
+                        Text(feedbackError)
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                            .accessibilityLiveRegion(.polite)
+                    }
+                    footer
+                }
+                .padding(16)
+            }
+            .navigationTitle(objectName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        onDismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Close purchase preview")
+                    .accessibilityIdentifier("object_buy_close")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("object_buy_sheet")
+        .onAppear { onAppearRequest() }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("Sale type: \(saleTypeLabel) ·")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(ObjectBuySheetLogic.priceFormatted(price: price))
+                .font(.headline)
+                .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
+        }
+    }
+
+    private var balanceStrip: some View {
+        HStack {
+            Text("Your balance: ")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(ObjectBuySheetLogic.balanceFormatted(balance: balance))
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            Text("Remaining: ")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityLiveRegion(.polite)
+        .accessibilityIdentifier("object_buy_balance_strip")
+    }
+
+    private var contentsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(ObjectBuySheetLogic.contentsCountLabel(count: contents?.count))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Divider()
+            if let contents {
+                if contents.isEmpty {
+                    Text(ObjectBuySheetLogic.emptyContentsText(saleType: saleType))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 6)
+                } else {
+                    ForEach(contents) { item in
+                        HStack(spacing: 12) {
+                            Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 32, height: 32)
+                                .background(.secondary.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .accessibilityLabel(item.typeLabel)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                Text(item.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(ObjectBuySheetLogic.loadingContentsLabel)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+            }
+            Divider()
+        }
+    }
+
+    private var deliveryLine: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "archivebox")
+                .foregroundStyle(.secondary)
+            Text(ObjectBuySheetLogic.deliverySummary(
+                saleType: saleType, objectName: objectName))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var insufficientBanner: some View {
+        Text(ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance))
+            .font(.subheadline)
+            .foregroundStyle(.red)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityLiveRegion(.polite)
+            .accessibilityIdentifier("object_buy_insufficient_balance")
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Button("Cancel") { onDismiss() }
+                .buttonStyle(.bordered)
+                .disabled(submitting)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityIdentifier("object_buy_cancel")
+            Button {
+                guard ObjectBuySheetLogic.confirmEnabled(
+                    submitting: submitting, balance: balance, price: price)
+                else { return }
+                submitting = true
+                feedbackError = nil
+                Task {
+                    let result = await onConfirmBuy()
+                    submitting = false
+                    if let error = ObjectBuySheetLogic.feedbackError(for: result) {
+                        feedbackError = error
+                    } else {
+                        onPurchased(ObjectBuySheetLogic.purchasedMessage(
+                            name: objectName, price: price))
+                        onDismiss()
+                    }
+                }
+            } label: {
+                Text(ObjectBuySheetLogic.confirmTitle(submitting: submitting, price: price))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!ObjectBuySheetLogic.confirmEnabled(
+                submitting: submitting, balance: balance, price: price))
+            .accessibilityIdentifier("object_buy_confirm")
+        }
+    }
+}
+
+/// Build CONTENTS actions (Android BuildStudioTab.CONTENTS):
+/// Copy to Inventory, Copy & Wear, per-item Copy, and delete
+/// with confirm. Callback-driven contract — see header.
+struct ContentsActionsView: View {
+    let items: [ShoppingTaskItem]
+    let copyBusy: Bool
+    let statusMessage: String?
+    let onCopyToInventory: () -> Void
+    let onCopyAndWear: () -> Void
+    let onCopyItem: (ShoppingTaskItem) -> Void
+    let onRemoveItem: (ShoppingTaskItem) -> Void
+
+    @State private var confirmRemoveItem: ShoppingTaskItem?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !items.isEmpty {
+                HStack(spacing: 8) {
+                    Button("Copy to Inventory") { onCopyToInventory() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(copyBusy)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("contents_copy_to_inventory")
+                    Button("Copy & Wear") { onCopyAndWear() }
+                        .buttonStyle(.bordered)
+                        .disabled(copyBusy)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("contents_copy_and_wear")
+                }
+            }
+            ForEach(items) { item in
+                HStack(spacing: 12) {
+                    Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(item.typeLabel)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).lineLimit(1)
+                        Text(item.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Copy") { onCopyItem(item) }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("contents_copy_item")
+                    Button(role: .destructive) {
+                        confirmRemoveItem = item
+                    } label: {
+                        Image(systemName: "trash")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Remove item")
+                    .accessibilityIdentifier("contents_delete_item")
+                }
+                .frame(minHeight: 44)
+            }
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityLiveRegion(.polite)
+            }
+        }
+        .alert(
+            ContentsActionsPolicy.deleteConfirmTitle,
+            isPresented: Binding(
+                get: { confirmRemoveItem != nil },
+                set: { if !$0 { confirmRemoveItem = nil } })
+        ) {
+            Button("Remove", role: .destructive) {
+                if let item = confirmRemoveItem { onRemoveItem(item) }
+                confirmRemoveItem = nil
+            }
+            .accessibilityIdentifier("contents_delete_confirm")
+            Button("Cancel", role: .cancel) { confirmRemoveItem = nil }
+                .accessibilityIdentifier("contents_delete_cancel")
+        } message: {
+            Text(ContentsActionsPolicy.deleteConfirmText(
+                name: confirmRemoveItem?.name ?? ""))
+        }
+    }
+}
