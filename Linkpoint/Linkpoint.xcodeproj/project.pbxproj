@@ -150,6 +150,9 @@
 		C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473461 /* InventoryTabsSharingPolicy.swift */; };
 		C474474474474460 /* HudSlotCoordinatorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474461 /* HudSlotCoordinatorPolicy.swift */; };
 		C475475475475460 /* BuildStudioAssetPickerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475461 /* BuildStudioAssetPickerPolicy.swift */; };
+		B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000002 /* BuildStudioTextureLogic.swift */; };
+		B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */; };
+		B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000006 /* BuildStudioSheetView.swift */; };
 		C478478478478460 /* DesignTokenContractPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C478478478478461 /* DesignTokenContractPolicy.swift */; };
 		C479479479479460 /* SsaShapeSaveBakePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C479479479479461 /* SsaShapeSaveBakePolicy.swift */; };
 		C480480480480460 /* AisBatchCofSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C480480480480461 /* AisBatchCofSyncPolicy.swift */; };
@@ -332,6 +335,7 @@
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
 		C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */; };
 		C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */; };
+		B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */; };
 		C478478478478462 /* DesignTokenContractPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C478478478478463 /* DesignTokenContractPolicyTests.swift */; };
 		C479479479479462 /* SsaShapeSaveBakePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C479479479479463 /* SsaShapeSaveBakePolicyTests.swift */; };
 		C480480480480462 /* AisBatchCofSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C480480480480463 /* AisBatchCofSyncPolicyTests.swift */; };
@@ -677,6 +681,9 @@
 		C473473473473461 /* InventoryTabsSharingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicy.swift; sourceTree = "<group>"; };
 		C474474474474461 /* HudSlotCoordinatorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicy.swift; sourceTree = "<group>"; };
 		C475475475475461 /* BuildStudioAssetPickerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicy.swift; sourceTree = "<group>"; };
+		B30600000000000000000002 /* BuildStudioTextureLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogic.swift; sourceTree = "<group>"; };
+		B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryAssetPickerSheetView.swift; sourceTree = "<group>"; };
+		B30600000000000000000006 /* BuildStudioSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioSheetView.swift; sourceTree = "<group>"; };
 		C478478478478461 /* DesignTokenContractPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokenContractPolicy.swift; sourceTree = "<group>"; };
 		C479479479479461 /* SsaShapeSaveBakePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaShapeSaveBakePolicy.swift; sourceTree = "<group>"; };
 		C480480480480461 /* AisBatchCofSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AisBatchCofSyncPolicy.swift; sourceTree = "<group>"; };
@@ -859,6 +866,7 @@
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
 		C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicyTests.swift; sourceTree = "<group>"; };
 		C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicyTests.swift; sourceTree = "<group>"; };
+		B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogicTests.swift; sourceTree = "<group>"; };
 		C478478478478463 /* DesignTokenContractPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokenContractPolicyTests.swift; sourceTree = "<group>"; };
 		C479479479479463 /* SsaShapeSaveBakePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaShapeSaveBakePolicyTests.swift; sourceTree = "<group>"; };
 		C480480480480463 /* AisBatchCofSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AisBatchCofSyncPolicyTests.swift; sourceTree = "<group>"; };
@@ -1204,6 +1212,9 @@
 				C473473473473461 /* InventoryTabsSharingPolicy.swift */,
 				C474474474474461 /* HudSlotCoordinatorPolicy.swift */,
 				C475475475475461 /* BuildStudioAssetPickerPolicy.swift */,
+				B30600000000000000000002 /* BuildStudioTextureLogic.swift */,
+				B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */,
+				B30600000000000000000006 /* BuildStudioSheetView.swift */,
 				C478478478478461 /* DesignTokenContractPolicy.swift */,
 				C479479479479461 /* SsaShapeSaveBakePolicy.swift */,
 				C480480480480461 /* AisBatchCofSyncPolicy.swift */,
@@ -1511,6 +1522,7 @@
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
 				C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */,
 				C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */,
+				B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */,
 				C478478478478463 /* DesignTokenContractPolicyTests.swift */,
 				C479479479479463 /* SsaShapeSaveBakePolicyTests.swift */,
 				C480480480480463 /* AisBatchCofSyncPolicyTests.swift */,
@@ -1830,6 +1842,9 @@
 				C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */,
 				C474474474474460 /* HudSlotCoordinatorPolicy.swift in Sources */,
 				C475475475475460 /* BuildStudioAssetPickerPolicy.swift in Sources */,
+				B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */,
+				B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */,
+				B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */,
 				C478478478478460 /* DesignTokenContractPolicy.swift in Sources */,
 				C479479479479460 /* SsaShapeSaveBakePolicy.swift in Sources */,
 				C480480480480460 /* AisBatchCofSyncPolicy.swift in Sources */,
@@ -2122,6 +2137,7 @@
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
 				C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */,
 				C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */,
+				B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */,
 				C478478478478462 /* DesignTokenContractPolicyTests.swift in Sources */,
 				C479479479479462 /* SsaShapeSaveBakePolicyTests.swift in Sources */,
 				C480480480480462 /* AisBatchCofSyncPolicyTests.swift in Sources */,

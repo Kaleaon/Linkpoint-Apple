@@ -100,9 +100,9 @@ struct FrustumCuller {
     /// Construct the 6 frustum planes directly from a `CameraPose`,
     /// viewport aspect ratio, and near/far clip distances (meters).
     static func fromCamera(pose: CameraPose, aspect: Float, near: Float = 0.1, far: Float = 256) -> FrustumCuller {
-        let fwd = normalize(pose.center - pose.eye)
-        let right = normalize(cross(fwd, pose.up))
-        let up = normalize(cross(right, fwd))
+        let fwd = SceneMath.normalized(pose.center - pose.eye)
+        let right = SceneMath.normalized(simd_cross(fwd, pose.up))
+        let up = SceneMath.normalized(simd_cross(right, fwd))
 
         let halfV = far * Float(tan(Double((pose.fovYDegrees * 0.5).clamped(to: 5...85)) * .pi / 180))
         let halfH = halfV * max(0.2, aspect)
@@ -112,27 +112,18 @@ struct FrustumCuller {
         let farCenter = pose.eye + frontFar
 
         func planeFromPointNormal(_ point: SIMD3<Float>, _ normal: SIMD3<Float>) -> Plane {
-            let n = normalize(normal)
+            let n = SceneMath.normalized(normal)
             return Plane(nx: n.x, ny: n.y, nz: n.z, d: -(n.x * point.x + n.y * point.y + n.z * point.z))
         }
 
         let nearP = planeFromPointNormal(nearCenter, fwd)
         let farP = planeFromPointNormal(farCenter, -fwd)
-        let rightP = planeFromPointNormal(pose.eye, normalize(cross(up, frontFar + right * halfH)))
-        let leftP = planeFromPointNormal(pose.eye, normalize(cross(frontFar - right * halfH, up)))
-        let topP = planeFromPointNormal(pose.eye, normalize(cross(frontFar + up * halfV, right)))
-        let bottomP = planeFromPointNormal(pose.eye, normalize(cross(right, frontFar - up * halfV)))
+        let rightP = planeFromPointNormal(pose.eye, SceneMath.normalized(simd_cross(up, frontFar + right * halfH)))
+        let leftP = planeFromPointNormal(pose.eye, SceneMath.normalized(simd_cross(frontFar - right * halfH, up)))
+        let topP = planeFromPointNormal(pose.eye, SceneMath.normalized(simd_cross(frontFar + up * halfV, right)))
+        let bottomP = planeFromPointNormal(pose.eye, SceneMath.normalized(simd_cross(right, frontFar - up * halfV)))
 
         return FrustumCuller(planes: [nearP, farP, leftP, rightP, topP, bottomP])
-    }
-
-    private static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3<Float>(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
-    }
-
-    private static func normalize(_ v: SIMD3<Float>) -> SIMD3<Float> {
-        let l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        return l > 1e-6 ? v / l : SIMD3<Float>(1, 0, 0)
     }
 }
 
@@ -470,7 +461,7 @@ final class PredictiveTexturePreloader {
     }
 
     private func updateCameraMotion(pose: CameraPose, nowMs: Int64) -> CameraMotion {
-        let fwd = Self.normalize(pose.center - pose.eye)
+        let fwd = SceneMath.normalized(pose.center - pose.eye)
         let pe = prevEye
         let pf = prevForward
         let dtSec: Float = prevPoseMs > 0 ? Float(nowMs - prevPoseMs) / 1000 : 0
@@ -529,7 +520,7 @@ final class PredictiveTexturePreloader {
         let all = scene.snapshotObjects()
         guard !all.isEmpty, maxRequests > 0 else { return (0, []) }
         let motion = motion ?? CameraMotion(
-            forward: Self.normalize(pose.center - pose.eye),
+            forward: SceneMath.normalized(pose.center - pose.eye),
             velocity: SIMD3<Float>(0, 0, 0),
             turnDirection: SIMD3<Float>(0, 0, 0),
             speedMetersPerSec: 0,
@@ -564,7 +555,7 @@ final class PredictiveTexturePreloader {
         let hasMotion = motion.speedMetersPerSec >= 0.4 || motion.angularTurnDot < 0.997
         let lookAheadFrustum: FrustumCuller? = hasMotion ? {
             let leadEye = pose.eye + motion.velocity * Self.lookaheadSeconds
-            let leadFwd = Self.normalize(motion.forward + motion.turnDirection * 0.45)
+            let leadFwd = SceneMath.normalized(motion.forward + motion.turnDirection * 0.45)
             return FrustumCuller.fromCamera(
                 pose: pose.withEye(leadEye).withCenter(leadEye + leadFwd)
                     .withFovYDegrees(min(135, viewportFovDegrees + 18)),
@@ -619,7 +610,7 @@ final class PredictiveTexturePreloader {
             let nx = dirX * invDist, ny = dirY * invDist, nz = dirZ * invDist
             var bonus: Float = 0
             if motion.speedMetersPerSec >= 0.4 {
-                let velNorm = Self.normalize(motion.velocity)
+                let velNorm = SceneMath.normalized(motion.velocity)
                 let dot = max(0, nx * velNorm.x + ny * velNorm.y + nz * velNorm.z)
                 bonus += dot * 18
             }
@@ -795,11 +786,6 @@ final class PredictiveTexturePreloader {
     private static func boundingRadius(_ o: PreloadSceneObject) -> Float {
         let sx = abs(o.scale.x), sy = abs(o.scale.y), sz = abs(o.scale.z)
         return max(1.0, 0.5 * sqrt(sx * sx + sy * sy + sz * sz))
-    }
-
-    private static func normalize(_ v: SIMD3<Float>) -> SIMD3<Float> {
-        let l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        return l > 1e-6 ? v / l : SIMD3<Float>(1, 0, 0)
     }
 }
 

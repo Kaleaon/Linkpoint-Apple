@@ -213,12 +213,6 @@ private func rotateVector(_ v: [Double], by q: CameraQuat) -> [Double] {
     ]
 }
 
-private func normalized(_ v: [Double]) -> [Double] {
-    let l = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-    guard l > 1e-12 else { return [0, 0, 1] }
-    return [v[0] / l, v[1] / l, v[2] / l]
-}
-
 /// Projector apex for a spot: the viewer's `setupSpotLight`
 /// origin. `at_axis` = (0,0,−scaleZ/2) rotated by the prim
 /// rotation; `np` = position + `at_axis`; `dist` =
@@ -227,7 +221,7 @@ func projectorOrigin(position: [Double], rotation: CameraQuat, scale: [Double], 
     let s = coercedScale(scale)
     let at = rotateVector([0, 0, -s[2] * 0.5], by: rotation)
     let np = [position[0] + at[0], position[1] + at[1], position[2] + at[2]]
-    let axis = normalized(at)
+    let axis = SceneMath.normalized(at)
     let dist = (s[1] * 0.5) / tan(clampedHalfFov(fov))
     return [np[0] - axis[0] * dist, np[1] - axis[1] * dist, np[2] - axis[2] * dist]
 }
@@ -345,9 +339,9 @@ func resolveSpotProjector(
     guard let texture = spec.projectionTexture else { return nil }
     guard let width = textureWidth else { return nil }
     let s = coercedScale(scale)
-    let right = normalized(rotateVector([1, 0, 0], by: rotation))
-    let up = normalized(rotateVector([0, 1, 0], by: rotation))
-    let axis = normalized(rotateVector([0, 0, -1], by: rotation))
+    let right = SceneMath.normalized(rotateVector([1, 0, 0], by: rotation))
+    let up = SceneMath.normalized(rotateVector([0, 1, 0], by: rotation))
+    let axis = SceneMath.normalized(rotateVector([0, 0, -1], by: rotation))
     let tanHalf = tan(clampedHalfFov(image.fov))
     let dist = (s[1] * 0.5) / tanHalf
     let origin = projectorOrigin(position: spec.position, rotation: rotation, scale: scale, fov: image.fov)
