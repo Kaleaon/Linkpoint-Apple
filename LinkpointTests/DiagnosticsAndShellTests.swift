@@ -947,7 +947,33 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // Non-SLurl links are ignored cleanly.
         XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
     }
+
+    @MainActor
+    func testSessionBridgeNotecardSessionUsesEphemeralNoCacheConfiguration() {
+        let bridge = SessionBridge()
+        let config = bridge.notecardSessionConfiguration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+    }
     #endif
+
+    // MARK: - Ephemeral URLSession for Notecard Fetches
+
+    func testNotecardFetchSessionUsesEphemeralNoCacheConfiguration() throws {
+        let session = NotecardFetchSession.makeSession()
+        defer { session.invalidateAndCancel() }
+
+        let config = session.configuration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+
+        let url = try XCTUnwrap(URL(string: "https://sim.example.com/cap/viewer-asset?notecard_id=11111111-2222-3333-4444-555555555555"))
+        let request = NotecardFetchSession.makeRequest(url: url)
+        XCTAssertEqual(request.url, url)
+        XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+    }
 
     // MARK: - TPV 3-gap fix, shell side (mirror cycle 110, Android 41e8d244)
 
@@ -1072,5 +1098,33 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(restored.packKey, "pipboy")
         XCTAssertEqual(restored.panels["asset_upload"]?.open, true)
         XCTAssertEqual(restored.panels["asset_upload"]?.slot, .floating)
+    }
+
+    // MARK: - Login retry eligibility & MFA token gating
+
+    func testLoginRetryEligibilityAndActiveSessionGuard() {
+        // Without an active session, initial login, failure retries, and MFA submissions are allowed.
+        XCTAssertTrue(canAttemptLogin(phase: .idle, hasActiveSession: false))
+        XCTAssertTrue(canAttemptLogin(phase: .failed, hasActiveSession: false))
+        XCTAssertTrue(canAttemptLogin(phase: .needsMfa, hasActiveSession: false))
+
+        // In-flight and connected states remain blocked to prevent overlapping login attempts.
+        XCTAssertFalse(canAttemptLogin(phase: .working, hasActiveSession: false))
+        XCTAssertFalse(canAttemptLogin(phase: .connected, hasActiveSession: false))
+
+        // An active session always blocks new login attempts regardless of phase.
+        XCTAssertFalse(canAttemptLogin(phase: .idle, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .failed, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .needsMfa, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .working, hasActiveSession: true))
+        XCTAssertFalse(canAttemptLogin(phase: .connected, hasActiveSession: true))
+    }
+
+    func testEffectiveLoginMfaTokenOnlyForNeedsMfaPhase() {
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .needsMfa, mfaToken: "123456"), "123456")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .idle, mfaToken: "123456"), "")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .failed, mfaToken: "123456"), "")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .working, mfaToken: "123456"), "")
+        XCTAssertEqual(effectiveLoginMfaToken(phase: .connected, mfaToken: "123456"), "")
     }
 }
