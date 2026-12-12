@@ -211,10 +211,22 @@ jobs:
             exit 0
           fi
           if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
-            URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
+            URL="https://api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}"
           else
-            URL="https://${APPETIZE_API_TOKEN}@api.appetize.io/v1/apps"
+            URL="https://api.appetize.io/v1/apps"
           fi
-          curl --fail-with-body --location --request POST "$URL" \
-            --form "file=@build-appetize/Linkpoint.appetize.zip" \
-            --form "platform=ios"
+          ESCAPED_TOKEN=""
+          i=0
+          while [ "$i" -lt "${#APPETIZE_API_TOKEN}" ]; do
+            c=${APPETIZE_API_TOKEN:i:1}
+            case "$c" in
+              "\\") ESCAPED_TOKEN="${ESCAPED_TOKEN}\\\\" ;;
+              "\"") ESCAPED_TOKEN="${ESCAPED_TOKEN}\\\"" ;;
+              *)    ESCAPED_TOKEN="${ESCAPED_TOKEN}${c}" ;;
+            esac
+            i=$((i + 1))
+          done
+          printf 'user = "%s:"\n' "$ESCAPED_TOKEN" | \
+            curl --config - --fail-with-body --location --request POST "$URL" \
+              --form "file=@build-appetize/Linkpoint.appetize.zip" \
+              --form "platform=ios"
