@@ -46,6 +46,22 @@
 
 import Foundation
 
+/// Quaternion rotation delta used by `PoseRiggedUnifyPolicy.SelfPoserOverrides`
+/// (matches the `PoserQuat(x:y:z:w:)` shape from the staged Poser surface).
+struct PoserQuat: Equatable, Hashable, Sendable {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+
+    init(x: Float, y: Float, z: Float, w: Float) {
+        self.x = x
+        self.y = y
+        self.z = z
+        self.w = w
+    }
+}
+
 enum PoseRiggedUnifyPolicy {
 
     /// Android WorldRenderer.AVATAR_SKIN_DISTANCE.

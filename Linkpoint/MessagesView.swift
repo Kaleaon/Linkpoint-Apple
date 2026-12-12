@@ -10,7 +10,7 @@ import UIKit
 
 struct MessagesView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var openPartnerId: UUID?
     @State private var openPartnerName = ""
@@ -76,7 +76,7 @@ struct MessagesView: View {
                     bridge.openProfile(id: id, name: name)
                 }
             )
-            .environmentObject(bridge)
+            .environment(bridge)
             .onDisappear {
                 if bridge.detachedImPartners.contains(target.id) {
                     bridge.reattachImConversation(partnerId: target.id)
@@ -131,7 +131,7 @@ struct MessagesView: View {
 }
 
 private struct ImConversationListView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
     let onOpen: (ImConversationSummary) -> Void
@@ -159,20 +159,20 @@ private struct ImConversationListView: View {
                                         .lineLimit(1)
                                     if let last = thread.lastEntry {
                                         Text("\(last.outgoing ? "You" : last.fromName): \(last.text)")
-                                            .font(.subheadline)
+                                            .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                             .truncationMode(.tail)
                                     } else {
                                         Text("Tap to send a message")
-                                            .font(.subheadline)
+                                            .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
                                 Spacer()
                                 if isDetached {
                                     Text("Detached")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .fontWeight(.semibold)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -207,7 +207,7 @@ private struct ImConversationListView: View {
 }
 
 private struct ImThreadDetailView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -246,11 +246,11 @@ private struct ImThreadDetailView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(partnerName)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Text(isDetached ? "Detached in sheet" : "Tap name for profile")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 44, alignment: .leading)
@@ -297,7 +297,7 @@ private struct ImThreadDetailView: View {
                                         .buttonStyle(.plain)
                                         .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? partnerName : line.fromName)")
                                         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                     Text(line.text)
@@ -310,7 +310,7 @@ private struct ImThreadDetailView: View {
                                             openSenderProfile(for: line)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
-                                                .font(.caption)
+                                                .linkpointFont(.caption)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(Color.accentColor)
                                                 .frame(minHeight: 44, alignment: .leading)

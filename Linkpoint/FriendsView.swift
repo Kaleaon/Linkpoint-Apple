@@ -9,7 +9,7 @@ import SwiftUI
 
 struct FriendsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var searchQuery = ""
 
     private var filteredFriends: [FriendRow] {
@@ -147,7 +147,7 @@ private struct FriendDirectoryRowView: View {
                             .fontWeight(.semibold)
                             .lineLimit(1)
                         Text(friend.online ? "Online" : "Offline")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(friend.online ? Color.green : Color.secondary)
                     }
                     Spacer()
@@ -201,7 +201,7 @@ private struct NearbyDirectoryRowView: View {
                                 .lineLimit(1)
                             if resident.isFriend {
                                 Text("Friend")
-                                    .font(.caption2)
+                                    .linkpointFont(.caption2)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(0.18))
@@ -209,7 +209,7 @@ private struct NearbyDirectoryRowView: View {
                             }
                         }
                         Text(distanceText)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()

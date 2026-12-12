@@ -161,13 +161,13 @@ struct UpdateSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // Not-Linden-Lab disclosure (TPV compliance,
                 // mirror cycle 110, Android MoreScreens.kt,
                 // 41e8d244 — same wording as the repo README).
                 Text(TpvDisclosure.text)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 // The App Store is the only update channel on iOS:
@@ -175,13 +175,14 @@ struct UpdateSettingsView: View {
                 // progress UI and no install-permission step here.
                 switch controller.state {
                 case .available(let release, let current):
-                    Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .linkpointPoliteStatus("Linkpoint \(release.version) is ready on the App Store")
+                    AccessibleStatusBanner(
+                        "Linkpoint \(release.version) is ready on the App Store — you're on \(current).",
+                        role: .status,
+                        font: .body
+                    )
                         if let name = release.name, name != release.version {
                             Text(name)
-                                .font(.body)
+                                .linkpointFont(.body)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -200,7 +201,7 @@ struct UpdateSettingsView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("update_skip_button")
                     case .failed(let message, _):
-                        AccessibleErrorBanner(message: message)
+                        AccessibleStatusBanner(message, role: .error, font: .body)
                         Button("Retry") {
                             controller.retry()
                         }
@@ -218,16 +219,13 @@ struct UpdateSettingsView: View {
                         .disabled(controller.state == .checking)
                         .accessibilityIdentifier("settings_check_updates")
                         if controller.state == .checking {
-                            Text("Checking for updates…")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .linkpointLoadingStatus("Checking for updates")
+                            AccessibleLoadingRow("Checking for updates…", font: .footnote)
                         } else if case .upToDate(let version) = controller.state {
-                            Text("You're on the latest version — \(version)")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .linkpointPoliteStatus("You're on the latest version, \(version)")
-                                .accessibilityIdentifier("settings_up_to_date")
+                            AccessibleStatusBanner(
+                                "You're on the latest version — \(version)",
+                                role: .status
+                            )
+                            .accessibilityIdentifier("settings_up_to_date")
                         }
                     }
                 }

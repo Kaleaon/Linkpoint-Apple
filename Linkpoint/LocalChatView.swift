@@ -15,7 +15,7 @@ import SwiftUI
 import UIKit
 
 struct LocalChatView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     var onMessageSent: (() -> Void)? = nil
 
     private var entries: [LocalChatEntry] {
@@ -103,15 +103,15 @@ private struct LocalChatRowView: View {
             if line.kind == .system {
                 HStack(spacing: 8) {
                     Text("System")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
                     Text(timestamp, format: .dateTime.hour().minute())
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Text(line.text)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 2)
             } else {
@@ -126,7 +126,7 @@ private struct LocalChatRowView: View {
                     .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
                     if line.kind == .objectIm {
                         Text("Object")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.18))
@@ -134,7 +134,7 @@ private struct LocalChatRowView: View {
                             .accessibilityLabel("Object chat")
                     }
                     Text(timestamp, format: .dateTime.hour().minute())
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Text(line.text)
@@ -145,7 +145,7 @@ private struct LocalChatRowView: View {
                 if line.isMention {
                     Button(action: onOpenProfile) {
                         Text("\(line.fromName) mentioned you")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Color.accentColor)
                             .frame(minHeight: 44, alignment: .leading)

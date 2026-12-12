@@ -9,7 +9,7 @@
 import SwiftUI
 
 struct ResidentProfileSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     let target: ResidentProfileTarget
@@ -85,11 +85,11 @@ struct ResidentProfileSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
                             Text(resolvedName)
-                                .font(.title3)
+                                .linkpointFont(.title3)
                                 .fontWeight(.semibold)
                             if isSelf {
                                 Text("You")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .fontWeight(.semibold)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -98,8 +98,7 @@ struct ResidentProfileSheet: View {
                             }
                         }
                         Text(target.id.uuidString)
-                            .font(.caption)
-                            .fontDesign(.monospaced)
+                            .linkpointFont(.caption, design: .monospaced)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                             .accessibilityLabel("Resident UUID \(target.id.uuidString)")
@@ -146,7 +145,7 @@ struct ResidentProfileSheet: View {
                             .fontWeight(.semibold)
                             .foregroundStyle(.secondary)
                         Text("Grid profile bio fields (Born, About, Partner, First Life) are not fetched on iOS yet.")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
