@@ -484,16 +484,6 @@ struct ConnectedView: View {
     @State private var inventorySection: InventoryWorkspaceSection = .inventory
     @State private var settingsPath: [SettingsDestination] = []
 
-    /// The L$ balance pill's label: the balance when the core has
-    /// reported one, "L$ —" until the first MoneyBalanceReply — never
-    /// a guessed number.
-    private var lindenBalancePillLabel: String {
-        if let balance = bridge.lindenBalance {
-            return "L$ \(balance)"
-        }
-        return "L$ —"
-    }
-
     var body: some View {
         SessionPromptPresenter(
             activeToolSheet: $activeToolSheet,
@@ -551,15 +541,29 @@ struct ConnectedView: View {
                 .padding()
             }
             .background(theme.scheme.background.color)
+            .background(
+                WorldKeyCommandHostView(focusController: bridge.worldInputFocusController)
+                    .frame(width: 0, height: 0)
+            )
             .navigationTitle(theme.header("Linkpoint"))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(lindenBalancePillLabel) {
+                    Button {
                         bridge.refreshLindenBalance()
                         inventorySection = .balance
                         selectedTab = .inventory
+                    } label: {
+                        Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(theme.scheme.primaryContainer.color.opacity(0.55), in: Capsule())
+                            .overlay(Capsule().stroke(theme.scheme.primary.color.opacity(0.5), lineWidth: 1))
                     }
                     .accessibilityIdentifier("topbar_balance_pill")
+                    .accessibilityLabel("L$ Balance, \(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
@@ -738,9 +742,7 @@ struct ConnectedView: View {
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
+        voiceCallControlsSection
         // Mirror cycle 177: the world placeholder is keyed by the
         // selected render backend (the trunk's
         // `key(renderEngineBackend)` in Root.kt) — when the Metal
@@ -774,6 +776,55 @@ struct ConnectedView: View {
             }
         }
         .id(bridge.renderBackend)
+    }
+
+    @ViewBuilder
+    private var voiceCallControlsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(voiceCallStatusLine)
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("voice_call_status_text")
+            if bridge.voiceAudioInterrupted {
+                Text("Voice audio interrupted by system audio session.")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if bridge.voiceCallState.isActive {
+                    Button("Leave voice") {
+                        bridge.leaveVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("voice_leave_button")
+
+                    Button(bridge.voiceMicrophoneMuted ? "Unmute mic" : "Mute mic") {
+                        bridge.toggleVoiceMicrophoneMute()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(bridge.voiceListenOnly)
+                    .accessibilityIdentifier("voice_mute_button")
+                } else {
+                    Button("Join voice") {
+                        bridge.joinLocalVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(bridge.voiceAvailability != .webRTC || bridge.voiceCallState == .connecting)
+                    .accessibilityIdentifier("voice_join_button")
+                }
+            }
+        }
+    }
+
+    private var voiceCallStatusLine: String {
+        let base = bridge.voiceCallState.statusText
+        if bridge.voiceListenOnly && bridge.voiceCallState.isActive {
+            return "\(base) (Listen-only — microphone access denied)"
+        }
+        return base
     }
 
     // MARK: - Secondary Tool Sheet Content
@@ -812,6 +863,7 @@ struct ConnectedView: View {
         bridge.refreshNearbyRecordingConsent()
         bridge.refreshScriptDialogs()
         bridge.refreshGroupChat()
+        bridge.refreshLindenBalance()
     }
 }
 

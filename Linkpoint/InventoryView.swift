@@ -106,11 +106,6 @@ struct InventoryView: View {
             favouriteIds: bridge.inventoryFavouriteIds)
     }
 
-    private var isLoaded: Bool {
-        guard let current else { return false }
-        return (visible.isGlobalSearch || snapshot.loaded.contains(current)) && !loading && error == nil
-    }
-
     private var renameAlertTitle: String {
         if case .folder = renamingTarget { return "Rename Folder" }
         return "Rename Item"
