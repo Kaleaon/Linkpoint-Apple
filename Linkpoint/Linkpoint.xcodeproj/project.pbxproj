@@ -70,6 +70,7 @@
 		A1B2C3D4E5F60316 /* LocomotionSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60317 /* LocomotionSnapshot.swift */; };
 		A1B2C3D4E5F6031A /* FeaturedDesignCombo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6031B /* FeaturedDesignCombo.swift */; };
 		A1B2C3D4E5F6031E /* AppContentDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6031F /* AppContentDispatcher.swift */; };
+		A1B2C3D4E5F603DC /* RadarScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DD /* RadarScreenModel.swift */; };
 		A1B2C3D4E5F60324 /* LoginPackChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60325 /* LoginPackChrome.swift */; };
 		A1B2C3D4E5F60328 /* FilamentRenderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60329 /* FilamentRenderPolicy.swift */; };
 		A1B2C3D4E5F6032C /* SkyWorldDomainPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */; };
@@ -81,6 +82,8 @@
 		A1B2C3D4E5F60344 /* WearableResolutionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60345 /* WearableResolutionPolicy.swift */; };
 		A1B2C3D4E5F60348 /* AgentWearablesCofSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60349 /* AgentWearablesCofSyncPolicy.swift */; };
 		A1B2C3D4E5F6034C /* AgentWearablesFoundationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6034D /* AgentWearablesFoundationPolicy.swift */; };
+		A1B2C3D4E5F603EE /* WearablesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EF /* WearablesController.swift */; };
+		A1B2C3D4E5F603F0 /* OutfitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F1 /* OutfitsView.swift */; };
 		A1B2C3D4E5F60350 /* NetworkHandoverRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */; };
 		A1B2C3D4E5F60356 /* BackgroundSessionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */; };
 		A1B2C3D4E5F6035A /* RendererCrashSafetyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6035B /* RendererCrashSafetyPolicy.swift */; };
@@ -148,6 +151,7 @@
 		A1B2C3D4E5F60282 /* MeshSkinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60281 /* MeshSkinner.swift */; };
 		A1B2C3D4E5F60284 /* PrimVolumeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60283 /* PrimVolumeTests.swift */; };
 		A1B2C3D4E5F60290 /* InventoryConsistencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */; };
+		A1B2C3D4E5F603E6 /* InventoryActionsAndBulkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E7 /* InventoryActionsAndBulkTests.swift */; };
 		A1B2C3D4E5F60293 /* LocalRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60292 /* LocalRegion.swift */; };
 		A1B2C3D4E5F603F1 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F0 /* KeychainStore.swift */; };
 		A1B2C3D4E5F60295 /* LocalRegionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60294 /* LocalRegionView.swift */; };
@@ -194,6 +198,7 @@
 		A1B2C3D4E5F60318 /* NotecardLocomotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */; };
 		A1B2C3D4E5F6031C /* FeaturedDesignComboTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */; };
 		A1B2C3D4E5F60320 /* AppContentDispatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60321 /* AppContentDispatcherTests.swift */; };
+		A1B2C3D4E5F603DE /* RadarScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* RadarScreenTests.swift */; };
 		A1B2C3D4E5F60326 /* LoginPackChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60327 /* LoginPackChromeTests.swift */; };
 		A1B2C3D4E5F6032A /* FilamentRenderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032B /* FilamentRenderPolicyTests.swift */; };
 		A1B2C3D4E5F6032E /* SkyWorldDomainPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032F /* SkyWorldDomainPolicyTests.swift */; };
@@ -205,6 +210,7 @@
 		A1B2C3D4E5F60346 /* WearableResolutionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */; };
 		A1B2C3D4E5F6034A /* AgentWearablesCofSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */; };
 		A1B2C3D4E5F6034E /* AgentWearablesFoundationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */; };
+		A1B2C3D4E5F603EC /* WearablesControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603ED /* WearablesControllerTests.swift */; };
 		A1B2C3D4E5F60352 /* NetworkHandoverRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F60354 /* NotecardCodecBC1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */; };
 		A1B2C3D4E5F60358 /* BackgroundSessionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */; };
@@ -438,6 +444,7 @@
 		A1B2C3D4E5F60317 /* LocomotionSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocomotionSnapshot.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6031B /* FeaturedDesignCombo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedDesignCombo.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6031F /* AppContentDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContentDispatcher.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DD /* RadarScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScreenModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60325 /* LoginPackChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginPackChrome.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60329 /* FilamentRenderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentRenderPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyWorldDomainPolicy.swift; sourceTree = "<group>"; };
@@ -449,6 +456,8 @@
 		A1B2C3D4E5F60345 /* WearableResolutionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableResolutionPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60349 /* AgentWearablesCofSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesCofSyncPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6034D /* AgentWearablesFoundationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesFoundationPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603EF /* WearablesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearablesController.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F1 /* OutfitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHandoverRecoveryPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6035B /* RendererCrashSafetyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererCrashSafetyPolicy.swift; sourceTree = "<group>"; };
@@ -516,6 +525,7 @@
 		A1B2C3D4E5F60281 /* MeshSkinner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshSkinner.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60283 /* PrimVolumeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimVolumeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryConsistencyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603E7 /* InventoryActionsAndBulkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryActionsAndBulkTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60292 /* LocalRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegion.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F0 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60294 /* LocalRegionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegionView.swift; sourceTree = "<group>"; };
@@ -562,6 +572,7 @@
 		A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardLocomotionTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedDesignComboTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60321 /* AppContentDispatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContentDispatcherTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603DF /* RadarScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScreenTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60327 /* LoginPackChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginPackChromeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6032B /* FilamentRenderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentRenderPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6032F /* SkyWorldDomainPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyWorldDomainPolicyTests.swift; sourceTree = "<group>"; };
@@ -573,6 +584,7 @@
 		A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableResolutionPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesCofSyncPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWearablesFoundationPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603ED /* WearablesControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearablesControllerTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHandoverRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardCodecBC1Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSessionPolicyTests.swift; sourceTree = "<group>"; };
@@ -806,6 +818,7 @@
 				A1B2C3D4E5F60317 /* LocomotionSnapshot.swift */,
 				A1B2C3D4E5F6031B /* FeaturedDesignCombo.swift */,
 				A1B2C3D4E5F6031F /* AppContentDispatcher.swift */,
+				A1B2C3D4E5F603DD /* RadarScreenModel.swift */,
 				A1B2C3D4E5F60325 /* LoginPackChrome.swift */,
 				A1B2C3D4E5F60329 /* FilamentRenderPolicy.swift */,
 				A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */,
@@ -817,6 +830,8 @@
 				A1B2C3D4E5F60345 /* WearableResolutionPolicy.swift */,
 				A1B2C3D4E5F60349 /* AgentWearablesCofSyncPolicy.swift */,
 				A1B2C3D4E5F6034D /* AgentWearablesFoundationPolicy.swift */,
+				A1B2C3D4E5F603EF /* WearablesController.swift */,
+				A1B2C3D4E5F603F1 /* OutfitsView.swift */,
 				A1B2C3D4E5F60351 /* NetworkHandoverRecoveryPolicy.swift */,
 				A1B2C3D4E5F60357 /* BackgroundSessionPolicy.swift */,
 				A1B2C3D4E5F6035B /* RendererCrashSafetyPolicy.swift */,
@@ -1023,6 +1038,7 @@
 				A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */,
 				A1B2C3D4E5F60283 /* PrimVolumeTests.swift */,
 				A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */,
+				A1B2C3D4E5F603E7 /* InventoryActionsAndBulkTests.swift */,
 				A1B2C3D4E5F60296 /* LocalRegionTests.swift */,
 				A1B2C3D4E5F603F2 /* KeychainStoreTests.swift */,
 				A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */,
@@ -1034,6 +1050,7 @@
 				A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */,
 				A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */,
 				A1B2C3D4E5F60321 /* AppContentDispatcherTests.swift */,
+				A1B2C3D4E5F603DF /* RadarScreenTests.swift */,
 				A1B2C3D4E5F60327 /* LoginPackChromeTests.swift */,
 				A1B2C3D4E5F6032B /* FilamentRenderPolicyTests.swift */,
 				A1B2C3D4E5F6032F /* SkyWorldDomainPolicyTests.swift */,
@@ -1045,6 +1062,7 @@
 				A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */,
 				A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */,
 				A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */,
+				A1B2C3D4E5F603ED /* WearablesControllerTests.swift */,
 				A1B2C3D4E5F60353 /* NetworkHandoverRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F60355 /* NotecardCodecBC1Tests.swift */,
 				A1B2C3D4E5F60359 /* BackgroundSessionPolicyTests.swift */,
@@ -1273,6 +1291,7 @@
 				A1B2C3D4E5F60316 /* LocomotionSnapshot.swift in Sources */,
 				A1B2C3D4E5F6031A /* FeaturedDesignCombo.swift in Sources */,
 				A1B2C3D4E5F6031E /* AppContentDispatcher.swift in Sources */,
+				A1B2C3D4E5F603DC /* RadarScreenModel.swift in Sources */,
 				A1B2C3D4E5F60324 /* LoginPackChrome.swift in Sources */,
 				A1B2C3D4E5F60328 /* FilamentRenderPolicy.swift in Sources */,
 				A1B2C3D4E5F6032C /* SkyWorldDomainPolicy.swift in Sources */,
@@ -1284,6 +1303,8 @@
 				A1B2C3D4E5F60344 /* WearableResolutionPolicy.swift in Sources */,
 				A1B2C3D4E5F60348 /* AgentWearablesCofSyncPolicy.swift in Sources */,
 				A1B2C3D4E5F6034C /* AgentWearablesFoundationPolicy.swift in Sources */,
+				A1B2C3D4E5F603EE /* WearablesController.swift in Sources */,
+				A1B2C3D4E5F603F0 /* OutfitsView.swift in Sources */,
 				A1B2C3D4E5F60350 /* NetworkHandoverRecoveryPolicy.swift in Sources */,
 				A1B2C3D4E5F60356 /* BackgroundSessionPolicy.swift in Sources */,
 				A1B2C3D4E5F6035A /* RendererCrashSafetyPolicy.swift in Sources */,
@@ -1476,6 +1497,7 @@
 				A1B2C3D4E5F60274 /* RenderBackendSelectorTests.swift in Sources */,
 				A1B2C3D4E5F60284 /* PrimVolumeTests.swift in Sources */,
 				A1B2C3D4E5F60290 /* InventoryConsistencyTests.swift in Sources */,
+				A1B2C3D4E5F603E6 /* InventoryActionsAndBulkTests.swift in Sources */,
 				A1B2C3D4E5F60297 /* LocalRegionTests.swift in Sources */,
 				A1B2C3D4E5F603F3 /* KeychainStoreTests.swift in Sources */,
 				A1B2C3D4E5F6029B /* AuroraAtmosphereTests.swift in Sources */,
@@ -1487,6 +1509,7 @@
 				A1B2C3D4E5F60318 /* NotecardLocomotionTests.swift in Sources */,
 				A1B2C3D4E5F6031C /* FeaturedDesignComboTests.swift in Sources */,
 				A1B2C3D4E5F60320 /* AppContentDispatcherTests.swift in Sources */,
+				A1B2C3D4E5F603DE /* RadarScreenTests.swift in Sources */,
 				A1B2C3D4E5F60326 /* LoginPackChromeTests.swift in Sources */,
 				A1B2C3D4E5F6032A /* FilamentRenderPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6032E /* SkyWorldDomainPolicyTests.swift in Sources */,
@@ -1498,6 +1521,7 @@
 				A1B2C3D4E5F60346 /* WearableResolutionPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6034A /* AgentWearablesCofSyncPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6034E /* AgentWearablesFoundationPolicyTests.swift in Sources */,
+				A1B2C3D4E5F603EC /* WearablesControllerTests.swift in Sources */,
 				A1B2C3D4E5F60352 /* NetworkHandoverRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60354 /* NotecardCodecBC1Tests.swift in Sources */,
 				A1B2C3D4E5F60358 /* BackgroundSessionPolicyTests.swift in Sources */,
