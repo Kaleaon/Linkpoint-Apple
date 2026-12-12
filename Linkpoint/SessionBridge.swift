@@ -22,6 +22,7 @@ import SwiftUI
 import UIKit
 import UserNotifications
 import linkpoint_base
+import simd
 
 @MainActor
 final class SessionBridge {
@@ -321,6 +322,9 @@ final class SessionBridge {
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
+        }
+        renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
+            self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
 
         // Voice wiring
@@ -2938,6 +2942,313 @@ final class SessionBridge {
             logLines: result.log,
             errorText: result.error?.message
         )
+    }
+
+    // MARK: - Live 3D Scene Snapshot (MetalKit Viewport Feed)
+
+    /// Builds a pure-Swift `WorldLiveSceneSnapshot` from the live `ViewerSession`
+    /// (`session.scene.snapshot()`, `session.animesh.snapshot()`, `session.appearances`,
+    /// `WaterPrimRenderer`, and `terrainHeights`) for `MetalWorldRenderEngine`.
+    private func buildLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
+        guard let session, case .connected(let connected) = lifecycleStore.state else {
+            return nil
+        }
+
+        let selfAgentUuid = UUID(uuidString: connected.agentId)
+        let rawObjects = session.scene.snapshot()
+        let sceneVersion = session.scene.version
+        let waterSettings = renderingSettingsStore.currentWaterFogSettings
+        let waterState = WorldWaterSurfaceState(settings: waterSettings)
+
+        var selfAvatarLocalId: Int64?
+        var selfAvatarPosition: SIMD3<Float>?
+        if let regionPos = latestCoreRegionInfo?.position, regionPos.size >= 3 {
+            selfAvatarPosition = SIMD3<Float>(
+                Float(regionPos.get(index: 0)),
+                Float(regionPos.get(index: 1)),
+                Float(regionPos.get(index: 2))
+            )
+        }
+
+        // First pass: identify self avatar localId & position.
+        for obj in rawObjects where obj.isAvatar {
+            if let fullId = obj.fullId.flatMap({ UUID(uuidString: "\($0)") }),
+               fullId == selfAgentUuid {
+                let lid = Int64(obj.localId)
+                selfAvatarLocalId = lid
+                if let wt = session.scene.worldTransform(o: obj), let pos = wt.first {
+                    selfAvatarPosition = SIMD3<Float>(pos.x, pos.y, pos.z)
+                } else {
+                    selfAvatarPosition = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
+                }
+                break
+            }
+        }
+
+        // Collect animesh records from `session.animesh.snapshot()`.
+        let animeshRecords: [WorldAnimeshRecord] = session.animesh.snapshot().map { record in
+            let rootId = Int64(record.rootLocalId)
+            let rootObj = rawObjects.first { Int64($0.localId) == rootId }
+            let kind: PoseRiggedUnifyPolicy.SculptKind
+            if let sculpt = rootObj?.sculpt {
+                kind = sculpt.kind == .mesh ? .mesh : .other
+            } else {
+                kind = .none
+            }
+            return WorldAnimeshRecord(
+                objectId: record.objectId.description,
+                rootLocalId: rootId,
+                rigResolved: record.rigResolved,
+                sculptKind: kind
+            )
+        }
+        let animeshRootIds = Set(animeshRecords.map(\.rootLocalId))
+
+        var prims: [WorldRenderPrim] = []
+        prims.reserveCapacity(rawObjects.count)
+        var wornHuds: [WorldHudRef] = []
+        var hudTextureIds: [Int64: UUID] = [:]
+        var waterPrimSurfaces: [WorldWaterPrimSurface] = []
+        let waterPrimIdsByFullId: [UUID: WaterPrimDrawCommand] = Dictionary(
+            uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.drawCommands().map { ($0.objectId, $0) }
+        )
+        let waterWallByFullId: [UUID: WaterPrimWallDrawCommand] = Dictionary(
+            uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.wallDrawCommands().map { ($0.objectId, $0) }
+        )
+
+        for obj in rawObjects {
+            let localId = Int64(obj.localId)
+            let parentId = Int64(obj.parentId)
+            let fullId = obj.fullId.flatMap { UUID(uuidString: "\($0)") }
+            let attachmentPoint = Int(obj.state)
+            let hoverText: String? = obj.text
+            let isSelfAvatar = obj.isAvatar && (selfAvatarLocalId == localId || (fullId != nil && fullId == selfAgentUuid))
+
+            // Resolve world transform via `session.scene.worldTransform(o:)`.
+            let worldPos: SIMD3<Float>
+            let worldRot: simd_quatf
+            if let wt = session.scene.worldTransform(o: obj) {
+                if let p = wt.first {
+                    worldPos = SIMD3<Float>(p.x, p.y, p.z)
+                } else {
+                    worldPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
+                }
+                if let q = wt.second {
+                    worldRot = simd_quatf(ix: q.x, iy: q.y, iz: q.z, r: q.w)
+                } else {
+                    worldRot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+                }
+            } else {
+                worldPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
+                worldRot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+            }
+            let scale = SIMD3<Float>(obj.scale.x, obj.scale.y, obj.scale.z)
+
+            // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
+            let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
+
+            // Worn HUD attachments on self avatar go into `wornHuds` + `hudTextureIds`.
+            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
+                let hudLabel: String
+                if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    hudLabel = text
+                } else {
+                    hudLabel = "HUD \(localId)"
+                }
+                wornHuds.append(WorldHudRef(localId: localId, label: hudLabel))
+                if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
+                    hudTextureIds[localId] = face0Tex
+                }
+                continue
+            }
+
+            // Skip non-self HUD attachments from world scene.
+            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) {
+                continue
+            }
+
+            let sculptAssetId = obj.sculpt.flatMap { UUID(uuidString: "\($0.assetId)") }
+            let sculptKind: PoseRiggedUnifyPolicy.SculptKind
+            if let sculpt = obj.sculpt {
+                sculptKind = sculpt.kind == .mesh ? .mesh : .other
+            } else {
+                sculptKind = .none
+            }
+
+            let isWaterMarker = !obj.isAvatar && attachmentPoint == 0 && WaterPrim.isWaterMarker(hoverText)
+            var isWaterPrim = false
+            if isWaterMarker, let fullId {
+                isWaterPrim = true
+                if let cmd = waterPrimIdsByFullId[fullId] {
+                    let wall = waterWallByFullId[fullId]
+                    let fog = cmd.uniforms.fogColor
+                    let tint = SIMD4<Float>(
+                        fog.count > 0 ? fog[0] : 0.14,
+                        fog.count > 1 ? fog[1] : 0.42,
+                        fog.count > 2 ? fog[2] : 0.56,
+                        0.78
+                    )
+                    waterPrimSurfaces.append(WorldWaterPrimSurface(
+                        localId: localId,
+                        fullId: fullId,
+                        waterHeight: cmd.uniforms.waterHeight,
+                        positions: cmd.geometry.positions,
+                        indices: cmd.geometry.indices.map { UInt32($0) },
+                        wallPositions: wall?.walls.positions ?? [],
+                        wallIndices: (wall?.walls.indices ?? []).map { UInt32($0) },
+                        tintColor: tint,
+                        fresnelScale: cmd.uniforms.fresnelScale,
+                        fresnelOffset: cmd.uniforms.fresnelOffset
+                    ))
+                } else {
+                    // Fallback surface footprint for a marked water prim before description fetch lands.
+                    let hx = max(scale.x * 0.5, 0.25)
+                    let hy = max(scale.y * 0.5, 0.25)
+                    let topZ = worldPos.z + scale.z * 0.5
+                    let corners: [SIMD3<Float>] = [
+                        worldPos + worldRot.act(SIMD3<Float>(-hx, -hy, 0)),
+                        worldPos + worldRot.act(SIMD3<Float>(hx, -hy, 0)),
+                        worldPos + worldRot.act(SIMD3<Float>(hx, hy, 0)),
+                        worldPos + worldRot.act(SIMD3<Float>(-hx, hy, 0)),
+                    ]
+                    var flatPos: [Float] = []
+                    flatPos.reserveCapacity(12)
+                    for c in corners {
+                        flatPos.append(c.x)
+                        flatPos.append(c.y)
+                        flatPos.append(topZ)
+                    }
+                    waterPrimSurfaces.append(WorldWaterPrimSurface(
+                        localId: localId,
+                        fullId: fullId,
+                        waterHeight: topZ,
+                        positions: flatPos,
+                        indices: [0, 1, 2, 0, 2, 3]
+                    ))
+                }
+            }
+
+            let displayName: String
+            if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isWaterMarker {
+                displayName = text
+            } else if obj.isAvatar {
+                displayName = isSelfAvatar ? connected.name : "Avatar \(localId)"
+            } else if obj.isAnimesh || animeshRootIds.contains(localId) {
+                displayName = "Animesh \(localId)"
+            } else {
+                displayName = "Object \(localId)"
+            }
+
+            let baseColor: SIMD4<Float>
+            if obj.isAvatar {
+                baseColor = isSelfAvatar
+                    ? SIMD4<Float>(0.24, 0.58, 0.88, 1.0)
+                    : SIMD4<Float>(0.36, 0.64, 0.52, 1.0)
+            } else if defaultTextureId != nil {
+                baseColor = SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
+            } else {
+                baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
+            }
+
+            prims.append(WorldRenderPrim(
+                localId: localId,
+                name: displayName,
+                hoverText: isWaterMarker ? nil : hoverText,
+                position: worldPos,
+                rotation: worldRot,
+                scale: scale,
+                color: baseColor,
+                isAvatar: obj.isAvatar,
+                isScripted: false,
+                fullId: fullId,
+                parentId: parentId,
+                primParams: PrimParams(),
+                sculptAssetId: sculptAssetId,
+                sculptKind: sculptKind,
+                defaultTextureId: defaultTextureId,
+                faceAppearances: faceAppearances,
+                isAnimesh: obj.isAnimesh || animeshRootIds.contains(localId),
+                isSelfAvatar: isSelfAvatar,
+                isWaterPrim: isWaterPrim,
+                attachmentPoint: attachmentPoint,
+                hasSkin: obj.isAnimesh || animeshRootIds.contains(localId)
+            ))
+        }
+
+        return WorldLiveSceneSnapshot(
+            sceneVersion: sceneVersion,
+            isConnected: true,
+            prims: prims,
+            wornHuds: wornHuds,
+            hudTextureIds: hudTextureIds,
+            terrainHeights: terrainHeights,
+            waterState: waterState,
+            waterPrims: waterPrimSurfaces,
+            animeshRecords: animeshRecords,
+            selfAvatarPosition: selfAvatarPosition,
+            selfAvatarLocalId: selfAvatarLocalId
+        )
+    }
+
+    private func isAttachedToSelf(
+        obj: linkpoint_base.SimObject,
+        selfLocalId: Int64?,
+        session: ViewerSession
+    ) -> Bool {
+        guard let selfLocalId else { return obj.parentId != 0 }
+        if Int64(obj.parentId) == selfLocalId { return true }
+        var currentParent = obj.parentId
+        var hops = 0
+        while currentParent != 0 && hops < 16 {
+            if Int64(currentParent) == selfLocalId { return true }
+            guard let parent = session.scene.get(localId: currentParent) else { return false }
+            currentParent = parent.parentId
+            hops += 1
+        }
+        return false
+    }
+
+    private func resolveFaceAppearances(
+        for obj: linkpoint_base.SimObject,
+        session: ViewerSession
+    ) -> (defaultTextureId: UUID?, faces: [Int: WorldPrimFaceAppearance]) {
+        guard let textures = obj.textures else {
+            return (nil, [:])
+        }
+
+        var resolver: linkpoint_base.AppearanceTextures?
+        if obj.isAvatar, let fullId = obj.fullId {
+            resolver = session.appearances.appearance(agentId: fullId)?.textures
+        } else if obj.parentId != 0,
+                  let parent = session.scene.get(localId: obj.parentId),
+                  parent.isAvatar,
+                  let parentId = parent.fullId {
+            resolver = session.appearances.appearance(agentId: parentId)?.textures
+        }
+
+        func validTextureUuid(_ raw: linkpoint_base.Uuid) -> UUID? {
+            let resolved = resolver?.resolveBakedTextureId(id: raw) ?? raw
+            guard let uuid = UUID(uuidString: "\(resolved)"),
+                  !AvatarTextureSlots.isUnsetTexture(uuid),
+                  uuid != FaceAppearance.blankId else {
+                return nil
+            }
+            return uuid
+        }
+
+        let defaultTex = validTextureUuid(textures.default_.textureId)
+        var faces: [Int: WorldPrimFaceAppearance] = [:]
+        for boxedIndex in textures.explicitFaces {
+            let idx = Int(truncating: boxedIndex)
+            let rawFace = textures.face(i: Int32(idx))
+            let texId = validTextureUuid(rawFace.textureId) ?? defaultTex
+            faces[idx] = WorldPrimFaceAppearance(
+                faceIndex: idx,
+                textureId: texId,
+                color: SIMD4<Float>(1, 1, 1, 1)
+            )
+        }
+        return (defaultTex, faces)
     }
 
     // MARK: - Device ID & MFA Hash (Keychain)

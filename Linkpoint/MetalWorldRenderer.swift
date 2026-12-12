@@ -41,17 +41,29 @@ private struct MetalFrameUniforms {
     var zenithColor: SIMD4<Float>
     var horizonColor: SIMD4<Float>
     var groundColor: SIMD4<Float>
+    /// (timeSeconds, waterHeight, fogDensity, fresnelScale)
+    var timeAndWater: SIMD4<Float>
+    /// (fogR, fogG, fogB, fresnelOffset)
+    var waterFogColor: SIMD4<Float>
+    /// (waveDir1.x, waveDir1.y, waveDir2.x, waveDir2.y)
+    var waterWaveDirs: SIMD4<Float>
 }
 
 private struct MetalModelUniforms {
     var modelMatrix: simd_float4x4
     var tintColor: SIMD4<Float>
+    /// (repeatU, repeatV, offsetU, offsetV)
+    var uvRepeatOffset: SIMD4<Float>
+    /// (rotationRad, hasTexture, fullbright, alphaCutoff)
+    var uvFlags: SIMD4<Float>
 }
 
 private struct MetalHudUniforms {
     var rectNdc: SIMD4<Float>   // (minX, minY, maxX, maxY) in NDC [-1, 1]
     var fillColor: SIMD4<Float>
     var borderColor: SIMD4<Float>
+    /// (hasTexture, 0, 0, 0)
+    var flags: SIMD4<Float>
 }
 
 // MARK: - Inline Metal Shading Language Source
@@ -69,23 +81,30 @@ struct FrameUniforms {
     float4 zenithColor;
     float4 horizonColor;
     float4 groundColor;
+    float4 timeAndWater;
+    float4 waterFogColor;
+    float4 waterWaveDirs;
 };
 
 struct ModelUniforms {
     float4x4 modelMatrix;
     float4 tintColor;
+    float4 uvRepeatOffset;
+    float4 uvFlags;
 };
 
 struct HudUniforms {
     float4 rectNdc;
     float4 fillColor;
     float4 borderColor;
+    float4 flags;
 };
 
 struct LitVertexIn {
     float3 position [[attribute(0)]];
     float3 normal   [[attribute(1)]];
     float4 color    [[attribute(2)]];
+    float2 uv       [[attribute(3)]];
 };
 
 struct LitVertexOut {
@@ -93,6 +112,7 @@ struct LitVertexOut {
     float3 worldNormal;
     float3 worldPos;
     float4 color;
+    float2 uv;
 };
 
 // --- 1. Procedural Sky Pass (world-ray gradient + sun disc, depth write off) ---
@@ -141,7 +161,7 @@ fragment float4 skyFragmentShader(
     return float4(skyCol, 1.0);
 }
 
-// --- 2. Lit Terrain & Prim Pass (Lambertian sun + hemisphere ambient + distance haze) ---
+// --- 2. Textured Lit Terrain, Prim & Avatar Pass ---
 
 vertex LitVertexOut worldLitVertexShader(
     LitVertexIn in [[stage_in]],
@@ -159,31 +179,109 @@ vertex LitVertexOut worldLitVertexShader(
     );
     out.worldNormal = normalize(upper * in.normal);
     out.color = in.color * model.tintColor;
+    out.uv = in.uv;
     return out;
 }
 
 fragment float4 worldLitFragmentShader(
     LitVertexOut in [[stage_in]],
-    constant FrameUniforms& frame [[buffer(0)]]
+    constant FrameUniforms& frame [[buffer(0)]],
+    constant ModelUniforms& model [[buffer(1)]],
+    texture2d<float> baseColorTex [[texture(0)]],
+    sampler linearSampler [[sampler(0)]]
 ) {
-    float3 n = normalize(in.worldNormal);
-    float3 l = normalize(frame.sunDirection.xyz);
-    float ndotl = max(dot(n, l), 0.0);
+    float4 baseCol = in.color;
+    if (model.uvFlags.y > 0.5) {
+        float2 centered = in.uv - float2(0.5, 0.5);
+        float c = cos(model.uvFlags.x);
+        float s = sin(model.uvFlags.x);
+        float2 rotated = float2(centered.x * c - centered.y * s, centered.x * s + centered.y * c) + float2(0.5, 0.5);
+        float2 uv = rotated * model.uvRepeatOffset.xy + model.uvRepeatOffset.zw;
+        float4 texel = baseColorTex.sample(linearSampler, uv);
+        baseCol *= texel;
+    }
 
-    // Hemisphere ambient (sky from +Z, ground bounce from -Z)
-    float hemi = n.z * 0.5 + 0.5;
-    float3 ambient = mix(frame.groundColor.rgb * 0.65, frame.horizonColor.rgb * 0.58, hemi);
-    float3 diffuse = frame.sunColor.rgb * ndotl * 0.85;
-    float3 lit = in.color.rgb * (ambient + diffuse);
+    if (model.uvFlags.w > 0.0 && baseCol.a < model.uvFlags.w) {
+        discard_fragment();
+    }
+
+    float3 lit;
+    if (model.uvFlags.z > 0.5) {
+        lit = baseCol.rgb;
+    } else {
+        float3 n = normalize(in.worldNormal);
+        float3 l = normalize(frame.sunDirection.xyz);
+        float ndotl = max(dot(n, l), 0.0);
+
+        // Hemisphere ambient (sky from +Z, ground bounce from -Z)
+        float hemi = n.z * 0.5 + 0.5;
+        float3 ambient = mix(frame.groundColor.rgb * 0.65, frame.horizonColor.rgb * 0.58, hemi);
+        float3 diffuse = frame.sunColor.rgb * ndotl * 0.85;
+        lit = baseCol.rgb * (ambient + diffuse);
+    }
 
     // Subtle atmospheric horizon fog
     float dist = length(in.worldPos - frame.cameraPosition.xyz);
     float fogFactor = clamp((dist - 48.0) / 220.0, 0.0, 0.72);
     float3 finalCol = mix(lit, frame.horizonColor.rgb, fogFactor);
-    return float4(finalCol, in.color.a);
+    return float4(finalCol, baseCol.a);
 }
 
-// --- 3. Worn HUD Overlay Pass (2D orthographic tinted card + border) ---
+// --- 3. Animated Region & Water-Prim Pass (alpha-blended, depth test on, depth write off) ---
+
+vertex LitVertexOut waterVertexShader(
+    LitVertexIn in [[stage_in]],
+    constant FrameUniforms& frame [[buffer(1)]],
+    constant ModelUniforms& model [[buffer(2)]]
+) {
+    LitVertexOut out;
+    float4 worldPos = model.modelMatrix * float4(in.position, 1.0);
+    out.position = frame.viewProjection * worldPos;
+    out.worldPos = worldPos.xyz;
+    out.worldNormal = float3(0.0, 0.0, 1.0);
+    out.color = in.color * model.tintColor;
+    out.uv = in.uv;
+    return out;
+}
+
+fragment float4 waterFragmentShader(
+    LitVertexOut in [[stage_in]],
+    constant FrameUniforms& frame [[buffer(0)]]
+) {
+    float t = frame.timeAndWater.x;
+    float2 p = in.worldPos.xy;
+    float2 d1 = frame.waterWaveDirs.xy;
+    float2 d2 = frame.waterWaveDirs.zw;
+
+    // Analytic four-wave ripple normal
+    float w1 = sin(dot(p, d1) * 0.65 + t * 1.45);
+    float w2 = cos(dot(p, d2) * 0.92 - t * 1.15);
+    float w3 = sin((p.x * 0.42 - p.y * 0.78) + t * 1.9);
+    float w4 = cos((p.x * 1.18 + p.y * 0.55) - t * 2.2);
+    float3 n = normalize(float3((w1 + w3 * 0.6) * 0.06, (w2 + w4 * 0.6) * 0.06, 1.0));
+
+    float3 viewVec = normalize(frame.cameraPosition.xyz - in.worldPos);
+    float ndotv = max(dot(n, viewVec), 0.0);
+    float fresnel = clamp(frame.waterFogColor.w + frame.timeAndWater.w * pow(1.0 - ndotv, 3.0), 0.12, 0.94);
+
+    float3 skyRefl = mix(frame.horizonColor.rgb, frame.zenithColor.rgb, clamp(0.25 + (1.0 - ndotv) * 0.5, 0.0, 1.0));
+    float3 deepCol = frame.waterFogColor.rgb * in.color.rgb;
+    float3 waterCol = mix(deepCol, skyRefl, fresnel);
+
+    // Sun specular glint
+    float3 sunDir = normalize(frame.sunDirection.xyz);
+    float3 halfVec = normalize(sunDir + viewVec);
+    float spec = pow(max(dot(n, halfVec), 0.0), 96.0) * 0.85;
+    waterCol += frame.sunColor.rgb * spec;
+
+    float dist = length(in.worldPos - frame.cameraPosition.xyz);
+    float fogFactor = clamp((dist - 56.0) / 220.0, 0.0, 0.78);
+    float3 finalCol = mix(waterCol, frame.horizonColor.rgb, fogFactor);
+    float alpha = clamp(mix(0.68, 0.94, fresnel) * in.color.a, 0.35, 0.96);
+    return float4(finalCol, alpha);
+}
+
+// --- 4. Worn HUD Overlay Pass (2D orthographic textured card + border) ---
 
 struct HudVertexOut {
     float4 position [[position]];
@@ -209,12 +307,18 @@ vertex HudVertexOut hudOverlayVertexShader(
 
 fragment float4 hudOverlayFragmentShader(
     HudVertexOut in [[stage_in]],
-    constant HudUniforms& hud [[buffer(0)]]
+    constant HudUniforms& hud [[buffer(0)]],
+    texture2d<float> hudTex [[texture(0)]],
+    sampler hudSampler [[sampler(0)]]
 ) {
     float edge = min(min(in.uv.x, 1.0 - in.uv.x), min(in.uv.y, 1.0 - in.uv.y));
-    float borderMask = 1.0 - smoothstep(0.02, 0.04, edge);
-    float4 col = mix(hud.fillColor, hud.borderColor, borderMask);
-    return col;
+    float borderMask = 1.0 - smoothstep(0.015, 0.032, edge);
+    float4 fillCol = hud.fillColor;
+    if (hud.flags.x > 0.5) {
+        float2 sampleUv = float2(in.uv.x, 1.0 - in.uv.y);
+        fillCol = hudTex.sample(hudSampler, sampleUv);
+    }
+    return mix(fillCol, hud.borderColor, borderMask);
 }
 """
 
@@ -243,8 +347,63 @@ private final class MetalViewportProxy: NSObject, MTKViewDelegate {
     }
 }
 
-/// Native `MetalKit` implementation of `WorldRenderEngine` for `.metalReduced`
-/// (and graceful MetalKit rendering when Filament is unavailable).
+/// Cache key for per-prim GPU geometry (`PrimVolume` parameters or cached mesh/sculpt asset).
+private struct PrimGeometryCacheKey: Hashable {
+    var sculptAssetId: UUID?
+    var sculptRevision: UInt64
+    var pathCurve: Int
+    var profileCurve: Int
+    var pathBegin: Float
+    var pathEnd: Float
+    var pathScaleX: Float
+    var pathScaleY: Float
+    var shearX: Float
+    var shearY: Float
+    var twist: Float
+    var twistBegin: Float
+    var radiusOffset: Float
+    var taperX: Float
+    var taperY: Float
+    var revolutions: Float
+    var skew: Float
+    var profileBegin: Float
+    var profileEnd: Float
+    var profileHollow: Float
+
+    init(prim: WorldRenderPrim, sculptRevision: UInt64 = 0) {
+        self.sculptAssetId = prim.sculptAssetId
+        self.sculptRevision = sculptRevision
+        let p = prim.primParams
+        self.pathCurve = p.pathCurve
+        self.profileCurve = p.profileCurve
+        self.pathBegin = p.pathBegin
+        self.pathEnd = p.pathEnd
+        self.pathScaleX = p.pathScaleX
+        self.pathScaleY = p.pathScaleY
+        self.shearX = p.shearX
+        self.shearY = p.shearY
+        self.twist = p.twist
+        self.twistBegin = p.twistBegin
+        self.radiusOffset = p.radiusOffset
+        self.taperX = p.taperX
+        self.taperY = p.taperY
+        self.revolutions = p.revolutions
+        self.skew = p.skew
+        self.profileBegin = p.profileBegin
+        self.profileEnd = p.profileEnd
+        self.profileHollow = p.profileHollow
+    }
+}
+
+private struct MetalSubmeshBuffers {
+    let faceIndex: Int
+    let vertexBuffer: MTLBuffer
+    let indexBuffer: MTLBuffer
+    let indexCount: Int
+}
+
+/// Native `MetalKit` implementation of `WorldRenderEngine` supporting both
+/// full `.metal` (60 FPS on Metal 3) and `.metalReduced` (30 FPS degraded tier).
 final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     enum InitError: LocalizedError {
         case metalUnavailable
@@ -270,23 +429,61 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     private let commandQueue: MTLCommandQueue
     private let skyPipeline: MTLRenderPipelineState
     private let worldLitPipeline: MTLRenderPipelineState
+    private let waterPipeline: MTLRenderPipelineState
     private let hudPipeline: MTLRenderPipelineState
     private let skyDepthState: MTLDepthStencilState
     private let worldDepthState: MTLDepthStencilState
+    private let waterDepthState: MTLDepthStencilState
     private let hudDepthState: MTLDepthStencilState
+    private let linearSampler: MTLSamplerState
+    private let hudSampler: MTLSamplerState
+    private let whiteTexture: MTLTexture
 
-    private let terrainVertexBuffer: MTLBuffer
-    private let terrainIndexBuffer: MTLBuffer
-    private let terrainIndexCount: Int
+    // Dynamic terrain heightfield buffers (rebuilt when `currentRegionTerrainHeights` updates)
+    private var terrainVertexBuffer: MTLBuffer
+    private var terrainIndexBuffer: MTLBuffer
+    private var terrainIndexCount: Int
+    private var lastTerrainFingerprint: Int = 0
+
+    // Region water plane buffers (lifted to `waterState.waterHeight` via model matrix)
+    private let regionWaterVertexBuffer: MTLBuffer
+    private let regionWaterIndexBuffer: MTLBuffer
+    private let regionWaterIndexCount: Int
+
+    // Articulated avatar rig buffers built via `WorldAvatarRigBuilder` (`MeshSkinner` + `PoseRiggedUnifyPolicy`)
+    private let standingAvatarVertexBuffer: MTLBuffer
+    private let standingAvatarIndexBuffer: MTLBuffer
+    private let standingAvatarIndexCount: Int
+    private let flyingAvatarVertexBuffer: MTLBuffer
+    private let flyingAvatarIndexBuffer: MTLBuffer
+    private let flyingAvatarIndexCount: Int
+
+    // Fallback unit cube buffers (used only if a custom mesh is degenerate)
     private let cubeVertexBuffer: MTLBuffer
     private let cubeIndexBuffer: MTLBuffer
     private let cubeIndexCount: Int
+
+    // Per-prim GPU geometry cache (`PrimVolume` + cached mesh/sculpt geometry)
+    private var primMeshCache: [PrimGeometryCacheKey: [MetalSubmeshBuffers]] = [:]
+    private static let maxCachedPrimMeshes = 256
+
+    // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `SharedTextureStreamer`)
+    private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
+    private var gpuTextures: [UUID: MTLTexture] = [:]
+    private static let maxResidentGpuTextures = 192
+    private static let maxGpuTextureUploadsPerFrame = 4
+
+    /// Texture fetch source (e.g. `CommerceInventoryStore.textureFetchSource`) driving `SharedTextureStreamer`.
+    var textureFetchSource: TextureFetchSource?
+    /// Optional cached mesh/sculpt geometry supply shared with `WaterPrimRenderer`.
+    var meshSupply: WaterPrimMeshSupply?
 
     private weak var mtkView: MTKView?
     private var displayLink: CADisplayLink?
     private lazy var viewportProxy = MetalViewportProxy(engine: self)
     private var deferredDrainWorkItem: DispatchWorkItem?
     private let inFlightGroup = DispatchGroup()
+    private let startUptimeNs: UInt64 = DispatchTime.now().uptimeNanoseconds
 
     private lazy var swapChainPolicy: SwapChainLifecyclePolicy<MetalSwapChainToken> = {
         SwapChainLifecyclePolicy(
@@ -353,6 +550,9 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         vertexDescriptor.attributes[2].format = .float4
         vertexDescriptor.attributes[2].offset = MemoryLayout<WorldLitVertex>.offset(of: \.color) ?? 32
         vertexDescriptor.attributes[2].bufferIndex = 0
+        vertexDescriptor.attributes[3].format = .float2
+        vertexDescriptor.attributes[3].offset = MemoryLayout<WorldLitVertex>.offset(of: \.uv) ?? 48
+        vertexDescriptor.attributes[3].bufferIndex = 0
         vertexDescriptor.layouts[0].stride = MemoryLayout<WorldLitVertex>.stride
         vertexDescriptor.layouts[0].stepFunction = .perVertex
 
@@ -371,12 +571,19 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             throw InitError.pipelineCreationFailed("sky: \(error.localizedDescription)")
         }
 
-        // 2. Lit terrain & prim pipeline
+        // 2. Textured lit terrain, prim & avatar pipeline
         let litDesc = MTLRenderPipelineDescriptor()
         litDesc.vertexFunction = library.makeFunction(name: "worldLitVertexShader")
         litDesc.fragmentFunction = library.makeFunction(name: "worldLitFragmentShader")
         litDesc.vertexDescriptor = vertexDescriptor
         litDesc.colorAttachments[0].pixelFormat = colorFormat
+        litDesc.colorAttachments[0].isBlendingEnabled = true
+        litDesc.colorAttachments[0].rgbBlendOperation = .add
+        litDesc.colorAttachments[0].alphaBlendOperation = .add
+        litDesc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        litDesc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        litDesc.colorAttachments[0].sourceAlphaBlendFactor = .one
+        litDesc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
         litDesc.depthAttachmentPixelFormat = depthFormat
         do {
             self.worldLitPipeline = try device.makeRenderPipelineState(descriptor: litDesc)
@@ -384,7 +591,27 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             throw InitError.pipelineCreationFailed("worldLit: \(error.localizedDescription)")
         }
 
-        // 3. Worn HUD overlay pipeline (alpha-blended)
+        // 3. Animated region & prim water pipeline (alpha-blended)
+        let waterDesc = MTLRenderPipelineDescriptor()
+        waterDesc.vertexFunction = library.makeFunction(name: "waterVertexShader")
+        waterDesc.fragmentFunction = library.makeFunction(name: "waterFragmentShader")
+        waterDesc.vertexDescriptor = vertexDescriptor
+        waterDesc.colorAttachments[0].pixelFormat = colorFormat
+        waterDesc.colorAttachments[0].isBlendingEnabled = true
+        waterDesc.colorAttachments[0].rgbBlendOperation = .add
+        waterDesc.colorAttachments[0].alphaBlendOperation = .add
+        waterDesc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        waterDesc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        waterDesc.colorAttachments[0].sourceAlphaBlendFactor = .one
+        waterDesc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        waterDesc.depthAttachmentPixelFormat = depthFormat
+        do {
+            self.waterPipeline = try device.makeRenderPipelineState(descriptor: waterDesc)
+        } catch {
+            throw InitError.pipelineCreationFailed("water: \(error.localizedDescription)")
+        }
+
+        // 4. Worn HUD overlay pipeline (alpha-blended, textured)
         let hudDesc = MTLRenderPipelineDescriptor()
         hudDesc.vertexFunction = library.makeFunction(name: "hudOverlayVertexShader")
         hudDesc.fragmentFunction = library.makeFunction(name: "hudOverlayFragmentShader")
@@ -403,6 +630,46 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             throw InitError.pipelineCreationFailed("hud: \(error.localizedDescription)")
         }
 
+        // Samplers & 1x1 white fallback texture
+        let linearSampDesc = MTLSamplerDescriptor()
+        linearSampDesc.minFilter = .linear
+        linearSampDesc.magFilter = .linear
+        linearSampDesc.sAddressMode = .repeat
+        linearSampDesc.tAddressMode = .repeat
+        guard let linearSamp = device.makeSamplerState(descriptor: linearSampDesc) else {
+            throw InitError.pipelineCreationFailed("linearSampler")
+        }
+        self.linearSampler = linearSamp
+
+        let hudSampDesc = MTLSamplerDescriptor()
+        hudSampDesc.minFilter = .linear
+        hudSampDesc.magFilter = .linear
+        hudSampDesc.sAddressMode = .clampToEdge
+        hudSampDesc.tAddressMode = .clampToEdge
+        guard let hudSamp = device.makeSamplerState(descriptor: hudSampDesc) else {
+            throw InitError.pipelineCreationFailed("hudSampler")
+        }
+        self.hudSampler = hudSamp
+
+        let whiteTexDesc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: 1,
+            height: 1,
+            mipmapped: false
+        )
+        whiteTexDesc.usage = [.shaderRead]
+        guard let whiteTex = device.makeTexture(descriptor: whiteTexDesc) else {
+            throw InitError.pipelineCreationFailed("whiteTexture")
+        }
+        var whitePixel: [UInt8] = [255, 255, 255, 255]
+        whiteTex.replace(
+            region: MTLRegionMake2D(0, 0, 1, 1),
+            mipmapLevel: 0,
+            withBytes: &whitePixel,
+            bytesPerRow: 4
+        )
+        self.whiteTexture = whiteTex
+
         // Depth states
         let skyDepthDesc = MTLDepthStencilDescriptor()
         skyDepthDesc.depthCompareFunction = .always
@@ -420,6 +687,14 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         }
         self.worldDepthState = worldDepth
 
+        let waterDepthDesc = MTLDepthStencilDescriptor()
+        waterDepthDesc.depthCompareFunction = .lessEqual
+        waterDepthDesc.isDepthWriteEnabled = false
+        guard let waterDepth = device.makeDepthStencilState(descriptor: waterDepthDesc) else {
+            throw InitError.pipelineCreationFailed("waterDepth")
+        }
+        self.waterDepthState = waterDepth
+
         let hudDepthDesc = MTLDepthStencilDescriptor()
         hudDepthDesc.depthCompareFunction = .always
         hudDepthDesc.isDepthWriteEnabled = false
@@ -428,7 +703,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         }
         self.hudDepthState = hudDepth
 
-        // Static procedural terrain & unit cube GPU buffers
+        // Initial terrain GPU buffers (dynamically replaced on live `currentRegionTerrainHeights`)
         let terrain = WorldProceduralGeometry.buildTerrainMesh()
         guard let tvb = device.makeBuffer(
             bytes: terrain.vertices,
@@ -445,6 +720,64 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         self.terrainVertexBuffer = tvb
         self.terrainIndexBuffer = tib
         self.terrainIndexCount = terrain.indices.count
+
+        // Region water quad buffers ([-32, 288]^2 at z = 0; lifted to waterHeight per frame)
+        let waterWhite = SIMD4<Float>(1, 1, 1, 1)
+        let waterUp = SIMD3<Float>(0, 0, 1)
+        let waterVerts: [WorldLitVertex] = [
+            WorldLitVertex(position: SIMD3<Float>(-32, -32, 0), normal: waterUp, color: waterWhite, uv: SIMD2<Float>(0, 0)),
+            WorldLitVertex(position: SIMD3<Float>(288, -32, 0), normal: waterUp, color: waterWhite, uv: SIMD2<Float>(1, 0)),
+            WorldLitVertex(position: SIMD3<Float>(288, 288, 0), normal: waterUp, color: waterWhite, uv: SIMD2<Float>(1, 1)),
+            WorldLitVertex(position: SIMD3<Float>(-32, 288, 0), normal: waterUp, color: waterWhite, uv: SIMD2<Float>(0, 1)),
+        ]
+        let waterIndices: [UInt32] = [0, 1, 2, 0, 2, 3]
+        guard let wvb = device.makeBuffer(
+            bytes: waterVerts,
+            length: MemoryLayout<WorldLitVertex>.stride * waterVerts.count,
+            options: .storageModeShared
+        ),
+        let wib = device.makeBuffer(
+            bytes: waterIndices,
+            length: MemoryLayout<UInt32>.stride * waterIndices.count,
+            options: .storageModeShared
+        ) else {
+            throw InitError.pipelineCreationFailed("waterBuffers")
+        }
+        self.regionWaterVertexBuffer = wvb
+        self.regionWaterIndexBuffer = wib
+        self.regionWaterIndexCount = waterIndices.count
+
+        // Articulated avatar rig buffers (`MeshSkinner` + `PoseRiggedUnifyPolicy`)
+        let standingRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(isFlying: false)
+        let flyingRig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(isFlying: true)
+        guard let savb = device.makeBuffer(
+            bytes: standingRig.vertices,
+            length: MemoryLayout<WorldLitVertex>.stride * standingRig.vertices.count,
+            options: .storageModeShared
+        ),
+        let saib = device.makeBuffer(
+            bytes: standingRig.indices,
+            length: MemoryLayout<UInt32>.stride * standingRig.indices.count,
+            options: .storageModeShared
+        ),
+        let favb = device.makeBuffer(
+            bytes: flyingRig.vertices,
+            length: MemoryLayout<WorldLitVertex>.stride * flyingRig.vertices.count,
+            options: .storageModeShared
+        ),
+        let faib = device.makeBuffer(
+            bytes: flyingRig.indices,
+            length: MemoryLayout<UInt32>.stride * flyingRig.indices.count,
+            options: .storageModeShared
+        ) else {
+            throw InitError.pipelineCreationFailed("avatarRigBuffers")
+        }
+        self.standingAvatarVertexBuffer = savb
+        self.standingAvatarIndexBuffer = saib
+        self.standingAvatarIndexCount = standingRig.indices.count
+        self.flyingAvatarVertexBuffer = favb
+        self.flyingAvatarIndexBuffer = faib
+        self.flyingAvatarIndexCount = flyingRig.indices.count
 
         let cube = WorldProceduralGeometry.buildUnitCube()
         guard let cvb = device.makeBuffer(
@@ -463,7 +796,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         self.cubeIndexBuffer = cib
         self.cubeIndexCount = cube.indices.count
 
-        super.init(backend: requestedBackend == .metal ? .metalReduced : requestedBackend)
+        super.init(backend: requestedBackend)
         installLifecycleObservers()
     }
 
@@ -553,6 +886,17 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         startDisplayLink()
     }
 
+    override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
+        super.syncLiveScene(snapshot)
+        guard !destroyed else { return }
+        if !snapshot.terrainHeights.isEmpty {
+            rebuildTerrainBuffersIfNeeded(
+                heights: snapshot.terrainHeights,
+                waterHeight: snapshot.waterState.waterHeight
+            )
+        }
+    }
+
     override func tearDown() {
         guard !destroyed else { return }
         destroyed = true
@@ -560,10 +904,166 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         stopDisplayLink()
         _ = swapChainPolicy.onSurfaceDestroyed()
         swapChainPolicy.destroyAll()
+        primMeshCache.removeAll()
+        gpuTextures.removeAll()
+        resourcePool.clear()
         mtkView?.delegate = nil
         mtkView = nil
         removeLifecycleObservers()
         super.tearDown()
+    }
+
+    private func rebuildTerrainBuffersIfNeeded(heights: [Float], waterHeight: Float) {
+        var hasher = Hasher()
+        hasher.combine(heights.count)
+        hasher.combine(waterHeight.bitPattern)
+        let strideStep = max(heights.count / 32, 1)
+        var i = 0
+        while i < heights.count {
+            hasher.combine(heights[i].bitPattern)
+            i += strideStep
+        }
+        let fingerprint = hasher.finalize()
+        guard fingerprint != lastTerrainFingerprint else { return }
+
+        guard let mesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
+            heights: heights,
+            waterHeight: waterHeight,
+            maxCellsPerSide: backend == .metalReduced ? 48 : 96
+        ),
+        let tvb = device.makeBuffer(
+            bytes: mesh.vertices,
+            length: MemoryLayout<WorldLitVertex>.stride * mesh.vertices.count,
+            options: .storageModeShared
+        ),
+        let tib = device.makeBuffer(
+            bytes: mesh.indices,
+            length: MemoryLayout<UInt32>.stride * mesh.indices.count,
+            options: .storageModeShared
+        ) else {
+            return
+        }
+        terrainVertexBuffer = tvb
+        terrainIndexBuffer = tib
+        terrainIndexCount = mesh.indices.count
+        lastTerrainFingerprint = fingerprint
+    }
+
+    private func submeshesForPrim(_ prim: WorldRenderPrim) -> [MetalSubmeshBuffers] {
+        let rev = prim.sculptAssetId.flatMap { meshSupply?.revision(for: $0) } ?? 0
+        let key = PrimGeometryCacheKey(prim: prim, sculptRevision: rev)
+        if let cached = primMeshCache[key] {
+            return cached
+        }
+
+        let built = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: meshSupply)
+        var gpuSubmeshes: [MetalSubmeshBuffers] = []
+        gpuSubmeshes.reserveCapacity(built.count)
+        for sub in built {
+            guard !sub.vertices.isEmpty, !sub.indices.isEmpty,
+                  let vb = device.makeBuffer(
+                    bytes: sub.vertices,
+                    length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
+                    options: .storageModeShared
+                  ),
+                  let ib = device.makeBuffer(
+                    bytes: sub.indices,
+                    length: MemoryLayout<UInt32>.stride * sub.indices.count,
+                    options: .storageModeShared
+                  ) else {
+                continue
+            }
+            gpuSubmeshes.append(MetalSubmeshBuffers(
+                faceIndex: sub.faceIndex,
+                vertexBuffer: vb,
+                indexBuffer: ib,
+                indexCount: sub.indices.count
+            ))
+        }
+
+        if gpuSubmeshes.isEmpty {
+            gpuSubmeshes.append(MetalSubmeshBuffers(
+                faceIndex: 0,
+                vertexBuffer: cubeVertexBuffer,
+                indexBuffer: cubeIndexBuffer,
+                indexCount: cubeIndexCount
+            ))
+        }
+
+        if primMeshCache.count >= Self.maxCachedPrimMeshes {
+            primMeshCache.removeAll(keepingCapacity: true)
+        }
+        primMeshCache[key] = gpuSubmeshes
+        return gpuSubmeshes
+    }
+
+    private func resolveGpuTexture(
+        id: UUID?,
+        priorityTier: Int,
+        distanceSq: Float
+    ) -> MTLTexture? {
+        guard let id else { return nil }
+        if let existing = gpuTextures[id] {
+            return existing
+        }
+        if let fetcher = textureFetchSource {
+            _ = resourcePool.textureStreamer.requestStreamAsync(
+                fetcher: fetcher,
+                id: id,
+                priorityTier: priorityTier,
+                distanceSq: distanceSq,
+                targetMaxDimension: backend == .metalReduced ? 512 : 1024,
+                prepareTopDownSlab: true,
+                enqueueGpuUploadIfPooled: true
+            )
+        }
+        return nil
+    }
+
+    private func pumpAndUploadTextures() {
+        guard started, !destroyed, let fetcher = textureFetchSource else { return }
+        _ = resourcePool.textureStreamer.pumpAsyncStreams(fetcher: fetcher)
+        _ = resourcePool.textureStreamer.drainReadyForGpu(
+            maxItems: Self.maxGpuTextureUploadsPerFrame,
+            shouldContinue: { [weak self] in
+                guard let self else { return false }
+                return self.started && !self.destroyed
+            },
+            consumer: { [weak self] req, entry in
+                guard let self, self.started, !self.destroyed else { return false }
+                let width = entry.data.width
+                let height = entry.data.height
+                guard width > 0, height > 0 else { return true }
+                guard let rgba = entry.metalTopDownLevel0 ?? entry.data.levels.first,
+                      rgba.count >= width * height * 4 else {
+                    return true
+                }
+                let desc = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .rgba8Unorm,
+                    width: width,
+                    height: height,
+                    mipmapped: false
+                )
+                desc.usage = [.shaderRead]
+                guard let tex = self.device.makeTexture(descriptor: desc) else {
+                    return true
+                }
+                rgba.withUnsafeBytes { rawBuf in
+                    guard let base = rawBuf.baseAddress else { return }
+                    tex.replace(
+                        region: MTLRegionMake2D(0, 0, width, height),
+                        mipmapLevel: 0,
+                        withBytes: base,
+                        bytesPerRow: width * 4
+                    )
+                }
+                if self.gpuTextures.count >= Self.maxResidentGpuTextures {
+                    self.gpuTextures.removeAll(keepingCapacity: true)
+                }
+                self.gpuTextures[req.id] = tex
+                return true
+            }
+        )
     }
 
     // MARK: - CADisplayLink Loop
@@ -639,6 +1139,8 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             return
         }
 
+        pumpAndUploadTextures()
+
         let pose = cameraPose
         let aspect = Float(view.drawableSize.width / max(view.drawableSize.height, 1.0))
         let viewMat = WorldCameraMath.viewMatrix(pose: pose)
@@ -648,6 +1150,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         )
         let viewProj = simd_mul(projMat, viewMat)
         let invViewProj = simd_inverse(viewProj)
+        let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
 
         var frameUniforms = MetalFrameUniforms(
             viewProjection: viewProj,
@@ -657,7 +1160,10 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             sunColor: SIMD4<Float>(skyConfig.sunColor.x, skyConfig.sunColor.y, skyConfig.sunColor.z, 1.0),
             zenithColor: skyConfig.zenithColor,
             horizonColor: skyConfig.horizonColor,
-            groundColor: skyConfig.groundColor
+            groundColor: skyConfig.groundColor,
+            timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
+            waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
+            waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y)
         )
 
         // 1. Sky dome pass (drawn first, depth write off)
@@ -666,19 +1172,24 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
-        // 2. Terrain pass (vertex data at buffer 0, frame at buffer 1, model at buffer 2)
+        // 2. Dynamic heightfield terrain pass
         encoder.setRenderPipelineState(worldLitPipeline)
         encoder.setDepthStencilState(worldDepthState)
         encoder.setCullMode(.none)
         encoder.setVertexBuffer(terrainVertexBuffer, offset: 0, index: 0)
         encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+        encoder.setFragmentTexture(whiteTexture, index: 0)
+        encoder.setFragmentSamplerState(linearSampler, index: 0)
 
         var terrainModel = MetalModelUniforms(
             modelMatrix: matrix_identity_float4x4,
-            tintColor: SIMD4<Float>(1, 1, 1, 1)
+            tintColor: SIMD4<Float>(1, 1, 1, 1),
+            uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+            uvFlags: SIMD4<Float>(0, 0, 0, 0)
         )
         encoder.setVertexBytes(&terrainModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+        encoder.setFragmentBytes(&terrainModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 1)
         encoder.drawIndexedPrimitives(
             type: .triangle,
             indexCount: terrainIndexCount,
@@ -687,56 +1198,223 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             indexBufferOffset: 0
         )
 
-        // 3. Lit prims pass (+ own avatar proxy when not in mouselook)
-        encoder.setVertexBuffer(cubeVertexBuffer, offset: 0, index: 0)
+        // 3. Live prims, remote avatars & animesh pass (`PrimVolume`, `MeshSkinner`, `PoseRiggedUnifyPolicy`, `SharedTextureStreamer`)
+        var drewSelfAvatarFromScene = false
         for prim in scenePrims {
-            var modelUniforms = MetalModelUniforms(
-                modelMatrix: WorldCameraMath.modelMatrix(
-                    position: prim.position,
-                    rotation: prim.rotation,
-                    scale: prim.scale
-                ),
-                tintColor: prim.color
+            // Marked water prims hide their opaque faces while remaining pickable in `scenePrims`.
+            if prim.isWaterPrim { continue }
+
+            let dVec = prim.position - pose.eye
+            let distSq = simd_dot(dVec, dVec)
+
+            if prim.isAvatar || (prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind)) {
+                if prim.isSelfAvatar {
+                    if cameraState.mode == .mouselook {
+                        drewSelfAvatarFromScene = true
+                        continue
+                    }
+                    drewSelfAvatarFromScene = true
+                }
+                _ = WorldAvatarRigBuilder.riggedDecision(
+                    for: prim,
+                    selfLocalId: selfAvatarLocalId,
+                    cameraPosition: pose.eye
+                )
+                let useFlyingRig = prim.isSelfAvatar && isFlying
+                let rigVB = useFlyingRig ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
+                let rigIB = useFlyingRig ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
+                let rigCount = useFlyingRig ? flyingAvatarIndexCount : standingAvatarIndexCount
+                let avatarScaleFactor = PoseRiggedUnifyPolicy.fallbackPoseScaleZ(
+                    isAnimesh: prim.isAnimesh,
+                    scaleZ: max(prim.scale.z, 0.5)
+                ) / 1.8
+                let rigBasePos = SIMD3<Float>(
+                    prim.position.x,
+                    prim.position.y,
+                    prim.position.z - (prim.scale.z * 0.5)
+                )
+                let tex = resolveGpuTexture(
+                    id: prim.defaultTextureId,
+                    priorityTier: prim.isSelfAvatar ? TexturePriorityTier.selfAvatar : TexturePriorityTier.otherAvatarOrHud,
+                    distanceSq: distSq
+                )
+                var rigUniforms = MetalModelUniforms(
+                    modelMatrix: WorldCameraMath.modelMatrix(
+                        position: rigBasePos,
+                        rotation: prim.rotation,
+                        scale: SIMD3<Float>(avatarScaleFactor, avatarScaleFactor, avatarScaleFactor)
+                    ),
+                    tintColor: tex != nil ? SIMD4<Float>(1, 1, 1, 1) : prim.color,
+                    uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                    uvFlags: SIMD4<Float>(0, tex != nil ? 1.0 : 0.0, 0, 0)
+                )
+                encoder.setVertexBuffer(rigVB, offset: 0, index: 0)
+                encoder.setVertexBytes(&rigUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+                encoder.setFragmentBytes(&rigUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 1)
+                encoder.setFragmentTexture(tex ?? whiteTexture, index: 0)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: rigCount,
+                    indexType: .uint32,
+                    indexBuffer: rigIB,
+                    indexBufferOffset: 0
+                )
+                continue
+            }
+
+            let submeshes = submeshesForPrim(prim)
+            let modelMat = WorldCameraMath.modelMatrix(
+                position: prim.position,
+                rotation: prim.rotation,
+                scale: prim.scale
             )
-            encoder.setVertexBytes(&modelUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
-            encoder.drawIndexedPrimitives(
-                type: .triangle,
-                indexCount: cubeIndexCount,
-                indexType: .uint32,
-                indexBuffer: cubeIndexBuffer,
-                indexBufferOffset: 0
-            )
+            let priorityTier = distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant
+            for sub in submeshes {
+                let appearance = prim.appearance(forFace: sub.faceIndex)
+                let tex = resolveGpuTexture(
+                    id: appearance.textureId,
+                    priorityTier: priorityTier,
+                    distanceSq: distSq
+                )
+                var modelUniforms = MetalModelUniforms(
+                    modelMatrix: modelMat,
+                    tintColor: appearance.color,
+                    uvRepeatOffset: SIMD4<Float>(
+                        appearance.repeatU,
+                        appearance.repeatV,
+                        appearance.offsetU,
+                        appearance.offsetV
+                    ),
+                    uvFlags: SIMD4<Float>(
+                        appearance.rotation,
+                        tex != nil ? 1.0 : 0.0,
+                        appearance.fullbright ? 1.0 : 0.0,
+                        0.0
+                    )
+                )
+                encoder.setVertexBuffer(sub.vertexBuffer, offset: 0, index: 0)
+                encoder.setVertexBytes(&modelUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+                encoder.setFragmentBytes(&modelUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 1)
+                encoder.setFragmentTexture(tex ?? whiteTexture, index: 0)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: sub.indexCount,
+                    indexType: .uint32,
+                    indexBuffer: sub.indexBuffer,
+                    indexBufferOffset: 0
+                )
+            }
         }
 
-        if cameraState.mode != .mouselook {
+        // Render articulated local avatar rig when not in mouselook and not already drawn from live scene
+        if cameraState.mode != .mouselook && !drewSelfAvatarFromScene {
             let avatarRot = simd_quatf(angle: avatarYaw, axis: SIMD3<Float>(0, 0, 1))
-            let avatarCenter = SIMD3<Float>(
+            let avatarBase = SIMD3<Float>(
                 avatarPosition.x,
                 avatarPosition.y,
-                avatarPosition.z + hoverHeight + 0.9
+                avatarPosition.z + hoverHeight
             )
+            let rigVB = isFlying ? flyingAvatarVertexBuffer : standingAvatarVertexBuffer
+            let rigIB = isFlying ? flyingAvatarIndexBuffer : standingAvatarIndexBuffer
+            let rigCount = isFlying ? flyingAvatarIndexCount : standingAvatarIndexCount
             var avatarUniforms = MetalModelUniforms(
                 modelMatrix: WorldCameraMath.modelMatrix(
-                    position: avatarCenter,
+                    position: avatarBase,
                     rotation: avatarRot,
-                    scale: SIMD3<Float>(0.55, 0.42, 1.8)
+                    scale: SIMD3<Float>(1, 1, 1)
                 ),
-                tintColor: isFlying
-                    ? SIMD4<Float>(0.32, 0.72, 0.96, 1.0)
-                    : SIMD4<Float>(0.26, 0.56, 0.86, 1.0)
+                tintColor: SIMD4<Float>(1, 1, 1, 1),
+                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                uvFlags: SIMD4<Float>(0, 0, 0, 0)
             )
+            encoder.setVertexBuffer(rigVB, offset: 0, index: 0)
             encoder.setVertexBytes(&avatarUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+            encoder.setFragmentBytes(&avatarUniforms, length: MemoryLayout<MetalModelUniforms>.stride, index: 1)
+            encoder.setFragmentTexture(whiteTexture, index: 0)
             encoder.drawIndexedPrimitives(
                 type: .triangle,
-                indexCount: cubeIndexCount,
+                indexCount: rigCount,
                 indexType: .uint32,
-                indexBuffer: cubeIndexBuffer,
+                indexBuffer: rigIB,
                 indexBufferOffset: 0
             )
         }
 
-        // 4. Worn HUD overlay pass (2D orthographic tinted panel when a HUD is selected)
-        if hudLayout.displayedHud != nil {
+        // 4. Water render pass (region water from `waterFogSettings` + marked water prims from `WaterPrimRenderer`)
+        encoder.setRenderPipelineState(waterPipeline)
+        encoder.setDepthStencilState(waterDepthState)
+        encoder.setCullMode(.none)
+        encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+
+        var regionWaterModel = MetalModelUniforms(
+            modelMatrix: WorldCameraMath.modelMatrix(
+                position: SIMD3<Float>(0, 0, waterState.waterHeight),
+                rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                scale: SIMD3<Float>(1, 1, 1)
+            ),
+            tintColor: SIMD4<Float>(1, 1, 1, 0.88),
+            uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+            uvFlags: SIMD4<Float>(0, 0, 0, 0)
+        )
+        encoder.setVertexBuffer(regionWaterVertexBuffer, offset: 0, index: 0)
+        encoder.setVertexBytes(&regionWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+        encoder.drawIndexedPrimitives(
+            type: .triangle,
+            indexCount: regionWaterIndexCount,
+            indexType: .uint32,
+            indexBuffer: regionWaterIndexBuffer,
+            indexBufferOffset: 0
+        )
+
+        for waterPrim in waterPrims {
+            let vCount = waterPrim.positions.count / 3
+            guard vCount >= 3, waterPrim.indices.count >= 3 else { continue }
+            var verts: [WorldLitVertex] = []
+            verts.reserveCapacity(vCount)
+            for i in 0..<vCount {
+                verts.append(WorldLitVertex(
+                    position: SIMD3<Float>(
+                        waterPrim.positions[i * 3],
+                        waterPrim.positions[i * 3 + 1],
+                        waterPrim.waterHeight
+                    ),
+                    normal: SIMD3<Float>(0, 0, 1),
+                    color: waterPrim.tintColor,
+                    uv: SIMD2<Float>(0, 0)
+                ))
+            }
+            guard let vb = device.makeBuffer(
+                bytes: verts,
+                length: MemoryLayout<WorldLitVertex>.stride * verts.count,
+                options: .storageModeShared
+            ),
+            let ib = device.makeBuffer(
+                bytes: waterPrim.indices,
+                length: MemoryLayout<UInt32>.stride * waterPrim.indices.count,
+                options: .storageModeShared
+            ) else {
+                continue
+            }
+            var primWaterModel = MetalModelUniforms(
+                modelMatrix: matrix_identity_float4x4,
+                tintColor: SIMD4<Float>(1, 1, 1, 1),
+                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                uvFlags: SIMD4<Float>(0, 0, 0, 0)
+            )
+            encoder.setVertexBuffer(vb, offset: 0, index: 0)
+            encoder.setVertexBytes(&primWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: waterPrim.indices.count,
+                indexType: .uint32,
+                indexBuffer: ib,
+                indexBufferOffset: 0
+            )
+        }
+
+        // 5. Worn HUD overlay pass (2D orthographic textured HUD face when a HUD is selected)
+        if let hud = hudLayout.displayedHud {
             let vpW = Float(max(view.bounds.width, 1.0))
             let vpH = Float(max(view.bounds.height, 1.0))
             let topLeft = hudLayout.projectHudPoint(SIMD3<Float>(-0.5, 0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
@@ -746,15 +1424,23 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             let ndcMaxY = 1.0 - (topLeft.y / vpH) * 2.0
             let ndcMinY = 1.0 - (bottomRight.y / vpH) * 2.0
 
+            let hudTex = resolveGpuTexture(
+                id: hudTextureIds[hud.localId],
+                priorityTier: TexturePriorityTier.otherAvatarOrHud,
+                distanceSq: 0
+            )
             var hudUniforms = MetalHudUniforms(
                 rectNdc: SIMD4<Float>(ndcMinX, ndcMinY, ndcMaxX, ndcMaxY),
                 fillColor: SIMD4<Float>(0.10, 0.14, 0.22, 0.78),
-                borderColor: SIMD4<Float>(0.42, 0.74, 0.98, 0.95)
+                borderColor: SIMD4<Float>(0.42, 0.74, 0.98, 0.95),
+                flags: SIMD4<Float>(hudTex != nil ? 1.0 : 0.0, 0, 0, 0)
             )
             encoder.setRenderPipelineState(hudPipeline)
             encoder.setDepthStencilState(hudDepthState)
             encoder.setVertexBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
+            encoder.setFragmentTexture(hudTex ?? whiteTexture, index: 0)
+            encoder.setFragmentSamplerState(hudSampler, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         }
 
