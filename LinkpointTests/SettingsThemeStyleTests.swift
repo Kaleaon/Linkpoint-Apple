@@ -74,10 +74,10 @@ final class SettingsThemeStyleTests: XCTestCase {
     }
 
     func testButtonShapeFourNewPacks() {
-        XCTAssertEqual(SettingsThemeStyle.buttonShape(.pipBoy), .rounded(2))
-        XCTAssertEqual(SettingsThemeStyle.buttonShape(.stargate), .rounded(4))
-        XCTAssertEqual(SettingsThemeStyle.buttonShape(.liquidGlass), .pill)
-        XCTAssertEqual(SettingsThemeStyle.buttonShape(.m3Expressive), .pill)
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(LayoutPacks.pipBoy), .rounded(2))
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(LayoutPacks.stargate), .rounded(4))
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(LayoutPacks.liquidGlass), .pill)
+        XCTAssertEqual(SettingsThemeStyle.buttonShape(LayoutPacks.m3Expressive), .pill)
     }
 
     func testButtonShapeBottomDockFollowsCornerSmall() {
@@ -85,7 +85,7 @@ final class SettingsThemeStyleTests: XCTestCase {
         // not a constant: POLISHED cornerSmall is 10 on both sides.
         XCTAssertEqual(LayoutPacks.polished.cornerSmall, 10)
         XCTAssertEqual(
-            SettingsThemeStyle.buttonShape(.polished),
+            SettingsThemeStyle.buttonShape(LayoutPacks.polished),
             .rounded(LayoutPacks.polished.cornerSmall))
     }
 
@@ -108,10 +108,10 @@ final class SettingsThemeStyleTests: XCTestCase {
     }
 
     func testBadgeShapeFourNewPacks() {
-        XCTAssertEqual(SettingsThemeStyle.badgeShape(.pipBoy), .rounded(2))
-        XCTAssertEqual(SettingsThemeStyle.badgeShape(.stargate), .rounded(4))
-        XCTAssertEqual(SettingsThemeStyle.badgeShape(.liquidGlass), .pill)
-        XCTAssertEqual(SettingsThemeStyle.badgeShape(.m3Expressive), .pill)
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(LayoutPacks.pipBoy), .rounded(2))
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(LayoutPacks.stargate), .rounded(4))
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(LayoutPacks.liquidGlass), .pill)
+        XCTAssertEqual(SettingsThemeStyle.badgeShape(LayoutPacks.m3Expressive), .pill)
     }
 
     func testBadgeShapeDiffersFromButtonShapeOnlyWhereAndroidSays() {
