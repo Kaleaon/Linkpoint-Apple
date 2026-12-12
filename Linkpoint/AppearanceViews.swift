@@ -523,6 +523,17 @@ struct LayoutWireframePreview: View {
                             .offset(x: w * 0.16, y: h - 6)
                     }
                 }
+            case .winampClassic, .win95Classic, .frutigerAero,
+                 .pspXmb, .macAqua:
+                // Classic skins: interim generic wireframe
+                // (titlebar + surface + taskbar) pending the
+                // Android AppearancePicker classic-skin arms.
+                VStack(spacing: 2) {
+                    Rectangle().fill(accent).frame(height: 5)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(height: 5)
+                }
+                .padding(3)
             }
         }
         .accessibilityHidden(true)

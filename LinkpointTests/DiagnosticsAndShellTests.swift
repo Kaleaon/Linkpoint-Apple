@@ -6,7 +6,7 @@ import XCTest
 #if canImport(UIKit)
 import UIKit
 #endif
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 import SwiftUI
 #endif
 #if canImport(LinkpointCore)
