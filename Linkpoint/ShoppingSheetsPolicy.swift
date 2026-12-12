@@ -1,0 +1,336 @@
+// Linkpoint for iOS — shopping sheets / safe unpacking policy
+// (mirror cycle 463, Android PR #117B shell half).
+//
+// Android feature c99b1162bce17093b26f8553a67c8a32b4bda3db
+// shell files only: ObjectBuySheet.kt +478 new,
+// BuildStudioSheet.kt +135/-11, ViewerHost.kt +73/-13,
+// InfoScreens.kt +34/-4, WorldActionSheet.kt +51/-34,
+// InventoryShoppingToolsUi.kt +20, test
+// ShoppingSheetsAndUnpackTest.kt +108. The #117A core
+// (buyObjectAsync / inventoryDeliveries / CRC) landed cycle
+// 462 (InventoryStreamingPolicy.swift, remote 9efe1f2b) and is
+// credited, not duplicated. This file is the pure, testable
+// shell logic; SwiftUI lives in ShoppingSheetsViews.swift.
+//
+// iOS parameters (translation, never macOS/Android copy):
+// touch sheet with safe-area padding, 44pt targets (Android
+// 48dp), SF Symbols for task-item icons, polite VoiceOver live
+// region for the balance strip (Android linkpointPoliteStatus).
+//
+// HONEST LINES: iOS has no WorldActionSheet/ObjectDetailsDialog
+// or BuildStudio CONTENTS surface and no base task-inventory /
+// deleteObject / rezInventoryItem verbs (D342.1) — the buy
+// sheet and contents actions are callback-driven contracts the
+// session layer must wire; nothing here sends a packet or
+// pretends a purchase/copy/delete happened. UNVERIFIED-ON-APPLE:
+// no Xcode here; vectors + swift_balance only.
+
+import Foundation
+
+// MARK: - Object buy sheet logic (Android ObjectBuySheetLogic, verbatim)
+
+enum ObjectBuySheetLogic {
+    static let permTransfer: Int64 = 0x0000_2000
+    static let permModify: Int64 = 0x0000_4000
+    static let permCopy: Int64 = 0x0000_8000
+
+    /// US grouping, Android NumberFormat(Locale.US): 1420 -> "1,420".
+    static func formatLinden(_ amount: Int) -> String {
+        let negative = amount < 0
+        var digits = String(abs(amount))
+        var grouped = ""
+        while digits.count > 3 {
+            grouped = "," + digits.suffix(3) + grouped
+            digits = String(digits.dropLast(3))
+        }
+        return (negative ? "-" : "") + digits + grouped
+    }
+
+    static func remainingBalance(balance: Int?, price: Int) -> Int? {
+        balance.map { $0 - price }
+    }
+
+    /// Free items and unknown balance are not blocked locally.
+    static func isUnaffordable(balance: Int?, price: Int) -> Bool {
+        price > 0 && balance != nil && balance! < price
+    }
+
+    static func formatNextOwnerPerms(mask: Int64) -> String {
+        var parts: [String] = []
+        if mask & permCopy != 0 { parts.append("Copy") }
+        if mask & permModify != 0 { parts.append("Modify") }
+        if mask & permTransfer != 0 { parts.append("Transfer") }
+        return parts.isEmpty ? "No transfer" : parts.joined(separator: " · ")
+    }
+
+    static func deliverySummary(saleType: Int, objectName: String) -> String {
+        switch saleType {
+        case 1: return "Transfers original object in-world"
+        case 3:
+            let name = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Purchased Contents" : objectName
+            return "Delivers live to \"\(name)\" folder"
+        default: return "Delivers live to Received Items folder"
+        }
+    }
+
+    // Sheet copy / state (ObjectBuySheet composable, verbatim).
+
+    static func clampedPrice(_ salePrice: Int) -> Int { max(salePrice, 0) }
+
+    static func priceFormatted(price: Int) -> String {
+        "L$\(formatLinden(price))"
+    }
+
+    static func balanceFormatted(balance: Int?) -> String {
+        balance.map { "L$\(formatLinden($0))" } ?? "—"
+    }
+
+    static func remainingFormatted(balance: Int?, price: Int) -> String {
+        guard let remaining = remainingBalance(balance: balance, price: price) else {
+            return "—"
+        }
+        return remaining < 0
+            ? "-L$\(formatLinden(-remaining))"
+            : "L$\(formatLinden(remaining))"
+    }
+
+    static func contentsCountLabel(count: Int?) -> String {
+        guard let count else { return "Contents (loading…)" }
+        return count == 1 ? "Contents (1 item)" : "Contents (\(count) items)"
+    }
+
+    static func emptyContentsText(saleType: Int) -> String {
+        saleType == 3
+            ? "No contained items reported for this object."
+            : "No extra items inside; purchases the object itself."
+    }
+
+    static let loadingContentsLabel = "Loading object contents…"
+
+    static func insufficientBalanceText(price: Int, balance: Int?) -> String {
+        "Insufficient balance: you need \(priceFormatted(price: price)) but have \(balanceFormatted(balance: balance))."
+    }
+
+    static func confirmTitle(submitting: Bool, price: Int) -> String {
+        submitting ? "Processing…" : "Confirm Buy \(priceFormatted(price: price))"
+    }
+
+    static func confirmEnabled(submitting: Bool, balance: Int?, price: Int) -> Bool {
+        !submitting && !isUnaffordable(balance: balance, price: price)
+    }
+
+    static func purchasedMessage(name: String, price: Int) -> String {
+        "Purchased \(name) (\(priceFormatted(price: price)))"
+    }
+
+    /// Feedback line for a non-Sent buy result; nil for Sent
+    /// (sheet dismisses with purchasedMessage instead).
+    static func feedbackError(for result: BuyObjectResult) -> String? {
+        switch result {
+        case .sent: return nil
+        case .insufficientBalance(let balance, let price):
+            return "Insufficient balance (have L$\(balance), need L$\(price))."
+        case .invalidSale(let reason): return reason
+        case .disconnected: return "Not connected to simulator."
+        }
+    }
+
+    /// SF Symbol per task-item asset type (Android taskItemIcon:
+    /// 0 texture, 1 sound, 3 landmark, 5/13 clothing/wearable,
+    /// 6/49 object/mesh, 7 notecard, 10 script, else tune).
+    static func taskItemSymbol(assetType: Int) -> String {
+        switch assetType {
+        case 0: return "photo"
+        case 1: return "waveform"
+        case 3: return "mappin"
+        case 5, 13: return "tshirt"
+        case 6, 49: return "cube"
+        case 7: return "doc.text"
+        case 10: return "chevron.left.forwardslash.chevron.right"
+        default: return "slider.horizontal.3"
+        }
+    }
+}
+
+/// One contained task-inventory row for the buy sheet /
+/// contents actions (Android TaskInventoryItem shell fields).
+struct ShoppingTaskItem: Equatable, Identifiable {
+    let itemId: UUID
+    let name: String
+    let assetType: Int
+    let typeLabel: String
+    let nextOwnerMask: Int64
+    var id: UUID { itemId }
+    var subtitle: String {
+        "\(typeLabel) · \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+    }
+}
+
+// MARK: - Safe unpacking verification (ViewerHost.unpackBoxItem)
+
+/// Pure form of Android's delivery-verification loop: collect
+/// inventoryDeliveries into the destination folder (excluding
+/// pre-existing ids) BEFORE copying, copy with 60ms spacing,
+/// then poll every 250ms up to 8s — stop early when all
+/// expected arrived, or when a non-zero count is stable for
+/// 3 ticks. Zero confirmed = Unconfirmed (box kept in-world,
+/// never deleted); any confirmed = delete box + Done with the
+/// verified count (partial counts included, verbatim).
+enum SafeUnpackPolicy {
+    static let copySpacingMs = 60
+    static let verifyDeadlineMs = 8_000
+    static let verifyPollMs = 250
+    static let stableTicksToStop = 3
+
+    static func verifyingLabel(copied: Int) -> String {
+        "Verifying \(copied) copied item\(copied == 1 ? "" : "s") from simulator…"
+    }
+
+    static func unconfirmedReason(boxName: String) -> String {
+        "Simulator did not confirm delivery into \"\(boxName)\" yet. Kept the box in-world so no-copy items are safe."
+    }
+
+    static func verifiedSummary(confirmed: Int, copied: Int, boxName: String) -> String {
+        "Verified \(confirmed) of \(copied) item\(copied == 1 ? "" : "s") in \"\(boxName)\"."
+    }
+
+    /// Ids from one delivery event that confirm arrival:
+    /// parent is the destination and id was not pre-existing.
+    static func confirmedIds(
+        delivered: [(id: UUID, parentId: UUID)],
+        destinationFolderId: UUID,
+        preExistingIds: Set<UUID>
+    ) -> Set<UUID> {
+        Set(delivered.compactMap { item in
+            item.parentId == destinationFolderId && !preExistingIds.contains(item.id)
+                ? item.id : nil
+        })
+    }
+}
+
+/// Tick-by-tick verifier; the session layer feeds elapsed time
+/// and the confirmed count, this decides continue/stop exactly
+/// as Android's while loop does.
+struct UnpackVerificationTracker: Equatable {
+    let expectedCount: Int
+    private(set) var lastArrivalCount = 0
+    private(set) var stableTicks = 0
+
+    enum Decision: Equatable {
+        case keepWaiting
+        /// Loop exits; caller branches on confirmed == 0.
+        case stop(confirmed: Int)
+    }
+
+    mutating func tick(elapsedMs: Int, arrived: Int) -> Decision {
+        if arrived >= expectedCount { return .stop(confirmed: arrived) }
+        if elapsedMs >= SafeUnpackPolicy.verifyDeadlineMs {
+            return .stop(confirmed: arrived)
+        }
+        if arrived > 0 {
+            if arrived == lastArrivalCount {
+                stableTicks += 1
+                if stableTicks >= SafeUnpackPolicy.stableTicksToStop {
+                    return .stop(confirmed: arrived)
+                }
+            } else {
+                lastArrivalCount = arrived
+                stableTicks = 0
+            }
+        }
+        return .keepWaiting
+    }
+
+    /// Final state after the loop: 0 = Unconfirmed (keep box),
+    /// >0 = Done (delete box, fetch folder).
+    static func finalState(
+        confirmed: Int, copied: Int, boxName: String, boxLocalId: Int64
+    ) -> UnpackProgressState {
+        if confirmed == 0 {
+            return .unconfirmed(
+                itemName: boxName,
+                reason: SafeUnpackPolicy.unconfirmedReason(boxName: boxName),
+                boxLocalId: boxLocalId)
+        }
+        return .done(
+            itemName: boxName,
+            summary: SafeUnpackPolicy.verifiedSummary(
+                confirmed: confirmed, copied: copied, boxName: boxName))
+    }
+}
+
+// MARK: - Inventory refresh / rez row (InfoScreens.kt)
+
+enum InventoryRefreshPolicy {
+    /// Fetch on first open, or whenever Refresh is tapped
+    /// (forceRefreshNonce bypasses the loaded guard).
+    static func shouldFetch(loaded: Bool, isForcedRefresh: Bool) -> Bool {
+        isForcedRefresh || !loaded
+    }
+
+    static func showRefreshButton(isGlobalSearch: Bool) -> Bool {
+        !isGlobalSearch
+    }
+
+    static func refreshEnabled(loading: Bool, mutationBusy: Bool) -> Bool {
+        !loading && !mutationBusy
+    }
+
+    static let rezInWorldTitle = "Rez in World"
+    static let rezInWorldSubtitle = "Places this object 2 m in front of your avatar"
+    static let unpackSubtitle =
+        "Rezzes box, copies contents into a folder, then verifies arrival before cleanup"
+}
+
+// MARK: - Build contents actions (BuildStudioSheet CONTENTS tab)
+
+enum ContentsActionsPolicy {
+    static let copySpacingMs = 50
+    static let wearWaitDeadlineMs = 3_000
+    static let wearWaitPollMs = 200
+
+    static func containerName(inspectName: String?, localId: Int64) -> String {
+        if let inspectName,
+           !inspectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return inspectName
+        }
+        return "Prim #\(localId)"
+    }
+
+    static func copyingStatus(count: Int) -> String {
+        "Copying \(count) item\(count == 1 ? "" : "s") to inventory…"
+    }
+
+    static let copyingAndWearStatus = "Copying contents and preparing to wear…"
+
+    static func copiedStatus(count: Int, containerName: String) -> String {
+        "Copied \(count) item\(count == 1 ? "" : "s") into \"\(containerName)\""
+    }
+
+    static func copiedAndWearingStatus(
+        containerName: String, worn: Int
+    ) -> String {
+        worn > 0
+            ? "Copied into \"\(containerName)\" and wearing \(worn) item\(worn == 1 ? "" : "s")"
+            : "Copied into \"\(containerName)\" (no wearable items ready yet)"
+    }
+
+    static func copiedItemStatus(name: String) -> String {
+        "Copied \(name) to inventory"
+    }
+
+    static func removedStatus(name: String) -> String { "Removed \(name)" }
+
+    static let deleteConfirmTitle = "Remove from Object?"
+
+    static func deleteConfirmText(name: String) -> String {
+        "Remove \"\(name)\" from this object's contents? This cannot be undone for no-copy items."
+    }
+
+    /// Copy-&-wear waits for live arrivals, fetches the folder
+    /// only if still empty, then wears (Android order).
+    static func shouldFetchBeforeWear(arrivedCount: Int) -> Bool {
+        arrivedCount == 0
+    }
+}
