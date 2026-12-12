@@ -349,7 +349,7 @@ final class SessionBridge {
             self?.socialChatStore.groupMemberships ?? []
         }
         teleportStore.waterHeightProvider = { [weak self] in
-            Float(self?.renderingSettingsStore.waterFogSettings.waterHeight ?? 20.0)
+            Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
@@ -411,7 +411,7 @@ final class SessionBridge {
         }
         voiceStore.onSetPeerGain = { [weak self] agentId, gain in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId) else { return }
-            session.voice.setPeerGain(agentId: id, gain: gain)
+            session.voice.setPeerVolume(agentId: id, volume: gain, initialJoin: false)
         }
         voiceStore.onLoadCoreVoiceProcessing = { [weak self] text in
             self?.session?.loadVoiceProcessingSettings(text: text)
@@ -473,10 +473,15 @@ final class SessionBridge {
             }
             let corePreset = linkpoint_base.CameraPreset(
                 name: preset.name,
-                mode: Self.coreCameraMode(from: preset.mode),
-                offset: linkpoint_base.Vec3(x: preset.offset.x, y: preset.offset.y, z: preset.offset.z),
-                focusOffset: linkpoint_base.Vec3(x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z),
-                fovRadians: preset.fovRadians
+                cameraOffset: linkpoint_base.CameraOffset(
+                    x: preset.cameraOffset.x, y: preset.cameraOffset.y, z: preset.cameraOffset.z
+                ),
+                focusOffset: linkpoint_base.CameraOffset(
+                    x: preset.focusOffset.x, y: preset.focusOffset.y, z: preset.focusOffset.z
+                ),
+                fovRadians: preset.fovRadians,
+                offsetScale: preset.offsetScale,
+                zoomFraction: preset.zoomFraction
             )
             return session.saveCameraPreset(preset: corePreset)
         }
