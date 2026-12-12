@@ -129,6 +129,7 @@
 		C468468468468460 /* ShellChromePanelPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468461 /* ShellChromePanelPolicy.swift */; };
 		C469469469469460 /* EndpointSecurityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C469469469469461 /* EndpointSecurityPolicy.swift */; };
 		C470470470470460 /* SystemDialogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470470461 /* SystemDialogPolicy.swift */; };
+		C471471471471460 /* StagedMaterialPreloadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471461 /* StagedMaterialPreloadPolicy.swift */; };
 		C466466466466464 /* Materials in Resources */ = {isa = PBXBuildFile; fileRef = C466466466466465 /* Materials */; };
 		A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* SearchActionsViews.swift */; };
 		A1B2C3D4E5F603F0 /* JoinWebViewNavigationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F1 /* JoinWebViewNavigationPolicy.swift */; };
@@ -267,6 +268,7 @@
 		C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468463 /* ShellChromePanelPolicyTests.swift */; };
 		C469469469469462 /* EndpointSecurityPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C469469469469463 /* EndpointSecurityPolicyTests.swift */; };
 		C470470470470462 /* SystemDialogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470470463 /* SystemDialogPolicyTests.swift */; };
+		C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */; };
 		A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */; };
 		A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */; };
 		A1B2C3D4E5F603FC /* AccessibilityMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FD /* AccessibilityMotionTests.swift */; };
@@ -527,6 +529,7 @@
 		C468468468468461 /* ShellChromePanelPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicy.swift; sourceTree = "<group>"; };
 		C469469469469461 /* EndpointSecurityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityPolicy.swift; sourceTree = "<group>"; };
 		C470470470470461 /* SystemDialogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDialogPolicy.swift; sourceTree = "<group>"; };
+		C471471471471461 /* StagedMaterialPreloadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicy.swift; sourceTree = "<group>"; };
 		C466466466466465 /* Materials */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Materials; sourceTree = "<group>"; };
 		A1B2C3D4E5F603E9 /* SearchActionsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F1 /* JoinWebViewNavigationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicy.swift; sourceTree = "<group>"; };
@@ -665,6 +668,7 @@
 		C468468468468463 /* ShellChromePanelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicyTests.swift; sourceTree = "<group>"; };
 		C469469469469463 /* EndpointSecurityPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470470463 /* SystemDialogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDialogPolicyTests.swift; sourceTree = "<group>"; };
+		C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaultsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603FD /* AccessibilityMotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityMotionTests.swift; sourceTree = "<group>"; };
@@ -925,6 +929,7 @@
 				C468468468468461 /* ShellChromePanelPolicy.swift */,
 				C469469469469461 /* EndpointSecurityPolicy.swift */,
 				C470470470470461 /* SystemDialogPolicy.swift */,
+				C471471471471461 /* StagedMaterialPreloadPolicy.swift */,
 				C466466466466465 /* Materials */,
 				A1B2C3D4E5F603E9 /* SearchActionsViews.swift */,
 				A1B2C3D4E5F603F1 /* JoinWebViewNavigationPolicy.swift */,
@@ -1169,6 +1174,7 @@
 				C468468468468463 /* ShellChromePanelPolicyTests.swift */,
 				C469469469469463 /* EndpointSecurityPolicyTests.swift */,
 				C470470470470463 /* SystemDialogPolicyTests.swift */,
+				C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */,
 				A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */,
 				A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */,
 				A1B2C3D4E5F603FD /* AccessibilityMotionTests.swift */,
@@ -1422,6 +1428,7 @@
 				C468468468468460 /* ShellChromePanelPolicy.swift in Sources */,
 				C469469469469460 /* EndpointSecurityPolicy.swift in Sources */,
 				C470470470470460 /* SystemDialogPolicy.swift in Sources */,
+				C471471471471460 /* StagedMaterialPreloadPolicy.swift in Sources */,
 				A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */,
 				A1B2C3D4E5F603F0 /* JoinWebViewNavigationPolicy.swift in Sources */,
 				A1B2C3D4E5F603F4 /* AccountUserDefaults.swift in Sources */,
@@ -1652,6 +1659,7 @@
 				C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */,
 				C469469469469462 /* EndpointSecurityPolicyTests.swift in Sources */,
 				C470470470470462 /* SystemDialogPolicyTests.swift in Sources */,
+				C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */,
 				A1B2C3D4E5F603FC /* AccessibilityMotionTests.swift in Sources */,
