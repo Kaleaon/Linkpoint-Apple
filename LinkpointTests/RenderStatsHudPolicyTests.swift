@@ -6,12 +6,12 @@
 // assertions here; the shell-wiring strings are asserted via
 // the pinned identifier constants.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class RenderStatsHudPolicyTests: XCTestCase {
     func testDefaultsOffAndKeyPinned() {

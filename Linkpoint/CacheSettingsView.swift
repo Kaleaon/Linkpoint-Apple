@@ -92,7 +92,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
     /// an account is bound (D75.1).
     struct CacheSettingsView: View {
         var embeddedInNavigationStack: Bool = false
-        @EnvironmentObject private var bridge: SessionBridge
+        @Environment(SessionBridge.self) private var bridge
         @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
         @State private var confirmClearAll = false
 
@@ -101,16 +101,6 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
         private var isEnabled: Bool { bridge.cachePreferences.isEnabled }
 
         var body: some View {
-            if embeddedInNavigationStack {
-                content
-            } else {
-                NavigationStack {
-                    content
-                }
-            }
-        }
-
-        private var content: some View {
             Form {
                 Section {
                     // Budget — used / limit + free space, the
@@ -120,18 +110,18 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                         Text("Used")
                         Spacer()
                         Text(usedText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                     }
                     HStack {
                         Text("Free space")
                         Spacer()
                         Text(freeText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                             .foregroundStyle(.secondary)
                     }
                     if cacheExceedsFreeSpace {
                         Text("Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -139,7 +129,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                             Text("Max Total")
                             Spacer()
                             Text(AssetCacheManager.formatMbBudget(sliderMb))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: Binding(
@@ -156,7 +146,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                         .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
                         .disabled(!bridge.cacheReady)
                         Text("256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // Presets — the trunk's FlowRow of chips, as
@@ -191,7 +181,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                     .accessibilityIdentifier("settings_cache_clear_all")
                     .disabled(!bridge.cacheReady)
                     Text("Per-account cache in the iOS Caches directory — never backed up to iCloud, never shared with another account. Cached bytes are asset data only; no password, token, or session key is ever cached.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Cache Budget")
@@ -219,10 +209,10 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                                 .disabled(!bridge.cacheReady)
                             }
                             Text(bucket.description)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                             Text(bucketStatsLine(bucket))
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
@@ -233,9 +223,8 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                     Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
                 }
             }
-            .navigationTitle("Cache")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { bridge.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!bridge.cacheReady)
@@ -256,6 +245,10 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
+            .linkpointSheetChrome(
+                title: "Cache",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
         }
 
         private var usedText: String {

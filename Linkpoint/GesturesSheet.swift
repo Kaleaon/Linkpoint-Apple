@@ -46,50 +46,50 @@ import SwiftUI
 /// the inventory may have changed since the last open, and the
 /// sheet never caches a stale list.
 struct GesturesView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var gestures: [TextModeGesture] = []
     @State private var status: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                if bridge.textModePreferences.noAssetFetch {
-                    Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if gestures.isEmpty {
-                    Text("No gestures in the loaded inventory yet.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(gestures) { gesture in
-                    HStack {
-                        Text(gesture.name)
-                        Spacer()
-                        Button("Play") {
-                            let played = bridge.playGesture(itemId: gesture.id)
-                            status = played
-                                ? "Playing gesture “\(gesture.name)”."
-                                : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Play gesture \(gesture.name)")
+        List {
+            if bridge.textModePreferences.noAssetFetch {
+                Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if gestures.isEmpty {
+                Text("No gestures in the loaded inventory yet.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(gestures) { gesture in
+                HStack {
+                    Text(gesture.name)
+                    Spacer()
+                    Button("Play") {
+                        let played = bridge.playGesture(itemId: gesture.id)
+                        status = played
+                            ? "Playing gesture “\(gesture.name)”."
+                            : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
                     }
-                }
-                if let status {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Play gesture \(gesture.name)")
                 }
             }
-            .navigationTitle("Gestures")
-            .toolbar {
+            if let status {
+                Text(status)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
                 Button("Refresh") { gestures = bridge.gestures() }
                     .accessibilityLabel("Refresh gestures")
             }
-            .onAppear { gestures = bridge.gestures() }
         }
+        .onAppear { gestures = bridge.gestures() }
+        .linkpointSheetChrome(title: "Gestures")
     }
 }

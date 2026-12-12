@@ -7,12 +7,12 @@
 // vectors script (`test-vectors/c351-ios-radarscope-vectors.py`)
 // re-parses the same tables independently from the blob.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class RadarScopeStyleTests: XCTestCase {
     // MARK: - Scope geometry

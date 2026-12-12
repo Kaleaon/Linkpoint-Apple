@@ -207,10 +207,23 @@ struct FeaturedDesignCombosStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(theme.header("Featured Design Combos"))
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(theme.scheme.primary.color)
+            #if canImport(UIKit)
+                AccessibleSectionHeader(
+                    "Featured Design Combos",
+                    level: .h2,
+                    useThemeHeaderCasing: true,
+                    font: .subheadline,
+                    fontWeight: .semibold,
+                    foregroundColor: theme.scheme.primary.color
+                )
+            #else
+                Text(theme.header("Featured Design Combos"))
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHeading(.h2)
+            #endif
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(FeaturedDesignCombos.all) { combo in
@@ -270,7 +283,7 @@ private struct FeaturedDesignComboChip: View {
                     }
                 }
                 Text(FeaturedDesignCombos.comboTitle(combo, activeLayout: activeLayout))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(selected ? .bold : .medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
                     .lineLimit(1)

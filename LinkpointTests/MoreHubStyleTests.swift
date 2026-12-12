@@ -6,12 +6,12 @@
 // Every table value below is read from the Kotlin blob, not
 // from the staged file — the tests fail if the staged file
 // drifts from the trunk.
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class MoreHubStyleTests: XCTestCase {
     private var pipBoy: LayoutPack { LayoutPacks.byKey("pipboy") }

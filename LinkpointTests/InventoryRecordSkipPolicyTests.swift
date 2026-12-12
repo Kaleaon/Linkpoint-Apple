@@ -5,12 +5,12 @@
 // live sim. UNVERIFIED-ON-APPLE (no Xcode here; Apple proof
 // pending).
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class InventoryRecordSkipPolicyTests: XCTestCase {
     private typealias P = InventoryRecordSkipPolicy

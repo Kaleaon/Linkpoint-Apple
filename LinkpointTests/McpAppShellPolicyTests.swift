@@ -2,12 +2,12 @@
 // XCTest pins for sub-chunk B. No live sockets. Lands after cycle 445
 // (McpRelayCorePolicy types). Apple proof pending (no Xcode).
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class McpAppShellPolicyTests: XCTestCase {
     func testRelayStateDefaultsAndConstants() {

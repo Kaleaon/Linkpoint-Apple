@@ -53,7 +53,7 @@ struct ChatLogTextDocument: FileDocument {
 
 /// Searchable, per-account app-private chat & IM log history.
 struct ChatLogHistoryView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var allRecords: [ChatLogRecord] = []
@@ -136,7 +136,7 @@ struct ChatLogHistoryView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Record Local Chat, IMs & Group Chat")
                         Text("Saved privately on this device per resident account")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -148,7 +148,7 @@ struct ChatLogHistoryView: View {
                 }
                 if let statusMessage {
                     Text(statusMessage)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Chat log status: \(statusMessage)")
                 }
@@ -201,9 +201,10 @@ struct ChatLogHistoryView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Chat & IM Logs")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Text("\(bridge.chatLogAccountLabel) · \(allRecords.count) stored lines")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -292,18 +293,18 @@ struct ChatLogHistoryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(entry.senderName)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
                             .foregroundStyle(entry.outgoing ? .accentColor : .primary)
                             .lineLimit(1)
                         Spacer()
                         Text("\(entry.channelLabel) · \(Self.rowDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(entry.timestampMs) / 1000)))")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Text(entry.message)
-                        .font(.body)
+                        .linkpointFont(.body)
                 }
                 .padding(.vertical, 4)
                 .accessibilityLabel("\(entry.senderName), \(entry.channelLabel): \(entry.message)")

@@ -4,12 +4,12 @@
 // tests), at policy level: no sockets, no live sim.
 // UNVERIFIED-ON-APPLE (no Xcode here).
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class CapsGonePolicyTests: XCTestCase {
     // MARK: Classification

@@ -42,116 +42,114 @@ import SwiftUI
 /// the logged-in account, and applied to the renderer on the next
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    // lodFactor — RenderVolumeLODFactor (spec §3.1).
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("LOD factor")
-                            Spacer()
-                            Text(LodDebugFormat.lodFactorText(lodFactorDraft))
-                                .font(.body.monospacedDigit())
-                                .accessibilityLabel("L O D factor \(LodDebugFormat.lodFactorText(lodFactorDraft))")
-                        }
-                        Slider(
-                            value: $lodFactorDraft,
-                            in: LodPreferences.minLodFactor ... LodPreferences.maxLodFactor,
-                            step: 0.01,
-                            onEditingChanged: { _ in bridge.setLodFactor(lodFactorDraft) }
-                        )
-                        .accessibilityLabel("L O D factor")
-                        .accessibilityValue(LodDebugFormat.lodFactorText(lodFactorDraft))
-                        Text("Raises how long objects hold higher detail as you move away. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+        Form {
+            Section {
+                // lodFactor — RenderVolumeLODFactor (spec §3.1).
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("LOD factor")
+                        Spacer()
+                        Text(LodDebugFormat.lodFactorText(lodFactorDraft))
+                            .linkpointFont(.body, monospacedDigit: true)
+                            .accessibilityLabel("L O D factor \(LodDebugFormat.lodFactorText(lodFactorDraft))")
                     }
-                    Button("RESET") {
-                        lodFactorDraft = LodPreferences.defaultLodFactor
-                        bridge.setLodFactor(lodFactorDraft)
-                    }
-                    .accessibilityLabel("Reset L O D factor to 1.0")
-                    // Avatar LOD factor (spec §3.2) — DISABLED until
-                    // an avatar-LOD resolver exists. The 0.5 default
-                    // is shown, NOT persisted, NOT wired to the mesh
-                    // lodFactor.
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Avatar LOD factor")
-                            Spacer()
-                            Text(LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor))
-                                .font(.body.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01 ... 4.0)
-                            .disabled(true)
-                            .accessibilityLabel("Avatar L O D factor, disabled")
-                        Text("Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    // Draw distance (spec §3.3) — the trunk's
-                    // distance cull, NOT lodFactor (K-LOD-2).
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Draw distance")
-                            Spacer()
-                            Text("\(Int(drawDistanceDraft)) m")
-                                .font(.body.monospacedDigit())
-                                .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
-                        }
-                        Slider(
-                            value: $drawDistanceDraft,
-                            in: Double(LodPreferences.minDrawDistance) ... Double(LodPreferences.maxDrawDistance),
-                            step: 1,
-                            onEditingChanged: { _ in bridge.setDrawDistance(Int(drawDistanceDraft)) }
-                        )
-                        .accessibilityLabel("Draw distance")
-                        .accessibilityValue("\(Int(drawDistanceDraft)) metres")
-                        Text("Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("LOD")
-                } footer: {
-                    Text("Settings · 4030. No Quality Preset, no texture-discards control, no per-object LOD override — the viewer has none of those for mesh LOD (spec §3.4).")
-                }
-                Section {
-                    Toggle("Show LOD debug", isOn: $showLodDebugDraft)
-                        .onChange(of: showLodDebugDraft) { _, newValue in
-                            bridge.setShowLodDebug(newValue)
-                        }
-                        .accessibilityLabel("Show L O D debug overlay")
-                    Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
-                        .font(.footnote)
+                    Slider(
+                        value: $lodFactorDraft,
+                        in: LodPreferences.minLodFactor ... LodPreferences.maxLodFactor,
+                        step: 0.01,
+                        onEditingChanged: { _ in bridge.setLodFactor(lodFactorDraft) }
+                    )
+                    .accessibilityLabel("L O D factor")
+                    .accessibilityValue(LodDebugFormat.lodFactorText(lodFactorDraft))
+                    Text("Raises how long objects hold higher detail as you move away. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.")
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if showLodDebugDraft {
-                    Section {
-                        LodDebugOverlayView()
-                    } header: {
-                        Text("LOD debug")
-                    } footer: {
-                        Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
+                Button("RESET") {
+                    lodFactorDraft = LodPreferences.defaultLodFactor
+                    bridge.setLodFactor(lodFactorDraft)
+                }
+                .accessibilityLabel("Reset L O D factor to 1.0")
+                // Avatar LOD factor (spec §3.2) — DISABLED until
+                // an avatar-LOD resolver exists. The 0.5 default
+                // is shown, NOT persisted, NOT wired to the mesh
+                // lodFactor.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Avatar LOD factor")
+                        Spacer()
+                        Text(LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor))
+                            .linkpointFont(.body, monospacedDigit: true)
+                            .foregroundStyle(.secondary)
                     }
+                    Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01 ... 4.0)
+                        .disabled(true)
+                        .accessibilityLabel("Avatar L O D factor, disabled")
+                    Text("Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                // Draw distance (spec §3.3) — the trunk's
+                // distance cull, NOT lodFactor (K-LOD-2).
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Draw distance")
+                        Spacer()
+                        Text("\(Int(drawDistanceDraft)) m")
+                            .linkpointFont(.body, monospacedDigit: true)
+                            .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
+                    }
+                    Slider(
+                        value: $drawDistanceDraft,
+                        in: Double(LodPreferences.minDrawDistance) ... Double(LodPreferences.maxDrawDistance),
+                        step: 1,
+                        onEditingChanged: { _ in bridge.setDrawDistance(Int(drawDistanceDraft)) }
+                    )
+                    .accessibilityLabel("Draw distance")
+                    .accessibilityValue("\(Int(drawDistanceDraft)) metres")
+                    Text("Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("LOD")
+            } footer: {
+                Text("Settings · 4030. No Quality Preset, no texture-discards control, no per-object LOD override — the viewer has none of those for mesh LOD (spec §3.4).")
+            }
+            Section {
+                Toggle("Show LOD debug", isOn: $showLodDebugDraft)
+                    .onChange(of: showLodDebugDraft) { _, newValue in
+                        bridge.setShowLodDebug(newValue)
+                    }
+                    .accessibilityLabel("Show L O D debug overlay")
+                Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if showLodDebugDraft {
+                Section {
+                    LodDebugOverlayView()
+                } header: {
+                    Text("LOD debug")
+                } footer: {
+                    Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
                 }
             }
-            .navigationTitle("LOD Settings")
-            .onAppear {
-                // Load the live values into the draft — the bridge
-                // owns the persisted prefs; the draft is display state
-                // only, and every edit is saved immediately.
-                lodFactorDraft = bridge.lodFactor
-                drawDistanceDraft = Double(bridge.drawDistance)
-                showLodDebugDraft = bridge.showLodDebug
-            }
         }
+        .onAppear {
+            // Load the live values into the draft — the bridge
+            // owns the persisted prefs; the draft is display state
+            // only, and every edit is saved immediately.
+            lodFactorDraft = bridge.lodFactor
+            drawDistanceDraft = Double(bridge.drawDistance)
+            showLodDebugDraft = bridge.showLodDebug
+        }
+        .linkpointSheetChrome(title: "LOD Settings")
     }
 }

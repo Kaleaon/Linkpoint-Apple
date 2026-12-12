@@ -1,12 +1,11 @@
+// XCTest mirror of BackgroundSessionVectors.py (cycle 426,
+// STAGED). Apple proof pending — no Xcode on this VM.
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-
-// XCTest mirror of BackgroundSessionVectors.py (cycle 426,
-// STAGED). Apple proof pending — no Xcode on this VM.
-import XCTest
 
 final class BackgroundSessionPolicyTests: XCTestCase {
     typealias P = BackgroundSessionPolicy
@@ -147,5 +146,327 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         var off = P.Settings(); off.keepConnection = false
         XCTAssertEqual(P.backgroundPromise(scene: .background, settings: off),
                        .suspendPromptly)
+    }
+
+    // MARK: - Preference persistence & lifecycle bridging tests (gap G-426-3)
+
+    private func makeIsolatedDefaults() -> (UserDefaults, String) {
+        let suite = "app.linkpoint.tests.bg.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return (defaults, suite)
+    }
+
+    func testSettingsStoreDefaultsAndPersistence() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // Fresh UserDefaults resolves to exact BackgroundSessionPolicy defaults.
+        let initial = BackgroundSessionSettingsStore.load(defaults: defaults)
+        XCTAssertEqual(initial, P.Settings())
+        XCTAssertTrue(initial.autoReconnect)
+        XCTAssertTrue(initial.notifyImGroup)
+        XCTAssertFalse(initial.notifyLocalChat)
+        XCTAssertTrue(initial.keepConnection)
+
+        // Persisting toggled values survives reload under exact keys.
+        var updated = P.Settings()
+        updated.autoReconnect = false
+        updated.notifyImGroup = false
+        updated.notifyLocalChat = true
+        updated.keepConnection = false
+        BackgroundSessionSettingsStore.save(updated, defaults: defaults)
+
+        XCTAssertEqual(defaults.object(forKey: "auto_reconnect") as? Bool, false)
+        XCTAssertEqual(defaults.object(forKey: "notify_im_group") as? Bool, false)
+        XCTAssertEqual(defaults.object(forKey: "notify_local_chat") as? Bool, true)
+        XCTAssertEqual(defaults.object(forKey: "keep_wifi_on") as? Bool, false)
+
+        let reloaded = BackgroundSessionSettingsStore.load(defaults: defaults)
+        XCTAssertEqual(reloaded, updated)
+    }
+
+    @MainActor
+    func testBackgroundGraceTaskStartsOnceAndEndsCleanlyOnForegroundOrExpiration() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var beginCount = 0
+        var endCount = 0
+        var connectionState: P.ConnectionState = .connected
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            beginBackgroundTask: {
+                beginCount += 1
+                return true
+            },
+            endBackgroundTask: {
+                endCount += 1
+            },
+            currentConnectionState: { connectionState },
+            sleepMs: { _ in }
+        )
+
+        // Entering .background while connected with keepConnection=true starts one task.
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(beginCount, 1)
+        XCTAssertEqual(endCount, 0)
+        XCTAssertTrue(controller.backgroundTaskActive)
+
+        // Duplicate .background callback does not leak a second task.
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(beginCount, 1)
+
+        // Returning to .active ends the task cleanly once.
+        controller.handleSceneActivityChanged(.active)
+        XCTAssertEqual(endCount, 1)
+        XCTAssertFalse(controller.backgroundTaskActive)
+
+        // Expiration handler also ends the task cleanly without double-ending.
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(beginCount, 2)
+        controller.handleBackgroundTaskExpired()
+        controller.handleBackgroundTaskExpired()
+        XCTAssertEqual(endCount, 2)
+        XCTAssertFalse(controller.backgroundTaskActive)
+
+        // Disabling keepConnection prevents starting a background task.
+        var off = controller.settings
+        off.keepConnection = false
+        controller.updateSettings(off)
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(beginCount, 2)
+        XCTAssertFalse(controller.backgroundTaskActive)
+
+        // Disconnected session does not start a background task even if keepConnection=true.
+        var on = controller.settings
+        on.keepConnection = true
+        controller.updateSettings(on)
+        connectionState = .disconnected
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(beginCount, 2)
+    }
+
+    @MainActor
+    func testIncomingMessagesNotifyOnlyInBackgroundAndSuppressHistory() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var posted: [BackgroundSessionNotificationPayload] = []
+        var authRequests = 0
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            postNotification: { posted.append($0) },
+            requestNotificationAuth: { authRequests += 1 },
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+
+        // Login with default notifyImGroup=true requests notification auth on demand.
+        controller.recordConnectedLogin(gridKey: "agni", name: "Alice", secret: "pw")
+        XCTAssertEqual(authRequests, 1)
+
+        // First emission is history: seeds freshness, posts zero alerts even if backgrounded.
+        controller.handleSceneActivityChanged(.background)
+        let history = [
+            BackgroundSessionChatInput(
+                id: 10, kind: .im, outgoing: false,
+                fromName: "Bob", text: "Old IM", sessionKey: "sess-bob"
+            ),
+        ]
+        let groupHistory: [String: [BackgroundSessionGroupInput]] = [
+            "grp-1": [
+                BackgroundSessionGroupInput(
+                    groupID: "grp-1", outgoing: false,
+                    fromName: "Carol", text: "Old group msg"
+                ),
+            ],
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: history,
+            groupEntriesByGroup: groupHistory,
+            groupNames: ["grp-1": "Builders"]
+        )
+        XCTAssertTrue(posted.isEmpty)
+
+        // Second emission in .background: incoming IM + group post grouped alerts (240-char cap);
+        // outgoing IM, system, and local (notifyLocalChat=false) post zero alerts.
+        let longBody = String(repeating: "a", count: 350)
+        let freshChat = history + [
+            BackgroundSessionChatInput(
+                id: 11, kind: .im, outgoing: false,
+                fromName: "Bob", text: longBody, sessionKey: "sess-bob"
+            ),
+            BackgroundSessionChatInput(
+                id: 12, kind: .im, outgoing: true,
+                fromName: "Alice", text: "My reply", sessionKey: "sess-bob"
+            ),
+            BackgroundSessionChatInput(
+                id: 13, kind: .local, outgoing: false,
+                fromName: "Dave", text: "Nearby", sessionKey: nil
+            ),
+            BackgroundSessionChatInput(
+                id: 14, kind: .system, outgoing: false,
+                fromName: "System", text: "Region notice", sessionKey: nil
+            ),
+        ]
+        let freshGroup: [String: [BackgroundSessionGroupInput]] = [
+            "grp-1": groupHistory["grp-1"]! + [
+                BackgroundSessionGroupInput(
+                    groupID: "grp-1", outgoing: false,
+                    fromName: "Carol", text: "New group alert"
+                ),
+            ],
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: freshChat,
+            groupEntriesByGroup: freshGroup,
+            groupNames: ["grp-1": "Builders"]
+        )
+
+        XCTAssertEqual(posted.count, 2)
+        XCTAssertEqual(posted[0].title, "Bob")
+        XCTAssertEqual(posted[0].body.count, 240)
+        XCTAssertEqual(posted[0].threadIdentifier, "im_sess-bob")
+        XCTAssertEqual(posted[1].title, "Builders · Carol")
+        XCTAssertEqual(posted[1].body, "New group alert")
+        XCTAssertEqual(posted[1].threadIdentifier, "group_grp-1")
+
+        // .inactive suppresses all notifications while still advancing watermarks.
+        posted.removeAll()
+        controller.handleSceneActivityChanged(.inactive)
+        let inactiveChat = freshChat + [
+            BackgroundSessionChatInput(
+                id: 15, kind: .im, outgoing: false,
+                fromName: "Bob", text: "During Control Center", sessionKey: "sess-bob"
+            ),
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: inactiveChat,
+            groupEntriesByGroup: freshGroup,
+            groupNames: ["grp-1": "Builders"]
+        )
+        XCTAssertTrue(posted.isEmpty)
+
+        // Enabling notifyLocalChat triggers auth request and allows local chat in .background.
+        var nextSettings = controller.settings
+        nextSettings.notifyLocalChat = true
+        controller.updateSettings(nextSettings)
+        XCTAssertEqual(authRequests, 2)
+
+        controller.handleSceneActivityChanged(.background)
+        let localChat = inactiveChat + [
+            BackgroundSessionChatInput(
+                id: 16, kind: .local, outgoing: false,
+                fromName: "Dave", text: "Hello nearby", sessionKey: nil
+            ),
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: localChat,
+            groupEntriesByGroup: freshGroup,
+            groupNames: ["grp-1": "Builders"]
+        )
+        XCTAssertEqual(posted.count, 1)
+        XCTAssertEqual(posted[0].title, "Dave")
+        XCTAssertEqual(posted[0].threadIdentifier, "local_chat")
+    }
+
+    @MainActor
+    func testAutoReloginDefersInBackgroundAndSucceedsOnActiveAtLastLocation() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var connectionState: P.ConnectionState = .connected
+        var loginFailed = false
+        var reloginCalls: [(String, String, String, P.ReloginRequest)] = []
+        var observedStatuses: [String] = []
+        var sleepDurations: [Int64] = []
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { connectionState },
+            isNeedsMfa: { false },
+            isLoginFailed: { loginFailed },
+            performRelogin: { gridKey, name, secret, request in
+                reloginCalls.append((gridKey, name, secret, request))
+                if reloginCalls.count == 1 {
+                    loginFailed = true
+                    connectionState = .disconnected
+                } else {
+                    loginFailed = false
+                    connectionState = .connected
+                }
+            },
+            onReloginStateChanged: { active, status, _ in
+                if active { observedStatuses.append(status) }
+            },
+            sleepMs: { ms in
+                sleepDurations.append(ms)
+            }
+        )
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Alice Resident", secret: "s3cr3t")
+        // Verify password is never persisted to UserDefaults.
+        let persistedValues = defaults.dictionaryRepresentation().values.compactMap { $0 as? String }
+        XCTAssertFalse(persistedValues.contains("s3cr3t"))
+
+        // Drop connection while in .background: relogin must defer and burn zero attempts.
+        controller.handleSceneActivityChanged(.background)
+        connectionState = .disconnected
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .deferUntilActive)
+        XCTAssertTrue(reloginCalls.isEmpty)
+
+        // Return to .active: schedules relogin with 3 s delay, "last" start, "Reconnecting…" status.
+        controller.handleSceneActivityChanged(.active)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(reloginCalls.count, 2)
+        XCTAssertEqual(reloginCalls[0].0, "agni")
+        XCTAssertEqual(reloginCalls[0].1, "Alice Resident")
+        XCTAssertEqual(reloginCalls[0].2, "s3cr3t")
+        XCTAssertEqual(reloginCalls[0].3.start, "last")
+        XCTAssertEqual(reloginCalls[0].3.mfaToken, "")
+        XCTAssertTrue(observedStatuses.contains("Reconnecting…"))
+        XCTAssertTrue(sleepDurations.contains(P.autoReloginDelayMs))
+        XCTAssertFalse(controller.isAutoReconnecting)
+    }
+
+    @MainActor
+    func testAutoReloginStopsImmediatelyOnMfaAndClearsOnLogout() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var connectionState: P.ConnectionState = .disconnected
+        var needsMfa = false
+        var reloginCount = 0
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { connectionState },
+            isNeedsMfa: { needsMfa },
+            isLoginFailed: { false },
+            performRelogin: { _, _, _, _ in
+                reloginCount += 1
+                needsMfa = true
+            },
+            sleepMs: { _ in }
+        )
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Alice", secret: "pw")
+        connectionState = .disconnected
+        controller.handleSceneActivityChanged(.active)
+        await controller.waitForAutoReloginTask()
+
+        // Stopped on the very first MFA demand instead of retrying 10 times.
+        XCTAssertEqual(reloginCount, 1)
+        XCTAssertFalse(controller.isAutoReconnecting)
+
+        // Explicit logout / alt switch clears retained credentials and prevents relogin.
+        controller.clearForLogoutOrAltSwitch()
+        XCTAssertFalse(controller.retainedLogin.userWantsConnected)
+        XCTAssertEqual(controller.retainedLogin.secret, "")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .notEligible)
     }
 }

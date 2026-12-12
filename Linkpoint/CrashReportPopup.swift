@@ -491,7 +491,7 @@ extension GitHubIssuePayload: Identifiable {
         @State private var sharePayload: GitHubIssuePayload?
         @State private var launchFailed = false
         @State private var sendNotice: String?
-        @EnvironmentObject private var bridge: SessionBridge
+        @Environment(SessionBridge.self) private var bridge
         @Environment(\.openURL) private var openURL
 
         init(report: BugReport, onClose: @escaping () -> Void = {}) {
@@ -522,11 +522,12 @@ extension GitHubIssuePayload: Identifiable {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                         Text(report.title)
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
                             .lineLimit(1 ... 4)
@@ -541,21 +542,20 @@ extension GitHubIssuePayload: Identifiable {
                         .accessibilityIdentifier("crash_dialog_toggle_trace")
                         if showTrace {
                             Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                                .font(.system(.caption, design: .monospaced))
+                                .linkpointFont(.caption, design: .monospaced)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(8)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                         }
                         if previewPayload?.isTruncated == true {
-                            Text("Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("crash_dialog_truncation_notice")
+                            AccessibleStatusBanner(
+                                "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
+                                role: .status
+                            )
+                            .accessibilityIdentifier("crash_dialog_truncation_notice")
                         }
                         if let sendNotice {
-                            Text(sendNotice)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                            AccessibleStatusBanner(sendNotice, role: .status)
                         }
                         Button {
                             sendToGitHub()
@@ -608,9 +608,10 @@ extension GitHubIssuePayload: Identifiable {
                             .accessibilityIdentifier("crash_dialog_dismiss")
                         }
                         if launchFailed {
-                            Text("Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                            AccessibleStatusBanner(
+                                "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.",
+                                role: .error
+                            )
                         }
                     }
                     .padding(16)
@@ -631,13 +632,17 @@ extension GitHubIssuePayload: Identifiable {
                 // The share sheet dismisses the prompt when it closes
                 // (the Android share button dismisses too); the dialog
                 // closes with it, so the prompt can never resurface.
-                .sheet(item: $sharePayload) {
-                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                    bridge.refreshDiagnosticsState()
-                    onClose()
-                } content: { payload in
-                    CrashReportShareSheet(text: payload.fullMarkdown)
-                }
+                .sheet(
+                    item: $sharePayload,
+                    onDismiss: {
+                        AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                        bridge.refreshDiagnosticsState()
+                        onClose()
+                    },
+                    content: { payload in
+                        CrashReportShareSheet(text: payload.fullMarkdown)
+                    }
+                )
             }
             .task(id: notes) {
                 let currentNotes = notes

@@ -93,7 +93,7 @@ import SwiftUI
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     /// The staged picker code — what Apply will save. Seeded
@@ -149,7 +149,7 @@ struct LanguageSettingsView: View {
                 }
                 .accessibilityLabel("Language")
                 Text("The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 Toggle(
                     "shell.language.share_with_scripts",
@@ -157,7 +157,7 @@ struct LanguageSettingsView: View {
                 )
                 .accessibilityLabel("Share my language with scripts")
                 Text("shell.language.share_explainer")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // APPLY (D-LANG-3): the section's own button,
                 // never piggybacked on any SAVE CHANGES. The
@@ -172,22 +172,22 @@ struct LanguageSettingsView: View {
 
             Section {
                 Text("Using \(LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel)) (\(bridge.resolvedLanguageLabel)).")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if bridge.languagePreference.purgeCacheOnNextStartup {
                     Text("The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
 
             Section {
                 Text(pushStateText)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if let statusLine {
                     Text(statusLine)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }

@@ -1,15 +1,14 @@
-#if canImport(LinkpointCore)
-    @testable import LinkpointCore
-#else
-    @testable import Linkpoint
-#endif
-
 // Mirror cycle 451 (iOS, STAGED) — canonical redaction tests.
 // REALIGNED 2026-12-11: Android ffc5db73 house form
 // password=[REDACTED] supersedes staged "***" canonical and
 // the <redacted> form staged in 449; both are legacy-only.
 // No Xcode here — Apple proof pending, UNVERIFIED-ON-APPLE.
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class PasswordRedactionCanonicalPolicyTests: XCTestCase {
     typealias P = PasswordRedactionCanonicalPolicy

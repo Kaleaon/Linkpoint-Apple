@@ -3,12 +3,12 @@
 // (FilamentAtmosphereMaterialsTest + FilamentRenderPolicyTest additions).
 // NOT executed here (no Xcode) — Apple proof pending.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class SkyWorldDomainPolicyTests: XCTestCase {
     func testMaterialContractIsWorldDomainDepthCulledNoDepthWrite() {

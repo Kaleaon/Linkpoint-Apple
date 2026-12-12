@@ -1,13 +1,12 @@
+// Mirror cycle 436 (STAGED) — XCTest mirror of Android
+// McpBridgeServiceTimeoutAndLifecycleTest (8 tests) translated to
+// the iOS policy. No Xcode here: Apple proof pending.
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-
-// Mirror cycle 436 (STAGED) — XCTest mirror of Android
-// McpBridgeServiceTimeoutAndLifecycleTest (8 tests) translated to
-// the iOS policy. No Xcode here: Apple proof pending.
-import XCTest
 
 final class McpBridgeLifecyclePolicyTests: XCTestCase {
     private func running(now: Int64 = 10_000) -> McpBridgeLifecyclePolicy {

@@ -1,0 +1,514 @@
+// Linkpoint for iOS — BackgroundSessionPolicy runtime controller and
+// UserDefaults preference persistence (gap G-426-3 wiring).
+//
+// Pure Foundation/Swift (no SwiftUI/UIKit/UserNotifications/linkpoint_base
+// imports) so both `LinkpointCore` (`swift test`) and the iOS app target
+// (`xcodebuild test`) can compile and unit-test lifecycle bridging,
+// preference persistence, notification filtering, and the deferred
+// auto-relogin loop directly.
+//
+// Security guardrail: passwords are NEVER persisted to disk or
+// UserDefaults. `BackgroundSessionPolicy.RetainedLogin` stays strictly
+// in memory and is cleared immediately on logout or alt switch.
+
+import Foundation
+
+/// Persists `BackgroundSessionPolicy.Settings` in `UserDefaults` using the
+/// exact Android/iOS keys (`auto_reconnect`, `notify_im_group`,
+/// `notify_local_chat`, `keep_wifi_on`).
+///
+/// Absent keys resolve to `BackgroundSessionPolicy.Settings()` defaults
+/// (`autoReconnect = true`, `notifyImGroup = true`, `notifyLocalChat = false`,
+/// `keepConnection = true`) rather than `UserDefaults.bool(forKey:)`'s `false`.
+enum BackgroundSessionSettingsStore {
+    enum Keys {
+        static let autoReconnect = "auto_reconnect"
+        static let notifyImGroup = "notify_im_group"
+        static let notifyLocalChat = "notify_local_chat"
+        static let keepConnection = "keep_wifi_on"
+    }
+
+    static func load(defaults: UserDefaults = .standard) -> BackgroundSessionPolicy.Settings {
+        var settings = BackgroundSessionPolicy.Settings()
+        if defaults.object(forKey: Keys.autoReconnect) != nil {
+            settings.autoReconnect = defaults.bool(forKey: Keys.autoReconnect)
+        }
+        if defaults.object(forKey: Keys.notifyImGroup) != nil {
+            settings.notifyImGroup = defaults.bool(forKey: Keys.notifyImGroup)
+        }
+        if defaults.object(forKey: Keys.notifyLocalChat) != nil {
+            settings.notifyLocalChat = defaults.bool(forKey: Keys.notifyLocalChat)
+        }
+        if defaults.object(forKey: Keys.keepConnection) != nil {
+            settings.keepConnection = defaults.bool(forKey: Keys.keepConnection)
+        }
+        return settings
+    }
+
+    static func save(
+        _ settings: BackgroundSessionPolicy.Settings,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(settings.autoReconnect, forKey: Keys.autoReconnect)
+        defaults.set(settings.notifyImGroup, forKey: Keys.notifyImGroup)
+        defaults.set(settings.notifyLocalChat, forKey: Keys.notifyLocalChat)
+        defaults.set(settings.keepConnection, forKey: Keys.keepConnection)
+    }
+}
+
+/// Pure-Swift chat message snapshot passed from `SessionBridge` into
+/// `BackgroundSessionLifecycleController` for background notification
+/// evaluation (non-group IM, object IM, local chat, system).
+struct BackgroundSessionChatInput: Equatable {
+    let id: Int64
+    let kind: BackgroundSessionPolicy.ChatKind
+    let outgoing: Bool
+    let fromName: String
+    let text: String
+    let sessionKey: String?
+}
+
+/// Pure-Swift group message snapshot passed from `SessionBridge` into
+/// `BackgroundSessionLifecycleController` for group-chat freshness and
+/// background notification evaluation.
+struct BackgroundSessionGroupInput: Equatable {
+    let groupID: String
+    let outgoing: Bool
+    let fromName: String
+    let text: String
+}
+
+/// Shaped local notification payload ready to hand to `UNUserNotificationCenter`.
+struct BackgroundSessionNotificationPayload: Equatable {
+    let identifier: String
+    let title: String
+    let body: String
+    let expandedBody: String
+    let threadIdentifier: String
+}
+
+/// Deterministic FNV-1a 32-bit hash for notification `rawID` derivation so
+/// request IDs (`2000 + (rawID & 0x3FF)`) are stable across launches and tests
+/// (unlike Swift's randomized `Hasher`).
+func backgroundSessionStableHash(_ value: String) -> Int {
+    var hash: UInt32 = 2_166_136_261
+    for byte in value.utf8 {
+        hash ^= UInt32(byte)
+        hash = hash &* 16_777_619
+    }
+    return Int(hash & 0x7FFF_FFFF)
+}
+
+/// Drives `BackgroundSessionPolicy` for the iOS shell:
+/// - Tracks `SceneActivity` (`.active`, `.inactive`, `.background`).
+/// - Requests at most one finite background grace task on `.background` when
+///   connected and `keepConnection` is enabled, and ends it cleanly on
+///   expiration, foreground return, logout, or alt switch.
+/// - Retains `BackgroundSessionPolicy.RetainedLogin` in memory only, clearing
+///   it immediately on logout or alt switch.
+/// - Evaluates incoming chat and group messages through `ChatFreshness`,
+///   `GroupFreshness`, `shouldNotify`, `shouldNotifyGroup`, and
+///   `NotificationContent`.
+/// - Runs the deferred auto-relogin state machine on `.active` return with a
+///   3 s delay, 45 s resolve cap, 500 ms poll, up to 10 attempts, and `"last"`
+///   start location.
+@MainActor
+final class BackgroundSessionLifecycleController {
+    private let defaults: UserDefaults
+
+    private(set) var settings: BackgroundSessionPolicy.Settings
+    private(set) var retainedLogin = BackgroundSessionPolicy.RetainedLogin()
+    private(set) var sceneActivity: BackgroundSessionPolicy.SceneActivity = .active
+    private(set) var chatFreshness = BackgroundSessionPolicy.ChatFreshness()
+    private(set) var groupFreshness = BackgroundSessionPolicy.GroupFreshness()
+    private(set) var backgroundTaskActive = false
+    private(set) var isAutoReconnecting = false
+    private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
+    private(set) var reconnectingAttempt = 0
+
+    private var autoReloginTask: Task<Void, Never>?
+
+    var beginBackgroundTask: () -> Bool
+    var endBackgroundTask: () -> Void
+    var postNotification: (BackgroundSessionNotificationPayload) -> Void
+    var requestNotificationAuth: () -> Void
+    var currentConnectionState: () -> BackgroundSessionPolicy.ConnectionState
+    var isNeedsMfa: () -> Bool
+    var isLoginFailed: () -> Bool
+    var performRelogin: (String, String, String, BackgroundSessionPolicy.ReloginRequest) -> Void
+    var onReloginStateChanged: (Bool, String, Int) -> Void
+    var onReloginGaveUp: () -> Void
+    var sleepMs: (Int64) async -> Void
+
+    init(
+        defaults: UserDefaults = .standard,
+        beginBackgroundTask: @escaping () -> Bool = { false },
+        endBackgroundTask: @escaping () -> Void = {},
+        postNotification: @escaping (BackgroundSessionNotificationPayload) -> Void = { _ in },
+        requestNotificationAuth: @escaping () -> Void = {},
+        currentConnectionState: @escaping () -> BackgroundSessionPolicy.ConnectionState = { .disconnected },
+        isNeedsMfa: @escaping () -> Bool = { false },
+        isLoginFailed: @escaping () -> Bool = { false },
+        performRelogin: @escaping (String, String, String, BackgroundSessionPolicy.ReloginRequest) -> Void = { _, _, _, _ in },
+        onReloginStateChanged: @escaping (Bool, String, Int) -> Void = { _, _, _ in },
+        onReloginGaveUp: @escaping () -> Void = {},
+        sleepMs: @escaping (Int64) async -> Void = { ms in
+            let clamped = max(ms, 0)
+            try? await Task.sleep(nanoseconds: UInt64(clamped) * 1_000_000)
+        }
+    ) {
+        self.defaults = defaults
+        self.settings = BackgroundSessionSettingsStore.load(defaults: defaults)
+        self.beginBackgroundTask = beginBackgroundTask
+        self.endBackgroundTask = endBackgroundTask
+        self.postNotification = postNotification
+        self.requestNotificationAuth = requestNotificationAuth
+        self.currentConnectionState = currentConnectionState
+        self.isNeedsMfa = isNeedsMfa
+        self.isLoginFailed = isLoginFailed
+        self.performRelogin = performRelogin
+        self.onReloginStateChanged = onReloginStateChanged
+        self.onReloginGaveUp = onReloginGaveUp
+        self.sleepMs = sleepMs
+    }
+
+    // MARK: - Settings
+
+    /// Persists updated settings to `UserDefaults` and applies runtime policy
+    /// changes immediately (notification auth on enable, cancelling relogin if
+    /// `autoReconnect` is disabled, ending grace task if `keepConnection` is
+    /// disabled while backgrounded).
+    func updateSettings(_ next: BackgroundSessionPolicy.Settings) {
+        let previous = settings
+        settings = next
+        BackgroundSessionSettingsStore.save(next, defaults: defaults)
+
+        let enabledImGroup = !previous.notifyImGroup && next.notifyImGroup
+        let enabledLocal = !previous.notifyLocalChat && next.notifyLocalChat
+        if enabledImGroup || enabledLocal {
+            requestNotificationAuth()
+        }
+
+        if !next.autoReconnect {
+            cancelAutoRelogin()
+        }
+
+        if !next.keepConnection && backgroundTaskActive {
+            endBackgroundGraceTaskIfActive()
+        }
+    }
+
+    // MARK: - Session login / logout / alt-switch
+
+    /// Records memory-only credentials on a successful connected login and
+    /// resets chat/group freshness so initial history loaded at login never
+    /// triggers background notifications.
+    func recordConnectedLogin(gridKey: String, name: String, secret: String) {
+        retainedLogin.recordLogin(gridKey: gridKey, name: name, secret: secret)
+        retainedLogin.wasConnected = true
+        chatFreshness = BackgroundSessionPolicy.ChatFreshness()
+        groupFreshness = BackgroundSessionPolicy.GroupFreshness()
+
+        cancelAutoRelogin()
+
+        if settings.notifyImGroup || settings.notifyLocalChat {
+            requestNotificationAuth()
+        }
+    }
+
+    /// Immediately clears memory-only credentials, cancels any pending
+    /// auto-relogin loop, and ends any active background grace task.
+    func clearForLogoutOrAltSwitch() {
+        retainedLogin.clearForLogoutOrAltSwitch()
+        retainedLogin.wasConnected = false
+        cancelAutoRelogin()
+        endBackgroundGraceTaskIfActive()
+    }
+
+    // MARK: - Scene lifecycle
+
+    /// Handles `.active`, `.inactive`, and `.background` transitions per
+    /// `BackgroundSessionPolicy`.
+    func handleSceneActivityChanged(_ activity: BackgroundSessionPolicy.SceneActivity) {
+        sceneActivity = activity
+        switch activity {
+        case .background:
+            let promise = BackgroundSessionPolicy.backgroundPromise(
+                scene: .background,
+                settings: settings
+            )
+            if promise == .finiteGraceThenSuspend, currentConnectionState() == .connected {
+                beginBackgroundGraceTaskIfNeeded()
+            } else {
+                endBackgroundGraceTaskIfActive()
+            }
+        case .inactive:
+            // Transient overlays (Control Center, incoming call banner):
+            // do not start background tasks, suppress notifications, and
+            // defer relogin attempts while not `.active`.
+            break
+        case .active:
+            endBackgroundGraceTaskIfActive()
+            if currentConnectionState() == .disconnected {
+                _ = evaluateReloginIfNeeded()
+            }
+        }
+    }
+
+    /// Invoked by the system background task expiration handler.
+    func handleBackgroundTaskExpired() {
+        endBackgroundGraceTaskIfActive()
+    }
+
+    private func beginBackgroundGraceTaskIfNeeded() {
+        guard !backgroundTaskActive else { return }
+        if beginBackgroundTask() {
+            backgroundTaskActive = true
+        }
+    }
+
+    private func endBackgroundGraceTaskIfActive() {
+        guard backgroundTaskActive else { return }
+        backgroundTaskActive = false
+        endBackgroundTask()
+    }
+
+    // MARK: - Incoming message notification evaluation
+
+    /// Evaluates non-group chat entries (`ChatFreshness` + `shouldNotify`) and
+    /// group chat entries (`GroupFreshness` + `shouldNotifyGroup`).
+    ///
+    /// Watermarks always advance (even when `.active`, `.inactive`, or toggles
+    /// are off) so foregrounded history never re-notifies after backgrounding.
+    func evaluateIncomingMessages(
+        chatEntries: [BackgroundSessionChatInput],
+        groupEntriesByGroup: [String: [BackgroundSessionGroupInput]],
+        groupNames: [String: String]
+    ) {
+        // 1. Non-group chat stream (1-to-1 IM, object IM, local, system).
+        let freshChatIDs = Set(chatFreshness.freshIDs(chatEntries.map(\.id)))
+        if !freshChatIDs.isEmpty {
+            for entry in chatEntries where freshChatIDs.contains(entry.id) {
+                guard BackgroundSessionPolicy.shouldNotify(
+                    kind: entry.kind,
+                    outgoing: entry.outgoing,
+                    settings: settings,
+                    scene: sceneActivity
+                ) else { continue }
+
+                let rawID: Int
+                let threadIdentifier: String
+                switch entry.kind {
+                case .im:
+                    let key = entry.sessionKey ?? entry.fromName
+                    rawID = backgroundSessionStableHash(key)
+                    threadIdentifier = "im_\(key)"
+                case .objectIm:
+                    let key = entry.sessionKey ?? entry.fromName
+                    rawID = backgroundSessionStableHash(key)
+                    threadIdentifier = "object_im_\(key)"
+                case .local:
+                    rawID = 100
+                    threadIdentifier = "local_chat"
+                case .system:
+                    continue
+                }
+
+                let shaped = BackgroundSessionPolicy.NotificationContent(
+                    title: entry.fromName,
+                    text: entry.text,
+                    rawID: rawID
+                )
+                postNotification(BackgroundSessionNotificationPayload(
+                    identifier: "\(shaped.requestID)",
+                    title: shaped.title,
+                    body: shaped.body,
+                    expandedBody: shaped.expandedBody,
+                    threadIdentifier: threadIdentifier
+                ))
+            }
+        }
+
+        // 2. Group chat stream (per-group seen counts).
+        for groupID in groupEntriesByGroup.keys.sorted() {
+            let messages = groupEntriesByGroup[groupID] ?? []
+            let range = groupFreshness.freshRange(groupID: groupID, size: messages.count)
+            guard !range.isEmpty else { continue }
+            let groupName = groupNames[groupID]
+            let rawID = backgroundSessionStableHash(groupID)
+            for idx in range {
+                let entry = messages[idx]
+                guard BackgroundSessionPolicy.shouldNotifyGroup(
+                    outgoing: entry.outgoing,
+                    settings: settings,
+                    scene: sceneActivity
+                ) else { continue }
+                let title = BackgroundSessionPolicy.groupTitle(
+                    groupName: groupName,
+                    fromName: entry.fromName
+                )
+                let shaped = BackgroundSessionPolicy.NotificationContent(
+                    title: title,
+                    text: entry.text,
+                    rawID: rawID
+                )
+                postNotification(BackgroundSessionNotificationPayload(
+                    identifier: "\(shaped.requestID)",
+                    title: shaped.title,
+                    body: shaped.body,
+                    expandedBody: shaped.expandedBody,
+                    threadIdentifier: "group_\(groupID)"
+                ))
+            }
+        }
+    }
+
+    // MARK: - Deferred auto-relogin state machine
+
+    /// Evaluates `BackgroundSessionPolicy.reloginDecision` and starts the
+    /// auto-relogin task if `.schedule`. Returns the decision for callers/tests.
+    @discardableResult
+    func evaluateReloginIfNeeded(savedPassword: String = "") -> BackgroundSessionPolicy.ReloginDecision {
+        let decision = BackgroundSessionPolicy.reloginDecision(
+            retained: retainedLogin,
+            settings: settings,
+            jobAlreadyRunning: autoReloginTask != nil,
+            savedPassword: savedPassword,
+            scene: sceneActivity
+        )
+        guard decision == .schedule else {
+            return decision
+        }
+        guard let gridKey = retainedLogin.gridKey else {
+            return .notEligible
+        }
+        let name = retainedLogin.name
+        let secret = retainedLogin.effectiveSecret(savedPassword: savedPassword)
+        guard !secret.isEmpty else {
+            return .notEligible
+        }
+
+        setReloginState(active: true, status: BackgroundSessionPolicy.statusReconnecting, attempt: 0)
+        autoReloginTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.runAutoReloginLoop(gridKey: gridKey, name: name, secret: secret)
+        }
+        return .schedule
+    }
+
+    /// Cancels any running auto-relogin task and clears the reconnecting UI state.
+    func cancelAutoRelogin() {
+        autoReloginTask?.cancel()
+        autoReloginTask = nil
+        if isAutoReconnecting || reconnectingAttempt != 0 {
+            setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+        }
+    }
+
+    /// Awaits completion of any active auto-relogin task (used by unit tests).
+    func waitForAutoReloginTask() async {
+        await autoReloginTask?.value
+    }
+
+    private func runAutoReloginLoop(gridKey: String, name: String, secret: String) async {
+        defer {
+            autoReloginTask = nil
+        }
+
+        for attempt in 0 ... BackgroundSessionPolicy.maxAutoReloginAttempts {
+            if Task.isCancelled {
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                return
+            }
+
+            let gate = BackgroundSessionPolicy.attemptGate(
+                attempt: attempt,
+                retained: retainedLogin,
+                settings: settings,
+                state: currentConnectionState(),
+                scene: sceneActivity
+            )
+            switch gate {
+            case .giveUp:
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                onReloginGaveUp()
+                return
+            case .stopConnected, .stopUserOrPrefOff:
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                return
+            case .deferUntilActive:
+                // Pause without burning attempts; returning to `.active` will
+                // re-evaluate `reloginDecision` and schedule again.
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusReconnecting, attempt: 0)
+                return
+            case .waitDelayThenLogin:
+                setReloginState(
+                    active: true,
+                    status: BackgroundSessionPolicy.statusReconnecting,
+                    attempt: attempt + 1
+                )
+            case .stopNotDisconnected, .stopMfa, .attemptFailed:
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                return
+            }
+
+            await sleepMs(BackgroundSessionPolicy.autoReloginDelayMs)
+            if Task.isCancelled {
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                return
+            }
+
+            let afterGate = BackgroundSessionPolicy.afterDelayGate(
+                retained: retainedLogin,
+                state: currentConnectionState(),
+                scene: sceneActivity
+            )
+            switch afterGate {
+            case .waitDelayThenLogin:
+                break
+            case .deferUntilActive:
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusReconnecting, attempt: 0)
+                return
+            case .stopConnected, .stopUserOrPrefOff, .stopNotDisconnected,
+                 .stopMfa, .attemptFailed, .giveUp:
+                setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                return
+            }
+
+            let request = BackgroundSessionPolicy.ReloginRequest(savePassword: false)
+            performRelogin(gridKey, name, secret, request)
+
+            var waitedMs: Int64 = 0
+            while !Task.isCancelled {
+                if let outcome = BackgroundSessionPolicy.resolveOutcome(
+                    state: currentConnectionState(),
+                    needsMfa: isNeedsMfa(),
+                    loginFailed: isLoginFailed(),
+                    waitedMs: waitedMs,
+                    userWantsConnected: retainedLogin.userWantsConnected
+                ) {
+                    switch outcome {
+                    case .stopConnected, .stopMfa, .stopUserOrPrefOff:
+                        setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                        return
+                    case .attemptFailed:
+                        break
+                    case .waitDelayThenLogin, .stopNotDisconnected, .giveUp, .deferUntilActive:
+                        setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                        return
+                    }
+                    break
+                }
+                await sleepMs(BackgroundSessionPolicy.attemptResolvePollMs)
+                waitedMs += BackgroundSessionPolicy.attemptResolvePollMs
+            }
+        }
+    }
+
+    private func setReloginState(active: Bool, status: String, attempt: Int) {
+        isAutoReconnecting = active
+        reconnectingStatusText = status
+        reconnectingAttempt = attempt
+        onReloginStateChanged(active, status, attempt)
+    }
+}

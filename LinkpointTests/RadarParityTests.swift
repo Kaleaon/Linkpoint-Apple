@@ -539,13 +539,13 @@ final class RadarParityTests: XCTestCase {
         XCTAssertEqual(dest.x, 139.28, accuracy: 0.01)
         XCTAssertEqual(dest.y, 148.68, accuracy: 0.01)
         XCTAssertEqual(dest.z, 32, accuracy: 0.01)
-        // Coarse target below the avatar: Android uses
-        // tz = max(coarseZ, myZ) — pinned here, follow-up 2 records
-        // that it should be the target's z, not max(target, mine).
+        // Coarse target below the avatar: defect #2 fixed — uses the
+        // target's coarse Z (not max(target.z, myPosition.z)) so
+        // teleporting to a lower avatar doesn't drop the viewer above them.
         let coarse = RadarMapGeometry.teleportToAvatarDestination(
             target: (140, 150, 20), myPosition: (128, 128, 25), targetIsCoarse: true
         )
-        XCTAssertEqual(coarse.z, 25, accuracy: 0.01)
+        XCTAssertEqual(coarse.z, 20, accuracy: 0.01)
         // Same spot: the offset falls back to -1.5 m on X.
         let same = RadarMapGeometry.teleportToAvatarDestination(
             target: (128, 128, 25), myPosition: (128, 128, 25), targetIsCoarse: false

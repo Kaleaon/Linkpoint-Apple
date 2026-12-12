@@ -38,50 +38,41 @@ enum DirectorStore {
     /// v2 format, if one ever lands, reuses these files.
     static let fileSuffix = ".director.json"
 
+    private static let store = AccountFileStore(
+        category: "director",
+        sanitizationPolicy: .preserveUnderscoreRuns
+    )
+
     /// The account's track directory:
     /// Application Support/linkpoint/director/<grid>_<name>/.
     /// The name is sanitized the same way as the file name.
     static func trackDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("director", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        store.directory(gridKey: gridKey, name: name)
     }
 
     /// The file URL for a track of this name in this account.
     static func trackURL(trackName: String, gridKey: String, name: String) -> URL? {
-        trackDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent("\(sanitize(trackName))\(fileSuffix)", isDirectory: false)
+        store.fileURL(
+            fileName: "\(sanitize(trackName))\(fileSuffix)",
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// True when the account has a file for a track of this name.
     static func exists(trackName: String, gridKey: String, name: String) -> Bool {
-        guard let url = trackURL(trackName: trackName, gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        store.exists(
+            fileName: "\(sanitize(trackName))\(fileSuffix)",
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// The account's saved track names (the file stems, in
     /// alphabetical order). An empty list when there is no
     /// directory yet — no directory is created by listing.
     static func trackNames(gridKey: String, name: String) -> [String] {
-        guard let directory = trackDirectory(gridKey: gridKey, name: name) else {
-            return []
-        }
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil
-        ) else {
-            return []
-        }
-        return files
-            .map { $0.lastPathComponent }
+        store.listFileNames(gridKey: gridKey, name: name)
             .filter { $0.hasSuffix(fileSuffix) }
             .map { String($0.dropLast(fileSuffix.count)) }
             .sorted()
@@ -93,8 +84,11 @@ enum DirectorStore {
     /// A corrupt file is left untouched — the caller keeps its own
     /// track.
     static func load(trackName: String, gridKey: String, name: String) -> DirectorTrackValue? {
-        guard let url = trackURL(trackName: trackName, gridKey: gridKey, name: name),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let text = store.loadString(
+            fileName: "\(sanitize(trackName))\(fileSuffix)",
+            gridKey: gridKey,
+            name: name
+        ) else {
             return nil
         }
         return DirectorPersistence.loadTrackJSON(text)
@@ -109,20 +103,15 @@ enum DirectorStore {
     /// bridge reports it instead of pretending the save landed.
     @discardableResult
     static func save(_ track: DirectorTrackValue, gridKey: String, name: String) -> Bool {
-        guard let json = DirectorPersistence.saveTrackJSON(track),
-              let url = trackURL(trackName: track.name, gridKey: gridKey, name: name),
-              let directory = trackDirectory(gridKey: gridKey, name: name) else {
+        guard let json = DirectorPersistence.saveTrackJSON(track) else {
             return false
         }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try json.write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        return store.saveString(
+            json,
+            fileName: "\(sanitize(track.name))\(fileSuffix)",
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// Delete a track's file. Returns false when there was no file
@@ -130,15 +119,11 @@ enum DirectorStore {
     /// pretending the delete landed.
     @discardableResult
     static func delete(trackName: String, gridKey: String, name: String) -> Bool {
-        guard let url = trackURL(trackName: trackName, gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.removeItem(at: url)
-            return true
-        } catch {
-            return false
-        }
+        store.remove(
+            fileName: "\(sanitize(trackName))\(fileSuffix)",
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// The shared sanitizer: letters/digits/`-_.` survive, anything
@@ -146,7 +131,6 @@ enum DirectorStore {
     /// a grid key, avatar name or track name like `../../x` from
     /// escaping the account directory.
     static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        store.sanitize(raw)
     }
 }

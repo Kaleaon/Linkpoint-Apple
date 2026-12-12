@@ -136,7 +136,7 @@ struct MapTileGridView: View {
                         VStack {
                             Spacer()
                             Text(MapGridAccessibility.centerBadgeLabel)
-                                .font(.caption2)
+                                .linkpointFont(.caption2)
                                 .fontWeight(.bold)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1)

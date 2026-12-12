@@ -2,12 +2,12 @@
 // XCTest pins for sub-chunk A. No live sockets (Android postMcpRaw
 // cases translated to pure policy calls). Apple proof pending.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class McpRelayCorePolicyTests: XCTestCase {
     func testRelayUrlValidation() {

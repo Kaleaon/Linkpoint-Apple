@@ -114,7 +114,7 @@ struct InventoryTexturePreviewView: View {
                             Image(systemName: "exclamationmark.triangle")
                                 .foregroundStyle(.red)
                             Text(error)
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                                 .foregroundStyle(.red)
                                 .multilineTextAlignment(.center)
                         }
@@ -175,7 +175,7 @@ struct InventoryTexturePreviewView: View {
                     Text(TexturePixelConversion.infoLine(
                         width: preview.width, height: preview.height, hasAlpha: preview.hasAlpha
                     ))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -183,7 +183,7 @@ struct InventoryTexturePreviewView: View {
                 if let assetId = item.assetId {
                     HStack(spacing: 6) {
                         Text(assetId.uuidString)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -310,18 +310,18 @@ struct NotecardEditorView: View {
                     .accessibilityIdentifier("notecard_editor_body_input")
                 HStack {
                     Text("\(NotecardEditorRules.byteCount(bodyText)) bytes UTF-8")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
                     if isDirty {
                         Text(mode.isCreate ? "Ready to create" : "Unsaved changes")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.accentColor)
                     }
                 }
                 if let error {
                     Text(error)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLiveRegion(.polite)
@@ -393,11 +393,11 @@ struct InventoryUnpackStatusBanner: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text(state.detail)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                     if case .unconfirmed(_, _, let boxLocalId) = state,
                        let onDeleteBox {

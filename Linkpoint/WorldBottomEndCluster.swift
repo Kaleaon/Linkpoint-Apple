@@ -311,8 +311,16 @@ struct WorldBottomEndCluster: View {
     private var hoverPopover: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
-                    .font(.headline)
+                #if canImport(UIKit)
+                    Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                #else
+                    Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
+                        .linkpointFont(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityHeading(.h2)
+                #endif
                 Spacer()
                 Button {
                     state.closeHoverPopover()

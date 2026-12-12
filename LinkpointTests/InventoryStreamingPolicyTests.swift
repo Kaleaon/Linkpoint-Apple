@@ -1,13 +1,12 @@
+// Cycle-462 iOS tests — Android PR #117A core
+// (c99b1162) streaming/CRC/buy vectors. No Xcode here,
+// Apple proof pending, UNVERIFIED-ON-APPLE.
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-
-// Cycle-462 iOS tests — Android PR #117A core
-// (c99b1162) streaming/CRC/buy vectors. No Xcode here,
-// Apple proof pending, UNVERIFIED-ON-APPLE.
-import XCTest
 
 final class InventoryStreamingPolicyTests: XCTestCase {
     let agent = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
@@ -29,11 +28,7 @@ final class InventoryStreamingPolicyTests: XCTestCase {
     func itemBytes(bulkOrder: Bool) -> [UInt8] {
         var w = RadarWireWriter()
         w.uuid(itemId)
-        if bulkOrder {
-            w.u32(7); w.uuid(folder)
-        } else {
-            w.uuid(folder); w.u32(7)
-        }
+        if bulkOrder { w.u32(7); w.uuid(folder) } else { w.uuid(folder); w.u32(7) }
         w.uuid(agent); w.uuid(agent); w.uuid(null)
         w.u32(0x7FFFFFFF); w.u32(0x7FFFFFFF); w.u32(0); w.u32(0)
         w.u32(0x7FFFFFFF); w.bool(false); w.uuid(asset)

@@ -26,7 +26,6 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
@@ -35,106 +34,98 @@ struct LocalRegionView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Your Local Region")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    if runtime.status == .stopped {
-                        Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
-                    }
+        Form {
+            Section {
+                Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Your Local Region")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                if runtime.status == .stopped {
+                    Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
                 }
+            }
 
-                Section {
-                    // Disabled until BF-180-2 (the embedded
-                    // server engine) lands: a Run switch that
-                    // reports Hosting with no socket behind it
-                    // would be a fake.
-                    AccessibleSwitchRow(
-                        title: "Run local region",
-                        isOn: .constant(false),
-                        enabled: false
+            Section {
+                // Disabled until BF-180-2 (the embedded
+                // server engine) lands: a Run switch that
+                // reports Hosting with no socket behind it
+                // would be a fake.
+                AccessibleSwitchRow(
+                    title: "Run local region",
+                    isOn: .constant(false),
+                    enabled: false
+                )
+                .accessibilityIdentifier("settings_local_region_toggle")
+                Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Hosting")
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Picker("Access", selection: $shareable) {
+                    Text("Device only").tag(false)
+                    Text("Share on Wi-Fi/LAN").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Local region access mode")
+                .accessibilityIdentifier("settings_local_region_access")
+                .onChange(of: shareable) { _, newValue in
+                    runtime.settings.shareable = newValue
+                }
+                Text(shareable
+                    ? "Other Linkpoint viewers on the same local network can visit."
+                    : "Only this app on this device can connect.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Access")
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                HStack {
+                    Text(runtime.pendingLoginURL)
+                        .linkpointFont(.footnote)
+                        .textSelection(.enabled)
+                    Spacer()
+                    AccessibleCopyButton(
+                        subject: "login URL",
+                        valueToCopy: runtime.pendingLoginURL
                     )
-                    .accessibilityIdentifier("settings_local_region_toggle")
-                    Text("Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Hosting")
-                        .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("settings_local_region_copy_url")
                 }
-
-                Section {
-                    Picker("Access", selection: $shareable) {
-                        Text("Device only").tag(false)
-                        Text("Share on Wi-Fi/LAN").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Local region access mode")
-                    .accessibilityIdentifier("settings_local_region_access")
-                    .onChange(of: shareable) { _, newValue in
-                        runtime.settings.shareable = newValue
-                    }
-                    Text(shareable
-                        ? "Other Linkpoint viewers on the same local network can visit."
-                        : "Only this app on this device can connect.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Access")
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
+                if shareable {
                     HStack {
-                        Text(runtime.pendingLoginURL)
-                            .font(.footnote)
+                        Text("Invite code: \(runtime.settings.inviteCode)")
+                            .linkpointFont(.footnote)
                             .textSelection(.enabled)
                         Spacer()
                         AccessibleCopyButton(
-                            subject: "login URL",
-                            valueToCopy: runtime.pendingLoginURL
+                            subject: "invite code",
+                            valueToCopy: runtime.settings.inviteCode
                         )
-                        .accessibilityIdentifier("settings_local_region_copy_url")
+                        .accessibilityIdentifier("settings_local_region_copy_code")
                     }
-                    if shareable {
-                        HStack {
-                            Text("Invite code: \(runtime.settings.inviteCode)")
-                                .font(.footnote)
-                                .textSelection(.enabled)
-                            Spacer()
-                            AccessibleCopyButton(
-                                subject: "invite code",
-                                valueToCopy: runtime.settings.inviteCode
-                            )
-                            .accessibilityIdentifier("settings_local_region_copy_code")
-                        }
-                        Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("The share address appears after the server starts. Visitors enter it as a custom grid login URL.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Join")
-                        .accessibilityAddTraits(.isHeader)
+                    Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The share address appears after the server starts. Visitors enter it as a custom grid login URL.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-            }
-            .navigationTitle("Local Region")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
+            } header: {
+                Text("Join")
+                    .accessibilityAddTraits(.isHeader)
             }
         }
+        .linkpointSheetChrome(title: "Local Region")
     }
 }

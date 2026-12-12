@@ -36,34 +36,26 @@ enum CameraPresetStore {
     /// reuses this file.
     static let fileName = "camera-presets.txt"
 
+    private static let store = AccountFileStore(
+        category: "camera",
+        sanitizationPolicy: .preserveUnderscoreRuns
+    )
+
     /// The account's preset directory:
     /// Application Support/linkpoint/camera/<grid>_<name>/.
     /// The name is sanitized the same way as the file name.
     static func presetDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("camera", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        store.directory(gridKey: gridKey, name: name)
     }
 
     /// The account's preset file URL.
     static func presetURL(gridKey: String, name: String) -> URL? {
-        presetDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
+        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// True when the account has a preset file on disk.
     static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = presetURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        store.exists(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Load the account's preset file text, or nil when there is no
@@ -72,10 +64,7 @@ enum CameraPresetStore {
     /// parser works on text, and a binary file is never a preset
     /// file.
     static func load(gridKey: String, name: String) -> String? {
-        guard let url = presetURL(gridKey: gridKey, name: name) else {
-            return nil
-        }
-        return try? String(contentsOf: url, encoding: .utf8)
+        store.loadString(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Save preset text as the account's preset file, creating the
@@ -85,19 +74,7 @@ enum CameraPresetStore {
     /// landed.
     @discardableResult
     static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        guard let url = presetURL(gridKey: gridKey, name: name),
-              let directory = presetDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        store.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// The shared sanitizer: letters/digits/`-_.` survive, anything
@@ -105,7 +82,6 @@ enum CameraPresetStore {
     /// a grid key or avatar name like `../../x` from escaping the
     /// account directory.
     static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        store.sanitize(raw)
     }
 }

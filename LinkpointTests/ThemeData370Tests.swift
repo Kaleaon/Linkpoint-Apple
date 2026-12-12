@@ -23,12 +23,12 @@
 // …60320/…60321, verified 0 hits in the remote pbxproj @
 // 22510a82 (blob bda7b232…).
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class ThemeData370Tests: XCTestCase {
     // MARK: - Palettes: 51 → 56

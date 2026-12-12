@@ -3,12 +3,12 @@
 // Vectors mirror Android HttpResponseCapTest /
 // OkHttpViewerHttpCapTest boundary cases.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class HttpResponseCapPolicyTests: XCTestCase {
     func testConstants() {

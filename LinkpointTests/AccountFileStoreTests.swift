@@ -1,0 +1,251 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class AccountFileStoreTests: XCTestCase {
+    private var tempRoot: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AccountFileStoreTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempRoot {
+            try? FileManager.default.removeItem(at: tempRoot)
+        }
+        tempRoot = nil
+        try super.tearDownWithError()
+    }
+
+    // MARK: - Sanitization policies
+
+    func testPreserveUnderscoreRunsSanitizationPolicy() {
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a  b", policy: .preserveUnderscoreRuns),
+            "a__b"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a___b", policy: .preserveUnderscoreRuns),
+            "a___b"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a/b\\c", policy: .preserveUnderscoreRuns),
+            "a_b_c"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("Ab-3_x.y", policy: .preserveUnderscoreRuns),
+            "Ab-3_x.y"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("  lead", policy: .preserveUnderscoreRuns),
+            "__lead"
+        )
+    }
+
+    func testCollapseUnderscoreRunsSanitizationPolicy() {
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a  b", policy: .collapseUnderscoreRuns),
+            "a_b"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a___b", policy: .collapseUnderscoreRuns),
+            "a_b"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a/b\\c", policy: .collapseUnderscoreRuns),
+            "a_b_c"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("a  b  c", policy: .collapseUnderscoreRuns),
+            "a_b_c"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("Ab-3_x.y", policy: .collapseUnderscoreRuns),
+            "Ab-3_x.y"
+        )
+        XCTAssertEqual(
+            AccountFileStore.sanitize("  lead", policy: .collapseUnderscoreRuns),
+            "_lead"
+        )
+    }
+
+    func testPathTraversalPrevention() {
+        let preserved = AccountFileStore.sanitize("../../x", policy: .preserveUnderscoreRuns)
+        XCTAssertEqual(preserved, ".._.._x")
+        XCTAssertFalse(preserved.contains("/"))
+        XCTAssertFalse(preserved.contains("\\"))
+
+        let collapsed = AccountFileStore.sanitize("../../x", policy: .collapseUnderscoreRuns)
+        XCTAssertEqual(collapsed, ".._.._x")
+        XCTAssertFalse(collapsed.contains("/"))
+        XCTAssertFalse(collapsed.contains("\\"))
+
+        let store = AccountFileStore(
+            category: "camera",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let dir = store.directory(gridKey: "../../escape", name: "..\\..\\avatar")
+        XCTAssertNotNil(dir)
+        if let dir {
+            let expectedCategoryDir = tempRoot
+                .appendingPathComponent("linkpoint", isDirectory: true)
+                .appendingPathComponent("camera", isDirectory: true)
+                .standardizedFileURL.path
+            XCTAssertTrue(dir.standardizedFileURL.path.hasPrefix(expectedCategoryDir + "/"))
+            XCTAssertEqual(dir.lastPathComponent, ".._.._escape_.._.._avatar")
+        }
+    }
+
+    // MARK: - Store policy delegation
+
+    func testStoreSanitizersMatchDeclaredPolicies() {
+        // Legacy stores preserve consecutive underscores.
+        XCTAssertEqual(CameraPresetStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(LanguagePreferenceStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(AppearanceStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(VoiceProcessingSettingsStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(AccessibilityRemapStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(DirectorStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(MotionInterpolationStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(RecordingConsentStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(WaypointStore.sanitize("First  Last"), "First__Last")
+
+        // MacroScriptStore and DiagnosticsStore collapse consecutive underscores.
+        XCTAssertEqual(MacroScriptStore.sanitize("First  Last"), "First_Last")
+        XCTAssertEqual(
+            DiagnosticsStore.fileURL(id: "crash  report")?.lastPathComponent,
+            "crash_report.json"
+        )
+    }
+
+    // MARK: - Directory resolution & file operations
+
+    func testDirectoryAndFileURLStructure() {
+        let store = AccountFileStore(
+            category: "camera",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let dir = store.directory(gridKey: "agni", name: "Test  Resident")
+        let expectedDir = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("camera", isDirectory: true)
+            .appendingPathComponent("agni_Test__Resident", isDirectory: true)
+        XCTAssertEqual(dir, expectedDir)
+
+        let url = store.fileURL(
+            fileName: "camera-presets.txt",
+            gridKey: "agni",
+            name: "Test  Resident"
+        )
+        XCTAssertEqual(
+            url,
+            expectedDir.appendingPathComponent("camera-presets.txt", isDirectory: false)
+        )
+    }
+
+    func testUTF8SaveLoadExistsAndOverwrite() {
+        let store = AccountFileStore(
+            category: "language",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let grid = "agni"
+        let name = "Alice Resident"
+        let file = "language-preference.txt"
+
+        XCTAssertFalse(store.exists(fileName: file, gridKey: grid, name: name))
+        XCTAssertNil(store.loadString(fileName: file, gridKey: grid, name: name))
+
+        XCTAssertTrue(store.saveString("locale=en-US\n", fileName: file, gridKey: grid, name: name))
+        XCTAssertTrue(store.exists(fileName: file, gridKey: grid, name: name))
+        XCTAssertEqual(
+            store.loadString(fileName: file, gridKey: grid, name: name),
+            "locale=en-US\n"
+        )
+
+        XCTAssertTrue(store.saveString("locale=ja-JP\n", fileName: file, gridKey: grid, name: name))
+        XCTAssertEqual(
+            store.loadString(fileName: file, gridKey: grid, name: name),
+            "locale=ja-JP\n"
+        )
+    }
+
+    func testBinarySaveLoadAndInvalidUTF8ReturnsNilForLoadString() {
+        let store = AccountFileStore(
+            category: "input",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let grid = "agni"
+        let name = "Bob Resident"
+        let file = "payload.bin"
+        let payload = Data([0xFF, 0xFE, 0x00, 0x42])
+
+        XCTAssertNil(store.loadData(fileName: file, gridKey: grid, name: name))
+        XCTAssertTrue(store.saveData(payload, fileName: file, gridKey: grid, name: name))
+        XCTAssertTrue(store.exists(fileName: file, gridKey: grid, name: name))
+        XCTAssertEqual(store.loadData(fileName: file, gridKey: grid, name: name), payload)
+        // Non-UTF-8 bytes must be treated as absent by loadString.
+        XCTAssertNil(store.loadString(fileName: file, gridKey: grid, name: name))
+    }
+
+    func testListFileNamesAndRemove() {
+        let store = AccountFileStore(
+            category: "director",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let grid = "agni"
+        let name = "Carol Resident"
+
+        // Listing a missing directory returns empty and does not create it.
+        XCTAssertEqual(store.listFileNames(gridKey: grid, name: name), [])
+        if let dir = store.directory(gridKey: grid, name: name) {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+        }
+
+        // Removing a missing file fails by default, succeeds when missingSucceeds is true.
+        XCTAssertFalse(
+            store.remove(fileName: "missing.director.json", gridKey: grid, name: name)
+        )
+        XCTAssertTrue(
+            store.remove(
+                fileName: "missing.director.json",
+                gridKey: grid,
+                name: name,
+                missingSucceeds: true
+            )
+        )
+
+        XCTAssertTrue(
+            store.saveString("{}", fileName: "beta.director.json", gridKey: grid, name: name)
+        )
+        XCTAssertTrue(
+            store.saveString("{}", fileName: "alpha.director.json", gridKey: grid, name: name)
+        )
+        XCTAssertEqual(
+            store.listFileNames(gridKey: grid, name: name).sorted(),
+            ["alpha.director.json", "beta.director.json"]
+        )
+
+        XCTAssertTrue(
+            store.remove(fileName: "alpha.director.json", gridKey: grid, name: name)
+        )
+        XCTAssertFalse(
+            store.exists(fileName: "alpha.director.json", gridKey: grid, name: name)
+        )
+        XCTAssertEqual(
+            store.listFileNames(gridKey: grid, name: name),
+            ["beta.director.json"]
+        )
+    }
+}

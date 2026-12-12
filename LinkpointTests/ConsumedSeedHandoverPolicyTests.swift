@@ -6,12 +6,12 @@
 // policy level: no sockets, no live sim. UNVERIFIED-ON-APPLE (no
 // Xcode here; Apple proof pending).
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class ConsumedSeedHandoverPolicyTests: XCTestCase {
     private typealias P = ConsumedSeedHandoverPolicy

@@ -22,7 +22,7 @@ import UIKit
 
 /// Live 1-on-1 instant messaging panel over `bridge.imChatEntries`.
 struct MessagesPanelView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var selectedPartnerId: UUID?
     @State private var selectedPartnerName: String = ""
@@ -106,7 +106,7 @@ struct MessagesPanelView: View {
                 partnerId: thread.partnerId,
                 partnerName: thread.partnerName
             )
-            .environmentObject(bridge)
+            .environment(bridge)
         }
     }
 
@@ -143,7 +143,7 @@ struct MessagesPanelView: View {
 
 /// Active 1-on-1 partner threads list.
 private struct MessagesThreadListView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let threads: [ImPartnerThread]
     let onOpen: (ImPartnerThread) -> Void
     let onDetach: (ImPartnerThread) -> Void
@@ -169,7 +169,7 @@ private struct MessagesThreadListView: View {
                                         .foregroundStyle(thread.hasMention ? Color.accentColor : Color.primary)
                                     if thread.isDetached {
                                         Text("Detached")
-                                            .font(.caption2)
+                                            .linkpointFont(.caption2)
                                             .fontWeight(.semibold)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
@@ -181,11 +181,11 @@ private struct MessagesThreadListView: View {
                                         Date(timeIntervalSince1970: TimeInterval(thread.lastEntry.timestampMs) / 1000),
                                         format: .dateTime.hour().minute()
                                     )
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 }
                                 Text("\(thread.lastEntry.fromName): \(thread.lastEntry.text)")
-                                    .font(.subheadline)
+                                    .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
                             }
@@ -226,7 +226,7 @@ private struct MessagesThreadListView: View {
 
 /// Inline 1-on-1 conversation view with transcript, Detach action, and reply composer.
 private struct MessagesInlineThreadView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let partnerId: UUID
     let partnerName: String
     let onBack: () -> Void
@@ -250,8 +250,9 @@ private struct MessagesInlineThreadView: View {
                 .accessibilityIdentifier("messages_thread_back_button")
 
                 Text(partnerName)
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
 
                 Spacer(minLength: 4)
 
@@ -287,7 +288,7 @@ private struct MessagesInlineThreadView: View {
                                             Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000),
                                             format: .dateTime.hour().minute()
                                         )
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                     }
                                     Text(line.text)
@@ -297,7 +298,7 @@ private struct MessagesInlineThreadView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Text("\(line.fromName) mentioned you")
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .fontWeight(.bold)
                                             .foregroundStyle(Color.accentColor)
                                             .accessibilityLabel("\(line.fromName) mentioned you")
@@ -347,7 +348,7 @@ private struct MessagesInlineThreadView: View {
                 }
                 if let sendError {
                     Text(sendError)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }

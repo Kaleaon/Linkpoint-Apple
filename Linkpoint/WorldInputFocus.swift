@@ -116,11 +116,11 @@ import Combine
 import Foundation
 import UIKit
 
-// MARK: - Single-pointer step constants (canonical enum lives in WorldInput.swift)
+// MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
 
-// `WorldStepInput` is defined in `WorldInput.swift` so pure-Swift
-// `LinkpointCore` targets (such as `MovementDispatch.swift`) can
-// reference it without importing UIKit.
+// `WorldStepInput` (pure-Swift step constants) lives in `WorldInput.swift`
+// so `LinkpointCore` (`MovementDispatch.swift`) can reference it without
+// pulling in UIKit-only focus/key-command code from this file.
 
 // MARK: - Pointer split (WorldRenderer.kt:397-410, 1659-1673)
 

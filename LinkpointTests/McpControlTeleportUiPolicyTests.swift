@@ -1,12 +1,12 @@
 // McpControlTeleportUiPolicyTests.swift — STAGED cycle 447 (iOS).
 // Depends on cycle-445 McpAccessScope/McpPermissionProfile/
 // McpRelayProtocol. Apple proof pending (no Xcode).
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class McpControlTeleportUiPolicyTests: XCTestCase {
     func testDisplayUrlPerScope() {

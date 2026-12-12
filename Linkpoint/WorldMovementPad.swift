@@ -83,7 +83,7 @@ struct WorldPadButton: View {
                 .fill(isPressed ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.15))
                 .frame(width: 48, height: 48)
             Image(systemName: systemImage)
-                .font(.title3)
+                .linkpointFont(.title3)
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
@@ -119,7 +119,7 @@ struct WorldPadButton: View {
     /// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
     /// the `MovementDispatchLoop.tapStep` defaults).
     struct WorldDPadColumn: View {
-        @EnvironmentObject private var bridge: SessionBridge
+        @Environment(SessionBridge.self) private var bridge
 
         @State private var pressed = MovementPressedButtons.none
 
@@ -188,7 +188,7 @@ struct WorldPadButton: View {
     /// The host places this view BottomStart; the future world
     /// view owns that placement and the chat-bar clearance.
     struct WorldMovementPad: View {
-        @EnvironmentObject private var bridge: SessionBridge
+        @Environment(SessionBridge.self) private var bridge
 
         /// Bottom clearance: 70 pt while the chat bar is visible,
         /// 16 pt when hidden (Android `hudBottomClearance`).
@@ -224,7 +224,7 @@ struct WorldPadButton: View {
                 Button(action: toggleStyle) {
                     Image(systemName: bridge.movementControlStyle == .joystick
                         ? "video.fill" : "gamecontroller.fill")
-                        .font(.system(size: 18))
+                        .linkpointFont(18)
                 }
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)

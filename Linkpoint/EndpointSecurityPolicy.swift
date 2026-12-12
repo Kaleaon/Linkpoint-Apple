@@ -1,0 +1,538 @@
+// Linkpoint for iOS — transport SSRF / login-redirect /
+// HTTPS endpoint policy (mirror cycle 469).
+//
+// Swift translation of Android PR #296 merge
+// 1cf86c091fa79ee770cbce799b2a791463962d47 (71 files; core
+// EndpointPolicy.kt +336 new, Login.kt +117/-8, Http.kt /
+// OkHttpViewerHttp.kt bounded redirects, Caps.kt seed/cap
+// filtering, Circuit.kt UDP address validation,
+// network_security_config cleartext=false with debug-only
+// 127.0.0.1/localhost/10.0.2.2 exceptions, OSgrid/Kitely
+// login+splash+grid-info upgraded http->https, splash
+// WebView mixed-content NEVER_ALLOW + https-only
+// navigation). Credited, not duplicated: cycle-455
+// HttpResponseCapPolicy (byte caps) and prior URL
+// validation surfaces stay as they are.
+//
+// iOS PARAMETERS (translation, never an Android/macOS copy):
+// - ATS is the platform cleartext gate and is ALREADY in
+//   Info.plist: NSAllowsLocalNetworking=true, no
+//   NSAllowsArbitraryLoads, no per-host exception — the
+//   exact analogue of Android's base-config
+//   cleartextTrafficPermitted=false + debug loopback
+//   exceptions. `atsContract` below pins that shape.
+// - URLSession has no OkHttp-style custom Dns pinning API,
+//   so DNS-rebinding defence here is literal-host
+//   validation before the request plus the
+//   resolved-address classifier for any seam that does
+//   resolve (base appleMain / Network.framework). A
+//   public hostname resolving to a private address is
+//   NOT caught by URLSession alone — recorded gap
+//   G-469-1, never claimed otherwise.
+// - Redirects: URLSession follows automatically unless a
+//   delegate intervenes; `redirectDecision` is the pure
+//   rule a URLSessionTaskDelegate
+//   willPerformHTTPRedirection handler applies (return
+//   nil to block). Sessions created without that delegate
+//   are not yet guarded — gap G-469-2.
+// - Touch / single-window / safe areas: no UI surface.
+//   Strict lifecycle: validation is synchronous and
+//   allocation-light, safe on the login path before any
+//   backgrounding. No new entitlement; local-network
+//   access stays behind the existing
+//   NSLocalNetworkUsageDescription prompt.
+//
+// UNVERIFIED-ON-APPLE: no Xcode on the Linux VM; Appetize
+// verdict owed.
+
+import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
+/// Thrown when a transport blocks a connection, redirect,
+/// or capability URL under the active policy (Android
+/// `EndpointBlockedException`).
+public struct EndpointBlockedError: Error, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+}
+
+/// Which address ranges a transport may contact (Android
+/// `EndpointPolicy`). Default `.publicOnly` blocks
+/// loopback, RFC 1918, link-local, CGNAT, ULA, multicast,
+/// unspecified, reserved, and IPv4-mapped IPv6 targets.
+/// Local/OpenSim grids opt in explicitly via `.allowLocal`.
+public struct EndpointSecurityPolicy: Equatable {
+    public let allowsLocal: Bool
+    public init(allowsLocal: Bool) { self.allowsLocal = allowsLocal }
+
+    public static let publicOnly = EndpointSecurityPolicy(allowsLocal: false)
+    public static let allowLocal = EndpointSecurityPolicy(allowsLocal: true)
+
+    /// Bounded redirect chain (Android `MAX_REDIRECTS`).
+    public static let maxRedirects = 5
+    public static let redirectStatuses: Set<Int> = [301, 302, 303, 307, 308]
+
+    /// ATS shape already declared in Info.plist; pinned so
+    /// a future plist edit cannot silently widen cleartext.
+    public static let atsAllowsArbitraryLoads = false
+    public static let atsAllowsLocalNetworking = true
+
+    // MARK: - Host literals
+
+    /// Exact loopback literals only — never prefix-spoofed
+    /// domains such as `127.0.0.1.attacker.example`
+    /// (Android `isLoopbackHost`; 10.0.2.2 kept for
+    /// contract parity, iOS has no emulator host).
+    public static func isLoopbackHost(_ rawHost: String?) -> Bool {
+        guard let rawHost else { return false }
+        let host = normalizedHost(rawHost)
+        return host == "localhost" || host == "127.0.0.1"
+            || host == "::1" || host == "0:0:0:0:0:0:0:1"
+            || host == "10.0.2.2"
+    }
+
+    public static func isIpv4MappedIpv6Literal(_ host: String) -> Bool {
+        let h = normalizedHost(host)
+        return h.hasPrefix("::ffff:")
+            || h.hasPrefix("0:0:0:0:0:ffff:")
+            || h.hasPrefix("0000:0000:0000:0000:0000:ffff:")
+    }
+
+    public static func isIpLiteral(_ host: String) -> Bool {
+        let h = normalizedHost(host)
+        if h.isEmpty { return false }
+        if h.contains(":") { return true }
+        return parseIpv4(h) != nil
+    }
+
+    static func normalizedHost(_ raw: String) -> String {
+        var host = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if host.hasPrefix("[") && host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        return host
+    }
+
+    // MARK: - Address ranges (Android isDisallowedPublicAddress)
+
+    public static func parseIpv4(_ host: String) -> [UInt8]? {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+        var bytes: [UInt8] = []
+        for part in parts {
+            guard !part.isEmpty, part.allSatisfy({ $0.isNumber }),
+                  let value = UInt8(part) else { return nil }
+            bytes.append(value)
+        }
+        return bytes
+    }
+
+    /// Expands an IPv6 literal (with optional `::` and a
+    /// trailing embedded IPv4) to 16 bytes, nil if invalid.
+    public static func parseIpv6(_ host: String) -> [UInt8]? {
+        var text = normalizedHost(host)
+        if let zone = text.firstIndex(of: "%") {
+            text = String(text[..<zone])
+        }
+        var embedded: [UInt8] = []
+        if text.contains(".") {
+            guard let colon = text.lastIndex(of: ":"),
+                  let v4 = parseIpv4(String(text[text.index(after: colon)...]))
+            else { return nil }
+            embedded = v4
+            text = String(text[..<colon]) + ":0:0"
+        }
+        let halves = text.components(separatedBy: "::")
+        guard halves.count <= 2 else { return nil }
+        func groups(_ side: String) -> [UInt16]? {
+            if side.isEmpty { return [] }
+            var out: [UInt16] = []
+            for part in side.split(separator: ":", omittingEmptySubsequences: false) {
+                guard (1 ... 4).contains(part.count),
+                      let value = UInt16(part, radix: 16) else { return nil }
+                out.append(value)
+            }
+            return out
+        }
+        guard let head = groups(halves[0]) else { return nil }
+        var all = head
+        if halves.count == 2 {
+            guard let tail = groups(halves[1]) else { return nil }
+            let missing = 8 - head.count - tail.count
+            guard missing >= 1 else { return nil }
+            all += Array(repeating: 0, count: missing) + tail
+        }
+        guard all.count == 8 else { return nil }
+        var bytes: [UInt8] = []
+        for group in all {
+            bytes.append(UInt8(group >> 8))
+            bytes.append(UInt8(group & 0xFF))
+        }
+        if !embedded.isEmpty {
+            bytes.replaceSubrange(12 ..< 16, with: embedded)
+        }
+        return bytes
+    }
+
+    public static func isDisallowedIpv4(_ b: [UInt8]) -> Bool {
+        guard b.count == 4 else { return true }
+        let b0 = Int(b[0]), b1 = Int(b[1])
+        switch true {
+        case b0 == 0: return true // 0.0.0.0/8
+        case b0 == 10: return true // RFC 1918
+        case b0 == 100 && (b1 & 0xC0) == 64: return true // CGNAT /10
+        case b0 == 127: return true // loopback /8
+        case b0 == 169 && b1 == 254: return true // link-local
+        case b0 == 172 && (16 ... 31).contains(b1): return true
+        case b0 == 192 && b1 == 168: return true // RFC 1918
+        case (b0 & 0xF0) == 224: return true // multicast /4
+        case (b0 & 0xF0) == 240: return true // reserved /4
+        default: return false
+        }
+    }
+
+    public static func isDisallowedIpv6(_ b: [UInt8]) -> Bool {
+        guard b.count == 16 else { return true }
+        if b[0 ..< 15].allSatisfy({ $0 == 0 }) && (b[15] == 0 || b[15] == 1) {
+            return true // :: unspecified, ::1 loopback
+        }
+        if b[0 ..< 10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
+            return true // ::ffff:0:0/96 IPv4-mapped
+        }
+        let b0 = Int(b[0]), b1 = Int(b[1])
+        if (b0 & 0xFE) == 0xFC { return true } // fc00::/7 ULA
+        if b0 == 0xFE && (b1 & 0xC0) == 0x80 { return true } // fe80::/10
+        if b0 == 0xFE && (b1 & 0xC0) == 0xC0 { return true } // fec0::/10
+        if b0 == 0xFF { return true } // ff00::/8
+        return false
+    }
+
+    /// Classifier for a resolved address (4 or 16 bytes) —
+    /// the seam a resolving transport validates every
+    /// answer through (Android `validateAddress`).
+    public func isAllowed(addressBytes bytes: [UInt8]) -> Bool {
+        if allowsLocal { return true }
+        switch bytes.count {
+        case 4: return !Self.isDisallowedIpv4(bytes)
+        case 16: return !Self.isDisallowedIpv6(bytes)
+        default: return false
+        }
+    }
+
+    public func validate(addressBytes bytes: [UInt8], context: String) throws {
+        if !isAllowed(addressBytes: bytes) {
+            throw EndpointBlockedError(
+                "Blocked non-public endpoint (\(context)) under public-only policy"
+            )
+        }
+    }
+
+    /// True when a user-entered URL syntactically targets a
+    /// local/private literal (Android `isExplicitLocalUrl`)
+    /// — scopes `.allowLocal` strictly from grid entry.
+    public static func isExplicitLocalUrl(_ rawUrl: String) -> Bool {
+        guard let host = URLComponents(string: rawUrl.trimmingCharacters(in: .whitespaces))?.host
+        else { return false }
+        if isLoopbackHost(host) { return true }
+        let normalized = normalizedHost(host)
+        if let v4 = parseIpv4(normalized) { return isDisallowedIpv4(v4) }
+        if let v6 = parseIpv6(normalized) { return isDisallowedIpv6(v6) }
+        return false
+    }
+
+    /// Policy for a grid (Android `endpointPolicyForGrid`):
+    /// the local grid, or a custom grid whose login URL is
+    /// an explicit local literal, gets `.allowLocal`;
+    /// everything else stays `.publicOnly`.
+    public static func policyForGrid(
+        key: String, localKey: String, isCustom: Bool, loginUrl: String
+    ) -> EndpointSecurityPolicy {
+        if key == localKey || (isCustom && isExplicitLocalUrl(loginUrl)) {
+            return .allowLocal
+        }
+        return .publicOnly
+    }
+
+    // MARK: - URL parsing / HTTPS
+
+    /// Strict http(s) URL: non-blank host, no userinfo,
+    /// port in 1...65535 (Android `parseHttpUri`).
+    public static func parseHttpUrl(_ rawUrl: String) throws -> URL {
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            throw EndpointBlockedError("Only http(s) URLs are supported")
+        }
+        guard components.user == nil && components.password == nil else {
+            throw EndpointBlockedError("URL must not contain userinfo")
+        }
+        guard let host = components.host, !host.isEmpty else {
+            throw EndpointBlockedError("URL is missing a host")
+        }
+        if let port = components.port, !(1 ... 65535).contains(port) {
+            throw EndpointBlockedError("URL port is out of range")
+        }
+        guard let url = components.url else {
+            throw EndpointBlockedError("Invalid URL")
+        }
+        return url
+    }
+
+    /// HTTPS for every non-loopback host; cleartext only
+    /// for exact loopback literals when allowed (Android
+    /// `requireHttpsOrLoopback` — login, grid-info, status).
+    public static func requireHttpsOrLoopback(
+        _ rawUrl: String, allowLoopback: Bool = true
+    ) throws -> URL {
+        let url = try parseHttpUrl(rawUrl)
+        if url.scheme?.lowercased() == "https" { return url }
+        if allowLoopback && isLoopbackHost(url.host) { return url }
+        throw EndpointBlockedError(
+            "HTTPS is required for remote host '\(url.host ?? "")' "
+                + "(cleartext http:// is only allowed for loopback)"
+        )
+    }
+
+    /// Literal-host validation (Android `validateUrl` with
+    /// `allowUnresolvedHost` semantics): loopback/mapped/
+    /// private literals rejected immediately under
+    /// `.publicOnly`; public hostnames pass here and are
+    /// the resolving transport's responsibility (G-469-1).
+    @discardableResult
+    public func validateUrl(_ rawUrl: String) throws -> URL {
+        let url = try Self.parseHttpUrl(rawUrl)
+        guard let host = url.host, !host.isEmpty else {
+            throw EndpointBlockedError("URL is missing a host")
+        }
+        if !allowsLocal {
+            let normalized = Self.normalizedHost(host)
+            if Self.isLoopbackHost(host) || Self.isIpv4MappedIpv6Literal(host) {
+                throw EndpointBlockedError(
+                    "Blocked non-public host \(host) under public-only policy"
+                )
+            }
+            if let v4 = Self.parseIpv4(normalized) {
+                try validate(addressBytes: v4, context: host)
+            } else if normalized.contains(":") {
+                guard let v6 = Self.parseIpv6(normalized) else {
+                    throw EndpointBlockedError("Blocked invalid IP host \(host)")
+                }
+                try validate(addressBytes: v6, context: host)
+            }
+        }
+        return url
+    }
+
+    public func isUrlAllowed(_ rawUrl: String) -> Bool {
+        (try? validateUrl(rawUrl)) != nil
+    }
+
+    /// Capability-map filtering (Android `Caps`): entries
+    /// whose URL fails the policy are dropped, never
+    /// contacted; the seed itself is validated by caller.
+    public func filterCapabilityUrls(
+        _ caps: [String: String]
+    ) -> [String: String] {
+        caps.filter { isUrlAllowed($0.value) }
+    }
+
+    // MARK: - Redirects
+
+    /// One redirect hop (Android `validateRedirectHop`):
+    /// http(s) only, no userinfo, no https->http
+    /// downgrade, no cross-scheme/cross-host POST, target
+    /// literal must satisfy this policy.
+    public func validateRedirectHop(
+        method: String, current: URL, location: String
+    ) throws -> URL {
+        let trimmed = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw EndpointBlockedError("Empty redirect Location header")
+        }
+        guard let next = URL(string: trimmed, relativeTo: current)?.absoluteURL,
+              let scheme = next.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            throw EndpointBlockedError("Blocked redirect to unsupported scheme")
+        }
+        guard next.user == nil && next.password == nil else {
+            throw EndpointBlockedError("Blocked redirect containing URL userinfo")
+        }
+        guard let nextHost = next.host, !nextHost.isEmpty else {
+            throw EndpointBlockedError("Blocked redirect missing target host")
+        }
+        let currentScheme = current.scheme?.lowercased()
+        if currentScheme == "https" && scheme != "https" {
+            throw EndpointBlockedError(
+                "Blocked HTTPS-to-HTTP redirect downgrade to \(nextHost)"
+            )
+        }
+        if method.uppercased() == "POST" {
+            let sameScheme = currentScheme == scheme
+            let sameHost = (current.host ?? "").lowercased() == nextHost.lowercased()
+            if !sameScheme || !sameHost {
+                throw EndpointBlockedError(
+                    "Blocked cross-origin POST redirect to \(scheme)://\(nextHost)"
+                )
+            }
+        }
+        try validateUrl(next.absoluteString)
+        return next
+    }
+
+    public struct RedirectDecision: Equatable {
+        public let nextUrl: URL
+        public let nextMethod: String
+        public let dropBody: Bool
+        /// Strip Authorization/Cookie when the host changes.
+        public let stripSensitiveHeaders: Bool
+    }
+
+    /// Full hop decision for a URLSession redirect delegate:
+    /// status set, `maxRedirects` bound, 303 (and 301/302
+    /// on POST) rewrite to GET with body dropped, sensitive
+    /// headers stripped cross-host. Throws to block.
+    public func redirectDecision(
+        status: Int, method: String, current: URL,
+        location: String, redirectsSoFar: Int
+    ) throws -> RedirectDecision {
+        guard Self.redirectStatuses.contains(status) else {
+            throw EndpointBlockedError("Not a redirect status: \(status)")
+        }
+        guard redirectsSoFar < Self.maxRedirects else {
+            throw EndpointBlockedError(
+                "Too many HTTP redirects (max \(Self.maxRedirects))"
+            )
+        }
+        let next = try validateRedirectHop(
+            method: method, current: current, location: location
+        )
+        let upper = method.uppercased()
+        let rewrite = status == 303
+            || ((status == 301 || status == 302) && upper == "POST")
+        return RedirectDecision(
+            nextUrl: next,
+            nextMethod: rewrite ? "GET" : upper,
+            dropBody: rewrite,
+            stripSensitiveHeaders: (current.host ?? "").lowercased() != (next.host ?? "").lowercased()
+        )
+    }
+
+    // MARK: - Login redirects (Android Login.kt)
+
+    static let multiLabelPublicSuffixes: Set<String> = [
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.nz", "org.nz", "net.nz",
+        "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp",
+        "com.br", "org.br", "net.br", "gov.br",
+        "com.mx", "org.mx", "com.cn", "org.cn", "net.cn",
+        "co.kr", "co.in", "org.in", "net.in", "co.za",
+        "com.sg", "com.hk", "com.tw",
+    ]
+
+    public static func registrableDomain(_ rawHost: String) -> String {
+        var host = normalizedHost(rawHost)
+        while host.hasSuffix(".") { host = String(host.dropLast()) }
+        if isIpLiteral(host) || !host.contains(".") { return host }
+        let labels = host.split(separator: ".").map(String.init)
+        if labels.count <= 2 { return host }
+        let lastTwo = "\(labels[labels.count - 2]).\(labels[labels.count - 1])"
+        if multiLabelPublicSuffixes.contains(lastTwo) && labels.count >= 3 {
+            return "\(labels[labels.count - 3]).\(lastTwo)"
+        }
+        return lastTwo
+    }
+
+    static func isLocalHostTarget(_ rawHost: String) -> Bool {
+        let host = normalizedHost(rawHost)
+        if isLoopbackHost(host) { return true }
+        if let v4 = parseIpv4(host) { return isDisallowedIpv4(v4) }
+        if let v6 = parseIpv6(host) { return isDisallowedIpv6(v6) }
+        return false
+    }
+
+    /// Login `indeterminate` next_url / get_grid_info
+    /// `<login>` override validation: no malformed/userinfo
+    /// URLs, no https->http downgrade, no cross-site
+    /// registrable-domain change, no private/loopback
+    /// target unless the initial URL already targets that
+    /// local host. DNS-resolution check is G-469-1.
+    /// Throws `EndpointBlockedError` ("redirect_blocked"
+    /// semantics) without including credentials.
+    public static func validateLoginRedirectTarget(
+        initialUrl: String, candidateUrl: String
+    ) throws -> String {
+        func blocked(_ detail: String) -> EndpointBlockedError {
+            EndpointBlockedError("redirect_blocked: \(detail)")
+        }
+        guard let initial = try? parseHttpUrl(initialUrl) else {
+            throw blocked("Initial login URL is invalid")
+        }
+        guard let candidate = try? parseHttpUrl(candidateUrl) else {
+            throw blocked("Blocked invalid login redirect target")
+        }
+        if initial.scheme?.lowercased() == "https"
+            && candidate.scheme?.lowercased() != "https" {
+            throw blocked("Blocked login redirect downgrading HTTPS to HTTP")
+        }
+        let initialHost = normalizedHost(initial.host ?? "")
+        let candidateHost = normalizedHost(candidate.host ?? "")
+        let sameSite: Bool
+        if initialHost == candidateHost {
+            sameSite = true
+        } else if isIpLiteral(initialHost) || isIpLiteral(candidateHost) {
+            sameSite = false
+        } else {
+            sameSite = registrableDomain(initialHost)
+                == registrableDomain(candidateHost)
+        }
+        guard sameSite else {
+            throw blocked("Blocked cross-domain login redirect to '\(candidateHost)'")
+        }
+        if !isLocalHostTarget(initialHost) {
+            if isLoopbackHost(candidateHost)
+                || isIpv4MappedIpv6Literal(candidateHost) {
+                throw blocked(
+                    "Blocked login redirect to disallowed local host '\(candidateHost)'"
+                )
+            }
+            if isIpLiteral(candidateHost) && isLocalHostTarget(candidateHost) {
+                throw blocked(
+                    "Blocked login redirect to non-public IP '\(candidateHost)'"
+                )
+            }
+        }
+        return candidate.absoluteString
+    }
+
+    // MARK: - Splash / WebView (Android GridSplashPanel)
+
+    /// Valid https URL without userinfo, else nil
+    /// (Android `sanitizeOptionalHttpsUrl` contract).
+    public static func sanitizeOptionalHttpsUrl(_ raw: String) -> String? {
+        guard let url = try? parseHttpUrl(raw),
+              url.scheme?.lowercased() == "https" else { return nil }
+        return url.absoluteString
+    }
+
+    /// First candidate that is valid https, else "".
+    public static func selectHttpsSplashUrl(_ candidates: [String?]) -> String {
+        for candidate in candidates {
+            if let candidate, let clean = sanitizeOptionalHttpsUrl(candidate) {
+                return clean
+            }
+        }
+        return ""
+    }
+
+    /// WKWebView navigation gate: anything but valid
+    /// https is blocked (mixed content never allowed is
+    /// the WKWebView default under ATS).
+    public static func shouldBlockSplashNavigation(_ target: String) -> Bool {
+        sanitizeOptionalHttpsUrl(target) == nil
+    }
+}

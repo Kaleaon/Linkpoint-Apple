@@ -13,12 +13,12 @@
 // `extractSlurls` is NOT part of BC-1 and stays shell-side.
 // Apple proof pending: no Xcode in this sandbox — UNVERIFIED-ON-APPLE.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class NotecardCodecBC1Tests: XCTestCase {
     // Base: extractsMultiByteUtf8BodyFromLindenTextVersion2WithoutTrailingBrace

@@ -94,12 +94,17 @@ enum MovementDispatchConstants {
     static let keyTapTurnRad: Float = 0.08
 }
 
-// MARK: - AutoPilot state (canonical enum lives in RadarParity.swift)
+// MARK: - AutoPilot state (trunk `core/model/AutoPilotState`, B346-2)
 
-// `AutoPilotState` (`.idle`, `.walkingTo(...)`, `.following(...)`) is
-// defined in `RadarParity.swift` and shared by `AutoPilotEngine`,
-// `SessionBridge.movementAutoPilotState`, and `MovementSessionApply`.
-// Only `.idle` gates the no-input yaw dispatch (W1).
+/// Shell mirror of the trunk's `AutoPilotState` (Idle / Following /
+/// WalkingTo). Base has no AutoPilot file at all (`f251ca87`), so the
+/// bridge holds this locally until the base exposes it (B346-2).
+/// Only `.idle` gates the no-input yaw dispatch (W1).
+enum MovementAutoPilotState: Equatable {
+    case idle
+    case following
+    case walkingTo
+}
 
 // MARK: - Locomotion snapshot (trunk `AoLocomotionState`, B346-3)
 
@@ -319,9 +324,9 @@ enum MovementSessionApply {
     static func apply(
         _ state: MovementControlState,
         alwaysRun: Bool,
-        currentAutoPilot: AutoPilotState,
+        currentAutoPilot: MovementAutoPilotState,
         isSeated: Bool
-    ) -> (locomotion: MovementLocomotionState, autoPilot: AutoPilotState, isRunning: Bool, bodyYaw: Float) {
+    ) -> (locomotion: MovementLocomotionState, autoPilot: MovementAutoPilotState, isRunning: Bool, bodyYaw: Float) {
         var autoPilot = currentAutoPilot
         if !state.fromAutoPilot
             && (state.forward != 0 || state.strafe != 0 || state.up != 0 || state.turn != 0)

@@ -317,7 +317,7 @@ struct WorldZenToggle: View {
             Image(systemName: zenMode
                 ? "arrow.down.right.and.arrow.up.left"
                 : "arrow.up.left.and.arrow.down.right")
-                .font(.title3)
+                .linkpointFont(.title3)
         }
         .buttonStyle(.bordered)
         .frame(minWidth: 48, minHeight: 48)

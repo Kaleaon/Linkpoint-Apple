@@ -1,14 +1,13 @@
-#if canImport(LinkpointCore)
-    @testable import LinkpointCore
-#else
-    @testable import Linkpoint
-#endif
-
 // Mirror cycle 456 (STAGED) — XCTest for
 // RlvaSharedFolderPolicy. No Xcode here: Apple proof
 // pending, UNVERIFIED-ON-APPLE. Python mirror:
 // RlvaSharedFolderVectors.py.
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class RlvaSharedFolderPolicyTests: XCTestCase {
     private let obj = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!

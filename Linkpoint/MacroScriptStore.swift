@@ -51,34 +51,34 @@ enum MacroScriptStore {
     # on chat say "Hello!"
     """
 
+    private static let store = AccountFileStore(
+        category: "macros",
+        sanitizationPolicy: .collapseUnderscoreRuns
+    )
+
     /// The account's script directory:
     /// Application Support/linkpoint/macros/<grid>_<name>/.
     /// The name is sanitized the same way as the file name.
     static func scriptDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("macros", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        store.directory(gridKey: gridKey, name: name)
     }
 
     /// The account's script file URL for this settings' script name.
     static func scriptURL(gridKey: String, name: String, scriptName: String) -> URL? {
-        scriptDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(sanitizedScriptName(scriptName), isDirectory: false)
+        store.fileURL(
+            fileName: sanitizedScriptName(scriptName),
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// True when the account has a script file on disk.
     static func exists(gridKey: String, name: String, scriptName: String) -> Bool {
-        guard let url = scriptURL(gridKey: gridKey, name: name, scriptName: scriptName) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        store.exists(
+            fileName: sanitizedScriptName(scriptName),
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// Load the account's script text, or nil when there is no file
@@ -86,10 +86,11 @@ enum MacroScriptStore {
     /// that cannot be decoded as UTF-8 is treated as absent — the
     /// core parser works on text, and a binary file is never a script.
     static func load(gridKey: String, name: String, scriptName: String) -> String? {
-        guard let url = scriptURL(gridKey: gridKey, name: name, scriptName: scriptName) else {
-            return nil
-        }
-        return try? String(contentsOf: url, encoding: .utf8)
+        store.loadString(
+            fileName: sanitizedScriptName(scriptName),
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// Save script text as the account's script file, creating the
@@ -98,19 +99,12 @@ enum MacroScriptStore {
     /// — the console reports it instead of pretending the save landed.
     @discardableResult
     static func save(_ text: String, gridKey: String, name: String, scriptName: String) -> Bool {
-        guard let url = scriptURL(gridKey: gridKey, name: name, scriptName: scriptName),
-              let directory = scriptDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        store.saveString(
+            text,
+            fileName: sanitizedScriptName(scriptName),
+            gridKey: gridKey,
+            name: name
+        )
     }
 
     /// Keep only filename-safe characters: letters, digits, `-`,
@@ -132,19 +126,6 @@ enum MacroScriptStore {
     /// store uses (DiagnosticsStore.fileURL), so report file
     /// names match Android's.
     static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        var out = ""
-        var lastWasUnderscore = false
-        for scalar in raw.unicodeScalars {
-            let ch: Character = allowed.contains(scalar) ? Character(scalar) : "_"
-            if ch == "_" {
-                if lastWasUnderscore { continue }
-                lastWasUnderscore = true
-            } else {
-                lastWasUnderscore = false
-            }
-            out.append(ch)
-        }
-        return out
+        store.sanitize(raw)
     }
 }

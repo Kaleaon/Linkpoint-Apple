@@ -8,12 +8,12 @@
 // reaching the bridge, sheet mount) are Appetize-verified, not
 // unit-tested — same split as cycles 340–343.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class QuickPrefsTests: XCTestCase {
     // MARK: - Hover snap + reset enable (V7, T6)

@@ -1,12 +1,12 @@
 // SubChunkETestPolicyTests.swift — STAGED cycle 449 (iOS).
 // Android 5959400e sub-chunk E assertions. UNVERIFIED-ON-APPLE.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class SubChunkETestPolicyTests: XCTestCase {
     func testOutfitDecisions() {

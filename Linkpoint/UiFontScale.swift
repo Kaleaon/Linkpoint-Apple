@@ -1,5 +1,5 @@
 // Linkpoint for iOS — whole-UI font scaling (mirror cycle 144,
-// be19cf5b slice 6).
+// be19cf5b slice 6; extended with LinkpointTextStyle semantic tokens).
 //
 // The Swift mirror of the pc's `PcUiFontScale`
 // (`app/src/main/kotlin/app/linkpoint/pc/
@@ -7,23 +7,17 @@
 // explicit shell text scale (System / Large / Extra Large —
 // the multipliers already defined in
 // `AccessibilityTextScale`: 1.0 / 1.25 / 1.50) applied to the
-// WHOLE UI, not just the chat panes. Before this chunk the
-// scale reached only the Accessibility sheet's own preview
-// line (O-U74-IOS-1: the K19 typography-token pass, still
-// open for the rest of the shell); the login screen and the
-// connected session header now read it through the token
-// below, and the rest of the shell adopts it as surfaces
-// are touched.
+// WHOLE UI, not just the chat panes.
 //
 // iOS parameters honoured (D144.2): this is an EXPLICIT
 // user scale setting, NOT system Dynamic Type as the
 // mechanism — the trunk behaviour is an explicit scale, so
 // Dynamic Type is never wired as the mechanism. Dynamic
 // Type still applies ON TOP of the shell multiplier
-// (D-A11Y-1 / O347.2, preserved): the token builds its
-// `Font` through `UIFontMetrics`, so a base size is first
-// multiplied by the shell scale and then scaled by the
-// device's Dynamic Type category.
+// (D-A11Y-1 / O347.2, preserved): each token builds its
+// `Font` through style-specific `UIFontMetrics(forTextStyle:)`,
+// so a base size is first multiplied by the shell scale and
+// then scaled by the device's Dynamic Type category.
 //
 // The no-compounding property is structural on the SwiftUI
 // side and by original-capture on the UIKit side (D144.3):
@@ -48,12 +42,6 @@
 // the whole tree reads it live on Apply. No second
 // UserDefaults copy is created — one source of truth.
 //
-// The setting is surfaced in the settings UI by the
-// Accessibility sheet's Text size picker (cycle 43) —
-// this chunk adds no new row and changes NO visible
-// string (D144.4: the LoginView catalogue case question,
-// D143.2, is untouched).
-//
 // UIKit hosts (D144.5): the tree today has NO UIKit font
 // host — the only UIViews are the `WKWebView` in
 // `JoinWebView` (web content, not shell type) and the
@@ -61,20 +49,76 @@
 // so `apply(to:scale:)` is verified by vectors only until
 // a UIKit font host lands; the first Xcode build confirms
 // it. No font is guessed for the web view.
-//
-// UNVERIFIED-ON-APPLE: no Xcode compile here — the
-// first-Xcode-build pass confirms this file, the token
-// wiring in LoginView / the session header, and the UIKit
-// walk. No live leg — Joe-gated.
 
 import Foundation
-import ObjectiveC
 import SwiftUI
-import UIKit
+#if canImport(UIKit)
+    import ObjectiveC
+    import UIKit
+#endif
+
+/// Apple HIG semantic text styles backed by exact baseline
+/// point sizes and style-specific `UIFontMetrics` curves.
+enum LinkpointTextStyle: String, CaseIterable, Equatable, Hashable {
+    case largeTitle
+    case title2
+    case title3
+    case headline
+    case body
+    case callout
+    case subheadline
+    case footnote
+    case caption
+    case caption2
+
+    /// Apple HIG default (Dynamic Type `.large`) base point size.
+    var basePointSize: CGFloat {
+        switch self {
+        case .largeTitle: return 34
+        case .title2: return 22
+        case .title3: return 20
+        case .headline: return 17
+        case .body: return 17
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        }
+    }
+
+    /// Semantic default weight: `.headline` is semibold; all
+    /// other styles default to regular.
+    var defaultWeight: Font.Weight {
+        switch self {
+        case .headline: return .semibold
+        default: return .regular
+        }
+    }
+
+    #if canImport(UIKit)
+        /// The corresponding `UIFont.TextStyle` for style-specific
+        /// `UIFontMetrics(forTextStyle:)` Dynamic Type scaling.
+        var uiTextStyle: UIFont.TextStyle {
+            switch self {
+            case .largeTitle: return .largeTitle
+            case .title2: return .title2
+            case .title3: return .title3
+            case .headline: return .headline
+            case .body: return .body
+            case .callout: return .callout
+            case .subheadline: return .subheadline
+            case .footnote: return .footnote
+            case .caption: return .caption1
+            case .caption2: return .caption2
+            }
+        }
+    #endif
+}
 
 /// Whole-UI font scaling: the pure size function, the
-/// SwiftUI token, and the UIKit tree walk. Mirrors
-/// `PcUiFontScale` in iOS parameters — never a copy of
+/// SwiftUI semantic and numeric tokens, and the UIKit tree walk.
+/// Mirrors `PcUiFontScale` in iOS parameters — never a copy of
 /// the Swing walk.
 enum UiFontScale {
     /// The associated-object key holding a UIKit view's
@@ -96,6 +140,49 @@ enum UiFontScale {
         basePt * scale.multiplier
     }
 
+    /// The scaled size for a semantic `LinkpointTextStyle`
+    /// under `scale`, derived directly from its base point
+    /// size (no compounding across repeated scale switches).
+    static func scaledSize(
+        for style: LinkpointTextStyle,
+        scale: AccessibilityTextScale
+    ) -> CGFloat {
+        scaledSize(style.basePointSize, scale: scale)
+    }
+
+    /// The `Font` for a semantic `LinkpointTextStyle` under a
+    /// shell multiplier: the style's base point size is
+    /// multiplied by `scale`, then `UIFontMetrics(forTextStyle:)`
+    /// scales the result by the device's Dynamic Type category —
+    /// the multiplier sits ON TOP of Dynamic Type (D-A11Y-1),
+    /// never instead of it. Preserves `.headline` semibold
+    /// weight and supports `.monospaced` design and
+    /// `.monospacedDigit()`.
+    static func font(
+        style: LinkpointTextStyle,
+        scale: CGFloat,
+        design: Font.Design = .default,
+        monospacedDigit: Bool = false
+    ) -> Font {
+        let targetSize = style.basePointSize * scale
+        #if canImport(UIKit)
+            let uiWeight: UIFont.Weight = style == .headline ? .semibold : .regular
+            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
+            let scaled = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledFont(for: baseFont)
+            var result = Font(scaled)
+        #else
+            var result = Font.system(
+                size: targetSize,
+                weight: style.defaultWeight,
+                design: design
+            )
+        #endif
+        if monospacedDigit {
+            result = result.monospacedDigit()
+        }
+        return result
+    }
+
     /// The `Font` for a base point size under a shell
     /// multiplier: the base is multiplied by the scale,
     /// then `UIFontMetrics` scales the result by the
@@ -104,172 +191,360 @@ enum UiFontScale {
     /// instead of it.
     static func font(
         basePt: CGFloat,
-        scale: CGFloat
+        scale: CGFloat,
+        weight: Font.Weight? = nil,
+        design: Font.Design = .default,
+        monospacedDigit: Bool = false
     ) -> Font {
-        Font(UIFontMetrics.default.scaledFont(
-            for: UIFont.systemFont(ofSize: basePt * scale)
-        ))
+        let targetSize = basePt * scale
+        #if canImport(UIKit)
+            let uiWeight = uiFontWeight(weight)
+            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
+            let scaled = UIFontMetrics.default.scaledFont(for: baseFont)
+            var result = Font(scaled)
+        #else
+            var result = Font.system(
+                size: targetSize,
+                weight: weight,
+                design: design
+            )
+        #endif
+        if monospacedDigit {
+            result = result.monospacedDigit()
+        }
+        return result
     }
 
-    // MARK: - UIKit tree walk (PcUiFontScale.applyToTree)
-
-    /// Apply `scale` to every font in the view tree rooted
-    /// at `root`. Returns the number of views whose font
-    /// was (re)set. Each font is re-derived from the
-    /// ORIGINAL point size captured on first walk, so
-    /// switching scales repeatedly never compounds and
-    /// SYSTEM (1.0x) restores the originals exactly.
-    /// Views with no font (plain UIViews, the web view,
-    /// the world surface) are walked past, never counted.
-    @discardableResult
-    static func apply(
-        to root: UIView,
-        scale: AccessibilityTextScale
-    ) -> Int {
-        var count = 0
-        walk(root, scale: scale, count: &count)
-        return count
-    }
-
-    /// One step of the walk: re-derive this view's font
-    /// from its captured original, then recurse into its
-    /// subviews.
-    private static func walk(
-        _ view: UIView,
-        scale: AccessibilityTextScale,
-        count: inout Int
-    ) {
-        if let label = view as? UILabel {
-            rederive(labelFont: label, scale: scale, count: &count)
-        } else if let field = view as? UITextField {
-            rederive(textFieldFont: field, scale: scale, count: &count)
-        } else if let textView = view as? UITextView {
-            rederive(textViewFont: textView, scale: scale, count: &count)
-        } else if let button = view as? UIButton {
-            if let titleLabel = button.titleLabel {
-                rederive(labelFont: titleLabel, scale: scale, count: &count)
+    #if canImport(UIKit)
+        private static func makeUIFont(
+            size: CGFloat,
+            weight: UIFont.Weight,
+            design: Font.Design
+        ) -> UIFont {
+            switch design {
+            case .monospaced:
+                return UIFont.monospacedSystemFont(ofSize: size, weight: weight)
+            case .rounded:
+                let base = UIFont.systemFont(ofSize: size, weight: weight)
+                if let descriptor = base.fontDescriptor.withDesign(.rounded) {
+                    return UIFont(descriptor: descriptor, size: size)
+                }
+                return base
+            case .serif:
+                let base = UIFont.systemFont(ofSize: size, weight: weight)
+                if let descriptor = base.fontDescriptor.withDesign(.serif) {
+                    return UIFont(descriptor: descriptor, size: size)
+                }
+                return base
+            default:
+                return UIFont.systemFont(ofSize: size, weight: weight)
             }
         }
-        for subview in view.subviews {
-            walk(subview, scale: scale, count: &count)
+
+        private static func uiFontWeight(_ weight: Font.Weight?) -> UIFont.Weight {
+            guard let weight else { return .regular }
+            switch weight {
+            case .ultraLight: return .ultraLight
+            case .thin: return .thin
+            case .light: return .light
+            case .regular: return .regular
+            case .medium: return .medium
+            case .semibold: return .semibold
+            case .bold: return .bold
+            case .heavy: return .heavy
+            case .black: return .black
+            default: return .regular
+            }
         }
-    }
 
-    /// Re-derive one label's font from its captured
-    /// original (or capture the original first).
-    private static func rederive(
-        labelFont label: UILabel,
-        scale: AccessibilityTextScale,
-        count: inout Int
-    ) {
-        guard let font = label.font else { return }
-        let base = baseSize(for: label) ?? font.pointSize
-        captureBaseSize(base, for: label)
-        let target = scaledSize(base, scale: scale)
-        if abs(target - font.pointSize) > 0.01 {
-            label.font = font.withSize(target)
+        // MARK: - UIKit tree walk (PcUiFontScale.applyToTree)
+
+        /// Apply `scale` to every font in the view tree rooted
+        /// at `root`. Returns the number of views whose font
+        /// was (re)set. Each font is re-derived from the
+        /// ORIGINAL point size captured on first walk, so
+        /// switching scales repeatedly never compounds and
+        /// SYSTEM (1.0x) restores the originals exactly.
+        /// Views with no font (plain UIViews, the web view,
+        /// the world surface) are walked past, never counted.
+        @discardableResult
+        static func apply(
+            to root: UIView,
+            scale: AccessibilityTextScale
+        ) -> Int {
+            var count = 0
+            walk(root, scale: scale, count: &count)
+            return count
         }
-        count += 1
-    }
 
-    /// Re-derive one text field's font from its captured
-    /// original (or capture the original first).
-    private static func rederive(
-        textFieldFont field: UITextField,
-        scale: AccessibilityTextScale,
-        count: inout Int
-    ) {
-        guard let font = field.font else { return }
-        let base = baseSize(for: field) ?? font.pointSize
-        captureBaseSize(base, for: field)
-        let target = scaledSize(base, scale: scale)
-        if abs(target - font.pointSize) > 0.01 {
-            field.font = font.withSize(target)
+        /// One step of the walk: re-derive this view's font
+        /// from its captured original, then recurse into its
+        /// subviews.
+        private static func walk(
+            _ view: UIView,
+            scale: AccessibilityTextScale,
+            count: inout Int
+        ) {
+            if let label = view as? UILabel {
+                rederive(labelFont: label, scale: scale, count: &count)
+            } else if let field = view as? UITextField {
+                rederive(textFieldFont: field, scale: scale, count: &count)
+            } else if let textView = view as? UITextView {
+                rederive(textViewFont: textView, scale: scale, count: &count)
+            } else if let button = view as? UIButton {
+                if let titleLabel = button.titleLabel {
+                    rederive(labelFont: titleLabel, scale: scale, count: &count)
+                }
+            }
+            for subview in view.subviews {
+                walk(subview, scale: scale, count: &count)
+            }
         }
-        count += 1
-    }
 
-    /// Re-derive one text view's font from its captured
-    /// original (or capture the original first).
-    private static func rederive(
-        textViewFont textView: UITextView,
-        scale: AccessibilityTextScale,
-        count: inout Int
-    ) {
-        guard let font = textView.font else { return }
-        let base = baseSize(for: textView) ?? font.pointSize
-        captureBaseSize(base, for: textView)
-        let target = scaledSize(base, scale: scale)
-        if abs(target - font.pointSize) > 0.01 {
-            textView.font = font.withSize(target)
+        /// Re-derive one label's font from its captured
+        /// original (or capture the original first).
+        private static func rederive(
+            labelFont label: UILabel,
+            scale: AccessibilityTextScale,
+            count: inout Int
+        ) {
+            guard let font = label.font else { return }
+            let base = baseSize(for: label) ?? font.pointSize
+            captureBaseSize(base, for: label)
+            let target = scaledSize(base, scale: scale)
+            if abs(target - font.pointSize) > 0.01 {
+                label.font = font.withSize(target)
+            }
+            count += 1
         }
-        count += 1
+
+        /// Re-derive one text field's font from its captured
+        /// original (or capture the original first).
+        private static func rederive(
+            textFieldFont field: UITextField,
+            scale: AccessibilityTextScale,
+            count: inout Int
+        ) {
+            guard let font = field.font else { return }
+            let base = baseSize(for: field) ?? font.pointSize
+            captureBaseSize(base, for: field)
+            let target = scaledSize(base, scale: scale)
+            if abs(target - font.pointSize) > 0.01 {
+                field.font = font.withSize(target)
+            }
+            count += 1
+        }
+
+        /// Re-derive one text view's font from its captured
+        /// original (or capture the original first).
+        private static func rederive(
+            textViewFont textView: UITextView,
+            scale: AccessibilityTextScale,
+            count: inout Int
+        ) {
+            guard let font = textView.font else { return }
+            let base = baseSize(for: textView) ?? font.pointSize
+            captureBaseSize(base, for: textView)
+            let target = scaledSize(base, scale: scale)
+            if abs(target - font.pointSize) > 0.01 {
+                textView.font = font.withSize(target)
+            }
+            count += 1
+        }
+
+        // MARK: - Original-size capture (associated object)
+
+        /// The associated-object key for the captured original
+        /// size. One static address, shared by every view —
+        /// the key is the address itself, never the string.
+        private static var baseSizeAssociationKey: UInt8 = 0
+
+        /// The original point size captured for `view` on its
+        /// first walk, or nil when this view has never been
+        /// walked.
+        private static func baseSize(for view: UIView) -> CGFloat? {
+            // Run 129 lesson, corrected by run 133: `?.doubleValue.map(...)`
+            // does NOT map the Optional — Swift's optional chaining applies
+            // to the whole postfix chain after `?.`, so `.map` is called on
+            // the unwrapped Double, which has none (run 133:
+            // UiFontScale.swift:225:71). Unwrap first, then convert.
+            guard let number = objc_getAssociatedObject(
+                view, &baseSizeAssociationKey
+            ) as? NSNumber else { return nil }
+            return CGFloat(number.doubleValue)
+        }
+
+        /// Capture `base` as `view`'s original point size —
+        /// only on first walk; a later walk never overwrites
+        /// the original with an already-scaled size.
+        private static func captureBaseSize(
+            _ base: CGFloat,
+            for view: UIView
+        ) {
+            guard baseSize(for: view) == nil else { return }
+            objc_setAssociatedObject(
+                view, &baseSizeAssociationKey,
+                NSNumber(value: Double(base)),
+                .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+            )
+        }
+    #endif
+}
+
+// MARK: - Static lint policy (unscaled .font / fixed .system(size: ban)
+
+/// Static source-scan guard rejecting raw `.font(` or fixed
+/// `.system(size:` calls in SwiftUI view files so every screen
+/// continues to scale through `.linkpointFont(_:)`.
+enum UiFontScalePolicy {
+    /// Files exempt from raw `.font(` scanning because they
+    /// implement the font-scaling modifier itself.
+    static let exemptFiles: Set<String> = [
+        "UiFontScale.swift",
+    ]
+
+    /// Brand logotypes are exempt under WCAG 1.4.4 Resize Text;
+    /// `LinkpointLogoFullView` in `MapRadarLogoAccessibility.swift`
+    /// already scales via `@ScaledMetric` (`titleSize` / `subtitleSize`).
+    static func isExemptLine(fileName: String, trimmedLine: String) -> Bool {
+        if exemptFiles.contains(fileName) {
+            return true
+        }
+        if fileName == "MapRadarLogoAccessibility.swift"
+            && (trimmedLine.contains("size: titleSize")
+                || trimmedLine.contains("size: subtitleSize")) {
+            return true
+        }
+        return false
     }
 
-    // MARK: - Original-size capture (associated object)
-
-    /// The associated-object key for the captured original
-    /// size. One static address, shared by every view —
-    /// the key is the address itself, never the string.
-    private static var baseSizeAssociationKey: UInt8 = 0
-
-    /// The original point size captured for `view` on its
-    /// first walk, or nil when this view has never been
-    /// walked.
-    private static func baseSize(for view: UIView) -> CGFloat? {
-        // Run 129 lesson, corrected by run 133: `?.doubleValue.map(...)`
-        // does NOT map the Optional — Swift's optional chaining applies
-        // to the whole postfix chain after `?.`, so `.map` is called on
-        // the unwrapped Double, which has none (run 133:
-        // UiFontScale.swift:225:71). Unwrap first, then convert.
-        guard let number = objc_getAssociatedObject(
-            view, &baseSizeAssociationKey
-        ) as? NSNumber else { return nil }
-        return CGFloat(number.doubleValue)
-    }
-
-    /// Capture `base` as `view`'s original point size —
-    /// only on first walk; a later walk never overwrites
-    /// the original with an already-scaled size.
-    private static func captureBaseSize(
-        _ base: CGFloat,
-        for view: UIView
-    ) {
-        guard baseSize(for: view) == nil else { return }
-        objc_setAssociatedObject(
-            view, &baseSizeAssociationKey,
-            NSNumber(value: Double(base)),
-            .OBJC_ASSOCIATION_RETAIN_NONATOMIC
-        )
+    /// Scan `(name, content)` source tuples and return
+    /// `"<name>:<line>"` entries for every non-comment line
+    /// containing raw `.font(` or `.system(size:` outside the
+    /// explicit allowlist.
+    static func rawFontViolations(
+        sources: [(name: String, content: String)]
+    ) -> [String] {
+        var violations: [String] = []
+        for source in sources {
+            if exemptFiles.contains(source.name) { continue }
+            var inBlockComment = false
+            let lines = source.content.split(
+                separator: "\n",
+                omittingEmptySubsequences: false
+            )
+            for (index, rawLine) in lines.enumerated() {
+                let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+                if inBlockComment {
+                    if trimmed.contains("*/") {
+                        inBlockComment = false
+                    }
+                    continue
+                }
+                if trimmed.hasPrefix("/*") {
+                    if !trimmed.contains("*/") {
+                        inBlockComment = true
+                    }
+                    continue
+                }
+                if trimmed.hasPrefix("//") || trimmed.isEmpty {
+                    continue
+                }
+                // Strip trailing line comments before scanning.
+                let codePart: String
+                if let commentRange = trimmed.range(of: "//") {
+                    codePart = String(trimmed[..<commentRange.lowerBound])
+                } else {
+                    codePart = trimmed
+                }
+                if isExemptLine(fileName: source.name, trimmedLine: codePart) {
+                    continue
+                }
+                if codePart.contains(".font(") || codePart.contains(".system(size:") {
+                    violations.append("\(source.name):\(index + 1)")
+                }
+            }
+        }
+        return violations
     }
 }
 
 extension View {
-    /// The shell-scaled font for a base point size: reads
-    /// the `linkpointTextScale` environment value the app
-    /// root publishes from the saved settings, so the
-    /// whole tree follows a scale change live. The base
-    /// point sizes are Apple's semantic sizes
-    /// (largeTitle 34, title2 22, body 17, subheadline 15,
-    /// footnote 13, caption 12) — a view that used
-    /// `.font(.subheadline)` takes `.linkpointFont(15)`,
-    /// and SYSTEM (1.0x) renders it at exactly 15 pt.
-    /// `.fontWeight` still chains after this, as before.
-    func linkpointFont(_ basePt: CGFloat) -> some View {
-        modifier(LinkpointFontModifier(basePt: basePt))
+    /// The shell-scaled semantic font for a `LinkpointTextStyle`:
+    /// reads the `linkpointTextScale` environment value published
+    /// at the app root and scales via style-specific `UIFontMetrics`
+    /// on top of Dynamic Type. Re-derives from the base point size
+    /// on every render — repeated scale switches never compound.
+    func linkpointFont(
+        _ style: LinkpointTextStyle,
+        design: Font.Design = .default,
+        monospacedDigit: Bool = false
+    ) -> some View {
+        modifier(LinkpointTextStyleModifier(
+            style: style,
+            design: design,
+            monospacedDigit: monospacedDigit
+        ))
+    }
+
+    /// The shell-scaled font for an explicit base point size:
+    /// reads the `linkpointTextScale` environment value the app
+    /// root publishes from the saved settings, so the whole tree
+    /// follows a scale change live. Kept compatible with existing
+    /// numeric `.linkpointFont(22)` callers and custom-sized
+    /// design-pack chrome.
+    func linkpointFont(
+        _ basePt: CGFloat,
+        weight: Font.Weight? = nil,
+        design: Font.Design = .default,
+        monospacedDigit: Bool = false
+    ) -> some View {
+        modifier(LinkpointFontModifier(
+            basePt: basePt,
+            weight: weight,
+            design: design,
+            monospacedDigit: monospacedDigit
+        ))
     }
 }
 
-/// The modifier behind `.linkpointFont(_:)`: reads the
-/// shell scale from the environment and applies the
-/// scaled font. Each render re-derives from the base
-/// point size — repeated switches never compound.
+/// The modifier behind `.linkpointFont(_ style:design:monospacedDigit:)`.
+private struct LinkpointTextStyleModifier: ViewModifier {
+    @Environment(\.linkpointTextScale) private var textScale
+
+    let style: LinkpointTextStyle
+    let design: Font.Design
+    let monospacedDigit: Bool
+
+    func body(content: Content) -> some View {
+        content.font(UiFontScale.font(
+            style: style,
+            scale: textScale,
+            design: design,
+            monospacedDigit: monospacedDigit
+        ))
+    }
+}
+
+/// The modifier behind `.linkpointFont(_ basePt:weight:design:monospacedDigit:)`:
+/// reads the shell scale from the environment and applies the
+/// scaled font. Each render re-derives from the base point size —
+/// repeated switches never compound.
 private struct LinkpointFontModifier: ViewModifier {
     @Environment(\.linkpointTextScale) private var textScale
 
     let basePt: CGFloat
+    let weight: Font.Weight?
+    let design: Font.Design
+    let monospacedDigit: Bool
 
     func body(content: Content) -> some View {
-        content.font(UiFontScale.font(basePt: basePt, scale: textScale))
+        content.font(UiFontScale.font(
+            basePt: basePt,
+            scale: textScale,
+            weight: weight,
+            design: design,
+            monospacedDigit: monospacedDigit
+        ))
     }
 }

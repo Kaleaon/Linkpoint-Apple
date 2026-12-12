@@ -1303,7 +1303,8 @@ final class WorldInputController: ObservableObject {
         // Exact chord match with modifiers (D78.3): Shift+A matches
         // STRAFE_LEFT before A matches TURN_LEFT, with no dependence
         // on dictionary iteration order.
-        for (action, chords) in config.keyBindings where chords.contains(where: { $0.matches(key: key, shift: shift, ctrl: ctrl, alt: alt) }) {
+        for (action, chords) in config.keyBindings
+            where chords.contains(where: { $0.matches(key: key, shift: shift, ctrl: ctrl, alt: alt) }) {
             return action
         }
         return nil
@@ -1369,12 +1370,13 @@ final class WorldInputController: ObservableObject {
     }
 }
 
-// MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
-
 /// The portable step numbers for the world view's
 /// single-pointer controls (spec §4 S11): a tap is a
 /// 350 ms step nudge (turn step 0.28 rad per tap), a hold
 /// is continuous, and a zoom tap moves the camera 1.4 m.
+/// Kept in `WorldInput.swift` (included in `LinkpointCore`) so
+/// `MovementDispatch.swift` can reference it under both SwiftPM
+/// and Xcode builds.
 enum WorldStepInput {
     /// A tap's step duration, in milliseconds
     /// (`STEP_NUDGE_MS = 350`, `WorldScreen.kt`).

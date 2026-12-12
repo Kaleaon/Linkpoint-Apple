@@ -8,12 +8,12 @@
 // what these tests pin, and the vectors re-check the arm
 // table against Android `Root.kt` independently.
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class AppContentDispatcherTests: XCTestCase {
     // MARK: - Tab inventory (staged-353 DesignPackTab)

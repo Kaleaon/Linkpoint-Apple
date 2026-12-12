@@ -3,12 +3,12 @@
 // (SceneStoreMotionVersionTest / ObjectMediaTest / WaterPrimTest /
 // AdaptiveOptimizationPipelineTest). Apple proof pending (no Xcode).
 
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class SceneDirtyMotionPolicyTests: XCTestCase {
     typealias P = SceneDirtyMotionPolicy
