@@ -210,6 +210,7 @@ private struct ReconnectRecoveryBannerView: View {
                 }
                 Text("settings.reconnect_grid")
                     .font(.headline)
+                    .linkpointHeading(.h2)
                     .accessibilityIdentifier("reconnect_banner_title")
             }
 
@@ -850,6 +851,7 @@ struct ConnectedView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("World Tools")
                 .font(.headline)
+                .linkpointHeading(.h2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button("Radar") { activeToolSheet = .radar }

@@ -1208,6 +1208,7 @@ private struct InventoryActionSheetView: View {
                         Text(target.name)
                             .font(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h2)
                         Text(meta)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1648,8 +1649,7 @@ private struct InventoryNotecardReaderView: View {
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
-                            Text("Embedded SLurl Destinations")
-                                .font(.headline)
+                            AccessibleSectionHeader("Embedded SLurl Destinations")
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)

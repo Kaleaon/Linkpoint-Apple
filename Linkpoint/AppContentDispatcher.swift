@@ -574,6 +574,7 @@ struct RadarScreenView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Nearby residents (\(residents.count))")
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 Spacer(minLength: 8)
                 if let regionName = snapshot?.regionName, !regionName.isEmpty {
                     Text(regionName)
@@ -795,6 +796,7 @@ private struct RadarResidentActionSheet: View {
             HStack(spacing: 8) {
                 Text(resident.displayName)
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 if resident.isFriend {
                     Text("Friend")
                         .font(.caption)
@@ -1118,6 +1120,7 @@ private struct WorldControlHostContent: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("World Controls Staging")
                             .font(.headline)
+                            .linkpointHeading(.h2)
                         Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)

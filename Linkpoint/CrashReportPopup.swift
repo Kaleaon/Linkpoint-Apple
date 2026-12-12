@@ -513,6 +513,7 @@ struct CrashDetectedDialog: View {
                         .font(.subheadline)
                     Text(report.title)
                         .font(.headline)
+                        .linkpointHeading(.h2)
                     Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
                         .font(.caption)
                         .foregroundStyle(.secondary)

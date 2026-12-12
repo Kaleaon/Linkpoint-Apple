@@ -857,8 +857,7 @@ struct MinimapView: View {
     /// button that teleports to the parsed destination.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Go to region or SLurl")
-                .font(.headline)
+            AccessibleSectionHeader("Go to region or SLurl")
             HStack(spacing: 12) {
                 TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
@@ -909,8 +908,7 @@ struct MinimapView: View {
     /// the row still lists the avatar).
     private func markerList(snapshot: MinimapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Markers")
-                .font(.headline)
+            AccessibleSectionHeader("Markers")
             if snapshot.markers.isEmpty {
                 Text("No other avatars in this region.")
                     .font(.footnote)

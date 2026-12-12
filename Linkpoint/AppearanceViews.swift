@@ -101,11 +101,14 @@ struct AppearanceView: View {
                     )
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Layout pack"))
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .accessibilityAddTraits(.isHeader)
+                    AccessibleSectionHeader(
+                        "Layout pack",
+                        level: .h2,
+                        useThemeHeaderCasing: true,
+                        font: .headline,
+                        fontWeight: .semibold,
+                        foregroundColor: theme.scheme.primary.color
+                    )
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
                         .font(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -133,11 +136,14 @@ struct AppearanceView: View {
                     // DisclosureGroup whose rows appear only while
                     // it is expanded.
                     HStack(alignment: .center) {
-                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
-                            .accessibilityAddTraits(.isHeader)
+                        AccessibleSectionHeader(
+                            "Colour Presets (\(Palettes.all.count))",
+                            level: .h2,
+                            useThemeHeaderCasing: true,
+                            font: .headline,
+                            fontWeight: .semibold,
+                            foregroundColor: theme.scheme.primary.color
+                        )
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
                             expandAllHapticCount += 1
@@ -727,6 +733,7 @@ private struct PresetGroupHeaderStrip: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
                         .lineLimit(1)
+                        .linkpointHeading(.h3)
                     if let name = activePresetName {
                         Text(name)
                             .font(.caption2)

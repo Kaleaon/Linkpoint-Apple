@@ -171,6 +171,7 @@ struct ClientAoSettingsView: View {
                     let assigned = activeSet.animationsFor(selectedSlot)
                     Text("\(selectedSlot.label) (\(assigned.count))")
                         .font(.headline)
+                        .linkpointHeading(.h3)
                     if assigned.isEmpty {
                         Text("No \(selectedSlot.label.lowercased()) animation assigned yet. Add one by asset UUID below — the inventory picker is follow-up.")
                             .font(.callout)

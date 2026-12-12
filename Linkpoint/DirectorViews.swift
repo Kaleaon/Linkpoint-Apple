@@ -88,6 +88,7 @@ struct DirectorView: View {
                 Text(track.name)
                     .font(.headline)
                     .accessibilityLabel("Track \(track.name)")
+                    .linkpointHeading(.h3)
                 Text("\(track.keyframes.count) keyframes · \(formatTime(track.totalDuration())) total")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -312,6 +313,7 @@ struct DirectorView: View {
                 let nextTime = index + 1 < track.keyframes.count ? track.keyframes[index + 1].timeSeconds : nil
                 Text("Keyframe \(index) at \(formatTime(kf.timeSeconds))")
                     .font(.headline)
+                    .linkpointHeading(.h3)
                 if index == 0 {
                     Text("The first keyframe stays at 0 (D66.20).")
                         .font(.caption)

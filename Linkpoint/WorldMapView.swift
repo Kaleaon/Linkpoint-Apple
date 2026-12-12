@@ -356,6 +356,7 @@ struct WorldMapView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(regionName)
                         .font(.headline)
+                        .linkpointHeading(.h2)
                     HStack(spacing: 8) {
                         Text("(\(tap.localX), \(tap.localY), 25)")
                             .font(.caption)
@@ -617,7 +618,9 @@ struct PlaceInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Place") {
-                    Text(place.name).font(.headline)
+                    Text(place.name)
+                        .font(.headline)
+                        .linkpointHeading(.h2)
                     if !place.description.isEmpty {
                         Text(place.description).font(.body)
                     }
@@ -673,7 +676,9 @@ struct EventInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Event") {
-                    Text(event.name).font(.headline)
+                    Text(event.name)
+                        .font(.headline)
+                        .linkpointHeading(.h2)
                     if !event.description.isEmpty {
                         Text(event.description).font(.body)
                     }
@@ -725,7 +730,9 @@ struct GroupInspectorSheet: View {
         NavigationStack {
             Form {
                 Section("Group") {
-                    Text(group.name).font(.headline)
+                    Text(group.name)
+                        .font(.headline)
+                        .linkpointHeading(.h2)
                     if !group.charter.isEmpty {
                         Text(group.charter).font(.body)
                     }

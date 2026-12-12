@@ -255,6 +255,7 @@ private struct MessagesInlineThreadView: View {
                 Text(partnerName)
                     .font(.headline)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
 
                 Spacer(minLength: 4)
 
