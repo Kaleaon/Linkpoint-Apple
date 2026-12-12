@@ -313,4 +313,219 @@ final class SlurlAndMinimapTests: XCTestCase {
         snapYawChanged.cameraYawRadians = 1.0
         XCTAssertNotEqual(snap1, snapYawChanged)
     }
+
+    func testMinimapRotatedProjectionAndEdgeClamping() {
+        // Heading 90° (facing East): a marker 64 m East is straight up; 64 m South is straight right; 64 m North is straight left.
+        let eastAhead = MinimapGeometry.point(
+            offsetDx: 64, offsetDy: 0, spanMetres: 256, canvasSize: 200, headingDegrees: 90
+        )
+        XCTAssertEqual(eastAhead.x, 100, accuracy: 1e-6)
+        XCTAssertEqual(eastAhead.y, 50, accuracy: 1e-6)
+
+        let southRight = MinimapGeometry.point(
+            offsetDx: 0, offsetDy: -64, spanMetres: 256, canvasSize: 200, headingDegrees: 90
+        )
+        XCTAssertEqual(southRight.x, 150, accuracy: 1e-6)
+        XCTAssertEqual(southRight.y, 100, accuracy: 1e-6)
+
+        let northLeft = MinimapGeometry.point(
+            offsetDx: 0, offsetDy: 64, spanMetres: 256, canvasSize: 200, headingDegrees: 90
+        )
+        XCTAssertEqual(northLeft.x, 50, accuracy: 1e-6)
+        XCTAssertEqual(northLeft.y, 100, accuracy: 1e-6)
+
+        // Rotated edge clamping: heading 90° (facing East), marker 100 m East clamps to top of edge circle (100, 0).
+        let clampedEast = MinimapGeometry.clampedPoint(
+            offsetDx: 100, offsetDy: 0, spanMetres: 64, canvasSize: 200, headingDegrees: 90
+        )
+        XCTAssertTrue(clampedEast.clamped)
+        XCTAssertEqual(clampedEast.x, 100, accuracy: 1e-6)
+        XCTAssertEqual(clampedEast.y, 0, accuracy: 1e-6)
+
+        // Unclamped marker 20 m East while facing South (180°) appears to the left at (37.5, 100).
+        let eastWhenFacingSouth = MinimapGeometry.clampedPoint(
+            offsetDx: 20, offsetDy: 0, spanMetres: 64, canvasSize: 200, headingDegrees: 180
+        )
+        XCTAssertFalse(eastWhenFacingSouth.clamped)
+        XCTAssertEqual(eastWhenFacingSouth.x, 37.5, accuracy: 1e-6)
+        XCTAssertEqual(eastWhenFacingSouth.y, 100, accuracy: 1e-6)
+    }
+
+    func testMinimapInverseTapToRegionCoordinates() {
+        let selfPos = (x: 128.0, y: 128.0)
+
+        // North-up round-trip.
+        let projectedNorthUp = MinimapGeometry.point(
+            offsetDx: 32, offsetDy: -16, spanMetres: 128, canvasSize: 200, headingDegrees: 0
+        )
+        let invertedNorthUp = MinimapGeometry.regionCoordinates(
+            forCanvasPoint: projectedNorthUp,
+            selfPosition: selfPos,
+            spanMetres: 128,
+            canvasSize: 200,
+            headingDegrees: 0
+        )
+        XCTAssertEqual(invertedNorthUp.x, 160, accuracy: 1e-6)
+        XCTAssertEqual(invertedNorthUp.y, 112, accuracy: 1e-6)
+
+        // Rotated (heading 90° = facing East): tapping straight up 20 m maps to (148, 128).
+        let tappedAheadEast = MinimapGeometry.regionCoordinates(
+            forCanvasPoint: (x: 64, y: 44),
+            selfPosition: selfPos,
+            spanMetres: 128,
+            canvasSize: 128,
+            headingDegrees: 90
+        )
+        XCTAssertEqual(tappedAheadEast.x, 148, accuracy: 1e-6)
+        XCTAssertEqual(tappedAheadEast.y, 128, accuracy: 1e-6)
+
+        // Arbitrary heading (37°) round-trip.
+        let projectedArbitrary = MinimapGeometry.point(
+            offsetDx: -25, offsetDy: 40, spanMetres: 128, canvasSize: 256, headingDegrees: 37
+        )
+        let invertedArbitrary = MinimapGeometry.regionCoordinates(
+            forCanvasPoint: projectedArbitrary,
+            selfPosition: selfPos,
+            spanMetres: 128,
+            canvasSize: 256,
+            headingDegrees: 37
+        )
+        XCTAssertEqual(invertedArbitrary.x, 103, accuracy: 1e-5)
+        XCTAssertEqual(invertedArbitrary.y, 168, accuracy: 1e-5)
+
+        // Clamping near region boundary (0...256).
+        let clampedOutOfBounds = MinimapGeometry.regionCoordinates(
+            forCanvasPoint: (x: 200, y: 0),
+            selfPosition: (x: 250, y: 250),
+            spanMetres: 128,
+            canvasSize: 200,
+            headingDegrees: 0
+        )
+        XCTAssertEqual(clampedOutOfBounds.x, 256, accuracy: 1e-6)
+        XCTAssertEqual(clampedOutOfBounds.y, 256, accuracy: 1e-6)
+    }
+
+    func testMinimapCameraYawDerivationFromCameraState() {
+        let identity = CameraQuat(x: 0, y: 0, z: 0, w: 1)
+
+        // Looking North (+y): yaw = 0, bearing = 0°.
+        let northCam = CameraStateValue(
+            position: CameraVec3(x: 128, y: 128, z: 25),
+            rotation: identity,
+            focus: CameraVec3(x: 128, y: 138, z: 25),
+            fovRadians: 1.047,
+            mode: .thirdPerson
+        )
+        let northYaw = MinimapGeometry.cameraYawRadians(from: northCam)
+        XCTAssertNotNil(northYaw)
+        XCTAssertEqual(Double(northYaw!), 0, accuracy: 1e-5)
+        XCTAssertEqual(MinimapGeometry.cameraBearingDegrees(yawRadians: northYaw!), 0, accuracy: 1e-4)
+
+        // Looking East (+x): yaw = -pi/2, bearing = 90°.
+        let eastCam = CameraStateValue(
+            position: CameraVec3(x: 128, y: 128, z: 25),
+            rotation: identity,
+            focus: CameraVec3(x: 138, y: 128, z: 25),
+            fovRadians: 1.047,
+            mode: .orbit
+        )
+        let eastYaw = MinimapGeometry.cameraYawRadians(from: eastCam)
+        XCTAssertNotNil(eastYaw)
+        XCTAssertEqual(Double(eastYaw!), -Double.pi / 2, accuracy: 1e-5)
+        XCTAssertEqual(MinimapGeometry.cameraBearingDegrees(yawRadians: eastYaw!), 90, accuracy: 1e-4)
+
+        // Looking West (-x): yaw = +pi/2, bearing = 270°.
+        let westCam = CameraStateValue(
+            position: CameraVec3(x: 128, y: 128, z: 25),
+            rotation: identity,
+            focus: CameraVec3(x: 118, y: 128, z: 25),
+            fovRadians: 1.047,
+            mode: .mouselook
+        )
+        let westYaw = MinimapGeometry.cameraYawRadians(from: westCam)
+        XCTAssertNotNil(westYaw)
+        XCTAssertEqual(MinimapGeometry.cameraBearingDegrees(yawRadians: westYaw!), 270, accuracy: 1e-4)
+
+        // Looking straight down (hypot(dx, dy) < 1e-4): returns nil.
+        let straightDownCam = CameraStateValue(
+            position: CameraVec3(x: 128, y: 128, z: 50),
+            rotation: identity,
+            focus: CameraVec3(x: 128, y: 128, z: 20),
+            fovRadians: 1.047,
+            mode: .flycam
+        )
+        XCTAssertNil(MinimapGeometry.cameraYawRadians(from: straightDownCam))
+    }
+
+    func testMinimapStatusLineAndWaypointSlurlDestination() {
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        let otherHandle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)
+
+        let vectorSnap = MinimapSnapshot(
+            regionName: "Wright Plaza",
+            regionHandle: handle,
+            selfPosition: (x: 128, y: 128, z: 25),
+            markers: [],
+            waypoint: nil,
+            isVectorGrid: true
+        )
+        XCTAssertEqual(
+            vectorSnap.statusLine(zoom: .medium),
+            "live minimap · span 128 m · north-up · vector grid — no map tiles on this grid"
+        )
+        XCTAssertEqual(
+            vectorSnap.statusLine(zoom: .close, rotated: true),
+            "live minimap · span 64 m · rotated · vector grid — no map tiles on this grid"
+        )
+
+        let tileSnap = MinimapSnapshot(
+            regionName: "Ahern",
+            regionHandle: handle,
+            selfPosition: (x: 128, y: 128, z: 25),
+            markers: [],
+            waypoint: nil,
+            isVectorGrid: false
+        )
+        XCTAssertEqual(
+            tileSnap.statusLine(zoom: .far, rotated: false),
+            "live minimap · span 256 m · north-up · tile image not fetched yet"
+        )
+        XCTAssertEqual(
+            tileSnap.statusLine(zoom: .far, rotated: true),
+            "live minimap · span 256 m · rotated · tile image not fetched yet"
+        )
+
+        // Same-region waypoint without regionName falls back to current region and clamps coordinates.
+        let sameRegionWp = MinimapWaypoint(
+            regionHandle: handle,
+            regionName: nil,
+            x: 256.4,
+            y: -2.0,
+            z: 5000.0,
+            source: .mapTap,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: 1_700_000_000_000
+        )
+        XCTAssertEqual(
+            sameRegionWp.slurlDestination(currentRegionName: "Ahern", currentRegionHandle: handle),
+            SlurlDestination(region: "Ahern", x: 255, y: 0, z: 4095)
+        )
+
+        // Cross-region waypoint lacking regionName must return nil (never teleport to current region).
+        let crossRegionNamelessWp = MinimapWaypoint(
+            regionHandle: otherHandle,
+            regionName: nil,
+            x: 128,
+            y: 128,
+            z: 30,
+            source: .chatLink,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: 1_700_000_000_000
+        )
+        XCTAssertNil(
+            crossRegionNamelessWp.slurlDestination(currentRegionName: "Ahern", currentRegionHandle: handle)
+        )
+    }
 }
