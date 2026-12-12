@@ -33,7 +33,6 @@
 // the JVM's but inflate identically, and the grid reads the inflated LLSD.
 
 import Foundation
-import Compression
 
 struct SubmeshInput {
     let name: String
@@ -254,7 +253,8 @@ enum MeshUploadEncoder {
                 }
                 guard triCorners.count >= 3 else { continue }
 
-                var vertKeyMap: [String: Int] = [:]
+                var vertKeyMap: [VertexCornerKey: Int] = [:]
+                vertKeyMap.reserveCapacity(triCorners.count)
                 var outPos: [Float] = []
                 var outNorm: [Float] = []
                 var outUv: [Float] = []
@@ -265,7 +265,7 @@ enum MeshUploadEncoder {
                     let pi = rawIndices[base + posOffset]
                     let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
                     let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
-                    let key = "\(pi)/\(ni)/\(ui)"
+                    let key = VertexCornerKey(positionIndex: pi, normalIndex: ni, uvIndex: ui)
                     if let mapped = vertKeyMap[key] { outIdx[i] = mapped; continue }
                     let idx = vertKeyMap.count
                     vertKeyMap[key] = idx
@@ -305,7 +305,7 @@ enum MeshUploadEncoder {
         guard readUInt32LE(bytes, at: 0) == 0x46546C67 else {
             throw AssetUploadError.malformedMesh("Not a valid binary glTF (.glb) file")
         }
-        var jsonText: String? = nil
+        var jsonChunkData: Data? = nil
         var binChunk = Data()
         var pos = 12
         while pos + 8 <= bytes.count {
@@ -316,25 +316,26 @@ enum MeshUploadEncoder {
             }
             let chunkData = bytes.subdata(in: (pos + 8)..<(pos + 8 + chunkLen))
             if chunkType == 0x4E4F534A {
-                jsonText = String(data: chunkData, encoding: .utf8)
+                jsonChunkData = chunkData
             } else if chunkType == 0x004E4942 {
                 binChunk = chunkData
             }
             pos += 8 + chunkLen
         }
-        guard let jsonStr = jsonText else {
+        guard let jsonChunkData else {
             throw AssetUploadError.malformedMesh("GLB missing JSON chunk")
         }
-        return try parseGltfDocument(jsonStr, buffers: [binChunk], fileName: fileName)
+        guard let root = try? JSONSerialization.jsonObject(with: jsonChunkData) as? [String: Any] else {
+            throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
+        }
+        return parseGltfDocument(root, buffers: [binChunk], fileName: fileName)
     }
 
     /// Parse a standalone `.gltf` JSON file whose `buffers[].uri` uses embedded
     /// base64 `data:` URIs. External `.bin` buffers throw — the file is not
     /// self-contained (export as binary .glb or embedded .gltf).
     static func parseGltfJson(_ bytes: Data, fileName: String = "model.gltf") throws -> ParsedModel {
-        guard let jsonStr = String(data: bytes, encoding: .utf8),
-              let rootData = jsonStr.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: rootData) as? [String: Any] else {
+        guard let root = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
             throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
         }
         let buffersArr = root["buffers"] as? [[String: Any]] ?? []
@@ -352,14 +353,10 @@ enum MeshUploadEncoder {
             }
             decodedBuffers.append(decoded)
         }
-        return try parseGltfDocument(jsonStr, buffers: decodedBuffers, fileName: fileName)
+        return parseGltfDocument(root, buffers: decodedBuffers, fileName: fileName)
     }
 
-    private static func parseGltfDocument(_ jsonStr: String, buffers: [Data], fileName: String) throws -> ParsedModel {
-        guard let rootData = jsonStr.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: rootData) as? [String: Any] else {
-            throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
-        }
+    private static func parseGltfDocument(_ root: [String: Any], buffers: [Data], fileName: String) -> ParsedModel {
         let accessors = root["accessors"] as? [[String: Any]] ?? []
         let bufferViews = root["bufferViews"] as? [[String: Any]] ?? []
         let meshes = root["meshes"] as? [[String: Any]] ?? []
@@ -443,30 +440,13 @@ enum MeshUploadEncoder {
 
     // MARK: - Encoder's computeNormals (trunk spelling: zero-length -> z = 1 only)
 
+    // Cycle 460: central SceneMath (Android PR #116);
+    // MeshUpload fallback is +Z, eps 1e-12 (old spelling
+    // set only z=1; central fallback replaces triple).
     static func computeNormals(_ p: [Float], indices idx: [Int]) -> [Float] {
-        var n = [Float](repeating: 0, count: p.count)
-        var i = 0
-        while i + 2 < idx.count {
-            let a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3
-            if a + 2 < p.count && b + 2 < p.count && c + 2 < p.count {
-                let ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]
-                let vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2]
-                let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
-                for q in [a, b, c] { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz }
-            }
-            i += 3
-        }
-        var k = 0
-        while k + 2 < n.count {
-            let l = sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2])
-            if l > 1e-12 {
-                n[k] /= l; n[k + 1] /= l; n[k + 2] /= l
-            } else {
-                n[k + 2] = 1
-            }
-            k += 3
-        }
-        return n
+        SceneMath.computeSmoothNormals(
+            positions: p, indices: idx,
+            eps: 1e-12, fallback: SceneMath.Vec3(0, 0, 1))
     }
 
     // MARK: - Quantize / deflate

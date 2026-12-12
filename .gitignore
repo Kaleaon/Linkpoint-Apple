@@ -33,7 +33,7 @@ local.properties
 *.log
 
 # Appetize packaging (generated, never committed)
-Linkpoint/Frameworks/*.xcframework/
+Linkpoint/Frameworks/linkpoint_base.xcframework/
 build-appetize/
 build-test/
 *.appetize.zip
