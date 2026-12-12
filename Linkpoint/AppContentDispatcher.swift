@@ -944,6 +944,131 @@ enum AppContentDispatcher {
 }
 
 #if canImport(UIKit)
+/// Staging host for the `.world` tab until the 3D Filament viewport lands:
+/// mounts `WorldMovementPad`, activates `SessionBridge.startMovementDispatch()`
+/// while visible, forwards hardware keyboard input, and displays live movement
+/// axes and connected controller status.
+struct WorldControlHostView: View {
+    @EnvironmentObject private var bridge: SessionBridge
+
+    var body: some View {
+        WorldControlHostContent(inputController: bridge.worldInputController)
+            .onAppear {
+                bridge.worldInputController.worldActive = true
+                bridge.worldInputController.viewportFocused = true
+                bridge.startMovementDispatch()
+            }
+            .onDisappear {
+                bridge.stopMovementDispatch()
+                bridge.worldInputController.viewportFocused = false
+                bridge.worldInputController.worldActive = false
+            }
+    }
+}
+
+private struct WorldControlHostContent: View {
+    @EnvironmentObject private var bridge: SessionBridge
+    @ObservedObject var inputController: WorldInputController
+    @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
+
+    private var axes: WorldInputAxes { inputController.axes }
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("World Controls Staging")
+                            .linkpointFont(.headline)
+                        Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    GroupBox("Controller & Input Status") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Game Controllers")
+                                Spacer()
+                                Text(
+                                    inputController.connectedGamepads.isEmpty
+                                        ? "None connected"
+                                        : inputController.connectedGamepads.joined(separator: ", ")
+                                )
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                            }
+                            HStack {
+                                Text("Hardware Input")
+                                Spacer()
+                                Text(axes.hardwareActive ? "Active" : "Idle")
+                                    .foregroundStyle(axes.hardwareActive ? .primary : .secondary)
+                            }
+                            HStack {
+                                Text("Control Style")
+                                Spacer()
+                                Text("\(bridge.movementControlStyle.label) · \(horizontalMode.label)")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .linkpointFont(.callout)
+                    }
+                    .accessibilityIdentifier("world_control_host_status")
+
+                    GroupBox("Live Movement Axes") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            axisRow("Forward / Back", value: axes.moveForward)
+                            axisRow("Strafe", value: axes.moveStrafe)
+                            axisRow("Turn Yaw", value: axes.turnYaw)
+                            axisRow("Up / Down", value: axes.moveUp)
+                            axisRow("Look Yaw", value: axes.lookYaw)
+                            axisRow("Look Pitch", value: axes.lookPitch)
+                            axisRow("Zoom", value: axes.zoomDelta)
+                            HStack {
+                                Text("Run Detent")
+                                Spacer()
+                                Text(axes.runDetent ? "On" : "Off")
+                                    .linkpointFont(.body, monospacedDigit: true)
+                                    .foregroundStyle(axes.runDetent ? .primary : .secondary)
+                            }
+                        }
+                        .linkpointFont(.callout)
+                    }
+                    .accessibilityIdentifier("world_control_host_axes")
+
+                    Spacer(minLength: 210)
+                }
+                .padding()
+            }
+
+            WorldMovementPad(
+                hardwareInputActive: axes.hardwareActive,
+                joystickHorizontalMode: horizontalMode
+            )
+        }
+        .background(
+            WorldHardwareKeyCaptureView(controller: inputController, captureOnly: false)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        )
+        .onAppear {
+            horizontalMode = MovementPreferences.horizontalMode()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("world_control_host")
+    }
+
+    private func axisRow(_ title: String, value: Float) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(String(format: "%+.2f", value))
+                .linkpointFont(.body, monospacedDigit: true)
+                .foregroundStyle(abs(value) > 0.001 ? .primary : .secondary)
+        }
+    }
+}
+
 /// The dispatcher view: measures its width, frames the active
 /// arm in the design-pack shell (or bare, for legacy chromes),
 /// and switches arms on tab selection. STAGED — the ContentView
@@ -1011,8 +1136,7 @@ struct AppContentDispatcherView: View {
         case .map:
             MinimapView()
         case .world:
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
-                .accessibilityLabel("3D world view not available yet")
+            WorldControlHostView()
         case .more:
             MoreHubView(
                 accountLabel: more.accountLabel,

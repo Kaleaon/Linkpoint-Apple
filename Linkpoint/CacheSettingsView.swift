@@ -91,6 +91,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// root is per-account, so there is nothing to manage until
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
@@ -100,7 +101,16 @@ struct CacheSettingsView: View {
     private var isEnabled: Bool { bridge.cachePreferences.isEnabled }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             Form {
                 Section {
                     // Budget — used / limit + free space, the
@@ -246,7 +256,6 @@ struct CacheSettingsView: View {
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
-        }
     }
 
     private var usedText: String {

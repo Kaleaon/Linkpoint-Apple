@@ -145,7 +145,7 @@ struct GamepadMappingDiagramView: View {
             }
 
             Section {
-                Text("The diagram edits the same bindings the Controls pane owns — they persist per account. Press buttons or move sticks on a connected controller to highlight them live, or tap any button to rebind it.")
+                Text("The diagram edits the same bindings the Controls pane owns — they persist per account and apply live to world input. Press buttons or move sticks on a connected controller to highlight them live via GameController, or tap any button to rebind it.")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
