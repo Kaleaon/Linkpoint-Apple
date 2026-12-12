@@ -66,6 +66,52 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertEqual(SlurlParser.matchKnownGridKey(hop?.gridHost), "osgrid")
     }
 
+    func testSlurlMatchKnownGridKeyExactSuffixAndSpoofRejections() {
+        // Legitimate exact domains and subdomains (including case variations, ports, and trailing DNS root dot).
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("osgrid.org"), "osgrid")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("GRID.OSGRID.ORG:8002"), "osgrid")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("grid.osgrid.org."), "osgrid")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("kitely.com"), "kitely")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("grid.kitely.com:8002"), "kitely")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("aditi.lindenlab.com"), "aditi")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("util.aditi.lindenlab.com"), "aditi")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("UTIL.ADITI.LINDENLAB.COM:443"), "aditi")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("util.aditi.lindenlab.com."), "aditi")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("agni.lindenlab.com"), "agni")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("util.agni.lindenlab.com"), "agni")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("secondlife.com"), "agni")
+        XCTAssertEqual(SlurlParser.matchKnownGridKey("maps.secondlife.com"), "agni")
+
+        // Spoofed hosts containing known domain substrings must not match.
+        XCTAssertNil(SlurlParser.matchKnownGridKey("aditi.lindenlab.com.example.invalid"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("not-aditi.lindenlab.com"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("agni.lindenlab.com.example.invalid"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("not-agni.lindenlab.com"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("fake-secondlife.com"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("secondlife.com.example.invalid"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("osgrid.org.example.invalid"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("not-kitely.com"))
+
+        // End-to-end spoofed SLurl / hop URL checks.
+        let spoofedHop = SlurlParser.parseUrl("hop://aditi.lindenlab.com.example.invalid/Ahern/128/128/30")
+        XCTAssertEqual(spoofedHop?.gridHost, "aditi.lindenlab.com.example.invalid")
+        XCTAssertNil(SlurlParser.matchKnownGridKey(spoofedHop?.gridHost))
+
+        let spoofedViewer = SlurlParser.parseUrl("secondlife://agni.lindenlab.com.example.invalid/secondlife/Ahern/128/128/30")
+        XCTAssertEqual(spoofedViewer?.gridHost, "agni.lindenlab.com.example.invalid")
+        XCTAssertNil(SlurlParser.matchKnownGridKey(spoofedViewer?.gridHost))
+
+        // Malformed or empty hosts must return nil.
+        XCTAssertNil(SlurlParser.matchKnownGridKey(nil))
+        XCTAssertNil(SlurlParser.matchKnownGridKey(""))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("   "))
+        XCTAssertNil(SlurlParser.matchKnownGridKey(":8002"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("."))
+        XCTAssertNil(SlurlParser.matchKnownGridKey(".aditi.lindenlab.com"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("foo..aditi.lindenlab.com"))
+        XCTAssertNil(SlurlParser.matchKnownGridKey("aditi.lindenlab.com.."))
+    }
+
     func testSlurlStrictVsLenientClampingAndRejections() {
         // Strict parseUrl rejects plain region names; lenient parse accepts them with defaults.
         XCTAssertNil(SlurlParser.parseUrl("Ahern"))

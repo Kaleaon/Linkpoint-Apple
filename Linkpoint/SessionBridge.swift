@@ -380,6 +380,21 @@ enum LoginState: Equatable {
     case needsMfa(message: String)
     case failed(message: String)
     case connected(ConnectedSession)
+
+    var attemptPhase: LoginAttemptPhase {
+        switch self {
+        case .idle:
+            return .idle
+        case .working:
+            return .working
+        case .needsMfa:
+            return .needsMfa
+        case .failed:
+            return .failed
+        case .connected:
+            return .connected
+        }
+    }
 }
 
 /// What the connected screen needs from a LoginResult. The full
@@ -1099,6 +1114,16 @@ final class SessionBridge {
     /// common pre-login path persists straight to the remembered
     /// account's file instead.
     private var pendingPreLoginAppearance: AppearanceValue?
+    /// Dedicated ephemeral URLSession for notecard fetches so bearer
+    /// `ViewerAsset` capability URLs and private notecard payloads stay
+    /// out of `URLCache.shared` and persistent cookie storage. Reused
+    /// across fetches and invalidated on `deinit`.
+    private let notecardSession: URLSession = NotecardFetchSession.makeSession()
+
+    /// Exposes the active notecard URLSession configuration for unit tests.
+    var notecardSessionConfiguration: URLSessionConfiguration {
+        notecardSession.configuration
+    }
 
     /// Preference keys. Internal (not private) so LoginView can
     /// seed its fields from the same stored values without owning
@@ -1269,6 +1294,10 @@ final class SessionBridge {
         }
     }
 
+    deinit {
+        notecardSession.invalidateAndCancel()
+    }
+
     // MARK: - Grids
 
     /// The grids the login screen offers. Values are verbatim from
@@ -1341,8 +1370,9 @@ final class SessionBridge {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String) {
-        guard case .idle = state, session == nil else { return }
+    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String, rememberName: Bool) {
+        let phase = state.attemptPhase
+        guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         // TPV compliance (mirror cycle 110, Android
         // ViewerHost.login, 41e8d244): never assert agree_to_tos
         // on the user's behalf. Login may proceed only after the
@@ -1353,6 +1383,7 @@ final class SessionBridge {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
             return
         }
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         state = .working
         // TPV compliance (mirror cycle 110): the request carries
         // no viewerVersion / tosAccepted / criticalRead yet —
@@ -1367,7 +1398,7 @@ final class SessionBridge {
             username: name,
             password: password,
             start: start,
-            mfaToken: mfaToken,
+            mfaToken: resolvedMfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: name),
             deviceId: deviceId,
             platformVersion: "iOS \(UIDevice.current.systemVersion)",
@@ -1377,7 +1408,7 @@ final class SessionBridge {
             guard let self else { return }
             Task { @MainActor in
                 if let result {
-                    self.finishLogin(grid: grid, name: name, start: start, result: result)
+                    self.finishLogin(grid: grid, name: name, start: start, rememberName: rememberName, result: result)
                 } else if let failure = error as? LoginFailure {
                     // TODO(first-Xcode-build): pin the LoginFailure
                     // passthrough against the built framework — see
@@ -1409,7 +1440,8 @@ final class SessionBridge {
         }
     }
 
-    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, result: LoginResult) {
+    private func finishLogin(grid: linkpoint_base.Grid, name: String, start: String, rememberName: Bool, result: LoginResult) {
+        self.rememberName = rememberName
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
@@ -1489,6 +1521,7 @@ final class SessionBridge {
         // no balance, no notices and no open payment target.
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        activeGestureIds = []
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
         session.connect(result: result) { [weak self] error in
@@ -1791,6 +1824,8 @@ final class SessionBridge {
                 self.minimapAccount = nil
                 self.waypoint = nil
                 self.minimapSnapshot = nil
+                self.radarAutoPilotEngine.stop()
+                self.movementAutoPilotState = .idle
                 // E-5: the stored glow preference survives logout
                 // (global, NOT cleared on connect/disconnect)
                 // — only the live binding, the published
@@ -1853,6 +1888,7 @@ final class SessionBridge {
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
                 self.inventorySnapshot = InventorySnapshot()
+                self.activeGestureIds = []
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
                 // is per-session state.
@@ -2943,6 +2979,9 @@ final class SessionBridge {
     /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
     /// B346-2). Defaults Idle; manual input cancels it.
     var movementAutoPilotState = AutoPilotState.idle
+    /// Pure AutoPilot state machine backing `followAvatar` /
+    /// `stopFollowingAvatar` from the radar resident action sheet.
+    @ObservationIgnored private var radarAutoPilotEngine = AutoPilotEngine()
     /// Whether the last dispatch reached the grid (B346-1).
     var movementWireState = MovementWireState.pendingBaseGapB346_1
     /// Last state handed to `setMovement` (nil until the loop
@@ -4947,6 +4986,10 @@ final class SessionBridge {
     /// re-reads it after every fetch and every mutation.
     private(set) var inventorySnapshot = InventorySnapshot()
 
+    /// Inventory item ids of gestures currently active on the simulator
+    /// this session, mirrored from the base `session.activeGestureIds`.
+    private(set) var activeGestureIds: Set<UUID> = []
+
     /// Mirror cycle 342: Quick Unpacker progress (Android
     /// ViewerHost.unpackProgress). Published so InventoryView's
     /// banner renders it. D342.1 — the live flow cannot run
@@ -4955,15 +4998,10 @@ final class SessionBridge {
     /// this same state machine.
     var unpackProgress: UnpackProgressState = .idle
 
-    /// The base has NO purge verb (no `purgeInventoryFolder` in
-    /// ViewerSession, no `purgeFolder` in InventoryRepository /
-    /// UdpInventoryDataSource — BF-83-1). The trunk's Empty Trash
-    /// (AIS DELETE `category/{id}/children`, else UDP
-    /// PurgeInventoryDescendents) has no honest shell path until
-    /// the base lands it, so the view shows no Empty Trash row
-    /// and this stays false. Flip it only when the base verb
-    /// exists and `purgeInventoryFolder` below is wired to it.
-    let supportsPurgeInventoryFolder = false
+    /// Wired to the base `ViewerSession.purgeInventoryFolder` verb
+    /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
+    /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
+    let supportsPurgeInventoryFolder = true
 
     /// Re-reads the live base inventory state into the published
     /// snapshot. No-op while disconnected (the snapshot keeps
@@ -4971,6 +5009,14 @@ final class SessionBridge {
     func refreshInventorySnapshot() {
         guard let session, let inv = session.inventory.value_ as? InventoryState else { return }
         inventorySnapshot = InventorySnapshot(inv)
+        if let rawGestures = session.activeGestureIds.value_ as? Set<AnyHashable> {
+            activeGestureIds = Set(rawGestures.compactMap { UUID(uuidString: "\($0)") })
+        }
+    }
+
+    /// True when the gesture with [itemId] is currently active on the simulator.
+    func isGestureActive(itemId: UUID) -> Bool {
+        activeGestureIds.contains(itemId)
     }
 
     /// Fetches one folder's contents (FetchInventoryDescendents2
@@ -5202,14 +5248,83 @@ final class SessionBridge {
         }
     }
 
+    /// Permanently purges all descendents of Trash (`typeDefault == 14`)
+    /// or Lost and Found (`typeDefault == 16`) via the base suspend
+    /// `purgeInventoryFolder` verb (BF-83-1: AIS3 DELETE
+    /// `category/{id}/children` with UDP `PurgeInventoryDescendents`
+    /// fallback). Never mutates `inventorySnapshot` locally; caller
+    /// refreshes via `refreshInventorySnapshot()` on success.
+    func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
+        guard case .connected = state, let session, let folder = Uuid.companion.parse(text: folderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.purgeInventoryFolder(folderId: folder) { error in
+            completion(error)
+        }
+    }
+
+    /// Wears a clothing/body-part item or attaches an inventory object
+    /// to the avatar via the base suspend `attachInventoryItem` verb
+    /// (BF-83-6). Pass `replace: false` to Add an attachment without
+    /// replacing existing items at the attachment point.
+    func attachInventoryItem(
+        itemId: UUID,
+        attachPoint: Int = 0,
+        replace: Bool = false,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.attachInventoryItem(itemId: item, attachPoint: Int32(attachPoint), replace: replace) { error in
+            completion(error)
+        }
+    }
+
+    /// Rezzes an inventory object in world in front of the avatar via
+    /// the base suspend `rezInventoryItem` verb (BF-83-6, `RezObject`).
+    func rezInventoryItem(
+        itemId: UUID,
+        distanceMeters: Float = 2.0,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.rezInventoryItem(itemId: item, distanceMeters: distanceMeters) { error in
+            completion(error)
+        }
+    }
+
+    /// Activates or deactivates an inventory gesture on the simulator
+    /// via the base suspend `activateGesture` verb (BF-83-6).
+    func setGestureActive(
+        itemId: UUID,
+        active: Bool,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard case .connected = state, let session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        session.activateGesture(itemId: item, active: active) { error in
+            completion(error)
+        }
+    }
+
     /// Fetches a notecard asset (`AT_NOTECARD = 7`) through the
     /// region's `ViewerAsset` capability
     /// (`?notecard_id=<assetId>`) and extracts its UTF-8 body
     /// text via NotecardParser — the trunk's `fetchNotecardText`
     /// (ViewerSession.kt), spelled shell-side because the base
-    /// has no fetchNotecardText (BF-83-4). No disk cache: the
-    /// trunk caches in its asset disk cache; the shell re-fetches
-    /// on open / retry. The URLSession request is foreground
+    /// has no fetchNotecardText (BF-83-4). Uses the dedicated
+    /// ephemeral `notecardSession` (`urlCache == nil`,
+    /// `httpCookieStorage == nil`, `.reloadIgnoringLocalCacheData`)
+    /// so bearer capability URLs and private notecard bodies are
+    /// never persisted to disk. The URLSession request is foreground
     /// only (no background session), matching the base Apple
     /// HTTP actual's foreground-only rule.
     func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
@@ -5227,7 +5342,8 @@ final class SessionBridge {
             completion(nil, InventoryBridgeError.badCapUrl(cap))
             return
         }
-        URLSession.shared.dataTask(with: url) { data, response, error in
+        let request = NotecardFetchSession.makeRequest(url: url)
+        notecardSession.dataTask(with: request) { data, response, error in
             if let error {
                 completion(nil, error)
                 return
@@ -6780,6 +6896,146 @@ final class SessionBridge {
         if minimapSnapshot != nextSnapshot {
             minimapSnapshot = nextSnapshot
         }
+    }
+
+    // MARK: - Radar resident actions
+
+    /// Runtime availability for radar resident actions. Profile
+    /// lookup and resident mute list have no `linkpoint_base` Swift
+    /// exports yet, so they are explicitly reported as unavailable
+    /// with user-facing reasons rather than failing silently.
+    func radarActionAvailability(for resident: RadarResident) -> RadarActionAvailability {
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        let isFollowingTarget: Bool
+        if case .following(let targetId, _, _) = movementAutoPilotState,
+           let residentId = resident.uuid {
+            isFollowingTarget = targetId == residentId
+        } else {
+            isFollowingTarget = false
+        }
+        return RadarActionAvailability(
+            isConnected: connected,
+            hasSelfPosition: minimapSnapshot?.selfPosition != nil,
+            hasValidUUID: resident.uuid != nil,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: isFollowingTarget
+        )
+    }
+
+    /// Teleport to a nearby resident: computes coordinates with a
+    /// 1.5 m personal-space offset via
+    /// `RadarMapGeometry.teleportToAvatarDestination`, cancels any
+    /// active AutoPilot session, and starts a teleport session on
+    /// `SessionBridge` (the same shell-side teleport-session pattern
+    /// as `teleportToSlurlDestination`).
+    ///
+    /// TODO(first-Xcode-build): wire the direct-handle coordinate
+    /// teleport call once `linkpoint_base` exports
+    /// `teleport(regionName:x:y:z:)` / `teleportToRegionHandle`.
+    @discardableResult
+    func teleportToAvatar(
+        targetId: UUID? = nil,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float),
+        targetIsCoarse: Bool = true
+    ) -> RadarActionDispatchResult {
+        _ = targetId
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: targetPosition,
+            myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        radarAutoPilotEngine.noteTeleport()
+        movementAutoPilotState = radarAutoPilotEngine.state
+        let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: String
+        if let regionLabel, !regionLabel.isEmpty {
+            prefix = regionLabel
+        } else if let targetLabel, !targetLabel.isEmpty {
+            prefix = targetLabel
+        } else {
+            prefix = "Resident"
+        }
+        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        teleportSession = teleportSessionStore.startTeleportSession(destination: destination)
+        return .startedTeleport(
+            destination: destination,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
+    }
+
+    /// Start following a nearby resident via `AutoPilotEngine`.
+    /// Updates `movementAutoPilotState` so both the radar banner
+    /// and movement dispatch observe the active follow session.
+    @discardableResult
+    func followAvatar(
+        targetId: UUID,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float)?
+    ) -> RadarActionDispatchResult {
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let started = radarAutoPilotEngine.startFollowing(
+            targetId: targetId,
+            targetName: targetName,
+            targetPosition: targetPosition,
+            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
+        )
+        movementAutoPilotState = radarAutoPilotEngine.state
+        guard started else {
+            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (label?.isEmpty == false) ? label! : "Resident"
+            return .failed(reason: "\(resolved) is not nearby to follow.")
+        }
+        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
+            return .startedFollow(targetId: id, targetName: resolvedName)
+        }
+        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
+    }
+
+    /// Stop any active AutoPilot / follow-avatar session.
+    func stopFollowingAvatar() {
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
+    }
+
+    /// Request a resident's profile. `linkpoint_base` does not
+    /// export a resident profile lookup verb yet, so this returns
+    /// an explicit `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func requestResidentProfile(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+    }
+
+    /// Mute a resident on the avatar mute list. `linkpoint_base`
+    /// does not export a resident mute-list verb yet (spatial voice
+    /// peer mute is separate), so this returns an explicit
+    /// `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func muteAvatar(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
     }
 
     /// Set the waypoint from a minimap tap (§6.2, map-tap path):
@@ -8498,11 +8754,15 @@ final class SessionBridge {
         // closures capture the local, so they see the
         // controller once it is assigned below.
         var controller: StreamingCacheController?
+        let initialBucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+        )
         let manager = AssetCacheManager(
             rootDir: root,
             totalLimitBytes: prefs.isEnabled
                 ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
                 : 0,
+            bucketEnabled: initialBucketEnabled,
             externalBytesProvider: { bucket in
                 guard bucket == .streaming else { return 0 }
                 return controller?.streamingBytesUsed() ?? 0
@@ -8515,9 +8775,6 @@ final class SessionBridge {
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
             })
-        for bucket in CacheBucket.allCases {
-            manager.setBucketEnabled(bucket, enabled: prefs.isBucketEnabled(bucket))
-        }
         controller = StreamingCacheController(
             rootDir: root,
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
@@ -9517,6 +9774,9 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
             currentAutoPilot: movementAutoPilotState,
             isSeated: movementLocomotion.isSeated)
         movementAutoPilotState = applied.autoPilot
+        if applied.autoPilot == .idle {
+            radarAutoPilotEngine.stop()
+        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
         lastDispatchedMovement = state
