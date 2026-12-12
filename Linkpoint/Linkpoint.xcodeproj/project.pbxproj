@@ -466,7 +466,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		A1B2C3D4E5F603DB /* Embed Frameworks */ = {
+		D113200000000001 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
@@ -1469,7 +1469,7 @@
 				A1B2C3D4E5F60032 /* Sources */,
 				A1B2C3D4E5F60031 /* Frameworks */,
 				A1B2C3D4E5F60033 /* Resources */,
-				A1B2C3D4E5F603DB /* Embed Frameworks */,
+				D113200000000001 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
