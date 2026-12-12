@@ -1134,6 +1134,7 @@ public struct DockedSessionView: View {
                         if let def = LpLayoutModel.def(id),
                            let rect = LpLayoutModel.panelRect(window.state, def) {
                             window.panelView(id: id)
+                                .environment(\.linkpointSheetPresentationContext, .dockedPanel)
                                 .frame(
                                     width: CGFloat(rect.widthDp),
                                     height: CGFloat(rect.heightDp),
@@ -1150,17 +1151,23 @@ public struct DockedSessionView: View {
                     // then, and the corner would duplicate it).
                     if window.showsMinimapCorner() {
                         let geo = LpLayoutModel.geometryFor(window.state.packKey)
-                        window.panelView(id: "map")
-                            .frame(
-                                width: CGFloat(geo.minimapSizeDp),
-                                height: CGFloat(geo.minimapSizeDp))
-                            .offset(
-                                x: proxy.size.width - CGFloat(geo.minimapSizeDp),
-                                y: proxy.size.height
-                                    - CGFloat(geo.chatBarHeightDp)
-                                    - CGFloat(geo.minimapSizeDp))
-                            .onTapGesture { window.raisePanel("map") }
-                            .accessibilityLabel("Map — tap to open the full map")
+                        AccessiblePanelTrigger(
+                            accessibilityLabel: "Map — open the full map",
+                            action: { window.raisePanel("map") }
+                        ) {
+                            window.panelView(id: "map")
+                                .frame(
+                                    width: CGFloat(geo.minimapSizeDp),
+                                    height: CGFloat(geo.minimapSizeDp))
+                        }
+                        .frame(
+                            width: CGFloat(geo.minimapSizeDp),
+                            height: CGFloat(geo.minimapSizeDp))
+                        .offset(
+                            x: proxy.size.width - CGFloat(geo.minimapSizeDp),
+                            y: proxy.size.height
+                                - CGFloat(geo.chatBarHeightDp)
+                                - CGFloat(geo.minimapSizeDp))
                     }
                 }
 
@@ -1244,15 +1251,18 @@ public struct DockedSessionView: View {
     private func floatingSheetView(id: String) -> some View {
         if window.panelOwnsNavigationStack(id) {
             window.panelView(id: id)
+                .environment(\.linkpointSheetPresentationContext, .modalSheet)
         } else {
             NavigationStack {
                 if window.panelProvidesCloseButton(id) {
                     window.panelView(id: id)
+                        .environment(\.linkpointSheetPresentationContext, .modalSheet)
                         .navigationTitle(
                             LpLayoutModel.def(id)?.title ?? id)
                         .navigationBarTitleDisplayMode(.inline)
                 } else {
                     window.panelView(id: id)
+                        .environment(\.linkpointSheetPresentationContext, .modalSheet)
                         .navigationTitle(
                             LpLayoutModel.def(id)?.title ?? id)
                         .navigationBarTitleDisplayMode(.inline)
