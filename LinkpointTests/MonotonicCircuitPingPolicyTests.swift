@@ -2,9 +2,9 @@
 // AgentPause. Behaviour tests only; UNVERIFIED-ON-APPLE.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class MonotonicCircuitPingPolicyTests: XCTestCase {
@@ -85,7 +85,8 @@ final class MonotonicCircuitPingPolicyTests: XCTestCase {
 
     func testDisabledIntervalAndCustomSilence() {
         var off = P.PingScheduler(
-            config: P.PingConfig(pingIntervalMs: 0), now: 0)
+            config: P.PingConfig(pingIntervalMs: 0), now: 0
+        )
         XCTAssertEqual(off.check(now: 999_999, oldestUnacked: 0), .none)
         var cfg = P.PingConfig()
         cfg.pingSilenceMs = 2_000

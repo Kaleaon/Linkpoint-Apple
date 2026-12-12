@@ -118,7 +118,8 @@ enum HttpResponseCapPolicy {
         try validate(maxResponseBytes: limit)
         if declaredLength > Int64(limit) {
             throw HttpResponseCapError.declaredLengthExceeds(
-                declared: declaredLength, limit: limit)
+                declared: declaredLength, limit: limit
+            )
         }
     }
 
@@ -150,7 +151,8 @@ enum HttpResponseCapPolicy {
         try validate(maxResponseBytes: maxResponseBytes)
         if size > maxResponseBytes {
             throw HttpResponseCapError.cachedBodyExceeds(
-                size: size, limit: maxResponseBytes)
+                size: size, limit: maxResponseBytes
+            )
         }
     }
 }

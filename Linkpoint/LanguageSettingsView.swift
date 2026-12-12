@@ -166,86 +166,86 @@ struct LanguageSettingsView: View {
     }
 
     private var content: some View {
-            Form {
-                Section(AppLocalization.string(.shellLanguageTitle, locale: locale)) {
-                    Picker(
-                        AppLocalization.string(.shellLanguageTitle, locale: locale),
-                        selection: $stagedCode
-                    ) {
-                        ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
-                            Text(pickerRowLabel(code)).tag(code)
-                        }
+        Form {
+            Section(AppLocalization.string(.shellLanguageTitle, locale: locale)) {
+                Picker(
+                    AppLocalization.string(.shellLanguageTitle, locale: locale),
+                    selection: $stagedCode
+                ) {
+                    ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
+                        Text(pickerRowLabel(code)).tag(code)
                     }
-                    .accessibilityLabel(AppLocalization.string(.shellLanguageTitle, locale: locale))
-                    Text(AppLocalization.string(.shellLanguageSavedChoiceExplainer, locale: locale))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle(
-                        AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
-                        isOn: $stagedIsPublic
-                    )
-                    .accessibilityLabel(AppLocalization.string(.shellLanguageShareWithScripts, locale: locale))
-                    Text(AppLocalization.string(.shellLanguageShareExplainer, locale: locale))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    // APPLY (D-LANG-3): the section's own button,
-                    // never piggybacked on any SAVE CHANGES. The
-                    // picker + toggle above are staged until here.
-                    Button(AppLocalization.string(.shellLanguageApply, locale: locale)) {
-                        applyStaged()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!hasStagedChange)
-                    .accessibilityLabel(AppLocalization.string(.shellLanguageApplyA11y, locale: locale))
                 }
+                .accessibilityLabel(AppLocalization.string(.shellLanguageTitle, locale: locale))
+                Text(AppLocalization.string(.shellLanguageSavedChoiceExplainer, locale: locale))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                Toggle(
+                    AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
+                    isOn: $stagedIsPublic
+                )
+                .accessibilityLabel(AppLocalization.string(.shellLanguageShareWithScripts, locale: locale))
+                Text(AppLocalization.string(.shellLanguageShareExplainer, locale: locale))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                // APPLY (D-LANG-3): the section's own button,
+                // never piggybacked on any SAVE CHANGES. The
+                // picker + toggle above are staged until here.
+                Button(AppLocalization.string(.shellLanguageApply, locale: locale)) {
+                    applyStaged()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!hasStagedChange)
+                .accessibilityLabel(AppLocalization.string(.shellLanguageApplyA11y, locale: locale))
+            }
 
-                Section {
-                    Text(
-                        AppLocalization.string(
-                            .shellLanguageUsingResolved,
-                            locale: locale,
-                            placeholders: [
-                                "name": LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel),
-                                "code": bridge.resolvedLanguageLabel,
-                            ]
-                        )
+            Section {
+                Text(
+                    AppLocalization.string(
+                        .shellLanguageUsingResolved,
+                        locale: locale,
+                        placeholders: [
+                            "name": LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel),
+                            "code": bridge.resolvedLanguageLabel,
+                        ]
                     )
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                if bridge.languagePreference.purgeCacheOnNextStartup {
+                    Text(AppLocalization.string(.shellLanguagePurgeCacheNotice, locale: locale))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if bridge.languagePreference.purgeCacheOnNextStartup {
-                        Text(AppLocalization.string(.shellLanguagePurgeCacheNotice, locale: locale))
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
+            }
 
-                Section {
-                    Text(pushStateText)
+            Section {
+                Text(pushStateText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                if let statusLine {
+                    Text(statusLine)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if let statusLine {
-                        Text(statusLine)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(AppLocalization.string(.shellLanguageTitle, locale: locale))
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
-                    }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(AppLocalization.string(.shellLanguageTitle, locale: locale))
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
-            .onAppear {
-                seedStaged()
-            }
-            .onChange(of: bridge.languagePreference) { _, _ in
-                seedStaged()
-            }
+        }
+        .onAppear {
+            seedStaged()
+        }
+        .onChange(of: bridge.languagePreference) { _, _ in
+            seedStaged()
+        }
     }
 
     /// Seed the staged values from the saved preference — on

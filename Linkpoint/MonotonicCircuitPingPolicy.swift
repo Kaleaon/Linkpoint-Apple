@@ -76,6 +76,7 @@ enum MonotonicCircuitPingPolicy {
         var effectiveSilenceMs: Int64 {
             pingSilenceMs >= 0 ? pingSilenceMs : pingIntervalMs * 2
         }
+
         var effectiveTimeoutMs: Int64 {
             pingTimeoutMs >= 0 ? pingTimeoutMs : pingIntervalMs
         }
@@ -207,7 +208,7 @@ enum MonotonicCircuitPingPolicy {
 
         var idleAgentUpdateIntervalMs: Int64 {
             agentPaused ? backgroundIdleUpdateIntervalMs
-                        : foregroundIdleUpdateIntervalMs
+                : foregroundIdleUpdateIntervalMs
         }
 
         mutating func scenePhaseChanged(

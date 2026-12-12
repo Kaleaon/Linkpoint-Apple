@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Pure-Swift verification of `Linkpoint/Localizable.xcstrings`,
@@ -12,7 +12,6 @@ import XCTest
 /// guardrails. Runs under both `swift test` (LinkpointCore) and
 /// Xcode simulator `xcodebuild test`.
 final class AppLocalizationTests: XCTestCase {
-
     // MARK: - Catalog loading
 
     private func repoRootURL(filePath: StaticString = #filePath) -> URL {
@@ -50,7 +49,7 @@ final class AppLocalizationTests: XCTestCase {
                     XCTFail("Unclosed '{' in \(context): \(text)")
                     return tokens
                 }
-                let inner = String(text[start..<close])
+                let inner = String(text[start ..< close])
                 XCTAssertFalse(
                     inner.isEmpty,
                     "Empty placeholder '{}' in \(context): \(text)"

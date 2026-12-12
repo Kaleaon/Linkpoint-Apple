@@ -151,7 +151,8 @@ enum UploadedCpuEvictionPolicy {
         return ConsumeTextureResult(
             removed: true,
             poolBytes: clampedSubtract(poolBytes, entryBytes),
-            notifyStreamer: true)
+            notifyStreamer: true
+        )
     }
 
     static func evictUnpinnedTexture(
@@ -163,7 +164,7 @@ enum UploadedCpuEvictionPolicy {
     }
 
     enum GeometryConsume: Equatable {
-        case refused            // pinned or absent
+        case refused // pinned or absent
         case removedWhole(poolBytes: Int64)
         case keptCpuFaces(poolBytes: Int64, evictOthersToCap: Int64?)
         case keptEntryRemovedOverCap(poolBytes: Int64)
@@ -189,7 +190,8 @@ enum UploadedCpuEvictionPolicy {
         let riggedCap = min(maxGeometryPoolBytes, maxRiggedGeometryPoolBytes)
         if cpuBytes > riggedCap {
             return .keptEntryRemovedOverCap(
-                poolBytes: clampedSubtract(bytes, cpuBytes))
+                poolBytes: clampedSubtract(bytes, cpuBytes)
+            )
         }
         return .keptCpuFaces(poolBytes: bytes, evictOthersToCap: riggedCap)
     }
@@ -265,7 +267,7 @@ enum UploadedCpuEvictionPolicy {
         var out: [UInt8] = []
         out.reserveCapacity(pixels.count)
         for y in stride(from: height - 1, through: 0, by: -1) {
-            out.append(contentsOf: pixels[(y * row)..<((y + 1) * row)])
+            out.append(contentsOf: pixels[(y * row) ..< ((y + 1) * row)])
         }
         return out
     }

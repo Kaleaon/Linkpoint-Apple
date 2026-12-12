@@ -61,7 +61,6 @@ import SwiftUI
 // (`dockedLayoutEnabled`, `layout.docked.enabled`); iOS stores the
 // same key in UserDefaults. There is no command-line override.
 public enum DockedLayoutFlag {
-
     /// The flag key — identical on every shell, so the setting is
     /// portable (F122.6: keys are the model's, the store is the
     /// shell's choice).
@@ -211,7 +210,6 @@ public struct DockedPanelBuilder {
 ///     — O4-groups D-O4-groups-2 — so GROUP mode carries a chip +
 ///     a GROUPS raise button, not a second list).
 public final class DockedSessionWindow: ObservableObject {
-
     /// The live layout model. The view reads `state` through
     /// @Published; the setter is private so every mutation flows
     /// through `transition(_:)` — a computed property cannot carry
@@ -420,7 +418,8 @@ public final class DockedSessionWindow: ObservableObject {
     public func home(for id: String) -> DockedPanelHome {
         Self.home(
             for: id, in: state, legacyStripIds: legacyStripIds,
-            launcherEntries: panelLauncherEntries())
+            launcherEntries: panelLauncherEntries()
+        )
     }
 
     /// Every tab slot has exactly one home (V-O2-4): no NOWHERE.
@@ -514,7 +513,8 @@ public final class DockedSessionWindow: ObservableObject {
                 return ps.open && ps.slot == slot
             }
             .sorted { (state.panels[$0.id]?.stackIndex ?? 0)
-                < (state.panels[$1.id]?.stackIndex ?? 0) }
+                < (state.panels[$1.id]?.stackIndex ?? 0)
+            }
             .map { $0.id }
     }
 
@@ -645,7 +645,8 @@ public final class DockedSessionWindow: ObservableObject {
         let key = LpLayoutModel.resolvedPackKey(requestedKey)
         if key == state.packKey { return state }
         let loaded = Self.loadLayoutState(
-            packKey: key, viewport: state.viewport, defaults: defaults)
+            packKey: key, viewport: state.viewport, defaults: defaults
+        )
         // Step-4 repair pass (spec §3.1): applyPack is a no-op here
         // by construction — the forced loader already returns the
         // requested pack's state with clamped rects, and render()
@@ -870,7 +871,8 @@ public final class DockedSessionWindow: ObservableObject {
             loadViewport = viewport
         }
         return LpLayoutModel.fromPropertiesForPack(
-            map, packKey: packKey, viewport: loadViewport)
+            map, packKey: packKey, viewport: loadViewport
+        )
     }
 
     /// Persist the layout state (per-pack namespaced keys, O1 §7).
@@ -1109,7 +1111,8 @@ public struct DockedSessionView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityLabel(
-                        "More panels — \(window.legacyStripIds.count) not yet docked")
+                        "More panels — \(window.legacyStripIds.count) not yet docked"
+                    )
                     .accessibilityIdentifier("docked_more_legacy_button")
                 }
 
@@ -1133,7 +1136,8 @@ public struct DockedSessionView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(
-                        "Layout \(activePack.name) applies when Zen is off")
+                        "Layout \(activePack.name) applies when Zen is off"
+                    )
             }
         }
         .padding(.horizontal, 8)
@@ -1157,7 +1161,8 @@ public struct DockedSessionView: View {
                 window.panelView(id: "world_3d")
                     .frame(
                         width: proxy.size.width,
-                        height: proxy.size.height)
+                        height: proxy.size.height
+                    )
                     .linkpointLandmarkRegion("3D world view", sortPriority: 1)
 
                 if !window.state.zen {
@@ -1170,10 +1175,12 @@ public struct DockedSessionView: View {
                                 .frame(
                                     width: CGFloat(rect.widthDp),
                                     height: CGFloat(rect.heightDp),
-                                    alignment: .topLeading)
+                                    alignment: .topLeading
+                                )
                                 .offset(
                                     x: CGFloat(rect.xDp),
-                                    y: CGFloat(rect.yDp))
+                                    y: CGFloat(rect.yDp)
+                                )
                                 .linkpointLandmarkRegion(def.title, sortPriority: 4)
                         }
                     }
@@ -1187,24 +1194,29 @@ public struct DockedSessionView: View {
                         let geo = LpLayoutModel.geometryFor(window.state.packKey)
                         AccessiblePanelTrigger(
                             accessibilityLabel: "Map — open the full map",
-                            action: { window.raisePanel("map") }
-                        ) {
-                            window.panelView(id: "map")
-                                .frame(
-                                    width: CGFloat(geo.minimapSizeDp),
-                                    height: CGFloat(geo.minimapSizeDp))
-                        }
+                            action: { window.raisePanel("map") },
+                            content: {
+                                window.panelView(id: "map")
+                                    .frame(
+                                        width: CGFloat(geo.minimapSizeDp),
+                                        height: CGFloat(geo.minimapSizeDp)
+                                    )
+                            }
+                        )
                         .frame(
                             width: CGFloat(geo.minimapSizeDp),
-                            height: CGFloat(geo.minimapSizeDp))
+                            height: CGFloat(geo.minimapSizeDp)
+                        )
                         .offset(
                             x: proxy.size.width - CGFloat(geo.minimapSizeDp),
                             y: proxy.size.height
                                 - CGFloat(geo.chatBarHeightDp)
-                                - CGFloat(geo.minimapSizeDp))
+                                - CGFloat(geo.minimapSizeDp)
+                        )
                         .linkpointLandmarkRegion(
                             "Minimap — tap to open the full map",
-                            sortPriority: 2)
+                            sortPriority: 2
+                        )
                     }
                 }
             }
@@ -1214,26 +1226,31 @@ public struct DockedSessionView: View {
                 // (D-O2-IOS-8).
                 window.updateViewport(LpViewport(
                     widthPx: Int(proxy.size.width),
-                    heightPx: Int(proxy.size.height)))
+                    heightPx: Int(proxy.size.height)
+                ))
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             topToolbar()
                 .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
         }
-        .sheet(item: activeSheetBinding, onDismiss: {
-            if let id = pendingLegacyPanelId {
-                pendingLegacyPanelId = nil
-                window.raisePanel(id)
+        .sheet(
+            item: activeSheetBinding,
+            onDismiss: {
+                if let id = pendingLegacyPanelId {
+                    pendingLegacyPanelId = nil
+                    window.raisePanel(id)
+                }
+            },
+            content: { sheet in
+                switch sheet {
+                case .floating(let id):
+                    floatingSheetView(id: id)
+                case .legacyList:
+                    legacyListView()
+                }
             }
-        }) { sheet in
-            switch sheet {
-            case .floating(let id):
-                floatingSheetView(id: id)
-            case .legacyList:
-                legacyListView()
-            }
-        }
+        )
     }
 
     /// The Chat panel: LOCAL / IM / GROUP modes in one panel
@@ -1272,7 +1289,8 @@ public struct DockedSessionView: View {
             .frame(
                 width: CGFloat(rect.widthDp),
                 height: CGFloat(rect.heightDp),
-                alignment: .topLeading)
+                alignment: .topLeading
+            )
             .offset(x: CGFloat(rect.xDp), y: CGFloat(rect.yDp))
         }
     }
@@ -1298,7 +1316,8 @@ public struct DockedSessionView: View {
                         .linkpointFont(.body)
                         .environment(\.linkpointSheetPresentationContext, .modalSheet)
                         .navigationTitle(
-                            LpLayoutModel.def(id)?.title ?? id)
+                            LpLayoutModel.def(id)?.title ?? id
+                        )
                         .navigationBarTitleDisplayMode(.inline)
                 } else {
                     window.panelView(id: id)
@@ -1306,7 +1325,8 @@ public struct DockedSessionView: View {
                         .linkpointFont(.body)
                         .environment(\.linkpointSheetPresentationContext, .modalSheet)
                         .navigationTitle(
-                            LpLayoutModel.def(id)?.title ?? id)
+                            LpLayoutModel.def(id)?.title ?? id
+                        )
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {

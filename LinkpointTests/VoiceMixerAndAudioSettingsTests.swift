@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class VoiceMixerAndAudioSettingsTests: XCTestCase {
-
     func testSpeakerGainClampsAndFormats() {
         XCTAssertEqual(VoiceSpeakerGain.clamp(-0.5), 0.0)
         XCTAssertEqual(VoiceSpeakerGain.clamp(1.0), 1.0)
@@ -26,16 +25,16 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertEqual(SoundAudioSettingsStore.load(defaults: defaults), .default)
 
         let custom = SoundAudioSettings(
-            masterMuted: true,
-            masterVolume: 1.8,
+            mainMuted: true,
+            mainVolume: 1.8,
             voiceVolume: -0.2,
             parcelStreamVolume: 0.45,
             earsAtCamera: false
         )
         SoundAudioSettingsStore.save(custom, defaults: defaults)
         let loaded = SoundAudioSettingsStore.load(defaults: defaults)
-        XCTAssertTrue(loaded.masterMuted)
-        XCTAssertEqual(loaded.masterVolume, 1.0, accuracy: 1e-6)
+        XCTAssertTrue(loaded.mainMuted)
+        XCTAssertEqual(loaded.mainVolume, 1.0, accuracy: 1e-6)
         XCTAssertEqual(loaded.voiceVolume, 0.0, accuracy: 1e-6)
         XCTAssertEqual(loaded.parcelStreamVolume, 0.45, accuracy: 1e-6)
         XCTAssertFalse(loaded.earsAtCamera)

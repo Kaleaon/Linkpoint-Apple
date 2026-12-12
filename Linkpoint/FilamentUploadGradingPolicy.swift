@@ -49,8 +49,8 @@ enum FilamentUploadGradingPolicy {
     static let deprecationSuppressionsInSeam = 1
 
     enum UploadKind: String, Equatable, CaseIterable {
-        case full2D          // (level)
-        case subRect2D       // (level, x, y, width, height)
+        case full2D // (level)
+        case subRect2D // (level, x, y, width, height)
         case sliceOrCubeFace // (level, x, y, z, width, height, depth)
     }
 
@@ -171,9 +171,11 @@ enum FilamentUploadGradingPolicy {
             issues.append(.seamMissingPixelBufferDescriptor)
         }
         let suppressions = seam.components(
-            separatedBy: "@Suppress(\"DEPRECATION\")").count - 1
+            separatedBy: "@Suppress(\"DEPRECATION\")"
+        ).count - 1
             + seam.components(
-                separatedBy: "// filament-deprecation-suppress").count - 1
+                separatedBy: "// filament-deprecation-suppress"
+            ).count - 1
         if suppressions != deprecationSuppressionsInSeam {
             issues.append(.seamSuppressionCountNotOne)
         }

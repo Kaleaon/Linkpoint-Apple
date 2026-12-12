@@ -39,10 +39,10 @@ struct BuildStudioStatus: Equatable {
 }
 
 enum BuildStudioAssetPickerPolicy {
-    static let assetTexture = 0     // AT_TEXTURE
-    static let assetMaterial = 57   // AT_MATERIAL
-    static let assetLink = 24       // AT_LINK
-    static let defaultMaxFaces = 8  // SimObject.DEFAULT_MAX_FACES
+    static let assetTexture = 0 // AT_TEXTURE
+    static let assetMaterial = 57 // AT_MATERIAL
+    static let assetLink = 24 // AT_LINK
+    static let defaultMaxFaces = 8 // SimObject.DEFAULT_MAX_FACES
     /// Picker rows / controls (Android 48 dp; above 44 pt HIG).
     static let minTouchTarget: Double = 48
     static let modifyMaterialParamsCap = "ModifyMaterialParams"
@@ -86,7 +86,7 @@ enum BuildStudioAssetPickerPolicy {
     ) -> [Int] {
         let count = max(faceCount, 1)
         return faceIndex < 0
-            ? Array(0..<count)
+            ? Array(0 ..< count)
             : [min(max(faceIndex, 0), count - 1)]
     }
 
@@ -100,7 +100,7 @@ enum BuildStudioAssetPickerPolicy {
         let count = max(faceCount, 1)
         if faceIndex >= 0 { return min(faceIndex, count - 1) }
         let firstAssigned = materialIds.firstIndex { $0 != nilUuid } ?? -1
-        return (0..<count).contains(firstAssigned) ? firstAssigned : 0
+        return (0 ..< count).contains(firstAssigned) ? firstAssigned : 0
     }
 
     static func formatTargetFaceLabel(
@@ -177,7 +177,8 @@ enum BuildStudioAssetPickerPolicy {
         let matches = snapshot.folders.values
             .filter { $0.typeDefault == assetType }
             .sorted { ($0.name.lowercased(), $0.id.uuidString)
-                < ($1.name.lowercased(), $1.id.uuidString) }
+                < ($1.name.lowercased(), $1.id.uuidString)
+            }
         return matches.first?.id ?? snapshot.rootId
     }
 
@@ -220,7 +221,8 @@ enum BuildStudioAssetPickerPolicy {
             return InventoryVisibleEntries(
                 isGlobalSearch: false,
                 folders: snapshot.children(of: currentFolderId),
-                items: items)
+                items: items
+            )
         }
         let needle = trimmed.lowercased()
         let items = snapshot.items.values.flatMap { $0 }
@@ -231,7 +233,8 @@ enum BuildStudioAssetPickerPolicy {
             }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
         return InventoryVisibleEntries(
-            isGlobalSearch: true, folders: [], items: items)
+            isGlobalSearch: true, folders: [], items: items
+        )
     }
 
     /// Loaded item name for a resolved asset id; Blank Texture
@@ -244,7 +247,7 @@ enum BuildStudioAssetPickerPolicy {
         if assetId == TextureEntry.blankId { return "Blank Texture" }
         for list in snapshot.items.values {
             for item in list
-            where resolvePickerAssetId(in: snapshot, item: item) == assetId {
+                where resolvePickerAssetId(in: snapshot, item: item) == assetId {
                 return item.name.isEmpty ? nil : item.name
             }
         }

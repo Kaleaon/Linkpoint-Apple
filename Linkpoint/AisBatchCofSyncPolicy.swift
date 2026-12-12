@@ -41,7 +41,7 @@ import Foundation
 
 struct AisLinkRequest: Equatable {
     var targetId: String
-    var assetType: Int = 24  // AT_LINK
+    var assetType: Int = 24 // AT_LINK
     var invType: Int = 18
     var name: String
     var description: String = ""
@@ -69,7 +69,7 @@ enum AisBatchCofSyncPolicy {
         if links.isEmpty { return [] }
         let size = max(1, maxPerBatch)
         return stride(from: 0, to: links.count, by: size).map {
-            Array(links[$0..<min($0 + size, links.count)])
+            Array(links[$0 ..< min($0 + size, links.count)])
         }
     }
 
@@ -115,7 +115,8 @@ enum AisBatchCofSyncPolicy {
         for i in requests.indices {
             if let idx = parsed.indices.first(where: {
                 !used[$0] && parsed[$0].targetId?.caseInsensitiveCompare(
-                    requests[i].targetId) == .orderedSame
+                    requests[i].targetId
+                ) == .orderedSame
             }) {
                 used[idx] = true
                 if isValidLinkId(parsed[idx].linkId, folderId: folderId,
@@ -145,7 +146,7 @@ enum AisBatchCofSyncPolicy {
     static func parsedLinksFromJson(_ body: String) -> [AisParsedLinkEntry] {
         guard let data = body.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(with: data))
-                as? [String: Any],
+              as? [String: Any],
               let embedded = root["_embedded"] as? [String: Any],
               let links = embedded["links"] else { return [] }
         func entry(_ obj: [String: Any], key: String?) -> AisParsedLinkEntry? {
@@ -208,7 +209,7 @@ enum AisBatchCofSyncPolicy {
         if itemIds.isEmpty { return [] }
         let width = transport == .ais ? max(1, maxConcurrency) : 1
         return stride(from: 0, to: itemIds.count, by: width).map {
-            Array(itemIds[$0..<min($0 + width, itemIds.count)])
+            Array(itemIds[$0 ..< min($0 + width, itemIds.count)])
         }
     }
 
@@ -317,19 +318,21 @@ enum AisBatchCofSyncPolicy {
             pending.append(AisLinkRequest(
                 targetId: item.targetId, assetType: assetLink,
                 invType: linkInvType, name: item.name,
-                description: item.description))
+                description: item.description
+            ))
         }
         if let baseOutfitFolder {
             pending.append(AisLinkRequest(
                 targetId: baseOutfitFolder.id, assetType: assetLinkFolder,
-                invType: 8, name: baseOutfitFolder.name, description: ""))
+                invType: 8, name: baseOutfitFolder.name, description: ""
+            ))
         }
         return pending
     }
 
     enum BatchSlot: Equatable {
         case created(linkId: String)
-        case needsRefresh   // empty / null / target / COF id returned
+        case needsRefresh // empty / null / target / COF id returned
         case invalidUuid(String)
     }
 
@@ -358,7 +361,7 @@ enum AisBatchCofSyncPolicy {
     static func batchErrorRoute(isCancellation: Bool,
                                 aisStatus: Int?) -> BatchErrorRoute {
         if isCancellation { return .propagateCancellation }
-        if let aisStatus, (200...299).contains(aisStatus) {
+        if let aisStatus, (200 ... 299).contains(aisStatus) {
             return .refreshOnly
         }
         return .failure

@@ -178,7 +178,6 @@ protocol SceneCullIndex: AnyObject {
 /// positions; linked-set parent-chain composition is a SceneStore
 /// follow-up (see the file header).
 final class SceneCullOctreeIndex: SceneCullIndex {
-
     private let lock = NSLock()
     private var objects: [Int64: SceneCullObject] = [:]
     private var avatarIds: Set<Int64> = []
@@ -206,7 +205,8 @@ final class SceneCullOctreeIndex: SceneCullIndex {
         _version += 1
         let radius = max(0.5 * simd_length(object.scale), 1)
         octree.upsert(
-            id: object.localId, center: object.position, radius: radius)
+            id: object.localId, center: object.position, radius: radius
+        )
     }
 
     func remove(localId: Int64) {
@@ -323,7 +323,8 @@ final class SceneCullOctreeIndex: SceneCullIndex {
         octree.query(
             camera: camera, maxDistanceMeters: maxDistanceMeters,
             culler: culler, outIds: &ids,
-            intersectsAabb: aabbTest, onCulled: onCulled)
+            intersectsAabb: aabbTest, onCulled: onCulled
+        )
         lock.lock(); defer { lock.unlock() }
         for id in ids {
             guard let o = objects[id] else { continue }
@@ -375,7 +376,6 @@ struct SceneCullingResult {
 /// Unified 2-pass visibility culler and streaming-priority sorter
 /// (Android `SharedSceneCuller`, verbatim rules).
 enum SharedSceneCuller {
-
     static let nearGuardDistSq: Float = 64 // 8 m near-camera guard
     static let avatarFrustumRadius: Float = 2.5
 
@@ -432,7 +432,8 @@ enum SharedSceneCuller {
             if !isIsolated && o.localId != selfLocalId && culler != nil
                 && d2 > nearGuardDistSq
                 && !culler!.intersectsSphere(
-                    center: wt.position, radius: avatarFrustumRadius) {
+                    center: wt.position, radius: avatarFrustumRadius
+                ) {
                 culledAvatarIds.insert(o.localId)
                 culled += 1
                 continue
@@ -440,16 +441,19 @@ enum SharedSceneCuller {
             let isSelfAv = o.localId == selfLocalId
             if !filter.shouldDraw(
                 o, true, isSelfAv, false, false, false, false, false,
-                isMouselook) {
+                isMouselook
+            ) {
                 continue
             }
             let tier = avatarStreamingPriorityTier(
                 isAvatar: true, isSelfAvatar: isSelfAv,
-                isBodyAttachment: false, isSelfAttachment: false, distSq: d2)
+                isBodyAttachment: false, isSelfAttachment: false, distSq: d2
+            )
             candidates.append(SceneDrawCandidate(
                 object: o, position: wt.position, rotation: wt.rotation,
                 distSq: d2, priorityTier: tier,
-                ownerAvatar: nil, attachRoot: nil))
+                ownerAvatar: nil, attachRoot: nil
+            ))
         }
 
         // Pass 2: body attachments and world prims/meshes/sculpts.
@@ -462,8 +466,9 @@ enum SharedSceneCuller {
             if let attachRoot = attachRoot {
                 if attachRoot.isHud { continue }
                 guard let ownerAvatar = index.object(
-                    localId: attachRoot.parentId ?? -1),
-                    ownerAvatar.isAvatar else { continue }
+                          localId: attachRoot.parentId ?? -1
+                      ),
+                      ownerAvatar.isAvatar else { continue }
                 if !isIsolated && isJellyDolled(ownerAvatar.localId) {
                     continue
                 }
@@ -473,25 +478,29 @@ enum SharedSceneCuller {
                     continue
                 }
                 guard let avatarWt = index.worldTransform(
-                    localId: ownerAvatar.localId) else { continue }
+                    localId: ownerAvatar.localId
+                ) else { continue }
                 attachments += 1
                 let d2 = distSq(avatarWt.position, camera)
                 if !isIsolated && d2 > maxDistSq { continue }
                 let isSelfAtt = ownerAvatar.localId == selfLocalId
                 if !filter.shouldDraw(
                     o, false, false, true, isSelfAtt, o.isMesh, o.isSculpt,
-                    o.isPrim, isMouselook) {
+                    o.isPrim, isMouselook
+                ) {
                     continue
                 }
                 let tier = avatarStreamingPriorityTier(
                     isAvatar: false, isSelfAvatar: false,
                     isBodyAttachment: true, isSelfAttachment: isSelfAtt,
-                    distSq: d2)
+                    distSq: d2
+                )
                 candidates.append(SceneDrawCandidate(
                     object: o, position: avatarWt.position,
                     rotation: avatarWt.rotation, distSq: d2,
                     priorityTier: tier, ownerAvatar: ownerAvatar,
-                    attachRoot: attachRoot))
+                    attachRoot: attachRoot
+                ))
                 continue
             }
 
@@ -502,19 +511,22 @@ enum SharedSceneCuller {
             let radius = max(0.5 * simd_length(o.scale), 1)
             if !isIsolated && culler != nil && d2 > nearGuardDistSq
                 && !culler!.intersectsSphere(
-                    center: wt.position, radius: radius) {
+                    center: wt.position, radius: radius
+                ) {
                 culled += 1
                 continue
             }
             if !filter.shouldDraw(
                 o, false, false, false, false, o.isMesh, o.isSculpt,
-                o.isPrim, isMouselook) {
+                o.isPrim, isMouselook
+            ) {
                 continue
             }
             candidates.append(SceneDrawCandidate(
                 object: o, position: wt.position, rotation: wt.rotation,
                 distSq: d2, priorityTier: 2,
-                ownerAvatar: nil, attachRoot: nil))
+                ownerAvatar: nil, attachRoot: nil
+            ))
         }
 
         candidates.sort {
@@ -526,7 +538,8 @@ enum SharedSceneCuller {
         return SceneCullingResult(
             candidates: candidates, avatarsCount: avatars,
             attachmentsCount: attachments, culledCount: culled,
-            culledAvatarIds: culledAvatarIds)
+            culledAvatarIds: culledAvatarIds
+        )
     }
 
     /// Indexed O(log N + visible) entry point over the scene index
@@ -549,7 +562,8 @@ enum SharedSceneCuller {
             else {
                 return SceneCullingResult(
                     candidates: [], avatarsCount: 0, attachmentsCount: 0,
-                    culledCount: 0, culledAvatarIds: [])
+                    culledCount: 0, culledAvatarIds: []
+                )
             }
             let attachRoot = index.attachmentRoot(of: single)
             let ownerAv = attachRoot.flatMap {
@@ -564,7 +578,8 @@ enum SharedSceneCuller {
             guard let wt = wt else {
                 return SceneCullingResult(
                     candidates: [], avatarsCount: 0, attachmentsCount: 0,
-                    culledCount: 0, culledAvatarIds: [])
+                    culledCount: 0, culledAvatarIds: []
+                )
             }
             let d2 = distSq(wt.position, camera)
             let tier = avatarStreamingPriorityTier(
@@ -574,15 +589,18 @@ enum SharedSceneCuller {
                 isBodyAttachment: attachRoot != nil
                     && !(attachRoot?.isHud ?? true),
                 isSelfAttachment: ownerAv?.localId == selfLocalId,
-                distSq: d2)
+                distSq: d2
+            )
             return SceneCullingResult(
                 candidates: [SceneDrawCandidate(
                     object: single, position: wt.position,
                     rotation: wt.rotation, distSq: d2, priorityTier: tier,
-                    ownerAvatar: ownerAv, attachRoot: attachRoot)],
+                    ownerAvatar: ownerAv, attachRoot: attachRoot
+                )],
                 avatarsCount: single.isAvatar ? 1 : 0,
                 attachmentsCount: ownerAv != nil ? 1 : 0,
-                culledCount: 0, culledAvatarIds: [])
+                culledCount: 0, culledAvatarIds: []
+            )
         }
 
         var candidates: [SceneDrawCandidate] = []
@@ -605,7 +623,8 @@ enum SharedSceneCuller {
             if av.localId != selfLocalId && culler != nil
                 && d2 > nearGuardDistSq
                 && !culler!.intersectsSphere(
-                    center: wt.position, radius: avatarFrustumRadius) {
+                    center: wt.position, radius: avatarFrustumRadius
+                ) {
                 culledAvatarIds.insert(av.localId)
                 culled += 1
                 culled += index.bodyAttachments(of: av.localId).count
@@ -614,15 +633,18 @@ enum SharedSceneCuller {
             let isSelfAv = av.localId == selfLocalId
             if filter.shouldDraw(
                 av, true, isSelfAv, false, false, false, false, false,
-                isMouselook) {
+                isMouselook
+            ) {
                 let avTier = avatarStreamingPriorityTier(
                     isAvatar: true, isSelfAvatar: isSelfAv,
                     isBodyAttachment: false, isSelfAttachment: false,
-                    distSq: d2)
+                    distSq: d2
+                )
                 candidates.append(SceneDrawCandidate(
                     object: av, position: wt.position, rotation: wt.rotation,
                     distSq: d2, priorityTier: avTier,
-                    ownerAvatar: nil, attachRoot: nil))
+                    ownerAvatar: nil, attachRoot: nil
+                ))
             }
 
             let bodyAtts = index.bodyAttachments(of: av.localId)
@@ -635,17 +657,20 @@ enum SharedSceneCuller {
                 else { continue }
                 if !filter.shouldDraw(
                     attObj, false, false, true, isSelfAv, attObj.isMesh,
-                    attObj.isSculpt, attObj.isPrim, isMouselook) {
+                    attObj.isSculpt, attObj.isPrim, isMouselook
+                ) {
                     continue
                 }
                 let tier = avatarStreamingPriorityTier(
                     isAvatar: false, isSelfAvatar: false,
                     isBodyAttachment: true, isSelfAttachment: isSelfAv,
-                    distSq: d2)
+                    distSq: d2
+                )
                 candidates.append(SceneDrawCandidate(
                     object: attObj, position: wt.position,
                     rotation: wt.rotation, distSq: d2, priorityTier: tier,
-                    ownerAvatar: av, attachRoot: attachRoot))
+                    ownerAvatar: av, attachRoot: attachRoot
+                ))
             }
         }
 
@@ -655,7 +680,8 @@ enum SharedSceneCuller {
         index.queryVisibleWorldObjects(
             camera: camera, maxDistanceMeters: drawDistanceMeters,
             culler: culler, outObjects: &visibleWorld,
-            onCulled: { count in culled += count })
+            onCulled: { count in culled += count }
+        )
         for o in visibleWorld {
             if waterHiddenLocalIds.contains(o.localId) { continue }
             guard let wt = index.worldTransform(localId: o.localId)
@@ -664,13 +690,15 @@ enum SharedSceneCuller {
             if d2 > maxDistSq { continue }
             if !filter.shouldDraw(
                 o, false, false, false, false, o.isMesh, o.isSculpt,
-                o.isPrim, isMouselook) {
+                o.isPrim, isMouselook
+            ) {
                 continue
             }
             candidates.append(SceneDrawCandidate(
                 object: o, position: wt.position, rotation: wt.rotation,
                 distSq: d2, priorityTier: 2,
-                ownerAvatar: nil, attachRoot: nil))
+                ownerAvatar: nil, attachRoot: nil
+            ))
         }
 
         candidates.sort {
@@ -682,7 +710,8 @@ enum SharedSceneCuller {
         return SceneCullingResult(
             candidates: candidates, avatarsCount: avatars,
             attachmentsCount: attachments, culledCount: culled,
-            culledAvatarIds: culledAvatarIds)
+            culledAvatarIds: culledAvatarIds
+        )
     }
 
     private static func distSq(
@@ -703,7 +732,6 @@ enum SharedSceneCuller {
 /// weighting) so nearby bright lights win deterministically when a
 /// dense region exposes dozens of light-bearing prims.
 enum LocalLightBudgeter {
-
     static let defaultMetalMaxLocalLights = 24
     static let defaultGlesMaxLocalLights = 8
 

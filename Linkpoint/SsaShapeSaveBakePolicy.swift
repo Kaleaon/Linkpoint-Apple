@@ -121,11 +121,11 @@ enum SsaShapeSaveBakePolicy {
     enum SavePlan: Equatable {
         case disconnected
         case legacyAgentSetAppearance // no SSA cap: Baking -> Succeeded/Failed
-        case refuseNoModify            // Failed(requiresSaveAsNew, retryable: false)
-        case refuseUnknownModify       // iOS guard, see header
+        case refuseNoModify // Failed(requiresSaveAsNew, retryable: false)
+        case refuseUnknownModify // iOS guard, see header
         case refuseExistingFetchFailed // iOS guard, see header
-        case updateInPlace             // UpdateAgentInventory two-step
-        case createWearAndLinkCof      // NewFileAgentInventory + wear + COF
+        case updateInPlace // UpdateAgentInventory two-step
+        case createWearAndLinkCof // NewFileAgentInventory + wear + COF
         case missingCap(message: String)
     }
 
@@ -171,7 +171,7 @@ enum SsaShapeSaveBakePolicy {
 
     static func uploadingState(saveAsNew: Bool) -> SsaAppearanceSyncState {
         .uploading(message: saveAsNew ? "Saving new Shape wearable\u{2026}"
-                                      : "Uploading Shape wearable\u{2026}")
+            : "Uploading Shape wearable\u{2026}")
     }
 
     static func bakeSucceededState(saveAsNew: Bool, targetName: String) -> SsaAppearanceSyncState {
@@ -182,16 +182,17 @@ enum SsaShapeSaveBakePolicy {
 
     static let bakeAfterUploadFailed = SsaAppearanceSyncState.failed(
         message: "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
-        requiresSaveAsNew: false, retryable: true)
+        requiresSaveAsNew: false, retryable: true
+    )
 
     /// Bake HTTP outcome. 2xx without version mismatch succeeds
     /// (coordinator); mismatch/error text fails after retries.
     static func bakeHttpState(status: Int, versionMismatch: Bool,
                               successFlag: Bool?, errorText: String) -> SsaAppearanceSyncState {
-        if (200...299).contains(status) && !versionMismatch && successFlag != false {
+        if (200 ... 299).contains(status) && !versionMismatch && successFlag != false {
             return .succeeded(message: "Appearance baked on grid")
         }
-        let retryable = status == 408 || status == 429 || (500...599).contains(status)
+        let retryable = status == 408 || status == 429 || (500 ... 599).contains(status)
             || versionMismatch
         let message = errorText.trimmingCharacters(in: .whitespaces).isEmpty
             ? "Grid bake request failed (HTTP \(status)). Please try again."
@@ -211,13 +212,16 @@ enum SsaShapeSaveBakePolicy {
         if requiresNew { return .saveAsNew }
         return retryable ? .retry : .none
     }
+
     static func saveControlsEnabled(state: SsaAppearanceSyncState, connected: Bool) -> Bool {
         connected && !state.isActive // duplicate-tap protection
     }
+
     static func rebakeEnabled(state: SsaAppearanceSyncState) -> Bool {
         if case .baking = state { return false }
         return true
     }
+
     struct ChipActions: Equatable { let editInShapeStudio: Bool; let takeOff: Bool }
     static func chipActions(slotCode: Int) -> ChipActions {
         ChipActions(editInShapeStudio: slotCode == shapeTypeCode,
@@ -275,7 +279,7 @@ enum SsaWearableAssetCodec {
             } else if line.hasPrefix("parameters ") {
                 let count = Int(line.dropFirst(11).trimmingCharacters(in: .whitespaces)) ?? 0
                 i += 1
-                for _ in 0..<count where i < lines.count {
+                for _ in 0 ..< count where i < lines.count {
                     let parts = lines[i].split(separator: " ")
                     if parts.count == 2, let id = Int(parts[0]), let v = Float(parts[1]) {
                         params[id] = v
@@ -285,7 +289,7 @@ enum SsaWearableAssetCodec {
             } else if line.hasPrefix("textures ") {
                 let count = Int(line.dropFirst(9).trimmingCharacters(in: .whitespaces)) ?? 0
                 i += 1
-                for _ in 0..<count where i < lines.count {
+                for _ in 0 ..< count where i < lines.count {
                     let parts = lines[i].split(separator: " ")
                     if parts.count == 2, let id = Int(parts[0]) {
                         textures[id] = String(parts[1])

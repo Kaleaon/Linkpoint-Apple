@@ -60,9 +60,11 @@ public enum StagedMaterialCatalog {
     public static func isCore(_ name: String) -> Bool {
         coreNames.contains(name)
     }
+
     public static func isOptional(_ name: String) -> Bool {
         optionalNames.contains(name)
     }
+
     /// Skinned optionals whose attach forces a mesh re-sync
     /// (Android WorldRenderer attachOptionalMaterial forceSync).
     public static let skinnedNames: Set<String> = [
@@ -96,6 +98,7 @@ public struct PreparedMaterialPayload: Equatable {
         self.source = source
         self.elapsedMs = elapsedMs
     }
+
     /// Android Materials.load: a preloaded payload is used only
     /// when present AND non-empty; otherwise the bundled asset
     /// load path runs. Recorded elapsed = prepare + build.
@@ -120,6 +123,7 @@ public enum MaterialPayloadPrep {
         case compileFailedFallback
         case cancelled
     }
+
     public static func decide(hasBundledAsset: Bool,
                               hasDiskCache: Bool,
                               hasMatSource: Bool,
@@ -130,19 +134,22 @@ public enum MaterialPayloadPrep {
         if hasDiskCache { return .useDiskCache }
         if !hasMatSource { return .missing }
         return compileSucceeds ? .compileAndCacheAtomically
-                               : .compileFailedFallback
+            : .compileFailedFallback
     }
+
     /// Atomic cache write: write "<cache>.tmp", rename over the
     /// cache file; a failed rename deletes the temp file and
     /// keeps the previous cache (writeCacheAtomically).
     public static func tempCacheName(for cacheName: String) -> String {
         cacheName + ".tmp"
     }
+
     /// loadOrCompile backward compatibility: a corrupted cache
     /// payload retries exactly once via re-preparation; a second
     /// failure surfaces as fallback, not a loop.
     public static func shouldRetryCorruptedCache(
-        alreadyRetried: Bool) -> Bool { !alreadyRetried }
+        alreadyRetried: Bool
+    ) -> Bool { !alreadyRetried }
 }
 
 // MARK: - Optional attach registry (Materials.attachOptionalMaterial)
@@ -166,13 +173,15 @@ public struct OptionalMaterialRegistry: Equatable {
         attached.insert(name)
         return true
     }
+
     /// Side effects a successful attach must trigger in the
     /// renderer: skinned -> forceSync mesh re-sync; beacon ->
     /// upgrade the fallback beacon instance when one exists and
     /// is not already using the custom material.
     public static func attachSideEffects(
         name: String, beaconEntityExists: Bool,
-        beaconUsesCustomMaterial: Bool) -> [String] {
+        beaconUsesCustomMaterial: Bool
+    ) -> [String] {
         var effects: [String] = []
         if StagedMaterialCatalog.skinnedNames.contains(name) {
             effects.append("forceSyncSkinnedMeshes")
@@ -183,6 +192,7 @@ public struct OptionalMaterialRegistry: Equatable {
         }
         return effects
     }
+
     public mutating func destroy() {
         destroyed = true
         attached.removeAll()
@@ -231,6 +241,7 @@ public enum StagedMaterialPreloaderPolicy {
         }
         return steps
     }
+
     /// Steps that actually execute when cancellation lands at
     /// the named checkpoint: that checkpoint and everything
     /// after it never run (the engine is never created after a
@@ -238,7 +249,8 @@ public enum StagedMaterialPreloaderPolicy {
     /// pre-attach cancel, even though its payload was prepared).
     public static func executedSteps(
         plan: [StagedInitStep],
-        cancelledAtCheckpoint: String?) -> [StagedInitStep] {
+        cancelledAtCheckpoint: String?
+    ) -> [StagedInitStep] {
         guard let target = cancelledAtCheckpoint else { return plan }
         var out: [StagedInitStep] = []
         for step in plan {
@@ -281,27 +293,32 @@ public struct FrameCompileBudget: Equatable {
     public var hasPendingDeferred: Bool {
         Self.deferredPrograms.contains { !attempted.contains($0) }
     }
+
     /// Core programs compile synchronously at surface/engine
     /// creation; already-attempted programs are skipped.
     public mutating func compileCore(
-        compile: (String) -> Bool) {
+        compile: (String) -> Bool
+    ) {
         for id in Self.corePrograms where !attempted.contains(id) {
             attempted.insert(id)
             if compile(id) { compiled.insert(id) }
         }
     }
+
     public mutating func beginFrame(
         maxCompilesPerFrame: Int = FrameCompileBudget.defaultFrameBudget
     ) {
         budget = max(0, maxCompilesPerFrame)
         compilesThisFrame = 0
     }
+
     /// Warm up to maxPrograms deferred programs within the
     /// remaining frame budget; returns how many were attempted.
     @discardableResult
     public mutating func warmUpNext(
         maxPrograms: Int = FrameCompileBudget.defaultWarmUpPerFrame,
-        compile: (String) -> Bool) -> Int {
+        compile: (String) -> Bool
+    ) -> Int {
         guard hasPendingDeferred, maxPrograms > 0 else { return 0 }
         let limit = min(maxPrograms,
                         max(0, budget - compilesThisFrame))
@@ -318,12 +335,14 @@ public struct FrameCompileBudget: Equatable {
         }
         return done
     }
+
     /// Non-compiling lookup (peek): never triggers work.
     public func peek(_ id: String) -> Bool { compiled.contains(id) }
     /// Lazy on-demand compile within budget; an attempted
     /// failure is memoized and returns false forever after.
     public mutating func program(
-        _ id: String, compile: (String) -> Bool) -> Bool {
+        _ id: String, compile: (String) -> Bool
+    ) -> Bool {
         if compiled.contains(id) { return true }
         if attempted.contains(id) { return false }
         if compilesThisFrame < budget {
@@ -333,6 +352,7 @@ public struct FrameCompileBudget: Equatable {
         }
         return compiled.contains(id)
     }
+
     public mutating func destroy() {
         attempted.removeAll()
         compiled.removeAll()
@@ -347,26 +367,32 @@ public enum DeferredGpuAllocation {
     /// attached (cycle 438 material).
     public static func shouldAllocateWeather(
         precipitationActive: Bool,
-        weatherPrecipAttached: Bool) -> Bool {
+        weatherPrecipAttached: Bool
+    ) -> Bool {
         precipitationActive && weatherPrecipAttached
     }
+
     /// Stereo refraction passes allocate only when stereo
     /// preview is on and the viewport is at least 2 px wide
     /// (each eye gets viewportWidth/2).
     public static func shouldAllocateStereoRefraction(
-        stereoPreviewEnabled: Bool, viewportWidth: Int) -> Bool {
+        stereoPreviewEnabled: Bool, viewportWidth: Int
+    ) -> Bool {
         stereoPreviewEnabled && viewportWidth >= 2
     }
+
     public static func stereoEyeWidth(viewportWidth: Int) -> Int {
         viewportWidth / 2
     }
+
     /// Aurora/god-rays instances build lazily on first want:
     /// sky shown, layer visible, strength above 0.005, and the
     /// optional material attached; before attach the layer is
     /// simply absent that frame.
     public static func shouldBuildSkyEffect(
         showSky: Bool, skyLayerVisible: Bool,
-        effectiveStrength: Float, materialAttached: Bool) -> Bool {
+        effectiveStrength: Float, materialAttached: Bool
+    ) -> Bool {
         showSky && skyLayerVisible && effectiveStrength > 0.005
             && materialAttached
     }

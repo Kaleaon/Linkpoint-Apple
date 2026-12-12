@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 341 — Android a60b1d1c ("feat(viewer): add new UI
@@ -32,12 +32,12 @@ import XCTest
 ///   `SavedAccountProfile` — no credential field exists).
 
 final class SavedAccountProfilesTests: XCTestCase {
-
     // MARK: - Identity
 
     func testNormalizedIdentityLowercasesAndTrims() {
         let profile = LoginProfile(
-            name: "  First Last ", gridKey: " Agni ", customUrl: "", start: "last")
+            name: "  First Last ", gridKey: " Agni ", customUrl: "", start: "last"
+        )
         XCTAssertEqual(profile.normalizedIdentity(), "agni|first last")
     }
 
@@ -53,51 +53,60 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testSanitizedUnknownGridKeyBecomesAgni() {
         let profile = LoginProfile.sanitized(
-            name: "First Last", gridKey: "bogus", customUrl: "", start: "last")
+            name: "First Last", gridKey: "bogus", customUrl: "", start: "last"
+        )
         XCTAssertEqual(profile.gridKey, "agni")
     }
 
     func testSanitizedKnownGridKeyKept() {
         let profile = LoginProfile.sanitized(
-            name: "First Last", gridKey: "osgrid", customUrl: "", start: "last")
+            name: "First Last", gridKey: "osgrid", customUrl: "", start: "last"
+        )
         XCTAssertEqual(profile.gridKey, "osgrid")
     }
 
     func testSanitizedStartLastAndHomeVerbatim() {
         XCTAssertEqual(
             LoginProfile.sanitized(name: "A", gridKey: "agni", customUrl: "", start: "last").start,
-            "last")
+            "last"
+        )
         XCTAssertEqual(
             LoginProfile.sanitized(name: "A", gridKey: "agni", customUrl: "", start: "home").start,
-            "home")
+            "home"
+        )
     }
 
     func testSanitizedStartUriNormalizesToCanonicalForm() {
         // SlurlParser.parse("uri:Ahern&128&128&30") round-trips
         // through toStartLocationUri() verbatim.
         let profile = LoginProfile.sanitized(
-            name: "A", gridKey: "agni", customUrl: "", start: "uri:Ahern&128&128&30")
+            name: "A", gridKey: "agni", customUrl: "", start: "uri:Ahern&128&128&30"
+        )
         XCTAssertEqual(profile.start, "uri:Ahern&128&128&30")
     }
 
     func testSanitizedStartUnparseableUriBecomesLast() {
         XCTAssertEqual(
             LoginProfile.sanitized(name: "A", gridKey: "agni", customUrl: "", start: "uri:%%%").start,
-            "last")
+            "last"
+        )
         XCTAssertEqual(
             LoginProfile.sanitized(name: "A", gridKey: "agni", customUrl: "", start: "nowhere").start,
-            "last")
+            "last"
+        )
     }
 
     func testSanitizedCarriesLastLoginMs() {
         let profile = LoginProfile.sanitized(
-            name: "A", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 1_700_000_000_000)
+            name: "A", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 1_700_000_000_000
+        )
         XCTAssertEqual(profile.lastLoginMs, 1_700_000_000_000)
     }
 
     func testSanitizedDefaultsLastLoginMsToZero() {
         let profile = LoginProfile.sanitized(
-            name: "A", gridKey: "agni", customUrl: "", start: "last")
+            name: "A", gridKey: "agni", customUrl: "", start: "last"
+        )
         XCTAssertEqual(profile.lastLoginMs, 0)
     }
 
@@ -105,9 +114,11 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testUpsertReplacesSameIdentityCaseInsensitive() {
         let old = LoginProfile.sanitized(
-            name: "First Last", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100)
+            name: "First Last", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100
+        )
         let replacement = LoginProfile.sanitized(
-            name: "first last", gridKey: "AGNI", customUrl: "", start: "home", lastLoginMs: 200)
+            name: "first last", gridKey: "AGNI", customUrl: "", start: "home", lastLoginMs: 200
+        )
         let next = upsertLoginProfile([old], replacement)
         XCTAssertEqual(next.count, 1)
         XCTAssertEqual(next[0].start, "home")
@@ -116,11 +127,14 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testUpsertSortsMostRecentFirst() {
         let older = LoginProfile.sanitized(
-            name: "Older", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100)
+            name: "Older", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100
+        )
         let newer = LoginProfile.sanitized(
-            name: "Newer", gridKey: "osgrid", customUrl: "", start: "home", lastLoginMs: 300)
+            name: "Newer", gridKey: "osgrid", customUrl: "", start: "home", lastLoginMs: 300
+        )
         let middle = LoginProfile.sanitized(
-            name: "Middle", gridKey: "kitely", customUrl: "", start: "last", lastLoginMs: 200)
+            name: "Middle", gridKey: "kitely", customUrl: "", start: "last", lastLoginMs: 200
+        )
         let next = upsertLoginProfile([older], newer)
         let sorted = upsertLoginProfile(next, middle)
         XCTAssertEqual(sorted.map(\.name), ["Newer", "Middle", "Older"])
@@ -128,17 +142,21 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testUpsertBlankNameIsNoop() {
         let existing = LoginProfile.sanitized(
-            name: "First Last", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100)
+            name: "First Last", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100
+        )
         let blank = LoginProfile.sanitized(
-            name: "   ", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 200)
+            name: "   ", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 200
+        )
         XCTAssertEqual(upsertLoginProfile([existing], blank), [existing])
     }
 
     func testUpsertNewProfileAppends() {
         let existing = LoginProfile.sanitized(
-            name: "First Last", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100)
+            name: "First Last", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100
+        )
         let added = LoginProfile.sanitized(
-            name: "Second Person", gridKey: "agni", customUrl: "", start: "home", lastLoginMs: 50)
+            name: "Second Person", gridKey: "agni", customUrl: "", start: "home", lastLoginMs: 50
+        )
         let next = upsertLoginProfile([existing], added)
         XCTAssertEqual(next.count, 2)
         XCTAssertEqual(next.map(\.name), ["First Last", "Second Person"])
@@ -146,16 +164,21 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testRemoveDeletesOnlyMatchingIdentity() {
         let keep = LoginProfile.sanitized(
-            name: "Keep Me", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100)
+            name: "Keep Me", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100
+        )
         let drop = LoginProfile.sanitized(
-            name: "Drop Me", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 200)
+            name: "Drop Me", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 200
+        )
         let sameNameOtherGrid = LoginProfile.sanitized(
-            name: "Drop Me", gridKey: "osgrid", customUrl: "", start: "last", lastLoginMs: 300)
+            name: "Drop Me", gridKey: "osgrid", customUrl: "", start: "last", lastLoginMs: 300
+        )
         let next = removeLoginProfile(
-            [keep, drop, sameNameOtherGrid], name: "drop me", gridKey: "AGNI")
+            [keep, drop, sameNameOtherGrid], name: "drop me", gridKey: "AGNI"
+        )
         XCTAssertEqual(
             next.map { $0.normalizedIdentity() },
-            [keep.normalizedIdentity(), sameNameOtherGrid.normalizedIdentity()])
+            [keep.normalizedIdentity(), sameNameOtherGrid.normalizedIdentity()]
+        )
     }
 
     // MARK: - Store (injected UserDefaults suite)
@@ -170,23 +193,26 @@ final class SavedAccountProfilesTests: XCTestCase {
         let defaults = makeTestDefaults()
         let profiles = [
             LoginProfile.sanitized(
-                name: "Newer", gridKey: "agni", customUrl: "", start: "home", lastLoginMs: 300),
+                name: "Newer", gridKey: "agni", customUrl: "", start: "home", lastLoginMs: 300
+            ),
             LoginProfile.sanitized(
-                name: "Older", gridKey: "osgrid", customUrl: "", start: "last", lastLoginMs: 100),
+                name: "Older", gridKey: "osgrid", customUrl: "", start: "last", lastLoginMs: 100
+            ),
         ]
         LoginProfileStore.save(profiles, to: defaults)
         let loaded = LoginProfileStore.load(from: defaults)
         XCTAssertEqual(
-            loaded.map { $0.normalizedIdentity() }, profiles.map { $0.normalizedIdentity() })
+            loaded.map { $0.normalizedIdentity() }, profiles.map { $0.normalizedIdentity() }
+        )
         XCTAssertEqual(loaded.map(\.lastLoginMs), [300, 100])
         XCTAssertEqual(loaded[0].start, "home")
     }
 
     func testStoreLoadOldBlobWithoutLastLoginMsDefaultsZero() {
         let defaults = makeTestDefaults()
-        let oldJson = """
-            [{"name":"First Last","gridKey":"agni","customUrl":"","start":"last"}]
-            """.data(using: .utf8)!
+        let oldJson = Data("""
+        [{"name":"First Last","gridKey":"agni","customUrl":"","start":"last"}]
+        """.utf8)
         defaults.set(oldJson, forKey: LoginProfileStore.defaultsKey)
         let loaded = LoginProfileStore.load(from: defaults)
         XCTAssertEqual(loaded.count, 1)
@@ -196,7 +222,7 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testStoreLoadCorruptBlobIsEmpty() {
         let defaults = makeTestDefaults()
-        defaults.set("not json at all".data(using: .utf8)!, forKey: LoginProfileStore.defaultsKey)
+        defaults.set(Data("not json at all".utf8), forKey: LoginProfileStore.defaultsKey)
         XCTAssertEqual(LoginProfileStore.load(from: defaults), [])
     }
 
@@ -205,9 +231,11 @@ final class SavedAccountProfilesTests: XCTestCase {
         let profiles = [
             LoginProfile(name: "   ", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 999),
             LoginProfile.sanitized(
-                name: "Older", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100),
+                name: "Older", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 100
+            ),
             LoginProfile.sanitized(
-                name: "Newer", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 200),
+                name: "Newer", gridKey: "agni", customUrl: "", start: "last", lastLoginMs: 200
+            ),
         ]
         LoginProfileStore.save(profiles, to: defaults)
         let loaded = LoginProfileStore.load(from: defaults)
@@ -216,10 +244,11 @@ final class SavedAccountProfilesTests: XCTestCase {
 
     func testStoreSaveCapsAtSixteenMostRecent() {
         let defaults = makeTestDefaults()
-        let profiles = (0..<17).map { i in
+        let profiles = (0 ..< 17).map { i in
             LoginProfile.sanitized(
                 name: "Resident \(i)", gridKey: "agni", customUrl: "", start: "last",
-                lastLoginMs: Int64(100 + i))
+                lastLoginMs: Int64(100 + i)
+            )
         }
         LoginProfileStore.save(profiles, to: defaults)
         let loaded = LoginProfileStore.load(from: defaults)
@@ -234,7 +263,8 @@ final class SavedAccountProfilesTests: XCTestCase {
         // Android chip label (`name · grid label`) is built in
         // the views, not in the model.
         let profile = LoginProfile.sanitized(
-            name: "First Last", gridKey: "agni", customUrl: "", start: "last")
+            name: "First Last", gridKey: "agni", customUrl: "", start: "last"
+        )
         XCTAssertEqual(profile.label, "First Last (agni)")
     }
 }

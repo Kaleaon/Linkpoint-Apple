@@ -110,7 +110,8 @@ enum ColorContrast {
         return LinkpointRGB(
             red: a.red + (b.red - a.red) * f,
             green: a.green + (b.green - a.green) * f,
-            blue: a.blue + (b.blue - a.blue) * f)
+            blue: a.blue + (b.blue - a.blue) * f
+        )
     }
 
     /// Adjust `fg` in lightness (blending toward white or black to
@@ -215,7 +216,7 @@ enum ColorContrast {
         if contrastRatio(target, bg) < minRatio { return nil }
         var lo = 0.0
         var hi = 1.0
-        for _ in 0..<16 {
+        for _ in 0 ..< 16 {
             let mid = (lo + hi) * 0.5
             let c = blend(fg, target, fraction: mid)
             if contrastRatio(c, bg) >= minRatio { hi = mid } else { lo = mid }
@@ -232,7 +233,7 @@ enum ColorContrast {
         }
         var lo = 0.0
         var hi = 1.0
-        for _ in 0..<16 {
+        for _ in 0 ..< 16 {
             let mid = (lo + hi) * 0.5
             let c = blend(fg, target, fraction: mid)
             if contrastRatio(c, bg1) >= minRatio && contrastRatio(c, bg2) >= minRatio {
@@ -253,7 +254,7 @@ enum ColorContrast {
         }
         var lo = 0.0
         var hi = 1.0
-        for _ in 0..<16 {
+        for _ in 0 ..< 16 {
             let mid = (lo + hi) * 0.5
             let c = blend(fg, target, fraction: mid)
             if backgrounds.allSatisfy({ contrastRatio(c, $0) >= minRatio }) {
@@ -356,7 +357,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 12,
         headerLetterSpacing: 0.25,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     static let terminal = LayoutPack(
         key: "terminal",
@@ -370,7 +372,8 @@ enum LayoutPacks {
         displayDesign: .monospaced, bodyDesign: .monospaced,
         spacingUnit: 8,
         headerLetterSpacing: 1.2,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let lcars = LayoutPack(
         key: "lcars",
@@ -384,7 +387,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 8,
         headerLetterSpacing: 1.5,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let metro = LayoutPack(
         key: "metro",
@@ -398,7 +402,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 12,
         headerLetterSpacing: -0.25,
-        headlineWeight: .light)
+        headlineWeight: .light
+    )
 
     static let ruleRail = LayoutPack(
         key: "rule_rail",
@@ -412,7 +417,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 1.4,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     static let press = LayoutPack(
         key: "press",
@@ -426,7 +432,8 @@ enum LayoutPacks {
         displayDesign: .serif, bodyDesign: .default,
         spacingUnit: 12,
         headerLetterSpacing: 0.4,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     static let orbital = LayoutPack(
         key: "orbital",
@@ -440,7 +447,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 1.0,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let compact = LayoutPack(
         key: "compact",
@@ -454,7 +462,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 8,
         headerLetterSpacing: 0.2,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     /// Mirror cycle 337 (Android a60b1d1c, release v2.0.0.106): the
     /// 4 packs Android gained — values verbatim from LayoutPacks.kt
@@ -472,7 +481,8 @@ enum LayoutPacks {
         displayDesign: .monospaced, bodyDesign: .monospaced,
         spacingUnit: 8,
         headerLetterSpacing: 1.3,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let stargate = LayoutPack(
         key: "stargate",
@@ -486,7 +496,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 1.4,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let liquidGlass = LayoutPack(
         key: "liquid_glass",
@@ -500,7 +511,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 12,
         headerLetterSpacing: 0.15,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     static let m3Expressive = LayoutPack(
         key: "m3_expressive",
@@ -514,7 +526,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 12,
         headerLetterSpacing: 0.1,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     /// Mirror cycle 370 (Android 853f4c00, release v2.0.0.107):
     /// the 5 classic app skin packs — values verbatim from
@@ -533,7 +546,8 @@ enum LayoutPacks {
         displayDesign: .monospaced, bodyDesign: .monospaced,
         spacingUnit: 8,
         headerLetterSpacing: 1.1,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let win95 = LayoutPack(
         key: "win95",
@@ -547,7 +561,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 8,
         headerLetterSpacing: 0.0,
-        headlineWeight: .bold)
+        headlineWeight: .bold
+    )
 
     static let frutigerAero = LayoutPack(
         key: "frutiger_aero",
@@ -561,7 +576,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 0.2,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     static let pspXmb = LayoutPack(
         key: "psp_xmb",
@@ -575,7 +591,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 0.45,
-        headlineWeight: .light)
+        headlineWeight: .light
+    )
 
     static let macAqua = LayoutPack(
         key: "mac_aqua",
@@ -589,7 +606,8 @@ enum LayoutPacks {
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 0.15,
-        headlineWeight: .semibold)
+        headlineWeight: .semibold
+    )
 
     static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact, pipBoy, stargate, liquidGlass, m3Expressive, winamp, win95, frutigerAero, pspXmb, macAqua]
     static let `default`: LayoutPack = polished
@@ -777,47 +795,56 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let ink2 = ColorContrast.ensureMinContrastAgainstBoth(rawInk2, bg1: rawBg, bg2: rawSurf)
 
     let pri = ColorContrast.ensureMinContrastAgainstAll(
-        palette.color("pri"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
+        palette.color("pri"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText
+    )
     let onPri = ColorContrast.bestOnColor(container: pri, preferred: palette.color("onpri"), alternate: ink)
 
     let rawPriC: LinkpointRGB = (forceVoid && palette.light)
         ? ColorContrast.blend(pri, rawBg, fraction: 0.72) : palette.color("priC")
     let onPriC = ColorContrast.bestOnColor(
-        container: rawPriC, preferred: palette.color("onpriC"), alternate: ink)
+        container: rawPriC, preferred: palette.color("onpriC"), alternate: ink
+    )
 
     let sec = ColorContrast.ensureMinContrastAgainstAll(
-        palette.color("sec"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
+        palette.color("sec"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText
+    )
     let onSec = ColorContrast.bestOnColor(container: sec, preferred: palette.color("onsec"), alternate: ink)
 
     let secContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(sec, rawSurf, fraction: 0.76)
         : ColorContrast.blend(sec, rawSurf2, fraction: 0.65)
     let onSecContainer = ColorContrast.bestOnColor(
-        container: secContainer, preferred: ink, alternate: rawBg)
+        container: secContainer, preferred: ink, alternate: rawBg
+    )
 
     let tert = ColorContrast.ensureMinContrastAgainstAll(
-        palette.color("sec2"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
+        palette.color("sec2"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText
+    )
     let onTert = ColorContrast.bestOnColor(container: tert, preferred: rawBg, alternate: ink)
 
     let tertContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(tert, rawSurf, fraction: 0.78)
         : ColorContrast.blend(tert, rawSurf2, fraction: 0.68)
     let onTertContainer = ColorContrast.bestOnColor(
-        container: tertContainer, preferred: ink, alternate: rawBg)
+        container: tertContainer, preferred: ink, alternate: rawBg
+    )
 
     let err = ColorContrast.ensureMinContrastAgainstBoth(palette.color("err"), bg1: rawBg, bg2: rawSurf)
     let onErr = ColorContrast.bestOnColor(
-        container: err, preferred: effectiveLight ? .white : rawBg, alternate: ink)
+        container: err, preferred: effectiveLight ? .white : rawBg, alternate: ink
+    )
     let errContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(err, .white, fraction: 0.84)
         : ColorContrast.blend(err, rawBg, fraction: 0.72)
     let onErrContainer = ColorContrast.bestOnColor(
-        container: errContainer, preferred: ink, alternate: err)
+        container: errContainer, preferred: ink, alternate: err
+    )
 
     let rawOutv: LinkpointRGB = forceVoid
         ? ColorContrast.blend(pri, rawSurf2, fraction: 0.55) : palette.color("outv")
     let outv = ColorContrast.ensureMinContrastAgainstAll(
-        rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: ColorContrast.wcagAAChrome)
+        rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: ColorContrast.wcagAAChrome
+    )
 
     let surfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
     let surfDefault = rawSurf
@@ -831,9 +858,11 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
 
     let inverseSurface = ink
     let inverseOnSurface = ColorContrast.bestOnColor(
-        container: inverseSurface, preferred: rawBg, alternate: rawSurf)
+        container: inverseSurface, preferred: rawBg, alternate: rawSurf
+    )
     let inversePrimary = ColorContrast.ensureMinContrast(
-        fg: pri, bg: inverseSurface, minRatio: ColorContrast.wcagAAChrome)
+        fg: pri, bg: inverseSurface, minRatio: ColorContrast.wcagAAChrome
+    )
 
     return LinkpointScheme(
         primary: pri,
@@ -871,7 +900,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
         surfaceContainerLow: surfLow,
         surfaceContainer: surfDefault,
         surfaceContainerHigh: surfHigh,
-        surfaceContainerHighest: surfHighest)
+        surfaceContainerHighest: surfHighest
+    )
 }
 
 /// Pure, unit-testable extra-tokens builder — a direct
@@ -897,18 +927,21 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
     let statusSurfaces = [bg, surf, surfLow, surf2]
     let ink = ColorContrast.ensureMinContrastAgainstBoth(
         (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink"),
-        bg1: bg, bg2: surf)
+        bg1: bg, bg2: surf
+    )
 
     func statusToken(_ raw: LinkpointRGB) -> LinkpointRGB {
         ColorContrast.ensureMinContrastAgainstAll(
-            raw, backgrounds: statusSurfaces, minRatio: ColorContrast.wcagAAText)
+            raw, backgrounds: statusSurfaces, minRatio: ColorContrast.wcagAAText
+        )
     }
     let ok = statusToken(palette.color("ok"))
     let warn = statusToken(palette.color("warn"))
     let info = statusToken(palette.color("info"))
     let badge = statusToken(palette.color("bdg"))
     let onBadge = ColorContrast.bestOnColor(
-        container: badge, preferred: palette.color("onbdg"), alternate: ink)
+        container: badge, preferred: palette.color("onbdg"), alternate: ink
+    )
     let onOk = ColorContrast.bestOnColor(container: ok, preferred: bg, alternate: ink)
     let onWarn = ColorContrast.bestOnColor(container: warn, preferred: bg, alternate: ink)
     let onInfo = ColorContrast.bestOnColor(container: info, preferred: bg, alternate: ink)
@@ -926,7 +959,8 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
         onOk: onOk,
         onWarn: onWarn,
         onInfo: onInfo,
-        isLight: effectiveLight)
+        isLight: effectiveLight
+    )
 }
 
 /// One resolved theme: palette + layout + their built scheme and
@@ -950,27 +984,28 @@ struct LinkpointTheme: Equatable {
             layout: layout,
             scheme: buildLinkpointScheme(palette: palette, layout: layout),
             extra: buildLinkpointExtraColors(palette: palette, layout: layout),
-            glassEffectsEnabled: glassEffectsEnabled)
+            glassEffectsEnabled: glassEffectsEnabled
+        )
     }
 
-/// The accent slots a matched on-colour can be resolved for —
-/// the Android `ThemedToolChrome.onColorFor` mapping, as an enum
-/// instead of a colour-equality match (Swift has no cheap
-/// `Color`-identity for these slots, and an enum cannot be
-/// misread). Primary and any custom accent fall back to
-/// `onPrimary`, exactly as Android does.
-enum LinkpointAccent {
-    case primary
-    case secondary
-    case tertiary
-    case error
-    case ok
-    case warn
-    case info
-    case badge
-    /// Any accent that is none of the slots above.
-    case custom
-}
+    /// The accent slots a matched on-colour can be resolved for —
+    /// the Android `ThemedToolChrome.onColorFor` mapping, as an enum
+    /// instead of a colour-equality match (Swift has no cheap
+    /// `Color`-identity for these slots, and an enum cannot be
+    /// misread). Primary and any custom accent fall back to
+    /// `onPrimary`, exactly as Android does.
+    enum LinkpointAccent {
+        case primary
+        case secondary
+        case tertiary
+        case error
+        case ok
+        case warn
+        case info
+        case badge
+        /// Any accent that is none of the slots above.
+        case custom
+    }
 
     /// A section header in the pack's casing (uppercase packs
     /// shout; the rest use the text as written).
@@ -1005,7 +1040,8 @@ enum LinkpointAccent {
             fg: accent,
             surface: surface,
             tintAlpha: alpha,
-            minRatio: ColorContrast.wcagAAText)
+            minRatio: ColorContrast.wcagAAText
+        )
     }
 
     /// The foreground token the theme pairs with `accent` when it
@@ -1067,8 +1103,7 @@ struct LinkpointThemeCache {
     ) -> LinkpointTheme {
         if cachedPaletteKey == paletteKey
             && cachedLayoutKey == layoutKey
-            && cachedGlassEffectsEnabled == glassEffectsEnabled
-        {
+            && cachedGlassEffectsEnabled == glassEffectsEnabled {
             return theme
         }
         cachedPaletteKey = paletteKey
@@ -1147,7 +1182,6 @@ extension View {
 // MARK: - Shared themed surface modifiers
 
 extension View {
-
     /// Applies the active `LinkpointTheme` screen canvas:
     /// themed background, contrasting foreground, primary accent
     /// tint, and light/dark color scheme polarity.
@@ -1228,7 +1262,8 @@ struct AppearanceValue: Equatable {
     var glassEffectsEnabled: Bool
 
     static let `default` = AppearanceValue(
-        layoutKey: LayoutPacks.default.key, paletteKey: Palettes.default.key, glassEffectsEnabled: true)
+        layoutKey: LayoutPacks.default.key, paletteKey: Palettes.default.key, glassEffectsEnabled: true
+    )
 
     /// The file header line.
     static let fileHeader = "# linkpoint-appearance v1"
@@ -1265,7 +1300,8 @@ struct AppearanceValue: Equatable {
         return AppearanceValue(
             layoutKey: LayoutPacks.byKey(layoutKey).key,
             paletteKey: Palettes.byKey(paletteKey).key,
-            glassEffectsEnabled: glassEffectsEnabled)
+            glassEffectsEnabled: glassEffectsEnabled
+        )
     }
 }
 
@@ -1274,7 +1310,6 @@ struct AppearanceValue: Equatable {
 /// one `appearance.txt` per account, sanitized account pieces, atomic
 /// writes. The shell owns the file; the catalogue lives in code.
 enum AppearanceStore {
-
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-appearance
     /// v1`), not in the name — a v2 format, if one ever lands,

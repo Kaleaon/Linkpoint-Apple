@@ -3,9 +3,9 @@
 // the iOS policy. No Xcode here: Apple proof pending.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class McpBridgeLifecyclePolicyTests: XCTestCase {
@@ -60,9 +60,11 @@ final class McpBridgeLifecyclePolicyTests: XCTestCase {
     func testIdleWatchdogConnectedAllows60Minutes() {
         let policy = running()
         XCTAssertFalse(policy.evaluateIdleWatchdog(
-            nowMs: 10_000 + 1_800_000, sessionConnected: true).stopped)
+            nowMs: 10_000 + 1_800_000, sessionConnected: true
+        ).stopped)
         XCTAssertTrue(policy.evaluateIdleWatchdog(
-            nowMs: 10_000 + 3_600_000, sessionConnected: true).stopped)
+            nowMs: 10_000 + 3_600_000, sessionConnected: true
+        ).stopped)
     }
 
     func testDisabledStartAndUninitialisedStart() {

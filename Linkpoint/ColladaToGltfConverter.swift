@@ -78,7 +78,6 @@ struct ColladaConversionResult {
 /// Collada (.dae) -> glTF 2.0 (.glb). Throws `AssetUploadError` on empty
 /// payload, malformed XML, or no triangulated geometry.
 enum ColladaToGltfConverter {
-
     private static let glbMagic: UInt32 = 0x46546C67 // "glTF"
     private static let glbVersion: UInt32 = 2
     private static let chunkJson: UInt32 = 0x4E4F534A // "JSON"
@@ -278,7 +277,7 @@ enum ColladaToGltfConverter {
                 var triCorners: [Int] = []
                 triCorners.reserveCapacity(cornerCount)
                 if vcountList.isEmpty {
-                    for c in 0..<(cornerCount - (cornerCount % 3)) { triCorners.append(c) }
+                    for c in 0 ..< (cornerCount - (cornerCount % 3)) { triCorners.append(c) }
                 } else {
                     var cursor = 0
                     for vc in vcountList {
@@ -288,7 +287,7 @@ enum ColladaToGltfConverter {
                         let (nextCursor, cursorOverflow) = cursor.addingReportingOverflow(vc)
                         if cursorOverflow || nextCursor > cornerCount { break }
                         if vc >= 3 {
-                            for k in 1..<(vc - 1) {
+                            for k in 1 ..< (vc - 1) {
                                 triCorners.append(cursor)
                                 triCorners.append(cursor + k)
                                 triCorners.append(cursor + k + 1)
@@ -434,7 +433,7 @@ enum ColladaToGltfConverter {
         func padBinTo4() {
             let rem = bin.count % 4
             if rem != 0 {
-                for _ in 0..<(4 - rem) { bin.append(0) }
+                for _ in 0 ..< (4 - rem) { bin.append(0) }
             }
         }
         func appendFloats(_ arr: [Float], target: Int) -> Int {
@@ -443,20 +442,20 @@ enum ColladaToGltfConverter {
             let byteLength = arr.count * 4
             if byteLength > 0 {
                 #if _endian(little)
-                arr.withUnsafeBytes { bin.append(contentsOf: $0) }
+                    arr.withUnsafeBytes { bin.append(contentsOf: $0) }
                 #else
-                bin.count = offset + byteLength
-                bin.withUnsafeMutableBytes { (rawBuf: UnsafeMutableRawBufferPointer) in
-                    var dst = offset
-                    for v in arr {
-                        let bits = v.bitPattern
-                        rawBuf[dst] = UInt8(bits & 0xFF)
-                        rawBuf[dst + 1] = UInt8((bits >> 8) & 0xFF)
-                        rawBuf[dst + 2] = UInt8((bits >> 16) & 0xFF)
-                        rawBuf[dst + 3] = UInt8((bits >> 24) & 0xFF)
-                        dst += 4
+                    bin.count = offset + byteLength
+                    bin.withUnsafeMutableBytes { (rawBuf: UnsafeMutableRawBufferPointer) in
+                        var dst = offset
+                        for v in arr {
+                            let bits = v.bitPattern
+                            rawBuf[dst] = UInt8(bits & 0xFF)
+                            rawBuf[dst + 1] = UInt8((bits >> 8) & 0xFF)
+                            rawBuf[dst + 2] = UInt8((bits >> 16) & 0xFF)
+                            rawBuf[dst + 3] = UInt8((bits >> 24) & 0xFF)
+                            dst += 4
+                        }
                     }
-                }
                 #endif
             }
             bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: byteLength, target: target))
@@ -511,7 +510,7 @@ enum ColladaToGltfConverter {
             let vCount = sm.positions.count / 3
             var minX = Float.infinity, minY = Float.infinity, minZ = Float.infinity
             var maxX = -Float.infinity, maxY = -Float.infinity, maxZ = -Float.infinity
-            for i in 0..<vCount {
+            for i in 0 ..< vCount {
                 let x = sm.positions[i * 3], y = sm.positions[i * 3 + 1], z = sm.positions[i * 3 + 2]
                 guard x.isFinite, y.isFinite, z.isFinite else {
                     throw AssetUploadError.conversionFailed("Non-finite vertex position in glTF accessor bounds")
@@ -634,7 +633,7 @@ enum ColladaToGltfConverter {
             guard let profile = eff.firstChild(named: "profile_COMMON"),
                   let tech = profile.firstChild(named: "technique") else { continue }
             guard let shader = tech.firstChild(named: "phong") ?? tech.firstChild(named: "blinn")
-                    ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
+                ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
             let diffuseColor = try (shader.firstChild(named: "diffuse")?.firstChild(named: "color")).map { try parseFloatList($0.text) }
             let emissionColor = try (shader.firstChild(named: "emission")?.firstChild(named: "color")).map { try parseFloatList($0.text) }
             let shininess: Float?
@@ -706,14 +705,16 @@ enum ColladaToGltfConverter {
     static func normalizeVec3Array(_ n: [Float]) -> [Float] {
         var n = n
         SceneMath.normalizeVec3Array(
-            &n, eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
+            &n, eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0)
+        )
         return n
     }
 
     static func computeNormals(_ p: [Float], indices idx: [Int]) -> [Float] {
         SceneMath.computeSmoothNormals(
             positions: p, indices: idx,
-            eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0))
+            eps: 1e-12, fallback: SceneMath.Vec3(0, 1, 0)
+        )
     }
 
     private static func clamp01(_ v: Float) -> Float { max(0, min(1, v)) }

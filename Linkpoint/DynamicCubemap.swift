@@ -144,7 +144,7 @@ enum DynamicCubemap {
         /// Total bytes of all faces at all levels.
         func totalBytes() -> Int {
             var total = 0
-            for level in 0..<levels { total += DynamicCubemap.faceCount * faceBytes(level) }
+            for level in 0 ..< levels { total += DynamicCubemap.faceCount * faceBytes(level) }
             return total
         }
 
@@ -158,7 +158,7 @@ enum DynamicCubemap {
             let src = data[level][face]
             var words = [UInt32]()
             words.reserveCapacity(s * s)
-            for i in 0..<(s * s) {
+            for i in 0 ..< (s * s) {
                 words.append(DynamicCubemap.packPixel(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]))
             }
             return words
@@ -168,7 +168,7 @@ enum DynamicCubemap {
         /// `levelBuffer(level:)` (+X -X +Y -Y +Z -Z).
         func faceWordOffsets(level: Int) -> [Int] {
             let s = levelSize(level)
-            return (0..<DynamicCubemap.faceCount).map { $0 * s * s }
+            return (0 ..< DynamicCubemap.faceCount).map { $0 * s * s }
         }
 
         /// All 6 faces at `level` packed contiguously (+X -X
@@ -179,7 +179,7 @@ enum DynamicCubemap {
         func levelBuffer(level: Int) -> [UInt32] {
             var words = [UInt32]()
             words.reserveCapacity(DynamicCubemap.faceCount * levelSize(level) * levelSize(level))
-            for face in 0..<DynamicCubemap.faceCount {
+            for face in 0 ..< DynamicCubemap.faceCount {
                 words.append(contentsOf: faceBuffer(level: level, face: face))
             }
             return words
@@ -206,7 +206,8 @@ enum DynamicCubemap {
             return DynamicCubemap.faceDirection(
                 face: face,
                 u: (Double(x) + 0.5) / Double(s),
-                v: (Double(y) + 0.5) / Double(s))
+                v: (Double(y) + 0.5) / Double(s)
+            )
         }
     }
 
@@ -254,20 +255,21 @@ enum DynamicCubemap {
     ) -> Cubemap? {
         guard let levels = levelsFor(size: size) else { return nil }
         var data = [[[Float]]]()
-        for level in 0..<levels {
+        for level in 0 ..< levels {
             let s = size >> level
             var faces = [[Float]]()
-            for _ in 0..<faceCount { faces.append([Float](repeating: 0, count: s * s * 3)) }
+            for _ in 0 ..< faceCount { faces.append([Float](repeating: 0, count: s * s * 3)) }
             data.append(faces)
         }
         // Level 0: the sky function, linearised.
-        for face in 0..<faceCount {
-            for y in 0..<size {
-                for x in 0..<size {
+        for face in 0 ..< faceCount {
+            for y in 0 ..< size {
+                for x in 0 ..< size {
                     let dir = faceDirection(
                         face: face,
                         u: (Double(x) + 0.5) / Double(size),
-                        v: (Double(y) + 0.5) / Double(size))
+                        v: (Double(y) + 0.5) / Double(size)
+                    )
                     let disp = srgbRadiance(dir[0], dir[1], dir[2])
                     let i = (y * size + x) * 3
                     data[0][face][i] = Float(WaterFog.srgbToLinear(disp.0))
@@ -278,14 +280,14 @@ enum DynamicCubemap {
         }
         // Mip chain: 2x2 box average of the parent, in linear
         // space.
-        for level in 1..<levels {
+        for level in 1 ..< levels {
             let parentSize = size >> (level - 1)
             let s = size >> level
-            for face in 0..<faceCount {
-                for y in 0..<s {
-                    for x in 0..<s {
+            for face in 0 ..< faceCount {
+                for y in 0 ..< s {
+                    for x in 0 ..< s {
                         let di = (y * s + x) * 3
-                        for c in 0..<3 {
+                        for c in 0 ..< 3 {
                             let a = data[level - 1][face][((2 * y) * parentSize + 2 * x) * 3 + c]
                             let b = data[level - 1][face][((2 * y) * parentSize + 2 * x + 1) * 3 + c]
                             let cc = data[level - 1][face][((2 * y + 1) * parentSize + 2 * x) * 3 + c]

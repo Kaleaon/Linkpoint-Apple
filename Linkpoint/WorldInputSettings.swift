@@ -220,7 +220,7 @@ struct WorldInputSettingsView: View {
     /// Routes movement control style changes through
     /// `SessionBridge.setMovementControlStyle(_:)` so the virtual joystick
     /// resets to neutral on every style switch.
-    var onControlStyleChange: ((MovementControlStyle) -> Void)? = nil
+    var onControlStyleChange: ((MovementControlStyle) -> Void)?
 
     @StateObject private var capture = WorldRebindCapture()
     @State private var showingCapture = false
@@ -265,13 +265,15 @@ struct WorldInputSettingsView: View {
                     subtitle: "World keys (WASD, arrows, E/C, F, Space) drive the avatar and camera.",
                     isOn: binding(\.keyboardEnabled),
                     label: "Hardware keyboard",
-                    hint: "Off means no world key is consumed — the keyboard types into text fields and drives menus only.")
+                    hint: "Off means no world key is consumed — the keyboard types into text fields and drives menus only."
+                )
                 inputToggle(
                     title: "Game Controller",
                     subtitle: "A connected controller drives the avatar and camera.",
                     isOn: binding(\.gamepadEnabled),
                     label: "Game controller",
-                    hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs.")
+                    hint: "Off means the controller feeds nothing — the keyboard and touch stay the only inputs."
+                )
             }
 
             Section("Controller mapping") {
@@ -296,36 +298,41 @@ struct WorldInputSettingsView: View {
                 inputSlider(
                     name: "Stick Deadzone",
                     value: binding(\.stickDeadzone),
-                    range: 0.04...0.40,
+                    range: 0.04 ... 0.40,
                     valueText: "\(Int((config.stickDeadzone * 100).rounded()))%",
                     label: "Stick deadzone",
-                    hint: "The stick deflection ignored as noise, as a percentage.")
+                    hint: "The stick deflection ignored as noise, as a percentage."
+                )
                 inputSlider(
                     name: "Camera Look Sensitivity",
                     value: binding(\.lookSensitivity),
-                    range: 0.25...2.5,
+                    range: 0.25 ... 2.5,
                     valueText: String(format: "%.2f×", config.lookSensitivity),
                     label: "Camera look sensitivity",
-                    hint: "How fast the camera turns for a given keyboard or stick movement.")
+                    hint: "How fast the camera turns for a given keyboard or stick movement."
+                )
                 inputSlider(
                     name: "Keyboard Turn Speed",
                     value: binding(\.turnSpeedRadPerSec),
-                    range: 0.8...4.0,
+                    range: 0.8 ... 4.0,
                     valueText: String(format: "%.1f rad/s", config.turnSpeedRadPerSec),
                     label: "Keyboard turn speed",
-                    hint: "How fast the avatar turns while a turn key is held.")
+                    hint: "How fast the avatar turns while a turn key is held."
+                )
                 inputToggle(
                     title: "Invert Look Y (Pitch)",
                     subtitle: nil,
                     isOn: binding(\.invertLookY),
                     label: "Invert look Y",
-                    hint: "Reverses the up/down look direction.")
+                    hint: "Reverses the up/down look direction."
+                )
                 inputToggle(
                     title: "Invert Look X (Yaw)",
                     subtitle: nil,
                     isOn: binding(\.invertLookX),
                     label: "Invert look X",
-                    hint: "Reverses the left/right look direction.")
+                    hint: "Reverses the left/right look direction."
+                )
             }
 
             Section("Touch joystick") {
@@ -400,10 +407,12 @@ struct WorldInputSettingsView: View {
                 primaryButton: .default(Text("Overwrite")) {
                     let next = config.withKeyBinding(
                         action: conflict.action, chord: conflict.chord,
-                        slot: conflict.slot, replaceConflict: true)
+                        slot: conflict.slot, replaceConflict: true
+                    )
                     applyConfig(next)
                 },
-                secondaryButton: .cancel())
+                secondaryButton: .cancel()
+            )
         }
         .onChange(of: capture.captured) { _, captured in
             guard let captured, let action = capture.action else { return }
@@ -568,7 +577,8 @@ struct WorldInputSettingsView: View {
             if let conflicting = config.findKeyConflict(action: action, chord: chord) {
                 conflict = WorldInputConflict(
                     action: action, chord: chord, slot: slot,
-                    conflictingAction: conflicting)
+                    conflictingAction: conflicting
+                )
             } else {
                 let next = config.withKeyBinding(action: action, chord: chord, slot: slot)
                 applyConfig(next)
@@ -595,7 +605,8 @@ struct WorldInputSettingsView: View {
         if let conflicting = config.findKeyConflict(action: action, chord: chord) {
             conflict = WorldInputConflict(
                 action: action, chord: chord, slot: capture.slot,
-                conflictingAction: conflicting)
+                conflictingAction: conflicting
+            )
         } else {
             let next = config.withKeyBinding(action: action, chord: chord, slot: capture.slot)
             applyConfig(next)

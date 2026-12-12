@@ -52,6 +52,7 @@ public enum SearchActionsPolicy {
     }
 
     // MARK: Host-scope launch survival (ViewerHost)
+
     //
     // Android launches teleportByRegionHandle / teleportToParcel
     // on the host scope, not the dialog composition scope, so
@@ -61,6 +62,7 @@ public enum SearchActionsPolicy {
     public enum TeleportLaunchScope: Equatable {
         case hostScopeSurvivesDialogClose
     }
+
     public static let teleportLaunchScope =
         TeleportLaunchScope.hostScopeSurvivesDialogClose
 
@@ -79,7 +81,8 @@ public enum SearchActionsPolicy {
         coords: MapSearchTeleportPolicy.DirectoryCoords
     ) -> DialogTeleportRoute {
         switch MapSearchTeleportPolicy.inspectorTeleport(
-            name: name, simName: simName, coords: coords) {
+            name: name, simName: simName, coords: coords
+        ) {
         case .byHandle(let handle, let x, let y, let z, let label):
             return .hostByRegionHandle(handle: handle, x: x, y: y,
                                        z: z, label: label)
@@ -91,6 +94,7 @@ public enum SearchActionsPolicy {
     }
 
     // MARK: teleportToParcel (ViewerSession)
+
     //
     // Order is Android's: connected (caller), RLVa location gate,
     // ParcelInfoRequest resolve (8s, cycle 433), then handle /
@@ -142,7 +146,8 @@ public enum SearchActionsPolicy {
                               y: info.localY, z: info.localZ)
         }
         return .destinationUnavailable(
-            notice: "Destination coordinates unavailable for " + info.name)
+            notice: "Destination coordinates unavailable for " + info.name
+        )
     }
 
     // awaitGroupProfile is an alias of requestGroupProfileAsync
@@ -150,6 +155,7 @@ public enum SearchActionsPolicy {
     public static let groupProfileAlias = "awaitGroupProfile"
 
     // MARK: Group modal alignment (GridSearchScreen)
+
     public struct GroupModalProfile: Equatable {
         public var name: String; public var memberCount: Int
         public var roleCount: Int; public var openEnrollment: Bool
@@ -183,7 +189,8 @@ public enum SearchActionsPolicy {
     }
 
     public static func insigniaContentDescription(
-        _ p: GroupModalProfile) -> String {
+        _ p: GroupModalProfile
+    ) -> String {
         groupTitle(p) + " insignia"
     }
 
@@ -204,12 +211,14 @@ public enum SearchActionsPolicy {
 
     // Fee banner: only non-members of an open, fee-charging group.
     public static func feeBannerVisible(
-        _ p: GroupModalProfile, isMember: Bool) -> Bool {
+        _ p: GroupModalProfile, isMember: Bool
+    ) -> Bool {
         !isMember && p.openEnrollment && p.membershipFee > 0
     }
 
     public static func feeBannerText(
-        _ p: GroupModalProfile, needsFeeConfirmation: Bool) -> String {
+        _ p: GroupModalProfile, needsFeeConfirmation: Bool
+    ) -> String {
         if needsFeeConfirmation {
             return "Confirm joining " + p.name + " for L$"
                 + String(p.membershipFee)
@@ -222,14 +231,16 @@ public enum SearchActionsPolicy {
     // Banner icon tint: tertiary while confirming, primary else.
     public enum FeeBannerTint: Equatable { case primary, tertiary }
     public static func feeBannerTint(
-        needsFeeConfirmation: Bool) -> FeeBannerTint {
+        needsFeeConfirmation: Bool
+    ) -> FeeBannerTint {
         needsFeeConfirmation ? .tertiary : .primary
     }
 
     // Founder Profile: hidden during fee confirmation and when
     // founder is the null UUID; name falls back to "Founder".
     public static func founderButtonVisible(
-        _ p: GroupModalProfile, needsFeeConfirmation: Bool) -> Bool {
+        _ p: GroupModalProfile, needsFeeConfirmation: Bool
+    ) -> Bool {
         !needsFeeConfirmation && p.founderId != nil
     }
 
@@ -257,22 +268,26 @@ public enum SearchActionsPolicy {
     public static let inviteOnlyLabel = "Invite Only"
 
     public static func confirmJoinLabel(
-        _ p: GroupModalProfile) -> String {
+        _ p: GroupModalProfile
+    ) -> String {
         "Confirm Join (L$" + String(p.membershipFee) + ")"
     }
 
     public static func activatedTagMessage(
-        _ p: GroupModalProfile) -> String {
+        _ p: GroupModalProfile
+    ) -> String {
         "Activated tag for " + p.name
     }
 
     public static func groupChatStartedMessage(
-        _ p: GroupModalProfile) -> String {
+        _ p: GroupModalProfile
+    ) -> String {
         "Group chat started for " + p.name
     }
 
     public static func joinResultMessage(
-        _ p: GroupModalProfile, ok: Bool) -> String {
+        _ p: GroupModalProfile, ok: Bool
+    ) -> String {
         ok ? "Joined " + p.name : "Could not join " + p.name
     }
 }

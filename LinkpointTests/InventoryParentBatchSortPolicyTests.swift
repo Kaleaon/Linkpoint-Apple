@@ -5,9 +5,9 @@
 // UNVERIFIED-ON-APPLE.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryParentBatchSortPolicyTests: XCTestCase {
@@ -21,7 +21,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         InventoryItemInfo(
             id: UUID(uuidString: id)!, parentId: parent,
             name: name, assetType: 6, description: "",
-            assetId: nil, invType: 6, crc32: crc)
+            assetId: nil, invType: 6, crc32: crc
+        )
     }
 
     func folder(_ id: UUID, _ name: String) -> InventoryFolderInfo {
@@ -36,7 +37,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
 
     func testCrossFolderMovesSortAndTouchedSource() {
         var state = InventoryParentBatchState(
-            snapshot: InventorySnapshot())
+            snapshot: InventorySnapshot()
+        )
         let moved = "11111111-0000-0000-0000-00000000000a"
         let first = state.mergeLive(
             folders: [folder(folderA, "Folder A"),
@@ -52,7 +54,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
                      folderB, "delta", crc: 201),
                 item("11111111-0000-0000-0000-000000000005",
                      folderB, "Beta", crc: 202),
-            ])
+            ]
+        )
         XCTAssertNotNil(first)
         XCTAssertEqual(names(state, folderA),
                        ["Alpha", "middle", "zeta"])
@@ -66,7 +69,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         // Move A -> B with crc 0: computed, source touched
         // (Android omits the source from touchedFolders).
         let second = state.mergeLive(folders: [], items: [
-            item(moved, folderB, "Charlie", crc: 0)])
+            item(moved, folderB, "Charlie", crc: 0),
+        ])
         XCTAssertEqual(names(state, folderA), ["Alpha", "zeta"])
         XCTAssertEqual(names(state, folderB),
                        ["Beta", "Charlie", "delta"])
@@ -74,13 +78,17 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         XCTAssertTrue(second!.event.folderIds.contains(folderB))
         XCTAssertNotEqual(
             state.items[folderB]!.first {
-                $0.id.uuidString.hasSuffix("000a") }!.crc32, 0)
+                $0.id.uuidString.hasSuffix("000a")
+            }!.crc32, 0
+        )
         XCTAssertEqual(state.parent(
-            of: UUID(uuidString: moved)!), folderB)
+            of: UUID(uuidString: moved)!
+        ), folderB)
 
         // Second move B -> C proves the index tracked it.
         _ = state.mergeLive(folders: [], items: [
-            item(moved, folderC, "Echo", crc: 303)])
+            item(moved, folderC, "Echo", crc: 303),
+        ])
         XCTAssertEqual(names(state, folderB), ["Beta", "delta"])
         XCTAssertEqual(names(state, folderC), ["Echo"])
         XCTAssertTrue(state.indexIsConsistent)
@@ -88,7 +96,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
 
     func testDuplicateReplacementMultiHopAndNullSkip() {
         var state = InventoryParentBatchState(
-            snapshot: InventorySnapshot())
+            snapshot: InventorySnapshot()
+        )
         let replace = "22222222-0000-0000-0000-00000000000a"
         let hop = "22222222-0000-0000-0000-00000000000b"
         _ = state.mergeLive(folders: [], items: [
@@ -116,7 +125,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         ])
         XCTAssertEqual(names(state, folderA), ["Apricot", "banana"])
         XCTAssertEqual(state.items[folderA]!.first {
-            $0.name == "Apricot" }!.crc32, 20)
+            $0.name == "Apricot"
+        }!.crc32, 20)
         XCTAssertEqual(names(state, folderB),
                        ["Apple", "cherry", "zebra"])
         XCTAssertEqual(names(state, folderC), ["HopEnd"])
@@ -128,7 +138,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
 
     func testEmptyBatchAndReplaceIdsAndStaleReport() {
         var state = InventoryParentBatchState(
-            snapshot: InventorySnapshot())
+            snapshot: InventorySnapshot()
+        )
         XCTAssertNil(state.mergeLive(folders: [], items: []))
         let keep = "33333333-0000-0000-0000-000000000001"
         let drop = "33333333-0000-0000-0000-000000000002"
@@ -137,10 +148,12 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
             item(drop, folderA, "drop"),
         ])
         let unknown = UUID(
-            uuidString: "33333333-0000-0000-0000-000000000099")!
+            uuidString: "33333333-0000-0000-0000-000000000099"
+        )!
         let result = state.mergeLive(
             folders: [], items: [],
-            replaceItemIds: [UUID(uuidString: drop)!, unknown])
+            replaceItemIds: [UUID(uuidString: drop)!, unknown]
+        )
         XCTAssertEqual(names(state, folderA), ["keep"])
         XCTAssertEqual(result!.staleReplaceIds, [unknown])
         XCTAssertNil(state.parent(of: UUID(uuidString: drop)!))
@@ -170,7 +183,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
 
     func testFetchedDescendentsCofAndDeleteMaintenance() {
         var state = InventoryParentBatchState(
-            snapshot: InventorySnapshot())
+            snapshot: InventorySnapshot()
+        )
         let one = "55555555-0000-0000-0000-000000000001"
         let two = "55555555-0000-0000-0000-000000000002"
         // Fetched path: batch-sorted once, null parent skip.
@@ -201,7 +215,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         XCTAssertEqual(
             state.registerAdded(folderId: folderB,
                                 newItems: [three, three]),
-            [three.id])
+            [three.id]
+        )
         state.unregisterRemoved(folderId: folderA,
                                 itemIds: [three.id])
         XCTAssertEqual(state.parent(of: three.id), folderB)
@@ -219,7 +234,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
 
         // Login reset clears index and items.
         _ = state.mergeLive(folders: [], items: [
-            item(one, folderC, "again")])
+            item(one, folderC, "again"),
+        ])
         state.resetForLogin(rootId: folderA,
                             folders: [folder(folderA, "Root")])
         XCTAssertTrue(state.items.isEmpty)
@@ -229,18 +245,21 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
 
     func testBulkBatchSortPassesNotWallClock() {
         var state = InventoryParentBatchState(
-            snapshot: InventorySnapshot())
+            snapshot: InventorySnapshot()
+        )
         var folders: [UUID] = []
         var initial: [InventoryItemInfo] = []
-        for f in 0..<50 {
+        for f in 0 ..< 50 {
             let fid = UUID(uuidString: String(
-                format: "66666666-0000-0000-0000-%012d", f))!
+                format: "66666666-0000-0000-0000-%012d", f
+            ))!
             folders.append(fid)
-            for i in 0..<20 {
+            for i in 0 ..< 20 {
                 initial.append(item(
                     String(format:
                         "77777777-0000-0000-%04d-%012d", f, i),
-                    fid, String(format: "Item_%d_%03d", f, i)))
+                    fid, String(format: "Item_%d_%03d", f, i)
+                ))
             }
         }
         _ = state.mergeLive(folders: [], items: initial)
@@ -249,14 +268,15 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         // 30 moves into 3 folders + 40 new into 2 folders:
         // exactly 5 destination sort passes, not 70.
         var batch: [InventoryItemInfo] = []
-        for i in 0..<30 {
+        for i in 0 ..< 30 {
             batch.append(initial[i * 20].withParent(folders[i % 3]))
         }
-        for i in 0..<40 {
+        for i in 0 ..< 40 {
             batch.append(item(
                 String(format:
                     "88888888-0000-0000-0000-%012d", i),
-                folders[10 + (i % 2)], "new_\(i)"))
+                folders[10 + (i % 2)], "new_\(i)"
+            ))
         }
         _ = state.mergeLive(folders: [], items: batch)
         XCTAssertEqual(state.lastBatchSortedFolders.count, 5)

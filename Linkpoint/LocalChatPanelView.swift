@@ -28,10 +28,10 @@ struct LocalChatPanelView: View {
     /// Optional explicit transcript height when embedded inside an outer
     /// `ScrollView` (such as `ConnectedView`). Leave `nil` in `DockedSessionView`
     /// so the transcript expands to fill the docked panel frame.
-    var transcriptHeight: CGFloat? = nil
+    var transcriptHeight: CGFloat?
 
     /// Optional focus-handoff callback forwarded to `ChatComposerView`.
-    var onMessageSent: (() -> Void)? = nil
+    var onMessageSent: (() -> Void)?
 
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?

@@ -27,7 +27,7 @@
 
 import Foundation
 #if canImport(linkpoint_base)
-import linkpoint_base
+    import linkpoint_base
 #endif
 
 /// Categories supported by the Local Asset Upload Studio (trunk `UploadAssetKind`).
@@ -179,7 +179,7 @@ struct ParsedGltfMaterial {
 
     private static func floatArray(_ value: Any?, count: Int, fallback: [Float]) -> [Float] {
         guard let arr = value as? [Any], arr.count >= count else { return fallback }
-        return (0..<count).map { i in floatValue(arr[i], fallback: fallback[i]) }
+        return (0 ..< count).map { i in floatValue(arr[i], fallback: fallback[i]) }
     }
 }
 
@@ -193,6 +193,7 @@ enum AssetInspection {
         let llMeshBytes: Data
         let diagnostics: MeshAssetDiagnosticReport
     }
+
     struct Image {
         let formatLabel: String
         let widthPx: Int
@@ -200,6 +201,7 @@ enum AssetInspection {
         let byteSize: Int
         let isPowerOfTwo: Bool
     }
+
     struct Animation {
         let formatLabel: String
         let jointCount: Int?
@@ -209,6 +211,7 @@ enum AssetInspection {
         let warning: String?
         let byteSize: Int
     }
+
     struct Sound {
         let formatLabel: String
         let channels: Int?
@@ -218,10 +221,12 @@ enum AssetInspection {
         let warning: String?
         let byteSize: Int
     }
+
     struct Material {
         let parsed: ParsedGltfMaterial
         let byteSize: Int
     }
+
     struct Text {
         let isLslScript: Bool
         let lineCount: Int
@@ -251,7 +256,6 @@ struct UploadedAssetReceipt: Identifiable, Equatable {
 /// preparation, pre-flight header inspection, SL permission bitmasks, and
 /// upload readiness gating (trunk `AssetUploadLogic`).
 enum AssetUploadLogic {
-
     static let permTransfer: Int = 0x00002000
     static let permModify: Int = 0x00004000
     static let permCopy: Int = 0x00008000
@@ -337,7 +341,7 @@ enum AssetUploadLogic {
             let chunkType = readUInt32LE(bytes, at: pos + 4)
             guard chunkLen >= 0, chunkLen <= bytes.count - (pos + 8) else { return nil }
             if chunkType == 0x4E4F534A {
-                let chunkData = bytes.subdata(in: (pos + 8)..<(pos + 8 + chunkLen))
+                let chunkData = bytes.subdata(in: (pos + 8) ..< (pos + 8 + chunkLen))
                 guard let obj = try? JSONSerialization.jsonObject(with: chunkData),
                       let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
                       let text = String(data: pretty, encoding: .utf8) else {
@@ -480,7 +484,7 @@ enum AssetUploadLogic {
         } else if bytes.count >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
             format = "JPEG"
         } else if bytes.count >= 12 && String(decoding: bytes.prefix(4), as: UTF8.self) == "RIFF"
-                    && String(decoding: bytes.subdata(in: 8..<12), as: UTF8.self) == "WEBP" {
+            && String(decoding: bytes.subdata(in: 8 ..< 12), as: UTF8.self) == "WEBP" {
             format = "WebP"
         } else if bytes.count >= 4 && bytes[0] == 0xFF && bytes[1] == 0x4F {
             format = "JPEG 2000"
@@ -508,16 +512,16 @@ enum AssetUploadLogic {
         }
         if bytes.count >= 44
             && String(decoding: bytes.prefix(4), as: UTF8.self) == "RIFF"
-            && String(decoding: bytes.subdata(in: 8..<12), as: UTF8.self) == "WAVE" {
+            && String(decoding: bytes.subdata(in: 8 ..< 12), as: UTF8.self) == "WAVE" {
             var audioFormat = -1
-            var channels: Int? = nil
-            var sampleRate: Int? = nil
+            var channels: Int?
+            var sampleRate: Int?
             var byteRate = 0
-            var bitsPerSample: Int? = nil
+            var bitsPerSample: Int?
             var dataBytes = 0
             var pos = 12
             while pos + 8 <= bytes.count {
-                let chunkId = String(decoding: bytes.subdata(in: pos..<(pos + 4)), as: UTF8.self)
+                let chunkId = String(decoding: bytes.subdata(in: pos ..< (pos + 4)), as: UTF8.self)
                 let chunkSize = Int(readInt32LE(bytes, at: pos + 4))
                 let dataStart = pos + 8
                 if chunkSize < 0 || dataStart > bytes.count { break }
@@ -589,7 +593,7 @@ enum AssetUploadLogic {
             let subVersion = Int(readUInt16LE(bytes, at: 2))
             let priority = Int(readInt32LE(bytes, at: 4))
             let duration = readFloat32LE(bytes, at: 8)
-            let plausible = version == 1 && subVersion == 0 && (-1...6).contains(priority)
+            let plausible = version == 1 && subVersion == 0 && (-1 ... 6).contains(priority)
                 && duration.isFinite && duration >= 0 && duration <= 600
             return AssetInspection.Animation(
                 formatLabel: plausible ? "Second Life Binary (.anim v\(version).\(subVersion))" : "Animation Binary",
@@ -736,7 +740,7 @@ func readInt16LE(_ data: Data, at offset: Int) -> Int16 {
 func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
     guard offset + 4 <= data.count else { return 0 }
     var value: UInt32 = 0
-    for i in 0..<4 { value |= UInt32(data[offset + i]) << (8 * i) }
+    for i in 0 ..< 4 { value |= UInt32(data[offset + i]) << (8 * i) }
     return value
 }
 
@@ -751,6 +755,6 @@ func readFloat32LE(_ data: Data, at offset: Int) -> Float {
 func readFloat64LE(_ data: Data, at offset: Int) -> Double {
     guard offset + 8 <= data.count else { return 0 }
     var bits: UInt64 = 0
-    for i in 0..<8 { bits |= UInt64(data[offset + i]) << (8 * i) }
+    for i in 0 ..< 8 { bits |= UInt64(data[offset + i]) << (8 * i) }
     return Double(bitPattern: bits)
 }

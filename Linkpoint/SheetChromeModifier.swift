@@ -83,16 +83,16 @@ struct SheetChromeModifier: ViewModifier {
         if embeddedInNavigationStack {
             content
                 .navigationTitle(title)
-                #if os(iOS)
+            #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                #endif
+            #endif
         } else {
             NavigationStack {
                 content
                     .navigationTitle(title)
-                    #if os(iOS)
+                #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
-                    #endif
+                #endif
                     .toolbar {
                         if showsDismissButton {
                             ToolbarItem(placement: dismissPlacement) {

@@ -15,19 +15,19 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryShoppingToolsTests: XCTestCase {
-
     // MARK: - Primary tap: texture opens the preview (Android test change)
 
     private func item(assetType: Int, name: String = "Item") -> InventoryItemInfo {
         InventoryItemInfo(
             id: UUID(), parentId: UUID(), name: name,
-            assetType: assetType, description: "", assetId: UUID())
+            assetType: assetType, description: "", assetId: UUID()
+        )
     }
 
     func testTexturePrimaryTapOpensPreview() {
@@ -35,29 +35,34 @@ final class InventoryShoppingToolsTests: XCTestCase {
         // OPEN_ACTION_SHEET to OPEN_TEXTURE_PREVIEW in a60b1d1c.
         XCTAssertEqual(
             InventoryActionLogic.primaryTapDecision(item(assetType: 0)),
-            .openTexturePreview)
+            .openTexturePreview
+        )
     }
 
     func testObjectPrimaryTapStillOpensActionSheet() {
         // Android: object item (assetType 6) stays OPEN_ACTION_SHEET.
         XCTAssertEqual(
             InventoryActionLogic.primaryTapDecision(item(assetType: 6, name: "Boxed Jacket")),
-            .openActionSheet)
+            .openActionSheet
+        )
     }
 
     func testLandmarkAndNotecardDecisionsUnchanged() {
         XCTAssertEqual(
             InventoryActionLogic.primaryTapDecision(item(assetType: 3)),
-            .openLandmarkTeleportConfirm)
+            .openLandmarkTeleportConfirm
+        )
         XCTAssertEqual(
             InventoryActionLogic.primaryTapDecision(item(assetType: 7)),
-            .openNotecardReader)
+            .openNotecardReader
+        )
     }
 
     func testAnimationDecisionUnchanged() {
         XCTAssertEqual(
             InventoryActionLogic.primaryTapDecision(item(assetType: 20)),
-            .openActionSheet)
+            .openActionSheet
+        )
     }
 
     func testAssetConstants() {
@@ -72,16 +77,20 @@ final class InventoryShoppingToolsTests: XCTestCase {
     func testBannerTitlesAndDetails() {
         XCTAssertEqual(
             UnpackProgressState.working(itemName: "Boxed Jacket", stepLabel: "Rezzing box in front of avatar…").title,
-            "Unpacking Boxed Jacket")
+            "Unpacking Boxed Jacket"
+        )
         XCTAssertEqual(
             UnpackProgressState.working(itemName: "Boxed Jacket", stepLabel: "Rezzing box in front of avatar…").detail,
-            "Rezzing box in front of avatar…")
+            "Rezzing box in front of avatar…"
+        )
         XCTAssertEqual(
             UnpackProgressState.done(itemName: "Boxed Jacket", summary: "Copied 3 items into \"Boxed Jacket\".").title,
-            "Unpacked Boxed Jacket")
+            "Unpacked Boxed Jacket"
+        )
         XCTAssertEqual(
             UnpackProgressState.error(itemName: "Boxed Jacket", reason: "Not connected to a region.").title,
-            "Could not unpack Boxed Jacket")
+            "Could not unpack Boxed Jacket"
+        )
         XCTAssertEqual(UnpackProgressState.idle.title, "")
         XCTAssertEqual(UnpackProgressState.idle.detail, "")
     }
@@ -93,17 +102,21 @@ final class InventoryShoppingToolsTests: XCTestCase {
         XCTAssertEqual(UnpackStepLabels.cleaningUp, "Cleaning up temporary box…")
         XCTAssertEqual(
             UnpackStepLabels.doneSummary(copied: 1, boxName: "Boxed Jacket"),
-            "Copied 1 item into \"Boxed Jacket\".")
+            "Copied 1 item into \"Boxed Jacket\"."
+        )
         XCTAssertEqual(
             UnpackStepLabels.doneSummary(copied: 3, boxName: "Boxed Jacket"),
-            "Copied 3 items into \"Boxed Jacket\".")
+            "Copied 3 items into \"Boxed Jacket\"."
+        )
         XCTAssertEqual(UnpackStepLabels.notConnected, "Not connected to a region.")
         XCTAssertEqual(
             UnpackStepLabels.boxDidNotRez,
-            "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.")
+            "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox."
+        )
         XCTAssertEqual(
             UnpackStepLabels.noCopyableItems(boxName: "Boxed Jacket"),
-            "No copyable items were found inside \"Boxed Jacket\" (it may use a touch-to-unpack script — try wearing or touching it in-world).")
+            "No copyable items were found inside \"Boxed Jacket\" (it may use a touch-to-unpack script — try wearing or touching it in-world)."
+        )
     }
 
     // MARK: - Rezzed-object matcher
@@ -126,7 +139,8 @@ final class InventoryShoppingToolsTests: XCTestCase {
             candidate(localId: 5),
         ]
         XCTAssertEqual(
-            firstRezzedCandidate(beforeLocalIds: [1], objects: objects, boxName: "Boxed Jacket")?.localId, 4)
+            firstRezzedCandidate(beforeLocalIds: [1], objects: objects, boxName: "Boxed Jacket")?.localId, 4
+        )
     }
 
     func testMatcherNamePriorityWhenNameAvailable() {
@@ -135,9 +149,11 @@ final class InventoryShoppingToolsTests: XCTestCase {
             candidate(localId: 5, name: "Boxed Jacket"),
         ]
         XCTAssertEqual(
-            firstRezzedCandidate(beforeLocalIds: [], objects: objects, boxName: "Boxed Jacket")?.localId, 5)
+            firstRezzedCandidate(beforeLocalIds: [], objects: objects, boxName: "Boxed Jacket")?.localId, 5
+        )
         XCTAssertEqual(
-            firstRezzedCandidate(beforeLocalIds: [], objects: objects, boxName: "BOXED JACKET")?.localId, 5)
+            firstRezzedCandidate(beforeLocalIds: [], objects: objects, boxName: "BOXED JACKET")?.localId, 5
+        )
     }
 
     func testMatcherReturnsNilWhenNothingNew() {
@@ -165,10 +181,12 @@ final class InventoryShoppingToolsTests: XCTestCase {
     func testTextureInfoLine() {
         XCTAssertEqual(
             TexturePixelConversion.infoLine(width: 512, height: 512, hasAlpha: true),
-            "512 × 512px · RGBA (alpha)")
+            "512 × 512px · RGBA (alpha)"
+        )
         XCTAssertEqual(
             TexturePixelConversion.infoLine(width: 256, height: 128, hasAlpha: false),
-            "256 × 128px · RGB opaque")
+            "256 × 128px · RGB opaque"
+        )
     }
 
     func testZoomPanClamps() {
@@ -176,10 +194,12 @@ final class InventoryShoppingToolsTests: XCTestCase {
         XCTAssertEqual(TexturePixelConversion.clampedZoom(0.2), 1)
         XCTAssertEqual(
             TexturePixelConversion.clampedPan(zoom: 1, pan: CGSize(width: 50, height: 50), change: CGSize(width: 10, height: 10)),
-            .zero)
+            .zero
+        )
         XCTAssertEqual(
             TexturePixelConversion.clampedPan(zoom: 2, pan: CGSize(width: 350, height: 0), change: CGSize(width: 50, height: 0)),
-            CGSize(width: 360, height: 0))
+            CGSize(width: 360, height: 0)
+        )
     }
 
     // MARK: - Notecard editor rules

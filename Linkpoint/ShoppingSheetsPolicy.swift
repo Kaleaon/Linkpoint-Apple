@@ -251,12 +251,15 @@ struct UnpackVerificationTracker: Equatable {
             return .unconfirmed(
                 itemName: boxName,
                 reason: SafeUnpackPolicy.unconfirmedReason(boxName: boxName),
-                boxLocalId: boxLocalId)
+                boxLocalId: boxLocalId
+            )
         }
         return .done(
             itemName: boxName,
             summary: SafeUnpackPolicy.verifiedSummary(
-                confirmed: confirmed, copied: copied, boxName: boxName))
+                confirmed: confirmed, copied: copied, boxName: boxName
+            )
+        )
     }
 }
 

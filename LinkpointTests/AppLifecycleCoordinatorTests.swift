@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 @MainActor
@@ -42,7 +42,6 @@ private final class MockBackgroundTaskDriver: BackgroundTaskDriver {
 }
 
 final class AppLifecycleCoordinatorTests: XCTestCase {
-
     // MARK: - Background diagnostics flush & expiration
 
     @MainActor
@@ -305,30 +304,30 @@ final class AppLifecycleCoordinatorTests: XCTestCase {
     // MARK: - App-Host Integration (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
-    @MainActor
-    func testSessionBridgeClearLiveSessionStateAndResolvedInfoPlistMetadata() {
-        let info = Bundle.main.infoDictionary ?? [:]
-        XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
-        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
-        XCTAssertEqual(info["CFBundleVersion"] as? String, "1")
+        @MainActor
+        func testSessionBridgeClearLiveSessionStateAndResolvedInfoPlistMetadata() {
+            let info = Bundle.main.infoDictionary ?? [:]
+            XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
+            XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
+            XCTAssertEqual(info["CFBundleVersion"] as? String, "1")
 
-        let localNetworkDesc = info["NSLocalNetworkUsageDescription"] as? String ?? ""
-        XCTAssertFalse(localNetworkDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            let localNetworkDesc = info["NSLocalNetworkUsageDescription"] as? String ?? ""
+            XCTAssertFalse(localNetworkDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-        let micDesc = info["NSMicrophoneUsageDescription"] as? String ?? ""
-        XCTAssertFalse(micDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            let micDesc = info["NSMicrophoneUsageDescription"] as? String ?? ""
+            XCTAssertFalse(micDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-        XCTAssertNil(info["UIBackgroundModes"])
+            XCTAssertNil(info["UIBackgroundModes"])
 
-        let bridge = SessionBridge()
-        bridge.clearLiveSessionState(nextState: .failed(message: AppLifecycleCoordinator.suspendedDisconnectMessage))
-        XCTAssertEqual(
-            bridge.state,
-            .failed(message: AppLifecycleCoordinator.suspendedDisconnectMessage)
-        )
-        bridge.clearLiveSessionState(nextState: .idle)
-        XCTAssertEqual(bridge.state, .idle)
-    }
+            let bridge = SessionBridge()
+            bridge.clearLiveSessionState(nextState: .failed(message: AppLifecycleCoordinator.suspendedDisconnectMessage))
+            XCTAssertEqual(
+                bridge.state,
+                .failed(message: AppLifecycleCoordinator.suspendedDisconnectMessage)
+            )
+            bridge.clearLiveSessionState(nextState: .idle)
+            XCTAssertEqual(bridge.state, .idle)
+        }
     #endif
 
     // MARK: - Helpers

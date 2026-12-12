@@ -14,13 +14,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AppearancePreviewTests: XCTestCase {
-
     private var darkInk: PaletteDef {
         // key "ink" is in the Terminal & Neon set
         // (`Theme.swift`: `PaletteDef.family`); dark, so the
@@ -46,7 +45,8 @@ final class AppearancePreviewTests: XCTestCase {
             displayDesign: .default, bodyDesign: .default,
             spacingUnit: 8,
             headerLetterSpacing: 0.2,
-            headlineWeight: .semibold)
+            headlineWeight: .semibold
+        )
     }
 
     // MARK: - previewTitle (AppearancePicker.kt:313-317 + SettingsThemeStyle.kt:83-84)
@@ -56,7 +56,8 @@ final class AppearancePreviewTests: XCTestCase {
         // (`uppercaseHeaders` is true for the Pip-Boy pack).
         XCTAssertEqual(
             LiveDesignPreviewCard.previewTitle(layout: LayoutPacks.pipBoy, palette: darkInk),
-            "[ PIP-BOY · INK ]")
+            "[ PIP-BOY · INK ]"
+        )
     }
 
     func testPreviewTitleStargateUppercasedNotBracketed() {
@@ -64,20 +65,23 @@ final class AppearancePreviewTests: XCTestCase {
         // not bracket — only PIP_BOY brackets.
         XCTAssertEqual(
             LiveDesignPreviewCard.previewTitle(layout: LayoutPacks.stargate, palette: darkInk),
-            "STARGATE COMMAND · INK")
+            "STARGATE COMMAND · INK"
+        )
     }
 
     func testPreviewTitleLiquidGlassNotUppercased() {
         // LIQUID_GLASS keeps its case (`uppercaseHeaders` false).
         XCTAssertEqual(
             LiveDesignPreviewCard.previewTitle(layout: LayoutPacks.liquidGlass, palette: darkInk),
-            "Liquid Glass · Ink")
+            "Liquid Glass · Ink"
+        )
     }
 
     func testPreviewTitleM3NotUppercased() {
         XCTAssertEqual(
             LiveDesignPreviewCard.previewTitle(layout: LayoutPacks.m3Expressive, palette: darkInk),
-            "Material 3 Expressive · Ink")
+            "Material 3 Expressive · Ink"
+        )
     }
 
     // MARK: - badgeLabels (AppearancePicker.kt:336-346)
@@ -85,22 +89,28 @@ final class AppearancePreviewTests: XCTestCase {
     func testBadgeLabelsPipBoyCrtOff() {
         XCTAssertEqual(
             LiveDesignPreviewCard.badgeLabels(
-                layout: LayoutPacks.pipBoy, palette: darkInk, crtEffectsEnabled: false),
-            ["Terminal & Neon", "CRT OFF"])
+                layout: LayoutPacks.pipBoy, palette: darkInk, crtEffectsEnabled: false
+            ),
+            ["Terminal & Neon", "CRT OFF"]
+        )
     }
 
     func testBadgeLabelsPipBoyCrtOn() {
         XCTAssertEqual(
             LiveDesignPreviewCard.badgeLabels(
-                layout: LayoutPacks.pipBoy, palette: darkInk, crtEffectsEnabled: true),
-            ["Terminal & Neon", "CRT ON"])
+                layout: LayoutPacks.pipBoy, palette: darkInk, crtEffectsEnabled: true
+            ),
+            ["Terminal & Neon", "CRT ON"]
+        )
     }
 
     func testBadgeLabelsNonPipBoyDark() {
         XCTAssertEqual(
             LiveDesignPreviewCard.badgeLabels(
-                layout: LayoutPacks.stargate, palette: darkInk, crtEffectsEnabled: false),
-            ["Terminal & Neon", "Dark"])
+                layout: LayoutPacks.stargate, palette: darkInk, crtEffectsEnabled: false
+            ),
+            ["Terminal & Neon", "Dark"]
+        )
     }
 
     func testBadgeLabelsNonPipBoyDaylight() {
@@ -108,16 +118,20 @@ final class AppearancePreviewTests: XCTestCase {
         // badge — both labels read "Daylight".
         XCTAssertEqual(
             LiveDesignPreviewCard.badgeLabels(
-                layout: LayoutPacks.liquidGlass, palette: lightDay, crtEffectsEnabled: false),
-            ["Daylight", "Daylight"])
+                layout: LayoutPacks.liquidGlass, palette: lightDay, crtEffectsEnabled: false
+            ),
+            ["Daylight", "Daylight"]
+        )
     }
 
     func testBadgeLabelsAlwaysTwoForEveryPack() {
         for layout in LayoutPacks.all {
             XCTAssertEqual(
                 LiveDesignPreviewCard.badgeLabels(
-                    layout: layout, palette: darkInk, crtEffectsEnabled: false).count,
-                2, "badgeLabels must return exactly two labels for \(layout.key)")
+                    layout: layout, palette: darkInk, crtEffectsEnabled: false
+                ).count,
+                2, "badgeLabels must return exactly two labels for \(layout.key)"
+            )
         }
     }
 
@@ -127,14 +141,17 @@ final class AppearancePreviewTests: XCTestCase {
         // `borderWidth.coerceAtLeast(1.dp)`: a zero-width pack
         // still draws a 1 pt border.
         XCTAssertEqual(
-            LiveDesignPreviewCard.cardBorderWidth(layout: zeroBorderLayout()), 1)
+            LiveDesignPreviewCard.cardBorderWidth(layout: zeroBorderLayout()), 1
+        )
     }
 
     func testCardBorderWidthKeepsPackWidth() {
         // PIP_BOY 1.5 and LIQUID_GLASS 1 are kept verbatim.
         XCTAssertEqual(
-            LiveDesignPreviewCard.cardBorderWidth(layout: LayoutPacks.pipBoy), 1.5)
+            LiveDesignPreviewCard.cardBorderWidth(layout: LayoutPacks.pipBoy), 1.5
+        )
         XCTAssertEqual(
-            LiveDesignPreviewCard.cardBorderWidth(layout: LayoutPacks.liquidGlass), 1)
+            LiveDesignPreviewCard.cardBorderWidth(layout: LayoutPacks.liquidGlass), 1
+        )
     }
 }

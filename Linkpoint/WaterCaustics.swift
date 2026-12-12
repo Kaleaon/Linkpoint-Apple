@@ -81,7 +81,6 @@ import Foundation
 /// caustics (spec §3; Phase 5 track, step (c)+(d)) —
 /// the Swift mirror of the trunk water.mat C behaviour.
 enum WaterCaustics {
-
     /// The uniform name the material must satisfy.
     static let uniformName = "uCaustics"
 
@@ -94,7 +93,7 @@ enum WaterCaustics {
     /// (WaterPrim.swift) already clamps it on the way
     /// in; the clamp here is the trunk's second line of
     /// defence, not a re-parse.
-    static let range: ClosedRange<Float> = 0...10
+    static let range: ClosedRange<Float> = 0 ... 10
 
     /// The region water's caustics: always 0. Region
     /// water never sets anything and stays at the .mat

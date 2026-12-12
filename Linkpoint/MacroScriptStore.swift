@@ -28,7 +28,6 @@ import Foundation
 /// calls, no session needed, so the console can load and save the
 /// script before any login (the run itself needs a session).
 enum MacroScriptStore {
-
     /// The starter script written when an account has no file yet:
     /// a commented tour of the v1 DSL. Nothing in it acts on the
     /// world except a `print` — the first run is safe to watch.
@@ -39,18 +38,18 @@ enum MacroScriptStore {
     /// conditionals, or loops in v1 — the template does not invent
     /// any.
     static let starterScript = """
-        # Linkpoint automation script — the macro DSL (U-59).
-        # One command per line. Runs once at login, as LOCAL_FILE.
-        # Commands: say / whisper / shout "text", im <uuid> "text",
-        # teleport <region> [x y z], home, sit, stand,
-        # moveitem <item-uuid> <folder-uuid> ["name"],
-        # wait <seconds>, print "text", stop.
-        # Callbacks: on chat [from <uuid>] <command>
-        #            on im [from <uuid>] <command>
-        # No variables, conditionals, or loops in v1.
-        print "Automation script loaded."
-        # on chat say "Hello!"
-        """
+    # Linkpoint automation script — the macro DSL (U-59).
+    # One command per line. Runs once at login, as LOCAL_FILE.
+    # Commands: say / whisper / shout "text", im <uuid> "text",
+    # teleport <region> [x y z], home, sit, stand,
+    # moveitem <item-uuid> <folder-uuid> ["name"],
+    # wait <seconds>, print "text", stop.
+    # Callbacks: on chat [from <uuid>] <command>
+    #            on im [from <uuid>] <command>
+    # No variables, conditionals, or loops in v1.
+    print "Automation script loaded."
+    # on chat say "Hello!"
+    """
 
     private static let store = AccountFileStore(
         category: "macros",

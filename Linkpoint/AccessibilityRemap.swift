@@ -274,7 +274,6 @@ struct AccessibilityRemapLatch {
 /// (a stale label must not resurrect a dead binding);
 /// a missing section is exactly the defaults.
 enum AccessibilityRemapStore {
-
     /// The file name inside the account directory.
     static let fileName = "input-mappings.json"
 

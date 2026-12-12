@@ -81,14 +81,13 @@
 
 import Foundation
 #if canImport(Combine)
-import Combine
+    import Combine
 #else
-protocol ObservableObject: AnyObject {}
-@propertyWrapper
-struct Published<Value> {
-    var wrappedValue: Value
-    init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
-}
+    protocol ObservableObject: AnyObject {}
+    @propertyWrapper
+    struct Published<Value> {
+        var wrappedValue: Value
+    }
 #endif
 
 /// Logical action categories for the Controls & Keybindings settings screen.
@@ -273,23 +272,23 @@ enum WorldKey: String, CaseIterable, Hashable {
 /// A physical gamepad button. `rawValue` is the stable shell-owned name;
 /// the GCController element mapping is the adapter's pin (O-U74-IOS-3).
 enum WorldGamepadButton: String, CaseIterable, Hashable {
-    case buttonA = "buttonA"
-    case buttonB = "buttonB"
-    case buttonX = "buttonX"
-    case buttonY = "buttonY"
-    case l1 = "l1"
-    case r1 = "r1"
-    case l2 = "l2"
-    case r2 = "r2"
-    case l3 = "l3"
-    case r3 = "r3"
-    case start = "start"
-    case select = "select"
-    case dpadUp = "dpadUp"
-    case dpadDown = "dpadDown"
-    case dpadLeft = "dpadLeft"
-    case dpadRight = "dpadRight"
-    case dpadCenter = "dpadCenter"
+    case buttonA
+    case buttonB
+    case buttonX
+    case buttonY
+    case l1
+    case r1
+    case l2
+    case r2
+    case l3
+    case r3
+    case start
+    case select
+    case dpadUp
+    case dpadDown
+    case dpadLeft
+    case dpadRight
+    case dpadCenter
 
     var displayLabel: String {
         switch self {
@@ -470,7 +469,7 @@ struct GamepadLiveState: Equatable {
     var rightStickY: Float = 0
     var leftTrigger: Float = 0
     var rightTrigger: Float = 0
-    var lastButton: WorldGamepadButton? = nil
+    var lastButton: WorldGamepadButton?
 }
 
 /// A keyboard chord: a key + modifier flags (trunk `KeyChord`).
@@ -843,7 +842,7 @@ struct WorldInputConfig: Equatable {
 
         for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let eq = line.firstIndex(of: "=") else { continue }
-            let k = String(line[line.startIndex..<eq]).trimmingCharacters(in: .whitespaces)
+            let k = String(line[line.startIndex ..< eq]).trimmingCharacters(in: .whitespaces)
             let rawValueSlice = String(line[line.index(after: eq)...])
             let v = rawValueSlice.trimmingCharacters(in: .whitespacesAndNewlines)
             switch k {
@@ -906,9 +905,9 @@ struct WorldInputAxes: Equatable {
 
     var hasMotion: Bool {
         abs(moveForward) > 0.01 || abs(moveStrafe) > 0.01 ||
-        abs(moveUp) > 0.01 || abs(turnYaw) > 0.01 ||
-        abs(lookYaw) > 0.01 || abs(lookPitch) > 0.01 ||
-        abs(zoomDelta) > 0.01
+            abs(moveUp) > 0.01 || abs(turnYaw) > 0.01 ||
+            abs(lookYaw) > 0.01 || abs(lookPitch) > 0.01 ||
+            abs(zoomDelta) > 0.01
     }
 }
 
@@ -1304,10 +1303,9 @@ final class WorldInputController: ObservableObject {
         // Exact chord match with modifiers (D78.3): Shift+A matches
         // STRAFE_LEFT before A matches TURN_LEFT, with no dependence
         // on dictionary iteration order.
-        for (action, chords) in config.keyBindings {
-            if chords.contains(where: { $0.matches(key: key, shift: shift, ctrl: ctrl, alt: alt) }) {
-                return action
-            }
+        for (action, chords) in config.keyBindings
+            where chords.contains(where: { $0.matches(key: key, shift: shift, ctrl: ctrl, alt: alt) }) {
+            return action
         }
         return nil
     }

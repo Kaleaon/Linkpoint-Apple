@@ -61,7 +61,6 @@
 import Foundation
 
 enum LocalizationRestoration486 {
-
     // MARK: PR #223 catalog delta (en source, exact)
 
     static let commerceEntries: [LocalizationEntry] = [
@@ -210,7 +209,7 @@ enum LocalizationRestoration486 {
     struct KeyedMessage: Equatable {
         var key: String
         var isPlural = false
-        var count: Int? = nil
+        var count: Int?
         /// Positional argument count the caller must supply.
         var argumentCount = 0
     }
@@ -224,14 +223,17 @@ enum LocalizationRestoration486 {
         if let count {
             return KeyedMessage(
                 key: "commerce_object_buy_contents_count",
-                isPlural: true, count: count, argumentCount: 1)
+                isPlural: true, count: count, argumentCount: 1
+            )
         }
         if hasError {
             return KeyedMessage(
-                key: "commerce_object_buy_contents_unavailable")
+                key: "commerce_object_buy_contents_unavailable"
+            )
         }
         return KeyedMessage(
-            key: "commerce_object_buy_contents_loading")
+            key: "commerce_object_buy_contents_loading"
+        )
     }
 
     /// Delivery summary by sale type: 1 = original,
@@ -244,18 +246,22 @@ enum LocalizationRestoration486 {
         switch saleType {
         case 1:
             return KeyedMessage(
-                key: "commerce_object_buy_delivery_original")
+                key: "commerce_object_buy_delivery_original"
+            )
         case 3:
             let name = folderName.trimmingCharacters(
-                in: .whitespaces)
+                in: .whitespaces
+            )
             return KeyedMessage(
                 key: name.isEmpty
                     ? "commerce_object_buy_purchased_contents_folder"
                     : "commerce_object_buy_delivery_contents",
-                argumentCount: name.isEmpty ? 0 : 1)
+                argumentCount: name.isEmpty ? 0 : 1
+            )
         default:
             return KeyedMessage(
-                key: "commerce_object_buy_delivery_received_items")
+                key: "commerce_object_buy_delivery_received_items"
+            )
         }
     }
 
@@ -271,17 +277,21 @@ enum LocalizationRestoration486 {
             case .purchased:
                 return KeyedMessage(
                     key: "commerce_object_buy_purchased",
-                    argumentCount: 2)
+                    argumentCount: 2
+                )
             case .insufficientBalance:
                 return KeyedMessage(
                     key: "commerce_object_buy_insufficient_balance_short",
-                    argumentCount: 2)
+                    argumentCount: 2
+                )
             case .disconnected:
                 return KeyedMessage(
-                    key: "commerce_object_buy_disconnected")
+                    key: "commerce_object_buy_disconnected"
+                )
             case .failed:
                 return KeyedMessage(
-                    key: "commerce_object_buy_failed")
+                    key: "commerce_object_buy_failed"
+                )
             case .invalidSale:
                 return nil
             }
@@ -358,7 +368,7 @@ enum LocalizationRestoration486 {
         for src in sources {
             let localized =
                 src.text.contains("String(localized:")
-                || src.text.contains("LocalizedStringKey(")
+                    || src.text.contains("LocalizedStringKey(")
             if !localized {
                 out.append("\(src.name): no localized marker")
             }
@@ -371,7 +381,8 @@ enum LocalizationRestoration486 {
             if !hardcoded.isEmpty {
                 out.append(
                     "\(src.name): \(hardcoded.count) hardcoded "
-                    + "literals \(Array(hardcoded.prefix(5)))")
+                        + "literals \(Array(hardcoded.prefix(5)))"
+                )
             }
         }
         return out
@@ -425,14 +436,17 @@ enum LocalizationRestoration486 {
         for src in sources {
             for spec in specs {
                 for argList in extractCallArgs(
-                    src.text, callName: spec.callName) {
+                    src.text, callName: spec.callName
+                ) {
                     for (index, arg) in splitTopLevelArgs(
-                        argList).enumerated() {
+                        argList
+                    ).enumerated() {
                         guard let raw = literalArgument(
-                            arg, index: index,
-                            namedParams: spec.namedParams),
-                            LocalizationCatalogPolicy
-                                .isNonExemptLiteral(raw)
+                                  arg, index: index,
+                                  namedParams: spec.namedParams
+                              ),
+                              LocalizationCatalogPolicy
+                                  .isNonExemptLiteral(raw)
                         else { continue }
                         total += 1
                         breakdown[spec.callName, default: 0] += 1
@@ -456,7 +470,8 @@ enum LocalizationRestoration486 {
                                 namedParams: Set<String>)
         -> String? {
         let trimmed = arg.trimmingCharacters(
-            in: .whitespaces)
+            in: .whitespaces
+        )
         if index == 0 {
             return stringLiteralBody(trimmed)
         }
@@ -508,15 +523,16 @@ enum LocalizationRestoration486 {
         var out: [String] = []
         var i = 0
         while i + needle.count <= chars.count {
-            let matches = Array(chars[i..<(i + needle.count)])
+            let matches = Array(chars[i ..< (i + needle.count)])
                 == needle
             let boundary = i == 0
                 || !(chars[i - 1].isLetter
-                     || chars[i - 1] == "_"
-                     || chars[i - 1].isNumber)
+                    || chars[i - 1] == "_"
+                    || chars[i - 1].isNumber)
             if matches, boundary {
                 let prefix = String(
-                    chars[max(0, i - 5)..<i])
+                    chars[max(0, i - 5) ..< i]
+                )
                 if prefix.hasSuffix("func ") {
                     i += needle.count; continue
                 }
@@ -575,7 +591,8 @@ enum LocalizationRestoration486 {
                 depth -= 1; current.append(c)
             } else if c == ",", depth == 0 {
                 out.append(current.trimmingCharacters(
-                    in: .whitespaces))
+                    in: .whitespaces
+                ))
                 current = ""
             } else {
                 current.append(c)
@@ -583,7 +600,8 @@ enum LocalizationRestoration486 {
             i += 1
         }
         let tail = current.trimmingCharacters(
-            in: .whitespaces)
+            in: .whitespaces
+        )
         if !tail.isEmpty { out.append(tail) }
         return out
     }

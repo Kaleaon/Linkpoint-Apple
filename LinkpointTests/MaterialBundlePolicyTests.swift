@@ -11,9 +11,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class MaterialBundlePolicyTests: XCTestCase {
@@ -45,9 +45,11 @@ final class MaterialBundlePolicyTests: XCTestCase {
 
     func testMatcVersionIsPinMinorComponent() {
         XCTAssertEqual(P.expectedMatcVersion(
-            filamentVersion: "1.81.0"), 81)
+            filamentVersion: "1.81.0"
+        ), 81)
         XCTAssertEqual(P.expectedMatcVersion(
-            filamentVersion: "1.53.4"), 53)
+            filamentVersion: "1.53.4"
+        ), 53)
         XCTAssertNil(P.expectedMatcVersion(filamentVersion: "81"))
         XCTAssertNil(P.expectedMatcVersion(filamentVersion: "x.y.z"))
     }
@@ -65,7 +67,8 @@ final class MaterialBundlePolicyTests: XCTestCase {
 
     func testFreshGatePassesWhenBundlesMatchSources() {
         let issues = P.freshnessIssues(
-            sourceNames: P.catalog, bundleNames: P.catalog)
+            sourceNames: P.catalog, bundleNames: P.catalog
+        )
         XCTAssertTrue(issues.isEmpty)
         XCTAssertTrue(P.freshnessGatePasses(issues))
     }
@@ -73,30 +76,36 @@ final class MaterialBundlePolicyTests: XCTestCase {
     func testFreshnessGateCatchesEveryAndroidFailureMode() {
         let missing = P.freshnessIssues(
             sourceNames: P.catalog,
-            bundleNames: P.catalog.filter { $0 != "water" })
+            bundleNames: P.catalog.filter { $0 != "water" }
+        )
         XCTAssertEqual(missing, [.missingBundle("water")])
 
         let orphan = P.freshnessIssues(
             sourceNames: P.catalog,
-            bundleNames: P.catalog + ["legacy_sky"])
+            bundleNames: P.catalog + ["legacy_sky"]
+        )
         XCTAssertEqual(orphan, [.orphanBundle("legacy_sky")])
 
         let duplicate = P.freshnessIssues(
             sourceNames: P.catalog, bundleNames: P.catalog,
-            bundleSourceNames: ["weather_precip"])
+            bundleSourceNames: ["weather_precip"]
+        )
         XCTAssertEqual(duplicate,
                        [.duplicateSourceInBundle("weather_precip")])
 
         let version = P.freshnessIssues(
             sourceNames: P.catalog, bundleNames: P.catalog,
-            matcVersion: 53)
+            matcVersion: 53
+        )
         XCTAssertEqual(version, [.matcVersionMismatch(
-            expected: 81, actual: 53)])
+            expected: 81, actual: 53
+        )])
 
         let stale = P.freshnessIssues(
             sourceNames: P.catalog, bundleNames: P.catalog,
             changedAfterRecompile: ["prim_lit"],
-            dirtyAfterRecompile: ["prim_lit"])
+            dirtyAfterRecompile: ["prim_lit"]
+        )
         XCTAssertEqual(stale, [.staleBundle("prim_lit"),
                                .dirtyBundle("prim_lit")])
         XCTAssertFalse(P.freshnessGatePasses(stale))

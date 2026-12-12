@@ -51,6 +51,7 @@ public enum McpControlCenterPolicy {
     public static func showsInternetSecurityBanner(_ scope: McpAccessScope) -> Bool {
         scope == .remotePublic || scope == .internetRelay
     }
+
     public static let internetBannerAlpha: Double = 0.45
     public static let internetBannerPadding: Double = 10
     public static let internetBannerText =
@@ -224,11 +225,13 @@ public enum McpControlCenterPolicy {
     public static func profileTag(_ profile: McpPermissionProfile) -> String {
         "mcp_profile_" + profile.rawValue.lowercased()
     }
+
     public static func profileAppliedNotice(
         _ profile: McpPermissionProfile
     ) -> String {
         "Applied preset: \(profile.label)"
     }
+
     public static let emptyAuditText =
         "No agent tool calls recorded yet. Once an external MCP client connects locally or via the internet, every read, prompt, and tool call appears here."
 }
@@ -262,6 +265,7 @@ public struct TeleportHistoryEntry: Equatable {
     public var coordinatesLabel: String {
         "(\(Int(x)), \(Int(y)), \(Int(z)))"
     }
+
     public var displayLabel: String { "\(regionName) \(coordinatesLabel)" }
 
     public func matchesQuery(_ query: String) -> Bool {
@@ -395,32 +399,40 @@ public enum TeleportHistoryDropdownPolicy {
     public static func noMatchText(query: String) -> String {
         "No locations match \"\(query)\""
     }
+
     public static func showAllTitle(count: Int) -> String {
         "Show all (\(count))"
     }
+
     public static func itemSubtitle(
         _ entry: TeleportHistoryEntry, nowMs: Int64
     ) -> String {
         let age = formatRecentTeleportAge(
-            timestampMs: entry.timestampMs, nowMs: nowMs)
+            timestampMs: entry.timestampMs, nowMs: nowMs
+        )
         return "\(entry.coordinatesLabel) · \(age)"
     }
+
     public static func itemAccessibilityLabel(
         _ entry: TeleportHistoryEntry
     ) -> String {
         "Teleport to \(entry.displayLabel)"
     }
+
     public static func itemTag(prefix: String, index: Int) -> String {
         "\(prefix)_\(index)"
     }
+
     public static func searchClearTag(searchTag: String) -> String {
         "\(searchTag)_clear"
     }
+
     /// Clear-all only when a handler exists and entries non-empty;
     /// close button only in triggerless (banner) mode.
     public static func showsClearAll(hasHandler: Bool, count: Int) -> Bool {
         hasHandler && count > 0
     }
+
     public static func showsClose(showTrigger: Bool) -> Bool { !showTrigger }
 }
 
@@ -447,6 +459,7 @@ public enum TeleportBannerPolicy {
     public enum PresentationMode: Equatable {
         case silentLocal, bannerRemote, other
     }
+
     public enum Phase: Equatable {
         case failed, other
     }
@@ -466,23 +479,29 @@ public enum TeleportBannerPolicy {
         case slideFromTopPlusFade(fadeMs: Int)
         case fadeOnly(fadeMs: Int)
     }
+
     public static func enterTransition(reducedMotion: Bool) -> Transition {
         reducedMotion ? .none
             : .slideFromTopPlusFade(fadeMs: enterFadeDurationMs)
     }
+
     public static func exitTransition(reducedMotion: Bool) -> Transition {
         reducedMotion ? .none : .fadeOnly(fadeMs: exitFadeDurationMs)
     }
+
     public static func progressAnimationMs(reducedMotion: Bool) -> Int {
         reducedMotion ? 0 : progressTweenMs
     }
+
     public static func clampedProgress(percent: Float) -> Float {
         min(max(percent / 100, 0), 1)
     }
+
     public static func historyToggleLabel(expanded: Bool) -> String {
         expanded ? "Hide recent teleport locations"
             : "Search recent teleport locations"
     }
+
     /// Selecting a history entry collapses the banner history first.
     public static let selectCollapsesHistory = true
     /// History expanded state is keyed by teleport attempt id.
@@ -514,11 +533,13 @@ public enum RootMcpNavPolicy {
             || (!disconnected && activeTab == "WORLD")
             || (!disconnected && activeTab == "MORE" && activeMore == "MCP_AGENT")
     }
+
     public static func showsApprovalOverlay(
         pendingCount: Int, inOwnMcpCard: Bool
     ) -> Bool {
         pendingCount > 0 && !inOwnMcpCard
     }
+
     /// Overlay shows first pending item + total queue count.
     public static func approvalQueueCount(pendingCount: Int) -> Int {
         pendingCount
@@ -531,10 +552,12 @@ public enum RootMcpNavPolicy {
     ) -> String? {
         knownTabs.first { $0.lowercased() == requested.lowercased() }
     }
+
     public static func zenAfterTabRequest(targetTab: String?) -> Bool? {
         guard let targetTab else { return nil }
         return targetTab == "WORLD" ? nil : false
     }
+
     /// Zen-on request forces WORLD tab first; zen-off leaves tab alone.
     public static func tabAfterZenRequest(
         zen: Bool, currentTab: String
@@ -549,11 +572,13 @@ public enum RootMcpNavPolicy {
     ) -> Bool {
         isWorldTab && !isZen && width >= splitMinWidth && enabled
     }
+
     public static func showsSplitExpand(
         isWorldTab: Bool, isZen: Bool, width: Double, enabled: Bool
     ) -> Bool {
         isWorldTab && !isZen && width >= splitMinWidth && !enabled
     }
+
     /// Offers banner always (non-zen); AutoPilot/script banners skip RADAR.
     public static func showsSecondaryBanners(
         isZen: Bool, isRadarTab: Bool
@@ -582,23 +607,28 @@ public enum McpPrefsPolicy {
         }
         return lanEnabled ? .lan : .loopback
     }
+
     /// Writing scope also mirrors legacy mcp_lan_enabled for LAN/public.
     public static func lanFlag(for scope: McpAccessScope) -> Bool {
         scope == .lan || scope == .remotePublic
     }
+
     /// URLs persist trimmed, capped at 512 chars; read trims, default "".
     public static func storedUrl(_ raw: String) -> String {
         String(raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .prefix(urlMaxLength))
     }
+
     public static func readUrl(_ raw: String?) -> String {
         (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
     /// Per-grid key; blank grid -> "default", then sanitized by caller
     /// (Android ChatLogStore.sanitizeKey — reuse iOS equivalent).
     public static func recentTeleportsKey(sanitizedGridKey: String) -> String {
         recentTeleportsKeyPrefix + sanitizedGridKey
     }
+
     public static func gridKeyOrDefault(_ gridKey: String) -> String {
         gridKey.isBlank447 ? defaultGridKey : gridKey
     }
@@ -613,6 +643,7 @@ public enum RecentTeleportCodec {
             .replacingOccurrences(of: "|", with: "\\p")
             .replacingOccurrences(of: "\n", with: "")
     }
+
     /// \p -> |, \\ -> \, \<other> -> <other>; trailing \ kept literal.
     public static func unescape(_ s: String) -> String {
         var out = ""
@@ -631,6 +662,7 @@ public enum RecentTeleportCodec {
         }
         return out
     }
+
     /// One line per entry, capped at DEFAULT_MAX_RECENT (32):
     /// esc(region)|handle|x|y|z|timestampMs
     public static func encode(_ entries: [TeleportHistoryEntry]) -> String {
@@ -638,6 +670,7 @@ public enum RecentTeleportCodec {
             "\(escape(e.regionName))|\(e.regionHandle)|\(kotlinFloat(e.x))|\(kotlinFloat(e.y))|\(kotlinFloat(e.z))|\(e.timestampMs)"
         }.joined(separator: "\n")
     }
+
     /// Kotlin Float toString: integral values keep ".0".
     static func kotlinFloat(_ v: Float) -> String {
         if v == v.rounded() && abs(v) < 1e7 {
@@ -645,6 +678,7 @@ public enum RecentTeleportCodec {
         }
         return "\(v)"
     }
+
     /// Blank -> []; lines with <6 parts, bad handle/coords, or blank
     /// region skipped; bad timestamp defaults 0; result mergeRecent'd.
     public static func decode(_ raw: String?) -> [TeleportHistoryEntry] {
@@ -665,10 +699,12 @@ public enum RecentTeleportCodec {
             if region.isBlank447 { continue }
             parsed.append(TeleportHistoryEntry(
                 regionName: region, regionHandle: handle,
-                x: x, y: y, z: z, timestampMs: ts))
+                x: x, y: y, z: z, timestampMs: ts
+            ))
         }
         return TeleportHistoryFilter.mergeRecent(
-            incoming: parsed, existing: [])
+            incoming: parsed, existing: []
+        )
     }
 }
 
@@ -693,6 +729,7 @@ public struct InventoryLinkItem: Equatable {
         self.wearableCode = wearableCode
         self.wearableIsBodyPart = wearableIsBodyPart
     }
+
     /// AT_LINK = 24 or AT_LINK_FOLDER = 25.
     public var isLink: Bool { assetType == 24 || assetType == 25 }
 }
@@ -703,6 +740,7 @@ public enum InventoryLinkResolution {
     ) -> InventoryLinkItem? {
         items.first { $0.id == id }
     }
+
     /// Follow AT_LINK (24) chain while target loaded; cycle-safe via
     /// visited set. Unloaded target returns the link itself.
     public static func resolveItem(
@@ -717,6 +755,7 @@ public enum InventoryLinkResolution {
         }
         return cur
     }
+
     /// Final target id; unloaded target id returned as-is.
     public static func linkTargetId(
         _ items: [InventoryLinkItem], _ item: InventoryLinkItem
@@ -732,6 +771,7 @@ public enum InventoryLinkResolution {
         }
         return cur.id
     }
+
     /// Effective type: resolved type, else invType fallback table.
     public static func effectiveAssetType(
         _ items: [InventoryLinkItem], _ item: InventoryLinkItem
@@ -750,7 +790,7 @@ public enum InventoryLinkResolution {
             let code = resolved.flags & 0xFF
             // PR #144 (cycle 476): code 0 is Shape (body part)
             // -> 13; codes 0...3 body, else clothing.
-            return (0...3).contains(code) ? 13 : 5
+            return (0 ... 3).contains(code) ? 13 : 5
         case 19: return 20
         case 20: return 21
         case 22: return 49
@@ -759,6 +799,7 @@ public enum InventoryLinkResolution {
         default: return resolved.assetType
         }
     }
+
     /// Wearable slot code, PR #144 guarded form (cycle 476):
     /// body-part asset non-body/invalid -> 0 (Shape); clothing
     /// body/invalid (incl. flags 0) -> 4 (Shirt); unresolved
@@ -770,12 +811,12 @@ public enum InventoryLinkResolution {
         let code = resolved.flags & 0xFF
         switch resolved.assetType {
         case 13:
-            return (0...3).contains(code) ? code : 0
+            return (0 ... 3).contains(code) ? code : 0
         case 5:
-            return (4...16).contains(code) ? code : 4
+            return (4 ... 16).contains(code) ? code : 4
         case 24:
             guard resolved.invType == 18 else { return nil }
-            return (0...16).contains(code) ? code : nil
+            return (0 ... 16).contains(code) ? code : nil
         default:
             return nil
         }
@@ -846,6 +887,7 @@ public enum InventoryActionPolicy {
         case openTexturePreview
         case openActionSheet
     }
+
     public static func primaryTapDecision(
         assetType: Int
     ) -> PrimaryTapDecision {
@@ -856,6 +898,7 @@ public enum InventoryActionPolicy {
         default: return .openActionSheet
         }
     }
+
     /// State-aware tap follows loaded AT_LINK targets (resolved type,
     /// not invType fallback — unresolved texture link = action sheet).
     public static func primaryTapDecision(
@@ -882,11 +925,13 @@ public enum McpNavTouchPolicy {
     public static func backTarget(overlay: String) -> String? {
         (overlay == "SETTINGS" || overlay == "MCP_AGENT") ? "NONE" : nil
     }
+
     /// MCP overlay request match is case-insensitive; DIAGNOSTICS
     /// request also marks openedDiagnosticsDirectly.
     public static func resolveOverlayRequest(_ requested: String) -> String? {
         startupOverlays.first { $0.lowercased() == requested.lowercased() }
     }
+
     public static func marksDiagnosticsDirect(_ target: String?) -> Bool {
         target == "DIAGNOSTICS"
     }
@@ -926,9 +971,11 @@ public enum McpNavTouchPolicy {
     ) -> String {
         "\(wearableCount) wearables (\(bomCount) BoM layers) · \(hiddenClassicSlots) classic slot(s) BoM-active"
     }
+
     public static func outfitSlotFallback(effectiveAssetType: Int) -> String {
         effectiveAssetType == 13 ? "Body Part" : "Clothing"
     }
+
     /// Display name: resolved target name, blank falls back to link name.
     public static func outfitDisplayName(
         resolvedName: String, itemName: String

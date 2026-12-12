@@ -263,7 +263,8 @@ final class MeshLodStore {
         MeshLod.selectLodName(
             distance: distance,
             radius: MeshLod.meshRadius(scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ),
-            lodFactor: lodFactor)
+            lodFactor: lodFactor
+        )
     }
 
     /// The draw-signature term for a mesh LOD, mirroring

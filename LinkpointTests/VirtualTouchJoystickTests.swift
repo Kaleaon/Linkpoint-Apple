@@ -16,18 +16,18 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class VirtualTouchJoystickTests: XCTestCase {
-
     // MARK: - VirtualJoystickMath.resolve
 
     func testResolveZeroRadiusIsNeutral() {
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: 10, dy: 10, maxRadius: 0, horizontalMode: .turn)
+            dx: 10, dy: 10, maxRadius: 0, horizontalMode: .turn
+        )
         XCTAssertEqual(state, .neutral)
         XCTAssertEqual(norm.x, 0, accuracy: 0.0001)
         XCTAssertEqual(norm.y, 0, accuracy: 0.0001)
@@ -35,7 +35,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
 
     func testResolveCenterIsActiveNeutral() {
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: 0, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: 0, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertTrue(state.active)
         XCTAssertEqual(state.forwardDir, 0)
         XCTAssertEqual(state.strafeDir, 0)
@@ -48,7 +49,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
     func testResolveInsideDeadzoneIsActiveNeutralWithNorm() {
         // mag 0.10 < deadzone 0.18 — NEUTRAL(active=true), knob follows.
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: 10, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: 10, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertTrue(state.active)
         XCTAssertEqual(state, TouchJoystickState.copyForTest(active: true))
         XCTAssertEqual(norm.x, 0.10, accuracy: 0.0001)
@@ -59,7 +61,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         // mag exactly 0.18 — past the deadzone branch, but the shaped
         // turn is ((0.18 − 0.18) / 0.82) = 0.
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: 18, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: 18, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertTrue(state.active)
         XCTAssertEqual(state.forwardDir, 0)
         XCTAssertEqual(state.turnRate, 0, accuracy: 0.0001)
@@ -69,7 +72,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
     func testResolveFullForwardRuns() {
         // Up = positive forward; mag 1 ≥ 0.82 with forwardDir != 0.
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: 0, dy: -100, maxRadius: 100, horizontalMode: .turn)
+            dx: 0, dy: -100, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(state.forwardDir, 1)
         XCTAssertEqual(state.turnRate, 0, accuracy: 0.0001)
         XCTAssertTrue(state.runDetent)
@@ -78,7 +82,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
 
     func testResolveFullBackwardRuns() {
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: 0, dy: 100, maxRadius: 100, horizontalMode: .turn)
+            dx: 0, dy: 100, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(state.forwardDir, -1)
         XCTAssertTrue(state.runDetent)
     }
@@ -86,7 +91,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
     func testResolveTurnModeRightIsNegativeRate() {
         // Drag right → turnRate −1 (positive turn = left / CCW).
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: 100, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: 100, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(state.turnRate, -1, accuracy: 0.0001)
         XCTAssertEqual(state.strafeDir, 0)
         XCTAssertFalse(state.runDetent)
@@ -94,14 +100,16 @@ final class VirtualTouchJoystickTests: XCTestCase {
 
     func testResolveTurnModeLeftIsPositiveRate() {
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: -100, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: -100, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(state.turnRate, 1, accuracy: 0.0001)
         XCTAssertEqual(state.strafeDir, 0)
     }
 
     func testResolveStrafeModeRightIsMinusOne() {
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: 100, dy: 0, maxRadius: 100, horizontalMode: .strafe)
+            dx: 100, dy: 0, maxRadius: 100, horizontalMode: .strafe
+        )
         XCTAssertEqual(state.strafeDir, -1)
         XCTAssertEqual(state.turnRate, 0, accuracy: 0.0001)
         // Full deflection with a strafe dir IS a run detent —
@@ -111,7 +119,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
 
     func testResolveStrafeModeLeftIsPlusOne() {
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: -100, dy: 0, maxRadius: 100, horizontalMode: .strafe)
+            dx: -100, dy: 0, maxRadius: 100, horizontalMode: .strafe
+        )
         XCTAssertEqual(state.strafeDir, 1)
         XCTAssertEqual(state.turnRate, 0, accuracy: 0.0001)
         XCTAssertTrue(state.runDetent)
@@ -121,7 +130,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         // 3× the radius clamps to full deflection; no forward/strafe
         // means no run detent even at mag 1.
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: 300, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: 300, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(norm.x, 1, accuracy: 0.0001)
         XCTAssertEqual(state.turnRate, -1, accuracy: 0.0001)
         XCTAssertFalse(state.runDetent)
@@ -130,10 +140,12 @@ final class VirtualTouchJoystickTests: XCTestCase {
     func testResolveRunThresholdEdge() {
         // mag exactly 0.82 with forward → run detent; 0.81 → none.
         let (at, _) = VirtualJoystickMath.resolve(
-            dx: 0, dy: -82, maxRadius: 100, horizontalMode: .turn)
+            dx: 0, dy: -82, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertTrue(at.runDetent)
         let (below, _) = VirtualJoystickMath.resolve(
-            dx: 0, dy: -81, maxRadius: 100, horizontalMode: .turn)
+            dx: 0, dy: -81, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertFalse(below.runDetent)
         XCTAssertEqual(below.forwardDir, 1)
     }
@@ -142,7 +154,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         // (0.5, 0.5): mag 0.7071, forward 1, turn shaped
         // ((0.5 − 0.18) / 0.82) = 0.39024, negative (drag right).
         let (state, norm) = VirtualJoystickMath.resolve(
-            dx: 50, dy: -50, maxRadius: 100, horizontalMode: .turn)
+            dx: 50, dy: -50, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(norm.x, 0.5, accuracy: 0.0001)
         XCTAssertEqual(norm.y, 0.5, accuracy: 0.0001)
         XCTAssertEqual(state.forwardDir, 1)
@@ -153,14 +166,16 @@ final class VirtualTouchJoystickTests: XCTestCase {
     func testResolvePureHorizontalNeverRuns() {
         // No forward/strafe dir → no run detent at any magnitude.
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: 50, dy: 0, maxRadius: 100, horizontalMode: .turn)
+            dx: 50, dy: 0, maxRadius: 100, horizontalMode: .turn
+        )
         XCTAssertEqual(state.turnRate, -0.39024, accuracy: 0.0001)
         XCTAssertFalse(state.runDetent)
     }
 
     func testResolveStrafeForwardHasNoTurnRate() {
         let (state, _) = VirtualJoystickMath.resolve(
-            dx: -50, dy: -50, maxRadius: 100, horizontalMode: .strafe)
+            dx: -50, dy: -50, maxRadius: 100, horizontalMode: .strafe
+        )
         XCTAssertEqual(state.forwardDir, 1)
         XCTAssertEqual(state.strafeDir, 1)
         XCTAssertEqual(state.turnRate, 0, accuracy: 0.0001)
@@ -172,7 +187,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         // (0.3 − 0.1) / 0.9 = 0.2222.
         let (state, _) = VirtualJoystickMath.resolve(
             dx: 30, dy: 0, maxRadius: 100, horizontalMode: .turn,
-            deadzone: 0.10, runThreshold: 0.50)
+            deadzone: 0.10, runThreshold: 0.50
+        )
         XCTAssertEqual(state.turnRate, -0.22222, accuracy: 0.0001)
     }
 
@@ -256,7 +272,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         let controller = liveController()
         XCTAssertTrue(controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0.5,
-            runDetent: true, active: true)))
+            runDetent: true, active: true
+        )))
         XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
         XCTAssertEqual(controller.axes.moveStrafe, 0, accuracy: 0.0001)
         XCTAssertEqual(controller.axes.turnYaw, 0.5, accuracy: 0.0001)
@@ -267,7 +284,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         let controller = liveController()
         XCTAssertTrue(controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 0, strafeDir: -1, turnRate: 0,
-            runDetent: false, active: true)))
+            runDetent: false, active: true
+        )))
         XCTAssertEqual(controller.axes.moveStrafe, -1, accuracy: 0.0001)
         XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
         XCTAssertFalse(controller.axes.runDetent)
@@ -277,7 +295,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         let controller = liveController()
         _ = controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0.5,
-            runDetent: true, active: true))
+            runDetent: true, active: true
+        ))
         XCTAssertTrue(controller.axes.hasMotion)
         _ = controller.setTouchJoystick(.neutral)
         XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
@@ -291,7 +310,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         let controller = WorldInputController() // worldActive false
         XCTAssertFalse(controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0,
-            runDetent: false, active: true)))
+            runDetent: false, active: true
+        )))
         XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
     }
 
@@ -300,7 +320,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         controller.overlayOpen = true
         XCTAssertFalse(controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0,
-            runDetent: false, active: true)))
+            runDetent: false, active: true
+        )))
         XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
     }
 
@@ -309,7 +330,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         controller.textInputFocused = true
         XCTAssertFalse(controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0,
-            runDetent: false, active: true)))
+            runDetent: false, active: true
+        )))
         XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
     }
 
@@ -320,7 +342,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         controller.viewportFocused = false
         XCTAssertTrue(controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0,
-            runDetent: false, active: true)))
+            runDetent: false, active: true
+        )))
         XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
     }
 
@@ -328,7 +351,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         let controller = liveController()
         _ = controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 1, strafeDir: 0, turnRate: 0.5,
-            runDetent: true, active: true))
+            runDetent: true, active: true
+        ))
         controller.clearHeld()
         XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
         XCTAssertEqual(controller.axes.turnYaw, 0, accuracy: 0.0001)
@@ -344,7 +368,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         // Joystick pushing backward must not override the held W.
         _ = controller.setTouchJoystick(TouchJoystickState(
             forwardDir: -1, strafeDir: 0, turnRate: 0,
-            runDetent: false, active: true))
+            runDetent: false, active: true
+        ))
         XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
         // Releasing W reveals the joystick's backward push.
         XCTAssertTrue(controller.dispatchKeyDirect(.w, down: false))
@@ -358,7 +383,8 @@ final class VirtualTouchJoystickTests: XCTestCase {
         XCTAssertEqual(controller.axes.turnYaw, 1, accuracy: 0.0001)
         _ = controller.setTouchJoystick(TouchJoystickState(
             forwardDir: 0, strafeDir: 0, turnRate: -0.5,
-            runDetent: false, active: true))
+            runDetent: false, active: true
+        ))
         XCTAssertEqual(controller.axes.turnYaw, 1, accuracy: 0.0001)
         XCTAssertTrue(controller.dispatchKeyDirect(.a, down: false))
         XCTAssertEqual(controller.axes.turnYaw, -0.5, accuracy: 0.0001)
@@ -395,47 +421,49 @@ final class VirtualTouchJoystickTests: XCTestCase {
     }
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
-    @MainActor
-    func testWorldInputSettingsControlStyleChangeResetsJoystickToNeutral() {
-        let controller = liveController()
-        _ = controller.setTouchJoystick(TouchJoystickState(
-            forwardDir: 1, strafeDir: 0, turnRate: -0.5,
-            runDetent: true, active: true))
-        XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
+        @MainActor
+        func testWorldInputSettingsControlStyleChangeResetsJoystickToNeutral() {
+            let controller = liveController()
+            _ = controller.setTouchJoystick(TouchJoystickState(
+                forwardDir: 1, strafeDir: 0, turnRate: -0.5,
+                runDetent: true, active: true
+            ))
+            XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
 
-        var routedStyle: MovementControlStyle?
-        let settingsView = WorldInputSettingsView(
-            controller: controller,
-            onControlStyleChange: { next in
-                routedStyle = next
-                controller.setTouchJoystick(.neutral)
-            }
-        )
-        settingsView.applyControlStyleChange(.dpad)
+            var routedStyle: MovementControlStyle?
+            let settingsView = WorldInputSettingsView(
+                controller: controller,
+                onControlStyleChange: { next in
+                    routedStyle = next
+                    controller.setTouchJoystick(.neutral)
+                }
+            )
+            settingsView.applyControlStyleChange(.dpad)
 
-        XCTAssertEqual(routedStyle, .dpad)
-        XCTAssertEqual(controller.touchJoystickState, .neutral)
-        XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
-        XCTAssertEqual(controller.axes.turnYaw, 0, accuracy: 0.0001)
-        XCTAssertFalse(controller.axes.runDetent)
-    }
+            XCTAssertEqual(routedStyle, .dpad)
+            XCTAssertEqual(controller.touchJoystickState, .neutral)
+            XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
+            XCTAssertEqual(controller.axes.turnYaw, 0, accuracy: 0.0001)
+            XCTAssertFalse(controller.axes.runDetent)
+        }
 
-    @MainActor
-    func testWorldInputSettingsFallbackControlStyleResetClearsJoystick() {
-        let controller = liveController()
-        _ = controller.setTouchJoystick(TouchJoystickState(
-            forwardDir: 1, strafeDir: 1, turnRate: 0,
-            runDetent: true, active: true))
-        XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
+        @MainActor
+        func testWorldInputSettingsFallbackControlStyleResetClearsJoystick() {
+            let controller = liveController()
+            _ = controller.setTouchJoystick(TouchJoystickState(
+                forwardDir: 1, strafeDir: 1, turnRate: 0,
+                runDetent: true, active: true
+            ))
+            XCTAssertEqual(controller.axes.moveForward, 1, accuracy: 0.0001)
 
-        let settingsView = WorldInputSettingsView(controller: controller)
-        settingsView.applyControlStyleChange(.dpad)
+            let settingsView = WorldInputSettingsView(controller: controller)
+            settingsView.applyControlStyleChange(.dpad)
 
-        XCTAssertEqual(controller.touchJoystickState, .neutral)
-        XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
-        XCTAssertEqual(controller.axes.moveStrafe, 0, accuracy: 0.0001)
-        XCTAssertFalse(controller.axes.runDetent)
-    }
+            XCTAssertEqual(controller.touchJoystickState, .neutral)
+            XCTAssertEqual(controller.axes.moveForward, 0, accuracy: 0.0001)
+            XCTAssertEqual(controller.axes.moveStrafe, 0, accuracy: 0.0001)
+            XCTAssertFalse(controller.axes.runDetent)
+        }
     #endif
 }
 
@@ -447,6 +475,7 @@ private extension TouchJoystickState {
     static func copyForTest(active: Bool) -> TouchJoystickState {
         TouchJoystickState(
             forwardDir: 0, strafeDir: 0, turnRate: 0,
-            runDetent: false, active: active)
+            runDetent: false, active: active
+        )
     }
 }

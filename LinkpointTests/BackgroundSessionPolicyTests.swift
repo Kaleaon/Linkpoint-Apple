@@ -2,9 +2,9 @@
 // STAGED). Apple proof pending — no Xcode on this VM.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class BackgroundSessionPolicyTests: XCTestCase {
@@ -40,17 +40,21 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let s = P.Settings()
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: s, jobAlreadyRunning: false,
-            savedPassword: "", scene: .active), .schedule)
+            savedPassword: "", scene: .active
+        ), .schedule)
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: s, jobAlreadyRunning: true,
-            savedPassword: "", scene: .active), .alreadyRunning)
+            savedPassword: "", scene: .active
+        ), .alreadyRunning)
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: s, jobAlreadyRunning: false,
-            savedPassword: "", scene: .background), .deferUntilActive)
+            savedPassword: "", scene: .background
+        ), .deferUntilActive)
         var off = P.Settings(); off.autoReconnect = false
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: off, jobAlreadyRunning: false,
-            savedPassword: "", scene: .active), .notEligible)
+            savedPassword: "", scene: .active
+        ), .notEligible)
     }
 
     func testAttemptGatesAndGiveUp() {
@@ -59,39 +63,52 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let s = P.Settings()
         XCTAssertEqual(P.attemptGate(
             attempt: 9, retained: r, settings: s,
-            state: .disconnected, scene: .active), .waitDelayThenLogin)
+            state: .disconnected, scene: .active
+        ), .waitDelayThenLogin)
         XCTAssertEqual(P.attemptGate(
             attempt: 10, retained: r, settings: s,
-            state: .disconnected, scene: .active), .giveUp)
+            state: .disconnected, scene: .active
+        ), .giveUp)
         XCTAssertEqual(P.afterDelayGate(
-            retained: r, state: .reconnecting, scene: .active),
-            .stopNotDisconnected)
+            retained: r, state: .reconnecting, scene: .active
+        ),
+        .stopNotDisconnected)
         XCTAssertEqual(P.resolveOutcome(
             state: .disconnected, needsMfa: true, loginFailed: false,
-            waitedMs: 0, userWantsConnected: true), .stopMfa)
+            waitedMs: 0, userWantsConnected: true
+        ), .stopMfa)
         XCTAssertNil(P.resolveOutcome(
             state: .connecting, needsMfa: false, loginFailed: false,
-            waitedMs: 1_000, userWantsConnected: true))
+            waitedMs: 1_000, userWantsConnected: true
+        ))
     }
 
     func testNotificationMatrix() {
         let s = P.Settings()
         XCTAssertTrue(P.shouldNotify(
-            kind: .im, outgoing: false, settings: s, scene: .background))
+            kind: .im, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertTrue(P.shouldNotify(
-            kind: .objectIm, outgoing: false, settings: s, scene: .background))
+            kind: .objectIm, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .local, outgoing: false, settings: s, scene: .background))
+            kind: .local, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .system, outgoing: false, settings: s, scene: .background))
+            kind: .system, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .im, outgoing: true, settings: s, scene: .background))
+            kind: .im, outgoing: true, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .im, outgoing: false, settings: s, scene: .active))
+            kind: .im, outgoing: false, settings: s, scene: .active
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .im, outgoing: false, settings: s, scene: .inactive))
+            kind: .im, outgoing: false, settings: s, scene: .inactive
+        ))
         XCTAssertTrue(P.shouldNotifyGroup(
-            outgoing: false, settings: s, scene: .background))
+            outgoing: false, settings: s, scene: .background
+        ))
     }
 
     func testFreshnessSuppressesHistory() {
@@ -100,15 +117,16 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(cf.freshIDs([1, 2, 3, 4, 5]), [4, 5])
         XCTAssertEqual(cf.freshIDs([4, 5]), [])
         var gf = P.GroupFreshness()
-        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 5), 5..<5)
-        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 7), 5..<7)
-        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 7), 7..<7)
+        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 5), 5 ..< 5)
+        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 7), 5 ..< 7)
+        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 7), 7 ..< 7)
     }
 
     func testNotificationContentShaping() {
         let c = P.NotificationContent(
             title: "  ", text: String(repeating: "x", count: 500),
-            rawID: 0xFFFF)
+            rawID: 0xFFFF
+        )
         XCTAssertEqual(c.title, "Linkpoint")
         XCTAssertEqual(c.body.count, 240)
         XCTAssertEqual(c.expandedBody.count, 500)
@@ -256,15 +274,15 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             BackgroundSessionChatInput(
                 id: 10, kind: .im, outgoing: false,
                 fromName: "Bob", text: "Old IM", sessionKey: "sess-bob"
-            )
+            ),
         ]
         let groupHistory: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": [
                 BackgroundSessionGroupInput(
                     groupID: "grp-1", outgoing: false,
                     fromName: "Carol", text: "Old group msg"
-                )
-            ]
+                ),
+            ],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: history,
@@ -299,8 +317,8 @@ final class BackgroundSessionPolicyTests: XCTestCase {
                 BackgroundSessionGroupInput(
                     groupID: "grp-1", outgoing: false,
                     fromName: "Carol", text: "New group alert"
-                )
-            ]
+                ),
+            ],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: freshChat,
@@ -323,7 +341,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             BackgroundSessionChatInput(
                 id: 15, kind: .im, outgoing: false,
                 fromName: "Bob", text: "During Control Center", sessionKey: "sess-bob"
-            )
+            ),
         ]
         controller.evaluateIncomingMessages(
             chatEntries: inactiveChat,
@@ -343,7 +361,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             BackgroundSessionChatInput(
                 id: 16, kind: .local, outgoing: false,
                 fromName: "Dave", text: "Hello nearby", sessionKey: nil
-            )
+            ),
         ]
         controller.evaluateIncomingMessages(
             chatEntries: localChat,

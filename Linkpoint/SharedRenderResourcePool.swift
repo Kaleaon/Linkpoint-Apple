@@ -126,7 +126,7 @@ enum TextureDistancePolicy {
         let safeMax = max(maxDimension, minPreloadMipDimension)
         let safeDist: Float =
             distanceMeters.isFinite && distanceMeters >= 0
-            ? distanceMeters : 0
+                ? distanceMeters : 0
         if isAvatarOrAttachment && safeDist <= 28 { return safeMax }
         let safeRadius = max(boundingRadiusMeters, 0.25)
         // Apparent angular ratio: radius / distance. Close or huge
@@ -152,7 +152,6 @@ enum TextureDistancePolicy {
 
 /// Pixel packing helpers (Android `TextureOps`).
 enum TexturePixelPacking {
-
     /// Pack RGBA8 bytes to little-endian RGB565 (5 red, 6 green,
     /// 5 blue). Goldens: red 0xF800, green 0x07E0, blue 0x001F,
     /// white 0xFFFF.
@@ -160,7 +159,7 @@ enum TexturePixelPacking {
         let pixelCount = rgba.count / 4
         var out: [UInt8] = []
         out.reserveCapacity(pixelCount * 2)
-        for i in 0..<pixelCount {
+        for i in 0 ..< pixelCount {
             let r = UInt16(rgba[i * 4]) >> 3
             let g = UInt16(rgba[i * 4 + 1]) >> 2
             let b = UInt16(rgba[i * 4 + 2]) >> 3
@@ -184,11 +183,12 @@ enum TexturePixelPacking {
             return rgba
         }
         var out = Data(count: rgba.count)
-        for y in 0..<height {
+        for y in 0 ..< height {
             let srcRow = height - 1 - y
             out.replaceSubrange(
-                y * rowBytes..<(y + 1) * rowBytes,
-                with: rgba[srcRow * rowBytes..<(srcRow + 1) * rowBytes])
+                y * rowBytes ..< (y + 1) * rowBytes,
+                with: rgba[srcRow * rowBytes ..< (srcRow + 1) * rowBytes]
+            )
         }
         return out
     }
@@ -370,7 +370,6 @@ struct SharedRenderPoolStats {
 /// textures, tessellated/mirrored CPU geometry, and pre-packed Metal
 /// buffer slabs (Android `SharedRenderResourcePool`, Metal-only).
 final class SharedRenderResourcePool {
-
     static let minPoolBytes: Int64 = 1024
     static let defaultMaxTexturePoolBytes: Int64 = 128 * 1024 * 1024
     static let defaultMaxGeometryPoolBytes: Int64 = 96 * 1024 * 1024
@@ -413,34 +412,42 @@ final class SharedRenderResourcePool {
         textureLock.lock(); defer { textureLock.unlock() }
         return textureEntries.count
     }
+
     var texturePoolBytes: Int64 {
         textureLock.lock(); defer { textureLock.unlock() }
         return _texturePoolBytes
     }
+
     var geometryCount: Int {
         geometryLock.lock(); defer { geometryLock.unlock() }
         return geometryEntries.count
     }
+
     var geometryPoolBytes: Int64 {
         geometryLock.lock(); defer { geometryLock.unlock() }
         return _geometryPoolBytes
     }
+
     var textureHits: Int64 {
         textureLock.lock(); defer { textureLock.unlock() }
         return _textureHits
     }
+
     var textureMisses: Int64 {
         textureLock.lock(); defer { textureLock.unlock() }
         return _textureMisses
     }
+
     var geometryHits: Int64 {
         geometryLock.lock(); defer { geometryLock.unlock() }
         return _geometryHits
     }
+
     var geometryMisses: Int64 {
         geometryLock.lock(); defer { geometryLock.unlock() }
         return _geometryMisses
     }
+
     var packedHits: Int64 {
         geometryLock.lock(); defer { geometryLock.unlock() }
         return _packedHits
@@ -512,7 +519,8 @@ final class SharedRenderResourcePool {
                     existing.metalTopDownLevel0 = slab
                     _texturePoolBytes += addBytes
                     evictTexturesToBudgetLocked(
-                        maxTexturePoolBytes, protectKey: id)
+                        maxTexturePoolBytes, protectKey: id
+                    )
                 }
             }
             return existing
@@ -520,10 +528,11 @@ final class SharedRenderResourcePool {
         let topDownBytes = Int64(metalTopDownLevel0?.count ?? 0)
         let keptSlab: Data? =
             dataBytes + topDownBytes <= maxTexturePoolBytes
-            ? metalTopDownLevel0 : nil
+                ? metalTopDownLevel0 : nil
         let candidate = SharedTextureEntry(
             id: id, data: data, dataBytes: dataBytes,
-            metalTopDownLevel0: keptSlab)
+            metalTopDownLevel0: keptSlab
+        )
         let entryBytes = candidate.totalBytes
         if entryBytes > maxTexturePoolBytes {
             // Too large for the configured pool budget; do not wipe
@@ -532,7 +541,8 @@ final class SharedRenderResourcePool {
         }
         if let existing = textureEntries[id] {
             _texturePoolBytes = max(
-                _texturePoolBytes - existing.totalBytes, 0)
+                _texturePoolBytes - existing.totalBytes, 0
+            )
         }
         textureEntries[id] = candidate
         textureOrder.insertOrTouch(id)
@@ -577,7 +587,8 @@ final class SharedRenderResourcePool {
             highPriority: highPriority
                 ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud),
             prepareTopDownSlab: prepareTopDownSlab,
-            enqueueGpuUploadIfPooled: enqueueGpuUploadIfPooled)
+            enqueueGpuUploadIfPooled: enqueueGpuUploadIfPooled
+        )
     }
 
     /// Enqueue a lower-priority predictive mip pre-fetch.
@@ -592,7 +603,8 @@ final class SharedRenderResourcePool {
             fetcher: fetcher, id: id,
             targetMaxDimension: targetMaxDimension,
             priorityScore: priorityScore,
-            prepareTopDownSlab: prepareTopDownSlab)
+            prepareTopDownSlab: prepareTopDownSlab
+        )
     }
 
     /// Dispatch queued async decodes in priority order.
@@ -606,7 +618,8 @@ final class SharedRenderResourcePool {
         textureStreamer.pumpAsyncStreams(
             fetcher: fetcher, maxDispatches: maxDispatches,
             maxConcurrentPrefetchActive: maxConcurrentPrefetchActive,
-            prepareTopDownSlab: prepareTopDownSlab)
+            prepareTopDownSlab: prepareTopDownSlab
+        )
     }
 
     func enqueueReadyForGpuIfPooled(
@@ -616,7 +629,8 @@ final class SharedRenderResourcePool {
         textureStreamer.enqueueReadyForGpuIfPooled(
             id: id, priorityTier: priorityTier, distanceSq: distanceSq,
             highPriority: highPriority
-                ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud))
+                ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud)
+        )
     }
 
     func streamState(id: UUID) -> TextureStreamState? {
@@ -665,15 +679,18 @@ final class SharedRenderResourcePool {
                 }
             }
             evictGeometryToBudgetLocked(
-                maxGeometryPoolBytes, protectKey: key)
+                maxGeometryPoolBytes, protectKey: key
+            )
             return existing
         }
         let candidate = SharedGeometryEntry(
             key: key, faces: faces, cpuBytes: cpuBytes,
-            metalPacked: metalPacked)
+            metalPacked: metalPacked
+        )
         if candidate.totalBytes > maxGeometryPoolBytes {
             let minimal = SharedGeometryEntry(
-                key: key, faces: faces, cpuBytes: cpuBytes)
+                key: key, faces: faces, cpuBytes: cpuBytes
+            )
             if minimal.totalBytes > maxGeometryPoolBytes {
                 return candidate
             }
@@ -681,7 +698,8 @@ final class SharedRenderResourcePool {
             geometryOrder.insertOrTouch(key)
             _geometryPoolBytes += minimal.totalBytes
             evictGeometryToBudgetLocked(
-                maxGeometryPoolBytes, protectKey: key)
+                maxGeometryPoolBytes, protectKey: key
+            )
             return minimal
         }
         geometryEntries[key] = candidate
@@ -726,7 +744,8 @@ final class SharedRenderResourcePool {
             for entry in textureEntries.values {
                 if let slab = entry.metalTopDownLevel0 {
                     _texturePoolBytes = max(
-                        _texturePoolBytes - Int64(slab.count), 0)
+                        _texturePoolBytes - Int64(slab.count), 0
+                    )
                     entry.metalTopDownLevel0 = nil
                 }
             }
@@ -801,7 +820,8 @@ final class SharedRenderResourcePool {
             readyForGpuCount: streamStats.readyForGpuCount,
             asyncStreamsCompleted: streamStats.asyncStreamsCompleted,
             asyncPrefetchesCompleted: streamStats.asyncPrefetchesCompleted,
-            failedStreams: streamStats.failedStreams)
+            failedStreams: streamStats.failedStreams
+        )
     }
 
     // MARK: - LRU helpers (lock held by callers)
@@ -825,7 +845,8 @@ final class SharedRenderResourcePool {
             }
             if let entry = textureEntries.removeValue(forKey: key) {
                 _texturePoolBytes = max(
-                    _texturePoolBytes - entry.totalBytes, 0)
+                    _texturePoolBytes - entry.totalBytes, 0
+                )
             }
             return .remove
         }
@@ -842,7 +863,8 @@ final class SharedRenderResourcePool {
             }
             if let entry = geometryEntries.removeValue(forKey: key) {
                 _geometryPoolBytes = max(
-                    _geometryPoolBytes - entry.totalBytes, 0)
+                    _geometryPoolBytes - entry.totalBytes, 0
+                )
             }
             return .remove
         }

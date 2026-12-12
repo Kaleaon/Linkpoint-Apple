@@ -114,7 +114,6 @@ enum DirectorFrameClock {
 /// `DirectorPlaybackMachine`. The bridge owns one instance and
 /// ticks it while a track is playing.
 final class DirectorPlayer {
-
     /// Start delay default: 2 s.
     static let defaultStartDelayMs: Int64 = 2000
     /// Last view held: 1 s.

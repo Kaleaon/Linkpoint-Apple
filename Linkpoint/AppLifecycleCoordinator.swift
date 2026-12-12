@@ -15,10 +15,10 @@
 
 import Foundation
 #if canImport(SwiftUI)
-import SwiftUI
+    import SwiftUI
 #endif
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Platform-neutral scene lifecycle phase handled by `AppLifecycleCoordinator`.
@@ -28,18 +28,18 @@ enum AppLifecyclePhase: Equatable {
     case background
 
     #if canImport(SwiftUI)
-    init(_ phase: ScenePhase) {
-        switch phase {
-        case .active:
-            self = .active
-        case .inactive:
-            self = .inactive
-        case .background:
-            self = .background
-        @unknown default:
-            self = .inactive
+        init(_ phase: ScenePhase) {
+            switch phase {
+            case .active:
+                self = .active
+            case .inactive:
+                self = .inactive
+            case .background:
+                self = .background
+            @unknown default:
+                self = .inactive
+            }
         }
-    }
     #endif
 }
 
@@ -73,40 +73,40 @@ protocol BackgroundTaskDriver: AnyObject {
 }
 
 #if canImport(UIKit)
-/// Production `BackgroundTaskDriver` backed by `UIApplication.shared`.
-@MainActor
-final class UIApplicationBackgroundTaskDriver: BackgroundTaskDriver {
-    func beginBackgroundTask(
-        withName name: String?,
-        expirationHandler handler: (@MainActor () -> Void)?
-    ) -> BackgroundTaskToken {
-        let identifier = UIApplication.shared.beginBackgroundTask(withName: name) {
-            guard let handler else { return }
-            if Thread.isMainThread {
-                MainActor.assumeIsolated {
-                    handler()
-                }
-            } else {
-                DispatchQueue.main.sync {
+    /// Production `BackgroundTaskDriver` backed by `UIApplication.shared`.
+    @MainActor
+    final class UIApplicationBackgroundTaskDriver: BackgroundTaskDriver {
+        func beginBackgroundTask(
+            withName name: String?,
+            expirationHandler handler: (@MainActor () -> Void)?
+        ) -> BackgroundTaskToken {
+            let identifier = UIApplication.shared.beginBackgroundTask(withName: name) {
+                guard let handler else { return }
+                if Thread.isMainThread {
                     MainActor.assumeIsolated {
                         handler()
                     }
+                } else {
+                    DispatchQueue.main.sync {
+                        MainActor.assumeIsolated {
+                            handler()
+                        }
+                    }
                 }
             }
+            guard identifier != .invalid else {
+                return .invalid
+            }
+            return BackgroundTaskToken(rawValue: identifier.rawValue)
         }
-        guard identifier != .invalid else {
-            return .invalid
-        }
-        return BackgroundTaskToken(rawValue: identifier.rawValue)
-    }
 
-    func endBackgroundTask(_ token: BackgroundTaskToken) {
-        guard token != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(
-            UIBackgroundTaskIdentifier(rawValue: token.rawValue)
-        )
+        func endBackgroundTask(_ token: BackgroundTaskToken) {
+            guard token != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(
+                UIBackgroundTaskIdentifier(rawValue: token.rawValue)
+            )
+        }
     }
-}
 #endif
 
 /// Fallback `BackgroundTaskDriver` for non-UIKit platforms (e.g. macOS SwiftPM tests).
@@ -165,9 +165,9 @@ final class AppLifecycleCoordinator {
             self.backgroundTaskDriver = backgroundTaskDriver
         } else {
             #if canImport(UIKit)
-            self.backgroundTaskDriver = UIApplicationBackgroundTaskDriver()
+                self.backgroundTaskDriver = UIApplicationBackgroundTaskDriver()
             #else
-            self.backgroundTaskDriver = NoOpBackgroundTaskDriver()
+                self.backgroundTaskDriver = NoOpBackgroundTaskDriver()
             #endif
         }
         self.shouldAutoUpload = shouldAutoUpload

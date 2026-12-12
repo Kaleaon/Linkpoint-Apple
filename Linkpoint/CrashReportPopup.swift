@@ -127,10 +127,10 @@
 
 import Foundation
 #if canImport(SwiftUI)
-import SwiftUI
+    import SwiftUI
 #endif
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// One pre-filled GitHub issue — the Swift mirror of the core
@@ -178,10 +178,10 @@ enum GitHubBugReportBuilder {
 
     static func currentDeviceDescription() -> String {
         #if canImport(UIKit)
-        let device = UIDevice.current
-        return "\(device.model) (\(device.systemName) \(device.systemVersion))"
+            let device = UIDevice.current
+            return "\(device.model) (\(device.systemName) \(device.systemVersion))"
         #else
-        return "Headless (\(ProcessInfo.processInfo.operatingSystemVersionString))"
+            return "Headless (\(ProcessInfo.processInfo.operatingSystemVersionString))"
         #endif
     }
 
@@ -254,7 +254,8 @@ enum GitHubBugReportBuilder {
             var context = clean.context
             context["userNotes"] = String(
                 ReportRedactor.redact(additionalNotes)
-                    .prefix(AutoBugReporter.userNotesMaxLength))
+                    .prefix(AutoBugReporter.userNotesMaxLength)
+            )
             clean.context = context
         }
         let title = issueTitle(for: clean)
@@ -263,12 +264,14 @@ enum GitHubBugReportBuilder {
             report: clean, fingerprint: fingerprint,
             occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
             stackSlice: clean.detail, stackTruncated: false,
-            includeBreadcrumbs: true, deviceDescription: resolvedDevice)
+            includeBreadcrumbs: true, deviceDescription: resolvedDevice
+        )
         let fullURL = composeIssueURL(title: title, body: fullBody)
         if fullURL.count <= safeBudget {
             return GitHubIssuePayload(
                 issueUrl: fullURL, title: title, body: fullBody,
-                fullMarkdown: cleanMarkdown, isTruncated: false)
+                fullMarkdown: cleanMarkdown, isTruncated: false
+            )
         }
 
         // First drop breadcrumbs to preserve as much stack trace
@@ -277,13 +280,15 @@ enum GitHubBugReportBuilder {
             report: clean, fingerprint: fingerprint,
             occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
             stackSlice: clean.detail, stackTruncated: false,
-            includeBreadcrumbs: false, deviceDescription: resolvedDevice)
+            includeBreadcrumbs: false, deviceDescription: resolvedDevice
+        )
         let noCrumbsURL = composeIssueURL(title: title, body: noCrumbsFullStack)
         if noCrumbsURL.count <= safeBudget {
             return GitHubIssuePayload(
                 issueUrl: noCrumbsURL, title: title, body: noCrumbsFullStack,
                 fullMarkdown: cleanMarkdown,
-                isTruncated: !breadcrumbs.isEmpty)
+                isTruncated: !breadcrumbs.isEmpty
+            )
         }
 
         // Binary-search the stack-trace length so the final
@@ -293,7 +298,8 @@ enum GitHubBugReportBuilder {
                 report: clean, fingerprint: fingerprint,
                 occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
                 stackSlice: "", stackTruncated: true,
-                includeBreadcrumbs: false, deviceDescription: resolvedDevice)
+                includeBreadcrumbs: false, deviceDescription: resolvedDevice
+            )
             if composeIssueURL(title: title, body: emptyStackBody).count <= safeBudget {
                 var low = 0
                 var high = clean.detail.count
@@ -305,7 +311,8 @@ enum GitHubBugReportBuilder {
                         report: clean, fingerprint: fingerprint,
                         occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
                         stackSlice: candidateSlice, stackTruncated: true,
-                        includeBreadcrumbs: false, deviceDescription: resolvedDevice)
+                        includeBreadcrumbs: false, deviceDescription: resolvedDevice
+                    )
                     if composeIssueURL(title: title, body: candidateBody).count <= safeBudget {
                         bestLen = candidateSlice.count
                         low = mid + 1
@@ -320,7 +327,7 @@ enum GitHubBugReportBuilder {
                 let alignedSlice: String
                 if let lastNewline,
                    rawSlice.distance(from: rawSlice.startIndex, to: lastNewline)
-                    >= (rawSlice.count - 120) {
+                   >= (rawSlice.count - 120) {
                     alignedSlice = String(rawSlice[..<lastNewline])
                 } else {
                     alignedSlice = rawSlice
@@ -329,11 +336,13 @@ enum GitHubBugReportBuilder {
                     report: clean, fingerprint: fingerprint,
                     occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
                     stackSlice: alignedSlice, stackTruncated: true,
-                    includeBreadcrumbs: false, deviceDescription: resolvedDevice)
+                    includeBreadcrumbs: false, deviceDescription: resolvedDevice
+                )
                 return GitHubIssuePayload(
                     issueUrl: composeIssueURL(title: title, body: truncatedBody),
                     title: title, body: truncatedBody,
-                    fullMarkdown: cleanMarkdown, isTruncated: true)
+                    fullMarkdown: cleanMarkdown, isTruncated: true
+                )
             }
         }
 
@@ -343,7 +352,8 @@ enum GitHubBugReportBuilder {
             report: clean, fingerprint: fingerprint,
             occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
             stackSlice: "", stackTruncated: false,
-            includeBreadcrumbs: false, deviceDescription: resolvedDevice)
+            includeBreadcrumbs: false, deviceDescription: resolvedDevice
+        )
         var low = 0
         var high = baseBody.count
         var bestBody = bodyTruncationNote.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -366,7 +376,8 @@ enum GitHubBugReportBuilder {
         }
         return GitHubIssuePayload(
             issueUrl: finalURL, title: finalTitle, body: bestBody,
-            fullMarkdown: cleanMarkdown, isTruncated: true)
+            fullMarkdown: cleanMarkdown, isTruncated: true
+        )
     }
 
     private static func renderIssueBody(
@@ -417,7 +428,8 @@ enum GitHubBugReportBuilder {
             out += "\n## Recent Breadcrumbs\n"
             for crumb in breadcrumbs.suffix(10) {
                 let when = iso8601String(
-                    from: Date(timeIntervalSince1970: TimeInterval(crumb.timestampMs) / 1000.0))
+                    from: Date(timeIntervalSince1970: TimeInterval(crumb.timestampMs) / 1000.0)
+                )
                 out += "- `\(when)` [\(crumb.category)] \(crumb.message)\n"
             }
         }
@@ -452,259 +464,265 @@ extension GitHubIssuePayload: Identifiable {
 }
 
 #if canImport(SwiftUI) && canImport(UIKit) && canImport(linkpoint_base)
-/// The post-crash "Send bug report" popup — the SwiftUI mirror of
-/// Android's `CrashDetectedDialog` (BugReportUi.kt, PR #20). A
-/// sheet over LoginView, shown when
-/// `LoginCrashPromptLogic.shouldShowPostCrashPopup` holds. The
-/// primary action builds the GitHub payload, copies the FULL
-/// sanitized Markdown to the pasteboard, and opens the pre-filled
-/// issue URL; when the URL cannot be opened the share sheet is
-/// offered instead (the Android `shareReport` fallback, in iOS
-/// form). "Not now" dismisses the prompt for good — the report
-/// stays queued, reviewed, and never re-prompts.
-struct CrashDetectedDialog: View {
-    let report: BugReport
-    /// Called when the dialog should close (Send succeeded,
-    /// "Not now", Close, or the share sheet finished) — the
-    /// owning LoginView sheet is driven by local state, not by
-    /// the prompt binding, so a cleared prompt cannot yank a
-    /// share sheet out from under the user (D84.9).
-    let onClose: () -> Void
-    /// The notes the user typed in this dialog (prefilled from
-    /// the report's stored user notes, if any).
-    @State private var notes: String
-    @State private var showTrace = false
-    @State private var previewPayload: GitHubIssuePayload?
-    @State private var previewNotes: String?
-    @State private var sharePayload: GitHubIssuePayload?
-    @State private var launchFailed = false
-    @State private var sendNotice: String?
-    @Environment(SessionBridge.self) private var bridge
-    @Environment(\.openURL) private var openURL
+    /// The post-crash "Send bug report" popup — the SwiftUI mirror of
+    /// Android's `CrashDetectedDialog` (BugReportUi.kt, PR #20). A
+    /// sheet over LoginView, shown when
+    /// `LoginCrashPromptLogic.shouldShowPostCrashPopup` holds. The
+    /// primary action builds the GitHub payload, copies the FULL
+    /// sanitized Markdown to the pasteboard, and opens the pre-filled
+    /// issue URL; when the URL cannot be opened the share sheet is
+    /// offered instead (the Android `shareReport` fallback, in iOS
+    /// form). "Not now" dismisses the prompt for good — the report
+    /// stays queued, reviewed, and never re-prompts.
+    struct CrashDetectedDialog: View {
+        let report: BugReport
+        /// Called when the dialog should close (Send succeeded,
+        /// "Not now", Close, or the share sheet finished) — the
+        /// owning LoginView sheet is driven by local state, not by
+        /// the prompt binding, so a cleared prompt cannot yank a
+        /// share sheet out from under the user (D84.9).
+        let onClose: () -> Void
+        /// The notes the user typed in this dialog (prefilled from
+        /// the report's stored user notes, if any).
+        @State private var notes: String
+        @State private var showTrace = false
+        @State private var previewPayload: GitHubIssuePayload?
+        @State private var previewNotes: String?
+        @State private var sharePayload: GitHubIssuePayload?
+        @State private var launchFailed = false
+        @State private var sendNotice: String?
+        @Environment(SessionBridge.self) private var bridge
+        @Environment(\.openURL) private var openURL
 
-    init(report: BugReport, onClose: @escaping () -> Void = {}) {
-        self.report = report
-        self.onClose = onClose
-        _notes = State(initialValue: report.context["userNotes"] ?? "")
-    }
-
-    /// Returns the cached preview payload when it already reflects
-    /// the latest `notes`, or builds it on demand when the user taps
-    /// Share or Copy before the debounced preview task finishes.
-    private func currentPayload() -> GitHubIssuePayload {
-        if let previewPayload, previewNotes == notes {
-            return previewPayload
+        init(report: BugReport, onClose: @escaping () -> Void = {}) {
+            self.report = report
+            self.onClose = onClose
+            _notes = State(initialValue: report.context["userNotes"] ?? "")
         }
-        let built = AutoBugReporter.shared.githubPayload(
-            for: report,
-            additionalNotes: notes,
-            deviceDescription: GitHubBugReportBuilder.currentDeviceDescription()
-        )
-        previewPayload = built
-        previewNotes = notes
-        return built
-    }
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
-                        .linkpointFont(.subheadline)
-                    Text(report.title)
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h2)
-                    Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
-                        .lineLimit(1...4)
-                        .disabled(sendNotice != nil)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityIdentifier("crash_dialog_notes")
-                    Button(showTrace ? "Hide Sanitized Stack Trace" : "Inspect Sanitized Stack Trace") {
-                        showTrace.toggle()
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("crash_dialog_toggle_trace")
-                    if showTrace {
-                        Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
-                            .linkpointFont(.caption, design: .monospaced)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
+
+        /// Returns the cached preview payload when it already reflects
+        /// the latest `notes`, or builds it on demand when the user taps
+        /// Share or Copy before the debounced preview task finishes.
+        private func currentPayload() -> GitHubIssuePayload {
+            if let previewPayload, previewNotes == notes {
+                return previewPayload
+            }
+            let built = AutoBugReporter.shared.githubPayload(
+                for: report,
+                additionalNotes: notes,
+                deviceDescription: GitHubBugReportBuilder.currentDeviceDescription()
+            )
+            previewPayload = built
+            previewNotes = notes
+            return built
+        }
+
+        var body: some View {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
+                            .linkpointFont(.subheadline)
+                        Text(report.title)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
+                        Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
+                            .lineLimit(1 ... 4)
+                            .disabled(sendNotice != nil)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityIdentifier("crash_dialog_notes")
+                        Button(showTrace ? "Hide Sanitized Stack Trace" : "Inspect Sanitized Stack Trace") {
+                            showTrace.toggle()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("crash_dialog_toggle_trace")
+                        if showTrace {
+                            Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
+                                .linkpointFont(.caption, design: .monospaced)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(8)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        if previewPayload?.isTruncated == true {
+                            AccessibleStatusBanner(
+                                "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
+                                role: .status
+                            )
+                            .accessibilityIdentifier("crash_dialog_truncation_notice")
+                        }
+                        if let sendNotice {
+                            AccessibleStatusBanner(sendNotice, role: .status)
+                                .accessibilityIdentifier("crash_dialog_send_notice")
+                            Button {
+                                onClose()
+                            } label: {
+                                Text("Done")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("crash_dialog_done")
+                        } else {
+                            Button {
+                                sendToGitHub()
+                            } label: {
+                                Label("Send bug report", systemImage: "ladybug")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.red)
+                            .accessibilityLabel("Send bug report to GitHub")
+                            .accessibilityIdentifier("crash_dialog_send_github")
+                            HStack(spacing: 8) {
+                                Button {
+                                    sharePayload = currentPayload()
+                                } label: {
+                                    Label("Share", systemImage: "square.and.arrow.up")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("crash_dialog_share")
+                                Button {
+                                    AutoBugReporter.shared.uploadReportNow(reportId: report.id)
+                                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                                    bridge.refreshDiagnosticsState()
+                                    onClose()
+                                } label: {
+                                    Label("Upload", systemImage: "icloud.and.arrow.up")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("crash_dialog_upload")
+                            }
+                            HStack(spacing: 8) {
+                                Button("Copy Markdown") {
+                                    UIPasteboard.general.string = currentPayload().fullMarkdown
+                                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                                    bridge.refreshDiagnosticsState()
+                                    onClose()
+                                }
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("crash_dialog_copy")
+                                Spacer()
+                                Button("Not now") {
+                                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                                    bridge.refreshDiagnosticsState()
+                                    onClose()
+                                }
+                                .frame(minHeight: 44)
+                                .accessibilityLabel("Dismiss crash report prompt")
+                                .accessibilityIdentifier("crash_dialog_dismiss")
+                            }
+                        }
+                        if launchFailed {
+                            AccessibleStatusBanner(
+                                "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.",
+                                role: .error
+                            )
+                        }
                     }
-                    if previewPayload?.isTruncated == true {
-                        AccessibleStatusBanner(
-                            "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
-                            role: .status
-                        )
-                        .accessibilityIdentifier("crash_dialog_truncation_notice")
-                    }
-                    if let sendNotice {
-                        AccessibleStatusBanner(sendNotice, role: .status)
-                            .accessibilityIdentifier("crash_dialog_send_notice")
-                        Button {
+                    .padding(16)
+                }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .navigationTitle("Previous Crash Detected")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            AutoBugReporter.shared.dismissCrashPrompt(report.id)
+                            bridge.refreshDiagnosticsState()
                             onClose()
-                        } label: {
-                            Text("Done")
-                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("crash_dialog_done")
-                    } else {
-                        Button {
-                            sendToGitHub()
-                        } label: {
-                            Label("Send bug report", systemImage: "ladybug")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
-                        .accessibilityLabel("Send bug report to GitHub")
-                        .accessibilityIdentifier("crash_dialog_send_github")
-                        HStack(spacing: 8) {
-                            Button {
-                                sharePayload = currentPayload()
-                            } label: {
-                                Label("Share", systemImage: "square.and.arrow.up")
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("crash_dialog_share")
-                            Button {
-                                AutoBugReporter.shared.uploadReportNow(reportId: report.id)
-                                AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                bridge.refreshDiagnosticsState()
-                                onClose()
-                            } label: {
-                                Label("Upload", systemImage: "icloud.and.arrow.up")
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("crash_dialog_upload")
-                        }
-                        HStack(spacing: 8) {
-                            Button("Copy Markdown") {
-                                UIPasteboard.general.string = currentPayload().fullMarkdown
-                                AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                bridge.refreshDiagnosticsState()
-                                onClose()
-                            }
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("crash_dialog_copy")
-                            Spacer()
-                            Button("Not now") {
-                                AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                bridge.refreshDiagnosticsState()
-                                onClose()
-                            }
-                            .frame(minHeight: 44)
-                            .accessibilityLabel("Dismiss crash report prompt")
-                            .accessibilityIdentifier("crash_dialog_dismiss")
-                        }
-                    }
-                    if launchFailed {
-                        AccessibleStatusBanner(
-                            "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.",
-                            role: .error
-                        )
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("tool_panel_close")
                     }
                 }
-                .padding(16)
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Previous Crash Detected")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
+                // The share sheet dismisses the prompt when it closes
+                // (the Android share button dismisses too); the dialog
+                // closes with it, so the prompt can never resurface.
+                .sheet(
+                    item: $sharePayload,
+                    onDismiss: {
                         AutoBugReporter.shared.dismissCrashPrompt(report.id)
                         bridge.refreshDiagnosticsState()
                         onClose()
+                    },
+                    content: { payload in
+                        CrashReportShareSheet(text: payload.fullMarkdown)
                     }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityIdentifier("tool_panel_close")
-                }
-            }
-            // The share sheet dismisses the prompt when it closes
-            // (the Android share button dismisses too); the dialog
-            // closes with it, so the prompt can never resurface.
-            .sheet(item: $sharePayload, onDismiss: {
-                AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                bridge.refreshDiagnosticsState()
-                onClose()
-            }) { payload in
-                CrashReportShareSheet(text: payload.fullMarkdown)
-            }
-        }
-        .task(id: notes) {
-            let currentNotes = notes
-            let currentReport = report
-            let deviceDescription = GitHubBugReportBuilder.currentDeviceDescription()
-            if previewPayload != nil {
-                do {
-                    try await Task.sleep(for: .milliseconds(150))
-                } catch {
-                    return
-                }
-            }
-            guard !Task.isCancelled else { return }
-            let built = await Task.detached(priority: .userInitiated) {
-                AutoBugReporter.shared.githubPayload(
-                    for: currentReport,
-                    additionalNotes: currentNotes,
-                    deviceDescription: deviceDescription
                 )
-            }.value
-            guard !Task.isCancelled else { return }
-            previewPayload = built
-            previewNotes = currentNotes
+            }
+            .task(id: notes) {
+                let currentNotes = notes
+                let currentReport = report
+                let deviceDescription = GitHubBugReportBuilder.currentDeviceDescription()
+                if previewPayload != nil {
+                    do {
+                        try await Task.sleep(for: .milliseconds(150))
+                    } catch {
+                        return
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                let built = await Task.detached(priority: .userInitiated) {
+                    AutoBugReporter.shared.githubPayload(
+                        for: currentReport,
+                        additionalNotes: currentNotes,
+                        deviceDescription: deviceDescription
+                    )
+                }.value
+                guard !Task.isCancelled else { return }
+                previewPayload = built
+                previewNotes = currentNotes
+            }
+            .accessibilityIdentifier("crash_detected_dialog")
         }
-        .accessibilityIdentifier("crash_detected_dialog")
-    }
 
-    /// Send flow (Android `sendBugReportToGitHub`, in iOS
-    /// form): the reporter builds the payload, copies the full
-    /// Markdown to the pasteboard and marks the report SENT; the
-    /// view opens the URL. A nil opener (or a URL that cannot
-    /// be formed) surfaces the share fallback instead of
-    /// silently dropping the report.
-    private func sendToGitHub() {
-        let (payload, launched) = bridge.sendCrashReportToGitHub(
-            report: report, additionalNotes: notes,
-            urlOpener: { url in openURL(url) })
-        if launched {
-            previewPayload = payload
-            previewNotes = notes
-            sendNotice = payload.isTruncated
-                ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
-                : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
-        } else {
-            launchFailed = true
-            sharePayload = payload
+        /// Send flow (Android `sendBugReportToGitHub`, in iOS
+        /// form): the reporter builds the payload, copies the full
+        /// Markdown to the pasteboard and marks the report SENT; the
+        /// view opens the URL. A nil opener (or a URL that cannot
+        /// be formed) surfaces the share fallback instead of
+        /// silently dropping the report.
+        private func sendToGitHub() {
+            let (payload, launched) = bridge.sendCrashReportToGitHub(
+                report: report, additionalNotes: notes,
+                urlOpener: { url in openURL(url) }
+            )
+            if launched {
+                previewPayload = payload
+                previewNotes = notes
+                sendNotice = payload.isTruncated
+                    ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
+                    : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
+            } else {
+                launchFailed = true
+                sharePayload = payload
+            }
+        }
+
+        private static func dateString(epochMs: Int64) -> String {
+            let date = Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000)
+            return date.formatted(date: .abbreviated, time: .shortened)
         }
     }
 
-    private static func dateString(epochMs: Int64) -> String {
-        let date = Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000)
-        return date.formatted(date: .abbreviated, time: .shortened)
+    /// The share-sheet fallback — `UIActivityViewController` over
+    /// the full sanitized Markdown (the Android `shareReport`
+    /// FileProvider sheet, in iOS form). Presented when the GitHub
+    /// URL cannot be opened, and from the dialog's Share button.
+    struct CrashReportShareSheet: UIViewControllerRepresentable {
+        let text: String
+
+        func makeUIViewController(context: Context) -> UIActivityViewController {
+            UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        }
+
+        func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
     }
-}
-
-/// The share-sheet fallback — `UIActivityViewController` over
-/// the full sanitized Markdown (the Android `shareReport`
-/// FileProvider sheet, in iOS form). Presented when the GitHub
-/// URL cannot be opened, and from the dialog's Share button.
-struct CrashReportShareSheet: UIViewControllerRepresentable {
-    let text: String
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [text], applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-}
 #endif

@@ -103,7 +103,6 @@ import Foundation
 /// turbulence (spec §3; Phase 5 track, step (c)+(d)) —
 /// the Swift mirror of the trunk water.mat T behaviour.
 enum WaterTurbulence {
-
     /// The uniform name the material must satisfy.
     static let uniformName = "uTurbulence"
 
@@ -116,7 +115,7 @@ enum WaterTurbulence {
     /// (WaterPrim.swift) already clamps it on the way
     /// in; the clamp here is the trunk's second line of
     /// defence, not a re-parse.
-    static let range: ClosedRange<Float> = 0...1
+    static let range: ClosedRange<Float> = 0 ... 1
 
     /// The region water's turbulence: always 0. Region
     /// water never sets uTurbulence and stays at the
@@ -277,13 +276,15 @@ enum WaterTurbulence {
     ) -> [Float] {
         let footprint = analyticFootprint(
             distanceToCamera: distanceToCamera,
-            pixelAngle: pixelAngle, viewDirZ: viewDirZ)
+            pixelAngle: pixelAngle, viewDirZ: viewDirZ
+        )
         var slope: [Float] = [0, 0]
-        for i in 0..<4 {
+        for i in 0 ..< 4 {
             let direction = analyticDirection(i)
             let weight = analyticWaveWeight(
                 footprint: footprint,
-                frequency: analyticFrequency[i])
+                frequency: analyticFrequency[i]
+            )
             let arg = (direction[0] * worldXY[0]
                 + direction[1] * worldXY[1])
                 * analyticFrequency[i]
@@ -352,11 +353,13 @@ enum WaterTurbulence {
         let slope = analyticSlopeFourWave(
             worldXY: worldXY, distanceToCamera: distanceToCamera,
             pixelAngle: pixelAngle, viewDirZ: viewDir[2],
-            timeSeconds: timeSeconds, turbulence: turbulence)
+            timeSeconds: timeSeconds, turbulence: turbulence
+        )
         let normal = analyticNormal(slope: slope)
         let fresnel = analyticFresnel(
             normal: normal, viewDir: viewDir,
-            fresnelOffset: fresnelOffset, fresnelScale: fresnelScale)
+            fresnelOffset: fresnelOffset, fresnelScale: fresnelScale
+        )
         return (normal: normal, normalIbl: normal,
                 reflectance: fresnel[0], radianceScale: fresnel[1])
     }

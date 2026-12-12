@@ -2,9 +2,9 @@
 // 424, STAGED). Apple proof pending — no Xcode on this VM.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class NetworkHandoverRecoveryPolicyTests: XCTestCase {
@@ -36,13 +36,16 @@ final class NetworkHandoverRecoveryPolicyTests: XCTestCase {
     func testGenerationReactionDefersInBackground() {
         XCTAssertEqual(P.generationReaction(
             newGeneration: 2, lastGeneration: 1, isOnline: true,
-            state: .connected, appIsActive: true), .rebindNow)
+            state: .connected, appIsActive: true
+        ), .rebindNow)
         XCTAssertEqual(P.generationReaction(
             newGeneration: 2, lastGeneration: 1, isOnline: true,
-            state: .connected, appIsActive: false), .deferUntilActive)
+            state: .connected, appIsActive: false
+        ), .deferUntilActive)
         XCTAssertEqual(P.generationReaction(
             newGeneration: 1, lastGeneration: 1, isOnline: true,
-            state: .connected, appIsActive: true), .ignore)
+            state: .connected, appIsActive: true
+        ), .ignore)
     }
 
     func testEventQueueSteps() {
@@ -67,16 +70,20 @@ final class NetworkHandoverRecoveryPolicyTests: XCTestCase {
         XCTAssertFalse(P.cancelLoginTearsDownSession(state: .connected))
         XCTAssertFalse(P.cancelConnectionActs(state: .disconnected))
         XCTAssertFalse(P.logoutCompletionTearsDown(
-            isCurrentLogout: false, state: .loggingOut))
+            isCurrentLogout: false, state: .loggingOut
+        ))
         XCTAssertEqual(P.loginTimeoutError(), .timedOut(seconds: 45))
         XCTAssertTrue(P.teleportDeadlineFires(
             cancelled: false, askedAtMs: 100, attemptMatches: true,
-            phase: .contacting))
+            phase: .contacting
+        ))
         XCTAssertFalse(P.teleportDeadlineFires(
             cancelled: true, askedAtMs: 100, attemptMatches: true,
-            phase: .contacting))
+            phase: .contacting
+        ))
         XCTAssertFalse(P.teleportProgressAccepted(
-            hasSession: true, cancelled: true, requireActive: true))
+            hasSession: true, cancelled: true, requireActive: true
+        ))
         XCTAssertEqual(P.preparingPercent(currentPercent: 40), 65)
         XCTAssertEqual(P.preparingPercent(currentPercent: 90), 90)
     }

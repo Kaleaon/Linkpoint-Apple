@@ -221,59 +221,59 @@ struct UpdateSettingsView: View {
                         role: .status,
                         font: .body
                     )
-                        if let name = release.name, name != release.version {
-                            Text(name)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Button("Open App Store") {
-                            controller.openAppStore()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("update_now_button")
-                        Button("Skip this version") {
-                            controller.skip(release: release)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("update_skip_button")
-                    case .failed(let message, _):
-                        AccessibleStatusBanner(message, role: .error, font: .body)
-                        Button("Retry") {
-                            controller.retry()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("update_retry_button")
-                    default:
-                        Button("Check for updates") {
-                            controller.checkManual()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(controller.state == .checking)
-                        .accessibilityIdentifier("settings_check_updates")
-                        if controller.state == .checking {
-                            AccessibleLoadingRow("Checking for updates…", font: .footnote)
-                        } else if case .upToDate(let version) = controller.state {
-                            AccessibleStatusBanner(
-                                "You're on the latest version — \(version)",
-                                role: .status
-                            )
-                            .accessibilityIdentifier("settings_up_to_date")
-                        }
+                    if let name = release.name, name != release.version {
+                        Text(name)
+                            .linkpointFont(.body)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button("Open App Store") {
+                        controller.openAppStore()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("update_now_button")
+                    Button("Skip this version") {
+                        controller.skip(release: release)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("update_skip_button")
+                case .failed(let message, _):
+                    AccessibleStatusBanner(message, role: .error, font: .body)
+                    Button("Retry") {
+                        controller.retry()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("update_retry_button")
+                default:
+                    Button("Check for updates") {
+                        controller.checkManual()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(controller.state == .checking)
+                    .accessibilityIdentifier("settings_check_updates")
+                    if controller.state == .checking {
+                        AccessibleLoadingRow("Checking for updates…", font: .footnote)
+                    } else if case .upToDate(let version) = controller.state {
+                        AccessibleStatusBanner(
+                            "You're on the latest version — \(version)",
+                            role: .status
+                        )
+                        .accessibilityIdentifier("settings_up_to_date")
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
             }
-            .background(theme.scheme.background.color)
-            .navigationTitle(theme.header("Updates"))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+        .background(theme.scheme.background.color)
+        .navigationTitle(theme.header("Updates"))
     }
 }

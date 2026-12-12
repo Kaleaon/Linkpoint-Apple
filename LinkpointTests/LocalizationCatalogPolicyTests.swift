@@ -5,9 +5,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalizationCatalogPolicyTests: XCTestCase {
@@ -51,10 +51,10 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
     }
 
     func testCatalogValidation() {
-        let good = (0..<400).map {
+        let good = (0 ..< 400).map {
             LocalizationEntry(domain: .shell, kind: .string,
                               key: "k\($0)", source: "V %1$s")
-        } + (0..<5).map {
+        } + (0 ..< 5).map {
             LocalizationEntry(domain: .world, kind: .plurals,
                               key: "p\($0)",
                               variants: ["one": "%1$d step",
@@ -64,15 +64,18 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         var dup = good
         dup.append(good[0])
         XCTAssertTrue(P.validateCatalog(dup).contains {
-            $0.hasPrefix("duplicate string:k0") })
+            $0.hasPrefix("duplicate string:k0")
+        })
         let badPlural = [LocalizationEntry(
             domain: .social, kind: .plurals, key: "x",
-            variants: ["other": "%1$d"])]
+            variants: ["other": "%1$d"]
+        )]
         XCTAssertTrue(P.validateCatalog(badPlural).contains {
-            $0.contains("missing one/other") })
+            $0.contains("missing one/other")
+        })
         XCTAssertFalse(P.validateCatalog(good,
                                          requireHeadTotals: true)
-            .isEmpty)
+                .isEmpty)
     }
 
     func testPluralsAndFallback() {
@@ -97,7 +100,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
     func testCoverageGuardrail() {
         let src = [(name: "A.swift", text:
             "Text(\"Log in\") Text(\"FPS\") " +
-            "String(localized: \"x\") LocalizedStringKey(\"y\")")]
+                "String(localized: \"x\") LocalizedStringKey(\"y\")")]
         let r = P.coverage(sources: src)
         XCTAssertEqual(r.localized, 2)
         XCTAssertEqual(r.hardcoded, 1)
@@ -108,7 +111,8 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
                    count: 19) + "Text(\"Hi there\")")]
         XCTAssertTrue(P.coverage(sources: many).passes)
         XCTAssertEqual(P.textLiterals(
-            in: "MyText(\"no\") Text(\"yes\")"), ["yes"])
+            in: "MyText(\"no\") Text(\"yes\")"
+        ), ["yes"])
     }
 
     func testPseudoAndRenderKeys() {
@@ -192,7 +196,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             let marker = Array(pattern)
             var i = 0
             while i + marker.count <= chars.count {
-                if Array(chars[i..<(i + marker.count)]) == marker {
+                if Array(chars[i ..< (i + marker.count)]) == marker {
                     var j = i + marker.count
                     var key = ""
                     while j < chars.count, chars[j] != "\"" {

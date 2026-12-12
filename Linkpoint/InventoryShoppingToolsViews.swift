@@ -92,16 +92,18 @@ struct InventoryTexturePreviewView: View {
                             let cell: CGFloat = 14
                             let cols = Int(size.width / cell) + 1
                             let rows = Int(size.height / cell) + 1
-                            for r in 0..<rows {
-                                for c in 0..<cols {
+                            for r in 0 ..< rows {
+                                for c in 0 ..< cols {
                                     let rect = CGRect(
                                         x: CGFloat(c) * cell, y: CGFloat(r) * cell,
-                                        width: cell, height: cell)
+                                        width: cell, height: cell
+                                    )
                                     context.fill(
                                         Path(rect),
                                         with: .color((r + c) % 2 == 0
                                             ? theme.scheme.background.color
-                                            : theme.scheme.surface.color))
+                                            : theme.scheme.surface.color)
+                                    )
                                 }
                             }
                         }
@@ -143,7 +145,8 @@ struct InventoryTexturePreviewView: View {
                         .updating($drag) { value, state, _ in state = value.translation }
                         .onEnded { value in
                             pan = TexturePixelConversion.clampedPan(
-                                zoom: displayZoom, pan: pan, change: value.translation)
+                                zoom: displayZoom, pan: pan, change: value.translation
+                            )
                         }
                 )
 
@@ -171,10 +174,11 @@ struct InventoryTexturePreviewView: View {
                         .accessibilityIdentifier("texture_preview_checkerboard_toggle")
                     }
                     Text(TexturePixelConversion.infoLine(
-                        width: preview.width, height: preview.height, hasAlpha: preview.hasAlpha))
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        width: preview.width, height: preview.height, hasAlpha: preview.hasAlpha
+                    ))
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if let assetId = item.assetId {
@@ -280,7 +284,8 @@ struct NotecardEditorView: View {
 
     private var isDirty: Bool {
         NotecardEditorRules.isDirty(
-            isCreate: mode.isCreate, body: bodyText, initialBody: mode.initialBody)
+            isCreate: mode.isCreate, body: bodyText, initialBody: mode.initialBody
+        )
     }
 
     private var canSave: Bool {
@@ -300,7 +305,8 @@ struct NotecardEditorView: View {
                     .frame(minHeight: 180)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color(.separator), lineWidth: 1))
+                            .stroke(Color(.separator), lineWidth: 1)
+                    )
                     .disabled(saving)
                     .accessibilityIdentifier("notecard_editor_body_input")
                 HStack {
@@ -366,7 +372,7 @@ struct InventoryUnpackStatusBanner: View {
     let onDismiss: () -> Void
     /// Cycle 463 (#117B): manual cleanup for an unconfirmed
     /// box kept in-world (Android deleteUnpackedBox).
-    var onDeleteBox: ((Int64) -> Void)? = nil
+    var onDeleteBox: ((Int64) -> Void)?
 
     var body: some View {
         if state != .idle {
@@ -420,7 +426,8 @@ struct InventoryUnpackStatusBanner: View {
             .background(bannerBackground, in: RoundedRectangle(cornerRadius: 12))
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(bannerBorder.opacity(0.65), lineWidth: 1))
+                    .stroke(bannerBorder.opacity(0.65), lineWidth: 1)
+            )
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .accessibilityIdentifier("inventory_unpack_banner")

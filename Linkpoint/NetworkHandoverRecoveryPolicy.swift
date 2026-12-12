@@ -82,10 +82,10 @@ enum NetworkHandoverRecoveryPolicy {
     }
 
     enum SnapshotAction: Equatable {
-        case markOffline          // active (or unknown) interface lost
-        case ignoreStaleOffline   // abandoned interface; keep current
-        case handover             // different interface, still online
-        case online               // same/first interface online
+        case markOffline // active (or unknown) interface lost
+        case ignoreStaleOffline // abandoned interface; keep current
+        case handover // different interface, still online
+        case online // same/first interface online
     }
 
     struct InterfaceTracker: Equatable {
@@ -94,6 +94,7 @@ enum NetworkHandoverRecoveryPolicy {
         init(initialOnline: Bool = true) {
             monitor = NetworkGeneration(initialOnline: initialOnline)
         }
+
         var handoverCount: Int64 { monitor.generation }
 
         /// onNetworkSnapshot, exact Android transition table.
@@ -163,6 +164,7 @@ enum NetworkHandoverRecoveryPolicy {
     enum RebindMessage: Equatable {
         case useCircuitCode, agentUpdate, startPingCheck
     }
+
     static let rebindMessageOrder: [RebindMessage] =
         [.useCircuitCode, .agentUpdate, .startPingCheck]
 
@@ -188,10 +190,10 @@ enum NetworkHandoverRecoveryPolicy {
     enum EventQueueExit: Equatable { case cancelled, gone404, maxFailures }
 
     enum EventQueueStep: Equatable {
-        case waitForOnline        // paused offline; ack kept, no failure counted
+        case waitForOnline // paused offline; ack kept, no failure counted
         case exit(EventQueueExit)
-        case heldPollContinue     // 499/502/503/504: failures reset, ack kept
-        case deliverAndContinue   // 2xx: failures reset
+        case heldPollContinue // 499/502/503/504: failures reset, ack kept
+        case deliverAndContinue // 2xx: failures reset
         case transientFailure(backoffMs: Int64)
     }
 
@@ -207,17 +209,19 @@ enum NetworkHandoverRecoveryPolicy {
             let next = failures + 1
             if next >= maxTransientFailures { return .exit(.maxFailures) }
             return .transientFailure(
-                backoffMs: min(baseBackoffMs * Int64(next), baseBackoffMs * 15))
+                backoffMs: min(baseBackoffMs * Int64(next), baseBackoffMs * 15)
+            )
         }
         switch status {
         case 404: return .exit(.gone404)
         case 499, 502, 503, 504: return .heldPollContinue
-        case 200..<300: return .deliverAndContinue
+        case 200 ..< 300: return .deliverAndContinue
         default:
             let next = failures + 1
             if next >= maxTransientFailures { return .exit(.maxFailures) }
             return .transientFailure(
-                backoffMs: min(baseBackoffMs * Int64(next), baseBackoffMs * 15))
+                backoffMs: min(baseBackoffMs * Int64(next), baseBackoffMs * 15)
+            )
         }
     }
 
@@ -298,18 +302,20 @@ enum NetworkHandoverRecoveryPolicy {
         let current = currentPercent ?? 40
         return current < 65 ? 65 : current
     }
+
     static let teleportContactingPercent = 40
     static let teleportArrivingPercent = 90
 
     // MARK: - Silence watchdog / reconnecting
 
     enum WatchdogAction: Equatable {
-        case disconnectNow        // no recovery manager wired
-        case waitForOnline        // offline: wait up to silence timeout
-        case probeRebind          // online: bounded rebind retries
-        case alreadyRecovered     // traffic resumed meanwhile
-        case standDown            // disconnected / logging out
+        case disconnectNow // no recovery manager wired
+        case waitForOnline // offline: wait up to silence timeout
+        case probeRebind // online: bounded rebind retries
+        case alreadyRecovered // traffic resumed meanwhile
+        case standDown // disconnected / logging out
     }
+
     static func watchdogAction(
         hasRecovery: Bool, isOnline: Bool, state: ConnectionState
     ) -> WatchdogAction {

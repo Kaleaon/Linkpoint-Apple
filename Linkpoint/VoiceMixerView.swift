@@ -195,7 +195,7 @@ struct VoiceMixerView: View {
                             get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
                             set: { bridge.setNoiseSuppressionLevel($0) }
                         ),
-                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
+                        in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Button {
                         showingSoundSettings = true
@@ -290,7 +290,7 @@ private struct VoiceMixerParticipantRow: View {
                     .foregroundStyle(.secondary)
                 Slider(
                     value: gainBinding,
-                    in: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
+                    in: VoiceSpeakerGain.minGain ... VoiceSpeakerGain.maxGain,
                     step: 0.05
                 )
                 .accessibilityLabel("Volume for \(row.displayName)")

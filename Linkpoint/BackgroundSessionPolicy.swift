@@ -51,15 +51,14 @@ enum BackgroundSessionPolicy {
     // MARK: - Preferences (Prefs.kt keys + defaults, exact)
 
     struct Settings: Equatable {
-        var autoReconnect: Bool = true      // "auto_reconnect"
-        var notifyImGroup: Bool = true      // "notify_im_group"
-        var notifyLocalChat: Bool = false   // "notify_local_chat"
+        var autoReconnect: Bool = true // "auto_reconnect"
+        var notifyImGroup: Bool = true // "notify_im_group"
+        var notifyLocalChat: Bool = false // "notify_local_chat"
         /// Android keepWifiOn ("keep_wifi_on", default on) holds a
         /// WifiLock. iOS has no equivalent lock: this records the
         /// user's keep-connection INTENT only — at landing it
         /// gates requesting finite background time, nothing more.
-        var keepConnection: Bool = true     // "keep_wifi_on"
-        init() {}
+        var keepConnection: Bool = true // "keep_wifi_on"
     }
 
     /// Settings toggles. Android ships three switch rows (exact
@@ -81,19 +80,22 @@ enum BackgroundSessionPolicy {
             title: "Auto-Reconnect After Network Change",
             summaryOn: "Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically",
             summaryOff: "Off — a dropped connection stays logged out until you sign in again",
-            testTag: "settings_auto_reconnect_toggle"),
+            testTag: "settings_auto_reconnect_toggle"
+        ),
         ToggleRow(
             key: "notify_im_group",
             title: "IM & Group Notifications in Background",
             summaryOn: "Active — incoming IMs and group chat notify while Linkpoint runs in the background",
             summaryOff: "Off — no message notifications while backgrounded",
-            testTag: "settings_notify_im_group_toggle"),
+            testTag: "settings_notify_im_group_toggle"
+        ),
         ToggleRow(
             key: "notify_local_chat",
             title: "Local Chat Notifications in Background",
             summaryOn: "Active — nearby local chat also notifies while backgrounded",
             summaryOff: "Off — nearby chat stays quiet in the background",
-            testTag: "settings_notify_local_chat_toggle"),
+            testTag: "settings_notify_local_chat_toggle"
+        ),
     ]
 
     // MARK: - Retained credentials (memory only)
@@ -105,7 +107,7 @@ enum BackgroundSessionPolicy {
     /// job in both paths; grid/name are overwritten next login).
     struct RetainedLogin: Equatable {
         var userWantsConnected = false
-        var gridKey: String? = nil
+        var gridKey: String?
         var name = ""
         var secret = ""
         var wasConnected = false
@@ -170,13 +172,13 @@ enum BackgroundSessionPolicy {
     }
 
     enum AttemptStep: Equatable {
-        case waitDelayThenLogin   // post status, delay 3 s, re-check, login at "last"
+        case waitDelayThenLogin // post status, delay 3 s, re-check, login at "last"
         case stopConnected
         case stopUserOrPrefOff
-        case stopNotDisconnected  // after delay: state != DISCONNECTED
-        case stopMfa              // LoginUi.NeedsMfa during resolve wait
-        case attemptFailed        // Failed && DISCONNECTED: next attempt
-        case giveUp               // 10 attempts exhausted
+        case stopNotDisconnected // after delay: state != DISCONNECTED
+        case stopMfa // LoginUi.NeedsMfa during resolve wait
+        case attemptFailed // Failed && DISCONNECTED: next attempt
+        case giveUp // 10 attempts exhausted
         case deferUntilActive
     }
 
@@ -293,8 +295,8 @@ enum BackgroundSessionPolicy {
         mutating func freshRange(groupID: String, size: Int) -> Range<Int> {
             let prev = seenCounts[groupID] ?? size
             seenCounts[groupID] = size
-            guard prev < size else { return size..<size }
-            return prev..<size
+            guard prev < size else { return size ..< size }
+            return prev ..< size
         }
     }
 
@@ -337,10 +339,10 @@ enum BackgroundSessionPolicy {
     /// to finish in-flight work, then suspension; on return,
     /// PR72 handover / this auto-relogin contract recovers.
     enum BackgroundPromise: Equatable {
-        case fullSession            // .active
-        case transientOnly          // .inactive: no new work started
+        case fullSession // .active
+        case transientOnly // .inactive: no new work started
         case finiteGraceThenSuspend // .background, keepConnection on
-        case suspendPromptly        // .background, keepConnection off
+        case suspendPromptly // .background, keepConnection off
     }
 
     static func backgroundPromise(

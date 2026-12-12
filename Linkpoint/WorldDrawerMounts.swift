@@ -74,67 +74,68 @@ enum WorldDrawerGeometry {
 }
 
 #if canImport(UIKit)
-// MARK: - The mount (W8)
 
-/// The W8 drawer mount: switches on the cockpit's `activeTool`
-/// and mounts the staged drawers — Quick-Prefs (344), AO
-/// (339), World Tools (this cycle). The world view places this
-/// TopStart; the shell (padding + max width) is here so the
-/// geometry is pinned in one place and tested in one place.
-/// Renders nothing while an object pick is open.
-struct WorldDrawerMount: View {
-    @Binding var cockpit: WorldCockpitState
+    // MARK: - The mount (W8)
 
-    /// The staged-339 AO host (required — the AO drawer takes
-    /// `@ObservedObject var host: AoHost`). The world view owns
-    /// it; this mount never constructs or fakes one.
-    var aoHost: AoHost
+    /// The W8 drawer mount: switches on the cockpit's `activeTool`
+    /// and mounts the staged drawers — Quick-Prefs (344), AO
+    /// (339), World Tools (this cycle). The world view places this
+    /// TopStart; the shell (padding + max width) is here so the
+    /// geometry is pinned in one place and tested in one place.
+    /// Renders nothing while an object pick is open.
+    struct WorldDrawerMount: View {
+        @Binding var cockpit: WorldCockpitState
 
-    /// An object pick is open (Android `pick != null`): drawers
-    /// stay hidden while picking.
-    var isPickOpen: Bool = false
-    /// Bottom clearance: 70 pt while the chat bar is visible,
-    /// 16 pt when hidden.
-    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+        /// The staged-339 AO host (required — the AO drawer takes
+        /// `@ObservedObject var host: AoHost`). The world view owns
+        /// it; this mount never constructs or fakes one.
+        var aoHost: AoHost
 
-    /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
-    /// / RLVa / Inspect 3D). Forwarded to the host — see
-    /// `WorldToolsMenu`.
-    var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
-    /// Camera chip tapped: cycle the rig mode. Host callback.
-    var onCycleCameraMode: () -> Void = {}
-    /// Quick-Touch chip tapped. Host callback.
-    var onToggleQuickTouch: () -> Void = {}
+        /// An object pick is open (Android `pick != null`): drawers
+        /// stay hidden while picking.
+        var isPickOpen: Bool = false
+        /// Bottom clearance: 70 pt while the chat bar is visible,
+        /// 16 pt when hidden.
+        var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
 
-    var body: some View {
-        Group {
-            if !isPickOpen {
-                switch cockpit.activeTool {
-                case .quickPrefs:
-                    QuickPrefsView()
-                        .linkpointScreenSurface()
-                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
-                case .ao:
-                    WorldAoDrawer(host: aoHost)
-                        .linkpointScreenSurface()
-                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
-                case .toolsMenu:
-                    WorldToolsMenu(
-                        cockpit: cockpit,
-                        onSelectItem: onSelectToolItem,
-                        onCycleCameraMode: onCycleCameraMode,
-                        onToggleQuickTouch: onToggleQuickTouch,
-                        onClose: { cockpit.closeTool() }
-                    )
-                    .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
-                case .none:
-                    EmptyView()
+        /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
+        /// / RLVa / Inspect 3D). Forwarded to the host — see
+        /// `WorldToolsMenu`.
+        var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+        /// Camera chip tapped: cycle the rig mode. Host callback.
+        var onCycleCameraMode: () -> Void = {}
+        /// Quick-Touch chip tapped. Host callback.
+        var onToggleQuickTouch: () -> Void = {}
+
+        var body: some View {
+            Group {
+                if !isPickOpen {
+                    switch cockpit.activeTool {
+                    case .quickPrefs:
+                        QuickPrefsView()
+                            .linkpointScreenSurface()
+                            .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                    case .ao:
+                        WorldAoDrawer(host: aoHost)
+                            .linkpointScreenSurface()
+                            .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                    case .toolsMenu:
+                        WorldToolsMenu(
+                            cockpit: cockpit,
+                            onSelectItem: onSelectToolItem,
+                            onCycleCameraMode: onCycleCameraMode,
+                            onToggleQuickTouch: onToggleQuickTouch,
+                            onClose: { cockpit.closeTool() }
+                        )
+                        .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
+                    case .none:
+                        EmptyView()
+                    }
                 }
             }
+            .padding(.top, WorldDrawerGeometry.drawerTopOffset)
+            .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
+            .padding(.bottom, bottomClearance)
         }
-        .padding(.top, WorldDrawerGeometry.drawerTopOffset)
-        .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
-        .padding(.bottom, bottomClearance)
     }
-}
 #endif

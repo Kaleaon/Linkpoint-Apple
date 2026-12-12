@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AccountUserDefaultsTests: XCTestCase {
-
     private struct SamplePayload: Codable, Equatable {
         var count: Int
         var label: String

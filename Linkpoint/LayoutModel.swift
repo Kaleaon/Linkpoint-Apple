@@ -245,7 +245,6 @@ public struct LpPackGeometry: Equatable {
 /// the pure functions of spec §8. Every function returns a new state;
 /// the model holds no mutable layout state of its own.
 public enum LpLayoutModel {
-
     /// The >=85% unobstructed budget (spec D-O1-1). It constrains the
     /// DEFAULT layout, never the user (D-O1-2); see the file header for
     /// why the current default does not meet it.
@@ -278,7 +277,8 @@ public enum LpLayoutModel {
             id: id, code: code, title: title, defaultSlot: defaultSlot,
             allowedSlots: allowed, defaultOpen: defaultOpen,
             minWidthDp: 0, minHeightDp: 0, canFloat: true, canClose: true,
-            canMinimise: true, bridgeExtra: false)
+            canMinimise: true, bridgeExtra: false
+        )
     }
 
     private static func extraDef(_ id: String, _ title: String) -> LpPanelDef {
@@ -286,7 +286,8 @@ public enum LpLayoutModel {
             id: id, code: nil, title: title, defaultSlot: .floating,
             allowedSlots: [.left, .right, .floating, .hidden],
             defaultOpen: false, minWidthDp: 0, minHeightDp: 0, canFloat: true,
-            canClose: true, canMinimise: true, bridgeExtra: true)
+            canClose: true, canMinimise: true, bridgeExtra: true
+        )
     }
 
     /// The single source of which panels exist (spec §4). WORLD_3D is
@@ -298,7 +299,8 @@ public enum LpLayoutModel {
             defaultSlot: .base, allowedSlots: [.base],
             defaultOpen: true, minWidthDp: 0, minHeightDp: 0,
             canFloat: false, canClose: false, canMinimise: false,
-            bridgeExtra: false),
+            bridgeExtra: false
+        ),
         sideDef("radar", "1020", "RADAR", .right, false),
         sideDef("map", "1030", "MAP", .right, false),
         sideDef("teleport", "1040", "TELEPORT", .floating, false),
@@ -310,7 +312,8 @@ public enum LpLayoutModel {
             allowedSlots: [.bottom, .left, .right, .floating, .hidden],
             defaultOpen: true, minWidthDp: 0, minHeightDp: 0,
             canFloat: true, canClose: false, canMinimise: true,
-            bridgeExtra: false),
+            bridgeExtra: false
+        ),
         sideDef("friends", "2020", "FRIENDS", .left, false),
         sideDef("groups", "2030", "GROUPS", .left, false),
         sideDef("notices", "2040", "NOTICES", .left, false),
@@ -363,89 +366,106 @@ public enum LpLayoutModel {
             packKey: "polished", dockRailWidthDp: 320, dockBarHeightDp: 56,
             chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "terminal": LpPackGeometry(
             packKey: "terminal", dockRailWidthDp: 300, dockBarHeightDp: 48,
             chatBarHeightDp: 140, toolbarHeightDp: 48, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
             sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true,
-            minMetadataDp: 12),
+            minMetadataDp: 12
+        ),
         "lcars": LpPackGeometry(
             packKey: "lcars", dockRailWidthDp: 76, dockBarHeightDp: 48,
             chatBarHeightDp: 120, toolbarHeightDp: 48, minimapSizeDp: 192,
             panelGapDp: 4, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "metro": LpPackGeometry(
             packKey: "metro", dockRailWidthDp: 320, dockBarHeightDp: 64,
             chatBarHeightDp: 120, toolbarHeightDp: 64, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "rule_rail": LpPackGeometry(
             packKey: "rule_rail", dockRailWidthDp: 280, dockBarHeightDp: 56,
             chatBarHeightDp: 110, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "press": LpPackGeometry(
             packKey: "press", dockRailWidthDp: 300, dockBarHeightDp: 56,
             chatBarHeightDp: 110, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "orbital": LpPackGeometry(
             packKey: "orbital", dockRailWidthDp: 320, dockBarHeightDp: 56,
             chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "compact": LpPackGeometry(
             packKey: "compact", dockRailWidthDp: 240, dockBarHeightDp: 48,
             chatBarHeightDp: 96, toolbarHeightDp: 48, minimapSizeDp: 160,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 200, sideDockMaxWidthDp: 360, zenHidesChrome: true),
+            sideDockMinWidthDp: 200, sideDockMaxWidthDp: 360, zenHidesChrome: true
+        ),
         "pipboy": LpPackGeometry(
             packKey: "pipboy", dockRailWidthDp: 300, dockBarHeightDp: 48,
             chatBarHeightDp: 120, toolbarHeightDp: 48, minimapSizeDp: 180,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
             sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true,
-            minMetadataDp: 12),
+            minMetadataDp: 12
+        ),
         "stargate": LpPackGeometry(
             packKey: "stargate", dockRailWidthDp: 280, dockBarHeightDp: 56,
             chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "liquid_glass": LpPackGeometry(
             packKey: "liquid_glass", dockRailWidthDp: 320, dockBarHeightDp: 56,
             chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 10, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "m3_expressive": LpPackGeometry(
             packKey: "m3_expressive", dockRailWidthDp: 320, dockBarHeightDp: 64,
             chatBarHeightDp: 120, toolbarHeightDp: 64, minimapSizeDp: 192,
             panelGapDp: 10, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "winamp": LpPackGeometry(
             packKey: "winamp", dockRailWidthDp: 280, dockBarHeightDp: 48,
             chatBarHeightDp: 110, toolbarHeightDp: 48, minimapSizeDp: 176,
             panelGapDp: 4, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 440, zenHidesChrome: true),
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 440, zenHidesChrome: true
+        ),
         "win95": LpPackGeometry(
             packKey: "win95", dockRailWidthDp: 280, dockBarHeightDp: 48,
             chatBarHeightDp: 112, toolbarHeightDp: 48, minimapSizeDp: 180,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 460, zenHidesChrome: true),
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 460, zenHidesChrome: true
+        ),
         "frutiger_aero": LpPackGeometry(
             packKey: "frutiger_aero", dockRailWidthDp: 320, dockBarHeightDp: 56,
             chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
         "psp_xmb": LpPackGeometry(
             packKey: "psp_xmb", dockRailWidthDp: 260, dockBarHeightDp: 52,
             chatBarHeightDp: 104, toolbarHeightDp: 52, minimapSizeDp: 176,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 420, zenHidesChrome: true),
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 420, zenHidesChrome: true
+        ),
         "mac_aqua": LpPackGeometry(
             packKey: "mac_aqua", dockRailWidthDp: 300, dockBarHeightDp: 56,
             chatBarHeightDp: 116, toolbarHeightDp: 56, minimapSizeDp: 192,
             panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
-            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true
+        ),
     ]
 
     /// Geometry for a pack key; unknown keys resolve to the polished
@@ -492,7 +512,8 @@ public enum LpLayoutModel {
         }
         let state = LpLayoutState(
             packKey: key, paletteKey: "ink", zen: false,
-            panels: panels, viewport: viewport)
+            panels: panels, viewport: viewport
+        )
         return applyNarrowRule(state)
     }
 
@@ -502,7 +523,8 @@ public enum LpLayoutModel {
         if panelDef.id == "world_3d" {
             return LpPanelState(
                 open: true, slot: .base, widthDp: 0, heightDp: 0,
-                floatRectDp: nil, stackIndex: 0)
+                floatRectDp: nil, stackIndex: 0
+            )
         }
         let size = defaultSizeFor(panelDef, geo)
         // Canonical closed representation (V-O1-6): a closed panel's
@@ -511,12 +533,13 @@ public enum LpLayoutModel {
         // Its default slot lives in the def for reopening.
         let rect: LpRect? =
             (panelDef.defaultOpen && panelDef.defaultSlot == .floating)
-            ? centredFloatRect(size.0, size.1, viewport) : nil
+                ? centredFloatRect(size.0, size.1, viewport) : nil
         return LpPanelState(
             open: panelDef.defaultOpen,
             slot: panelDef.defaultOpen ? panelDef.defaultSlot : .hidden,
             widthDp: size.0, heightDp: size.1,
-            floatRectDp: rect, stackIndex: 0)
+            floatRectDp: rect, stackIndex: 0
+        )
     }
 
     /// Dock width for a side slot under a pack, clamped to the pack's
@@ -561,7 +584,8 @@ public enum LpLayoutModel {
         return LpRect(
             xDp: max((viewport.width - w) / 2, 0),
             yDp: max((viewport.height - h) / 2, 0),
-            widthDp: w, heightDp: h)
+            widthDp: w, heightDp: h
+        )
     }
 
     /// Clamp a floating rect fully inside the viewport; a rect larger
@@ -574,7 +598,8 @@ public enum LpLayoutModel {
         return LpRect(
             xDp: min(max(rect.xDp, 0), max(viewport.width - w, 0)),
             yDp: min(max(rect.yDp, 0), max(viewport.height - h, 0)),
-            widthDp: w, heightDp: h)
+            widthDp: w, heightDp: h
+        )
     }
 
     // ---- Panel operations (all return a new state) ----
@@ -590,7 +615,8 @@ public enum LpLayoutModel {
             ? (current.prevFloatRectDp
                 ?? centredFloatRect(
                     geo.floatingDefaultWidthDp,
-                    geo.floatingDefaultHeightDp, state.viewport))
+                    geo.floatingDefaultHeightDp, state.viewport
+                ))
             : nil
         let size: (Int, Int) = (slot == .floating && rect != nil)
             ? (rect!.widthDp, rect!.heightDp)
@@ -801,7 +827,8 @@ public enum LpLayoutModel {
         case .bottom:
             return LpRect(
                 xDp: 0, yDp: vp.height - bottomH, widthDp: vp.width,
-                heightDp: panelState.minimised ? headerStripDp : bottomH)
+                heightDp: panelState.minimised ? headerStripDp : bottomH
+            )
         case .left, .right:
             let width = dockWidth(state)
             let x = (panelState.slot == .left) ? 0 : vp.width - width
@@ -833,7 +860,8 @@ public enum LpLayoutModel {
             if panelState.minimised {
                 return LpRect(
                     xDp: rect.xDp, yDp: rect.yDp,
-                    widthDp: rect.widthDp, heightDp: headerStripDp)
+                    widthDp: rect.widthDp, heightDp: headerStripDp
+                )
             }
             return rect
         }
@@ -861,7 +889,8 @@ public enum LpLayoutModel {
             LpRect(
                 xDp: max(vp.width - minimap, 0),
                 yDp: max(vp.height - geo.chatBarHeightDp - minimap, 0),
-                widthDp: minimap, heightDp: minimap),
+                widthDp: minimap, heightDp: minimap
+            ),
         ]
     }
 
@@ -870,7 +899,7 @@ public enum LpLayoutModel {
         if rects.isEmpty { return 0 }
         let xs = Array(Set(rects.flatMap { [$0.xDp, $0.xDp + $0.widthDp] })).sorted()
         var area = 0
-        for i in 0..<(xs.count - 1) {
+        for i in 0 ..< (xs.count - 1) {
             let x0 = xs[i]
             let x1 = xs[i + 1]
             if x1 <= x0 { continue }
@@ -954,13 +983,16 @@ public enum LpLayoutModel {
                 if panelState.slot == .right && panelState.open && id != "world_3d" {
                     var rect = centredFloatRect(
                         geo.floatingDefaultWidthDp,
-                        geo.floatingDefaultHeightDp, viewport)
+                        geo.floatingDefaultHeightDp, viewport
+                    )
                     rect.xDp = min(
                         rect.xDp + cascade * floatCascadeDp,
-                        max(viewport.width - rect.widthDp, 0))
+                        max(viewport.width - rect.widthDp, 0)
+                    )
                     rect.yDp = min(
                         rect.yDp + cascade * floatCascadeDp,
-                        max(viewport.height - rect.heightDp, 0))
+                        max(viewport.height - rect.heightDp, 0)
+                    )
                     cascade += 1
                     var next = panelState
                     next.slot = .floating
@@ -992,7 +1024,8 @@ public enum LpLayoutModel {
             }
             if !panelDef.allowedSlots.contains(panelDef.defaultSlot) {
                 errors.append(
-                    "panel \(panelDef.id) default slot \(panelDef.defaultSlot.rawValue) not in allowed slots")
+                    "panel \(panelDef.id) default slot \(panelDef.defaultSlot.rawValue) not in allowed slots"
+                )
             }
             if panelDef.defaultSlot == .base && panelDef.id != "world_3d" {
                 errors.append("panel \(panelDef.id) claims BASE (only WORLD_3D may)")
@@ -1000,7 +1033,8 @@ public enum LpLayoutModel {
             if (panelDef.defaultSlot == .top || panelDef.defaultSlot == .bottom)
                 && panelDef.id != "chat" {
                 errors.append(
-                    "panel \(panelDef.id) claims reserved slot \(panelDef.defaultSlot.rawValue) (only CHAT may claim BOTTOM)")
+                    "panel \(panelDef.id) claims reserved slot \(panelDef.defaultSlot.rawValue) (only CHAT may claim BOTTOM)"
+                )
             }
         }
         for panelDef in registry {
@@ -1084,7 +1118,8 @@ public enum LpLayoutModel {
     ) -> LpLayoutState {
         fromPropertiesOrDefaults(
             map, viewport: viewport,
-            currentPaletteKey: currentPaletteKey, packKeyOverride: packKey)
+            currentPaletteKey: currentPaletteKey, packKeyOverride: packKey
+        )
     }
 
     /// Fail-open load (D-O1-9): a missing key takes the panel/pack
@@ -1099,7 +1134,8 @@ public enum LpLayoutModel {
     ) -> LpLayoutState {
         fromPropertiesOrDefaults(
             map, viewport: viewport, currentPaletteKey: currentPaletteKey,
-            packKeyOverride: nil)
+            packKeyOverride: nil
+        )
     }
 
     /// The shared loader. A named `packKeyOverride` (O5) resolves
@@ -1153,11 +1189,13 @@ public enum LpLayoutModel {
                 widthDp: width, heightDp: height, floatRectDp: floatRect,
                 stackIndex: stackIndex, minimised: minimised,
                 prevSlot: open ? nil : prevSlot,
-                prevFloatRectDp: open ? nil : prevFloat)
+                prevFloatRectDp: open ? nil : prevFloat
+            )
         }
         let state = LpLayoutState(
             packKey: packKey, paletteKey: paletteKey, zen: zen,
-            panels: panels, viewport: viewport)
+            panels: panels, viewport: viewport
+        )
         return applyNarrowRule(state)
     }
 
@@ -1172,7 +1210,8 @@ public enum LpLayoutModel {
             return clampFloatRect(LpRect(xDp: fx, yDp: fy, widthDp: fw, heightDp: fh), viewport)
         }
         return centredFloatRect(
-            geo.floatingDefaultWidthDp, geo.floatingDefaultHeightDp, viewport)
+            geo.floatingDefaultWidthDp, geo.floatingDefaultHeightDp, viewport
+        )
     }
 
     private static func prevFloatRectFrom(

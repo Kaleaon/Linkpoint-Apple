@@ -102,7 +102,6 @@
 import Foundation
 
 extension CameraQuat {
-
     /// The inverse rotation — the trunk's `Quat.inverse()`,
     /// verbatim: rotations in this codebase are unit quaternions,
     /// so the conjugate IS the inverse (no length division).
@@ -138,7 +137,6 @@ struct AnimJointDef: Equatable {
 /// name collision volumes (`L_HAND`, `CHEST`) as well as bones,
 /// and the end-to-end hand-to-chest vector runs over it.
 enum AnimRigJoints {
-
     static let joints: [AnimJointDef] = [
         // Root & Spine
         AnimJointDef(name: "mPelvis", parent: nil, pos: CameraVec3(x: 0, y: 0, z: 0)),
@@ -385,7 +383,6 @@ struct AnimBlendedPose: Equatable {
 /// `AnimConstraints` object, ported verbatim onto CameraQuat /
 /// CameraVec3. Stateless first cut: a pure function of one frame.
 enum AnimConstraints {
-
     /// Constraint type 0: pull the source volume straight at the target point.
     static let constraintTypePoint = 0
 
@@ -550,7 +547,7 @@ enum AnimConstraints {
             chain.reserveCapacity(chainLength + 1)
             var cur = srcIdx
             var chainOk = true
-            for _ in 0...chainLength {
+            for _ in 0 ... chainLength {
                 guard let parent = joints[cur].parent.flatMap({ jointIndex[$0] }) else {
                     chainOk = false
                     break
@@ -565,13 +562,13 @@ enum AnimConstraints {
             // Segment lengths from the current (keyframed) world positions.
             var jointLengths = [Float](repeating: 0, count: chainLength)
             jointLengths[0] = (worldPos[chain[1]] - keyframeSourcePos).length()
-            for j in 1..<chainLength {
+            for j in 1 ..< chainLength {
                 jointLengths[j] = (worldPos[chain[j]] - worldPos[chain[j + 1]]).length()
             }
             let totalLength = jointLengths.reduce(0, +) + (keyframeSourcePos - worldPos[chain[0]]).length()
             if totalLength <= 1e-9 { continue }
             var fractions = [Float](repeating: 0, count: chainLength)
-            for j in 1..<chainLength {
+            for j in 1 ..< chainLength {
                 fractions[j] = jointLengths[j] / totalLength
             }
 
@@ -587,21 +584,21 @@ enum AnimConstraints {
             var positions = [CameraVec3](repeating: .zero, count: chainLength + 1)
             positions[0] = keyframeSourcePos + sourceToTarget * weight
             positions[chainLength] = rootPos
-            for j in 1..<chainLength {
+            for j in 1 ..< chainLength {
                 positions[j] = worldPos[chain[j]] + sourceToTarget * fractions[j]
             }
             var velocities = [CameraVec3](repeating: .zero, count: max(0, chainLength - 1))
-            for iteration in 0..<maxIterations {
+            for iteration in 0 ..< maxIterations {
                 var finished = 0
-                for j in 1..<chainLength {
+                for j in 1 ..< chainLength {
                     let toChild = positions[j - 1] - positions[j]
                     let toParent = positions[j + 1] - positions[j]
                     let accel = toChild * ((toChild.length() - jointLengths[j - 1]) * jointLengthK) +
                         toParent * ((toParent.length() - jointLengths[j]) * jointLengthK)
                     if accel.dot(accel) < minAccelerationSquared { finished += 1 }
-                    velocities[j - 1] = velocities[j - 1] * 0.7
+                    velocities[j - 1] *= 0.7
                     positions[j] = positions[j] + velocities[j - 1] + accel * 0.5
-                    velocities[j - 1] = velocities[j - 1] + accel
+                    velocities[j - 1] += accel
                 }
                 if iteration >= minIterationCount && finished == chainLength - 1 { break }
             }
@@ -610,7 +607,7 @@ enum AnimConstraints {
             // pre-solve world orientation.
             let endIdx = chain[0]
             let endWorldRotBefore = worldRot[endIdx]
-            for j in (1...chainLength).reversed() {
+            for j in (1 ... chainLength).reversed() {
                 let curIdx = chain[j]
                 let childIdx = chain[j - 1]
                 let curRot = worldRot[curIdx]

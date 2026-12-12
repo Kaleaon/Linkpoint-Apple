@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 340 — Android a60b1d1c (v2.0.0.106): ChatLogStore
@@ -18,7 +18,6 @@ import XCTest
 /// device. The file-store tests run over a temp root (the
 /// DiskByteCache precedent), never Application Support.
 final class ChatLogStoreTests: XCTestCase {
-
     // MARK: - sanitizeKey (Android sanitizeKey, verbatim)
 
     func testSanitizeKey() {
@@ -43,7 +42,8 @@ final class ChatLogStoreTests: XCTestCase {
             channelLabel: "IM · Alice Liddell",
             senderName: "Alice\\Bob",
             message: "tab\there\nnewline\\backslash\rcarriage",
-            outgoing: false)
+            outgoing: false
+        )
         let line = ChatLogStore.encodeRecord(record)
         // CR is stripped on encode; everything else round-trips.
         let decoded = ChatLogStore.decodeRecord(line)
@@ -58,10 +58,12 @@ final class ChatLogStoreTests: XCTestCase {
     func testEncodeOutgoingFlagAndEmptyMessage() {
         let record = ChatLogRecord(
             timestampMs: 42, channelKey: "local", channelLabel: "Local Chat",
-            senderName: "You", message: "", outgoing: true)
+            senderName: "You", message: "", outgoing: true
+        )
         XCTAssertEqual(
             ChatLogStore.encodeRecord(record),
-            "42\tlocal\tLocal Chat\tYou\t1\t")
+            "42\tlocal\tLocal Chat\tYou\t1\t"
+        )
         XCTAssertEqual(ChatLogStore.decodeRecord("42\tlocal\tLocal Chat\tYou\t1\t")?.message, "")
         // Any non-"1" fifth field decodes as incoming (Kotlin `== "1"`).
         XCTAssertEqual(ChatLogStore.decodeRecord("42\tlocal\tLocal Chat\tYou\t0\tHi")?.outgoing, false)
@@ -163,27 +165,31 @@ final class ChatLogStoreTests: XCTestCase {
             ChatLogRecord(timestampMs: 1_700_000_000_000, channelKey: "im_bob", channelLabel: "IM · Bob", senderName: "Me", message: "Reply", outgoing: true),
         ]
         let expected = """
-            # Linkpoint Chat Log — Alice Liddell (All Channels)
-            # Entries: 3
+        # Linkpoint Chat Log — Alice Liddell (All Channels)
+        # Entries: 3
 
-            [\(stamp)] [Local Chat] Alice: Hello
-            [\(stamp)] [Local Chat] Unknown: Anon line
-            [\(stamp)] [IM · Bob] You: Reply
+        [\(stamp)] [Local Chat] Alice: Hello
+        [\(stamp)] [Local Chat] Unknown: Anon line
+        [\(stamp)] [IM · Bob] You: Reply
 
-            """
+        """
         XCTAssertEqual(
             ChatLogStore.formatPlainTextExport(records: records, accountLabel: "Alice Liddell"),
-            expected)
+            expected
+        )
         let channelExport = ChatLogStore.formatPlainTextExport(
-            records: [records[0]], accountLabel: "Alice Liddell", channelLabel: "Local Chat")
+            records: [records[0]], accountLabel: "Alice Liddell", channelLabel: "Local Chat"
+        )
         XCTAssertTrue(channelExport.hasPrefix(
-            "# Linkpoint Chat Log — Alice Liddell (Local Chat)\n# Entries: 1\n\n"))
+            "# Linkpoint Chat Log — Alice Liddell (Local Chat)\n# Entries: 1\n\n"
+        ))
     }
 
     func testFormatPlainTextExportEmpty() {
         XCTAssertEqual(
             ChatLogStore.formatPlainTextExport(records: [], accountLabel: "Nobody"),
-            "# Linkpoint Chat Log — Nobody (All Channels)\n# Entries: 0\n\n")
+            "# Linkpoint Chat Log — Nobody (All Channels)\n# Entries: 0\n\n"
+        )
     }
 
     // MARK: - File store (temp root; never Application Support)
@@ -203,13 +209,16 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertEqual(store.loadAll(accountKey: key), [])
         store.append(accountKey: key, record: ChatLogRecord(
             timestampMs: 100, channelKey: "local", channelLabel: "Local Chat",
-            senderName: "Alice", message: "  padded  ", outgoing: false))
+            senderName: "Alice", message: "  padded  ", outgoing: false
+        ))
         store.append(accountKey: key, record: ChatLogRecord(
             timestampMs: 200, channelKey: "im_bob", channelLabel: "IM · Bob",
-            senderName: "Bob", message: "Reply", outgoing: true))
+            senderName: "Bob", message: "Reply", outgoing: true
+        ))
         store.append(accountKey: key, record: ChatLogRecord(
             timestampMs: 300, channelKey: "local", channelLabel: "Local Chat",
-            senderName: "Alice", message: "   ", outgoing: false))
+            senderName: "Alice", message: "   ", outgoing: false
+        ))
 
         // Blank messages never reach the file; the padded one is stored trimmed.
         let loaded = store.loadAll(accountKey: key)
@@ -237,7 +246,8 @@ final class ChatLogStoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let record = ChatLogRecord(
             timestampMs: 1, channelKey: "local", channelLabel: "Local Chat",
-            senderName: "A", message: "hi", outgoing: false)
+            senderName: "A", message: "hi", outgoing: false
+        )
         store.append(accountKey: "Agni_Alice", record: record)
         XCTAssertEqual(store.loadAll(accountKey: "Agni_Bob"), [])
         XCTAssertEqual(store.loadAll(accountKey: "Agni_Alice").count, 1)
@@ -249,22 +259,25 @@ final class ChatLogStoreTests: XCTestCase {
         let key = "Agni_Alice"
         let url = store.transcriptURL(accountKey: key)
         try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
         // 8,100 lines × ~540 B ≈ 4.3 MB — past the 4 MiB trigger.
         var text = ""
         text.reserveCapacity(4_500_000)
-        for i in 0..<8_100 {
+        for i in 0 ..< 8_100 {
             let filler = String(repeating: "x", count: 500)
             text += "1700000000\(String(format: "%03d", i % 1000))\tlocal\tLocal Chat\tAlice\t0\tline \(i) \(filler)\n"
         }
         try text.write(to: url, atomically: true, encoding: .utf8)
         XCTAssertGreaterThan(
             (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0,
-            4 * 1024 * 1024)
+            4 * 1024 * 1024
+        )
 
         store.append(accountKey: key, record: ChatLogRecord(
             timestampMs: 1_700_000_001_000, channelKey: "local", channelLabel: "Local Chat",
-            senderName: "Alice", message: "newest", outgoing: false))
+            senderName: "Alice", message: "newest", outgoing: false
+        ))
 
         let loaded = store.loadAll(accountKey: key)
         XCTAssertEqual(loaded.count, 8_000)

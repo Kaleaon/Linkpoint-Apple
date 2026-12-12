@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 343 — Android a60b1d1c (v2.0.0.106):
@@ -17,7 +17,6 @@ import XCTest
 /// cap, and the suppression arms. The store tests run over an
 /// isolated UserDefaults suite, never `.standard`.
 final class PresenceTests: XCTestCase {
-
     // MARK: - PresenceStatus labels
 
     func testLabelsVerbatim() {
@@ -41,10 +40,12 @@ final class PresenceTests: XCTestCase {
     func testBuiltInAnimationUuids() {
         XCTAssertEqual(
             PresenceStatus.awayAnimId.uuidString.lowercased(),
-            "fd037134-85d4-f241-72c6-4f42164fedee")
+            "fd037134-85d4-f241-72c6-4f42164fedee"
+        )
         XCTAssertEqual(
             PresenceStatus.busyAnimId.uuidString.lowercased(),
-            "efcf670c-2d18-8128-973a-034ebc806b67")
+            "efcf670c-2d18-8128-973a-034ebc806b67"
+        )
     }
 
     // MARK: - PresenceConfig defaults + active reply
@@ -54,10 +55,12 @@ final class PresenceTests: XCTestCase {
         XCTAssertEqual(config.status, .online)
         XCTAssertEqual(
             config.awayMessage,
-            "I am currently away from my device and will reply when I return.")
+            "I am currently away from my device and will reply when I return."
+        )
         XCTAssertEqual(
             config.busyMessage,
-            "I am in Busy mode right now and cannot respond to messages.")
+            "I am in Busy mode right now and cannot respond to messages."
+        )
         XCTAssertTrue(config.busyAutoDeclineTp)
     }
 
@@ -86,7 +89,8 @@ final class PresenceTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let config = PresenceConfig(
-            status: .busy, awayMessage: "a", busyMessage: "b", busyAutoDeclineTp: false)
+            status: .busy, awayMessage: "a", busyMessage: "b", busyAutoDeclineTp: false
+        )
         PresenceStore.save(config, to: defaults)
         XCTAssertEqual(PresenceStore.load(from: defaults), config)
     }
@@ -117,7 +121,8 @@ final class PresenceTests: XCTestCase {
 
     func testConfigCodableRoundTrip() throws {
         let config = PresenceConfig(
-            status: .away, awayMessage: "x", busyMessage: "y", busyAutoDeclineTp: false)
+            status: .away, awayMessage: "x", busyMessage: "y", busyAutoDeclineTp: false
+        )
         let data = try JSONEncoder().encode(config)
         XCTAssertEqual(try JSONDecoder().decode(PresenceConfig.self, from: data), config)
     }
@@ -132,7 +137,8 @@ final class PresenceTests: XCTestCase {
         let policy = PresenceAutoReplyPolicy()
         XCTAssertNil(policy.evaluateReply(
             config: PresenceConfig(), senderId: UUID(), selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000
+        ))
     }
 
     func testPolicyFirstReplyThenCooldownThenAgain() {
@@ -141,19 +147,22 @@ final class PresenceTests: XCTestCase {
         let now: Int64 = 10_000
         XCTAssertEqual(policy.evaluateReply(
             config: awayConfig(), senderId: sender, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: now),
-            "Away right now.")
+            fromGroup: false, isStandardAgentIm: true, nowMs: now
+        ),
+        "Away right now.")
         // Inside the 10-minute window: suppressed.
         XCTAssertNil(policy.evaluateReply(
             config: awayConfig(), senderId: sender, selfId: nil,
             fromGroup: false, isStandardAgentIm: true,
-            nowMs: now + 9 * 60 * 1_000))
+            nowMs: now + 9 * 60 * 1_000
+        ))
         // Exactly at the cooldown boundary: allowed again.
         XCTAssertEqual(policy.evaluateReply(
             config: awayConfig(), senderId: sender, selfId: nil,
             fromGroup: false, isStandardAgentIm: true,
-            nowMs: now + 10 * 60 * 1_000),
-            "Away right now.")
+            nowMs: now + 10 * 60 * 1_000
+        ),
+        "Away right now.")
     }
 
     func testPolicyCooldownIsPerSender() {
@@ -162,10 +171,12 @@ final class PresenceTests: XCTestCase {
         let second = UUID()
         XCTAssertNotNil(policy.evaluateReply(
             config: awayConfig(), senderId: first, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 5_000))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 5_000
+        ))
         XCTAssertNotNil(policy.evaluateReply(
             config: awayConfig(), senderId: second, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 5_001))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 5_001
+        ))
     }
 
     func testPolicySuppressesSelfGroupAndNonStandard() {
@@ -173,17 +184,21 @@ final class PresenceTests: XCTestCase {
         let me = UUID()
         XCTAssertNil(policy.evaluateReply(
             config: awayConfig(), senderId: me, selfId: me,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000
+        ))
         XCTAssertNil(policy.evaluateReply(
             config: awayConfig(), senderId: UUID(), selfId: me,
-            fromGroup: true, isStandardAgentIm: true, nowMs: 1_000))
+            fromGroup: true, isStandardAgentIm: true, nowMs: 1_000
+        ))
         XCTAssertNil(policy.evaluateReply(
             config: awayConfig(), senderId: UUID(), selfId: me,
-            fromGroup: false, isStandardAgentIm: false, nowMs: 1_000))
+            fromGroup: false, isStandardAgentIm: false, nowMs: 1_000
+        ))
         XCTAssertNil(policy.evaluateReply(
             config: awayConfig(),
             senderId: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!,
-            selfId: me, fromGroup: false, isStandardAgentIm: true, nowMs: 1_000))
+            selfId: me, fromGroup: false, isStandardAgentIm: true, nowMs: 1_000
+        ))
     }
 
     func testPolicyEvictsOldestSenderPastCap() {
@@ -194,15 +209,18 @@ final class PresenceTests: XCTestCase {
         let first = UUID()
         XCTAssertNotNil(policy.evaluateReply(
             config: awayConfig(), senderId: first, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000))
-        for _ in 0..<256 {
+            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000
+        ))
+        for _ in 0 ..< 256 {
             _ = policy.evaluateReply(
                 config: awayConfig(), senderId: UUID(), selfId: nil,
-                fromGroup: false, isStandardAgentIm: true, nowMs: 1_001)
+                fromGroup: false, isStandardAgentIm: true, nowMs: 1_001
+            )
         }
         XCTAssertNotNil(policy.evaluateReply(
             config: awayConfig(), senderId: first, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 1_002))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 1_002
+        ))
     }
 
     func testPolicyClearHistoryReallows() {
@@ -210,11 +228,13 @@ final class PresenceTests: XCTestCase {
         let sender = UUID()
         XCTAssertNotNil(policy.evaluateReply(
             config: awayConfig(), senderId: sender, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 1_000
+        ))
         policy.clearHistory()
         XCTAssertNotNil(policy.evaluateReply(
             config: awayConfig(), senderId: sender, selfId: nil,
-            fromGroup: false, isStandardAgentIm: true, nowMs: 1_001))
+            fromGroup: false, isStandardAgentIm: true, nowMs: 1_001
+        ))
     }
 
     // MARK: - Lossless PresenceStatus <-> MorePresenceStatus conversion

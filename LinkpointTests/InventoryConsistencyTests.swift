@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 179 — Android PR #22 ("Fix inventory
@@ -30,7 +30,6 @@ import XCTest
 /// side of the contract so the base landing and the shell
 /// agree on the sets and the rule.
 final class InventoryConsistencyTests: XCTestCase {
-
     private let rootId = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     private let userFolderId = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
     private let childFolderId = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
@@ -53,7 +52,8 @@ final class InventoryConsistencyTests: XCTestCase {
             items: [childFolderId: [
                 InventoryItemInfo(id: itemId, parentId: childFolderId, name: "Note", assetType: 7, description: "", assetId: nil),
             ]],
-            loaded: [rootId, userFolderId, childFolderId, siblingFolderId])
+            loaded: [rootId, userFolderId, childFolderId, siblingFolderId]
+        )
     }
 
     // MARK: - Stale-descendant purge set (trunk: refreshingFolderRemovesStaleSubtreesAndTheirCachedContents)
@@ -78,7 +78,8 @@ final class InventoryConsistencyTests: XCTestCase {
         let snapshot = makeSnapshot()
         let stale = snapshot.staleDescendantIds(
             under: rootId,
-            serverFolderIds: [rootId, userFolderId, childFolderId, siblingFolderId])
+            serverFolderIds: [rootId, userFolderId, childFolderId, siblingFolderId]
+        )
         XCTAssertTrue(stale.isEmpty)
     }
 
@@ -224,10 +225,9 @@ final class InventoryConsistencyTests: XCTestCase {
                     && (tab != .favourites || favourites.contains(item.id))
             }
             func subtreeHasKept(_ folderId: UUID) -> Bool {
-                for desc in snapshot.subtreeFolderIds(folderId) {
-                    if (snapshot.items[desc] ?? []).contains(where: keep) {
-                        return true
-                    }
+                for desc in snapshot.subtreeFolderIds(folderId)
+                    where (snapshot.items[desc] ?? []).contains(where: keep) {
+                    return true
                 }
                 return false
             }
@@ -329,7 +329,7 @@ final class InventoryConsistencyTests: XCTestCase {
 
         var ids: [UUID] = [benchRootId]
         var nextId = 3
-        for i in 0..<200 {
+        for i in 0 ..< 200 {
             let id = syntheticUUID(nextId)
             nextId += 1
             folders[id] = InventoryFolderInfo(id: id, parentId: benchRootId, name: "Category \(i)", typeDefault: -1, version: 1)
@@ -337,7 +337,7 @@ final class InventoryConsistencyTests: XCTestCase {
             ids.append(id)
         }
         var trashParent = benchTrashId
-        for i in 0..<40 {
+        for i in 0 ..< 40 {
             let id = syntheticUUID(nextId)
             nextId += 1
             folders[id] = InventoryFolderInfo(id: id, parentId: trashParent, name: "Trashed \(i)", typeDefault: -1, version: 1)
@@ -354,7 +354,7 @@ final class InventoryConsistencyTests: XCTestCase {
             ids.append(id)
 
             var folderItems: [InventoryItemInfo] = []
-            for j in 0..<2 {
+            for j in 0 ..< 2 {
                 let idItem = syntheticUUID(itemCounter)
                 itemCounter += 1
                 let assetType = (itemCounter % 11 == 0) ? 0 : 7

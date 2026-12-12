@@ -2,9 +2,9 @@
 // Apple proof pending: no Xcode in the staging sandbox.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class GpuSkinningPolicyTests: XCTestCase {
@@ -22,7 +22,8 @@ final class GpuSkinningPolicyTests: XCTestCase {
             isInvisible: invisible, isBom: bom,
             textureHasAlpha: texAlpha,
             textureFullyTransparent: fullyTransparent,
-            alphaMode: mode, glow: glow)
+            alphaMode: mode, glow: glow
+        )
     }
 
     func testEligibilityKeepsAlphaBomFullbrightOnGpu() {
@@ -61,7 +62,8 @@ final class GpuSkinningPolicyTests: XCTestCase {
                 textureHasAlpha: texAlpha,
                 textureFullyTransparent: false,
                 hasMaskedSkinnedShader: masked,
-                hasUnlitSkinnedShader: unlit)
+                hasUnlitSkinnedShader: unlit
+            )
         }
         XCTAssertFalse(cpu(fullbright: true))
         XCTAssertTrue(cpu(fullbright: true, unlit: false))
@@ -77,7 +79,8 @@ final class GpuSkinningPolicyTests: XCTestCase {
             P.canUseOpaqueGpuSkinning(
                 gpuSkinningEnabled: true, materialReady: true,
                 cpuSkinRequired: false, boneCount: bones,
-                allFacesRigged: true, anyFaceRequiresCpu: false)
+                allFacesRigged: true, anyFaceRequiresCpu: false
+            )
         }
         XCTAssertFalse(gate(0))
         XCTAssertTrue(gate(1))
@@ -91,7 +94,8 @@ final class GpuSkinningPolicyTests: XCTestCase {
         let weights: [Float] = [0.5, 0.5, 0, 0, 1, 0, 0, 0]
         let c = P.compactFaceJoints(
             joints: joints, weights: weights, vertexCount: 2,
-            skinJointCount: 90, maxBones: 56)
+            skinJointCount: 90, maxBones: 56
+        )
         XCTAssertEqual(c?.activeJointIndices, [40, 7])
         XCTAssertEqual(c?.remappedJoints,
                        [0, 1, 0, 0, 1, 0, 0, 0])
@@ -102,43 +106,49 @@ final class GpuSkinningPolicyTests: XCTestCase {
         // 60 distinct joints: nil at cap 56, ok at cap 64.
         var joints: [Int] = []
         var weights: [Float] = []
-        for v in 0..<15 {
-            for k in 0..<4 {
+        for v in 0 ..< 15 {
+            for k in 0 ..< 4 {
                 joints.append(v * 4 + k)
                 weights.append(0.25)
             }
         }
         XCTAssertNil(P.compactFaceJoints(
             joints: joints, weights: weights, vertexCount: 15,
-            skinJointCount: 90, maxBones: 56))
+            skinJointCount: 90, maxBones: 56
+        ))
         XCTAssertEqual(P.compactFaceJoints(
             joints: joints, weights: weights, vertexCount: 15,
-            skinJointCount: 90, maxBones: 64)?.boneCount, 60)
+            skinJointCount: 90, maxBones: 64
+        )?.boneCount, 60)
         XCTAssertNil(P.compactFaceJoints(
             joints: nil, weights: weights, vertexCount: 15,
-            skinJointCount: 90, maxBones: 64))
+            skinJointCount: 90, maxBones: 64
+        ))
         XCTAssertNil(P.compactFaceJoints(
             joints: joints, weights: weights, vertexCount: 15,
-            skinJointCount: 90, maxBones: 0))
+            skinJointCount: 90, maxBones: 0
+        ))
         // No weighted joints compacts to joint 0 alone.
         let zero = P.compactFaceJoints(
             joints: [5, 6, 7, 8], weights: [0, 0, 0, 0],
-            vertexCount: 1, skinJointCount: 90, maxBones: 56)
+            vertexCount: 1, skinJointCount: 90, maxBones: 56
+        )
         XCTAssertEqual(zero?.activeJointIndices, [0])
     }
 
     func testFlattenCompactedPaletteReusesScratch() {
-        let palette: [[Float]] = (0..<3).map {
+        let palette: [[Float]] = (0 ..< 3).map {
             [Float](repeating: Float($0), count: 16)
         }
         let scratch = [Float](repeating: -1, count: 64)
         let out = P.flattenCompactedPalette(
             fullPalette: palette, activeJointIndices: [2, 0],
-            scratch: scratch)
+            scratch: scratch
+        )
         XCTAssertEqual(out.count, 64)
-        XCTAssertEqual(Array(out[0..<16]),
+        XCTAssertEqual(Array(out[0 ..< 16]),
                        [Float](repeating: 2, count: 16))
-        XCTAssertEqual(Array(out[16..<32]),
+        XCTAssertEqual(Array(out[16 ..< 32]),
                        [Float](repeating: 0, count: 16))
         XCTAssertEqual(out[32], -1)
     }
@@ -167,7 +177,8 @@ final class GpuSkinningPolicyTests: XCTestCase {
             baseColorG: 1, baseColorB: 1, baseColorA: 1,
             emissiveR: 0, emissiveG: 0, emissiveB: 0,
             normalNative: 0, mrNative: 0, emissiveNative: 0,
-            doubleSided: false)
+            doubleSided: false
+        )
         var masked = lit
         masked.masked = true
         masked.cutoff = 0.5
@@ -177,10 +188,12 @@ final class GpuSkinningPolicyTests: XCTestCase {
 
         let id = UUID()
         let filament = P.RiggedGeometryKey(
-            assetID: id, lod: "high_lod", maxBoneIndex: 63)
+            assetID: id, lod: "high_lod", maxBoneIndex: 63
+        )
         let capped = P.RiggedGeometryKey(
             assetID: id, lod: "high_lod", maxBoneIndex: 63,
-            maxBonesLimit: 56)
+            maxBonesLimit: 56
+        )
         XCTAssertEqual(filament.maxBonesLimit, 255)
         XCTAssertNotEqual(filament, capped)
     }

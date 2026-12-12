@@ -38,6 +38,7 @@ enum VoiceParityPolicy {
     static func kotlinRound(_ x: Double) -> Int {
         Int((x + 0.5).rounded(.down))
     }
+
     static func kotlinRound(_ x: Float) -> Int {
         Int((x + 0.5).rounded(.down))
     }
@@ -52,10 +53,11 @@ enum VoiceParityPolicy {
             .lowercased()
         guard !grid.isEmpty else { return [] }
         let hosts = grid == "agni" ? 3 : 2
-        return (1...hosts).map {
+        return (1 ... hosts).map {
             IceServer(
                 urls: ["stun:stun\($0).\(grid).secondlife.io:3478"],
-                username: nil, credential: nil)
+                username: nil, credential: nil
+            )
         }
     }
 
@@ -75,7 +77,8 @@ enum VoiceParityPolicy {
             return GlobalPos(
                 x: kotlinRound((originXM + Double(localX)) * 100.0),
                 y: kotlinRound((originYM + Double(localY)) * 100.0),
-                z: kotlinRound(localZ * 100.0))
+                z: kotlinRound(localZ * 100.0)
+            )
         }
     }
 
@@ -94,7 +97,8 @@ enum VoiceParityPolicy {
             return Heading(
                 x: 0, y: 0,
                 z: kotlinRound(sin(half) * 100),
-                w: kotlinRound(cos(half) * 100))
+                w: kotlinRound(cos(half) * 100)
+            )
         }
 
         // Z-up unit quaternion facing forward (fx, fy, fz), up +Z:
@@ -116,7 +120,8 @@ enum VoiceParityPolicy {
                 x: kotlinRound(-sz * sy * 100),
                 y: kotlinRound(cz * sy * 100),
                 z: kotlinRound(sz * cy * 100),
-                w: kotlinRound(cz * cy * 100))
+                w: kotlinRound(cz * cy * 100)
+            )
         }
     }
 
@@ -161,18 +166,22 @@ enum VoiceParityPolicy {
     ) -> SpatialFrame? {
         guard let speaker = avatarPos ?? regionPos else { return nil }
         let sp = GlobalPos.fromRegionHandle(
-            regionHandle, localX: speaker.x, localY: speaker.y, localZ: speaker.z)
+            regionHandle, localX: speaker.x, localY: speaker.y, localZ: speaker.z
+        )
         let sh = Heading.fromYaw(bodyYawRadians)
         if earsAtCamera, let eye = cameraEye, let fwd = cameraForward {
             return SpatialFrame(
                 speakerPos: sp, speakerHeading: sh,
                 listenerPos: GlobalPos.fromRegionHandle(
-                    regionHandle, localX: eye.x, localY: eye.y, localZ: eye.z),
-                listenerHeading: Heading.fromForward(fwd.x, fwd.y, fwd.z))
+                    regionHandle, localX: eye.x, localY: eye.y, localZ: eye.z
+                ),
+                listenerHeading: Heading.fromForward(fwd.x, fwd.y, fwd.z)
+            )
         }
         return SpatialFrame(
             speakerPos: sp, speakerHeading: sh,
-            listenerPos: sp, listenerHeading: sh)
+            listenerPos: sp, listenerHeading: sh
+        )
     }
 
     // Re-offering an identical frame sends nothing (session
@@ -193,6 +202,7 @@ enum VoiceParityPolicy {
         var builderUsername: String? {
             (username?.isEmpty == false) ? username : nil
         }
+
         var builderCredential: String? {
             (credential?.isEmpty == false) ? credential : nil
         }
@@ -344,13 +354,16 @@ enum VoiceParityPolicy {
 
     static let userLeave = LeaveEffects(
         clearsSpatialIntent: true, clearsPendingParcel: true,
-        clearsCachedIceServers: false, cancelsIceRetry: true)
+        clearsCachedIceServers: false, cancelsIceRetry: true
+    )
     static let internalLeave = LeaveEffects(
         clearsSpatialIntent: false, clearsPendingParcel: false,
-        clearsCachedIceServers: false, cancelsIceRetry: true)
+        clearsCachedIceServers: false, cancelsIceRetry: true
+    )
     static let disconnect = LeaveEffects(
         clearsSpatialIntent: true, clearsPendingParcel: true,
-        clearsCachedIceServers: true, cancelsIceRetry: true)
+        clearsCachedIceServers: true, cancelsIceRetry: true
+    )
 
     // ParcelProperties arrival (localId >= 0) triggers a
     // best-effort refreshParcelVoice; failures never crash the

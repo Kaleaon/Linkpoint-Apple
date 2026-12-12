@@ -21,13 +21,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ThemedToolChromeTests: XCTestCase {
-
     private func theme(for navChrome: NavChrome) -> LinkpointTheme {
         var theme = LinkpointTheme.default
         theme.layout.navChrome = navChrome

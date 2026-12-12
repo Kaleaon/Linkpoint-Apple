@@ -335,7 +335,7 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             return .failure(.networkFailure(error.localizedDescription))
         }
 
-        guard (200...299).contains(status) else {
+        guard (200 ... 299).contains(status) else {
             return .failure(.httpStatus(status))
         }
 

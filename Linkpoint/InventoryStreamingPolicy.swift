@@ -101,10 +101,10 @@ enum BuyObjectResult {
 struct BuyObjectPlan {
     let result: BuyObjectResult
     var sends: [RadarOutgoingMessage] = []
-    var errorNotice: String? = nil
-    var systemMessage: String? = nil
+    var errorNotice: String?
+    var systemMessage: String?
     var needsContentsFolderCreation: Bool = false
-    var baseFolderId: UUID? = nil
+    var baseFolderId: UUID?
 }
 
 /// AIS item metadata with Android's defaults applied.
@@ -131,7 +131,8 @@ enum InventoryStreaming {
     static let moneyBalanceRequestId: UInt32 = 0xFFFF_0000 | 313
 
     static let nullUuid = UUID(
-        uuidString: "00000000-0000-0000-0000-000000000000")!
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
 
     /// Android `inventoryDeliveries` SharedFlow buffer
     /// (extraBufferCapacity 64, DROP_OLDEST) — pinned here;
@@ -147,9 +148,9 @@ enum InventoryStreaming {
         let bytes: [UInt8] = [t.0, t.1, t.2, t.3, t.4, t.5, t.6, t.7,
                               t.8, t.9, t.10, t.11, t.12, t.13, t.14, t.15]
         var sum: UInt32 = 0
-        for word in 0..<4 {
+        for word in 0 ..< 4 {
             var w: UInt32 = 0
-            for i in 0..<4 {
+            for i in 0 ..< 4 {
                 w |= UInt32(bytes[word * 4 + i]) << (8 * (3 - i))
             }
             sum &+= w.byteSwapped
@@ -237,7 +238,8 @@ enum InventoryStreaming {
             groupMask: groupMask, everyoneMask: everyoneMask,
             nextOwnerMask: nextOwnerMask,
             saleType: Int(saleType), salePrice: Int(salePrice),
-            creationDate: creationDate, crc32: crc)
+            creationDate: creationDate, crc32: crc
+        )
     }
 
     /// `UpdateCreateInventoryItem` (Low 267): AgentID,
@@ -252,14 +254,15 @@ enum InventoryStreaming {
               let transactionId = r.uuid(), let count = r.u8()
         else { return nil }
         var items: [InventoryItemInfo] = []
-        for _ in 0..<Int(count) {
+        for _ in 0 ..< Int(count) {
             guard let item = readItem(&r, bulkOrder: false)
             else { return nil }
             items.append(item)
         }
         return UpdateCreateInventoryItemMessage(
             agentId: agentId, simApproved: simApproved,
-            transactionId: transactionId, items: items)
+            transactionId: transactionId, items: items
+        )
     }
 
     /// `BulkUpdateInventory` (Low 281): AgentID,
@@ -274,25 +277,27 @@ enum InventoryStreaming {
               let transactionId = r.uuid(), let folderCount = r.u8()
         else { return nil }
         var folders: [InventoryFolderInfo] = []
-        for _ in 0..<Int(folderCount) {
+        for _ in 0 ..< Int(folderCount) {
             guard let folderId = r.uuid(), let parentRaw = r.uuid(),
                   let type = r.s8(), let name = r.str1()
             else { return nil }
             folders.append(InventoryFolderInfo(
                 id: folderId,
                 parentId: parentRaw == nullUuid ? nil : parentRaw,
-                name: name, typeDefault: type, version: 0))
+                name: name, typeDefault: type, version: 0
+            ))
         }
         guard let itemCount = r.u8() else { return nil }
         var items: [InventoryItemInfo] = []
-        for _ in 0..<Int(itemCount) {
+        for _ in 0 ..< Int(itemCount) {
             guard let item = readItem(&r, bulkOrder: true)
             else { return nil }
             items.append(item)
         }
         return BulkUpdateInventoryMessage(
             agentId: agentId, transactionId: transactionId,
-            folders: folders, items: items)
+            folders: folders, items: items
+        )
     }
 
     // MARK: - Live merge (ViewerSession.mergeLiveInventoryUpdate)
@@ -327,7 +332,8 @@ enum InventoryStreaming {
                     ? (prior?.name ?? "") : folder.name,
                 typeDefault: effectiveType,
                 version: folder.version != 0
-                    ? folder.version : (prior?.version ?? 0))
+                    ? folder.version : (prior?.version ?? 0)
+            )
             touched.insert(folder.id)
             if let effectiveParent { touched.insert(effectiveParent) }
         }
@@ -349,9 +355,11 @@ enum InventoryStreaming {
         }
         let next = InventorySnapshot(
             rootId: snapshot.rootId, folders: nextFolders,
-            items: nextItems, loaded: snapshot.loaded)
+            items: nextItems, loaded: snapshot.loaded
+        )
         return (next, InventoryDeliveryEvent(
-            folderIds: touched, folders: folders, items: items))
+            folderIds: touched, folders: folders, items: items
+        ))
     }
 
     // MARK: - Buy core (ViewerSession.buyObject/buyObjectAsync)
@@ -363,9 +371,11 @@ enum InventoryStreaming {
         _ snapshot: InventorySnapshot
     ) -> UUID {
         if let f = snapshot.folders.values.first(
-            where: { $0.typeDefault == 50 }) { return f.id }
+            where: { $0.typeDefault == 50 }
+        ) { return f.id }
         if let f = snapshot.folders.values.first(
-            where: { $0.typeDefault == 6 }) { return f.id }
+            where: { $0.typeDefault == 6 }
+        ) { return f.id }
         return snapshot.rootId ?? nullUuid
     }
 
@@ -416,15 +426,18 @@ enum InventoryStreaming {
         // requireConnected. The plan value is the iOS form —
         // the caller surfaces it in the sheet, never sends.
         if !connected { return BuyObjectPlan(result: .disconnected) }
-        if !(1...3).contains(saleType) || salePrice < 0 {
+        if !(1 ... 3).contains(saleType) || salePrice < 0 {
             return BuyObjectPlan(result: .invalidSale(
-                reason: "Object is not validly listed for sale."))
+                reason: "Object is not validly listed for sale."
+            ))
         }
         if salePrice > 0, let balance, balance < salePrice {
             return BuyObjectPlan(
                 result: .insufficientBalance(
-                    balance: balance, price: salePrice),
-                errorNotice: "Insufficient L$ balance (need L$\(salePrice), have L$\(balance)).")
+                    balance: balance, price: salePrice
+                ),
+                errorNotice: "Insufficient L$ balance (need L$\(salePrice), have L$\(balance))."
+            )
         }
         let resolvedName = objectName.isEmpty ? "Object" : objectName
         let baseFolder = receivedItemsOrObjectsFolderId(snapshot)
@@ -435,7 +448,8 @@ enum InventoryStreaming {
                 result: .sent(destinationFolderId: baseFolder,
                               notice: nil),
                 needsContentsFolderCreation: true,
-                baseFolderId: baseFolder)
+                baseFolderId: baseFolder
+            )
         }
         let destFolderId: UUID
         if saleType == 3 && baseFolder != nullUuid {
@@ -444,7 +458,8 @@ enum InventoryStreaming {
             destFolderId = contentsFolderId ?? baseFolder
         } else {
             destFolderId = snapshot.folders.values.first(
-                where: { $0.typeDefault == 6 })?.id ?? baseFolder
+                where: { $0.typeDefault == 6 }
+            )?.id ?? baseFolder
         }
         let notice: PaymentNotice? = salePrice > 0
             ? PaymentNotice(
@@ -454,7 +469,8 @@ enum InventoryStreaming {
                 amount: salePrice,
                 description: "Object purchase (\(saleType == 1 ? "Original" : saleType == 2 ? "Copy" : saleType == 3 ? "Contents" : "Sale"))",
                 simulatorMessage: "", balanceAfter: nil,
-                timestampMs: timestampMs)
+                timestampMs: timestampMs
+            )
             : nil
         return BuyObjectPlan(
             result: .sent(destinationFolderId: destFolderId,
@@ -466,14 +482,19 @@ enum InventoryStreaming {
                         agentId: agentId, sessionId: sessionId,
                         localId: localId, saleType: saleType,
                         salePrice: salePrice,
-                        categoryId: destFolderId)),
+                        categoryId: destFolderId
+                    )
+                ),
                 RadarOutgoingMessage(
                     id: moneyBalanceRequestId,
                     body: moneyBalanceRequestBody(
-                        agentId: agentId, sessionId: sessionId)),
+                        agentId: agentId, sessionId: sessionId
+                    )
+                ),
             ],
             systemMessage: "Purchase request sent for \(resolvedName) (L$\(salePrice))",
-            baseFolderId: baseFolder)
+            baseFolderId: baseFolder
+        )
     }
 
     /// Synchronous buy (Android `buyObject`). `objectName` is
@@ -574,7 +595,8 @@ enum InventoryStreaming {
                 nextOwnerMask: nextOwnerMask, assetId: assetId,
                 assetType: assetType, invType: invType,
                 flags: flags, salePrice: salePrice,
-                saleType: saleType, creationDate: creationDate)
+                saleType: saleType, creationDate: creationDate
+            )
         var w = RadarWireWriter()
         w.uuid(agentId); w.uuid(sessionId); w.uuid(groupId)
         // RezData
@@ -635,7 +657,8 @@ enum InventoryStreaming {
             groupOwned: item.groupOwned, flags: item.flags,
             saleType: item.saleType, salePrice: item.salePrice,
             creationDate: item.creationDate,
-            crc32: item.effectiveCrc32)
+            crc32: item.effectiveCrc32
+        )
     }
 
     // MARK: - AIS metadata parsing (ViewerSession fetch parse)
@@ -724,12 +747,14 @@ enum InventoryStreaming {
                 assetId: assetId ?? nullUuid,
                 assetType: assetType, invType: invType,
                 flags: flags, salePrice: salePrice,
-                saleType: saleType, creationDate: creationDate)
+                saleType: saleType, creationDate: creationDate
+            )
         return AisItemMetadata(
             creatorId: creator, ownerId: owner,
             lastOwnerId: lastOwner, groupId: group,
             groupOwned: groupOwned ?? false,
             baseMask: base, ownerMask: own, groupMask: grp,
-            everyoneMask: every, nextOwnerMask: next, crc32: crc)
+            everyoneMask: every, nextOwnerMask: next, crc32: crc
+        )
     }
 }

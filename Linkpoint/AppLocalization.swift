@@ -16,7 +16,6 @@ import Foundation
 /// Shared locale-aware lookup and placeholder substitution for
 /// `Localizable.xcstrings`.
 enum AppLocalization {
-
     /// Shipped catalog locales verified for 100% parity on core
     /// and migrated keys.
     static let supportedLocales: [String] = ["en", "fr", "ja"]
@@ -42,6 +41,7 @@ enum AppLocalization {
     /// `fr`, and `ja` translations.
     enum CoreKey: String, CaseIterable {
         // MARK: - Common
+
         case commonClose = "common.close"
         case commonDismiss = "common.dismiss"
         case commonDone = "common.done"
@@ -51,12 +51,14 @@ enum AppLocalization {
         case commonSave = "common.save"
 
         // MARK: - Screens
+
         case screenCache = "screen.cache"
         case screenDiagnostics = "screen.diagnostics"
         case screenGroups = "screen.groups"
         case screenInventory = "screen.inventory"
 
         // MARK: - Language settings sheet
+
         case shellLanguageTitle = "shell.language.title"
         case shellLanguageSystemDefault = "shell.language.system_default"
         case shellLanguageShareWithScripts = "shell.language.share_with_scripts"
@@ -78,9 +80,11 @@ enum AppLocalization {
         case shellLanguagePushNoSession = "shell.language.push.no_session"
 
         // MARK: - Shared shell / appearance
+
         case shellAppearanceTitle = "shell.appearance.title"
 
         // MARK: - Login screen
+
         case loginAvatarName = "login.avatar_name"
         case loginPassword = "login.password"
         case loginSavedProfile = "login.saved_profile"
@@ -110,6 +114,7 @@ enum AppLocalization {
         case loginPasswordNotice = "login.password_notice"
 
         // MARK: - Connected shell actions
+
         case shellActionAutomation = "shell.action.automation"
         case shellActionTextMode = "shell.action.text_mode"
         case shellActionGestures = "shell.action.gestures"
@@ -142,6 +147,7 @@ enum AppLocalization {
         case shellBalanceUnknown = "shell.balance.unknown"
 
         // MARK: - Payments & Balance sheet
+
         case paymentBalanceTitle = "payment.balance.title"
         case paymentBalanceCurrent = "payment.balance.current"
         case paymentBalanceRefresh = "payment.balance.refresh"
@@ -157,6 +163,7 @@ enum AppLocalization {
         case paymentNoticeSummaryStatusOwnerBalance = "payment.notice.summary.status_owner_balance"
 
         // MARK: - Group chat
+
         case groupChatNameSnoozed = "group.chat.name_snoozed"
         case groupChatNoticeCount = "group.chat.notice_count"
         case groupChatNoticeCountA11y = "group.chat.notice_count_a11y"
@@ -238,14 +245,14 @@ enum AppLocalization {
             resolved = fromLproj
         } else {
             #if canImport(Darwin)
-            resolved = String(
-                localized: String.LocalizationValue(key),
-                table: nil,
-                bundle: bundle,
-                locale: locale
-            )
+                resolved = String(
+                    localized: String.LocalizationValue(key),
+                    table: nil,
+                    bundle: bundle,
+                    locale: locale
+                )
             #else
-            resolved = bundle.localizedString(forKey: key, value: key, table: nil)
+                resolved = bundle.localizedString(forKey: key, value: key, table: nil)
             #endif
         }
         if placeholders.isEmpty {
@@ -353,7 +360,7 @@ enum AppLocalization {
             if ch == "{" {
                 let nameStart = template.index(after: index)
                 if let closeIndex = template[nameStart...].firstIndex(of: "}") {
-                    let tokenName = String(template[nameStart..<closeIndex])
+                    let tokenName = String(template[nameStart ..< closeIndex])
                     if !tokenName.isEmpty,
                        !tokenName.contains("{"),
                        let replacement = values[tokenName] {
@@ -374,7 +381,6 @@ enum AppLocalization {
 /// tokens (`{name}`, `{reason}`, `{status}`, `{destination}`,
 /// `{state}`, `{amount}`, `{target}`).
 extension String {
-
     /// Substitutes any provided `{key}` placeholders in a single
     /// pass. Unknown tokens stay literal.
     func substitutingPlaceholders(_ values: [String: String]) -> String {

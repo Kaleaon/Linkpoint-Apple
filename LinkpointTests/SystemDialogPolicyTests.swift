@@ -6,9 +6,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SystemDialogPolicyTests: XCTestCase {
@@ -22,15 +22,20 @@ final class SystemDialogPolicyTests: XCTestCase {
 
     func testRegionRestartDetectorIdentifiesRestartAndShutdownAlertsOnly() {
         XCTAssertTrue(RegionRestartAlertDetector.isRegionRestartAlert(
-            alert(id: "a", title: "Region restart in 5 minutes")))
+            alert(id: "a", title: "Region restart in 5 minutes")
+        ))
         XCTAssertTrue(RegionRestartAlertDetector.isRegionRestartAlert(
-            alert(id: "b", title: "Simulator", body: "Shutting down for maintenance")))
+            alert(id: "b", title: "Simulator", body: "Shutting down for maintenance")
+        ))
         XCTAssertTrue(RegionRestartAlertDetector.isRegionRestartAlert(
-            alert(id: "c", title: "Rolling restart scheduled")))
+            alert(id: "c", title: "Rolling restart scheduled")
+        ))
         XCTAssertFalse(RegionRestartAlertDetector.isRegionRestartAlert(
-            alert(id: "d", title: "Welcome to the region")))
+            alert(id: "d", title: "Welcome to the region")
+        ))
         XCTAssertFalse(RegionRestartAlertDetector.isRegionRestartAlert(
-            alert(id: "e", title: "Region restart", kind: .offer)))
+            alert(id: "e", title: "Region restart", kind: .offer)
+        ))
         XCTAssertEqual(RegionRestartAlertDetector.restartPatterns.count, 12)
     }
 
@@ -51,7 +56,8 @@ final class SystemDialogPolicyTests: XCTestCase {
             ],
             paymentTargetId: "pay",
             dialogIds: ["dlg"],
-            doNotDisturb: false)
+            doNotDisturb: false
+        )
         XCTAssertEqual(queue.map(\.priority), [0, 1, 2, 3, 4, 5, 6, 7])
         XCTAssertEqual(queue.first, .cautionScriptPermission(id: "caution"))
         XCTAssertEqual(queue.last, .scriptDialogPrompt(id: "dlg"))
@@ -73,7 +79,8 @@ final class SystemDialogPolicyTests: XCTestCase {
                 offers: [OfferMomentInput(id: "lure", isTeleport: true)],
                 paymentTargetId: "pay",
                 dialogIds: ["dlg"],
-                doNotDisturb: !zen, isZen: zen)
+                doNotDisturb: !zen, isZen: zen
+            )
             XCTAssertEqual(queue.map(\.priority), [0, 1, 3])
             XCTAssertTrue(queue.allSatisfy(\.bypassesDoNotDisturb))
         }
@@ -111,10 +118,14 @@ final class SystemDialogPolicyTests: XCTestCase {
         XCTAssertEqual(SystemDialogSheetPolicy.presentation(head: nil), .none)
         XCTAssertEqual(
             SystemDialogSheetPolicy.presentation(
-                head: .cautionScriptPermission(id: "c")), .cautionModal)
+                head: .cautionScriptPermission(id: "c")
+            ), .cautionModal
+        )
         XCTAssertEqual(
             SystemDialogSheetPolicy.presentation(
-                head: .regionRestartAlert(id: "r")), .bottomSheet)
+                head: .regionRestartAlert(id: "r")
+            ), .bottomSheet
+        )
         XCTAssertEqual(SystemDialogSheetPolicy.minTouchTargetPt, 48)
     }
 }

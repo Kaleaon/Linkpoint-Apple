@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Gamepad controller mapping visualizer (Mirror Cycle 123) — the
@@ -13,7 +13,6 @@ import XCTest
 /// the buttons are `WorldGamepadButton` values and the GCController
 /// element mapping is the adapter's pin (O-U74-IOS-3).
 final class GamepadVisualMappingTests: XCTestCase {
-
     // MARK: - V123-1: SL Standard defaults (trunk test 1)
 
     func testStandardSecondLifeGamepadDefaultsMatchJumpCameraAndMovementControls() {

@@ -87,7 +87,6 @@ enum WorldChatRange: String, CaseIterable, Equatable {
 /// (pack.navChrome)` at `d7557524`; the 4-new-packs branches
 /// are marked NEW below.
 enum WorldChatBarGeometry {
-
     // MARK: Test tags (Android `testTag`, verbatim)
 
     static let barTestTag = "world_chat_bar"

@@ -147,8 +147,10 @@ public enum AgentPositionPolicy {
             self.positionChanged = positionChanged
             self.regionChanged = regionChanged
         }
+
         public static let none = Emission(
-            positionChanged: false, regionChanged: false)
+            positionChanged: false, regionChanged: false
+        )
     }
 
     /// Reducer modelling the two decoupled channels. Walking
@@ -198,11 +200,13 @@ public enum AgentPositionPolicy {
             case .followOwnAvatar:
                 guard followEmits(
                     current: position, next: next,
-                    seated: seated, parented: parented)
+                    seated: seated, parented: parented
+                )
                 else { return .none }
                 position = next
                 return Emission(
-                    positionChanged: true, regionChanged: false)
+                    positionChanged: true, regionChanged: false
+                )
             case .agentMovementComplete:
                 position = next
                 if let regionHandle {
@@ -210,19 +214,23 @@ public enum AgentPositionPolicy {
                         region = RegionMetadata(
                             name: nil, access: nil,
                             handle: regionHandle,
-                            waterHeight: nil, hasTerrain: false)
+                            waterHeight: nil, hasTerrain: false
+                        )
                     } else {
                         region?.handle = regionHandle
                     }
                     return Emission(
-                        positionChanged: true, regionChanged: true)
+                        positionChanged: true, regionChanged: true
+                    )
                 }
                 return Emission(
-                    positionChanged: true, regionChanged: false)
+                    positionChanged: true, regionChanged: false
+                )
             case .enterSimulator, .teleportLocal:
                 position = next
                 return Emission(
-                    positionChanged: true, regionChanged: false)
+                    positionChanged: true, regionChanged: false
+                )
             }
         }
 

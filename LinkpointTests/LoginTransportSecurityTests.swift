@@ -1,14 +1,13 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests for HTTPS enforcement on grid logins and password recovery links.
 final class LoginTransportSecurityTests: XCTestCase {
-
     // MARK: - Password recovery HTTPS upgrade
 
     func testUpgradingHTTPToHTTPSRewritesForgotPasswordURL() {
@@ -188,35 +187,35 @@ final class LoginTransportSecurityTests: XCTestCase {
 
     // MARK: - App-target integration checks (Xcode LinkpointTests)
 
-#if !canImport(LinkpointCore)
-    func testAccountCreationForgotPasswordUsesHTTPS() {
-        XCTAssertEqual(AccountCreationURLs.forgotPassword.scheme?.lowercased(), "https")
-        XCTAssertEqual(
-            AccountCreationURLs.forgotPassword.absoluteString,
-            "https://secondlife.com/account/request.php"
-        )
-    }
-
-    func testAllNonLoopbackSessionBridgeGridsUseHTTPS() {
-        for grid in SessionBridge.grids {
-            guard let components = URLComponents(string: grid.loginUrl),
-                  let host = components.host else {
-                XCTFail("Grid '\(grid.key)' has invalid loginUrl: \(grid.loginUrl)")
-                continue
-            }
-            if !LoginTransportSecurity.isLoopbackHost(host) {
-                XCTAssertEqual(
-                    components.scheme?.lowercased(),
-                    "https",
-                    "Non-loopback grid '\(grid.key)' must use https, got \(grid.loginUrl)"
-                )
-            }
+    #if !canImport(LinkpointCore)
+        func testAccountCreationForgotPasswordUsesHTTPS() {
+            XCTAssertEqual(AccountCreationURLs.forgotPassword.scheme?.lowercased(), "https")
             XCTAssertEqual(
-                LoginTransportSecurity.validateLoginURL(grid.loginUrl, gridKey: grid.key),
-                .allow,
-                "Built-in grid '\(grid.key)' should pass transport validation"
+                AccountCreationURLs.forgotPassword.absoluteString,
+                "https://secondlife.com/account/request.php"
             )
         }
-    }
-#endif
+
+        func testAllNonLoopbackSessionBridgeGridsUseHTTPS() {
+            for grid in SessionBridge.grids {
+                guard let components = URLComponents(string: grid.loginUrl),
+                      let host = components.host else {
+                    XCTFail("Grid '\(grid.key)' has invalid loginUrl: \(grid.loginUrl)")
+                    continue
+                }
+                if !LoginTransportSecurity.isLoopbackHost(host) {
+                    XCTAssertEqual(
+                        components.scheme?.lowercased(),
+                        "https",
+                        "Non-loopback grid '\(grid.key)' must use https, got \(grid.loginUrl)"
+                    )
+                }
+                XCTAssertEqual(
+                    LoginTransportSecurity.validateLoginURL(grid.loginUrl, gridKey: grid.key),
+                    .allow,
+                    "Built-in grid '\(grid.key)' should pass transport validation"
+                )
+            }
+        }
+    #endif
 }

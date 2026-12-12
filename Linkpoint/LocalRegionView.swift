@@ -35,122 +35,122 @@ struct LocalRegionView: View {
 
     var body: some View {
         Form {
-                Section {
-                    Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Your Local Region")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    if runtime.status == .stopped {
-                        Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
-                    }
+            Section {
+                Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Your Local Region")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                if runtime.status == .stopped {
+                    Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
                 }
+            }
 
-                Section {
-                    switch runtime.status {
-                    case .stopped:
-                        // Read-only status notice until BF-180-2
-                        // (the embedded server engine) lands.
-                        UnavailableCapabilityRow(
-                            title: "Run local region",
-                            detail: "On-device hosting is not available in this build yet. Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.",
-                            systemImage: "server.rack"
-                        )
-                        .accessibilityIdentifier("settings_local_region_toggle")
-                    case .starting:
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Starting local region…")
-                        }
+            Section {
+                switch runtime.status {
+                case .stopped:
+                    // Read-only status notice until BF-180-2
+                    // (the embedded server engine) lands.
+                    UnavailableCapabilityRow(
+                        title: "Run local region",
+                        detail: "On-device hosting is not available in this build yet. Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.",
+                        systemImage: "server.rack"
+                    )
+                    .accessibilityIdentifier("settings_local_region_toggle")
+                case .starting:
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Starting local region…")
+                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("settings_local_region_toggle")
+                case .hosting:
+                    LabeledContent("Local region", value: "Hosting")
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("settings_local_region_toggle")
-                    case .hosting:
-                        LabeledContent("Local region", value: "Hosting")
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .accessibilityIdentifier("settings_local_region_toggle")
-                    case .failed(let message):
-                        UnavailableCapabilityRow(
-                            title: "Local region failed",
-                            detail: message,
-                            systemImage: "exclamationmark.triangle",
-                            statusLabel: "Failed"
-                        )
-                        .accessibilityIdentifier("settings_local_region_toggle")
-                    }
-                } header: {
-                    Text("Hosting")
-                        .accessibilityAddTraits(.isHeader)
+                case .failed(let message):
+                    UnavailableCapabilityRow(
+                        title: "Local region failed",
+                        detail: message,
+                        systemImage: "exclamationmark.triangle",
+                        statusLabel: "Failed"
+                    )
+                    .accessibilityIdentifier("settings_local_region_toggle")
                 }
+            } header: {
+                Text("Hosting")
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-                Section {
-                    Picker("Access", selection: $shareable) {
-                        Text("Device only").tag(false)
-                        Text("Share on Wi-Fi/LAN").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Local region access mode")
-                    .accessibilityIdentifier("settings_local_region_access")
-                    .onChange(of: shareable) { _, newValue in
-                        runtime.settings.shareable = newValue
-                    }
-                    Text(shareable
-                         ? "Other Linkpoint viewers on the same local network can visit."
-                         : "Only this app on this device can connect.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Access")
-                        .accessibilityAddTraits(.isHeader)
+            Section {
+                Picker("Access", selection: $shareable) {
+                    Text("Device only").tag(false)
+                    Text("Share on Wi-Fi/LAN").tag(true)
                 }
+                .pickerStyle(.segmented)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel("Local region access mode")
+                .accessibilityIdentifier("settings_local_region_access")
+                .onChange(of: shareable) { _, newValue in
+                    runtime.settings.shareable = newValue
+                }
+                Text(shareable
+                    ? "Other Linkpoint viewers on the same local network can visit."
+                    : "Only this app on this device can connect.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Access")
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-                Section {
-                    if case .hosting(let loginURL, let hostingShareable, let inviteCode) = runtime.status {
+            Section {
+                if case .hosting(let loginURL, let hostingShareable, let inviteCode) = runtime.status {
+                    HStack {
+                        Text(loginURL)
+                            .linkpointFont(.footnote)
+                            .textSelection(.enabled)
+                        Spacer()
+                        TimedCopyButton(valueToCopy: loginURL, subject: "login URL")
+                            .accessibilityIdentifier("settings_local_region_copy_url")
+                    }
+                    if hostingShareable {
+                        let resolvedCode = inviteCode ?? runtime.settings.inviteCode
                         HStack {
-                            Text(loginURL)
+                            Text("Invite code: \(resolvedCode)")
                                 .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
-                            TimedCopyButton(valueToCopy: loginURL, subject: "login URL")
-                                .accessibilityIdentifier("settings_local_region_copy_url")
+                            TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
+                                .accessibilityIdentifier("settings_local_region_copy_code")
                         }
-                        if hostingShareable {
-                            let resolvedCode = inviteCode ?? runtime.settings.inviteCode
-                            HStack {
-                                Text("Invite code: \(resolvedCode)")
-                                    .linkpointFont(.footnote)
-                                    .textSelection(.enabled)
-                                Spacer()
-                                TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
-                                    .accessibilityIdentifier("settings_local_region_copy_code")
-                            }
-                            Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("Device-only mode is active. Switch Access to Share on Wi-Fi/LAN to invite other viewers on this network.")
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text("Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     } else {
-                        UnavailableCapabilityRow(
-                            title: "Join details",
-                            detail: shareable
-                                ? "The LAN login URL and invite code copy actions appear once on-device hosting is active."
-                                : "The login URL copy action appears once on-device hosting is active.",
-                            systemImage: "link"
-                        )
-                        .accessibilityIdentifier("settings_local_region_join_unavailable")
+                        Text("Device-only mode is active. Switch Access to Share on Wi-Fi/LAN to invite other viewers on this network.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text("Join")
-                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    UnavailableCapabilityRow(
+                        title: "Join details",
+                        detail: shareable
+                            ? "The LAN login URL and invite code copy actions appear once on-device hosting is active."
+                            : "The login URL copy action appears once on-device hosting is active.",
+                        systemImage: "link"
+                    )
+                    .accessibilityIdentifier("settings_local_region_join_unavailable")
                 }
+            } header: {
+                Text("Join")
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointSheetChrome(title: "Local Region")
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(title: "Local Region")
     }
 }

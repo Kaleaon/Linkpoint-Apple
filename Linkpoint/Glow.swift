@@ -379,10 +379,6 @@ struct GlowPreferences: Codable, Equatable {
     /// The viewer default — glow on (`RenderGlow`, default 1).
     static let `default` = GlowPreferences(enabled: glowDefault)
 
-    init(enabled: Bool) {
-        self.enabled = enabled
-    }
-
     /// The single global key. Fixed — not per grid, not per
     /// account — until O-LOD-UI-4 is decided.
     private static let key = "linkpoint.glowOn"

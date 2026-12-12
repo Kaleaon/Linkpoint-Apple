@@ -9,13 +9,12 @@ import SwiftUI
 import XCTest
 
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ThemedSurfaceTypographyTests: XCTestCase {
-
     // MARK: - LinkpointTextStyle semantic base sizes
 
     func testSemanticTextStyleBasePointSizes() {
@@ -103,7 +102,7 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
                 if trimmed.hasPrefix("//") || line.contains(optOutMarker) {
                     continue
                 }
-                let nsRange = NSRange(line.startIndex..<line.endIndex, in: line)
+                let nsRange = NSRange(line.startIndex ..< line.endIndex, in: line)
                 if fixedFontPattern.firstMatch(in: line, range: nsRange) != nil {
                     violations.append("\(fileURL.lastPathComponent):\(index + 1): fixed-point font (\(trimmed))")
                 }

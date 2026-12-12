@@ -41,7 +41,6 @@ public enum LoginTransportDecision: Equatable {
 /// Pure-Swift URL scheme upgrade and login transport guard shared between
 /// `LinkpointCore` (SwiftPM) and the iOS `Linkpoint` app target.
 public enum LoginTransportSecurity {
-
     /// Rewrites an `http` URL string to `https` using `URLComponents`,
     /// preserving `https` and all other schemes unchanged. Returns `nil`
     /// if `urlString` cannot be parsed into a valid `URL`.
@@ -94,7 +93,7 @@ public enum LoginTransportSecurity {
         let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 4 else { return false }
         let octets = parts.compactMap { Int($0) }
-        guard octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) else {
+        guard octets.count == 4, octets.allSatisfy({ (0 ... 255).contains($0) }) else {
             return false
         }
         return LocalRegion.isPrivateLanAddress(normalized)

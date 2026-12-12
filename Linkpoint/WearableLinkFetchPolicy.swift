@@ -55,7 +55,8 @@ enum WearableLinkFetchPolicy {
     /// Notice-sheet controls (Android 48 dp; above 44 pt HIG).
     static let minTouchTarget: Double = 48
     static let nullUuid = UUID(
-        uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    )
 
     static let rlvaNotice = "Outfit changes are restricted by RLVa"
 
@@ -128,10 +129,12 @@ enum WearableLinkFetchPolicy {
                 return .fetchThenWear(targetId: item.assetId ?? item.id)
             }
             return .couldNotLoad(
-                notice: couldNotLoadNotice(name: item.name))
+                notice: couldNotLoadNotice(name: item.name)
+            )
         }
         return .proceedResolved(
-            resolvedId: inventory.resolveItem(item).id)
+            resolvedId: inventory.resolveItem(item).id
+        )
     }
 
     /// After the fetch: wear only a genuinely resolved target.
@@ -177,10 +180,12 @@ enum WearableLinkFetchPolicy {
             return .blockedRlva(notice: rlvaNotice)
         }
         guard let assetId = effectiveAssetId(
-            resolved: resolved, matchingWorn: matchingWorn)
+            resolved: resolved, matchingWorn: matchingWorn
+        )
         else {
             return .couldNotLoad(
-                notice: couldNotLoadNotice(name: resolved.name))
+                notice: couldNotLoadNotice(name: resolved.name)
+            )
         }
         return .proceed(assetId: assetId)
     }
@@ -250,12 +255,15 @@ enum WearableLinkFetchPolicy {
             .map { start in
                 FetchBatch(
                     agentId: agentId,
-                    items: unique[start..<min(
-                        start + fetchBatchSize, unique.count)]
-                        .map {
-                            FetchRequestItem(
-                                itemId: $0, ownerId: agentId)
-                        })
+                    items: unique[start ..< min(
+                        start + fetchBatchSize, unique.count
+                    )]
+                    .map {
+                        FetchRequestItem(
+                            itemId: $0, ownerId: agentId
+                        )
+                    }
+                )
             }
     }
 
@@ -278,9 +286,10 @@ enum WearableLinkFetchPolicy {
             let item = located.item
             if item.id == nullUuid { continue }
             for folderId in Array(next.keys)
-            where folderId != located.parentId {
+                where folderId != located.parentId {
                 if next[folderId]?.contains(
-                    where: { $0.id == item.id }) == true {
+                    where: { $0.id == item.id }
+                ) == true {
                     next[folderId]?.removeAll { $0.id == item.id }
                 }
             }
@@ -318,7 +327,8 @@ enum WearableLinkFetchPolicy {
         let estimated = rawItems.count { item in
             let eff = inventory.effectiveAssetType(item)
             return WearableResolutionPolicy.resolveWearableSlot(
-                item, inventory: inventory, worn: worn) != nil
+                item, inventory: inventory, worn: worn
+            ) != nil
                 || eff == 5 || eff == 13 || eff == 6 || eff == 49
         }
         return .fetchThenApply(estimatedCount: estimated)

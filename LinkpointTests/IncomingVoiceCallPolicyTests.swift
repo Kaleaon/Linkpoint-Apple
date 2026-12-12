@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class IncomingVoiceCallPolicyTests: XCTestCase {
@@ -93,7 +93,8 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
         XCTAssertEqual(blank.count, 1)
         XCTAssertNotNil(life.ringing)
         let ok = life.completeAcceptResolution(
-            callId: "c1", resolved: ("https://voice.example/c", "tok"))
+            callId: "c1", resolved: ("https://voice.example/c", "tok")
+        )
         XCTAssertEqual(ok.count, 1)
         XCTAssertNil(life.ringing)
     }
@@ -135,7 +136,8 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
     func testPersistencePlanMicPermissionGuard() {
         let mic = ActiveVoiceCallPersistencePlan482(
             label: "Ada", connecting: false, microphoneMuted: true,
-            listenOnlyRequested: false, microphonePermissionGranted: true)
+            listenOnlyRequested: false, microphonePermissionGranted: true
+        )
         XCTAssertEqual(mic.captureMode, .microphone)
         XCTAssertEqual(mic.audioSessionCategory, "playAndRecord")
         XCTAssertEqual(mic.actions, [.muteToggle, .hangUp, .openVoiceUI])
@@ -143,7 +145,8 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
 
         let denied = ActiveVoiceCallPersistencePlan482(
             label: "Ada", connecting: false, microphoneMuted: false,
-            listenOnlyRequested: false, microphonePermissionGranted: false)
+            listenOnlyRequested: false, microphonePermissionGranted: false
+        )
         XCTAssertEqual(denied.captureMode, .listenOnly)
         XCTAssertEqual(denied.audioSessionCategory, "playback")
         XCTAssertEqual(denied.actions, [.hangUp, .openVoiceUI])
@@ -152,7 +155,8 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
 
         let connecting = ActiveVoiceCallPersistencePlan482(
             label: "Spatial Voice", connecting: true, microphoneMuted: false,
-            listenOnlyRequested: true, microphonePermissionGranted: true)
+            listenOnlyRequested: true, microphonePermissionGranted: true
+        )
         XCTAssertEqual(connecting.captureMode, .listenOnly)
         XCTAssertEqual(connecting.statusText, "Connecting")
     }

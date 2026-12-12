@@ -83,7 +83,8 @@ private struct OutfitsContentView: View {
                                     Task {
                                         _ = await controller.takeOffWearable(slot: entry.slot)
                                     }
-                                })
+                                }
+                            )
                         }
                     }
                 } header: {
@@ -106,7 +107,8 @@ private struct OutfitsContentView: View {
                                     Task {
                                         _ = await controller.takeOffOrDetachItem(item)
                                     }
-                                })
+                                }
+                            )
                         }
                     }
                 }
@@ -189,7 +191,8 @@ private struct OutfitsContentView: View {
                     onAdd: {
                         selectedOutfitFolder = nil
                         Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
-                    })
+                    }
+                )
                 .linkpointScreenSurface()
                 .presentationDetents([.medium])
             }
@@ -234,7 +237,9 @@ private struct WornWearableRow: View {
                             .background(Color.secondary.opacity(0.16), in: Capsule())
                             .foregroundStyle(
                                 Color.primary.opacity(
-                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
+                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                )
+                            )
                     } else if entry.slot.isBomLayer {
                         Text("BoM")
                             .linkpointFont(.caption2)
@@ -255,7 +260,8 @@ private struct WornWearableRow: View {
                 .foregroundStyle(
                     isMandatory
                         ? Color.primary.opacity(AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
-                        : .secondary)
+                        : .secondary
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -272,7 +278,8 @@ private struct WornWearableRow: View {
             .opacity(
                 (!canTakeOff || !livePacketsAvailable)
                     ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                    : 1.0)
+                    : 1.0
+            )
             .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
         }
         .frame(minHeight: 44)
@@ -309,7 +316,8 @@ private struct WornAttachmentRow: View {
             .opacity(
                 livePacketsAvailable
                     ? 1.0
-                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+            )
             .accessibilityIdentifier("outfits_detach_\(item.id.uuidString)")
         }
         .frame(minHeight: 44)
@@ -346,7 +354,8 @@ private struct OutfitActionSheetView: View {
                     .opacity(
                         livePacketsAvailable
                             ? 1.0
-                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
                     .accessibilityIdentifier("outfits_sheet_replace")
 
                     Button {
@@ -367,7 +376,8 @@ private struct OutfitActionSheetView: View {
                     .opacity(
                         livePacketsAvailable
                             ? 1.0
-                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
                     .accessibilityIdentifier("outfits_sheet_add")
                 }
             }

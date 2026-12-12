@@ -4,13 +4,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class McpAppShellPolicyTests: XCTestCase {
-
     func testRelayStateDefaultsAndConstants() {
         XCTAssertEqual(McpRelayConnectionState(),
                        McpRelayConnectionState(active: false, connected: false,
@@ -27,7 +26,8 @@ final class McpAppShellPolicyTests: XCTestCase {
 
     func testRelayStartValidationGate() {
         let invalid = McpRelayClientPolicy.start(
-            rawRelayUrl: "ws://relay.example.com/mcp")
+            rawRelayUrl: "ws://relay.example.com/mcp"
+        )
         if case .invalid(let state, let reason) = invalid {
             XCTAssertFalse(state.active)
             XCTAssertEqual(state.relayUrl, "ws://relay.example.com/mcp")
@@ -37,7 +37,8 @@ final class McpAppShellPolicyTests: XCTestCase {
         }
         XCTAssertEqual(
             McpRelayClientPolicy.start(rawRelayUrl: "wss://relay.example.com/ws"),
-            .dial(validatedUrl: "wss://relay.example.com/ws"))
+            .dial(validatedUrl: "wss://relay.example.com/ws")
+        )
     }
 
     func testRelayLifecycleStates() {
@@ -45,44 +46,49 @@ final class McpAppShellPolicyTests: XCTestCase {
                                                     validatedUrl: "wss://r"))
         XCTAssertEqual(
             McpRelayClientPolicy.dialState(closed: false, validatedUrl: "wss://r")?.statusText,
-            "Connecting to internet relay…")
+            "Connecting to internet relay…"
+        )
         XCTAssertEqual(
             McpRelayClientPolicy.onOpen(closed: true, validatedUrl: "wss://r"),
-            .closeImmediately(code: 1000, reason: "Service stopped"))
+            .closeImmediately(code: 1000, reason: "Service stopped")
+        )
         XCTAssertEqual(McpRelayClientPolicy.closingReconnectStatus(closed: false, code: 1001),
                        "Relay closed (1001)")
         XCTAssertNil(McpRelayClientPolicy.closingReconnectStatus(closed: true, code: 1001))
         XCTAssertEqual(
             McpRelayClientPolicy.failureReconnectStatus(closed: false, httpCode: 401,
                                                         errorTypeName: "X"),
-            "Reconnecting (HTTP 401)…")
+            "Reconnecting (HTTP 401)…"
+        )
         XCTAssertEqual(
             McpRelayClientPolicy.failureReconnectStatus(closed: false, httpCode: nil,
                                                         errorTypeName: nil),
-            "Reconnecting (Network error)…")
+            "Reconnecting (Network error)…"
+        )
         XCTAssertEqual(McpRelayClientPolicy.disconnectedState(validatedUrl: "").statusText,
                        "Disconnected")
     }
 
     func testReconnectBackoff() {
-        XCTAssertEqual((1...6).map {
+        XCTAssertEqual((1 ... 6).map {
             McpRelayClientPolicy.reconnectDelaySeconds(attemptAfterIncrement: $0)
         }, [2, 2, 4, 8, 16, 16])
         XCTAssertEqual(
             McpRelayClientPolicy.reconnectState(status: "Relay closed (1001)",
                                                 attemptAfterIncrement: 3,
                                                 validatedUrl: "wss://r").statusText,
-            "Relay closed (1001) · retry in 4s")
+            "Relay closed (1001) · retry in 4s"
+        )
     }
 
     func testTestRunnerSuitesAndReport() {
         XCTAssertEqual(McpAppTestRunnerPolicy.suiteKey("  "), "all")
         XCTAssertEqual(McpAppTestRunnerPolicy.cases(suite: "all",
-                                                   includeNetworkProbe: false).count, 12)
+                                                    includeNetworkProbe: false).count, 12)
         XCTAssertEqual(McpAppTestRunnerPolicy.cases(suite: "all",
-                                                   includeNetworkProbe: true).count, 13)
+                                                    includeNetworkProbe: true).count, 13)
         XCTAssertEqual(McpAppTestRunnerPolicy.cases(suite: "shaders",
-                                                   includeNetworkProbe: false).count, 3)
+                                                    includeNetworkProbe: false).count, 3)
         XCTAssertTrue(McpAppTestRunnerPolicy.cases(suite: "bogus",
                                                    includeNetworkProbe: false).isEmpty)
         let report = McpTestSuiteReport(suite: "all", results: [
@@ -102,32 +108,39 @@ final class McpAppShellPolicyTests: XCTestCase {
         XCTAssertEqual(McpAppTestRunnerPolicy.bearerTokenVerdict(length: 21).0, .fail)
         XCTAssertEqual(McpAppTestRunnerPolicy.urlGuardVerdict().0, .pass)
         XCTAssertEqual(McpAppTestRunnerPolicy.renderStatsVerdict(
-            connected: false, drawn: 9, objectsInRegion: 1), .skip)
+            connected: false, drawn: 9, objectsInRegion: 1
+        ), .skip)
         XCTAssertEqual(McpAppTestRunnerPolicy.renderStatsVerdict(
-            connected: true, drawn: 6, objectsInRegion: 5), .fail)
+            connected: true, drawn: 6, objectsInRegion: 5
+        ), .fail)
         XCTAssertEqual(McpAppTestRunnerPolicy.sessionVerdict(
-            connected: true, hasRegion: true, x: 0, y: 256), .pass)
+            connected: true, hasRegion: true, x: 0, y: 256
+        ), .pass)
         XCTAssertEqual(McpAppTestRunnerPolicy.gridProbeStatus(
-            indicator: "", description: ""), "ok")
+            indicator: "", description: ""
+        ), "ok")
     }
 
     func testNavigateApp() {
         let implied = McpSessionBridgePolicy.navigate(
             tab: nil, moreScreen: " settings ", worldTool: nil,
-            zenMode: nil, startupOverlay: nil)
+            zenMode: nil, startupOverlay: nil
+        )
         XCTAssertNil(implied.error)
         XCTAssertEqual(implied.tab, "MORE")
         XCTAssertEqual(implied.moreScreen, "SETTINGS")
         let cleared = McpSessionBridgePolicy.navigate(
             tab: "chat", moreScreen: "none", worldTool: nil,
-            zenMode: nil, startupOverlay: nil)
+            zenMode: nil, startupOverlay: nil
+        )
         XCTAssertTrue(cleared.clearMoreScreen)
         XCTAssertNil(cleared.moreScreen)
         XCTAssertEqual(
             McpSessionBridgePolicy.navigate(tab: "home", moreScreen: nil,
                                             worldTool: nil, zenMode: nil,
                                             startupOverlay: nil).error,
-            "Unknown tab 'HOME'. Use one of: CHAT, PEOPLE, RADAR, MAP, WORLD, MORE")
+            "Unknown tab 'HOME'. Use one of: CHAT, PEOPLE, RADAR, MAP, WORLD, MORE"
+        )
     }
 
     func testMovementMapping() {
@@ -143,7 +156,8 @@ final class McpAppShellPolicyTests: XCTestCase {
         XCTAssertTrue(stop.isStop)
         XCTAssertFalse(stop.fly)
         XCTAssertNotNil(McpSessionBridgePolicy.movement(
-            action: "jump", flyRequested: false).error)
+            action: "jump", flyRequested: false
+        ).error)
         XCTAssertEqual(McpSessionBridgePolicy.clampDurationMs(9999), 3000)
         XCTAssertEqual(McpSessionBridgePolicy.clampDrawDistance(900), 512)
     }
@@ -160,11 +174,14 @@ final class McpAppShellPolicyTests: XCTestCase {
                        "image/jpeg")
         XCTAssertEqual(McpSessionBridgePolicy.rezPrimShapes.count, 5)
         XCTAssertTrue(McpSessionBridgePolicy.homeTeleportBlocked(
-            canLandmark: false, canLocation: false))
+            canLandmark: false, canLocation: false
+        ))
         XCTAssertFalse(McpSessionBridgePolicy.homeTeleportBlocked(
-            canLandmark: true, canLocation: false))
+            canLandmark: true, canLocation: false
+        ))
         XCTAssertEqual(McpSessionBridgePolicy.cappedSocialMessage(
-            String(repeating: "x", count: 2000)).count, 1024)
+            String(repeating: "x", count: 2000)
+        ).count, 1024)
     }
 
     func testAssertAppState() {
@@ -177,7 +194,8 @@ final class McpAppShellPolicyTests: XCTestCase {
             expectedRenderBackend: "filament", backendKey: "filament",
             backendShortLabel: "Filament", backendName: "FILAMENT",
             requireZeroShaderErrors: true, failedShaderNames: ["sky"],
-            requireNoActiveRecoveryError: false, recoveryError: nil)
+            requireNoActiveRecoveryError: false, recoveryError: nil
+        )
         XCTAssertEqual(failures.count, 2)
         XCTAssertEqual(failures[0],
                        "Expected connectionState=connected but was DISCONNECTED")
@@ -186,20 +204,26 @@ final class McpAppShellPolicyTests: XCTestCase {
     func testBridgeServiceResidual() {
         XCTAssertEqual(McpBridgeServicePolicy.resolveScope(
             scopeExtra: "INTERNET_RELAY", hasLanExtra: true,
-            lanExtra: true, persisted: .lan), .internetRelay)
+            lanExtra: true, persisted: .lan
+        ), .internetRelay)
         XCTAssertEqual(McpBridgeServicePolicy.resolveScope(
             scopeExtra: "BOGUS", hasLanExtra: true,
-            lanExtra: false, persisted: .lan), .loopback)
+            lanExtra: false, persisted: .lan
+        ), .loopback)
         XCTAssertEqual(McpBridgeServicePolicy.resolveScope(
             scopeExtra: nil, hasLanExtra: false,
-            lanExtra: false, persisted: .remotePublic), .remotePublic)
+            lanExtra: false, persisted: .remotePublic
+        ), .remotePublic)
         XCTAssertEqual(McpBridgeServicePolicy.advertisedAndBind(
-            scope: .internetRelay, lanAddress: "192.168.1.5").bind, "127.0.0.1")
+            scope: .internetRelay, lanAddress: "192.168.1.5"
+        ).bind, "127.0.0.1")
         XCTAssertEqual(McpBridgeServicePolicy.advertisedAndBind(
-            scope: .lan, lanAddress: "192.168.1.5").bind, "0.0.0.0")
+            scope: .lan, lanAddress: "192.168.1.5"
+        ).bind, "0.0.0.0")
         XCTAssertEqual(McpBridgeServicePolicy.modeLabel(
-            scope: .internetRelay, endpointUrl: "u", activeRelayUrl: nil),
-            "Internet WSS Relay · Connecting")
+            scope: .internetRelay, endpointUrl: "u", activeRelayUrl: nil
+        ),
+        "Internet WSS Relay · Connecting")
         XCTAssertEqual(McpBridgeServicePolicy.relayOffState(scope: .lan).statusText,
                        "Off (Private Wi-Fi / LAN)")
         XCTAssertEqual(McpRuntimeStatus.running(endpointUrl: "u",
@@ -216,7 +240,8 @@ final class McpAppShellPolicyTests: XCTestCase {
         XCTAssertEqual(McpViewerHostPolicy.clampPort(99999), 65535)
         let request = McpViewerHostPolicy.navigationRequest(
             tab: " more ", moreScreen: "SETTINGS", clearMoreScreen: true,
-            worldTool: " ", zenMode: false, startupOverlay: nil)
+            worldTool: " ", zenMode: false, startupOverlay: nil
+        )
         XCTAssertEqual(request.tab, "MORE")
         XCTAssertNil(request.moreScreen)
         XCTAssertTrue(request.clearMoreScreen)
@@ -226,6 +251,7 @@ final class McpAppShellPolicyTests: XCTestCase {
         XCTAssertFalse(McpViewerHostPolicy.shouldConsume(pendingStamp: nil,
                                                          requestStamp: 7))
         XCTAssertFalse(McpViewerHostPolicy.shouldMergeTeleportHistory(
-            incomingCount: 0))
+            incomingCount: 0
+        ))
     }
 }

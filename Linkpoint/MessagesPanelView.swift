@@ -92,21 +92,18 @@ struct MessagesPanelView: View {
         // Single-sheet detached IM host: at most one DetachedConversationSheet
         // is presented at a time. Reattaching (via button or swipe-down dismiss)
         // restores the thread to the Messages pane.
-        .sheet(
-            item: $detachedThread,
-            onDismiss: {
-                if let partnerId = lastDetachedPartnerId {
-                    if bridge.detachedImPartners.contains(partnerId) {
-                        bridge.reattachImConversation(partnerId: partnerId)
-                    }
-                    selectedPartnerId = partnerId
-                    if let name = threads.first(where: { $0.partnerId == partnerId })?.partnerName {
-                        selectedPartnerName = name
-                    }
-                    lastDetachedPartnerId = nil
+        .sheet(item: $detachedThread) {
+            if let partnerId = lastDetachedPartnerId {
+                if bridge.detachedImPartners.contains(partnerId) {
+                    bridge.reattachImConversation(partnerId: partnerId)
                 }
+                selectedPartnerId = partnerId
+                if let name = threads.first(where: { $0.partnerId == partnerId })?.partnerName {
+                    selectedPartnerName = name
+                }
+                lastDetachedPartnerId = nil
             }
-        ) { thread in
+        } content: { thread in
             DetachedConversationSheet(
                 partnerId: thread.partnerId,
                 partnerName: thread.partnerName

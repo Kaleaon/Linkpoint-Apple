@@ -170,6 +170,7 @@ enum SafeListRowPolicy {
     }
 
     // MARK: - Source-scan ban (analogue of Android
+
     // SafeListItemLayoutTest.noRawMaterial3ListItemAnywhereInUi)
 
     /// Android #46/#55: the scan walks every UI source file and
@@ -187,10 +188,12 @@ enum SafeListRowPolicy {
     static func rawListItemViolations(
         sources: [(name: String, content: String)]
     ) -> [String] {
-        // Force-try is safe: the pattern is a compile-time literal.
-        let regex = try! NSRegularExpression(
-            pattern: "(?<![A-Za-z0-9_])ListItem\\s*\\("
-        )
+        let regex: NSRegularExpression
+        do {
+            regex = try NSRegularExpression(pattern: "(?<![A-Za-z0-9_])ListItem\\s*\\(")
+        } catch {
+            preconditionFailure("Invalid regex pattern: \(error)")
+        }
         var violations: [String] = []
         for source in sources {
             let ns = source.content as NSString

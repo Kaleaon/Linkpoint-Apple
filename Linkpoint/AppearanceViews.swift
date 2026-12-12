@@ -71,145 +71,145 @@ struct AppearanceView: View {
 
     var body: some View {
         ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // The live preview card (cycle 350, R2): Android
-                    // mounts `LiveDesignPreviewCard` first in the
-                    // appearance panel, above the layout-pack
-                    // section (`AppearancePicker.kt:175-180`). iOS
-                    // mounts it here, above the "Layout pack"
-                    // header. The CRT state is `false` until R5
-                    // lands the CRT pref (D350-1) — there is no
-                    // `crtEffectsEnabled` on iOS yet and no
-                    // `CrtScanlineOverlay` to mount.
-                    LiveDesignPreviewCard(
-                        layout: theme.layout,
-                        palette: activePalette,
-                        crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
-                    )
-                    // The featured combos strip (cycle 356): Android mounts
-                    // `FeaturedDesignCombosStrip` after the live preview
-                    // card (`AppearancePicker.kt:180-186`, `:234-240`). A
-                    // tap applies layout then palette through the existing
-                    // bridge path — no new apply path, no joystick reset.
-                    FeaturedDesignCombosStrip(
-                        currentLayoutKey: bridge.appearanceLayoutKey,
-                        currentPaletteKey: bridge.appearancePaletteKey,
-                        onSelectCombo: { combo in
-                            bridge.setLayout(combo.layoutKey)
-                            bridge.setPalette(combo.paletteKey)
+            VStack(alignment: .leading, spacing: 16) {
+                // The live preview card (cycle 350, R2): Android
+                // mounts `LiveDesignPreviewCard` first in the
+                // appearance panel, above the layout-pack
+                // section (`AppearancePicker.kt:175-180`). iOS
+                // mounts it here, above the "Layout pack"
+                // header. The CRT state is `false` until R5
+                // lands the CRT pref (D350-1) — there is no
+                // `crtEffectsEnabled` on iOS yet and no
+                // `CrtScanlineOverlay` to mount.
+                LiveDesignPreviewCard(
+                    layout: theme.layout,
+                    palette: activePalette,
+                    crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
+                )
+                // The featured combos strip (cycle 356): Android mounts
+                // `FeaturedDesignCombosStrip` after the live preview
+                // card (`AppearancePicker.kt:180-186`, `:234-240`). A
+                // tap applies layout then palette through the existing
+                // bridge path — no new apply path, no joystick reset.
+                FeaturedDesignCombosStrip(
+                    currentLayoutKey: bridge.appearanceLayoutKey,
+                    currentPaletteKey: bridge.appearancePaletteKey,
+                    onSelectCombo: { combo in
+                        bridge.setLayout(combo.layoutKey)
+                        bridge.setPalette(combo.paletteKey)
+                    }
+                )
+                Divider()
+                    .background(theme.scheme.outlineVariant.color)
+                AccessibleSectionHeader(
+                    "Layout pack",
+                    level: .h2,
+                    useThemeHeaderCasing: true,
+                    font: .headline,
+                    fontWeight: .semibold,
+                    foregroundColor: theme.scheme.primary.color
+                )
+                Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible())],
+                    spacing: 8
+                ) {
+                    ForEach(LayoutPacks.all, id: \.key) { pack in
+                        LayoutPackTile(
+                            pack: pack,
+                            selected: bridge.appearanceLayoutKey == pack.key
+                        ) {
+                            bridge.setLayout(pack.key)
                         }
-                    )
-                    Divider()
-                        .background(theme.scheme.outlineVariant.color)
+                    }
+                }
+                Divider()
+                    .background(theme.scheme.outlineVariant.color)
+                // Colour Presets — collapsible preset groups
+                // (mirror cycle 115): the section title carries
+                // the pack count, the Expand all / Minimize
+                // all toggle flips every visible group, the
+                // active-preset summary stays visible even when
+                // every group is minimized, and each group is a
+                // DisclosureGroup whose rows appear only while
+                // it is expanded.
+                HStack(alignment: .center) {
                     AccessibleSectionHeader(
-                        "Layout pack",
+                        "Colour Presets (\(Palettes.all.count))",
                         level: .h2,
                         useThemeHeaderCasing: true,
                         font: .headline,
                         fontWeight: .semibold,
                         foregroundColor: theme.scheme.primary.color
                     )
-                    Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    LazyVGrid(
-                        columns: [GridItem(.flexible()), GridItem(.flexible())],
-                        spacing: 8
-                    ) {
-                        ForEach(LayoutPacks.all, id: \.key) { pack in
-                            LayoutPackTile(
-                                pack: pack,
-                                selected: bridge.appearanceLayoutKey == pack.key
-                            ) {
-                                bridge.setLayout(pack.key)
-                            }
+                    Spacer()
+                    Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
+                        expandAllHapticCount += 1
+                        if allVisibleExpanded {
+                            expandedGroups.subtract(groupsToRender)
+                        } else {
+                            expandedGroups.formUnion(groupsToRender)
                         }
                     }
-                    Divider()
-                        .background(theme.scheme.outlineVariant.color)
-                    // Colour Presets — collapsible preset groups
-                    // (mirror cycle 115): the section title carries
-                    // the pack count, the Expand all / Minimize
-                    // all toggle flips every visible group, the
-                    // active-preset summary stays visible even when
-                    // every group is minimized, and each group is a
-                    // DisclosureGroup whose rows appear only while
-                    // it is expanded.
-                    HStack(alignment: .center) {
-                        AccessibleSectionHeader(
-                            "Colour Presets (\(Palettes.all.count))",
-                            level: .h2,
-                            useThemeHeaderCasing: true,
-                            font: .headline,
-                            fontWeight: .semibold,
-                            foregroundColor: theme.scheme.primary.color
-                        )
-                        Spacer()
-                        Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
-                            expandAllHapticCount += 1
-                            if allVisibleExpanded {
-                                expandedGroups.subtract(groupsToRender)
-                            } else {
-                                expandedGroups.formUnion(groupsToRender)
-                            }
-                        }
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("colour_presets_expand_all_toggle")
-                        .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
-                    }
-                    ActivePresetSummaryCard(
-                        palette: activePalette,
-                        group: activePalette.family
-                    )
-                    .accessibilityIdentifier("colour_presets_active_summary")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(PaletteFamily.allCases, id: \.self) { fam in
-                                AccessibleFilterChip(
-                                    label: fam.label,
-                                    isSelected: family == fam,
-                                    tint: theme.scheme.primary.color
-                                ) {
-                                    family = fam
-                                }
-                            }
-                        }
-                    }
-                    ForEach(groupsToRender, id: \.self) { group in
-                        PresetGroupSection(
-                            group: group,
-                            palettes: Palettes.all.filter { $0.family == group },
-                            activePalette: activePalette,
-                            isExpanded: expandedGroups.contains(group),
-                            onToggle: {
-                                if expandedGroups.contains(group) {
-                                    expandedGroups.remove(group)
-                                } else {
-                                    expandedGroups.insert(group)
-                                }
-                            },
-                            onSelectPalette: { bridge.setPalette($0) },
-                            selectedKey: bridge.appearancePaletteKey
-                        )
-                    }
-                    // The honest limit, carried on the sheet itself:
-                    // the full nav shells (a dock / rail / pivot bar
-                    // in the world view) arrive with the renderer —
-                    // the picker changes geometry, type and colour
-                    // on the screens that exist today.
-                    Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                    .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
                 }
-                .padding()
+                ActivePresetSummaryCard(
+                    palette: activePalette,
+                    group: activePalette.family
+                )
+                .accessibilityIdentifier("colour_presets_active_summary")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PaletteFamily.allCases, id: \.self) { fam in
+                            AccessibleFilterChip(
+                                label: fam.label,
+                                isSelected: family == fam,
+                                tint: theme.scheme.primary.color
+                            ) {
+                                family = fam
+                            }
+                        }
+                    }
+                }
+                ForEach(groupsToRender, id: \.self) { group in
+                    PresetGroupSection(
+                        group: group,
+                        palettes: Palettes.all.filter { $0.family == group },
+                        activePalette: activePalette,
+                        isExpanded: expandedGroups.contains(group),
+                        onToggle: {
+                            if expandedGroups.contains(group) {
+                                expandedGroups.remove(group)
+                            } else {
+                                expandedGroups.insert(group)
+                            }
+                        },
+                        onSelectPalette: { bridge.setPalette($0) },
+                        selectedKey: bridge.appearancePaletteKey
+                    )
+                }
+                // The honest limit, carried on the sheet itself:
+                // the full nav shells (a dock / rail / pivot bar
+                // in the world view) arrive with the renderer —
+                // the picker changes geometry, type and colour
+                // on the screens that exist today.
+                Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
-            .background(theme.scheme.background.color)
-            .linkpointSheetChrome(
-                title: theme.header("Theme & Layout"),
-                embeddedInNavigationStack: embeddedInNavigationStack
-            )
+            .padding()
+        }
+        .background(theme.scheme.background.color)
+        .linkpointSheetChrome(
+            title: theme.header("Theme & Layout"),
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
     }
 }
 
@@ -259,7 +259,8 @@ private struct LayoutPackTile: View {
                 RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
-                        lineWidth: selected ? 2 : 1)
+                        lineWidth: selected ? 2 : 1
+                    )
             )
         }
         .buttonStyle(.plain)
@@ -272,9 +273,9 @@ private struct LayoutPackTile: View {
 
 /// Miniature schematic showing where navigation & chrome live for
 /// each layout pack — the Android Canvas preview in SwiftUI shapes.
-// (Cycle 350: internal, not private — the R2
-// `LiveDesignPreviewCard` in `AppearancePreview.swift` renders
-// the same preview at 72x48. Nothing else changes.)
+/// (Cycle 350: internal, not private — the R2
+/// `LiveDesignPreviewCard` in `AppearancePreview.swift` renders
+/// the same preview at 72x48. Nothing else changes.)
 struct LayoutWireframePreview: View {
     var chrome: NavChrome
     var selected: Bool
@@ -437,7 +438,7 @@ struct LayoutWireframePreview: View {
                             .offset(x: 3, y: h * 0.58)
                         // Segmented telemetry footer: first
                         // segment accent, rest muted.
-                        ForEach(0..<3, id: \.self) { i in
+                        ForEach(0 ..< 3, id: \.self) { i in
                             Rectangle()
                                 .fill(i == 0 ? accent : muted)
                                 .frame(width: segW, height: 3)
@@ -456,7 +457,7 @@ struct LayoutWireframePreview: View {
                     let h = geo.size.height
                     let segW = (w - 10) / 7
                     ZStack(alignment: .topLeading) {
-                        ForEach(0..<7, id: \.self) { i in
+                        ForEach(0 ..< 7, id: \.self) { i in
                             Rectangle()
                                 .fill(i == 2 ? accent : muted)
                                 .frame(width: segW, height: 3)
@@ -557,7 +558,8 @@ private struct ActivePresetSummaryCard: View {
                         .frame(width: 14, height: 14)
                         .overlay(
                             RoundedRectangle(cornerRadius: 3)
-                                .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                                .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
+                        )
                 }
             }
             .accessibilityHidden(true)
@@ -580,7 +582,8 @@ private struct ActivePresetSummaryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
-                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1))
+                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
+        )
         .accessibilityElement(children: .combine)
     }
 }
@@ -663,7 +666,8 @@ private struct PresetGroupSection: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
-            (isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow).color)
+            (isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow).color
+        )
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
@@ -671,7 +675,8 @@ private struct PresetGroupSection: View {
                     (containsActive || isExpanded)
                         ? groupAccent.opacity(0.72)
                         : theme.scheme.outlineVariant.color,
-                    lineWidth: (containsActive || isExpanded) ? 1.5 : 1)
+                    lineWidth: (containsActive || isExpanded) ? 1.5 : 1
+                )
         )
     }
 }
@@ -733,6 +738,7 @@ private struct PresetGroupHeaderStrip: View {
                 .clipToSettingsShape(shape)
         }
     }
+
     var body: some View {
         HStack(spacing: 8) {
             headerMarkView
@@ -753,7 +759,8 @@ private struct PresetGroupHeaderStrip: View {
                                 theme.tintedCapsuleForeground(
                                     theme.scheme.primary,
                                     on: headerSurface
-                                ).color)
+                                ).color
+                            )
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
@@ -771,7 +778,8 @@ private struct PresetGroupHeaderStrip: View {
                                 .frame(width: 16, height: 8)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: SettingsThemeStyle.badgeShape(theme.layout).cornerRadius(forHeight: 8))
-                                        .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                                        .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
+                                )
                         }
                     }
                     .padding(.top, 2)
@@ -786,7 +794,8 @@ private struct PresetGroupHeaderStrip: View {
                     theme.tintedCapsuleForeground(
                         groupAccentRGB,
                         on: headerSurface
-                    ).color)
+                    ).color
+                )
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())
@@ -805,14 +814,15 @@ private struct PaletteRow: View {
     private static let swatchTokens = ["bg", "surf", "pri", "sec", "sec2"]
 
     var body: some View {
-        Button(action: {
+        Button {
             selectHapticCount += 1
             onTap()
-        }) {
+        } label: {
             HStack(spacing: 10) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
-                        selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color)
+                        selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color
+                    )
                     .accessibilityHidden(true)
                 HStack(spacing: 3) {
                     ForEach(Self.swatchTokens, id: \.self) { token in
@@ -821,7 +831,8 @@ private struct PaletteRow: View {
                             .frame(width: 18, height: 18)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 3)
-                                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75))
+                                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
+                            )
                     }
                 }
                 .accessibilityHidden(true)
@@ -850,13 +861,15 @@ private struct PaletteRow: View {
             .background(
                 selected
                     ? theme.scheme.primaryContainer.color.opacity(0.30)
-                    : theme.scheme.surfaceContainerLow.color)
+                    : theme.scheme.surfaceContainerLow.color
+            )
             .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .overlay(
                 RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     .stroke(
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
-                        lineWidth: selected ? 2 : 1)
+                        lineWidth: selected ? 2 : 1
+                    )
             )
         }
         .buttonStyle(.plain)

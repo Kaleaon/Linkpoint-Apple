@@ -176,22 +176,30 @@ struct ContentView: View {
     @ViewBuilder
     private func connectedShell(for session: ConnectedSession) -> some View {
         if DockedLayoutFlag.isEnabled() {
-            SessionShellContainer(onOpenGroupTarget: {
-                dockedGroupTargetTrigger &+= 1
-            }) {
-                DockedSessionHost(
-                    session: session,
-                    layoutPackKey: bridge.appearanceLayoutKey,
-                    groupTargetTrigger: dockedGroupTargetTrigger)
-            }
+            SessionShellContainer(
+                onOpenGroupTarget: {
+                    dockedGroupTargetTrigger &+= 1
+                },
+                content: {
+                    DockedSessionHost(
+                        session: session,
+                        layoutPackKey: bridge.appearanceLayoutKey,
+                        groupTargetTrigger: dockedGroupTargetTrigger
+                    )
+                }
+            )
         } else {
-            SessionShellContainer(onOpenGroupTarget: {
-                shellGroupTargetTrigger &+= 1
-            }) {
-                SessionShellHost(
-                    session: session,
-                    groupTargetTrigger: shellGroupTargetTrigger)
-            }
+            SessionShellContainer(
+                onOpenGroupTarget: {
+                    shellGroupTargetTrigger &+= 1
+                },
+                content: {
+                    SessionShellHost(
+                        session: session,
+                        groupTargetTrigger: shellGroupTargetTrigger
+                    )
+                }
+            )
         }
     }
 }
@@ -413,7 +421,7 @@ struct SessionShellContainer<Content: View>: View {
                     set: { showing in if !showing { bridge.dismissPendingTeleport() } }
                 ),
                 presenting: bridge.pendingTeleportPrompt
-            ) { dest in
+            ) { _ in
                 Button("Cancel", role: .cancel) {
                     bridge.dismissPendingTeleport()
                 }
@@ -648,7 +656,8 @@ struct DockedSessionHost: View {
         let window = DockedSessionWindow(
             initialState: DockedSessionWindow.loadLayoutState(
                 packKey: layoutPackKey,
-                viewport: LpViewport(widthPx: 390, heightPx: 844)),
+                viewport: LpViewport(widthPx: 390, heightPx: 844)
+            ),
             panelBuilders: Self.panelBuilders(session: session),
             onStateChange: {
                 DockedSessionWindow.saveLayoutState($0)
@@ -715,7 +724,8 @@ struct DockedSessionHost: View {
                     Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
                         .linkpointFont(.body)
                         .accessibilityLabel("3D world view not available yet")
-                        .linkpointScreenSurface())
+                        .linkpointScreenSurface()
+                )
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(LocalChatPanelView().linkpointScreenSurface())
@@ -777,7 +787,6 @@ struct DockedSessionHost: View {
         ]
     }
 }
-
 
 /// Every modal tool sheet reachable from `SessionShellHost`
 /// (top header, World banner, or `MoreHubView` / grouped hubs).
@@ -1270,7 +1279,7 @@ private struct SessionToolHubSheetView: View {
         let subtitle: String
         let systemImage: String
         let tool: SessionToolSheet
-        var accessibilityId: String? = nil
+        var accessibilityId: String?
 
         var id: String { tool.id }
     }
@@ -1562,7 +1571,7 @@ struct SessionPromptPresenter<Content: View>: View {
                 "Teleport to SLurl?",
                 isPresented: $showingExternalTeleportAlert,
                 presenting: bridge.pendingTeleportPrompt
-            ) { dest in
+            ) { _ in
                 Button("Cancel", role: .cancel) {
                     bridge.dismissPendingTeleport()
                     syncPromptPresentation()
@@ -1755,11 +1764,15 @@ struct ConnectedView: View {
                     selectedTab = .chat
                 }
             }
-            .sheet(item: $activeToolSheet, onDismiss: {
-                isWaitingForToolSheetDismiss = false
-            }) { tool in
-                toolSheetContent(for: tool)
-            }
+            .sheet(
+                item: $activeToolSheet,
+                onDismiss: {
+                    isWaitingForToolSheetDismiss = false
+                },
+                content: { tool in
+                    toolSheetContent(for: tool)
+                }
+            )
         }
     }
 

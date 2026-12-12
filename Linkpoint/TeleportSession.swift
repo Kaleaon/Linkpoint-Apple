@@ -30,13 +30,13 @@ import Foundation
 /// (`Models.kt:105-115`, remote Linkpoint-Android 37e6d3af).
 /// Raw values are the wire names (`wireName` on the Kotlin side).
 enum TeleportPhase: String, Equatable {
-    case initiating = "initiating"
-    case contacting = "contacting"
-    case preparing = "preparing"
-    case arriving = "arriving"
-    case completed = "completed"
-    case failed = "failed"
-    case cancelled = "cancelled"
+    case initiating
+    case contacting
+    case preparing
+    case arriving
+    case completed
+    case failed
+    case cancelled
 
     /// The wire name, as the base spells it (`TeleportPhase.wireName`).
     var wireName: String { rawValue }
@@ -121,18 +121,18 @@ struct TeleportSessionState: Equatable {
     /// refreshes so `retryTeleport` can re-launch home, landmark,
     /// or SLurl targets without losing the landmark UUID or SLurl
     /// coordinates.
-    var target: TeleportTarget? = nil
-    var regionName: String? = nil
+    var target: TeleportTarget?
+    var regionName: String?
     var phase: TeleportPhase = .initiating
     var stepPercent: Int = 10
     var statusText: String = ""
-    var error: String? = nil
+    var error: String?
     /// When this attempt started. The base stores epoch millis
     /// (`System.currentTimeMillis()`); the shell mirror uses `Date`
     /// — the first-Xcode-build converter maps millis to
     /// `Date(timeIntervalSince1970: millis / 1000)`.
     var startedAt: Date = Date()
-    var completedAt: Date? = nil
+    var completedAt: Date?
     /// Monotonic id of the teleport attempt this state belongs to.
     var attemptId: Int64 = 0
 }

@@ -3,9 +3,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class FilamentUploadGradingPolicyTests: XCTestCase {
@@ -16,7 +16,8 @@ final class FilamentUploadGradingPolicyTests: XCTestCase {
         XCTAssertEqual(P.callSites.filter { $0.kind == .full2D }.count, 4)
         XCTAssertEqual(P.callSites.filter { $0.kind == .subRect2D }.count, 1)
         XCTAssertEqual(
-            P.callSites.filter { $0.kind == .sliceOrCubeFace }.count, 2)
+            P.callSites.filter { $0.kind == .sliceOrCubeFace }.count, 2
+        )
         XCTAssertEqual(P.UploadKind.allCases.count, 3)
     }
 

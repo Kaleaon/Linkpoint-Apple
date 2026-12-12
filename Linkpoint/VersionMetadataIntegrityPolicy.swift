@@ -11,7 +11,8 @@
 //  * Linkpoint/Linkpoint.xcodeproj/project.pbxproj: six
 //    XCBuildConfigurations (app Debug/Release, project
 //    Debug/Release, tests Debug/Release), every one
-//    MARKETING_VERSION = 2.0.0 and
+// MARK: TING_VERSION = 2.0.0 and
+
 //    CURRENT_PROJECT_VERSION = 1 (lines 909/917, 946/954,
 //    982/1003, 1033/1047, 1064/1080, 1099/1115).
 //  * No project.yml / project.yaml anywhere in the tree.
@@ -70,7 +71,7 @@ public enum VersionMetadataIntegrityPolicy {
     ) -> Bool {
         let parts = value.split(separator: ".",
                                 omittingEmptySubsequences: false)
-        guard (2...4).contains(parts.count) else { return false }
+        guard (2 ... 4).contains(parts.count) else { return false }
         return parts.allSatisfy {
             !$0.isEmpty && $0.allSatisfy { $0.isNumber }
         }
@@ -115,7 +116,7 @@ public enum VersionMetadataIntegrityPolicy {
             if !isWellFormedMarketingVersion(only) {
                 issues.append(.marketingVersionMalformed)
             } else if plistShort == only
-                        || plistShort == shortVersionPlistValue {
+                || plistShort == shortVersionPlistValue {
                 // Resolved short version equals canonical.
             } else if !plistShort.hasPrefix("$(") {
                 issues.append(.resolvedShortVersionMismatch)
@@ -125,8 +126,8 @@ public enum VersionMetadataIntegrityPolicy {
             if !isWellFormedBuildNumber(only) {
                 issues.append(.buildNumberNotPositiveInteger)
             } else if plistBuild != only
-                        && plistBuild != buildPlistValue
-                        && !plistBuild.hasPrefix("$(") {
+                && plistBuild != buildPlistValue
+                && !plistBuild.hasPrefix("$(") {
                 issues.append(.resolvedBuildMismatch)
             }
         }
@@ -140,9 +141,11 @@ public enum VersionMetadataIntegrityPolicy {
         validate(plistShort: "2.0.0", plistBuild: "2.0.0",
                  marketingVersions: Array(
                      repeating: canonicalMarketingVersion,
-                     count: 6),
+                     count: 6
+                 ),
                  buildNumbers: Array(
-                     repeating: canonicalBuildNumber, count: 6))
+                     repeating: canonicalBuildNumber, count: 6
+                 ))
     }
 
     public static var patchedIssues: [Issue] {
@@ -150,8 +153,10 @@ public enum VersionMetadataIntegrityPolicy {
                  plistBuild: buildPlistValue,
                  marketingVersions: Array(
                      repeating: canonicalMarketingVersion,
-                     count: 6),
+                     count: 6
+                 ),
                  buildNumbers: Array(
-                     repeating: canonicalBuildNumber, count: 6))
+                     repeating: canonicalBuildNumber, count: 6
+                 ))
     }
 }

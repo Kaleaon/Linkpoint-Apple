@@ -63,116 +63,116 @@ struct MotionInterpolationView: View {
 
     var body: some View {
         Form {
-                Section {
-                    // VelocityInterpolate — Toggle, default ON (1).
-                    VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Velocity interpolate", isOn: .constant(settings.velocityInterpolate))
-                            .disabled(true)
-                            .accessibilityLabel("Velocity interpolate, disabled")
-                        Text(MotionInterpolation.velocityInterpolateHelpLine)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    // PingInterpolate — Toggle, default OFF (0).
-                    VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Ping interpolate", isOn: .constant(settings.pingInterpolate))
-                            .disabled(true)
-                            .accessibilityLabel("Ping interpolate, disabled")
-                        Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    // InterpolationTime — Stepper, seconds, 1 decimal,
-                    // default 3.
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Interpolation time")
-                            Spacer()
-                            Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
-                                .linkpointFont(.body, monospacedDigit: true)
-                                .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(settings.interpolationTime)) seconds")
-                        }
-                        Stepper(
-                            "",
-                            value: .constant(settings.interpolationTime),
-                            in: 0...Double.greatestFiniteMagnitude,
-                            step: 0.1
-                        )
+            Section {
+                // VelocityInterpolate — Toggle, default ON (1).
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Velocity interpolate", isOn: .constant(settings.velocityInterpolate))
                         .disabled(true)
-                        .accessibilityLabel("Interpolation time, disabled")
-                        Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    // InterpolationPhaseOut — Stepper, seconds,
-                    // 1 decimal, default 1.
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Interpolation phase out")
-                            Spacer()
-                            Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
-                                .linkpointFont(.body, monospacedDigit: true)
-                                .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(settings.phaseOut)) seconds")
-                        }
-                        Stepper(
-                            "",
-                            value: .constant(settings.phaseOut),
-                            in: 0...Double.greatestFiniteMagnitude,
-                            step: 0.1
-                        )
-                        .disabled(true)
-                        .accessibilityLabel("Interpolation phase out, disabled")
-                        Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    // RegionCrossingInterpolationTime — Stepper,
-                    // seconds, 1 decimal, default 1.
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Region crossing interpolation time")
-                            Spacer()
-                            Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
-                                .linkpointFont(.body, monospacedDigit: true)
-                                .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) seconds")
-                        }
-                        Stepper(
-                            "",
-                            value: .constant(settings.regionCrossingTime),
-                            in: 0...Double.greatestFiniteMagnitude,
-                            step: 0.1
-                        )
-                        .disabled(true)
-                        .accessibilityLabel("Region crossing interpolation time, disabled")
-                        Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("MOTION SMOOTHING")
-                } footer: {
-                    Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
+                        .accessibilityLabel("Velocity interpolate, disabled")
+                    Text(MotionInterpolation.velocityInterpolateHelpLine)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Frame tick")
-                            .linkpointFont(.headline)
-                            .linkpointHeading(.h3)
-                        Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text("Tick state: \(bridge.motionTickStateLabel)")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("RENDER LOOP")
-                } footer: {
-                    Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
+                // PingInterpolate — Toggle, default OFF (0).
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Ping interpolate", isOn: .constant(settings.pingInterpolate))
+                        .disabled(true)
+                        .accessibilityLabel("Ping interpolate, disabled")
+                    Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                 }
+                // InterpolationTime — Stepper, seconds, 1 decimal,
+                // default 3.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Interpolation time")
+                        Spacer()
+                        Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
+                            .linkpointFont(.body, monospacedDigit: true)
+                            .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(settings.interpolationTime)) seconds")
+                    }
+                    Stepper(
+                        "",
+                        value: .constant(settings.interpolationTime),
+                        in: 0 ... Double.greatestFiniteMagnitude,
+                        step: 0.1
+                    )
+                    .disabled(true)
+                    .accessibilityLabel("Interpolation time, disabled")
+                    Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                // InterpolationPhaseOut — Stepper, seconds,
+                // 1 decimal, default 1.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Interpolation phase out")
+                        Spacer()
+                        Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
+                            .linkpointFont(.body, monospacedDigit: true)
+                            .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(settings.phaseOut)) seconds")
+                    }
+                    Stepper(
+                        "",
+                        value: .constant(settings.phaseOut),
+                        in: 0 ... Double.greatestFiniteMagnitude,
+                        step: 0.1
+                    )
+                    .disabled(true)
+                    .accessibilityLabel("Interpolation phase out, disabled")
+                    Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                // RegionCrossingInterpolationTime — Stepper,
+                // seconds, 1 decimal, default 1.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Region crossing interpolation time")
+                        Spacer()
+                        Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
+                            .linkpointFont(.body, monospacedDigit: true)
+                            .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) seconds")
+                    }
+                    Stepper(
+                        "",
+                        value: .constant(settings.regionCrossingTime),
+                        in: 0 ... Double.greatestFiniteMagnitude,
+                        step: 0.1
+                    )
+                    .disabled(true)
+                    .accessibilityLabel("Region crossing interpolation time, disabled")
+                    Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("MOTION SMOOTHING")
+            } footer: {
+                Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointSheetChrome(title: "Motion Smoothing")
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Frame tick")
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("Tick state: \(bridge.motionTickStateLabel)")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("RENDER LOOP")
+            } footer: {
+                Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(title: "Motion Smoothing")
     }
 }

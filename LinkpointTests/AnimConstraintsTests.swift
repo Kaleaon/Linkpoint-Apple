@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Pins `.anim` joint-constraint application — the Swift mirror of
@@ -21,7 +21,6 @@ import XCTest
 /// The pinned values below are hand-computed from Second Life's
 /// `LLKeyframeMotion::applyConstraint`, not from the implementation.
 final class AnimConstraintsTests: XCTestCase {
-
     private func constraint(
         chainLength: Int = 1,
         type: Int = AnimConstraints.constraintTypePoint,
@@ -125,7 +124,8 @@ final class AnimConstraintsTests: XCTestCase {
 
     func testShortestArcQuarterTurnAboutZ() {
         let q = AnimConstraints.shortestArc(
-            CameraVec3(x: 1, y: 0, z: 0), CameraVec3(x: 0, y: 1, z: 0))
+            CameraVec3(x: 1, y: 0, z: 0), CameraVec3(x: 0, y: 1, z: 0)
+        )
         XCTAssertEqual(q.z, 0.70710677, accuracy: 1e-5)
         XCTAssertEqual(q.w, 0.70710677, accuracy: 1e-5)
         let mapped = q.rotate(CameraVec3(x: 1, y: 0, z: 0))
@@ -136,9 +136,11 @@ final class AnimConstraintsTests: XCTestCase {
     func testShortestArcParallelAndOpposite() {
         XCTAssertEqual(
             AnimConstraints.shortestArc(CameraVec3(x: 1, y: 0, z: 0), CameraVec3(x: 2, y: 0, z: 0)),
-            .identity)
+            .identity
+        )
         let q = AnimConstraints.shortestArc(
-            CameraVec3(x: 1, y: 0, z: 0), CameraVec3(x: -1, y: 0, z: 0))
+            CameraVec3(x: 1, y: 0, z: 0), CameraVec3(x: -1, y: 0, z: 0)
+        )
         let mapped = q.rotate(CameraVec3(x: 1, y: 0, z: 0))
         XCTAssertEqual(mapped.x, -1, accuracy: 1e-5)
         XCTAssertEqual(mapped.y, 0, accuracy: 1e-5)
@@ -165,7 +167,8 @@ final class AnimConstraintsTests: XCTestCase {
         XCTAssertEqual(endRot.w, 0.70710677, accuracy: 1e-4)
         let (finalPos, finalRot) = fk(
             joints: chainJoints, offsets: chainOffsets,
-            rotations: solved.rotations, extraPositions: solved.positions)
+            rotations: solved.rotations, extraPositions: solved.positions
+        )
         // A kept its world orientation (identity) despite the root turning.
         XCTAssertEqual(finalRot[1].x, 0, accuracy: 1e-4)
         XCTAssertEqual(finalRot[1].y, 0, accuracy: 1e-4)
@@ -196,7 +199,8 @@ final class AnimConstraintsTests: XCTestCase {
         XCTAssertEqual(solved.positions["A"]!.y, 0, accuracy: 1e-4)
         let (finalPos, _) = fk(
             joints: chainJoints, offsets: chainOffsets,
-            rotations: solved.rotations, extraPositions: solved.positions)
+            rotations: solved.rotations, extraPositions: solved.positions
+        )
         XCTAssertEqual(finalPos[1].x, 0, accuracy: 1e-4)
         XCTAssertEqual(finalPos[1].y, 2, accuracy: 1e-4)
     }
@@ -242,7 +246,8 @@ final class AnimConstraintsTests: XCTestCase {
         let (beforePos, _) = fk(joints: joints, offsets: offsets, rotations: [:])
         let (afterPos, _) = fk(
             joints: joints, offsets: offsets,
-            rotations: solved.rotations, extraPositions: solved.positions)
+            rotations: solved.rotations, extraPositions: solved.positions
+        )
         let idx = AnimRigJoints.index
         let chest = beforePos[idx["CHEST"]!]
         let before = dist(beforePos[idx["L_HAND"]!], chest)
@@ -260,7 +265,7 @@ final class AnimConstraintsTests: XCTestCase {
         var pose = AnimBlendedPose()
         XCTAssertTrue(pose.isNull)
         pose.constraints = [
-            AnimConstraints.ConstraintApplication(constraint: constraint(), sampleTimeSec: 5)
+            AnimConstraints.ConstraintApplication(constraint: constraint(), sampleTimeSec: 5),
         ]
         XCTAssertFalse(pose.isNull)
         XCTAssertFalse(pose.hasActiveKeyframeTracks)

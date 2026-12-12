@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 @MainActor
@@ -95,7 +95,6 @@ private final class MockNavigationDriver: NavigationSessionDriver {
 
 @MainActor
 final class NavigationCoordinatorTests: XCTestCase {
-
     // MARK: - Typed TeleportTarget & Retry + Epoch Guard
 
     func testTypedTeleportRetryRelaunchesLandmarkHomeHandleAndNamedRegion() {
@@ -283,7 +282,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         engine.stallTimeoutTicks = 3
         engine.startWalkingTo(x: 200, y: 128, z: 25, label: "Plaza", from: (128, 128, 25))
         // Stationary across 3 ticks -> stalls.
-        for i in 1...2 {
+        for i in 1 ... 2 {
             let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
             if case .steering = step {
                 XCTAssertLessThan(i, 3)

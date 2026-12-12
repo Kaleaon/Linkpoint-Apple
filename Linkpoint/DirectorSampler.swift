@@ -38,7 +38,6 @@ struct DirectorFrameValue: Equatable {
 }
 
 enum DirectorSampler {
-
     /// Focus distance used when the track lens carries none (shell
     /// default unresolved in core).
     static let defaultFocusDistanceMetres: Float = 10
@@ -105,7 +104,7 @@ enum DirectorSampler {
         let steps = 16
         var length = 0.0
         var prev = k0.position
-        for s in 1...steps {
+        for s in 1 ... steps {
             let u = Float(s) / Float(steps)
             let p: CameraVec3
             switch track.curve {

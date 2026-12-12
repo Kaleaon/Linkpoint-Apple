@@ -1,15 +1,14 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests, parity tests, and repeatable scaling microbenchmarks for
 /// `IndexedLRU`, `SharedRenderResourcePool`, and `GpuTextureStore`.
 final class IndexedLRUCacheTests: XCTestCase {
-
     // MARK: - IndexedLRU core behavior
 
     func testIndexedLRUInsertTouchRemoveAndFreeSlotReuse() {
@@ -91,7 +90,7 @@ final class IndexedLRUCacheTests: XCTestCase {
             positions: Array(repeating: 0, count: vertexCount * 3),
             normals: Array(repeating: 1, count: vertexCount * 3),
             uvs: Array(repeating: 0, count: vertexCount * 2),
-            indices: Array(0..<vertexCount),
+            indices: Array(0 ..< vertexCount),
             skinWeights: nil,
             skinJoints: nil
         )
@@ -298,14 +297,14 @@ final class IndexedLRUCacheTests: XCTestCase {
     /// Baseline O(N) array-scan LRU mimicking the pre-change `SharedRenderResourcePool`
     /// hot path so the benchmark records concrete before-and-after timings.
     private func measureLinearPoolHitNs(residentCount: Int, ops: Int) -> Double {
-        var order: [UUID] = (0..<residentCount).map { _ in UUID() }
+        var order: [UUID] = (0 ..< residentCount).map { _ in UUID() }
         // Warm up
         let target = order[0]
         order.removeAll { $0 == target }
         order.append(target)
 
         return elapsedNs {
-            for i in 0..<ops {
+            for i in 0 ..< ops {
                 let key = order[i % min(16, residentCount)]
                 order.removeAll { $0 == key }
                 order.append(key)
@@ -321,7 +320,7 @@ final class IndexedLRUCacheTests: XCTestCase {
             maxTexturePoolBytes: entryBytes * Int64(residentCount),
             maxGeometryPoolBytes: 64 * 1024
         )
-        let ids: [UUID] = (0..<residentCount).map { _ in UUID() }
+        let ids: [UUID] = (0 ..< residentCount).map { _ in UUID() }
         for id in ids {
             pool.putTexture(id: id, data: tex)
         }
@@ -329,12 +328,12 @@ final class IndexedLRUCacheTests: XCTestCase {
         _ = pool.getTexture(id: ids[0])
 
         let hitNs = elapsedNs {
-            for i in 0..<ops {
+            for i in 0 ..< ops {
                 _ = pool.getTexture(id: ids[i % residentCount])
             }
         }
         // Also exercise O(1) budget evictions (1 eviction per put at full budget).
-        let extraIds: [UUID] = (0..<ops).map { _ in UUID() }
+        let extraIds: [UUID] = (0 ..< ops).map { _ in UUID() }
         let evictNs = elapsedNs {
             for id in extraIds {
                 pool.putTexture(id: id, data: tex)
@@ -348,7 +347,7 @@ final class IndexedLRUCacheTests: XCTestCase {
         let store = GpuTextureStore()
         // Allow residentCount entries of 100 bytes each.
         store.budgetBytes = Int64(residentCount) * 100
-        let ids: [UUID] = (0..<residentCount).map { _ in UUID() }
+        let ids: [UUID] = (0 ..< residentCount).map { _ in UUID() }
         store.beginFrame()
         for id in ids {
             store.noteUpload(id: id, levelSizes: [100])
@@ -357,7 +356,7 @@ final class IndexedLRUCacheTests: XCTestCase {
         // and advance frame every residentCount/2 uploads so usedThisFrame never
         // saturates the entire resident set at small N.
         let frameStride = max(residentCount / 2, 1)
-        let incomingIds: [UUID] = (0..<ops).map { _ in UUID() }
+        let incomingIds: [UUID] = (0 ..< ops).map { _ in UUID() }
         store.beginFrame()
         return elapsedNs {
             for (i, id) in incomingIds.enumerated() {

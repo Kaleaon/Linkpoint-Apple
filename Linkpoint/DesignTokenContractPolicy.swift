@@ -111,7 +111,7 @@ enum DesignTokenContractPolicy {
     ]
 
     // Canonical token fixes carried by PR #235.
-    static let ruleRailCornerPt: Double = 0   // small/medium/large
+    static let ruleRailCornerPt: Double = 0 // small/medium/large
     static let pressBodyFontIsSerif = true
 
     /// The 7 explicit M3 tonal surface tokens, codegen order.
@@ -130,10 +130,12 @@ enum DesignTokenContractPolicy {
         resolve(key, aliases: paletteAliases,
                 known: Set(canonicalPaletteKeys + extensionPaletteKeys))
     }
+
     static func resolveLayoutKey(_ key: String?) -> String? {
         resolve(key, aliases: layoutAliases,
                 known: Set(canonicalLayoutKeys + extensionLayoutKeys))
     }
+
     private static func resolve(_ key: String?, aliases: [String: String],
                                 known: Set<String>) -> String? {
         guard let key, !key.trimmingCharacters(in: .whitespaces).isEmpty
@@ -141,26 +143,32 @@ enum DesignTokenContractPolicy {
         let mapped = aliases[key] ?? key
         return known.contains(mapped) ? mapped : nil
     }
+
     /// byKey fallbacks: palette -> first (ink), layout -> DEFAULT.
     static func paletteKeyOrDefault(_ key: String?) -> String {
         resolvePaletteKey(key) ?? "ink"
     }
+
     static func layoutKeyOrDefault(_ key: String?) -> String {
         resolveLayoutKey(key) ?? "polished"
     }
+
     static func isCanonicalPalette(_ key: String?) -> Bool {
         guard let resolved = resolvePaletteKey(key) else { return false }
         return canonicalPaletteKeys.contains(resolved)
     }
+
     static func isCanonicalLayout(_ key: String?) -> Bool {
         guard let resolved = resolveLayoutKey(key) else { return false }
         return canonicalLayoutKeys.contains(resolved)
     }
+
     /// True only when iOS actually ships the resolved key today.
     static func isPresentOnIosPalette(_ key: String?) -> Bool {
         guard let resolved = resolvePaletteKey(key) else { return false }
         return !iosMissingPaletteKeys.contains(resolved)
     }
+
     static func isPresentOnIosLayout(_ key: String?) -> Bool {
         guard let resolved = resolveLayoutKey(key) else { return false }
         return !iosMissingLayoutKeys.contains(resolved)
@@ -169,16 +177,16 @@ enum DesignTokenContractPolicy {
     // MARK: Explicit surface precedence (Android Theme.kt)
 
     enum SurfaceSource: Equatable {
-        case explicit          // canonical token wins
-        case voidOverride      // useVoidBackground forces void ramp
+        case explicit // canonical token wins
+        case voidOverride // useVoidBackground forces void ramp
         case derivedWhite
         case derivedBackground // rawBg
-        case derivedBlendLow   // blend(bg, surf, 0.55)
-        case derivedSurf       // rawSurf
-        case derivedSurf2      // rawSurf2
+        case derivedBlendLow // blend(bg, surf, 0.55)
+        case derivedSurf // rawSurf
+        case derivedSurf2 // rawSurf2
         case derivedBlendHighest // blend(surf2, ink, 0.08 light/0.10 dark)
-        case derivedBlendDim   // blend(bg, ink, 0.06) light
-        case derivedHighest    // surfHighest (dark bright)
+        case derivedBlendDim // blend(bg, ink, 0.06) light
+        case derivedHighest // surfHighest (dark bright)
     }
 
     /// Per-token source. forceVoid beats explicit tokens; explicit
@@ -208,14 +216,16 @@ enum DesignTokenContractPolicy {
 
     enum DriftVerdict: Equatable {
         case inSync
-        case drifted(file: String)  // regenerate, never hand-edit
+        case drifted(file: String) // regenerate, never hand-edit
     }
+
     /// verifyDesignTokensParity: generated content differing from
     /// the snapshot is a build failure naming the file.
     static func driftVerdict(generatedMatchesSnapshot: Bool,
                              file: String) -> DriftVerdict {
         generatedMatchesSnapshot ? .inSync : .drifted(file: file)
     }
+
     /// iOS translation rules for the owed snapshot import.
     static let iosImportRules: [String] = [
         "snapshot is the single source of truth; generated Swift is never hand-edited",

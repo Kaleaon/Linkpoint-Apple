@@ -122,7 +122,7 @@ final class LoginLocalizationTests: XCTestCase {
         let source = try loadLoginViewSource()
         let pattern = #""((?:login|shell\.login|shell\.language)\.[a-z0-9_]+|common\.save)""#
         let regex = try NSRegularExpression(pattern: pattern)
-        let range = NSRange(source.startIndex..<source.endIndex, in: source)
+        let range = NSRange(source.startIndex ..< source.endIndex, in: source)
         let matches = regex.matches(in: source, range: range)
 
         var referencedKeys = Set<String>()
@@ -184,7 +184,7 @@ final class LoginLocalizationTests: XCTestCase {
 
         let pattern = #"String\(localized:[^)]*\)"#
         let regex = try NSRegularExpression(pattern: pattern)
-        let range = NSRange(source.startIndex..<source.endIndex, in: source)
+        let range = NSRange(source.startIndex ..< source.endIndex, in: source)
         let matches = regex.matches(in: source, range: range)
 
         XCTAssertFalse(matches.isEmpty, "Expected locale-aware String(localized:..., locale:) calls in LoginView.swift")

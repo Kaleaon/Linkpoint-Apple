@@ -42,7 +42,8 @@ struct ChatLogTextDocument: FileDocument {
     init(configuration: ReadConfiguration) throws {
         text = String(
             decoding: configuration.file.regularFileContents ?? Data(),
-            as: UTF8.self)
+            as: UTF8.self
+        )
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
@@ -71,7 +72,8 @@ struct ChatLogHistoryView: View {
     /// The filtered log, chronological (Android's export order).
     private var filteredChronological: [ChatLogRecord] {
         ChatLogStore.filter(
-            records: allRecords, query: searchQuery, channelKey: selectedChannel)
+            records: allRecords, query: searchQuery, channelKey: selectedChannel
+        )
     }
 
     /// The filtered log, newest first (Android's display order).
@@ -94,7 +96,8 @@ struct ChatLogHistoryView: View {
         ChatLogStore.formatPlainTextExport(
             records: filteredChronological,
             accountLabel: bridge.chatLogAccountLabel,
-            channelLabel: selectedChannelLabel)
+            channelLabel: selectedChannelLabel
+        )
     }
 
     /// The save filename (Android's rule verbatim: the account
@@ -280,10 +283,10 @@ struct ChatLogHistoryView: View {
             .frame(maxHeight: .infinity)
         } else if filteredNewestFirst.isEmpty {
             Text(allRecords.isEmpty
-                 ? "No saved chat transcripts yet for this account."
-                 : "No log entries match your current filter.")
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                ? "No saved chat transcripts yet for this account."
+                : "No log entries match your current filter.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         } else {
             List(filteredNewestFirst) { entry in
                 VStack(alignment: .leading, spacing: 2) {

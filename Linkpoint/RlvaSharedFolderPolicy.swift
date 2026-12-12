@@ -187,14 +187,15 @@ struct RlvaRestrictionStore: Equatable {
                 return [.attachSharedFolder(
                     subPath: option,
                     recursive: behaviour.hasPrefix("attachall"),
-                    replaceExisting: !behaviour.hasSuffix("over"))]
+                    replaceExisting: !behaviour.hasSuffix("over")
+                )]
             }
             applyRestriction(object: object, behaviour: "attach",
                              option: option, param: param)
         case "detach", "detachall":
             if force {
                 return [.detachSharedFolder(subPath: option,
-                                             recursive: behaviour == "detachall")]
+                                            recursive: behaviour == "detachall")]
             }
             applyRestriction(object: object, behaviour: "detach",
                              option: option, param: param)
@@ -311,19 +312,23 @@ struct RlvaRestrictionStore: Equatable {
     func canShowNames() -> Bool {
         !isRestricted("shownames") && !isRestricted("shownametags")
     }
+
     func canShowLocation() -> Bool { !isRestricted("showloc") }
     func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
         !isRestricted("tplure")
             || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
     }
+
     func canSendIm(targetId: UUID? = nil) -> Bool {
         !isRestricted("sendim")
             || (targetId != nil && hasException("sendim", option: targetId!.uuidString))
     }
+
     func canReceiveIm(senderId: UUID? = nil) -> Bool {
         !isRestricted("recvim")
             || (senderId != nil && hasException("recvim", option: senderId!.uuidString))
     }
+
     /// Teleport-home needs both location and landmark allowed.
     func canTeleportHome() -> Bool {
         !isRestricted("tploc") && !isRestricted("tplm")
@@ -368,7 +373,7 @@ struct RlvaRestrictionStore: Equatable {
     /// `@camdistmax`/`@camzoommax` ceiling: min of values >= 0.
     func maxCameraDistanceMeters() -> Float? {
         guard enabled else { return nil }
-        var limit: Float? = nil
+        var limit: Float?
         for set in byObject.values {
             for k in set where k.hasPrefix("camdistmax:") || k.hasPrefix("camzoommax:") {
                 if let d = Float(k.drop(while: { $0 != ":" }).dropFirst()), d >= 0 {
@@ -382,7 +387,7 @@ struct RlvaRestrictionStore: Equatable {
     /// `@camdistmin`/`@camzoommin` floor: max of values >= 0.
     func minCameraDistanceMeters() -> Float? {
         guard enabled else { return nil }
-        var limit: Float? = nil
+        var limit: Float?
         for set in byObject.values {
             for k in set where k.hasPrefix("camdistmin:") || k.hasPrefix("camzoommin:") {
                 if let d = Float(k.drop(while: { $0 != ":" }).dropFirst()), d >= 0 {
@@ -547,11 +552,13 @@ enum RlvaSharedFolderPolicy {
         let direct = wornDigit(
             wearableItems(in: inv, folderId: folderId,
                           effectiveAssetType: effectiveAssetType),
-            wornItemIds: wornItemIds, linkTargetId: linkTargetId)
+            wornItemIds: wornItemIds, linkTargetId: linkTargetId
+        )
         let descendant = wornDigit(
             descendantItems(in: inv, folderId: folderId,
                             effectiveAssetType: effectiveAssetType),
-            wornItemIds: wornItemIds, linkTargetId: linkTargetId)
+            wornItemIds: wornItemIds, linkTargetId: linkTargetId
+        )
         return "\(direct)\(descendant)"
     }
 
@@ -576,7 +583,8 @@ enum RlvaSharedFolderPolicy {
             let childMask = wornMask(
                 in: inv, folderId: child.id, wornItemIds: wornItemIds,
                 effectiveAssetType: effectiveAssetType,
-                linkTargetId: linkTargetId)
+                linkTargetId: linkTargetId
+            )
             entries.append("\(child.name)|\(childMask)")
         }
         return entries.joined(separator: ",")
@@ -654,7 +662,8 @@ struct RlvaUiGateDecision: Equatable {
             hideNames: on && !store.canShowNames(),
             hideLocation: on && !store.canShowLocation(),
             environmentLocked: on && !store.canSetEnvironment(),
-            lureAcceptBlocked: on && !store.canAcceptTeleportLure(senderId: lureSenderId))
+            lureAcceptBlocked: on && !store.canAcceptTeleportLure(senderId: lureSenderId)
+        )
     }
 
     /// `@fartouch` touch gate: HUD/self-attached exempt;

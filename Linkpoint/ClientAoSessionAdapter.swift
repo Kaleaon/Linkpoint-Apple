@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Client-side AO session adapter (D261) — iOS shell side
+
 //
 // The adapter owns the live half of the D261 client-side
 // AO: it holds the `ClientAoController`, evaluates the
@@ -114,9 +115,9 @@ final class ClientAoSessionAdapter: ObservableObject {
     /// real locomotion.
     private(set) var lastLocomotion: ClientAoLocomotionState = ClientAoLocomotionState()
 
-#if canImport(UIKit)
-    private weak var bridge: SessionBridge?
-#endif
+    #if canImport(UIKit)
+        private weak var bridge: SessionBridge?
+    #endif
     private let controller = ClientAoController()
 
     // MARK: - Session cycle
@@ -127,15 +128,15 @@ final class ClientAoSessionAdapter: ObservableObject {
     /// evaluate starts clean — a stale "playing" asset
     /// from the previous login must never suppress the
     /// first start (the controller only sends diffs).
-#if canImport(UIKit)
-    func attach(bridge: SessionBridge) {
-        self.bridge = bridge
-        isConnected = true
-        _ = controller.reset()
-        runtime = ClientAoRuntimeState()
-        lastError = nil
-    }
-#endif
+    #if canImport(UIKit)
+        func attach(bridge: SessionBridge) {
+            self.bridge = bridge
+            isConnected = true
+            _ = controller.reset()
+            runtime = ClientAoRuntimeState()
+            lastError = nil
+        }
+    #endif
 
     /// Detach on logout / teardown. The read-out clears
     /// with the session and the controller resets; the
@@ -145,9 +146,9 @@ final class ClientAoSessionAdapter: ObservableObject {
     /// circuit is gone, and sending into it would be
     /// faked traffic.
     func detach() {
-#if canImport(UIKit)
-        bridge = nil
-#endif
+        #if canImport(UIKit)
+            bridge = nil
+        #endif
         isConnected = false
         _ = controller.reset()
         runtime = ClientAoRuntimeState()
@@ -199,8 +200,10 @@ final class ClientAoSessionAdapter: ObservableObject {
                 isFlying: lastLocomotion.isFlying,
                 isRunning: lastLocomotion.isRunning,
                 isSeated: lastLocomotion.isSeated,
-                isGroundSitting: lastLocomotion.isGroundSitting),
-            runDetent: axes.runDetent)
+                isGroundSitting: lastLocomotion.isGroundSitting
+            ),
+            runDetent: axes.runDetent
+        )
     }
 
     /// Record standing up: call alongside
@@ -228,12 +231,13 @@ final class ClientAoSessionAdapter: ObservableObject {
     ) -> [(UUID, Bool)] {
         lastLocomotion = locomotion
         let (updates, newRuntime) = controller.evaluate(
-            profile: profile, locomotion: locomotion, nowMs: nowMs, forceNextStand: forceNextStand)
+            profile: profile, locomotion: locomotion, nowMs: nowMs, forceNextStand: forceNextStand
+        )
         runtime = newRuntime
-#if canImport(UIKit)
-        guard isConnected, let bridge else { return updates }
-        apply(updates, via: bridge)
-#endif
+        #if canImport(UIKit)
+            guard isConnected, let bridge else { return updates }
+            apply(updates, via: bridge)
+        #endif
         return updates
     }
 
@@ -264,15 +268,15 @@ final class ClientAoSessionAdapter: ObservableObject {
     /// is at most two toggles, applied stop-then-start.
     /// The bridge is itself a no-op while disconnected,
     /// so this is double-guarded with `isConnected`.
-#if canImport(UIKit)
-    private func apply(_ updates: [(UUID, Bool)], via bridge: SessionBridge) {
-        for (assetId, start) in updates {
-            if start {
-                bridge.startAnimation(id: assetId.uuidString.lowercased())
-            } else {
-                bridge.stopAnimation(id: assetId.uuidString.lowercased())
+    #if canImport(UIKit)
+        private func apply(_ updates: [(UUID, Bool)], via bridge: SessionBridge) {
+            for (assetId, start) in updates {
+                if start {
+                    bridge.startAnimation(id: assetId.uuidString.lowercased())
+                } else {
+                    bridge.stopAnimation(id: assetId.uuidString.lowercased())
+                }
             }
         }
-    }
-#endif
+    #endif
 }

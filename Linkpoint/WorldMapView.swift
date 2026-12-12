@@ -7,7 +7,7 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Mode switch for the `.map` tab: World Map vs live Minimap.
@@ -188,21 +188,21 @@ struct WorldMapView: View {
     }
 
     private var mapCanvas: some View {
-        GeometryReader { proxy in
+        _ = navigation.tileLoader.revision
+        return GeometryReader { proxy in
             let width = Float(max(proxy.size.width, 1))
             let height = Float(max(proxy.size.height, 1))
             let viewport = navigation.worldMapViewport
             let visible = viewport.visibleGridBounds(width: width, height: height)
             let render = viewport.renderGridBounds(visible: visible)
             let tileSize = CGFloat(viewport.tileSize)
-            let _ = navigation.tileLoader.revision
 
             ZStack {
                 Self.waterColor
 
                 // Grid-aware tiles & region cells
-                ForEach(render.minX...render.maxX, id: \.self) { gx in
-                    ForEach(render.minY...render.maxY, id: \.self) { gy in
+                ForEach(render.minX ... render.maxX, id: \.self) { gx in
+                    ForEach(render.minY ... render.maxY, id: \.self) { gy in
                         let origin = viewport.gridToScreen(
                             gridX: Float(gx),
                             gridY: Float(gy + 1),
@@ -214,21 +214,21 @@ struct WorldMapView: View {
 
                         ZStack(alignment: .bottomLeading) {
                             #if canImport(UIKit)
-                            if let server = navigation.mapServerURL,
-                               let uiImage = navigation.tileLoader.cachedImage(
-                                   x: gx, y: gy, mapServerURL: server, zoomLevel: 1
-                               ) {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .interpolation(.medium)
-                                    .frame(width: tileSize, height: tileSize)
-                            } else if block != nil {
-                                Color.teal.opacity(0.35)
-                            } else {
-                                Self.waterColor
-                            }
+                                if let server = navigation.mapServerURL,
+                                   let uiImage = navigation.tileLoader.cachedImage(
+                                       x: gx, y: gy, mapServerURL: server, zoomLevel: 1
+                                   ) {
+                                    Image(uiImage: uiImage)
+                                        .resizable()
+                                        .interpolation(.medium)
+                                        .frame(width: tileSize, height: tileSize)
+                                } else if block != nil {
+                                    Color.teal.opacity(0.35)
+                                } else {
+                                    Self.waterColor
+                                }
                             #else
-                            Self.waterColor
+                                Self.waterColor
                             #endif
 
                             if let block, !block.name.isEmpty {

@@ -3,9 +3,9 @@
 // Apple proof pending, UNVERIFIED-ON-APPLE.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryStreamingPolicyTests: XCTestCase {
@@ -21,14 +21,14 @@ final class InventoryStreamingPolicyTests: XCTestCase {
             id: itemId, parentId: folder, name: "Widget",
             assetType: 6, description: "Desc", assetId: asset,
             invType: 6, creatorId: agent, ownerId: agent,
-            crc32: crc)
+            crc32: crc
+        )
     }
 
     func itemBytes(bulkOrder: Bool) -> [UInt8] {
         var w = RadarWireWriter()
         w.uuid(itemId)
-        if bulkOrder { w.u32(7); w.uuid(folder) }
-        else { w.uuid(folder); w.u32(7) }
+        if bulkOrder { w.u32(7); w.uuid(folder) } else { w.uuid(folder); w.u32(7) }
         w.uuid(agent); w.uuid(agent); w.uuid(null)
         w.u32(0x7FFFFFFF); w.u32(0x7FFFFFFF); w.u32(0); w.u32(0)
         w.u32(0x7FFFFFFF); w.bool(false); w.uuid(asset)
@@ -41,7 +41,8 @@ final class InventoryStreamingPolicyTests: XCTestCase {
     func testDefaultsAndCrc() {
         let bare = InventoryItemInfo(
             id: itemId, parentId: folder, name: "W",
-            assetType: 6, description: "", assetId: nil)
+            assetType: 6, description: "", assetId: nil
+        )
         XCTAssertEqual(bare.creatorId, null)
         XCTAssertEqual(bare.baseMask, 0x7FFFFFFF)
         XCTAssertEqual(bare.groupMask, 0)
@@ -98,15 +99,20 @@ final class InventoryStreamingPolicyTests: XCTestCase {
             rootId: root,
             folders: [root: InventoryFolderInfo(
                 id: root, parentId: nil, name: "Root",
-                typeDefault: 8, version: 3)],
-            items: [:], loaded: [root])
+                typeDefault: 8, version: 3
+            )],
+            items: [:], loaded: [root]
+        )
         XCTAssertNil(InventoryStreaming.mergeLiveInventoryUpdate(
-            snap, folders: [], items: []))
+            snap, folders: [], items: []
+        ))
         let delivered = InventoryFolderInfo(
             id: folder, parentId: root, name: "Received",
-            typeDefault: 50, version: 0)
+            typeDefault: 50, version: 0
+        )
         let merged = InventoryStreaming.mergeLiveInventoryUpdate(
-            snap, folders: [delivered], items: [makeItem()])
+            snap, folders: [delivered], items: [makeItem()]
+        )
         XCTAssertEqual(merged?.snapshot.folders[folder]?.name, "Received")
         XCTAssertEqual(merged?.snapshot.items[folder]?.first?.crc32,
                        0xE6664441)
@@ -116,17 +122,21 @@ final class InventoryStreamingPolicyTests: XCTestCase {
             id: itemId, parentId: root, name: "Widget",
             assetType: 6, description: "Desc", assetId: asset,
             invType: 6, creatorId: agent, ownerId: agent,
-            crc32: 0x99)
+            crc32: 0x99
+        )
         let again = InventoryStreaming.mergeLiveInventoryUpdate(
-            merged!.snapshot, folders: [], items: [moved])
+            merged!.snapshot, folders: [], items: [moved]
+        )
         XCTAssertEqual(again?.snapshot.items[folder]?.count, 0)
         XCTAssertEqual(again?.snapshot.items[root]?.first?.id, itemId)
         // Null ids skipped.
         let nullItem = InventoryItemInfo(
             id: null, parentId: folder, name: "X",
-            assetType: 6, description: "", assetId: nil)
+            assetType: 6, description: "", assetId: nil
+        )
         let skipped = InventoryStreaming.mergeLiveInventoryUpdate(
-            snap, folders: [], items: [nullItem])
+            snap, folders: [], items: [nullItem]
+        )
         XCTAssertEqual(skipped?.event.folderIds, [])
     }
 
@@ -138,43 +148,51 @@ final class InventoryStreamingPolicyTests: XCTestCase {
             folders: [
                 root: InventoryFolderInfo(
                     id: root, parentId: nil, name: "Root",
-                    typeDefault: 8, version: 1),
+                    typeDefault: 8, version: 1
+                ),
                 objects: InventoryFolderInfo(
                     id: objects, parentId: root, name: "Objects",
-                    typeDefault: 6, version: 1),
+                    typeDefault: 6, version: 1
+                ),
                 folder: InventoryFolderInfo(
                     id: folder, parentId: root, name: "Received",
-                    typeDefault: 50, version: 1),
-            ], items: [:], loaded: [])
+                    typeDefault: 50, version: 1
+                ),
+            ], items: [:], loaded: []
+        )
     }
 
     func testBuyPlans() {
         let snap = snapshotWithFolders()
         XCTAssertEqual(
             InventoryStreaming.receivedItemsOrObjectsFolderId(snap),
-            folder)
+            folder
+        )
         let broke = InventoryStreaming.buyObjectPlan(
             connected: true, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 2,
-            salePrice: 250, balance: 100, objectName: "Widget")
+            salePrice: 250, balance: 100, objectName: "Widget"
+        )
         if case .insufficientBalance(let b, let p) = broke.result {
             XCTAssertEqual(b, 100); XCTAssertEqual(p, 250)
         } else { XCTFail("expected insufficientBalance") }
         XCTAssertTrue(broke.sends.isEmpty)
         XCTAssertEqual(broke.errorNotice,
-            "Insufficient L$ balance (need L$250, have L$100).")
+                       "Insufficient L$ balance (need L$250, have L$100).")
 
         let invalid = InventoryStreaming.buyObjectPlan(
             connected: true, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 0,
-            salePrice: 0, balance: nil)
+            salePrice: 0, balance: nil
+        )
         if case .invalidSale = invalid.result {} else {
             XCTFail("expected invalidSale")
         }
         let off = InventoryStreaming.buyObjectAsyncPlan(
             connected: false, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 1,
-            salePrice: 0, balance: nil)
+            salePrice: 0, balance: nil
+        )
         if case .disconnected = off.result {} else {
             XCTFail("expected disconnected")
         }
@@ -183,7 +201,8 @@ final class InventoryStreamingPolicyTests: XCTestCase {
             connected: true, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 2,
             salePrice: 250, balance: 1000, objectName: "Widget",
-            objectId: itemId, noticeId: 9, timestampMs: 123)
+            objectId: itemId, noticeId: 9, timestampMs: 123
+        )
         XCTAssertEqual(copy.sends.count, 2)
         XCTAssertEqual(copy.sends[0].id, InventoryStreaming.objectBuyId)
         XCTAssertEqual(copy.sends[0].body.count, 74)
@@ -205,18 +224,21 @@ final class InventoryStreamingPolicyTests: XCTestCase {
         let contents = InventoryStreaming.buyObjectPlan(
             connected: true, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 3,
-            salePrice: 10, balance: 100, objectName: "Box")
+            salePrice: 10, balance: 100, objectName: "Box"
+        )
         XCTAssertTrue(contents.needsContentsFolderCreation)
         XCTAssertEqual(contents.baseFolderId, folder)
         XCTAssertTrue(contents.sends.isEmpty)
         // Async Contents with created folder / failure fallback.
         let created = UUID(
-            uuidString: "99999999-9999-9999-9999-999999999999")!
+            uuidString: "99999999-9999-9999-9999-999999999999"
+        )!
         let asyncBuy = InventoryStreaming.buyObjectAsyncPlan(
             connected: true, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 3,
             salePrice: 10, balance: 100, objectName: "Box",
-            contentsFolderId: created)
+            contentsFolderId: created
+        )
         if case .sent(let dest, let notice) = asyncBuy.result {
             XCTAssertEqual(dest, created)
             XCTAssertEqual(notice?.description,
@@ -225,7 +247,8 @@ final class InventoryStreamingPolicyTests: XCTestCase {
         let fallback = InventoryStreaming.buyObjectAsyncPlan(
             connected: true, agentId: agent, sessionId: session,
             snapshot: snap, localId: 42, saleType: 3,
-            salePrice: 0, balance: nil, objectName: "Box")
+            salePrice: 0, balance: nil, objectName: "Box"
+        )
         if case .sent(let dest, let notice) = fallback.result {
             XCTAssertEqual(dest, folder)
             XCTAssertNil(notice)
@@ -235,12 +258,14 @@ final class InventoryStreamingPolicyTests: XCTestCase {
     func testSaleResetAndRez() {
         let reset = InventoryStreaming.saleFieldsAfterObjectUpdate(
             existingSaleType: 2, existingSalePrice: 250,
-            incomingSaleType: 0, incomingSalePrice: 0)
+            incomingSaleType: 0, incomingSalePrice: 0
+        )
         XCTAssertEqual(reset.saleType, 0)
         XCTAssertEqual(reset.salePrice, 0)
         let rez = InventoryStreaming.rezInventoryItemMessage(
             agentId: agent, sessionId: session, item: makeItem(),
-            rayStart: (1, 2, 3), rayEnd: (1, 2, 1))
+            rayStart: (1, 2, 3), rayEnd: (1, 2, 1)
+        )
         XCTAssertEqual(rez.id, InventoryStreaming.rezObjectId)
         XCTAssertEqual(rez.body.count, 274)
         // Trailing CRC is the item effective CRC, little-endian.
@@ -255,13 +280,17 @@ final class InventoryStreamingPolicyTests: XCTestCase {
         XCTAssertEqual(InventoryStreaming.parseSaleType(rawNumber: 2), 2)
         XCTAssertEqual(
             InventoryStreaming.parseCreationDate(rawString: "1700000000"),
-            1700000000)
+            1700000000
+        )
         XCTAssertEqual(
             InventoryStreaming.parseCreationDate(
-                rawString: "2023-11-14T22:13:20Z"), 1700000000)
+                rawString: "2023-11-14T22:13:20Z"
+            ), 1700000000
+        )
         let meta = InventoryStreaming.aisItemMetadata(
             agentId: agent, itemId: itemId, parentId: folder,
-            assetId: asset, assetType: 6, invType: 6)
+            assetId: asset, assetType: 6, invType: 6
+        )
         XCTAssertEqual(meta.ownerId, agent)
         XCTAssertEqual(meta.creatorId, null)
         XCTAssertEqual(meta.baseMask, 0x7FFFFFFF)
@@ -269,7 +298,8 @@ final class InventoryStreamingPolicyTests: XCTestCase {
         let parsed = InventoryStreaming.aisItemMetadata(
             agentId: agent, itemId: itemId, parentId: folder,
             assetId: asset, assetType: 6, invType: 6,
-            parsedCrc: 0xABCD)
+            parsedCrc: 0xABCD
+        )
         XCTAssertEqual(parsed.crc32, 0xABCD)
     }
 }

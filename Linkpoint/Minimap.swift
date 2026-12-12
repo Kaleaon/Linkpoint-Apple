@@ -690,7 +690,7 @@ struct MinimapSnapshot: Equatable {
     /// rather than a guessed one. The bridge does not set this
     /// field — it defaults nil and the feed waits on the
     /// verified heading source.
-    var cameraYawRadians: Float? = nil
+    var cameraYawRadians: Float?
 
     static func == (lhs: MinimapSnapshot, rhs: MinimapSnapshot) -> Bool {
         let sameSelfPosition: Bool

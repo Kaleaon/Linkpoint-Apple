@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalChatAndMessagesTests: XCTestCase {
-
     private let sampleCmdLineWords: [String: String] = [
         "gtp": "TELEPORT_POSITION",
         "calc": "CALC",

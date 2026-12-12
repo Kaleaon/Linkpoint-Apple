@@ -41,7 +41,8 @@ struct GridSearchGroupModalView: View {
                 headerCard
                 charterSection
                 if SearchActionsPolicy.feeBannerVisible(
-                    profile, isMember: isMember) {
+                    profile, isMember: isMember
+                ) {
                     feeBanner
                 }
                 Spacer(minLength: 0)
@@ -115,18 +116,21 @@ struct GridSearchGroupModalView: View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle.fill")
                 .linkpointFont(CGFloat(SearchActionsPolicy
-                    .feeBannerIconSizePt))
+                        .feeBannerIconSizePt))
                 .foregroundStyle(
                     SearchActionsPolicy.feeBannerTint(
-                        needsFeeConfirmation: needsFeeConfirmation)
-                        == .tertiary ? Color.orange : Color.accentColor)
+                        needsFeeConfirmation: needsFeeConfirmation
+                    )
+                        == .tertiary ? Color.orange : Color.accentColor
+                )
                 .accessibilityHidden(true)
             Text(SearchActionsPolicy.feeBannerText(
                 profile,
-                needsFeeConfirmation: needsFeeConfirmation))
-                .linkpointFont(.subheadline)
-                .foregroundStyle(needsFeeConfirmation
-                    ? Color.orange : Color.secondary)
+                needsFeeConfirmation: needsFeeConfirmation
+            ))
+            .linkpointFont(.subheadline)
+            .foregroundStyle(needsFeeConfirmation
+                ? Color.orange : Color.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -145,20 +149,24 @@ struct GridSearchGroupModalView: View {
             alignment: .trailing, spacing: 8
         ) {
             if SearchActionsPolicy.founderButtonVisible(
-                profile,
-                needsFeeConfirmation: needsFeeConfirmation),
+                   profile,
+                   needsFeeConfirmation: needsFeeConfirmation
+               ),
                let founderId = profile.founderId {
                 Button(SearchActionsPolicy.founderButtonLabel) {
                     onFounderProfile(
                         founderId,
                         SearchActionsPolicy.founderDisplayName(
-                            knownName: founderKnownName))
+                            knownName: founderKnownName
+                        )
+                    )
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: SearchActionsPolicy
                     .actionMinHeightPt)
                 .accessibilityIdentifier(
-                    SearchActionsPolicy.groupFounderProfileTag)
+                    SearchActionsPolicy.groupFounderProfileTag
+                )
             }
             if isMember {
                 Button(SearchActionsPolicy.activateTagLabel,
@@ -167,14 +175,16 @@ struct GridSearchGroupModalView: View {
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
-                        SearchActionsPolicy.groupActivateTag)
+                        SearchActionsPolicy.groupActivateTag
+                    )
                 Button(SearchActionsPolicy.groupChatLabel,
                        action: onGroupChat)
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
-                        SearchActionsPolicy.groupChatTag)
+                        SearchActionsPolicy.groupChatTag
+                    )
             } else if !profile.openEnrollment {
                 Button(SearchActionsPolicy.inviteOnlyLabel) {}
                     .buttonStyle(.bordered)
@@ -182,7 +192,8 @@ struct GridSearchGroupModalView: View {
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
-                        SearchActionsPolicy.groupInviteOnlyTag)
+                        SearchActionsPolicy.groupInviteOnlyTag
+                    )
             } else if needsFeeConfirmation {
                 Button("Cancel", action: onCancelFeeConfirmation)
                     .buttonStyle(.bordered)
@@ -194,7 +205,8 @@ struct GridSearchGroupModalView: View {
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
-                        SearchActionsPolicy.groupJoinConfirmTag)
+                        SearchActionsPolicy.groupJoinConfirmTag
+                    )
             } else {
                 Button(SearchActionsPolicy.joinLabel(profile),
                        action: onJoin)
@@ -202,7 +214,8 @@ struct GridSearchGroupModalView: View {
                     .frame(minHeight: SearchActionsPolicy
                         .actionMinHeightPt)
                     .accessibilityIdentifier(
-                        SearchActionsPolicy.groupJoinTag)
+                        SearchActionsPolicy.groupJoinTag
+                    )
             }
         }
     }

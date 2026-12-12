@@ -80,7 +80,6 @@ struct ChatLogRecord: Equatable {
 /// account's log after logout (the file keeps it; the bridge only
 /// appends while a session is live).
 struct ChatLogStore {
-
     /// The "all channels" key, verbatim from Android.
     static let channelAll = "all"
     /// The local-chat channel key, verbatim from Android.
@@ -125,7 +124,8 @@ struct ChatLogStore {
     /// `<rootDir>/<sanitized accountKey>/`.
     func transcriptDirectory(accountKey: String) -> URL {
         rootDir.appendingPathComponent(
-            Self.sanitizeKey(accountKey), isDirectory: true)
+            Self.sanitizeKey(accountKey), isDirectory: true
+        )
     }
 
     /// The account's transcript file URL.
@@ -153,7 +153,8 @@ struct ChatLogStore {
                 channelLabel: record.channelLabel,
                 senderName: record.senderName,
                 message: clean,
-                outgoing: record.outgoing))
+                outgoing: record.outgoing
+            ))
         }
         guard !lines.isEmpty else { return }
         let url = transcriptURL(accountKey: accountKey)
@@ -162,7 +163,8 @@ struct ChatLogStore {
         defer { ioLock.unlock() }
         do {
             try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
+                at: directory, withIntermediateDirectories: true
+            )
             let text = lines.joined(separator: "\n") + "\n"
             if FileManager.default.fileExists(atPath: url.path),
                let handle = try? FileHandle(forWritingTo: url) {
@@ -324,7 +326,8 @@ struct ChatLogStore {
             channelLabel: unescape(String(parts[2])),
             senderName: unescape(String(parts[3])),
             message: unescape(String(parts[5])),
-            outgoing: parts[4] == "1")
+            outgoing: parts[4] == "1"
+        )
     }
 
     /// Ordered list of distinct channels (`key` to display label)

@@ -9,7 +9,6 @@ import Foundation
 /// the original layout-test cases 428's vectors do not cover.
 /// Pure policy: no SwiftUI view is wired by this staged piece.
 public enum NarrowRowMigrationPolicy {
-
     public enum Surface: String, CaseIterable {
         case chatIm, chatGroup, peopleFriend, peopleRadar
         case moreContact, moreBlocked, infoObject
@@ -67,10 +66,11 @@ public enum NarrowRowMigrationPolicy {
                            supportingLineLimit: 1, truncatesTail: true,
                            actionPlacement: .bottomScroll(
                                leadingInset: 32, trailingInset: 12,
-                               bottomInset: 0, spacing: 0),
+                               bottomInset: 0, spacing: 0
+                           ),
                            identifierPrefixes: ["friend_offer_tp_",
-                               "friend_request_tp_", "friend_remove_",
-                               "friend_block_"])
+                                                "friend_request_tp_", "friend_remove_",
+                                                "friend_block_"])
         case .peopleRadar:
             // Headline 1-line (bold when selected), supporting
             // detail 2-line ellipsis; selected container is
@@ -80,9 +80,10 @@ public enum NarrowRowMigrationPolicy {
                            supportingLineLimit: 2, truncatesTail: true,
                            actionPlacement: .bottomScroll(
                                leadingInset: 8, trailingInset: 8,
-                               bottomInset: 2, spacing: 0),
+                               bottomInset: 2, spacing: 0
+                           ),
                            identifierPrefixes: ["radar_row_",
-                               "radar_row_tp_", "radar_block_"])
+                                                "radar_row_tp_", "radar_block_"])
         case .moreContact:
             // Headline 1-line, supporting (note · link labels,
             // fallback below) 2-line ellipsis; trailing row
@@ -108,10 +109,11 @@ public enum NarrowRowMigrationPolicy {
                            supportingLineLimit: 2, truncatesTail: true,
                            actionPlacement: .bottomScroll(
                                leadingInset: 16, trailingInset: 16,
-                               bottomInset: 8, spacing: 8),
+                               bottomInset: 8, spacing: 8
+                           ),
                            identifierPrefixes: ["objects_row_",
-                               "objects_touch_", "objects_stand_",
-                               "objects_sit_"])
+                                                "objects_touch_", "objects_stand_",
+                                                "objects_sit_"])
         }
     }
 
@@ -153,7 +155,8 @@ public enum NarrowRowMigrationPolicy {
     /// Blank group/friend/radar names render as an em dash.
     public static func displayName(_ name: String?) -> String {
         guard let name, !name.trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty else { return "—" }
+            in: .whitespacesAndNewlines
+        ).isEmpty else { return "—" }
         return name
     }
 
@@ -163,10 +166,12 @@ public enum NarrowRowMigrationPolicy {
                                          linkLabels: [String]) -> String {
         var parts: [String] = []
         if !note.trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty { parts.append(note) }
+            in: .whitespacesAndNewlines
+        ).isEmpty { parts.append(note) }
         let links = linkLabels.joined(separator: ", ")
         if !links.trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty { parts.append(links) }
+            in: .whitespacesAndNewlines
+        ).isEmpty { parts.append(links) }
         let joined = parts.joined(separator: " · ")
         return joined.isEmpty ? "No note or links" : joined
     }
@@ -176,7 +181,8 @@ public enum NarrowRowMigrationPolicy {
     public static func objectActionLabel(custom: String?,
                                          fallback: String) -> String {
         guard let custom, !custom.trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty else { return fallback }
+            in: .whitespacesAndNewlines
+        ).isEmpty else { return fallback }
         return custom
     }
 
@@ -222,19 +228,22 @@ public enum NarrowRowMigrationPolicy {
     /// 360 coerces height to exactly 40.
     public static let unboundedCase = OriginalCase(
         name: "unbounded", rowWidth: 300, contentBudget: nil,
-        minRowHeight: 68)
+        minRowHeight: 68
+    )
     public static let tightHeightCase = OriginalCase(
         name: "tightHeight", rowWidth: 360, contentBudget: nil,
-        minRowHeight: 40)
+        minRowHeight: 40
+    )
 
     /// Normal phone width 400, leading 24, trailing 80:
     /// content budget 240, placements leading x=16, content
     /// x=52, trailing x=304.
     public static let normalWidthCase = OriginalCase(
         name: "normal400", rowWidth: 400, contentBudget: 240,
-        minRowHeight: 56)
+        minRowHeight: 56
+    )
     public static let normalPlacements: (leading: Double,
-        content: Double, trailing: Double) = (16, 52, 304)
+                                         content: Double, trailing: Double) = (16, 52, 304)
 
     // MARK: - Original narrow scan (pre-428 broadening)
 
@@ -245,34 +254,43 @@ public enum NarrowRowMigrationPolicy {
     /// form is kept as the residual regression scan for
     /// ported Compose-shaped sources. Reports "name:line".
     public static func rowInTrailingViolations(
-        sources: [(name: String, content: String)]) -> [String] {
+        sources: [(name: String, content: String)]
+    ) -> [String] {
         var out: [String] = []
-        let raw = try! NSRegularExpression(
-            pattern: "(?<![A-Za-z0-9_])ListItem\\s*\\(")
-        let row = try! NSRegularExpression(pattern: "Row\\s*[({]")
+        let raw: NSRegularExpression
+        let row: NSRegularExpression
+        do {
+            raw = try NSRegularExpression(pattern: "(?<![A-Za-z0-9_])ListItem\\s*\\(")
+            row = try NSRegularExpression(pattern: "Row\\s*[({]")
+        } catch {
+            preconditionFailure("Invalid regex pattern: \(error)")
+        }
         for (name, content) in sources {
             let ns = content as NSString
             for match in raw.matches(
                 in: content,
-                range: NSRange(location: 0, length: ns.length)) {
+                range: NSRange(location: 0, length: ns.length)
+            ) {
                 let open = ns.range(of: "(", range: NSRange(
                     location: match.range.location,
-                    length: ns.length - match.range.location)).location
+                    length: ns.length - match.range.location
+                )).location
                 guard open != NSNotFound else { continue }
                 var depth = 0
                 var end = open
                 var i = open
                 while i < ns.length {
                     let ch = ns.character(at: i)
-                    if ch == 40 { depth += 1 }        // (
-                    if ch == 41 {                     // )
+                    if ch == 40 { depth += 1 } // (
+                    if ch == 41 { // )
                         depth -= 1
                         if depth == 0 { end = i; break }
                     }
                     i += 1
                 }
                 let block = ns.substring(with: NSRange(
-                    location: open, length: end - open + 1))
+                    location: open, length: end - open + 1
+                ))
                 let blockRange = NSRange(location: 0,
                                          length: (block as NSString).length)
                 if block.contains("trailingContent"),

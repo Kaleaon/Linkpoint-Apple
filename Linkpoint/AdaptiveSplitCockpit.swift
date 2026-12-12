@@ -79,7 +79,6 @@ enum SplitCockpitPane: String, CaseIterable, Equatable {
 /// (`AdaptiveSplitCockpit.kt:61–67`). The header background
 /// is the file's only NavChrome-dependent value.
 enum AdaptiveSplitCockpitGeometry {
-
     /// Android `testTag`s, verbatim.
     static let paneTestTag = "adaptive_split_cockpit_pane"
     static let collapseTestTag = "split_cockpit_collapse"

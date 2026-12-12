@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Static accessibility audit ensuring Linkpoint's custom SwiftUI screens
@@ -11,7 +11,6 @@ import XCTest
 /// and container landmarks (`.linkpointLandmarkRegion`) per WCAG 2.2 SC 1.3.1,
 /// 2.4.6, and 4.1.2.
 final class AccessibleHeadingAuditTests: XCTestCase {
-
     // MARK: - Source tree helpers
 
     private static var linkpointSourceDirectory: URL {
@@ -115,7 +114,7 @@ final class AccessibleHeadingAuditTests: XCTestCase {
                 let endLine = min(lines.count - 1, index + 10)
 
                 // Check if the owning Text(...) is in the explicit non-heading allowlist.
-                let precedingWindow = lines[startLine...index].joined(separator: "\n")
+                let precedingWindow = lines[startLine ... index].joined(separator: "\n")
                 if fileAllowlist.contains(where: { precedingWindow.contains($0) }) {
                     continue
                 }

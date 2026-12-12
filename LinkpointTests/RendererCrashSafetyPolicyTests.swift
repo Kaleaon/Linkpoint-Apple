@@ -2,13 +2,12 @@
 // STAGED). Apple proof pending — no Xcode on this VM.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class RendererCrashSafetyPolicyTests: XCTestCase {
-
     private struct FakeInstance: Equatable {
         var name: String
         var nativeHandle: Int64
@@ -25,7 +24,8 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
             activeNativeObjects: [],
             nativeObjectOf: { $0.nativeHandle },
             onRemoveRetired: { removed.append($0) },
-            onDestroy: { $0 != stillInUse })
+            onDestroy: { $0 != stillInUse }
+        )
         XCTAssertEqual(reclaimed, 1)
         XCTAssertEqual(retired, [stillInUse])
         XCTAssertEqual(removed, [free], "tracking purge only for destroyed")
@@ -33,7 +33,8 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
             retired: &retired,
             activeNativeObjects: [],
             nativeObjectOf: { $0.nativeHandle },
-            onDestroy: { _ in true })
+            onDestroy: { _ in true }
+        )
         XCTAssertEqual(secondPass, 1)
         XCTAssertTrue(retired.isEmpty)
     }
@@ -49,7 +50,8 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
             activeNativeObjects: [0x1234],
             nativeObjectOf: { $0.nativeHandle },
             onRemoveRetired: { removed.append($0) },
-            onDestroy: { destroyed.append($0); return true })
+            onDestroy: { destroyed.append($0); return true }
+        )
         XCTAssertEqual(reclaimed, 0)
         XCTAssertEqual(retired, [bound])
         XCTAssertEqual(removed, [stale])
@@ -58,7 +60,8 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
         XCTAssertEqual(MaterialRetirementLogic.reclaimUnused(
             retired: &empty, activeNativeObjects: [],
             nativeObjectOf: { $0.nativeHandle },
-            onDestroy: { _ in true }), 0)
+            onDestroy: { _ in true }
+        ), 0)
     }
 
     func testDestroyRefusalLogsOnce() {
@@ -76,30 +79,38 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
         XCTAssertTrue(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend", "prim_blend"],
             isAvatarOrAttachment: false,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_lit"], isAvatarOrAttachment: false,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend", "prim_lit"],
             isAvatarOrAttachment: false,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend"], isAvatarOrAttachment: true,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend"], isAvatarOrAttachment: false,
             eye: CameraVec3(x: 100, y: 128, z: 30),
-            center: center, halfExtents: half, worldRot: .identity))
+            center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: [], isAvatarOrAttachment: false,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["hidden", "hidden"], isAvatarOrAttachment: false,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertTrue(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend", "hidden"], isAvatarOrAttachment: false,
-            eye: eye, center: center, halfExtents: half, worldRot: .identity))
+            eye: eye, center: center, halfExtents: half, worldRot: .identity
+        ))
     }
 
     func testCameraInsideMarginAndTransition() {
@@ -109,19 +120,25 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
         XCTAssertTrue(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend"], isAvatarOrAttachment: false,
             eye: CameraVec3(x: 1.05, y: 0, z: 0),
-            center: center, halfExtents: half, worldRot: .identity))
+            center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertFalse(CameraInsideAlphaPolicy.shouldHide(
             shaderPaths: ["prim_blend"], isAvatarOrAttachment: false,
             eye: CameraVec3(x: 1.06, y: 0, z: 0),
-            center: center, halfExtents: half, worldRot: .identity))
+            center: center, halfExtents: half, worldRot: .identity
+        ))
         XCTAssertEqual(CameraInsideAlphaPolicy.transition(
-            currentlyHidden: false, shouldHide: true), .hideRemoveEntity)
+            currentlyHidden: false, shouldHide: true
+        ), .hideRemoveEntity)
         XCTAssertEqual(CameraInsideAlphaPolicy.transition(
-            currentlyHidden: true, shouldHide: false), .restoreAddEntity)
+            currentlyHidden: true, shouldHide: false
+        ), .restoreAddEntity)
         XCTAssertEqual(CameraInsideAlphaPolicy.transition(
-            currentlyHidden: true, shouldHide: true), .none)
+            currentlyHidden: true, shouldHide: true
+        ), .none)
         XCTAssertEqual(CameraInsideAlphaPolicy.transition(
-            currentlyHidden: false, shouldHide: false), .none)
+            currentlyHidden: false, shouldHide: false
+        ), .none)
     }
 
     // Android SharedRenderResourcePoolTest, 1:1 (budget bytes in
@@ -143,16 +160,20 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
     func testBreadcrumbConsecutiveDedupe() {
         XCTAssertTrue(BreadcrumbDedupe.shouldSuppress(
             lastCategory: "region", lastSanitizedMessage: "Entered region X",
-            category: "region", sanitizedMessage: "Entered region X"))
+            category: "region", sanitizedMessage: "Entered region X"
+        ))
         XCTAssertFalse(BreadcrumbDedupe.shouldSuppress(
             lastCategory: "region", lastSanitizedMessage: "Entered region X",
-            category: "region", sanitizedMessage: "Entered region Y"))
+            category: "region", sanitizedMessage: "Entered region Y"
+        ))
         XCTAssertFalse(BreadcrumbDedupe.shouldSuppress(
             lastCategory: "session", lastSanitizedMessage: "Entered region X",
-            category: "region", sanitizedMessage: "Entered region X"))
+            category: "region", sanitizedMessage: "Entered region X"
+        ))
         XCTAssertFalse(BreadcrumbDedupe.shouldSuppress(
             lastCategory: nil, lastSanitizedMessage: nil,
-            category: "region", sanitizedMessage: "Entered region X"))
+            category: "region", sanitizedMessage: "Entered region X"
+        ))
     }
 
     func testRegionBreadcrumbDistinctOnHandleAndName() {

@@ -344,7 +344,7 @@ enum WaterPrimRender {
         let wanted = Set(surfaceFaces)
         var top = -Float.greatestFiniteMagnitude
         for face in mesh.faces where wanted.contains(face.faceIndex) {
-            for i in 0..<face.vertexCount {
+            for i in 0 ..< face.vertexCount {
                 let local = CameraVec3(x: face.positions[i * 3], y: face.positions[i * 3 + 1], z: face.positions[i * 3 + 2])
                 let world = worldPosition + worldRotation.rotate(scaled(local, scale: scale))
                 if world.z > top { top = world.z }
@@ -387,7 +387,7 @@ enum WaterPrimRender {
         let wantedSet = Set(wanted)
         var positions: [Float] = []
         for face in mesh.faces where wantedSet.contains(face.faceIndex) {
-            let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+            let idx = face.indices.isEmpty ? Array(0 ..< face.vertexCount) : face.indices
             for vi in idx where vi >= 0 && (vi * 3 + 2) < face.positions.count {
                 let local = CameraVec3(x: face.positions[vi * 3],
                                        y: face.positions[vi * 3 + 1],
@@ -463,7 +463,8 @@ enum WaterPrimRender {
         var footprint: [CameraVec3] = []
         for (lx, ly) in corners {
             let w = worldPosition + worldRotation.rotate(
-                CameraVec3(x: lx * scale.x, y: ly * scale.y, z: 0))
+                CameraVec3(x: lx * scale.x, y: ly * scale.y, z: 0)
+            )
             footprint.append(CameraVec3(x: w.x, y: w.y, z: 0))
         }
         let cx = footprint.map { $0.x }.reduce(0, +) / 4
@@ -510,7 +511,8 @@ enum WaterPrimRender {
         }
         return WaterPrimWallGeometry(
             positions: positions, normals: normals, uvs: uvs,
-            indexCount: positions.count / 3)
+            indexCount: positions.count / 3
+        )
     }
 
     /// Water.mat carries this many displacer slots
@@ -557,12 +559,14 @@ enum WaterPrimRender {
         let rotation = worldRotation ?? input.rotation
         guard let b = worldBounds(
             mesh: mesh, scale: input.scale,
-            worldPosition: position, worldRotation: rotation) else { return nil }
+            worldPosition: position, worldRotation: rotation
+        ) else { return nil }
         return WaterPrimDisplacerCutGeometry(
             rect: [b[0], b[1], b[3], b[4]],
             zMin: b[2], zMax: b[5],
             cut: settings.displacerCut,
-            wakeStrength: settings.wakeStrength ?? 0)
+            wakeStrength: settings.wakeStrength ?? 0
+        )
     }
 
     /// The displacers that cut the water surface at `waterLevel`,
@@ -723,9 +727,9 @@ enum WaterPrimRender {
         var maxX = -Float.greatestFiniteMagnitude
         var maxY = -Float.greatestFiniteMagnitude
         var maxZ = -Float.greatestFiniteMagnitude
-        for cx in 0...1 {
-            for cy in 0...1 {
-                for cz in 0...1 {
+        for cx in 0 ... 1 {
+            for cy in 0 ... 1 {
+                for cz in 0 ... 1 {
                     let local = CameraVec3(
                         x: cx == 0 ? b[0] : b[3],
                         y: cy == 0 ? b[1] : b[4],
@@ -790,7 +794,7 @@ enum WaterPrimRender {
         var x: Float = 0
         var y: Float = 0
         var z: Float = 0
-        for i in 0..<face.vertexCount {
+        for i in 0 ..< face.vertexCount {
             x += face.normals[i * 3]
             y += face.normals[i * 3 + 1]
             z += face.normals[i * 3 + 2]

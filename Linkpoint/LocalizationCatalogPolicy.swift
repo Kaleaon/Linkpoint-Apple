@@ -121,6 +121,7 @@ enum LocalizationDomain: String, CaseIterable {
              $0.1 + $1.headCounts.plurals)
         }
     }
+
     /// Feature-commit totals (18899931), pre-HEAD-delta.
     static let featureTotals = (strings: 754, plurals: 8)
 }
@@ -226,7 +227,7 @@ enum LocalizationCatalogPolicy {
         if hasUnnumberedSpecifier(text) { return false }
         let idx = Set(positionalIndices(text))
         guard let max = idx.max() else { return true }
-        return idx == Set(1...max)
+        return idx == Set(1 ... max)
     }
 
     // MARK: Catalog validation (guardrail part 4)
@@ -244,39 +245,45 @@ enum LocalizationCatalogPolicy {
         var strings = 0, plurals = 0
         for e in entries {
             if e.key.trimmingCharacters(
-                in: .whitespaces).isEmpty {
+                in: .whitespaces
+            ).isEmpty {
                 defects.append("blank key in \(e.domain)")
                 continue
             }
             let id = "\(e.kind.rawValue):\(e.key)"
             if let prev = seen[id] {
                 defects.append(
-                    "duplicate \(id) in \(prev) and \(e.domain)")
+                    "duplicate \(id) in \(prev) and \(e.domain)"
+                )
             }
             seen[id] = e.domain
             switch e.kind {
             case .string:
                 strings += 1
                 if !formatIsValid(e.source,
-                                   formatted: e.formatted) {
+                                  formatted: e.formatted) {
                     defects.append(
-                        "format \(e.domain)/\(e.key)")
+                        "format \(e.domain)/\(e.key)"
+                    )
                 }
             case .plurals:
                 plurals += 1
                 let cats = Set(e.variants.keys)
                 if !pluralCategoriesRequired.isSubset(of: cats) {
                     defects.append(
-                        "plurals \(e.key) missing one/other")
+                        "plurals \(e.key) missing one/other"
+                    )
                 }
                 if !cats.isSubset(of: pluralCategoriesAllowed) {
                     defects.append(
-                        "plurals \(e.key) unknown category")
+                        "plurals \(e.key) unknown category"
+                    )
                 }
                 for (cat, text) in e.variants
-                where !formatIsValid(text) {
+                    where !formatIsValid(text) {
                     defects.append(
-                        "format plurals \(e.key)/\(cat)")
+                        "format plurals \(e.key)/\(cat)"
+                    )
                 }
             }
         }
@@ -290,7 +297,8 @@ enum LocalizationCatalogPolicy {
            (strings, plurals) != LocalizationDomain.headTotals {
             defects.append(
                 "totals \(strings)/\(plurals) != HEAD " +
-                "\(LocalizationDomain.headTotals)")
+                    "\(LocalizationDomain.headTotals)"
+            )
         }
         return defects
     }
@@ -336,7 +344,8 @@ enum LocalizationCatalogPolicy {
     ) -> Double {
         guard !catalogKeys.isEmpty else { return 1 }
         return Double(translatedKeys.intersection(
-            catalogKeys).count) / Double(catalogKeys.count)
+            catalogKeys
+        ).count) / Double(catalogKeys.count)
     }
 
     // MARK: Coverage guardrail (part 1, Swift form)
@@ -357,11 +366,8 @@ enum LocalizationCatalogPolicy {
                     while j < chars.count, depth > 0 {
                         let c = chars[j]
                         if inStr {
-                            if c == "\\" { j += 1 }
-                            else if c == "\"" { inStr = false }
-                        } else if c == "\"" { inStr = true }
-                        else if c == "(" { depth += 1 }
-                        else if c == ")" { depth -= 1 }
+                            if c == "\\" { j += 1 } else if c == "\"" { inStr = false }
+                        } else if c == "\"" { inStr = true } else if c == "(" { depth += 1 } else if c == ")" { depth -= 1 }
                         j += 1
                     }
                     i = j; continue
@@ -397,6 +403,7 @@ enum LocalizationCatalogPolicy {
             return total == 0 ? 0
                 : Double(localized) / Double(total)
         }
+
         var passes: Bool { coverage >= minimumCoverage }
     }
 
@@ -413,11 +420,13 @@ enum LocalizationCatalogPolicy {
         var offenders: [String] = []
         for src in sources {
             localized += occurrences(
-                of: "String(localized:", in: src.text)
+                of: "String(localized:", in: src.text
+            )
             localized += occurrences(
-                of: "LocalizedStringKey(", in: src.text)
+                of: "LocalizedStringKey(", in: src.text
+            )
             for lit in textLiterals(in: src.text)
-            where isNonExemptLiteral(lit) {
+                where isNonExemptLiteral(lit) {
                 hardcoded += 1
                 if offenders.count < offenderSampleLimit {
                     offenders.append("\(src.name): \"\(lit)\"")
@@ -433,7 +442,8 @@ enum LocalizationCatalogPolicy {
                             in haystack: String) -> Int {
         var count = 0, start = haystack.startIndex
         while let r = haystack.range(
-            of: needle, range: start..<haystack.endIndex) {
+            of: needle, range: start ..< haystack.endIndex
+        ) {
             count += 1; start = r.upperBound
         }
         return count
@@ -445,10 +455,10 @@ enum LocalizationCatalogPolicy {
         var out: [String] = [], i = 0
         let marker = Array("Text(\"")
         while i + marker.count <= chars.count {
-            if Array(chars[i..<(i + marker.count)]) == marker,
+            if Array(chars[i ..< (i + marker.count)]) == marker,
                i == 0 || !(chars[i - 1].isLetter
-                           || chars[i - 1] == "_"
-                           || chars[i - 1].isNumber) {
+                   || chars[i - 1] == "_"
+                   || chars[i - 1].isNumber) {
                 var j = i + marker.count, body = ""
                 while j < chars.count, chars[j] != "\"" {
                     if chars[j] == "\\", j + 1 < chars.count {
@@ -485,13 +495,13 @@ enum LocalizationCatalogPolicy {
                     j += 1
                 }
                 if j < chars.count { j += 1 }
-                out += String(chars[i..<j]); i = j; continue
+                out += String(chars[i ..< j]); i = j; continue
             }
             if chars[i] == "{" {
                 var j = i
                 while j < chars.count, chars[j] != "}" { j += 1 }
                 if j < chars.count { j += 1 }
-                out += String(chars[i..<j]); i = j; continue
+                out += String(chars[i ..< j]); i = j; continue
             }
             out.append(accents[chars[i]] ?? chars[i]); i += 1
         }
@@ -517,6 +527,7 @@ enum RenderFallbackReasonPolicy: Equatable {
             return "render_fallback_filament_init_failed"
         }
     }
+
     static let runningKey = "render_fallback_running_gles"
     static let engineNameKeys = [
         "render_engine_filament_name",

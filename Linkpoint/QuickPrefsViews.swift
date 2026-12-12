@@ -301,296 +301,297 @@ enum QuickPrefsMath {
 }
 
 #if canImport(UIKit)
-// MARK: - The drawer view
 
-/// Quick-Prefs — the in-world Quick Preferences panel as a sheet.
-///
-/// Mount: ConnectedView's "Quick-Prefs" button (no world viewport
-/// exists yet). The sheet is the whole drawer; the close button is
-/// the navigation-bar Done item (iOS chrome supplies the dismissal
-/// Android's `tool_panel_close` provides — T20 records that Android
-/// has no swipe/outside-tap dismissal, and neither is invented here).
-struct QuickPrefsView: View {
-    @Environment(SessionBridge.self) private var bridge
-    @Environment(\.dismiss) private var dismiss
+    // MARK: - The drawer view
 
-    // Movement chips read the 338-staged store directly (the store
-    // is the source of truth; the bridge does not mirror it).
-    @State private var movementStyle: MovementControlStyle = MovementPreferences.controlStyle()
-    @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
-    // Slider drafts (the LodSettingsView pattern): the slider binds
-    // to the draft and commits on edit end.
-    @State private var hoverDraft: Double = 0
-    @State private var drawDistanceDraft: Double = Double(QuickPrefsMath.drawDistanceDefault)
-    @State private var complexityDraft: Double = Double(QuickPrefsMath.complexityDefault)
+    /// Quick-Prefs — the in-world Quick Preferences panel as a sheet.
+    ///
+    /// Mount: ConnectedView's "Quick-Prefs" button (no world viewport
+    /// exists yet). The sheet is the whole drawer; the close button is
+    /// the navigation-bar Done item (iOS chrome supplies the dismissal
+    /// Android's `tool_panel_close` provides — T20 records that Android
+    /// has no swipe/outside-tap dismissal, and neither is invented here).
+    struct QuickPrefsView: View {
+        @Environment(SessionBridge.self) private var bridge
+        @Environment(\.dismiss) private var dismiss
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    presenceSection
-                    Divider()
-                    movementSection
-                    Divider()
-                    cameraSection
-                    Divider()
-                    skySection
-                    Divider()
-                    graphicsSection
-                }
-                .padding()
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Quick-Prefs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                        .accessibilityIdentifier("tool_panel_close")
-                }
-            }
-        }
-        .accessibilityIdentifier("world_quick_prefs_drawer")
-        .onAppear {
-            movementStyle = MovementPreferences.controlStyle()
-            joystickAxis = MovementPreferences.horizontalMode()
-            hoverDraft = Double(bridge.quickPrefsHoverHeight)
-            drawDistanceDraft = Double(bridge.drawDistance)
-            complexityDraft = Double(bridge.quickPrefsMaxAvatarComplexity)
-        }
-    }
+        // Movement chips read the 338-staged store directly (the store
+        // is the source of truth; the bridge does not mirror it).
+        @State private var movementStyle: MovementControlStyle = MovementPreferences.controlStyle()
+        @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
+        // Slider drafts (the LodSettingsView pattern): the slider binds
+        // to the draft and commits on edit end.
+        @State private var hoverDraft: Double = 0
+        @State private var drawDistanceDraft: Double = Double(QuickPrefsMath.drawDistanceDefault)
+        @State private var complexityDraft: Double = Double(QuickPrefsMath.complexityDefault)
 
-    // MARK: Presence (spec §2.1, 343-staged)
-
-    private var presenceSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Presence")
-            HStack(spacing: 8) {
-                ForEach(PresenceStatus.allCases, id: \.self) { status in
-                    Button(status.shortLabel) {
-                        bridge.setPresenceStatus(status)
+        var body: some View {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        presenceSection
+                        Divider()
+                        movementSection
+                        Divider()
+                        cameraSection
+                        Divider()
+                        skySection
+                        Divider()
+                        graphicsSection
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(bridge.presenceConfig.status == status ? .accentColor : nil)
-                    .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
+                    .padding()
                 }
-            }
-            // T9: the drawer flips status only — the Away/Busy
-            // auto-reply texts live in PresenceSettingsView (343).
-            Text("Status only — auto-reply texts are edited in Presence settings.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    // MARK: Movement & Controls (spec §2.2, 338-staged)
-
-    private var movementSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Movement & Controls")
-            HStack(spacing: 8) {
-                ForEach(MovementControlStyle.allCases, id: \.self) { style in
-                    Button(style.shortLabel) {
-                        movementStyle = style
-                        bridge.setMovementControlStyle(style)
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .navigationTitle("Quick-Prefs")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                            .accessibilityIdentifier("tool_panel_close")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(movementStyle == style ? .accentColor : nil)
-                    .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
                 }
             }
-            // V4: the axis row renders ONLY while Joystick is selected.
-            if movementStyle == .joystick {
+            .accessibilityIdentifier("world_quick_prefs_drawer")
+            .onAppear {
+                movementStyle = MovementPreferences.controlStyle()
+                joystickAxis = MovementPreferences.horizontalMode()
+                hoverDraft = Double(bridge.quickPrefsHoverHeight)
+                drawDistanceDraft = Double(bridge.drawDistance)
+                complexityDraft = Double(bridge.quickPrefsMaxAvatarComplexity)
+            }
+        }
+
+        // MARK: Presence (spec §2.1, 343-staged)
+
+        private var presenceSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Presence")
                 HStack(spacing: 8) {
-                    ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
-                        Button(mode.label) {
-                            joystickAxis = mode
-                            MovementPreferences.setHorizontalMode(mode)
+                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                        Button(status.shortLabel) {
+                            bridge.setPresenceStatus(status)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(joystickAxis == mode ? .accentColor : nil)
-                        .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
+                        .tint(bridge.presenceConfig.status == status ? .accentColor : nil)
+                        .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
                     }
                 }
-            }
-            Toggle("Always Run", isOn: Binding(
-                get: { bridge.quickPrefsAlwaysRun },
-                set: { bridge.setQuickPrefsAlwaysRun($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_always_run")
-            Toggle("Flight Mode", isOn: Binding(
-                get: { bridge.quickPrefsIsFlying },
-                set: { bridge.setQuickPrefsFlying($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_fly")
-            // Hover Height (spec §3.4): slider + Reset.
-            HStack {
-                Text(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
-                Spacer()
-                Button("Reset 0.00m") {
-                    hoverDraft = 0
-                    bridge.setQuickPrefsHoverHeight(0, syncImmediately: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!QuickPrefsMath.isHoverResetEnabled(Float(hoverDraft)))
-                .accessibilityIdentifier("quick_prefs_hover_reset")
-            }
-            Slider(
-                value: $hoverDraft,
-                in: Double(QuickPrefsMath.hoverMin)...Double(QuickPrefsMath.hoverMax),
-                onEditingChanged: { editing in
-                    if !editing {
-                        // Commit on edit end (the LodSettingsView
-                        // pattern): snap, then persist. T7: the
-                        // 220 ms debounce belongs to the future
-                        // grid-sync path, not to this persist.
-                        let snapped = QuickPrefsMath.snapHover(Float(hoverDraft))
-                        hoverDraft = Double(snapped)
-                        bridge.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
-                    }
-                }
-            )
-            .accessibilityIdentifier("quick_prefs_hover_slider")
-            .accessibilityValue(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
-        }
-    }
-
-    // MARK: Camera Presets (spec §2.3, §3.5)
-
-    private var cameraSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                AccessibleSectionHeader("Camera Presets")
-                Spacer()
-                Button("Reset") {
-                    // T2: Reset is NOT Rear — it applies the Rear
-                    // View preset and forces the highlight to Rear.
-                    _ = bridge.applyQuickCameraPreset(.rear)
-                    bridge.quickPrefsCameraPreset = .rear
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityIdentifier("quick_prefs_cam_reset")
-            }
-            // Chips scroll horizontally (Android: 6 pt spacing).
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(QuickCameraPreset.allCases, id: \.self) { preset in
-                        Button(preset.label) {
-                            _ = bridge.applyQuickCameraPreset(preset)
-                            // T4: the highlight is local state, never
-                            // read back from the rig.
-                            bridge.quickPrefsCameraPreset = preset
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(bridge.quickPrefsCameraPreset == preset ? .accentColor : nil)
-                        .accessibilityIdentifier(preset.testTag)
-                    }
-                }
-            }
-            // Overhead / Mouselook have no iOS application path yet —
-            // say so in the UI rather than shipping a silent no-op.
-            if bridge.quickPrefsCameraPreset == .overhead || bridge.quickPrefsCameraPreset == .mouselook {
-                Text("This preset is recorded for now — it applies once the camera rig leg lands.")
+                // T9: the drawer flips status only — the Away/Busy
+                // auto-reply texts live in PresenceSettingsView (343).
+                Text("Status only — auto-reply texts are edited in Presence settings.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
-    }
 
-    // MARK: Sky & Lighting (spec §2.4, §3.6)
+        // MARK: Movement & Controls (spec §2.2, 338-staged)
 
-    private var skySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Sky & Lighting")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
-                        Button(preset.label) {
-                            bridge.applyQuickSkyPreset(preset)
+        private var movementSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Movement & Controls")
+                HStack(spacing: 8) {
+                    ForEach(MovementControlStyle.allCases, id: \.self) { style in
+                        Button(style.shortLabel) {
+                            movementStyle = style
+                            bridge.setMovementControlStyle(style)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(bridge.quickPrefsSkyPreset == preset ? .accentColor : nil)
-                        .accessibilityIdentifier(preset.testTag)
+                        .tint(movementStyle == style ? .accentColor : nil)
+                        .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
                     }
                 }
+                // V4: the axis row renders ONLY while Joystick is selected.
+                if movementStyle == .joystick {
+                    HStack(spacing: 8) {
+                        ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
+                            Button(mode.label) {
+                                joystickAxis = mode
+                                MovementPreferences.setHorizontalMode(mode)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(joystickAxis == mode ? .accentColor : nil)
+                            .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
+                        }
+                    }
+                }
+                Toggle("Always Run", isOn: Binding(
+                    get: { bridge.quickPrefsAlwaysRun },
+                    set: { bridge.setQuickPrefsAlwaysRun($0) }
+                ))
+                .accessibilityIdentifier("quick_prefs_always_run")
+                Toggle("Flight Mode", isOn: Binding(
+                    get: { bridge.quickPrefsIsFlying },
+                    set: { bridge.setQuickPrefsFlying($0) }
+                ))
+                .accessibilityIdentifier("quick_prefs_fly")
+                // Hover Height (spec §3.4): slider + Reset.
+                HStack {
+                    Text(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
+                    Spacer()
+                    Button("Reset 0.00m") {
+                        hoverDraft = 0
+                        bridge.setQuickPrefsHoverHeight(0, syncImmediately: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!QuickPrefsMath.isHoverResetEnabled(Float(hoverDraft)))
+                    .accessibilityIdentifier("quick_prefs_hover_reset")
+                }
+                Slider(
+                    value: $hoverDraft,
+                    in: Double(QuickPrefsMath.hoverMin) ... Double(QuickPrefsMath.hoverMax),
+                    onEditingChanged: { editing in
+                        if !editing {
+                            // Commit on edit end (the LodSettingsView
+                            // pattern): snap, then persist. T7: the
+                            // 220 ms debounce belongs to the future
+                            // grid-sync path, not to this persist.
+                            let snapped = QuickPrefsMath.snapHover(Float(hoverDraft))
+                            hoverDraft = Double(snapped)
+                            bridge.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
+                        }
+                    }
+                )
+                .accessibilityIdentifier("quick_prefs_hover_slider")
+                .accessibilityValue(QuickPrefsMath.hoverLabel(Float(hoverDraft)))
             }
-            // The selection is held, not applied: no base verb for a
-            // fixed environment exists yet (U-67 in flight). The
-            // numbers in QuickSkyPreset are the application payload
-            // for that verb when it lands.
-            Text("Sky choice is saved for now — it applies once the environment verb lands.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
         }
-    }
 
-    // MARK: Graphics & Performance (spec §2.5, §3.7)
+        // MARK: Camera Presets (spec §2.3, §3.5)
 
-    private var graphicsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Graphics & Performance")
-            HStack {
-                Text("Draw Distance")
-                Spacer()
-                Text(QuickPrefsMath.drawDistanceLabel(Float(drawDistanceDraft)))
+        private var cameraSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    AccessibleSectionHeader("Camera Presets")
+                    Spacer()
+                    Button("Reset") {
+                        // T2: Reset is NOT Rear — it applies the Rear
+                        // View preset and forces the highlight to Rear.
+                        _ = bridge.applyQuickCameraPreset(.rear)
+                        bridge.quickPrefsCameraPreset = .rear
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("quick_prefs_cam_reset")
+                }
+                // Chips scroll horizontally (Android: 6 pt spacing).
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(QuickCameraPreset.allCases, id: \.self) { preset in
+                            Button(preset.label) {
+                                _ = bridge.applyQuickCameraPreset(preset)
+                                // T4: the highlight is local state, never
+                                // read back from the rig.
+                                bridge.quickPrefsCameraPreset = preset
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(bridge.quickPrefsCameraPreset == preset ? .accentColor : nil)
+                            .accessibilityIdentifier(preset.testTag)
+                        }
+                    }
+                }
+                // Overhead / Mouselook have no iOS application path yet —
+                // say so in the UI rather than shipping a silent no-op.
+                if bridge.quickPrefsCameraPreset == .overhead || bridge.quickPrefsCameraPreset == .mouselook {
+                    Text("This preset is recorded for now — it applies once the camera rig leg lands.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        // MARK: Sky & Lighting (spec §2.4, §3.6)
+
+        private var skySection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Sky & Lighting")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
+                            Button(preset.label) {
+                                bridge.applyQuickSkyPreset(preset)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(bridge.quickPrefsSkyPreset == preset ? .accentColor : nil)
+                            .accessibilityIdentifier(preset.testTag)
+                        }
+                    }
+                }
+                // The selection is held, not applied: no base verb for a
+                // fixed environment exists yet (U-67 in flight). The
+                // numbers in QuickSkyPreset are the application payload
+                // for that verb when it lands.
+                Text("Sky choice is saved for now — it applies once the environment verb lands.")
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
-            Slider(
-                value: $drawDistanceDraft,
-                in: Double(QuickPrefsMath.drawDistanceMin)...Double(QuickPrefsMath.drawDistanceMax),
-                onEditingChanged: { editing in
-                    if !editing {
-                        // T5: the drawer range (64–256) is narrower
-                        // than the persisted clamp (32–512); a stored
-                        // 300 m reads back as 300 m while the thumb
-                        // sits at its 256 max until moved.
-                        bridge.setDrawDistance(Int(drawDistanceDraft.rounded()))
-                    }
+        }
+
+        // MARK: Graphics & Performance (spec §2.5, §3.7)
+
+        private var graphicsSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Graphics & Performance")
+                HStack {
+                    Text("Draw Distance")
+                    Spacer()
+                    Text(QuickPrefsMath.drawDistanceLabel(Float(drawDistanceDraft)))
+                        .foregroundStyle(.secondary)
                 }
-            )
-            .accessibilityIdentifier("quick_prefs_draw_distance")
-            .accessibilityValue("\(Int(drawDistanceDraft.rounded())) metres")
-            HStack {
-                Text("Max Avatar Complexity")
-                Spacer()
-                Text(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
-                    .foregroundStyle(.secondary)
+                Slider(
+                    value: $drawDistanceDraft,
+                    in: Double(QuickPrefsMath.drawDistanceMin) ... Double(QuickPrefsMath.drawDistanceMax),
+                    onEditingChanged: { editing in
+                        if !editing {
+                            // T5: the drawer range (64–256) is narrower
+                            // than the persisted clamp (32–512); a stored
+                            // 300 m reads back as 300 m while the thumb
+                            // sits at its 256 max until moved.
+                            bridge.setDrawDistance(Int(drawDistanceDraft.rounded()))
+                        }
+                    }
+                )
+                .accessibilityIdentifier("quick_prefs_draw_distance")
+                .accessibilityValue("\(Int(drawDistanceDraft.rounded())) metres")
+                HStack {
+                    Text("Max Avatar Complexity")
+                    Spacer()
+                    Text(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
+                        .foregroundStyle(.secondary)
+                }
+                Slider(
+                    value: $complexityDraft,
+                    in: Double(QuickPrefsMath.complexityMin) ... Double(QuickPrefsMath.complexityMax),
+                    onEditingChanged: { editing in
+                        if !editing {
+                            // T17: writes multiples of 5,000 only.
+                            let quantised = QuickPrefsMath.quantiseComplexity(Float(complexityDraft))
+                            complexityDraft = Double(quantised)
+                            bridge.setQuickPrefsMaxAvatarComplexity(quantised)
+                        }
+                    }
+                )
+                .accessibilityIdentifier("quick_prefs_max_complexity")
+                .accessibilityValue(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
+                Toggle("Glow / Bloom", isOn: Binding(
+                    get: { bridge.glowOn },
+                    set: { bridge.setGlowOn($0) }
+                ))
+                .accessibilityIdentifier("quick_prefs_glow")
+                Toggle("Battery Saver (30 FPS)", isOn: Binding(
+                    get: { bridge.graphicsRenderPreferences.batterySaverEnabled },
+                    set: { bridge.setQuickPrefsBatterySaver($0) }
+                ))
+                .accessibilityIdentifier("quick_prefs_battery_saver")
+                // T13: the effect (50%–72% scale + 30 FPS cap) is
+                // host-side; this switch only flips the boolean.
             }
-            Slider(
-                value: $complexityDraft,
-                in: Double(QuickPrefsMath.complexityMin)...Double(QuickPrefsMath.complexityMax),
-                onEditingChanged: { editing in
-                    if !editing {
-                        // T17: writes multiples of 5,000 only.
-                        let quantised = QuickPrefsMath.quantiseComplexity(Float(complexityDraft))
-                        complexityDraft = Double(quantised)
-                        bridge.setQuickPrefsMaxAvatarComplexity(quantised)
-                    }
-                }
-            )
-            .accessibilityIdentifier("quick_prefs_max_complexity")
-            .accessibilityValue(QuickPrefsMath.complexityLabel(Int(complexityDraft)))
-            Toggle("Glow / Bloom", isOn: Binding(
-                get: { bridge.glowOn },
-                set: { bridge.setGlowOn($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_glow")
-            Toggle("Battery Saver (30 FPS)", isOn: Binding(
-                get: { bridge.graphicsRenderPreferences.batterySaverEnabled },
-                set: { bridge.setQuickPrefsBatterySaver($0) }
-            ))
-            .accessibilityIdentifier("quick_prefs_battery_saver")
-            // T13: the effect (50%–72% scale + 30 FPS cap) is
-            // host-side; this switch only flips the boolean.
         }
     }
-}
 #endif

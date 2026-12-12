@@ -6,13 +6,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class StagedMaterialPreloadPolicyTests: XCTestCase {
-
     func testCatalogPartitions13CoreAnd7OptionalWithoutOverlap() {
         XCTAssertEqual(StagedMaterialCatalog.coreNames.count, 13)
         XCTAssertEqual(StagedMaterialCatalog.optionalNames, [
@@ -26,7 +25,8 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         XCTAssertEqual(
             Set(StagedMaterialCatalog.coreNames
                 + StagedMaterialCatalog.optionalNames),
-            Set(MaterialBundlePolicy.catalog))
+            Set(MaterialBundlePolicy.catalog)
+        )
         XCTAssertTrue(StagedMaterialCatalog.isCore("prim_lit"))
         XCTAssertFalse(StagedMaterialCatalog.isOptional("prim_lit"))
     }
@@ -35,33 +35,40 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         XCTAssertEqual(MaterialPayloadPrep.decide(
             hasBundledAsset: true, hasDiskCache: true,
             hasMatSource: true, compileSucceeds: true,
-            cancelled: false), .useBundledAsset)
+            cancelled: false
+        ), .useBundledAsset)
         XCTAssertEqual(MaterialPayloadPrep.decide(
             hasBundledAsset: false, hasDiskCache: true,
             hasMatSource: true, compileSucceeds: true,
-            cancelled: false), .useDiskCache)
+            cancelled: false
+        ), .useDiskCache)
         XCTAssertEqual(MaterialPayloadPrep.decide(
             hasBundledAsset: false, hasDiskCache: false,
             hasMatSource: true, compileSucceeds: true,
-            cancelled: false), .compileAndCacheAtomically)
+            cancelled: false
+        ), .compileAndCacheAtomically)
         XCTAssertEqual(MaterialPayloadPrep.tempCacheName(
-            for: "beacon.filamat"), "beacon.filamat.tmp")
+            for: "beacon.filamat"
+        ), "beacon.filamat.tmp")
     }
 
     func testPayloadPrepMissingCompileErrorAndCancellation() {
         XCTAssertEqual(MaterialPayloadPrep.decide(
             hasBundledAsset: false, hasDiskCache: false,
             hasMatSource: false, compileSucceeds: false,
-            cancelled: false), .missing)
+            cancelled: false
+        ), .missing)
         XCTAssertEqual(MaterialPayloadPrep.decide(
             hasBundledAsset: false, hasDiskCache: false,
             hasMatSource: true, compileSucceeds: false,
-            cancelled: false), .compileFailedFallback)
+            cancelled: false
+        ), .compileFailedFallback)
         // Cancellation rethrows; never a fallback payload.
         XCTAssertEqual(MaterialPayloadPrep.decide(
             hasBundledAsset: true, hasDiskCache: true,
             hasMatSource: true, compileSucceeds: true,
-            cancelled: true), .cancelled)
+            cancelled: true
+        ), .cancelled)
         XCTAssertTrue(MaterialPayloadPrep
             .shouldRetryCorruptedCache(alreadyRetried: false))
         XCTAssertFalse(MaterialPayloadPrep
@@ -71,11 +78,13 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
     func testPreloadedPayloadUsedOnlyWhenNonEmpty() {
         let empty = PreparedMaterialPayload(
             name: "prim", byteCount: 0, source: .asset,
-            elapsedMs: 5)
+            elapsedMs: 5
+        )
         XCTAssertFalse(empty.isUsablePreload)
         let ready = PreparedMaterialPayload(
             name: "prim", byteCount: 1024, source: .diskCache,
-            elapsedMs: 5)
+            elapsedMs: 5
+        )
         XCTAssertTrue(ready.isUsablePreload)
         XCTAssertEqual(ready.recordedElapsedMs(buildMs: 3), 8)
         XCTAssertEqual(MaterialPayloadSource.compiled.rawValue,
@@ -84,7 +93,8 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
 
     func testStagedPlanPreloadsCoreThenAttachesOptionalInOrder() {
         let plan = StagedMaterialPreloaderPolicy.plan(
-            needsCorePreload: true, shouldStageOptional: true)
+            needsCorePreload: true, shouldStageOptional: true
+        )
         XCTAssertEqual(Array(plan.prefix(5)), [
             .checkpoint("beforeCorePreload"), .preloadCore,
             .checkpoint("beforeCreateEngine"),
@@ -98,7 +108,8 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         // No core preload -> engine built from bundled assets;
         // staging declined -> publish is the last step.
         let bare = StagedMaterialPreloaderPolicy.plan(
-            needsCorePreload: false, shouldStageOptional: false)
+            needsCorePreload: false, shouldStageOptional: false
+        )
         XCTAssertEqual(bare, [
             .checkpoint("beforeCreateEngine"),
             .createEngine(corePreloaded: false), .publishEngine,
@@ -107,10 +118,12 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
 
     func testCancellationCheckpointsStopStagingCleanly() {
         let plan = StagedMaterialPreloaderPolicy.plan(
-            needsCorePreload: true, shouldStageOptional: true)
+            needsCorePreload: true, shouldStageOptional: true
+        )
         // Cancel before engine creation: no engine, no publish.
         let early = StagedMaterialPreloaderPolicy.executedSteps(
-            plan: plan, cancelledAtCheckpoint: "beforeCreateEngine")
+            plan: plan, cancelledAtCheckpoint: "beforeCreateEngine"
+        )
         XCTAssertEqual(early, [
             .checkpoint("beforeCorePreload"), .preloadCore,
         ])
@@ -118,11 +131,13 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
         // never attached; later optionals never prepared.
         let mid = StagedMaterialPreloaderPolicy.executedSteps(
             plan: plan,
-            cancelledAtCheckpoint: "beforeAttach:god_rays")
+            cancelledAtCheckpoint: "beforeAttach:god_rays"
+        )
         XCTAssertTrue(mid.contains(.prepareOptional("god_rays")))
         XCTAssertFalse(mid.contains(.attachOptional("god_rays")))
         XCTAssertFalse(mid.contains(
-            .prepareOptional("weather_precip")))
+            .prepareOptional("weather_precip")
+        ))
         XCTAssertTrue(mid.contains(.attachOptional("aurora_sky")))
     }
 
@@ -138,15 +153,18 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
                                   payloadBuilds: false))
         XCTAssertEqual(OptionalMaterialRegistry.attachSideEffects(
             name: "prim_lit_skinned", beaconEntityExists: false,
-            beaconUsesCustomMaterial: false),
-            ["forceSyncSkinnedMeshes"])
+            beaconUsesCustomMaterial: false
+        ),
+        ["forceSyncSkinnedMeshes"])
         XCTAssertEqual(OptionalMaterialRegistry.attachSideEffects(
             name: "beacon", beaconEntityExists: true,
-            beaconUsesCustomMaterial: false),
-            ["upgradeFallbackBeacon"])
+            beaconUsesCustomMaterial: false
+        ),
+        ["upgradeFallbackBeacon"])
         XCTAssertEqual(OptionalMaterialRegistry.attachSideEffects(
             name: "beacon", beaconEntityExists: true,
-            beaconUsesCustomMaterial: true), [])
+            beaconUsesCustomMaterial: true
+        ), [])
         reg.destroy()
         XCTAssertTrue(reg.attached.isEmpty)
         XCTAssertFalse(reg.attach(name: "aurora_sky",
@@ -181,26 +199,34 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
     func testDeferredGpuAllocationGates() {
         XCTAssertFalse(DeferredGpuAllocation.shouldAllocateWeather(
             precipitationActive: true,
-            weatherPrecipAttached: false))
+            weatherPrecipAttached: false
+        ))
         XCTAssertTrue(DeferredGpuAllocation.shouldAllocateWeather(
             precipitationActive: true,
-            weatherPrecipAttached: true))
+            weatherPrecipAttached: true
+        ))
         XCTAssertFalse(DeferredGpuAllocation
             .shouldAllocateStereoRefraction(
-                stereoPreviewEnabled: true, viewportWidth: 1))
+                stereoPreviewEnabled: true, viewportWidth: 1
+            ))
         XCTAssertTrue(DeferredGpuAllocation
             .shouldAllocateStereoRefraction(
-                stereoPreviewEnabled: true, viewportWidth: 800))
+                stereoPreviewEnabled: true, viewportWidth: 800
+            ))
         XCTAssertEqual(DeferredGpuAllocation.stereoEyeWidth(
-            viewportWidth: 801), 400)
+            viewportWidth: 801
+        ), 400)
         XCTAssertFalse(DeferredGpuAllocation.shouldBuildSkyEffect(
             showSky: true, skyLayerVisible: true,
-            effectiveStrength: 0.005, materialAttached: true))
+            effectiveStrength: 0.005, materialAttached: true
+        ))
         XCTAssertTrue(DeferredGpuAllocation.shouldBuildSkyEffect(
             showSky: true, skyLayerVisible: true,
-            effectiveStrength: 0.006, materialAttached: true))
+            effectiveStrength: 0.006, materialAttached: true
+        ))
         XCTAssertFalse(DeferredGpuAllocation.shouldBuildSkyEffect(
             showSky: true, skyLayerVisible: true,
-            effectiveStrength: 0.5, materialAttached: false))
+            effectiveStrength: 0.5, materialAttached: false
+        ))
     }
 }

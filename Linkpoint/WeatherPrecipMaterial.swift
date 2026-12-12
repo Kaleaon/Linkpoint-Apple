@@ -75,7 +75,7 @@ enum WeatherPrecipMaterial {
                        "blending : transparent", "vertexDomain : world",
                        "depthCulling : true", "depthWrite : false",
                        "doubleSided : true", "requires : [ uv0, uv1 ]"]
-        where !source.contains(needle) {
+            where !source.contains(needle) {
             issues.append(.headerMismatch)
             break
         }
@@ -83,7 +83,7 @@ enum WeatherPrecipMaterial {
             issues.append(.missingFlipUVFalse)
         }
         for parameter in parameters
-        where !source.contains("name : \(parameter.name)") {
+            where !source.contains("name : \(parameter.name)") {
             issues.append(.parameterMismatch)
             break
         }
@@ -100,7 +100,8 @@ enum WeatherPrecipMaterial {
             issues.append(.missingDropActive)
         }
         if !fragment.contains(
-            "material.baseColor = vec4(litTint * finalAlpha, finalAlpha);") {
+            "material.baseColor = vec4(litTint * finalAlpha, finalAlpha);"
+        ) {
             issues.append(.missingPremultipliedAlpha)
         }
         return issues

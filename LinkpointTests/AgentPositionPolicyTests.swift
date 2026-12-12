@@ -9,9 +9,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AgentPositionPolicyTests: XCTestCase {
@@ -35,22 +35,26 @@ final class AgentPositionPolicyTests: XCTestCase {
         var ch = P.Channel()
         ch.regionHandshake(P.RegionMetadata(
             name: "Testville", access: nil, handle: 7,
-            waterHeight: nil, hasTerrain: false))
+            waterHeight: nil, hasTerrain: false
+        ))
         ch.update(source: .agentMovementComplete,
                   wire: [10, 20, 30], regionHandle: 7)
         let step = ch.update(
-            source: .followOwnAvatar, wire: [120, 80, 25])
+            source: .followOwnAvatar, wire: [120, 80, 25]
+        )
         XCTAssertTrue(step.positionChanged)
         XCTAssertFalse(step.regionChanged)
         XCTAssertEqual(ch.position, P.Vec3(120, 80, 25))
         // Sub-threshold jitter (< 0.01 m per axis) suppressed.
         let jitter = ch.update(
             source: .followOwnAvatar,
-            wire: [120.004, 80.004, 25.004])
+            wire: [120.004, 80.004, 25.004]
+        )
         XCTAssertEqual(jitter, P.Emission.none)
         XCTAssertEqual(ch.position, P.Vec3(120, 80, 25))
         let step2 = ch.update(
-            source: .followOwnAvatar, wire: [121.5, 80, 25])
+            source: .followOwnAvatar, wire: [121.5, 80, 25]
+        )
         XCTAssertTrue(step2.positionChanged)
         XCTAssertFalse(step2.regionChanged)
         XCTAssertEqual(ch.region?.name, "Testville")
@@ -60,12 +64,14 @@ final class AgentPositionPolicyTests: XCTestCase {
         var ch = P.Channel()
         XCTAssertEqual(
             ch.update(source: .enterSimulator, wire: [1, 2]),
-            P.Emission.none)
+            P.Emission.none
+        )
         XCTAssertNil(ch.position)
         ch.update(source: .enterSimulator, wire: [200, 55, 33])
         XCTAssertEqual(ch.position, P.Vec3(200, 55, 33))
         let tp = ch.update(
-            source: .teleportLocal, wire: [100, 90, 40])
+            source: .teleportLocal, wire: [100, 90, 40]
+        )
         XCTAssertTrue(tp.positionChanged)
         XCTAssertFalse(tp.regionChanged)
         XCTAssertEqual(ch.position, P.Vec3(100, 90, 40))
@@ -74,13 +80,16 @@ final class AgentPositionPolicyTests: XCTestCase {
     func testSeatedParentedAndCadence() {
         XCTAssertFalse(P.followEmits(
             current: P.Vec3(0, 0, 0), next: P.Vec3(5, 0, 0),
-            seated: true, parented: false))
+            seated: true, parented: false
+        ))
         XCTAssertFalse(P.followEmits(
             current: P.Vec3(0, 0, 0), next: P.Vec3(5, 0, 0),
-            seated: false, parented: true))
+            seated: false, parented: true
+        ))
         XCTAssertTrue(P.followEmits(
             current: nil, next: P.Vec3(5, 0, 0),
-            seated: false, parented: false))
+            seated: false, parented: false
+        ))
         XCTAssertEqual(P.followCadenceMs, 100)
         XCTAssertTrue(P.followDue(lastFollowMs: nil, nowMs: 0))
         XCTAssertFalse(P.followDue(lastFollowMs: 1000, nowMs: 1099))
@@ -92,26 +101,32 @@ final class AgentPositionPolicyTests: XCTestCase {
         XCTAssertEqual(ch.positionOrDefault(), P.Vec3(128, 128, 30))
         XCTAssertEqual(
             ch.positionOrDefault(zDefault: P.terraformDefaultZMetres),
-            P.Vec3(128, 128, 25))
+            P.Vec3(128, 128, 25)
+        )
         XCTAssertEqual(P.defaultPosition, P.Vec3(128, 128, 30))
     }
 
     func testScopedSubscription() {
         XCTAssertTrue(P.shouldSubscribe(
             reader: .minimapAutopilot,
-            surfaceVisible: true, appForeground: true))
+            surfaceVisible: true, appForeground: true
+        ))
         XCTAssertTrue(P.shouldSubscribe(
             reader: .radarScopedPeople,
-            surfaceVisible: true, appForeground: true))
+            surfaceVisible: true, appForeground: true
+        ))
         XCTAssertFalse(P.shouldSubscribe(
             reader: .minimapAutopilot,
-            surfaceVisible: false, appForeground: true))
+            surfaceVisible: false, appForeground: true
+        ))
         XCTAssertFalse(P.shouldSubscribe(
             reader: .minimapAutopilot,
-            surfaceVisible: true, appForeground: false))
+            surfaceVisible: true, appForeground: false
+        ))
         XCTAssertFalse(P.shouldSubscribe(
             reader: .info,
-            surfaceVisible: true, appForeground: true))
+            surfaceVisible: true, appForeground: true
+        ))
         XCTAssertEqual(P.liveSubscribers.count, 2)
         XCTAssertEqual(P.onDemandReaders.count, 8)
     }

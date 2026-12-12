@@ -1,0 +1,51 @@
+included:
+  - Linkpoint
+  - LinkpointTests
+  - Package.swift
+
+excluded:
+  - .build
+  - .swiftpm
+  - DerivedData
+  - build-appetize
+  - build-test
+  - Linkpoint/Frameworks
+  - Linkpoint/Linkpoint.xcodeproj
+
+# Permit 1-2 character math/coordinate identifiers (x, y, z, u, v, dt, etc.)
+# and mirrored gap identifiers with underscores while keeping naming rules active.
+identifier_name:
+  min_length:
+    warning: 1
+    error: 1
+  max_length:
+    warning: 60
+    error: 80
+  allowed_symbols:
+    - "_"
+
+# Keep UpperCamelCase enforcement while allowing short math/test aliases (V2, P).
+type_name:
+  min_length:
+    warning: 1
+    error: 1
+  max_length:
+    warning: 60
+    error: 80
+
+# Disable only non-core size/complexity metrics, intentional tracking TODOs,
+# trailing_comma (owned by SwiftFormat --commas always to prevent conflicts),
+# and optional_data_string_conversion (lossy String(decoding:as:UTF8.self) is
+# intentionally used for binary asset sniffing and notecard payloads).
+# All core static-warning, unused-code, safety, and idiomatic rules stay enabled.
+disabled_rules:
+  - cyclomatic_complexity
+  - file_length
+  - function_body_length
+  - function_parameter_count
+  - large_tuple
+  - line_length
+  - optional_data_string_conversion
+  - todo
+  - trailing_comma
+  - type_body_length

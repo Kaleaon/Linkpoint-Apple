@@ -47,12 +47,12 @@
 // coroutines have no iOS equivalent); the bridge restarts it on
 // foreground. Writes already queued are flushed synchronously on stop.
 
-import Foundation
 import CryptoKit
-#if canImport(linkpoint_base)
-import linkpoint_base
-#endif
+import Foundation
 import simd
+#if canImport(linkpoint_base)
+    import linkpoint_base
+#endif
 
 // MARK: - Purge types (new in cycle 120)
 
@@ -62,6 +62,10 @@ struct PurgeResult: Sendable {
 
     static func + (lhs: PurgeResult, rhs: PurgeResult) -> PurgeResult {
         PurgeResult(filesRemoved: lhs.filesRemoved + rhs.filesRemoved, bytesFreed: lhs.bytesFreed + rhs.bytesFreed)
+    }
+
+    static func += (lhs: inout PurgeResult, rhs: PurgeResult) {
+        lhs = lhs + rhs
     }
 }
 
@@ -102,11 +106,13 @@ extension DiskByteCache {
         get { cycle120Hooks.onBytesWritten }
         set { cycle120Hooks.onBytesWritten = newValue }
     }
+
     /// Read-through hook for in-flight background writes not yet flushed to disk.
     var pendingReader: ((String) -> Data?)? {
         get { cycle120Hooks.pendingReader }
         set { cycle120Hooks.pendingReader = newValue }
     }
+
     /// Async write-behind hook; returns true when the write was accepted for background persistence.
     var backgroundWriter: ((String, Data, Int64) -> Bool)? {
         get { cycle120Hooks.backgroundWriter }
@@ -124,6 +130,7 @@ final class DiskByteCacheCycle120Hooks {
 }
 
 // MARK: - AssetCacheManager cycle-120 additions (policy + auto-purge)
+
 //
 // These live in `StreamingCache.swift` on the class itself (they need its
 // private providers); see `autoPurgeIfNeeded`,
@@ -259,6 +266,7 @@ final class BackgroundAssetCacheEngine {
     private struct WriteRequest {
         let bucket: CacheBucket; let cache: DiskByteCache; let key: String; let data: Data; let timestampMs: Int64
     }
+
     private struct PrefetchConfig {
         let sceneProvider: () -> BackgroundAssetSceneSource?
         let selfIdProvider: () -> UUID?
@@ -749,6 +757,7 @@ final class BackgroundAssetCacheEngine {
 }
 
 // MARK: - AttachmentPoint HUD check
+
 //
 // Base `AttachmentPoint` is an enum with an instance `isHud` property;
 // the trunk's static `AttachmentPoint.isHud(id)` spelling has no base
@@ -757,5 +766,5 @@ final class BackgroundAssetCacheEngine {
 
 /// True when the attachment point id is a HUD slot (31...38).
 func isHudAttachmentPoint(_ pointId: Int) -> Bool {
-    (31...38).contains(pointId)
+    (31 ... 38).contains(pointId)
 }

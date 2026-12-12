@@ -81,43 +81,43 @@ struct OmnifilterSettingsView: View {
     }
 
     private var content: some View {
-            VStack(spacing: 0) {
-                Picker("Section", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Message rules section")
-                .padding()
-                switch tab {
-                case .rules: rulesTab
-                case .filterLog: filterLogTab
-                case .chatCommands: chatCommandsTab
+        VStack(spacing: 0) {
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Message rules section")
+            .padding()
+            switch tab {
+            case .rules: rulesTab
+            case .filterLog: filterLogTab
+            case .chatCommands: chatCommandsTab
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle("Message Rules")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Message Rules")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
-                }
-            }
-            .onAppear {
-                if draft == nil { draft = bridge.omnifilterPreferences }
-                if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
-                bridge.refreshFilterLog()
-            }
+        }
+        .onAppear {
+            if draft == nil { draft = bridge.omnifilterPreferences }
+            if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
+            bridge.refreshFilterLog()
+        }
     }
 
     // MARK: - Rules tab
 
     private var rulesTab: some View {
         Form {
-            masterToggleSection
+            mainToggleSection
             ruleSetSection
             ruleListSection
             if ruleDraft != nil {
@@ -132,7 +132,7 @@ struct OmnifilterSettingsView: View {
         }
     }
 
-    private var masterToggleSection: some View {
+    private var mainToggleSection: some View {
         Section {
             if let draft {
                 AccessibleSwitchRow(
@@ -337,7 +337,7 @@ struct OmnifilterSettingsView: View {
         let target = index + delta
         guard rules.indices.contains(target) else { return }
         rules.swapAt(index, target)
-        for (i, _) in rules.enumerated() { rules[i].order = i }
+        for i in rules.indices { rules[i].order = i }
         set.rules = rules
         draft = draft.withRuleSet(set)
         self.draft = draft
@@ -505,8 +505,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.textBoxReply ?? "" },
                     set: { ruleDraft?.textBoxReply = $0 }
                 ), axis: .vertical)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Text box reply text, empty submits blank")
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Text box reply text, empty submits blank")
                 Text("Empty submits blank (not Ignore) — the wire carries it as boolean true, so submitted-blank differs from ignored.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -518,7 +518,7 @@ struct OmnifilterSettingsView: View {
                         get: { Float(delaySeconds) },
                         set: { delaySeconds = Double($0) }
                     ),
-                    range: 0...3,
+                    range: 0 ... 3,
                     step: 0.1,
                     unit: .seconds
                 )
@@ -721,7 +721,7 @@ struct OmnifilterSettingsView: View {
                                 .monospaced()
                             Spacer()
                             Text(cmdLineDraft.word(for: command) == command.defaultWord
-                                 ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
+                                ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }

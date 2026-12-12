@@ -1,7 +1,7 @@
 import Foundation
 import Security
 #if canImport(OSLog)
-import OSLog
+    import OSLog
 #endif
 
 /// Low-level Keychain operations backing `KeychainStore`.
@@ -63,7 +63,7 @@ struct KeychainStore {
     static let accessibleValue: CFString = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 
     #if canImport(OSLog)
-    private static let logger = Logger(subsystem: "app.linkpoint.viewer", category: "KeychainStore")
+        private static let logger = Logger(subsystem: "app.linkpoint.viewer", category: "KeychainStore")
     #endif
 
     private let backend: KeychainBackend
@@ -265,7 +265,7 @@ struct KeychainStore {
     private static func defaultLogError(_ message: String) {
         DiagnosticsLog.e(tag: "KeychainStore", message: message)
         #if canImport(OSLog)
-        logger.error("\(message, privacy: .public)")
+            logger.error("\(message, privacy: .public)")
         #endif
     }
 }

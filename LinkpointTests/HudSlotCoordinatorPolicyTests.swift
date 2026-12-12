@@ -6,13 +6,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class HudSlotCoordinatorPolicyTests: XCTestCase {
-
     // MARK: Top clearance
 
     func testTopClearanceFloorsAtMinTopBarPlusGutter() {
@@ -24,26 +23,33 @@ final class HudSlotCoordinatorPolicyTests: XCTestCase {
     func testTopClearanceAddsSafeAreaAndClampsToViewport() {
         XCTAssertEqual(
             HudSlotGeometry.topClearance(measuredTopHudHeight: 100, safeAreaTop: 47),
-            155)
+            155
+        )
         // Overlay 300 tall in a 700 viewport: latest start is 400,
         // clearance 155 already fits, unchanged.
         XCTAssertEqual(
             HudSlotGeometry.topClearance(
                 measuredTopHudHeight: 100, safeAreaTop: 47,
-                viewportHeight: 700, overlayHeight: 300),
-            155)
+                viewportHeight: 700, overlayHeight: 300
+            ),
+            155
+        )
         // Short landscape viewport: clearance clamps so the overlay
         // bottom stays inside, but never above the safe area.
         XCTAssertEqual(
             HudSlotGeometry.topClearance(
                 measuredTopHudHeight: 200, safeAreaTop: 0,
-                viewportHeight: 320, overlayHeight: 300),
-            20)
+                viewportHeight: 320, overlayHeight: 300
+            ),
+            20
+        )
         XCTAssertEqual(
             HudSlotGeometry.topClearance(
                 measuredTopHudHeight: 200, safeAreaTop: 47,
-                viewportHeight: 320, overlayHeight: 300),
-            47)
+                viewportHeight: 320, overlayHeight: 300
+            ),
+            47
+        )
     }
 
     func testSlotConstants() {
@@ -154,37 +160,44 @@ final class HudSlotCoordinatorPolicyTests: XCTestCase {
             surfaceDim: background, surfaceContainerLowest: background,
             surfaceContainerLow: background, surfaceContainer: background,
             surfaceContainerHigh: surfaceContainerHigh,
-            surfaceContainerHighest: background)
+            surfaceContainerHighest: background
+        )
     }
 
     func testSurfaceReferenceBackgroundPerNavChrome() {
         let dark = scheme(
             background: LinkpointRGB(red: 0.05, green: 0.05, blue: 0.08),
             onSurface: .white,
-            surfaceContainerHigh: LinkpointRGB(red: 0.2, green: 0.2, blue: 0.25))
+            surfaceContainerHigh: LinkpointRGB(red: 0.2, green: 0.2, blue: 0.25)
+        )
         let panel = LinkpointRGB(red: 0.1, green: 0.1, blue: 0.12)
         XCTAssertEqual(
             HudSurfaceColors.resolve(
                 navChrome: .lcarsSplitFrame, scheme: dark, panelContainer: panel
-            ).background, .black)
+            ).background, .black
+        )
         XCTAssertEqual(
             HudSurfaceColors.resolve(
                 navChrome: .pipBoy, scheme: dark, panelContainer: panel
-            ).background, dark.background)
+            ).background, dark.background
+        )
         XCTAssertEqual(
             HudSurfaceColors.resolve(
                 navChrome: .liquidGlass, scheme: dark, panelContainer: panel
-            ).background, dark.surfaceContainerHigh)
+            ).background, dark.surfaceContainerHigh
+        )
         XCTAssertEqual(
             HudSurfaceColors.resolve(
                 navChrome: .bottomDock, scheme: dark, panelContainer: panel
-            ).background, panel)
+            ).background, panel
+        )
         let override = LinkpointRGB(red: 0.3, green: 0.1, blue: 0.1)
         XCTAssertEqual(
             HudSurfaceColors.resolve(
                 navChrome: .lcarsSplitFrame, scheme: dark,
                 panelContainer: panel, containerOverride: override
-            ).background, override)
+            ).background, override
+        )
     }
 
     func testSurfaceForegroundMeetsAAOnCompositedBackground() {
@@ -195,13 +208,16 @@ final class HudSlotCoordinatorPolicyTests: XCTestCase {
         // the composited (mid-grey) background.
         let light = scheme(
             background: .white, onSurface: .white,
-            surfaceContainerHigh: .white)
+            surfaceContainerHigh: .white
+        )
         let resolved = HudSurfaceColors.resolve(
             navChrome: .bottomDock, scheme: light, panelContainer: .white,
-            containerAlpha: 0.5, backdrop: .black)
+            containerAlpha: 0.5, backdrop: .black
+        )
         XCTAssertEqual(resolved.background.red, 0.5, accuracy: 0.0001)
         XCTAssertGreaterThanOrEqual(
             ColorContrast.contrastRatio(resolved.foreground, resolved.background),
-            ColorContrast.wcagAAText)
+            ColorContrast.wcagAAText
+        )
     }
 }

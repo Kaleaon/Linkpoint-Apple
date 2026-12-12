@@ -2,9 +2,9 @@
 // Behaviour tests only; UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SsaShapeSaveBakePolicyTests: XCTestCase {
@@ -49,7 +49,8 @@ final class SsaShapeSaveBakePolicyTests: XCTestCase {
         XCTAssertNotNil(existing)
         let out = SsaWearableAssetCodec.serializeShape(
             editedParams: [33: 0.80, 36: 0.65, 37: 0.35], name: nil,
-            existing: existing, ownerId: "o", creatorId: "c")
+            existing: existing, ownerId: "o", creatorId: "c"
+        )
         let reparsed = SsaWearableAssetCodec.parse(out)
         XCTAssertEqual(reparsed?.name, "Classic Tall")
         XCTAssertEqual(reparsed?.wearableTypeCode, 0)
@@ -63,7 +64,8 @@ final class SsaShapeSaveBakePolicyTests: XCTestCase {
     func testSerializerDefaults() {
         let out = SsaWearableAssetCodec.serializeShape(
             editedParams: [33: 0.9], name: "  New\nShape  ", existing: nil,
-            ownerId: "owner-1", creatorId: "creator-1")
+            ownerId: "owner-1", creatorId: "creator-1"
+        )
         XCTAssertTrue(out.hasPrefix("LLWearable version 22\nNew Shape\n"))
         XCTAssertTrue(out.contains("next_owner_mask\t00082000"))
         XCTAssertTrue(out.contains("sale_price\t10"))
@@ -109,34 +111,42 @@ final class SsaShapeSaveBakePolicyTests: XCTestCase {
                        .failed(message: "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
                                requiresSaveAsNew: true, retryable: false))
         XCTAssertEqual(SsaShapeSaveBakePolicy.bannerAction(
-            for: SsaShapeSaveBakePolicy.failure(for: .refuseNoModify)!), .saveAsNew)
+            for: SsaShapeSaveBakePolicy.failure(for: .refuseNoModify)!
+        ), .saveAsNew)
         XCTAssertEqual(SsaShapeSaveBakePolicy.bannerAction(
-            for: SsaShapeSaveBakePolicy.bakeAfterUploadFailed), .retry)
+            for: SsaShapeSaveBakePolicy.bakeAfterUploadFailed
+        ), .retry)
     }
 
     func testTargetName() {
         XCTAssertEqual(SsaShapeSaveBakePolicy.targetName(
             itemName: nil, wornName: "Worn", assetName: "Asset",
-            saveAsNew: true, newShapeName: "  Custom Tall Copy "),
-            "Custom Tall Copy")
+            saveAsNew: true, newShapeName: "  Custom Tall Copy "
+        ),
+        "Custom Tall Copy")
         XCTAssertEqual(SsaShapeSaveBakePolicy.targetName(
             itemName: "Tall", wornName: nil, assetName: nil,
-            saveAsNew: true, newShapeName: nil), "Tall (Edited)")
+            saveAsNew: true, newShapeName: nil
+        ), "Tall (Edited)")
         XCTAssertEqual(SsaShapeSaveBakePolicy.targetName(
             itemName: nil, wornName: nil, assetName: nil,
-            saveAsNew: false, newShapeName: nil), "My Shape")
+            saveAsNew: false, newShapeName: nil
+        ), "My Shape")
     }
 
     func testBakeHttpMappingAndUiPolicy() {
         XCTAssertEqual(SsaShapeSaveBakePolicy.bakeHttpState(
-            status: 200, versionMismatch: false, successFlag: true, errorText: ""),
-            .succeeded(message: "Appearance baked on grid"))
+            status: 200, versionMismatch: false, successFlag: true, errorText: ""
+        ),
+        .succeeded(message: "Appearance baked on grid"))
         XCTAssertEqual(SsaShapeSaveBakePolicy.bakeHttpState(
-            status: 403, versionMismatch: false, successFlag: nil, errorText: ""),
-            .failed(message: "Grid bake request failed (HTTP 403). Please try again.",
-                    requiresSaveAsNew: false, retryable: false))
+            status: 403, versionMismatch: false, successFlag: nil, errorText: ""
+        ),
+        .failed(message: "Grid bake request failed (HTTP 403). Please try again.",
+                requiresSaveAsNew: false, retryable: false))
         XCTAssertFalse(SsaShapeSaveBakePolicy.saveControlsEnabled(
-            state: .defaultBaking, connected: true))
+            state: .defaultBaking, connected: true
+        ))
         XCTAssertFalse(SsaShapeSaveBakePolicy.rebakeEnabled(state: .defaultBaking))
         XCTAssertTrue(SsaShapeSaveBakePolicy.chipActions(slotCode: 0).editInShapeStudio)
         XCTAssertFalse(SsaShapeSaveBakePolicy.chipActions(slotCode: 0).takeOff)

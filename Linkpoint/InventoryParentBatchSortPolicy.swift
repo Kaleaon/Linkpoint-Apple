@@ -97,7 +97,8 @@ extension InventoryItemInfo {
             everyoneMask: everyoneMask,
             nextOwnerMask: nextOwnerMask, saleType: saleType,
             salePrice: salePrice, creationDate: creationDate,
-            crc32: crc32)
+            crc32: crc32
+        )
     }
 }
 
@@ -139,7 +140,8 @@ struct InventoryParentBatchState: Equatable {
         var duplicates: Set<UUID> = []
         var cleaned: [UUID: [InventoryItemInfo]] = [:]
         for folderId in snapshot.items.keys.sorted(
-            by: { $0.uuidString < $1.uuidString }) {
+            by: { $0.uuidString < $1.uuidString }
+        ) {
             var seen: Set<UUID> = []
             var list: [InventoryItemInfo] = []
             for item in snapshot.items[folderId] ?? [] {
@@ -205,7 +207,8 @@ struct InventoryParentBatchState: Equatable {
         self.rootId = rootId
         self.folders = Dictionary(
             folders.map { ($0.id, $0) },
-            uniquingKeysWith: { _, last in last })
+            uniquingKeysWith: { _, last in last }
+        )
         items = [:]
         loaded = []
         parentByItem = [:]
@@ -241,7 +244,8 @@ struct InventoryParentBatchState: Equatable {
                 typeDefault: folder.typeDefault != -1
                     ? folder.typeDefault : (prior?.typeDefault ?? -1),
                 version: folder.version != 0
-                    ? folder.version : (prior?.version ?? 0))
+                    ? folder.version : (prior?.version ?? 0)
+            )
             touched.insert(folder.id)
             if let effectiveParent { touched.insert(effectiveParent) }
         }
@@ -252,7 +256,8 @@ struct InventoryParentBatchState: Equatable {
             }
             parentByItem.removeValue(forKey: replaceId)
             if items[priorFolder]?.contains(
-                where: { $0.id == replaceId }) == true {
+                where: { $0.id == replaceId }
+            ) == true {
                 items[priorFolder]?.removeAll { $0.id == replaceId }
                 touched.insert(priorFolder)
             } else {
@@ -276,7 +281,8 @@ struct InventoryParentBatchState: Equatable {
             var dest = items[item.parentId] ?? []
             if priorFolder == item.parentId,
                let existing = dest.firstIndex(
-                   where: { $0.id == item.id }) {
+                   where: { $0.id == item.id }
+               ) {
                 dest[existing] = item
                 // Collapse any same-folder duplicates.
                 var seen = false
@@ -300,7 +306,8 @@ struct InventoryParentBatchState: Equatable {
         sortFoldersOnce(foldersToSort)
         return (InventoryDeliveryEvent(
             folderIds: touched, folders: incomingFolders,
-            items: incomingItems), stale)
+            items: incomingItems
+        ), stale)
     }
 
     /// Fetched-items merge (Android's per-item-sort path,
@@ -348,7 +355,7 @@ struct InventoryParentBatchState: Equatable {
     ) {
         for folderId in removedFolderIds.union(newItems.keys) {
             for item in items[folderId] ?? []
-            where parentByItem[item.id] == folderId {
+                where parentByItem[item.id] == folderId {
                 parentByItem.removeValue(forKey: item.id)
             }
         }
@@ -359,7 +366,8 @@ struct InventoryParentBatchState: Equatable {
         }
         var ordered: [UUID] = []
         for folderId in newItems.keys.sorted(
-            by: { $0.uuidString < $1.uuidString }) {
+            by: { $0.uuidString < $1.uuidString }
+        ) {
             var list: [InventoryItemInfo] = []
             var seen: Set<UUID> = []
             for raw in newItems[folderId] ?? [] {
@@ -390,7 +398,7 @@ struct InventoryParentBatchState: Equatable {
         let existing = Set(dest.map(\.id))
         var added: [UUID] = []
         for raw in newItems
-        where raw.id != InventoryStreaming.nullUuid
+            where raw.id != InventoryStreaming.nullUuid
             && !existing.contains(raw.id) {
             if let prior = parentByItem[raw.id], prior != folderId {
                 items[prior]?.removeAll { $0.id == raw.id }
@@ -434,7 +442,7 @@ struct InventoryParentBatchState: Equatable {
     ) {
         for folderId in folderIds {
             for item in items[folderId] ?? []
-            where parentByItem[item.id] == folderId {
+                where parentByItem[item.id] == folderId {
                 parentByItem.removeValue(forKey: item.id)
             }
             if keepFolderIds.contains(folderId) {

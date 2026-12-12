@@ -4,14 +4,13 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 @MainActor
 final class WearablesControllerTests: XCTestCase {
-
     // MARK: - Mock Transport
 
     @MainActor
@@ -121,7 +120,8 @@ final class WearablesControllerTests: XCTestCase {
                 assetType: assetType,
                 invType: invType,
                 name: name,
-                description: description))
+                description: description
+            ))
             return UUID()
         }
 
@@ -178,31 +178,37 @@ final class WearablesControllerTests: XCTestCase {
             folderItems.append(InventoryItemInfo(
                 id: UUID(), parentId: rootId, name: slot.label,
                 assetType: assetType, description: "", assetId: UUID(),
-                invType: 18, flags: slot.code))
+                invType: 18, flags: slot.code
+            ))
         }
         let targetShirt = folderItems[WearableResolutionPolicy.Slot.shirt.code]
         let link1 = InventoryItemInfo(
             id: UUID(), parentId: cofId, name: "Link 1",
             assetType: 24, description: "", assetId: targetShirt.id,
-            invType: 18, flags: 4)
+            invType: 18, flags: 4
+        )
         let link2 = InventoryItemInfo(
             id: UUID(), parentId: cofId, name: "Link 2",
             assetType: 24, description: "", assetId: link1.id,
-            invType: 18, flags: 0)
+            invType: 18, flags: 0
+        )
         let meshObj = InventoryItemInfo(
             id: UUID(), parentId: rootId, name: "Mesh Boots",
             assetType: 49, description: "Rigged", assetId: UUID(),
-            invType: 22, flags: 0)
+            invType: 22, flags: 0
+        )
         let primObj = InventoryItemInfo(
             id: UUID(), parentId: rootId, name: "HUD",
             assetType: 6, description: "", assetId: UUID(),
-            invType: 6, flags: 0)
+            invType: 6, flags: 0
+        )
 
         let snap = InventorySnapshot(
             rootId: rootId,
             folders: baseSnap.folders,
             items: [rootId: folderItems + [meshObj, primObj], cofId: [link1, link2]],
-            loaded: [rootId, cofId, myOutfitsId])
+            loaded: [rootId, cofId, myOutfitsId]
+        )
 
         for slot in WearableResolutionPolicy.Slot.allCases {
             let item = folderItems[slot.code]
@@ -238,7 +244,8 @@ final class WearablesControllerTests: XCTestCase {
                 InboundWearableEntry(slotCode: 0, itemId: shapeId, assetId: UUID(), name: "Default Shape"),
                 InboundWearableEntry(slotCode: 99, itemId: UUID(), assetId: UUID(), name: "Unknown"),
                 InboundWearableEntry(slotCode: 4, itemId: WearablesController.nullUUID, assetId: UUID(), name: "Null"),
-            ])
+            ]
+        )
 
         XCTAssertEqual(controller.wearableSerial, 8)
         XCTAssertEqual(controller.wornSorted.map(\.slot), [.shape, .jacket, .tattoo])
@@ -247,7 +254,8 @@ final class WearablesControllerTests: XCTestCase {
         controller.handleInboundAgentWearablesUpdate(
             agentMatch: .other,
             serial: 99,
-            entries: [])
+            entries: []
+        )
         XCTAssertEqual(controller.wearableSerial, 8)
         XCTAssertEqual(controller.wornSorted.count, 3)
 
@@ -269,7 +277,8 @@ final class WearablesControllerTests: XCTestCase {
         controller.handleInboundAgentWearablesUpdate(
             agentMatch: .nullAgent,
             serial: 12,
-            entries: [InboundWearableEntry(slotCode: 4, itemId: UUID(), assetId: UUID(), name: "Tee")])
+            entries: [InboundWearableEntry(slotCode: 4, itemId: UUID(), assetId: UUID(), name: "Tee")]
+        )
         _ = await controller.requestWearablesIfNeeded()
         controller.resetForDisconnect()
         XCTAssertEqual(controller.wearableSerial, 1)
@@ -289,9 +298,11 @@ final class WearablesControllerTests: XCTestCase {
             bodyItems.append(InventoryItemInfo(
                 id: itemId, parentId: rootId, name: "My \(slot.label)",
                 assetType: 13, description: "", assetId: UUID(),
-                invType: 18, flags: slot.code))
+                invType: 18, flags: slot.code
+            ))
             inbound.append(InboundWearableEntry(
-                slotCode: slot.code, itemId: itemId, assetId: UUID(), name: "My \(slot.label)"))
+                slotCode: slot.code, itemId: itemId, assetId: UUID(), name: "My \(slot.label)"
+            ))
         }
 
         let (snap, _, _, _) = makeBaseSnapshot(rootId: rootId, items: [rootId: bodyItems])
@@ -305,11 +316,13 @@ final class WearablesControllerTests: XCTestCase {
             XCTAssertFalse(ok)
             XCTAssertEqual(
                 controller.lastNotice,
-                WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot))
+                WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot)
+            )
             XCTAssertNotNil(controller.wornBySlot[slot])
 
             let spec = InventoryWearableActionSpec.evaluate(
-                item: item, snapshot: snap, worn: controller.wornSorted)
+                item: item, snapshot: snap, worn: controller.wornSorted
+            )
             XCTAssertTrue(spec.isMandatoryBodyPart)
             XCTAssertFalse(spec.takeOffEnabled)
             XCTAssertEqual(spec.mandatoryRefusalNotice, WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot))
@@ -322,11 +335,13 @@ final class WearablesControllerTests: XCTestCase {
         let shirtId = UUID()
         let shirt = InventoryItemInfo(
             id: shirtId, parentId: rootId, name: "Silk Shirt",
-            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4)
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4
+        )
         let objId = UUID()
         let obj = InventoryItemInfo(
             id: objId, parentId: rootId, name: "Bracelet",
-            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0)
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
         let (snap, _, _, _) = makeBaseSnapshot(rootId: rootId, cofId: cofId, items: [rootId: [shirt, obj]])
         transport.currentInventorySnapshot = snap
 
@@ -334,7 +349,8 @@ final class WearablesControllerTests: XCTestCase {
         controller.handleInboundAgentWearablesUpdate(
             agentMatch: .selfAgent,
             serial: 2,
-            entries: [InboundWearableEntry(slotCode: 4, itemId: shirtId, assetId: UUID(), name: "Silk Shirt")])
+            entries: [InboundWearableEntry(slotCode: 4, itemId: shirtId, assetId: UUID(), name: "Silk Shirt")]
+        )
 
         transport.blockedRemoveLayers.insert("shirt")
         let tookOff = await controller.takeOffOrDetachItem(shirt)
@@ -360,6 +376,7 @@ final class WearablesControllerTests: XCTestCase {
                 if active > maxConcurrent { maxConcurrent = active }
                 deletedOrder.append(id)
             }
+
             func leave() {
                 active -= 1
             }
@@ -431,7 +448,8 @@ final class WearablesControllerTests: XCTestCase {
                 cofId: [cofShapeLink, cofOldShirtLink, cofOldAttachLink, cofOldFolderLink],
                 outfitFolderId: [outfitShirtLink, outfitMeshLink],
             ],
-            loaded: [outfitFolderId])
+            loaded: [outfitFolderId]
+        )
         transport.currentInventorySnapshot = snap
 
         let controller = WearablesController(transport: transport)
@@ -441,7 +459,8 @@ final class WearablesControllerTests: XCTestCase {
             entries: [
                 InboundWearableEntry(slotCode: 0, itemId: shapeId, assetId: shape.assetId!, name: "Shape"),
                 InboundWearableEntry(slotCode: 4, itemId: oldShirtId, assetId: oldShirt.assetId!, name: "Old Shirt"),
-            ])
+            ]
+        )
 
         let ok = await controller.wearOutfitFolder(outfitFolder, replace: true)
         XCTAssertTrue(ok)
@@ -479,7 +498,8 @@ final class WearablesControllerTests: XCTestCase {
             items: [
                 rootId: [shirt, hud],
                 cofId: [cofShirtLink1, cofShirtLinkDup, cofMissingLink, cofHudLink, cofFolderLink],
-            ])
+            ]
+        )
         transport.currentInventorySnapshot = snap
 
         let controller = WearablesController(transport: transport)
@@ -489,7 +509,8 @@ final class WearablesControllerTests: XCTestCase {
             entries: [
                 InboundWearableEntry(slotCode: 4, itemId: shirtId, assetId: shirt.assetId!, name: "Linen Shirt"),
                 InboundWearableEntry(slotCode: 5, itemId: supplementPantsId, assetId: UUID(), name: ""),
-            ])
+            ]
+        )
 
         // Live wear is gated cleanly without mutating state or sending packets
         let wearOk = await controller.wearItem(shirt)

@@ -30,7 +30,7 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A GET-only caching HTTP wrapper backed by a DiskByteCache
@@ -87,7 +87,7 @@ final class CachingHttp {
         }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if cacheable && (200..<300).contains(status) && !data.isEmpty
+        if cacheable && (200 ..< 300).contains(status) && !data.isEmpty
             && data.count <= maxCacheableEntryBytes {
             diskCache.put(key: cacheKey, data: data)
         }

@@ -93,6 +93,7 @@ struct MinimapView: View {
     private var parsedSlurlDestination: SlurlDestination? {
         slurlDestinationInput.isEmpty ? nil : SlurlParser.parse(slurlDestinationInput)
     }
+
     /// Keyboard-accessible same-region waypoint coordinates (0...256).
     @State private var waypointXInput = ""
     @State private var waypointYInput = ""
@@ -118,6 +119,7 @@ struct MinimapView: View {
         guard rotateMap, let yaw = snapshot.cameraYawRadians else { return 0 }
         return MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
     }
+
     /// The 1 s poll timer (§4.7) — started on appear, stopped on
     /// disappear. Never runs in background.
     @State private var pollTimer: Timer?

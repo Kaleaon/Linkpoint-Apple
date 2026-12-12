@@ -8,13 +8,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ShoppingSheetsPolicyTests: XCTestCase {
-
     func testAffordabilityAndRemainingBalance() {
         XCTAssertEqual(ObjectBuySheetLogic.formatLinden(1420), "1,420")
         XCTAssertEqual(ObjectBuySheetLogic.formatLinden(250), "250")
@@ -38,14 +37,16 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
         XCTAssertEqual(ObjectBuySheetLogic.formatNextOwnerPerms(mask: 0x0000_A000), "Copy · Transfer")
         XCTAssertEqual(
             ObjectBuySheetLogic.formatNextOwnerPerms(mask: 0x0000_E000),
-            "Copy · Modify · Transfer")
+            "Copy · Modify · Transfer"
+        )
         XCTAssertEqual(ObjectBuySheetLogic.formatNextOwnerPerms(mask: 0), "No transfer")
         XCTAssertTrue(ObjectBuySheetLogic.deliverySummary(saleType: 1, objectName: "Vase")
             .lowercased().contains("original"))
         XCTAssertTrue(ObjectBuySheetLogic.deliverySummary(saleType: 2, objectName: "Jacket")
             .contains("Received Items"))
         XCTAssertTrue(ObjectBuySheetLogic.deliverySummary(
-            saleType: 3, objectName: "Cyberpunk Vendor").contains("Cyberpunk Vendor"))
+            saleType: 3, objectName: "Cyberpunk Vendor"
+        ).contains("Cyberpunk Vendor"))
         XCTAssertTrue(ObjectBuySheetLogic.deliverySummary(saleType: 3, objectName: " ")
             .contains("Purchased Contents"))
     }
@@ -56,20 +57,25 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
         XCTAssertEqual(ObjectBuySheetLogic.contentsCountLabel(count: 3), "Contents (3 items)")
         XCTAssertEqual(
             ObjectBuySheetLogic.emptyContentsText(saleType: 3),
-            "No contained items reported for this object.")
+            "No contained items reported for this object."
+        )
         XCTAssertEqual(ObjectBuySheetLogic.confirmTitle(submitting: false, price: 250),
                        "Confirm Buy L$250")
         XCTAssertEqual(ObjectBuySheetLogic.confirmTitle(submitting: true, price: 250),
                        "Processing…")
         XCTAssertFalse(ObjectBuySheetLogic.confirmEnabled(
-            submitting: true, balance: 999, price: 1))
+            submitting: true, balance: 999, price: 1
+        ))
         XCTAssertEqual(
             ObjectBuySheetLogic.feedbackError(
-                for: .insufficientBalance(balance: 200, price: 250)),
-            "Insufficient balance (have L$200, need L$250).")
+                for: .insufficientBalance(balance: 200, price: 250)
+            ),
+            "Insufficient balance (have L$200, need L$250)."
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.feedbackError(for: .disconnected),
-            "Not connected to simulator.")
+            "Not connected to simulator."
+        )
         XCTAssertEqual(ObjectBuySheetLogic.taskItemSymbol(assetType: 0), "photo")
         XCTAssertEqual(ObjectBuySheetLogic.taskItemSymbol(assetType: 10),
                        "chevron.left.forwardslash.chevron.right")
@@ -79,7 +85,8 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
 
     func testUnconfirmedRetainsBoxLocalId() {
         let state = UnpackProgressState.unconfirmed(
-            itemName: "Starter Box", reason: "Kept in-world", boxLocalId: 12345)
+            itemName: "Starter Box", reason: "Kept in-world", boxLocalId: 12345
+        )
         XCTAssertEqual(state.title, "Copy unconfirmed — box kept in-world")
         XCTAssertEqual(state.detail, "Kept in-world")
         if case .unconfirmed(let name, _, let boxLocalId) = state {
@@ -97,7 +104,8 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
         let other = UUID()
         let confirmed = SafeUnpackPolicy.confirmedIds(
             delivered: [(old, dest), (fresh, dest), (other, UUID())],
-            destinationFolderId: dest, preExistingIds: [old])
+            destinationFolderId: dest, preExistingIds: [old]
+        )
         XCTAssertEqual(confirmed, [fresh])
 
         var tracker = UnpackVerificationTracker(expectedCount: 3)
@@ -113,15 +121,20 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
 
         XCTAssertEqual(
             UnpackVerificationTracker.finalState(
-                confirmed: 0, copied: 2, boxName: "Box", boxLocalId: 7),
+                confirmed: 0, copied: 2, boxName: "Box", boxLocalId: 7
+            ),
             .unconfirmed(
                 itemName: "Box",
                 reason: SafeUnpackPolicy.unconfirmedReason(boxName: "Box"),
-                boxLocalId: 7))
+                boxLocalId: 7
+            )
+        )
         XCTAssertEqual(
             UnpackVerificationTracker.finalState(
-                confirmed: 1, copied: 2, boxName: "Box", boxLocalId: 7),
-            .done(itemName: "Box", summary: "Verified 1 of 2 items in \"Box\"."))
+                confirmed: 1, copied: 2, boxName: "Box", boxLocalId: 7
+            ),
+            .done(itemName: "Box", summary: "Verified 1 of 2 items in \"Box\".")
+        )
     }
 
     func testRefreshAndContentsPolicies() {
@@ -136,7 +149,8 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
                        "Vendor")
         XCTAssertEqual(
             ContentsActionsPolicy.copiedAndWearingStatus(containerName: "Box", worn: 0),
-            "Copied into \"Box\" (no wearable items ready yet)")
+            "Copied into \"Box\" (no wearable items ready yet)"
+        )
         XCTAssertTrue(ContentsActionsPolicy.deleteConfirmText(name: "Hat")
             .contains("cannot be undone for no-copy items"))
     }

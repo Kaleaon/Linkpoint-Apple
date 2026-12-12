@@ -28,15 +28,15 @@ enum VoiceSpeakerGain {
 /// (`MoreScreen.sound`) and consumed by `SessionBridge` (including
 /// `earsAtCamera` for `VoiceParityPolicy.spatialFrame`).
 struct SoundAudioSettings: Equatable {
-    var masterMuted: Bool
-    var masterVolume: Float
+    var mainMuted: Bool
+    var mainVolume: Float
     var voiceVolume: Float
     var parcelStreamVolume: Float
     var earsAtCamera: Bool
 
     static let `default` = SoundAudioSettings(
-        masterMuted: false,
-        masterVolume: 1.0,
+        mainMuted: false,
+        mainVolume: 1.0,
         voiceVolume: 1.0,
         parcelStreamVolume: 0.7,
         earsAtCamera: true
@@ -44,8 +44,8 @@ struct SoundAudioSettings: Equatable {
 
     func clamped() -> SoundAudioSettings {
         SoundAudioSettings(
-            masterMuted: masterMuted,
-            masterVolume: Self.clampUnit(masterVolume, fallback: Self.default.masterVolume),
+            mainMuted: mainMuted,
+            mainVolume: Self.clampUnit(mainVolume, fallback: Self.default.mainVolume),
             voiceVolume: Self.clampUnit(voiceVolume, fallback: Self.default.voiceVolume),
             parcelStreamVolume: Self.clampUnit(parcelStreamVolume, fallback: Self.default.parcelStreamVolume),
             earsAtCamera: earsAtCamera
@@ -61,8 +61,8 @@ struct SoundAudioSettings: Equatable {
 /// `UserDefaults` persistence for `SoundAudioSettings`.
 enum SoundAudioSettingsStore {
     private enum Keys {
-        static let masterMuted = "linkpoint.sound.masterMuted"
-        static let masterVolume = "linkpoint.sound.masterVolume"
+        static let mainMuted = "linkpoint.sound.masterMuted"
+        static let mainVolume = "linkpoint.sound.masterVolume"
         static let voiceVolume = "linkpoint.sound.voiceVolume"
         static let parcelStreamVolume = "linkpoint.sound.parcelStreamVolume"
         static let earsAtCamera = "linkpoint.sound.earsAtCamera"
@@ -70,14 +70,14 @@ enum SoundAudioSettingsStore {
 
     static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
         let def = SoundAudioSettings.default
-        let masterMuted = defaults.object(forKey: Keys.masterMuted) as? Bool ?? def.masterMuted
-        let masterVolume = defaults.object(forKey: Keys.masterVolume) as? Float ?? def.masterVolume
+        let mainMuted = defaults.object(forKey: Keys.mainMuted) as? Bool ?? def.mainMuted
+        let mainVolume = defaults.object(forKey: Keys.mainVolume) as? Float ?? def.mainVolume
         let voiceVolume = defaults.object(forKey: Keys.voiceVolume) as? Float ?? def.voiceVolume
         let parcelStreamVolume = defaults.object(forKey: Keys.parcelStreamVolume) as? Float ?? def.parcelStreamVolume
         let earsAtCamera = defaults.object(forKey: Keys.earsAtCamera) as? Bool ?? def.earsAtCamera
         return SoundAudioSettings(
-            masterMuted: masterMuted,
-            masterVolume: masterVolume,
+            mainMuted: mainMuted,
+            mainVolume: mainVolume,
             voiceVolume: voiceVolume,
             parcelStreamVolume: parcelStreamVolume,
             earsAtCamera: earsAtCamera
@@ -86,8 +86,8 @@ enum SoundAudioSettingsStore {
 
     static func save(_ settings: SoundAudioSettings, defaults: UserDefaults = .standard) {
         let clamped = settings.clamped()
-        defaults.set(clamped.masterMuted, forKey: Keys.masterMuted)
-        defaults.set(clamped.masterVolume, forKey: Keys.masterVolume)
+        defaults.set(clamped.mainMuted, forKey: Keys.mainMuted)
+        defaults.set(clamped.mainVolume, forKey: Keys.mainVolume)
         defaults.set(clamped.voiceVolume, forKey: Keys.voiceVolume)
         defaults.set(clamped.parcelStreamVolume, forKey: Keys.parcelStreamVolume)
         defaults.set(clamped.earsAtCamera, forKey: Keys.earsAtCamera)

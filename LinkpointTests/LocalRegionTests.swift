@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 180 — Android PR #23 ("Add on-device local
@@ -31,7 +31,6 @@ import XCTest
 /// pure-logic vectors over `LocalRegion`, verified against
 /// the Kotlin values computed from the PR #23 compare.
 final class LocalRegionTests: XCTestCase {
-
     // MARK: - Deterministic identity (LocalGridServer.account)
 
     func testAgentAndInventoryRootIdsAreStablePerResidentName() {
@@ -39,33 +38,40 @@ final class LocalRegionTests: XCTestCase {
         // Android values (Python hashlib cross-check).
         XCTAssertEqual(
             LocalRegion.agentID(first: "Ada", last: "Resident"),
-            UUID(uuidString: "004dd551-e2a9-3093-ae0d-64ad15d1b045"))
+            UUID(uuidString: "004dd551-e2a9-3093-ae0d-64ad15d1b045")
+        )
         XCTAssertEqual(
             LocalRegion.inventoryRootID(first: "Ada", last: "Resident"),
-            UUID(uuidString: "7c9d82fa-7bbf-3927-bc89-884a72b22988"))
+            UUID(uuidString: "7c9d82fa-7bbf-3927-bc89-884a72b22988")
+        )
         // Case-insensitive: the key is lowercased.
         XCTAssertEqual(
             LocalRegion.agentID(first: "ADA", last: "RESIDENT"),
-            LocalRegion.agentID(first: "Ada", last: "Resident"))
+            LocalRegion.agentID(first: "Ada", last: "Resident")
+        )
     }
 
     func testRegionIdMatchesAndroidCompanion() {
         XCTAssertEqual(
             LocalRegion.regionID,
-            UUID(uuidString: "794b2ca3-a1ab-3559-9ed7-7a3767e307bb"))
+            UUID(uuidString: "794b2ca3-a1ab-3559-9ed7-7a3767e307bb")
+        )
     }
 
     func testChildFolderIdsMatchAndroidDerivation() {
         let root = LocalRegion.inventoryRootID(first: "Ada", last: "Resident")
         XCTAssertEqual(
             LocalRegion.childFolderID(root: root, name: "Objects"),
-            UUID(uuidString: "f7b20c53-262d-35ae-8983-85ed165204e5"))
+            UUID(uuidString: "f7b20c53-262d-35ae-8983-85ed165204e5")
+        )
         XCTAssertEqual(
             LocalRegion.childFolderID(root: root, name: "Notecards"),
-            UUID(uuidString: "472c62b4-ea68-3ef1-bc4d-e20a24583158"))
+            UUID(uuidString: "472c62b4-ea68-3ef1-bc4d-e20a24583158")
+        )
         XCTAssertEqual(
             LocalRegion.childFolderID(root: root, name: "Textures"),
-            UUID(uuidString: "d3428c9a-6f85-39b3-87d8-7c5974e963d4"))
+            UUID(uuidString: "d3428c9a-6f85-39b3-87d8-7c5974e963d4")
+        )
     }
 
     func testAvatarLocalIdMatchesAndroidFormula() {
@@ -79,13 +85,16 @@ final class LocalRegionTests: XCTestCase {
     func testMd5MatchesKnownVectors() {
         XCTAssertEqual(
             LocalRegion.md5([]).map { String(format: "%02x", $0) }.joined(),
-            "d41d8cd98f00b204e9800998ecf8427e")
+            "d41d8cd98f00b204e9800998ecf8427e"
+        )
         XCTAssertEqual(
             LocalRegion.md5(Array("abc".utf8)).map { String(format: "%02x", $0) }.joined(),
-            "900150983cd24fb0d6963f7d28e17f72")
+            "900150983cd24fb0d6963f7d28e17f72"
+        )
         XCTAssertEqual(
             LocalRegion.md5(Array("linkpoint-local:ada resident".utf8)).map { String(format: "%02x", $0) }.joined(),
-            "004dd551e2a9d0932e0d64ad15d1b045")
+            "004dd551e2a9d0932e0d64ad15d1b045"
+        )
     }
 
     // MARK: - Names (LocalGridServer.normalizeName)

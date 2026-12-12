@@ -214,7 +214,7 @@ struct WorldEssentialsCockpit: View {
 
     /// Open the voice controls (`VoiceMixerView`). When nil on iOS,
     /// tapping the Voice chip presents `VoiceMixerView` directly.
-    var onOpenVoiceControls: (() -> Void)? = nil
+    var onOpenVoiceControls: (() -> Void)?
     /// Recenter the XR rig (Android `xrManager.recenter()`).
     /// Host callback — no XR rig verb on iOS yet.
     var onRecenterXR: () -> Void = {}
@@ -231,16 +231,16 @@ struct WorldEssentialsCockpit: View {
     var onClearBeacon: () -> Void = {}
 
     #if canImport(UIKit)
-    @State private var showingVoiceMixer = false
+        @State private var showingVoiceMixer = false
     #endif
 
     var body: some View {
         cockpitRow
-            #if canImport(UIKit)
+        #if canImport(UIKit)
             .sheet(isPresented: $showingVoiceMixer) {
                 VoiceMixerView()
             }
-            #endif
+        #endif
     }
 
     private var cockpitRow: some View {
@@ -256,7 +256,7 @@ struct WorldEssentialsCockpit: View {
                             onOpenVoiceControls()
                         } else {
                             #if canImport(UIKit)
-                            showingVoiceMixer = true
+                                showingVoiceMixer = true
                             #endif
                         }
                     }
@@ -333,10 +333,10 @@ struct WorldZenToggle: View {
     var onToggleZen: () -> Void = {}
 
     var body: some View {
-        Button(action: {
+        Button {
             zenMode.toggle()
             onToggleZen()
-        }) {
+        } label: {
             Image(systemName: zenMode
                 ? "arrow.down.right.and.arrow.up.left"
                 : "arrow.up.left.and.arrow.down.right")

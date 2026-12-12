@@ -5,9 +5,9 @@
 // No Xcode here — Apple proof pending, UNVERIFIED-ON-APPLE.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class PasswordRedactionCanonicalPolicyTests: XCTestCase {
@@ -45,7 +45,7 @@ final class PasswordRedactionCanonicalPolicyTests: XCTestCase {
         let long = String(repeating: "a", count: 60)
         XCTAssertEqual(P.pair(key: "note", renderedValue: long).count,
                        "note=".count + 48)
-        let many = (0..<20).map { (key: "k\($0)", renderedValue: long) }
+        let many = (0 ..< 20).map { (key: "k\($0)", renderedValue: long) }
         XCTAssertEqual(P.summarize(many).count, 160)
     }
 

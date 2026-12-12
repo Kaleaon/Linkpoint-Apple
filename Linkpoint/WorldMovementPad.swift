@@ -111,143 +111,145 @@ struct WorldPadButton: View {
 }
 
 #if canImport(UIKit)
-// MARK: - DPad column (touch translation of Android's DPad)
 
-/// The DPad column (Android `world_dpad`): Forward on top,
-/// Turn Left / Turn Right in the middle row, Back at the bottom.
-/// Pressed state flows to the bridge (the cycle-346 dispatch
-/// loop's `movementPressedButtons` feed); tap steps flow to the
-/// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
-/// the `MovementDispatchLoop.tapStep` defaults).
-struct WorldDPadColumn: View {
-    @Environment(SessionBridge.self) private var bridge
+    // MARK: - DPad column (touch translation of Android's DPad)
 
-    @State private var pressed = MovementPressedButtons.none
+    /// The DPad column (Android `world_dpad`): Forward on top,
+    /// Turn Left / Turn Right in the middle row, Back at the bottom.
+    /// Pressed state flows to the bridge (the cycle-346 dispatch
+    /// loop's `movementPressedButtons` feed); tap steps flow to the
+    /// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
+    /// the `MovementDispatchLoop.tapStep` defaults).
+    struct WorldDPadColumn: View {
+        @Environment(SessionBridge.self) private var bridge
 
-    var body: some View {
-        VStack(spacing: 4) {
-            WorldPadButton(
-                label: "Forward",
-                systemImage: "chevron.up",
-                accessibilityId: "world_move_forward",
-                onPressedChanged: { setPressed(forward: $0) },
-                onTapStep: { bridge.movementTapStep(.forward, direction: 1) }
-            )
-            HStack(spacing: 4) {
+        @State private var pressed = MovementPressedButtons.none
+
+        var body: some View {
+            VStack(spacing: 4) {
                 WorldPadButton(
-                    label: "Turn Left",
-                    systemImage: "chevron.left",
-                    accessibilityId: "world_turn_left",
-                    onPressedChanged: { setPressed(turnLeft: $0) },
-                    onTapStep: { bridge.movementTapStep(.turn, direction: 1) }
+                    label: "Forward",
+                    systemImage: "chevron.up",
+                    accessibilityId: "world_move_forward",
+                    onPressedChanged: { setPressed(forward: $0) },
+                    onTapStep: { bridge.movementTapStep(.forward, direction: 1) }
                 )
-                Spacer().frame(width: 48, height: 48)
+                HStack(spacing: 4) {
+                    WorldPadButton(
+                        label: "Turn Left",
+                        systemImage: "chevron.left",
+                        accessibilityId: "world_turn_left",
+                        onPressedChanged: { setPressed(turnLeft: $0) },
+                        onTapStep: { bridge.movementTapStep(.turn, direction: 1) }
+                    )
+                    Spacer().frame(width: 48, height: 48)
+                    WorldPadButton(
+                        label: "Turn Right",
+                        systemImage: "chevron.right",
+                        accessibilityId: "world_turn_right",
+                        onPressedChanged: { setPressed(turnRight: $0) },
+                        onTapStep: { bridge.movementTapStep(.turn, direction: -1) }
+                    )
+                }
                 WorldPadButton(
-                    label: "Turn Right",
-                    systemImage: "chevron.right",
-                    accessibilityId: "world_turn_right",
-                    onPressedChanged: { setPressed(turnRight: $0) },
-                    onTapStep: { bridge.movementTapStep(.turn, direction: -1) }
+                    label: "Back",
+                    systemImage: "chevron.down",
+                    accessibilityId: "world_move_back",
+                    onPressedChanged: { setPressed(backward: $0) },
+                    onTapStep: { bridge.movementTapStep(.forward, direction: -1) }
                 )
             }
-            WorldPadButton(
-                label: "Back",
-                systemImage: "chevron.down",
-                accessibilityId: "world_move_back",
-                onPressedChanged: { setPressed(backward: $0) },
-                onTapStep: { bridge.movementTapStep(.forward, direction: -1) }
-            )
+            .accessibilityIdentifier("world_dpad")
+            .onChange(of: pressed) { _, newPressed in
+                bridge.noteMovementPadPressed(newPressed)
+            }
         }
-        .accessibilityIdentifier("world_dpad")
-        .onChange(of: pressed) { _, newPressed in
-            bridge.noteMovementPadPressed(newPressed)
+
+        private func setPressed(
+            forward: Bool? = nil,
+            backward: Bool? = nil,
+            turnLeft: Bool? = nil,
+            turnRight: Bool? = nil
+        ) {
+            if let forward { pressed.forward = forward }
+            if let backward { pressed.backward = backward }
+            if let turnLeft { pressed.turnLeft = turnLeft }
+            if let turnRight { pressed.turnRight = turnRight }
         }
     }
 
-    private func setPressed(
-        forward: Bool? = nil,
-        backward: Bool? = nil,
-        turnLeft: Bool? = nil,
-        turnRight: Bool? = nil
-    ) {
-        if let forward { pressed.forward = forward }
-        if let backward { pressed.backward = backward }
-        if let turnLeft { pressed.turnLeft = turnLeft }
-        if let turnRight { pressed.turnRight = turnRight }
-    }
-}
+    // MARK: - The pad (W6)
 
-// MARK: - The pad (W6)
+    /// The W6 movement pad: BottomStart, 12 pt padding, JOYSTICK
+    /// style mounts the 136 pt virtual touch joystick, otherwise
+    /// the DPad column. The corner toggle swaps styles and resets
+    /// the joystick to NEUTRAL on EVERY change (D347-9 — the
+    /// §10.5 stale-stick fix, enforced in
+    /// `SessionBridge.setMovementControlStyle`). The pad dims to
+    /// 0.45 while hardware input is active (Android `padAlpha`).
+    /// The host places this view BottomStart; the future world
+    /// view owns that placement and the chat-bar clearance.
+    struct WorldMovementPad: View {
+        @Environment(SessionBridge.self) private var bridge
 
-/// The W6 movement pad: BottomStart, 12 pt padding, JOYSTICK
-/// style mounts the 136 pt virtual touch joystick, otherwise
-/// the DPad column. The corner toggle swaps styles and resets
-/// the joystick to NEUTRAL on EVERY change (D347-9 — the
-/// §10.5 stale-stick fix, enforced in
-/// `SessionBridge.setMovementControlStyle`). The pad dims to
-/// 0.45 while hardware input is active (Android `padAlpha`).
-/// The host places this view BottomStart; the future world
-/// view owns that placement and the chat-bar clearance.
-struct WorldMovementPad: View {
-    @Environment(SessionBridge.self) private var bridge
+        /// Bottom clearance: 70 pt while the chat bar is visible,
+        /// 16 pt when hidden (Android `hudBottomClearance`).
+        var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+        /// Hardware input active (keyboard / gamepad): the pad dims.
+        /// The world view reads `worldInputController.axes.
+        /// hardwareActive` and passes it in.
+        var hardwareInputActive: Bool = false
+        /// Joystick horizontal mode (Android
+        /// `joystickHorizontalMode`, staged-338 store). TURN default.
+        var joystickHorizontalMode: JoystickHorizontalMode = .turn
 
-    /// Bottom clearance: 70 pt while the chat bar is visible,
-    /// 16 pt when hidden (Android `hudBottomClearance`).
-    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
-    /// Hardware input active (keyboard / gamepad): the pad dims.
-    /// The world view reads `worldInputController.axes.
-    /// hardwareActive` and passes it in.
-    var hardwareInputActive: Bool = false
-    /// Joystick horizontal mode (Android
-    /// `joystickHorizontalMode`, staged-338 store). TURN default.
-    var joystickHorizontalMode: JoystickHorizontalMode = .turn
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            if bridge.movementControlStyle == .joystick {
-                VirtualTouchJoystick(
-                    horizontalMode: joystickHorizontalMode,
-                    onStateChanged: { bridge.setMovementJoystick($0) }
+        var body: some View {
+            ZStack(alignment: .topTrailing) {
+                if bridge.movementControlStyle == .joystick {
+                    VirtualTouchJoystick(
+                        horizontalMode: joystickHorizontalMode,
+                        onStateChanged: { bridge.setMovementJoystick($0) }
+                    )
+                    // Epoch bump recreates the joystick (fresh knob,
+                    // centred) — the visible half of the §10.5 fix:
+                    // a style change from QuickPrefs recentres the
+                    // pad even though this view did not initiate it.
+                    // The disappearing view emits `.neutral` itself.
+                    .id(bridge.movementJoystickResetEpoch)
+                } else {
+                    WorldDPadColumn()
+                }
+                // Corner toggle: Gamepad icon while on the DPad
+                // (switch to joystick), camera icon while on the
+                // joystick (switch to DPad) — Android's
+                // Gamepad / ControlCamera 18 pt icons, verbatim.
+                Button(action: toggleStyle) {
+                    Image(systemName: bridge.movementControlStyle == .joystick
+                        ? "video.fill" : "gamecontroller.fill")
+                        .linkpointFont(18)
+                }
+                .buttonStyle(.bordered)
+                .frame(minWidth: 48, minHeight: 48)
+                .accessibilityLabel(
+                    bridge.movementControlStyle == .joystick
+                        ? "Switch to D-Pad" : "Switch to Touch Joystick"
                 )
-                // Epoch bump recreates the joystick (fresh knob,
-                // centred) — the visible half of the §10.5 fix:
-                // a style change from QuickPrefs recentres the
-                // pad even though this view did not initiate it.
-                // The disappearing view emits `.neutral` itself.
-                .id(bridge.movementJoystickResetEpoch)
-            } else {
-                WorldDPadColumn()
+                .accessibilityIdentifier("world_movement_style_toggle")
             }
-            // Corner toggle: Gamepad icon while on the DPad
-            // (switch to joystick), camera icon while on the
-            // joystick (switch to DPad) — Android's
-            // Gamepad / ControlCamera 18 pt icons, verbatim.
-            Button(action: toggleStyle) {
-                Image(systemName: bridge.movementControlStyle == .joystick
-                    ? "video.fill" : "gamecontroller.fill")
-                    .linkpointFont(18)
-            }
-            .buttonStyle(.bordered)
-            .frame(minWidth: 48, minHeight: 48)
-            .accessibilityLabel(
-                bridge.movementControlStyle == .joystick
-                    ? "Switch to D-Pad" : "Switch to Touch Joystick")
-            .accessibilityIdentifier("world_movement_style_toggle")
+            .padding(12)
+            .padding(.bottom, bottomClearance - 12)
+            .opacity(hardwareInputActive ? 0.45 : 1)
         }
-        .padding(12)
-        .padding(.bottom, bottomClearance - 12)
-        .opacity(hardwareInputActive ? 0.45 : 1)
-    }
 
-    /// Swap styles. The bridge call is the choke point: it
-    /// persists the style, resets the joystick state to
-    /// NEUTRAL (controller fold + dispatch feed), and bumps
-    /// the reset epoch — on EVERY change, whichever screen
-    /// asked. A same-style call is a no-op (D347-10).
-    private func toggleStyle() {
-        let next: MovementControlStyle =
-            bridge.movementControlStyle == .joystick ? .dpad : .joystick
-        bridge.setMovementControlStyle(next)
+        /// Swap styles. The bridge call is the choke point: it
+        /// persists the style, resets the joystick state to
+        /// NEUTRAL (controller fold + dispatch feed), and bumps
+        /// the reset epoch — on EVERY change, whichever screen
+        /// asked. A same-style call is a no-op (D347-10).
+        private func toggleStyle() {
+            let next: MovementControlStyle =
+                bridge.movementControlStyle == .joystick ? .dpad : .joystick
+            bridge.setMovementControlStyle(next)
+        }
     }
-}
 #endif

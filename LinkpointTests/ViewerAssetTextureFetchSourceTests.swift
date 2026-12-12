@@ -5,13 +5,12 @@ import Foundation
 import ImageIO
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ViewerAssetTextureFetchSourceTests: XCTestCase {
-
     /// Generates a small in-memory PNG image via ImageIO so tests exercise real
     /// `ImageIOTextureDecoder.decode` without relying on bundled fixture files.
     private func makeTestImageData(width: Int = 8, height: Int = 8) -> Data {

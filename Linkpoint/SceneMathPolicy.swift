@@ -69,24 +69,30 @@ public enum SceneMath {
         public init(_ x: Float, _ y: Float, _ z: Float) {
             self.x = x; self.y = y; self.z = z
         }
+
         public static let zero = Vec3(0, 0, 0)
         public static func + (a: Vec3, b: Vec3) -> Vec3 {
             Vec3(a.x + b.x, a.y + b.y, a.z + b.z)
         }
+
         public static func - (a: Vec3, b: Vec3) -> Vec3 {
             Vec3(a.x - b.x, a.y - b.y, a.z - b.z)
         }
+
         public static func * (a: Vec3, s: Float) -> Vec3 {
             Vec3(a.x * s, a.y * s, a.z * s)
         }
+
         public func dot(_ o: Vec3) -> Float {
             x * o.x + y * o.y + z * o.z
         }
+
         public func cross(_ o: Vec3) -> Vec3 {
             Vec3(y * o.z - z * o.y,
                  z * o.x - x * o.z,
                  x * o.y - y * o.x)
         }
+
         public func length() -> Float { sqrt(dot(self)) }
         public func normalized(
             eps: Float = 1e-12,
@@ -105,6 +111,7 @@ public enum SceneMath {
         public init(_ x: Float, _ y: Float, _ z: Float, _ w: Float) {
             self.x = x; self.y = y; self.z = z; self.w = w
         }
+
         public static let identity = Quat(0, 0, 0, 1)
         public func conjugate() -> Quat { Quat(-x, -y, -z, w) }
         /// Inverse rotation; rotations here are unit
@@ -118,6 +125,7 @@ public enum SceneMath {
             return l > eps
                 ? Quat(x / l, y / l, z / l, w / l) : fallback
         }
+
         public static func aroundZ(_ angle: Float) -> Quat {
             Quat(0, 0, sin(angle / 2), cos(angle / 2))
         }
@@ -171,7 +179,8 @@ public enum SceneMath {
             px: position.x, py: position.y, pz: position.z,
             qx: rotation.x, qy: rotation.y,
             qz: rotation.z, qw: rotation.w,
-            sx: sx, sy: sy, sz: sz, into: &out)
+            sx: sx, sy: sy, sz: sz, into: &out
+        )
     }
 
     public static func composeTrsMatrix(
@@ -180,7 +189,8 @@ public enum SceneMath {
     ) {
         composeTrsMatrix(
             position: position, rotation: rotation,
-            sx: scale, sy: scale, sz: scale, into: &out)
+            sx: scale, sy: scale, sz: scale, into: &out
+        )
     }
 
     /// Normalize packed (x, y, z) vectors in place,
@@ -221,9 +231,9 @@ public enum SceneMath {
         var i = 0
         while i + 2 < indices.count {
             let ia = indices[i], ib = indices[i + 1], ic = indices[i + 2]
-            if (0..<vertexCount).contains(ia),
-               (0..<vertexCount).contains(ib),
-               (0..<vertexCount).contains(ic) {
+            if (0 ..< vertexCount).contains(ia),
+               (0 ..< vertexCount).contains(ib),
+               (0 ..< vertexCount).contains(ic) {
                 let a = ia * 3, b = ib * 3, c = ic * 3
                 let ux = positions[b] - positions[a]
                 let uy = positions[b + 1] - positions[a + 1]

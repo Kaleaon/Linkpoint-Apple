@@ -152,7 +152,7 @@ struct ChatComposerView: View {
     /// `.sent`, `.consumed`, and `.macro` — the three outcomes
     /// that clear the field — never on `.notConnected` or
     /// `.empty`. Nil until the world view wires it.
-    var onMessageSent: (() -> Void)? = nil
+    var onMessageSent: (() -> Void)?
 
     /// The Presence settings sheet (mirror cycle 343, Android
     /// a60b1d1c `ChatScreen` → `PresenceSettingsDialog`): opened
@@ -174,7 +174,8 @@ struct ChatComposerView: View {
         }
         return MentionCompletion.candidates(
             prefix: prefix, names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName)
+            excluding: bridge.signedInDisplayName
+        )
     }
 
     var body: some View {

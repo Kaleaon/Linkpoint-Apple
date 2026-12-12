@@ -78,7 +78,7 @@
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Text size (Windows spec §2.1, O347.2 iOS reading):
@@ -187,9 +187,9 @@ struct AccessibilitySettingsValue: Equatable {
     /// value.
     static func freshInstall() -> AccessibilitySettingsValue {
         #if canImport(UIKit)
-        let systemReduceMotion = UIAccessibility.isReduceMotionEnabled
+            let systemReduceMotion = UIAccessibility.isReduceMotionEnabled
         #else
-        let systemReduceMotion = false
+            let systemReduceMotion = false
         #endif
         return AccessibilitySettingsValue(
             textScale: .system,
@@ -230,7 +230,7 @@ struct AccessibilitySettingsValue: Equatable {
         reduce_motion=\(reduceMotion)
         captions_mode=\(captionsMode.rawValue)
         """
-        + "\n"
+            + "\n"
     }
 
     /// Fail-safe parse (TextModeSettings pattern): blank
@@ -251,7 +251,7 @@ struct AccessibilitySettingsValue: Equatable {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
-            let key = line[line.startIndex..<eq].trimmingCharacters(in: .whitespaces)
+            let key = line[line.startIndex ..< eq].trimmingCharacters(in: .whitespaces)
             let raw = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             switch key {
             case "colourblind":
@@ -276,6 +276,7 @@ struct AccessibilitySettingsValue: Equatable {
 }
 
 // MARK: - The shell text-scale environment
+
 // `EnvironmentValues.linkpointTextScale` is defined in
 // `UiFontScale.swift` so both `LinkpointCore` (SwiftPM) and
 // the iOS app target share a single definition.
@@ -443,7 +444,6 @@ extension Color {
 /// Follows the CameraPresetStore / LanguagePreferenceStore
 /// shape exactly: one file per account, sanitized names.
 enum AccessibilitySettingsStore {
-
     /// The file name inside the account directory. The
     /// format version lives inside the file (`#
     /// linkpoint-accessibility-settings v1`), not in the

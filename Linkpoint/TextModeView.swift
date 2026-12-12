@@ -252,7 +252,8 @@ struct TextModeView: View {
             // vector-pinned in the factory.
             : PaymentTarget.objectTarget(
                 id: uuid, name: "", localId: object.localId,
-                knownOwnerId: nil, objectOwnerId: nil)
+                knownOwnerId: nil, objectOwnerId: nil
+            )
     }
 
     private func objectCustomActions(for object: TextModeObject) -> [AccessibleRowAction] {
@@ -321,9 +322,9 @@ struct TextModeView: View {
     private var moveSection: some View {
         Section {
             if let selectedLocalId {
-                Stepper("X: \(moveX, specifier: "%.2f")", value: $moveX, in: -256...256, step: 0.5)
-                Stepper("Y: \(moveY, specifier: "%.2f")", value: $moveY, in: -256...256, step: 0.5)
-                Stepper("Z: \(moveZ, specifier: "%.2f")", value: $moveZ, in: 0...4096, step: 0.5)
+                Stepper("X: \(moveX, specifier: "%.2f")", value: $moveX, in: -256 ... 256, step: 0.5)
+                Stepper("Y: \(moveY, specifier: "%.2f")", value: $moveY, in: -256 ... 256, step: 0.5)
+                Stepper("Z: \(moveZ, specifier: "%.2f")", value: $moveZ, in: 0 ... 4096, step: 0.5)
                 Button("Move grabbed object \(selectedLocalId)") {
                     let moved = bridge.moveGrabbedObject(
                         localId: selectedLocalId,

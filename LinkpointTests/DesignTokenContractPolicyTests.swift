@@ -2,9 +2,9 @@
 // contract. Behaviour tests only; UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DesignTokenContractPolicyTests: XCTestCase {
@@ -19,6 +19,7 @@ final class DesignTokenContractPolicyTests: XCTestCase {
         XCTAssertEqual(Set(DesignTokenContractPolicy.canonicalPaletteKeys)
             .intersection(DesignTokenContractPolicy.extensionPaletteKeys).count, 0)
     }
+
     func testIosGapIsExact() {
         XCTAssertEqual(DesignTokenContractPolicy.iosMissingPaletteKeys,
                        ["vaporwave", "retro_os", "cassette", "bauhaus",
@@ -33,6 +34,7 @@ final class DesignTokenContractPolicyTests: XCTestCase {
         XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosPalette("ink"))
         XCTAssertFalse(DesignTokenContractPolicy.isPresentOnIosLayout("swiss"))
     }
+
     func testAliasResolutionAndFallbacks() {
         XCTAssertEqual(DesignTokenContractPolicy.resolveLayoutKey("art_deco"), "rule_rail")
         XCTAssertEqual(DesignTokenContractPolicy.resolveLayoutKey("modern_glass"), "liquid_glass")
@@ -48,35 +50,44 @@ final class DesignTokenContractPolicyTests: XCTestCase {
         XCTAssertTrue(DesignTokenContractPolicy.isCanonicalPalette("pipboy"))
         XCTAssertFalse(DesignTokenContractPolicy.isCanonicalPalette("cyberv"))
     }
+
     func testSurfacePrecedence() {
         XCTAssertEqual(DesignTokenContractPolicy.surfaceTokenOrder.count, 7)
         for token in DesignTokenContractPolicy.surfaceTokenOrder {
             XCTAssertEqual(DesignTokenContractPolicy.surfaceSource(
                 token: token, forceVoid: true, hasExplicit: true,
-                effectiveLight: false), .voidOverride)
+                effectiveLight: false
+            ), .voidOverride)
             XCTAssertEqual(DesignTokenContractPolicy.surfaceSource(
                 token: token, forceVoid: false, hasExplicit: true,
-                effectiveLight: false), .explicit)
+                effectiveLight: false
+            ), .explicit)
         }
         XCTAssertEqual(DesignTokenContractPolicy.surfaceSource(
             token: "surfaceContainerLow", forceVoid: false,
-            hasExplicit: false, effectiveLight: false), .derivedBlendLow)
+            hasExplicit: false, effectiveLight: false
+        ), .derivedBlendLow)
         XCTAssertEqual(DesignTokenContractPolicy.surfaceSource(
             token: "surfaceBright", forceVoid: false,
-            hasExplicit: false, effectiveLight: true), .derivedWhite)
+            hasExplicit: false, effectiveLight: true
+        ), .derivedWhite)
         XCTAssertNil(DesignTokenContractPolicy.surfaceSource(
             token: "bogus", forceVoid: false, hasExplicit: false,
-            effectiveLight: false))
+            effectiveLight: false
+        ))
     }
+
     func testTokenFixesAndDrift() {
         XCTAssertEqual(DesignTokenContractPolicy.ruleRailCornerPt, 0)
         XCTAssertTrue(DesignTokenContractPolicy.pressBodyFontIsSerif)
         XCTAssertEqual(DesignTokenContractPolicy.newCanonicalLayoutNames["swiss"],
                        "Swiss Grid")
         XCTAssertEqual(DesignTokenContractPolicy.driftVerdict(
-            generatedMatchesSnapshot: true, file: "x.swift"), .inSync)
+            generatedMatchesSnapshot: true, file: "x.swift"
+        ), .inSync)
         XCTAssertEqual(DesignTokenContractPolicy.driftVerdict(
-            generatedMatchesSnapshot: false, file: "x.swift"),
-            .drifted(file: "x.swift"))
+            generatedMatchesSnapshot: false, file: "x.swift"
+        ),
+        .drifted(file: "x.swift"))
     }
 }

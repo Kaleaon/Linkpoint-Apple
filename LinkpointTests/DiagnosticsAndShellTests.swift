@@ -1,22 +1,21 @@
 import Foundation
-#if canImport(Observation)
-import Observation
-#endif
 import XCTest
+#if canImport(Observation)
+    import Observation
+#endif
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 #if canImport(SwiftUI)
-import SwiftUI
+    import SwiftUI
 #endif
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DiagnosticsAndShellTests: XCTestCase {
-
     // MARK: - ReportRedactor (docs/BUG-REPORTING-IOS.md T9 vectors)
 
     func testReportRedactorScrubsCredentialsAndHeaders() {
@@ -44,7 +43,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "grid": "agni",
             "avatar": "Test Resident",
             "sessionId": "sensitive-session-uuid",
-            "note": "password=myPass123"
+            "note": "password=myPass123",
         ])
         XCTAssertEqual(redactedContext["grid"], "agni")
         XCTAssertEqual(redactedContext["avatar"], "Test Resident")
@@ -122,7 +121,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "circuitCode": "123456",
             "bearerAuth": "inert_bearer",
             "viewerAssetCap": "https://sim.example.invalid:12043/cap/00000000-0000-0000-0000-000000000001",
-            "userNotes": "connected to 203.0.113.42 with Bearer inert_tok"
+            "userNotes": "connected to 203.0.113.42 with Bearer inert_tok",
         ])
         XCTAssertEqual(redactedMap["grid"], "agni")
         XCTAssertEqual(redactedMap["avatar"], "Test Resident")
@@ -214,8 +213,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
             let palette = Palettes.byKey(key)
             XCTAssertGreaterThanOrEqual(
                 ColorContrast.contrastRatio(
-                    palette.color("warn"), palette.color("surf2")),
-                4.55, "D206: \(key) warn vs surf2")
+                    palette.color("warn"), palette.color("surf2")
+                ),
+                4.55, "D206: \(key) warn vs surf2"
+            )
         }
 
         // D127 pri escapes folded into D206: pri readable on bg, onpri white (pinned above).
@@ -223,8 +224,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
             let palette = Palettes.byKey(key)
             XCTAssertGreaterThanOrEqual(
                 ColorContrast.contrastRatio(
-                    palette.color("pri"), palette.color("bg")),
-                ColorContrast.wcagAAText, "D206: \(key) pri vs bg")
+                    palette.color("pri"), palette.color("bg")
+                ),
+                ColorContrast.wcagAAText, "D206: \(key) pri vs bg"
+            )
         }
     }
 
@@ -387,7 +390,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
     func testDiagnosticsLogBufferRingAndBugReportSchemaV1() throws {
         let buffer = DiagnosticsLogBuffer()
-        for i in 1...350 {
+        for i in 1 ... 350 {
             buffer.add("I/test: line \(i)")
         }
         XCTAssertEqual(buffer.size, 300)
@@ -464,7 +467,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         DiagnosticsSettings.autoSend = false
         defer { DiagnosticsSettings.autoSend = savedAutoSend }
         let reporter = AutoBugReporter(reporter: .shared)
-        for i in 1...65 {
+        for i in 1 ... 65 {
             reporter.recordBreadcrumb(category: "test", message: "crumb \(i) token=secret\(i)")
         }
         let crumbs = reporter.breadcrumbs
@@ -598,7 +601,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let total = AutoBugReporter.maxStoredReports + 5
-        for i in 1...total {
+        for i in 1 ... total {
             let fileURL = tempDir.appendingPathComponent("1700000000000-ios-\(i)-abc.json")
             try "{\"id\":\"\(i)\"}".write(to: fileURL, atomically: true, encoding: .utf8)
         }
@@ -629,37 +632,47 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // All requirements satisfied -> allowed.
         XCTAssertTrue(AutoBugReporter.shouldAutoUpload(
             isTestHarness: false, autoUploadEnabled: true,
-            endpoint: validEndpoint, authKey: validKey))
+            endpoint: validEndpoint, authKey: validKey
+        ))
         XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(
-            endpoint: validEndpoint, authKey: validKey))
+            endpoint: validEndpoint, authKey: validKey
+        ))
 
         // Missing or whitespace-only auth key -> blocked.
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
             isTestHarness: false, autoUploadEnabled: true,
-            endpoint: validEndpoint, authKey: ""))
+            endpoint: validEndpoint, authKey: ""
+        ))
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
             isTestHarness: false, autoUploadEnabled: true,
-            endpoint: validEndpoint, authKey: "   "))
+            endpoint: validEndpoint, authKey: "   "
+        ))
         XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(
-            endpoint: validEndpoint, authKey: ""))
+            endpoint: validEndpoint, authKey: ""
+        ))
 
         // Missing or invalid endpoint -> blocked.
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
             isTestHarness: false, autoUploadEnabled: true,
-            endpoint: "", authKey: validKey))
+            endpoint: "", authKey: validKey
+        ))
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
             isTestHarness: false, autoUploadEnabled: true,
-            endpoint: "http://example.com/report", authKey: validKey))
+            endpoint: "http://example.com/report", authKey: validKey
+        ))
         XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(
-            endpoint: "", authKey: validKey))
+            endpoint: "", authKey: validKey
+        ))
 
         // Auto-send disabled or test harness -> blocked even when endpoint + key exist.
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
             isTestHarness: false, autoUploadEnabled: false,
-            endpoint: validEndpoint, authKey: validKey))
+            endpoint: validEndpoint, authKey: validKey
+        ))
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
             isTestHarness: true, autoUploadEnabled: true,
-            endpoint: validEndpoint, authKey: validKey))
+            endpoint: validEndpoint, authKey: validKey
+        ))
     }
 
     // MARK: - TeleportSession & AccessibilityRemap
@@ -984,7 +997,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
     // MARK: - CrashReportPopup & GitHubBugReportBuilder (Mirror Cycle 84)
 
     func testGitHubBugReportBuilderTruncationRedactionAndCrashPromptLogic() {
-        let longStack = (1...250).map { "frame #\($0) at App.crash(token=secret\($0)) + 0x100" }.joined(separator: "\n")
+        let longStack = (1 ... 250).map { "frame #\($0) at App.crash(token=secret\($0)) + 0x100" }.joined(separator: "\n")
         let report = BugReport(
             id: "1700000000000-ios-1-abc",
             epochMs: 1_700_000_000_000,
@@ -1016,13 +1029,17 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(payload.fullMarkdown.contains("topSecret"))
 
         XCTAssertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: true))
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: true
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: true, isOverlayOpen: false, isUnacknowledged: true))
+            pendingCrash: report, isLoginWorking: true, isOverlayOpen: false, isUnacknowledged: true
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: false, isOverlayOpen: true, isUnacknowledged: true))
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: true, isUnacknowledged: true
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: false))
+            pendingCrash: report, isLoginWorking: false, isOverlayOpen: false, isUnacknowledged: false
+        ))
         XCTAssertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(pendingCrash: nil))
     }
 
@@ -1050,27 +1067,32 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(thresholds, [15, 40, 65, 90])
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false),
+                milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false
+            ),
             "In progress"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false),
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false
+            ),
             "In progress"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false),
+                milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false
+            ),
             "Completed"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true),
+                milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true
+            ),
             "Failed"
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false),
+                milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false
+            ),
             "Completed"
         )
 
@@ -1079,7 +1101,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         let liveSender = UUID(uuidString: "00000000-0000-0000-0000-000000000091")!
         let coalescer = ChatAnnouncementCoalescer(throttleMs: 1_500)
         let scrollback = [
-            AccessibleChatEntry(id: 1, kind: .local, fromName: "Old", fromId: liveSender, text: "Hello", outgoing: false, chatType: 1)
+            AccessibleChatEntry(id: 1, kind: .local, fromName: "Old", fromId: liveSender, text: "Hello", outgoing: false, chatType: 1),
         ]
         XCTAssertFalse(coalescer.ingest(scrollback, mutedIds: [mutedSender]))
         XCTAssertNil(coalescer.flush(nowMs: 1_000, force: true))
@@ -1094,7 +1116,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(coalescer.flush(nowMs: 2_000), "2 new messages. Latest from Bob: Hey there")
         // Next arrival within 1500 ms window waits until window elapses.
         let nextMsg = burst + [
-            AccessibleChatEntry(id: 6, kind: .local, fromName: "Alice", fromId: liveSender, text: "watch out", outgoing: false, chatType: 2)
+            AccessibleChatEntry(id: 6, kind: .local, fromName: "Alice", fromId: liveSender, text: "watch out", outgoing: false, chatType: 2),
         ]
         XCTAssertTrue(coalescer.ingest(nextMsg, mutedIds: [mutedSender]))
         XCTAssertNil(coalescer.flush(nowMs: 2_500))
@@ -1206,198 +1228,201 @@ final class DiagnosticsAndShellTests: XCTestCase {
     // MARK: - Simulator App-Host Integration Tests (Xcode Linkpoint.app Host)
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
-    @MainActor
-    func testAppBundleMetadataAndSessionBridgeInitialization() {
-        let info = Bundle.main.infoDictionary ?? [:]
-        XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
-        XCTAssertEqual(info["CFBundleExecutable"] as? String, "Linkpoint")
-        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
-        XCTAssertNotNil(info["UILaunchScreen"])
+        @MainActor
+        func testAppBundleMetadataAndSessionBridgeInitialization() {
+            let info = Bundle.main.infoDictionary ?? [:]
+            XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.linkpoint.viewer")
+            XCTAssertEqual(info["CFBundleExecutable"] as? String, "Linkpoint")
+            XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
+            XCTAssertNotNil(info["UILaunchScreen"])
 
-        // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
-        XCTAssertEqual(LayoutPacks.all.count, 17)
-        XCTAssertEqual(Palettes.all.count, 56)
-        let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
-        for reached in [false, true] {
-            let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
-                reached: reached,
-                isFailed: false,
-                surface: sampleTheme.scheme.surface,
-                surfaceVariant: sampleTheme.scheme.surfaceVariant,
-                onSurface: sampleTheme.scheme.onSurface,
-                onSurfaceVariant: sampleTheme.scheme.onSurfaceVariant,
-                primary: sampleTheme.scheme.primary,
-                error: sampleTheme.scheme.error,
-                outlineVariant: sampleTheme.scheme.outlineVariant
-            )
-            XCTAssertGreaterThanOrEqual(
-                ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground), 4.45)
-            XCTAssertGreaterThanOrEqual(
-                ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95)
-            XCTAssertGreaterThanOrEqual(
-                ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95)
-        }
-
-        // Priority-aware NSAttributedString queuing attribute verification.
-        if let politePayload = AccessibleControlsDefaults.announcementPayload("Saved", priority: .polite) {
-            let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: politePayload)
-            XCTAssertEqual(attributed.string, "Saved")
-            XCTAssertEqual(
-                attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
-                true
-            )
-        } else {
-            XCTFail("Expected non-nil polite announcement payload")
-        }
-        if let assertivePayload = AccessibleControlsDefaults.announcementPayload("Conflict", priority: .assertive) {
-            let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertivePayload)
-            XCTAssertEqual(attributed.string, "Conflict")
-            XCTAssertEqual(
-                attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
-                false
-            )
-        } else {
-            XCTFail("Expected non-nil assertive announcement payload")
-        }
-
-        // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
-        let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
-        XCTAssertEqual(tiles.count, 25)
-        XCTAssertEqual(tiles.filter(\.center).count, 1)
-        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 0, dy: 10), "North")
-        XCTAssertEqual(RadarAccessibility.compassBearing(dx: 10, dy: 0), "East")
-        XCTAssertEqual(LinkpointLogoSpec.scaledTextSize(20, dynamicTypeScale: 2.0), 40)
-
-        let bridge = SessionBridge()
-        XCTAssertEqual(bridge.state, .idle)
-        XCTAssertFalse(SessionBridge.grids.isEmpty)
-        XCTAssertFalse(bridge.worldInputController.viewportFocused)
-
-        // External SLurl while idle populates pendingLoginDestination and startLocation.
-        let handled = bridge.handleExternalSlurl("secondlife://Welcome%20Hub/100/200/35")
-        XCTAssertTrue(handled)
-        XCTAssertEqual(
-            bridge.pendingLoginDestination,
-            SlurlDestination(region: "Welcome Hub", x: 100, y: 200, z: 35, gridHost: nil)
-        )
-        XCTAssertEqual(bridge.startLocation, "uri:Welcome Hub&100&200&35")
-        bridge.consumePendingLoginDestination()
-        XCTAssertNil(bridge.pendingLoginDestination)
-
-        // Non-SLurl links are ignored cleanly.
-        XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
-    }
-
-    @MainActor
-    func testSessionBridgeObservableGranularityAndCachedTheme() {
-        final class Counter: @unchecked Sendable {
-            var value = 0
-        }
-
-        let bridge = SessionBridge()
-
-        // Reading appearanceTheme must NOT invalidate during hot-path
-        // lighting, minimap, or idle director calls.
-        let themeInvalidations = Counter()
-        withObservationTracking {
-            _ = bridge.appearanceTheme
-        } onChange: {
-            themeInvalidations.value += 1
-        }
-        _ = bridge.syncFilamentLights(
-            cameraPosition: [128, 128, 25],
-            frameInterval: 1.0 / 60.0
-        )
-        bridge.refreshMinimap()
-        bridge.directorTick()
-        XCTAssertEqual(themeInvalidations.value, 0)
-
-        // Renderer-only per-frame bindings are @ObservationIgnored:
-        // flipping waterUnderwater via syncFilamentLights must not
-        // notify SwiftUI observers.
-        let ignoredInvalidations = Counter()
-        withObservationTracking {
-            _ = bridge.filamentLightCount
-            _ = bridge.waterUnderwater
-            _ = bridge.waterFogBinding
-            _ = bridge.projectorMaterialBinding
-        } onChange: {
-            ignoredInvalidations.value += 1
-        }
-        _ = bridge.syncFilamentLights(
-            cameraPosition: [128, 128, 5],
-            frameInterval: 1.0 / 60.0
-        )
-        XCTAssertTrue(bridge.waterUnderwater)
-        XCTAssertEqual(ignoredInvalidations.value, 0)
-
-        // Switching palette updates appearanceTheme once and notifies
-        // observers of appearanceTheme.
-        let initialPaletteKey = bridge.appearancePaletteKey
-        let targetPaletteKey = initialPaletteKey == "lcars" ? "ink" : "lcars"
-        let paletteChangeInvalidations = Counter()
-        withObservationTracking {
-            _ = bridge.appearanceTheme
-        } onChange: {
-            paletteChangeInvalidations.value += 1
-        }
-        bridge.setPalette(targetPaletteKey)
-        XCTAssertEqual(paletteChangeInvalidations.value, 1)
-        XCTAssertEqual(bridge.appearanceTheme.palette.key, targetPaletteKey)
-
-        // Re-applying the same palette key is a cache hit with zero
-        // invalidations.
-        let repeatPaletteInvalidations = Counter()
-        withObservationTracking {
-            _ = bridge.appearanceTheme
-        } onChange: {
-            repeatPaletteInvalidations.value += 1
-        }
-        bridge.setPalette(targetPaletteKey)
-        XCTAssertEqual(repeatPaletteInvalidations.value, 0)
-
-        // Restore original palette key.
-        bridge.setPalette(initialPaletteKey)
-    }
-
-    @MainActor
-    func testAccessibleActionRowContainerAndCustomActions() {
-        var triggered: [String] = []
-        let row = AccessibleActionRow(
-            customActions: [
-                AccessibleRowAction(name: "Touch") { triggered.append("touch") },
-                AccessibleRowAction(name: "   ") { triggered.append("ignored") },
-                AccessibleRowAction(name: "Folder actions") { triggered.append("folder") },
-            ],
-            minHeight: 20
-        ) {
-            HStack {
-                Text("Object 42")
-                Button("Touch") { triggered.append("button") }
+            // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
+            XCTAssertEqual(LayoutPacks.all.count, 17)
+            XCTAssertEqual(Palettes.all.count, 56)
+            let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
+            for reached in [false, true] {
+                let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                    reached: reached,
+                    isFailed: false,
+                    surface: sampleTheme.scheme.surface,
+                    surfaceVariant: sampleTheme.scheme.surfaceVariant,
+                    onSurface: sampleTheme.scheme.onSurface,
+                    onSurfaceVariant: sampleTheme.scheme.onSurfaceVariant,
+                    primary: sampleTheme.scheme.primary,
+                    error: sampleTheme.scheme.error,
+                    outlineVariant: sampleTheme.scheme.outlineVariant
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground), 4.45
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground), 2.95
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground), 2.95
+                )
             }
-        }
-        XCTAssertEqual(row.minHeight, AccessibleControlsDefaults.minControlRowHeight)
-        XCTAssertEqual(row.customActions.map(\.name), ["Touch", "Folder actions"])
-        row.customActions.forEach { $0.handler() }
-        XCTAssertEqual(triggered, ["touch", "folder"])
-        _ = row.body
 
-        let plainRow = AccessibleActionRow {
-            Text("Plain action row")
-        }
-        XCTAssertTrue(plainRow.customActions.isEmpty)
-        XCTAssertEqual(plainRow.minHeight, AccessibleControlsDefaults.minControlRowHeight)
-        _ = plainRow.body
-    }
+            // Priority-aware NSAttributedString queuing attribute verification.
+            if let politePayload = AccessibleControlsDefaults.announcementPayload("Saved", priority: .polite) {
+                let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: politePayload)
+                XCTAssertEqual(attributed.string, "Saved")
+                XCTAssertEqual(
+                    attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                    true
+                )
+            } else {
+                XCTFail("Expected non-nil polite announcement payload")
+            }
+            if let assertivePayload = AccessibleControlsDefaults.announcementPayload("Conflict", priority: .assertive) {
+                let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertivePayload)
+                XCTAssertEqual(attributed.string, "Conflict")
+                XCTAssertEqual(
+                    attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                    false
+                )
+            } else {
+                XCTFail("Expected non-nil assertive announcement payload")
+            }
 
-    @MainActor
-    func testSessionBridgeNotecardSessionUsesEphemeralNoCacheConfiguration() {
-        let bridge = SessionBridge()
-        let config = bridge.notecardSessionConfiguration
-        XCTAssertNil(config.urlCache)
-        XCTAssertNil(config.httpCookieStorage)
-        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
-    }
+            // Mirror Cycle 81 map grid, radar compass, and logo scaling parity.
+            let tiles = MapGridAccessibility.tilesAround(gridX: 1000, gridY: 1000)
+            XCTAssertEqual(tiles.count, 25)
+            XCTAssertEqual(tiles.filter(\.center).count, 1)
+            XCTAssertEqual(RadarAccessibility.compassBearing(dx: 0, dy: 10), "North")
+            XCTAssertEqual(RadarAccessibility.compassBearing(dx: 10, dy: 0), "East")
+            XCTAssertEqual(LinkpointLogoSpec.scaledTextSize(20, dynamicTypeScale: 2.0), 40)
+
+            let bridge = SessionBridge()
+            XCTAssertEqual(bridge.state, .idle)
+            XCTAssertFalse(SessionBridge.grids.isEmpty)
+            XCTAssertFalse(bridge.worldInputController.viewportFocused)
+
+            // External SLurl while idle populates pendingLoginDestination and startLocation.
+            let handled = bridge.handleExternalSlurl("secondlife://Welcome%20Hub/100/200/35")
+            XCTAssertTrue(handled)
+            XCTAssertEqual(
+                bridge.pendingLoginDestination,
+                SlurlDestination(region: "Welcome Hub", x: 100, y: 200, z: 35, gridHost: nil)
+            )
+            XCTAssertEqual(bridge.startLocation, "uri:Welcome Hub&100&200&35")
+            bridge.consumePendingLoginDestination()
+            XCTAssertNil(bridge.pendingLoginDestination)
+
+            // Non-SLurl links are ignored cleanly.
+            XCTAssertFalse(bridge.handleExternalSlurl("https://example.com/not-a-slurl"))
+        }
+
+        @MainActor
+        func testSessionBridgeObservableGranularityAndCachedTheme() {
+            final class Counter: @unchecked Sendable {
+                var value = 0
+            }
+
+            let bridge = SessionBridge()
+
+            // Reading appearanceTheme must NOT invalidate during hot-path
+            // lighting, minimap, or idle director calls.
+            let themeInvalidations = Counter()
+            withObservationTracking {
+                _ = bridge.appearanceTheme
+            } onChange: {
+                themeInvalidations.value += 1
+            }
+            _ = bridge.syncFilamentLights(
+                cameraPosition: [128, 128, 25],
+                frameInterval: 1.0 / 60.0
+            )
+            bridge.refreshMinimap()
+            bridge.directorTick()
+            XCTAssertEqual(themeInvalidations.value, 0)
+
+            // Renderer-only per-frame bindings are @ObservationIgnored:
+            // flipping waterUnderwater via syncFilamentLights must not
+            // notify SwiftUI observers.
+            let ignoredInvalidations = Counter()
+            withObservationTracking {
+                _ = bridge.filamentLightCount
+                _ = bridge.waterUnderwater
+                _ = bridge.waterFogBinding
+                _ = bridge.projectorMaterialBinding
+            } onChange: {
+                ignoredInvalidations.value += 1
+            }
+            _ = bridge.syncFilamentLights(
+                cameraPosition: [128, 128, 5],
+                frameInterval: 1.0 / 60.0
+            )
+            XCTAssertTrue(bridge.waterUnderwater)
+            XCTAssertEqual(ignoredInvalidations.value, 0)
+
+            // Switching palette updates appearanceTheme once and notifies
+            // observers of appearanceTheme.
+            let initialPaletteKey = bridge.appearancePaletteKey
+            let targetPaletteKey = initialPaletteKey == "lcars" ? "ink" : "lcars"
+            let paletteChangeInvalidations = Counter()
+            withObservationTracking {
+                _ = bridge.appearanceTheme
+            } onChange: {
+                paletteChangeInvalidations.value += 1
+            }
+            bridge.setPalette(targetPaletteKey)
+            XCTAssertEqual(paletteChangeInvalidations.value, 1)
+            XCTAssertEqual(bridge.appearanceTheme.palette.key, targetPaletteKey)
+
+            // Re-applying the same palette key is a cache hit with zero
+            // invalidations.
+            let repeatPaletteInvalidations = Counter()
+            withObservationTracking {
+                _ = bridge.appearanceTheme
+            } onChange: {
+                repeatPaletteInvalidations.value += 1
+            }
+            bridge.setPalette(targetPaletteKey)
+            XCTAssertEqual(repeatPaletteInvalidations.value, 0)
+
+            // Restore original palette key.
+            bridge.setPalette(initialPaletteKey)
+        }
+
+        @MainActor
+        func testAccessibleActionRowContainerAndCustomActions() {
+            var triggered: [String] = []
+            let row = AccessibleActionRow(
+                customActions: [
+                    AccessibleRowAction(name: "Touch") { triggered.append("touch") },
+                    AccessibleRowAction(name: "   ") { triggered.append("ignored") },
+                    AccessibleRowAction(name: "Folder actions") { triggered.append("folder") },
+                ],
+                minHeight: 20
+            ) {
+                HStack {
+                    Text("Object 42")
+                    Button("Touch") { triggered.append("button") }
+                }
+            }
+            XCTAssertEqual(row.minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            XCTAssertEqual(row.customActions.map(\.name), ["Touch", "Folder actions"])
+            row.customActions.forEach { $0.handler() }
+            XCTAssertEqual(triggered, ["touch", "folder"])
+            _ = row.body
+
+            let plainRow = AccessibleActionRow {
+                Text("Plain action row")
+            }
+            XCTAssertTrue(plainRow.customActions.isEmpty)
+            XCTAssertEqual(plainRow.minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            _ = plainRow.body
+        }
+
+        @MainActor
+        func testSessionBridgeNotecardSessionUsesEphemeralNoCacheConfiguration() {
+            let bridge = SessionBridge()
+            let config = bridge.notecardSessionConfiguration
+            XCTAssertNil(config.urlCache)
+            XCTAssertNil(config.httpCookieStorage)
+            XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        }
     #endif
 
     // MARK: - Ephemeral URLSession for Notecard Fetches
@@ -1444,10 +1469,12 @@ final class DiagnosticsAndShellTests: XCTestCase {
         // (Android 41e8d244, Login.kt Grid termsUrl).
         XCTAssertEqual(
             GridTerms.termsUrl(forGridKey: "agni")?.absoluteString,
-            "https://lindenlab.com/legal/second-life-terms-and-conditions")
+            "https://lindenlab.com/legal/second-life-terms-and-conditions"
+        )
         XCTAssertEqual(
             GridTerms.termsUrl(forGridKey: "aditi")?.absoluteString,
-            "https://lindenlab.com/legal/second-life-terms-and-conditions")
+            "https://lindenlab.com/legal/second-life-terms-and-conditions"
+        )
         // Every other grid has no known terms URL — the login
         // screen falls back to telling the user to read the terms
         // published by that grid on its own website.
@@ -1577,13 +1604,15 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(LocalRegionStatus.failed(message: "Port in use").isHosting)
 
         let deviceOnly = LocalRegionStatus.hosting(
-            loginURL: "http://127.0.0.1:9000/", shareable: false, inviteCode: "12345678")
+            loginURL: "http://127.0.0.1:9000/", shareable: false, inviteCode: "12345678"
+        )
         XCTAssertTrue(deviceOnly.isHosting)
         XCTAssertEqual(deviceOnly.activeLoginURL, "http://127.0.0.1:9000/")
         XCTAssertNil(deviceOnly.activeInviteCode)
 
         let shared = LocalRegionStatus.hosting(
-            loginURL: "http://192.168.1.42:9000/", shareable: true, inviteCode: "87654321")
+            loginURL: "http://192.168.1.42:9000/", shareable: true, inviteCode: "87654321"
+        )
         XCTAssertTrue(shared.isHosting)
         XCTAssertEqual(shared.activeLoginURL, "http://192.168.1.42:9000/")
         XCTAssertEqual(shared.activeInviteCode, "87654321")
@@ -1599,14 +1628,16 @@ final class DiagnosticsAndShellTests: XCTestCase {
         for pack in LayoutPacks.all {
             XCTAssertNotNil(
                 LpLayoutModel.geometry[pack.key],
-                "Missing LpPackGeometry for pack \(pack.key)")
+                "Missing LpPackGeometry for pack \(pack.key)"
+            )
             XCTAssertEqual(LpLayoutModel.geometryFor(pack.key).packKey, pack.key)
             for vp in viewports {
                 let state = LpLayoutModel.defaultState(pack.key, viewport: vp)
                 let errors = LpLayoutModel.validate(state)
                 XCTAssertTrue(
                     errors.isEmpty,
-                    "Validation errors for pack \(pack.key) at \(vp.width)x\(vp.height): \(errors)")
+                    "Validation errors for pack \(pack.key) at \(vp.width)x\(vp.height): \(errors)"
+                )
             }
         }
     }
@@ -1707,7 +1738,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         // Repeated reads with identical keys must hit the cache.
         let initialTheme = cache.theme
-        for _ in 0..<25 {
+        for _ in 0 ..< 25 {
             let hit = cache.resolve(paletteKey: "ink", layoutKey: "polished", glassEffectsEnabled: true)
             XCTAssertEqual(hit, initialTheme)
         }
@@ -1741,7 +1772,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         let uncachedStart = CFAbsoluteTimeGetCurrent()
         var lastUncached = LinkpointTheme.default
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             lastUncached = LinkpointTheme.resolve(
                 paletteKey: paletteKey,
                 layoutKey: layoutKey,
@@ -1757,7 +1788,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         )
         let cachedStart = CFAbsoluteTimeGetCurrent()
         var lastCached = LinkpointTheme.default
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             lastCached = cache.resolve(
                 paletteKey: paletteKey,
                 layoutKey: layoutKey,
@@ -1851,6 +1882,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             }
         }
     }
+
     // MARK: - Single-report lookup, lazy .ics export & cached formatters
 
     func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {
@@ -1864,7 +1896,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         let encoder = JSONEncoder()
         var targetReport: BugReport?
-        for i in 0..<5 {
+        for i in 0 ..< 5 {
             let id = "\(prefix)-\(i)"
             let report = BugReport(
                 id: id,
@@ -1915,52 +1947,52 @@ final class DiagnosticsAndShellTests: XCTestCase {
             results[idx] = formatted
             lock.unlock()
         }
-        for idx in 0..<iterations {
+        for idx in 0 ..< iterations {
             XCTAssertEqual(results[idx], idx.isMultiple(of: 2) ? "20231114T221320Z" : "19700101T000000Z")
         }
     }
 
     #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
-    func testGroupNoticeIcsTransferableProducesByteIdenticalOutput() throws {
-        let gId = UUID(uuidString: "00000000-0000-0000-0000-000000000042")!
-        let nId = UUID(uuidString: "00000000-0000-0000-0000-000000000043")!
-        let notice = GroupNoticeRow(
-            id: nId,
-            groupId: gId,
-            groupName: "Builders Guild",
-            fromName: "Alice Resident",
-            subject: "Live DJ Party 2026-12-15 20:30 SLT",
-            body: "Join us at secondlife://Welcome%20Hub/128/128/25 for a party!",
-            timestampMs: 1_700_000_000_000,
-            hasAttachment: false,
-            attachmentAssetType: nil,
-            attachmentName: nil,
-            attachmentState: .available
-        )
-        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
-        let utc = TimeZone(secondsFromGMT: 0)!
-        let expectedEvent = GroupIcs.event(for: notice, now: fixedNow, defaultTimeZone: utc)
-        let expectedText = try XCTUnwrap(GroupIcs.build(expectedEvent))
-        let expectedFileName = GroupIcs.fileName(summary: expectedEvent.summary)
+        func testGroupNoticeIcsTransferableProducesByteIdenticalOutput() throws {
+            let gId = UUID(uuidString: "00000000-0000-0000-0000-000000000042")!
+            let nId = UUID(uuidString: "00000000-0000-0000-0000-000000000043")!
+            let notice = GroupNoticeRow(
+                id: nId,
+                groupId: gId,
+                groupName: "Builders Guild",
+                fromName: "Alice Resident",
+                subject: "Live DJ Party 2026-12-15 20:30 SLT",
+                body: "Join us at secondlife://Welcome%20Hub/128/128/25 for a party!",
+                timestampMs: 1_700_000_000_000,
+                hasAttachment: false,
+                attachmentAssetType: nil,
+                attachmentName: nil,
+                attachmentState: .available
+            )
+            let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
+            let utc = TimeZone(secondsFromGMT: 0)!
+            let expectedEvent = GroupIcs.event(for: notice, now: fixedNow, defaultTimeZone: utc)
+            let expectedText = try XCTUnwrap(GroupIcs.build(expectedEvent))
+            let expectedFileName = GroupIcs.fileName(summary: expectedEvent.summary)
 
-        let transferable = GroupNoticeIcsTransferable(notice: notice)
-        XCTAssertTrue(transferable.canExport)
-        XCTAssertEqual(transferable.suggestedFileName, expectedFileName)
+            let transferable = GroupNoticeIcsTransferable(notice: notice)
+            XCTAssertTrue(transferable.canExport)
+            XCTAssertEqual(transferable.suggestedFileName, expectedFileName)
 
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("linkpoint-ics-test-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-ics-test-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let exportedURL = try transferable.writeTemporaryIcsFile(
-            now: fixedNow,
-            defaultTimeZone: utc,
-            directory: tempDir
-        )
-        XCTAssertEqual(exportedURL.lastPathComponent, expectedFileName)
-        let exportedText = try String(contentsOf: exportedURL, encoding: .utf8)
-        XCTAssertEqual(exportedText, expectedText)
-    }
+            let exportedURL = try transferable.writeTemporaryIcsFile(
+                now: fixedNow,
+                defaultTimeZone: utc,
+                directory: tempDir
+            )
+            XCTAssertEqual(exportedURL.lastPathComponent, expectedFileName)
+            let exportedText = try String(contentsOf: exportedURL, encoding: .utf8)
+            XCTAssertEqual(exportedText, expectedText)
+        }
     #endif
 
     func testGitHubBugReportBuilderCachedFormatterOutputUnchanged() {
@@ -2006,8 +2038,8 @@ final class DiagnosticsAndShellTests: XCTestCase {
         }
 
         let encoder = JSONEncoder()
-        let sampleDetail = (0..<40).map { "frame #\($0) at Linkpoint.Renderer.draw() + 0x100" }.joined(separator: "\n")
-        for i in 0..<50 {
+        let sampleDetail = (0 ..< 40).map { "frame #\($0) at Linkpoint.Renderer.draw() + 0x100" }.joined(separator: "\n")
+        for i in 0 ..< 50 {
             let id = "\(prefix)-\(String(format: "%02d", i))"
             let report = BugReport(
                 id: id,
@@ -2031,14 +2063,14 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         let loadAllStart = ProcessInfo.processInfo.systemUptime
         var scannedReport: BugReport?
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             scannedReport = DiagnosticsReporter.shared.pendingReports().first(where: { $0.id == targetId })
         }
         let loadAllElapsed = ProcessInfo.processInfo.systemUptime - loadAllStart
 
         let singleStart = ProcessInfo.processInfo.systemUptime
         var singleReport: BugReport?
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             singleReport = DiagnosticsReporter.shared.pendingReport(id: targetId)
         }
         let singleElapsed = ProcessInfo.processInfo.systemUptime - singleStart
@@ -2063,7 +2095,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         let uncachedStart = ProcessInfo.processInfo.systemUptime
         var uncachedStamp = ""
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             for date in [event.stamp, event.start, event.end] {
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
@@ -2076,7 +2108,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         let cachedStart = ProcessInfo.processInfo.systemUptime
         var builtIcs: String?
-        for _ in 0..<iterations {
+        for _ in 0 ..< iterations {
             builtIcs = GroupIcs.build(event)
         }
         let cachedElapsed = ProcessInfo.processInfo.systemUptime - cachedStart

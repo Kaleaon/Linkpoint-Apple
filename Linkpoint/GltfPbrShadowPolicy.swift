@@ -38,6 +38,7 @@ public enum GltfPbrShadowPolicy {
         case metallicRoughness
         case emissive
     }
+
     public static let slots: [TextureSlot] = TextureSlot.allCases
     public static let perSlotKhrTextureTransform = true
     public static let ormChannelOrder = "R=occlusion,G=roughness,B=metallic"
@@ -62,14 +63,17 @@ public enum GltfPbrShadowPolicy {
     public static func clampRoughness(_ v: Double) -> Double {
         min(1.0, max(minRoughness, v))
     }
+
     public static func clampMetallic(_ v: Double) -> Double {
         min(1.0, max(0.0, v))
     }
+
     /// ORM texel multiplies the resolved factors (PR #121:
     /// roughness = clamp(mr.g * factor), metallic likewise).
     public static func effectiveRoughness(factor: Double, ormG: Double) -> Double {
         clampRoughness(ormG * factor)
     }
+
     public static func effectiveMetallic(factor: Double, ormB: Double) -> Double {
         clampMetallic(ormB * factor)
     }
@@ -84,15 +88,19 @@ public enum GltfPbrShadowPolicy {
         if mode == .opaque { return 1.0 }
         return min(1.0, max(0.0, faceAlpha * baseColorAlpha))
     }
+
     public static func alphaCutoff(mode: AlphaMode, materialCutoff: Double) -> Double {
         mode == .mask ? materialCutoff : 0.0
     }
+
     public static func isPbr(hasMaterial: Bool, isJelly: Bool) -> Bool {
         hasMaterial && !isJelly
     }
+
     public static func emissive(isJelly: Bool, resolved: [Double]) -> [Double] {
         isJelly ? [0, 0, 0] : resolved
     }
+
     /// doubleSided disables back-face culling in both the
     /// colour and shadow-depth passes (PR #121 wantCull).
     public static func cullBackFaces(doubleSided: Bool) -> Bool {
@@ -132,6 +140,7 @@ public enum GltfPbrShadowPolicy {
     public static var shadowFarMetres: Double {
         shadowLightDistanceMetres * 2.5
     }
+
     public static let shadowPolygonOffsetFactor = 2.0
     public static let shadowPolygonOffsetUnits = 4.0
 
@@ -158,9 +167,11 @@ public enum GltfPbrShadowPolicy {
     public static func pcfBias(ndl: Double) -> Double {
         max(shadowBias * (1.0 - ndl), shadowBias * shadowBiasFloorFraction)
     }
+
     public static func shadowTexel(mapSize: Int) -> Double {
         mapSize > 0 ? 1.0 / Double(mapSize) : shadowTexelFallback
     }
+
     /// Lit fraction from the 4 taps, mixed by strength x fade;
     /// inactive shadow returns fully lit (1.0).
     public static func pcfLitFraction(
@@ -188,11 +199,13 @@ public enum GltfPbrShadowPolicy {
         guard lightDirLength >= minLightDirectionLength else { return false }
         return lightDirZ / lightDirLength > minLightElevationRatio
     }
+
     /// Texel snapping of the light-view translation suppresses
     /// shimmer: snap down to whole shadow texels in world units.
     public static func texelWorldSize(mapSize: Int) -> Double {
         (shadowHalfExtentMetres * 2.0) / Double(max(1, mapSize))
     }
+
     public static func snappedTranslation(_ v: Double, mapSize: Int) -> Double {
         let t = texelWorldSize(mapSize: mapSize)
         return (v / t).rounded(.down) * t

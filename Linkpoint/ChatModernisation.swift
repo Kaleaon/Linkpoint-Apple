@@ -72,7 +72,6 @@ struct MentionMatch: Equatable {
 /// (word boundaries, case-insensitive) against the resident's
 /// name forms, `@`-prefixed or bare.
 enum MentionDetector {
-
     /// The name forms that count as addressing `fullName`: the
     /// full name, the first name, and the last name when it is
     /// not the generic "Resident" (pc-verbatim, order kept).
@@ -121,12 +120,13 @@ enum MentionDetector {
             if atBoundary {
                 for form in lowerForms {
                     guard i + form.count <= lowered.count else { continue }
-                    if Array(lowered[i..<(i + form.count)]) == form {
+                    if Array(lowered[i ..< (i + form.count)]) == form {
                         let end = i + form.count
                         if end >= lowered.count || !isWordChar(lowered[end]) {
                             out.append(MentionMatch(
                                 start: i, endExclusive: end,
-                                token: String(chars[i..<end])))
+                                token: String(chars[i ..< end])
+                            ))
                             i = end
                             matched = true
                             break
@@ -298,7 +298,6 @@ enum GroupSnooze {
 /// sanitized account pieces, atomic writes. The shell owns the
 /// file; the format version lives inside it.
 enum GroupSnoozeStore {
-
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-group-snooze
     /// v1`), not in the name.
@@ -354,12 +353,15 @@ enum TornOffConversations {
     static func detach(_ detached: Set<UUID>, partner: UUID) -> Set<UUID> {
         detached.union([partner])
     }
+
     static func reattach(_ detached: Set<UUID>, partner: UUID) -> Set<UUID> {
         detached.subtracting([partner])
     }
+
     static func isDetached(_ detached: Set<UUID>, partner: UUID) -> Bool {
         detached.contains(partner)
     }
+
     /// Detached partners that still have a conversation (prune on
     /// rebuild).
     static func prune(_ detached: Set<UUID>, livePartners: Set<UUID>) -> Set<UUID> {

@@ -5,9 +5,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class HttpResponseCapPolicyTests: XCTestCase {
@@ -43,7 +43,8 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         try HttpResponseCapPolicy.checkDeclaredLength(-1, limit: 64 * 1024)
         try HttpResponseCapPolicy.checkDeclaredLength(64 * 1024, limit: 64 * 1024)
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.checkDeclaredLength(100 * 1024 * 1024, limit: 64 * 1024)) {
+            try HttpResponseCapPolicy.checkDeclaredLength(100 * 1024 * 1024, limit: 64 * 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseCapError,
                            .declaredLengthExceeds(declared: 100 * 1024 * 1024, limit: 64 * 1024))
         }
@@ -61,7 +62,8 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         total = try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 40 * 1024, limit: 40 * 1024)
         XCTAssertEqual(total, 40 * 1024)
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 1, limit: 40 * 1024)) {
+            try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 1, limit: 40 * 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseCapError, .bodyExceeds(limit: 40 * 1024))
         }
     }

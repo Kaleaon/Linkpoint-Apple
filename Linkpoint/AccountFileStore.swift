@@ -11,7 +11,6 @@ import Foundation
 /// Reusable per-account file store rooted at
 /// `<root>/linkpoint/<category>/<sanitizedGrid>_<sanitizedName>/`.
 struct AccountFileStore {
-
     /// Sanitization policy for path tokens (grid key, avatar name, file stem).
     enum SanitizationPolicy: Equatable {
         /// Keeps consecutive `_` characters intact (legacy behaviour of the

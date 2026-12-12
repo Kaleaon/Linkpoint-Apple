@@ -76,10 +76,10 @@
 
 import Foundation
 #if canImport(CoreTransferable)
-import CoreTransferable
+    import CoreTransferable
 #endif
 #if canImport(UniformTypeIdentifiers)
-import UniformTypeIdentifiers
+    import UniformTypeIdentifiers
 #endif
 
 // MARK: - Trunk bounds (documented, NOT enforced here)
@@ -437,21 +437,39 @@ enum GroupIcs {
     /// summer) — the trunk's `SLT_ZONE`.
     static let sltTimeZone = TimeZone(identifier: "America/Los_Angeles")!
 
-    private static let isoDateTime = try! NSRegularExpression(
-        pattern: #"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?\b"#)
-    private static let usDateTime = try! NSRegularExpression(
-        pattern: #"\b(\d{1,2})/(\d{1,2})/(20\d{2})(?:\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)?)?\b"#)
-    private static let timeAmpm = try! NSRegularExpression(
-        pattern: #"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)\s*(SLT|PST|PDT|UTC|GMT)?\b"#)
-    private static let slurlPattern = try! NSRegularExpression(
-        pattern: #"secondlife://[^\s<>"]+"#, options: .caseInsensitive)
-    private static let eventHint = try! NSRegularExpression(
-        pattern: #"\b(event|party|dj|live|meeting|class|show|concert|set|slt|am|pm|20\d{2}-\d{1,2}-\d{1,2})\b"#,
-        options: .caseInsensitive)
-    private static let zoneToken = try! NSRegularExpression(
-        pattern: #"\b(SLT|PST|PDT)\b"#, options: .caseInsensitive)
-    private static let utcToken = try! NSRegularExpression(
-        pattern: #"\b(UTC|GMT)\b"#, options: .caseInsensitive)
+    private static func compileRegex(
+        _ pattern: String,
+        options: NSRegularExpression.Options = []
+    ) -> NSRegularExpression {
+        do {
+            return try NSRegularExpression(pattern: pattern, options: options)
+        } catch {
+            preconditionFailure("Invalid regex pattern: \(error)")
+        }
+    }
+
+    private static let isoDateTime = compileRegex(
+        #"\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?\b"#
+    )
+    private static let usDateTime = compileRegex(
+        #"\b(\d{1,2})/(\d{1,2})/(20\d{2})(?:\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)?)?\b"#
+    )
+    private static let timeAmpm = compileRegex(
+        #"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)\s*(SLT|PST|PDT|UTC|GMT)?\b"#
+    )
+    private static let slurlPattern = compileRegex(
+        #"secondlife://[^\s<>"]+"#, options: .caseInsensitive
+    )
+    private static let eventHint = compileRegex(
+        #"\b(event|party|dj|live|meeting|class|show|concert|set|slt|am|pm|20\d{2}-\d{1,2}-\d{1,2})\b"#,
+        options: .caseInsensitive
+    )
+    private static let zoneToken = compileRegex(
+        #"\b(SLT|PST|PDT)\b"#, options: .caseInsensitive
+    )
+    private static let utcToken = compileRegex(
+        #"\b(UTC|GMT)\b"#, options: .caseInsensitive
+    )
 
     /// Heuristic for highlighting calendar export on
     /// event-oriented notices, verbatim from the trunk's
@@ -520,10 +538,10 @@ enum GroupIcs {
         if let match = isoDateTime.firstMatch(in: text) {
             let groups = groupsOf(match, in: text)
             if let year = Int(groups[1]), let month = Int(groups[2]), let day = Int(groups[3]),
-               (1...12).contains(month), (1...31).contains(day) {
+               (1 ... 12).contains(month), (1 ... 31).contains(day) {
                 let hour = Int(groups[4]) ?? 12
                 let minute = Int(groups[5]) ?? 0
-                if (0...23).contains(hour), (0...59).contains(minute),
+                if (0 ... 23).contains(hour), (0 ... 59).contains(minute),
                    let date = dateInZone(year: year, month: month, day: day, hour: hour, minute: minute, zone: zone) {
                     return date
                 }
@@ -532,11 +550,11 @@ enum GroupIcs {
         if let match = usDateTime.firstMatch(in: text) {
             let groups = groupsOf(match, in: text)
             if let month = Int(groups[1]), let day = Int(groups[2]), let year = Int(groups[3]),
-               (1...12).contains(month), (1...31).contains(day) {
+               (1 ... 12).contains(month), (1 ... 31).contains(day) {
                 let rawHour = Int(groups[4])
                 let minute = Int(groups[5]) ?? 0
                 let hour = rawHour.map { to24Hour($0, ampm: groups[6]) } ?? 12
-                if (0...23).contains(hour), (0...59).contains(minute),
+                if (0 ... 23).contains(hour), (0 ... 59).contains(minute),
                    let date = dateInZone(year: year, month: month, day: day, hour: hour, minute: minute, zone: zone) {
                     return date
                 }
@@ -544,7 +562,7 @@ enum GroupIcs {
         }
         if let match = timeAmpm.firstMatch(in: text) {
             let groups = groupsOf(match, in: text)
-            if let rawHour = Int(groups[1]), (1...12).contains(rawHour) {
+            if let rawHour = Int(groups[1]), (1 ... 12).contains(rawHour) {
                 let minute = Int(groups[2]) ?? 0
                 let hour = to24Hour(rawHour, ampm: groups[3])
                 let token = groups[4].uppercased()
@@ -554,7 +572,7 @@ enum GroupIcs {
                 case "UTC", "GMT": tokenZone = TimeZone(secondsFromGMT: 0)!
                 default: tokenZone = zone
                 }
-                if (0...59).contains(minute) {
+                if (0 ... 59).contains(minute) {
                     var calendar = Calendar(identifier: .gregorian)
                     calendar.timeZone = tokenZone
                     let today = calendar.dateComponents([.year, .month, .day], from: now)
@@ -576,7 +594,8 @@ enum GroupIcs {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let truncated = calendar.date(
-            from: calendar.dateComponents([.year, .month, .day, .hour], from: now))!
+            from: calendar.dateComponents([.year, .month, .day, .hour], from: now)
+        )!
         return truncated.addingTimeInterval(3600)
     }
 
@@ -669,7 +688,7 @@ enum GroupIcs {
         if let location = event.location, !location.isEmpty {
             lines.append("LOCATION:\(escape(location))")
         }
-        for minutes in event.reminders where (0...40320).contains(minutes) {
+        for minutes in event.reminders where (0 ... 40320).contains(minutes) {
             lines += [
                 "BEGIN:VALARM",
                 "ACTION:DISPLAY",
@@ -714,7 +733,7 @@ enum GroupIcs {
     /// `groupValues`.
     private static func groupsOf(_ match: NSTextCheckingResult, in text: String) -> [String] {
         var out: [String] = [""]
-        for index in 1..<match.numberOfRanges {
+        for index in 1 ..< match.numberOfRanges {
             let range = match.range(at: index)
             if range.location != NSNotFound, let swiftRange = Range(range, in: text) {
                 out.append(String(text[swiftRange]))
@@ -732,60 +751,60 @@ enum GroupIcs {
 }
 
 #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
-enum GroupNoticeIcsExportError: Error {
-    case unbuildableEvent
-}
-
-/// Lazy `Transferable` wrapper for exporting a `GroupNoticeRow` as
-/// an RFC 5545 `.ics` calendar file via `ShareLink`. Neither `.ics`
-/// text generation nor temporary file writes occur during SwiftUI
-/// view evaluation — both run only inside the `FileRepresentation`
-/// export closure when the user invokes Share.
-struct GroupNoticeIcsTransferable: Transferable, Sendable, Equatable {
-    let notice: GroupNoticeRow
-
-    /// Mirrors `GroupIcs.build(_:)`'s buildability guard without
-    /// generating `.ics` text or touching the filesystem.
-    var canExport: Bool {
-        let uid = "\(notice.id.uuidString)@linkpoint"
-        return !uid.isEmpty && !uid.contains("\r") && !uid.contains("\n")
+    enum GroupNoticeIcsExportError: Error {
+        case unbuildableEvent
     }
 
-    /// Suggested share filename matching `GroupIcs.fileName(summary:)`.
-    var suggestedFileName: String {
-        let summary = notice.subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (notice.groupName != "—" && !notice.groupName.isEmpty ? notice.groupName : "Second Life group notice")
-            : notice.subject
-        return GroupIcs.fileName(summary: summary)
-    }
+    /// Lazy `Transferable` wrapper for exporting a `GroupNoticeRow` as
+    /// an RFC 5545 `.ics` calendar file via `ShareLink`. Neither `.ics`
+    /// text generation nor temporary file writes occur during SwiftUI
+    /// view evaluation — both run only inside the `FileRepresentation`
+    /// export closure when the user invokes Share.
+    struct GroupNoticeIcsTransferable: Transferable, Sendable, Equatable {
+        let notice: GroupNoticeRow
 
-    /// Build the `.ics` text and write the temporary file on demand.
-    /// Throws `GroupNoticeIcsExportError.unbuildableEvent` when
-    /// `GroupIcs.build` returns `nil`.
-    func writeTemporaryIcsFile(
-        now: Date = Date(),
-        defaultTimeZone: TimeZone = .current,
-        directory: URL = FileManager.default.temporaryDirectory
-    ) throws -> URL {
-        let event = GroupIcs.event(for: notice, now: now, defaultTimeZone: defaultTimeZone)
-        guard let text = GroupIcs.build(event) else {
-            throw GroupNoticeIcsExportError.unbuildableEvent
+        /// Mirrors `GroupIcs.build(_:)`'s buildability guard without
+        /// generating `.ics` text or touching the filesystem.
+        var canExport: Bool {
+            let uid = "\(notice.id.uuidString)@linkpoint"
+            return !uid.isEmpty && !uid.contains("\r") && !uid.contains("\n")
         }
-        let url = directory.appendingPathComponent(GroupIcs.fileName(summary: event.summary))
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        return url
-    }
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .calendarEvent) { item in
-            let url = try item.writeTemporaryIcsFile()
-            return SentTransferredFile(url)
+        /// Suggested share filename matching `GroupIcs.fileName(summary:)`.
+        var suggestedFileName: String {
+            let summary = notice.subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? (notice.groupName != "—" && !notice.groupName.isEmpty ? notice.groupName : "Second Life group notice")
+                : notice.subject
+            return GroupIcs.fileName(summary: summary)
         }
-        .suggestedFileName { item in
-            item.suggestedFileName
+
+        /// Build the `.ics` text and write the temporary file on demand.
+        /// Throws `GroupNoticeIcsExportError.unbuildableEvent` when
+        /// `GroupIcs.build` returns `nil`.
+        func writeTemporaryIcsFile(
+            now: Date = Date(),
+            defaultTimeZone: TimeZone = .current,
+            directory: URL = FileManager.default.temporaryDirectory
+        ) throws -> URL {
+            let event = GroupIcs.event(for: notice, now: now, defaultTimeZone: defaultTimeZone)
+            guard let text = GroupIcs.build(event) else {
+                throw GroupNoticeIcsExportError.unbuildableEvent
+            }
+            let url = directory.appendingPathComponent(GroupIcs.fileName(summary: event.summary))
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(exportedContentType: .calendarEvent) { item in
+                let url = try item.writeTemporaryIcsFile()
+                return SentTransferredFile(url)
+            }
+            .suggestedFileName { item in
+                item.suggestedFileName
+            }
         }
     }
-}
 #endif
 
 private extension NSRegularExpression {

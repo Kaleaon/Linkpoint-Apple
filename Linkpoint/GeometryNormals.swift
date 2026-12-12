@@ -34,7 +34,6 @@ import Foundation
 /// Geometry normal math shared by the prim-volume builder and the
 /// flexible-prim deformer. Pure functions, no platform state.
 enum GeometryNormals {
-
     /// Transform a normal by the inverse transpose of a 4x4
     /// column-major matrix (16 floats, `m[col * 4 + row]`), returning
     /// a unit normal. This is Android PR #21's GLSL
@@ -83,16 +82,18 @@ enum GeometryNormals {
         var t = 0
         while t + 2 < indices.count {
             let ia = indices[t], ib = indices[t + 1], ic = indices[t + 2]
-            if (0..<n).contains(ia) && (0..<n).contains(ib) && (0..<n).contains(ic) {
+            if (0 ..< n).contains(ia) && (0 ..< n).contains(ib) && (0 ..< n).contains(ic) {
                 let a = ia * 3, b = ib * 3, c = ic * 3
                 let ab = CameraVec3(
                     x: positions[b] - positions[a],
                     y: positions[b + 1] - positions[a + 1],
-                    z: positions[b + 2] - positions[a + 2])
+                    z: positions[b + 2] - positions[a + 2]
+                )
                 let ac = CameraVec3(
                     x: positions[c] - positions[a],
                     y: positions[c + 1] - positions[a + 1],
-                    z: positions[c + 2] - positions[a + 2])
+                    z: positions[c + 2] - positions[a + 2]
+                )
                 let nrm = ab.cross(ac)
                 for q in [a, b, c] {
                     out[q] += nrm.x
@@ -102,7 +103,7 @@ enum GeometryNormals {
             }
             t += 3
         }
-        for v in 0..<n {
+        for v in 0 ..< n {
             let i = v * 3
             let len = sqrt(out[i] * out[i] + out[i + 1] * out[i + 1] + out[i + 2] * out[i + 2])
             if len > 1e-12 {

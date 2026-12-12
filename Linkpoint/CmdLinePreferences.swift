@@ -299,6 +299,7 @@ struct CmdLinePreferences: Codable, Equatable {
 }
 
 // MARK: - Pure parsing mirrors (core `CmdLine` object)
+
 //
 // These mirror the core's pure functions exactly — same inputs, same
 // outputs, same edge cases — so the composer's word table, the
@@ -326,7 +327,7 @@ enum CmdLineParsing {
     /// A missing z is NaN, exactly as the core's `parsePosition`.
     static func parsePosition(_ args: String) -> (Float, Float, Float)? {
         let parts = args.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
-        guard (2...3).contains(parts.count) else { return nil }
+        guard (2 ... 3).contains(parts.count) else { return nil }
         guard let x = Float(parts[0]), let y = Float(parts[1]) else { return nil }
         let z: Float
         if parts.count == 3 {
@@ -357,7 +358,7 @@ enum CmdLineParsing {
         } else {
             faces = 6
         }
-        guard (1...100).contains(dice), (2...1000).contains(faces) else { return nil }
+        guard (1 ... 100).contains(dice), (2 ... 1000).contains(faces) else { return nil }
         return (dice, faces)
     }
 
@@ -497,7 +498,7 @@ private struct CalcParser {
             guard c.isNumber || c == "." else { return nil }
             let start = pos
             while pos < text.count && (text[pos].isNumber || text[pos] == ".") { pos += 1 }
-            return Double(String(text[start..<pos]))
+            return Double(String(text[start ..< pos]))
         }
     }
 }

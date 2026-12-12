@@ -11,7 +11,7 @@
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Result of a tile fetch attempt.
@@ -44,7 +44,7 @@ final class MapTileLoader: ObservableObject {
 
     static let defaultFetcher: TileFetcher = { url in
         let (data, response) = try await URLSession.shared.data(from: url)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+        if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
             throw URLError(.badServerResponse)
         }
         guard !data.isEmpty else { throw URLError(.zeroByteResource) }
@@ -66,13 +66,13 @@ final class MapTileLoader: ObservableObject {
     }
 
     #if canImport(UIKit)
-    /// Synchronous read of a cached tile decoded as `UIImage` for SwiftUI rendering.
-    func cachedImage(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> UIImage? {
-        guard let data = cachedData(x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel) else {
-            return nil
+        /// Synchronous read of a cached tile decoded as `UIImage` for SwiftUI rendering.
+        func cachedImage(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> UIImage? {
+            guard let data = cachedData(x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel) else {
+                return nil
+            }
+            return UIImage(data: data)
         }
-        return UIImage(data: data)
-    }
     #endif
 
     /// Number of entries currently stored in the bounded LRU cache.
@@ -88,8 +88,8 @@ final class MapTileLoader: ObservableObject {
     func requestTile(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> Task<Void, Never>? {
         guard !isPaused else { return nil }
         guard let urlString = MapSearchTeleportPolicy.tileURL(
-            x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel
-        ),
+                  x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel
+              ),
               let url = URL(string: urlString) else {
             return nil
         }

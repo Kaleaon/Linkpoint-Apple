@@ -218,10 +218,10 @@ struct LightImageParams: Equatable {
         var out = Data(repeating: 0, count: 28)
         if let texture {
             let hex = texture.uuidString.replacingOccurrences(of: "-", with: "")
-            for i in 0..<16 {
+            for i in 0 ..< 16 {
                 let a = hex.index(hex.startIndex, offsetBy: i * 2)
                 let b = hex.index(a, offsetBy: 2)
-                out[i] = UInt8(hex[a..<b], radix: 16) ?? 0
+                out[i] = UInt8(hex[a ..< b], radix: 16) ?? 0
             }
         }
         writeF32LE(fov, into: &out, at: 16)
@@ -233,7 +233,7 @@ struct LightImageParams: Equatable {
     /// Read 16 big-endian bytes as a UUID; the all-zero UUID
     /// returns nil (not a spotlight).
     private static func uuid(from data: Data, at offset: Int) -> UUID? {
-        let bytes = data[offset..<(offset + 16)]
+        let bytes = data[offset ..< (offset + 16)]
         guard bytes.contains(where: { $0 != 0 }) else { return nil }
         let hex = bytes.map { String(format: "%02x", $0) }.joined()
         let dashed = "\(hex.prefix(8))-\(hex.dropFirst(8).prefix(4))-\(hex.dropFirst(12).prefix(4))-\(hex.dropFirst(16).prefix(4))-\(hex.dropFirst(20))"

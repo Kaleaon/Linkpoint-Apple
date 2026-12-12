@@ -2,16 +2,15 @@ import CoreGraphics
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests for `RadarScreenModel`: dot projection, tap hit-testing,
 /// distance-sorted resident list, action sheet routing (including
 /// explicit disabled reasons), and VoiceOver spatial summary generation.
 final class RadarScreenTests: XCTestCase {
-
     // MARK: - Helpers
 
     private func makeMarker(

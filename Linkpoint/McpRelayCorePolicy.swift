@@ -192,16 +192,19 @@ public enum McpCatalogDelta {
     public static let newTools: [McpToolDescriptor] = [
         .init("get_app_state", .readOnly, .allow),
         .init("get_app_diagnostics", .readOnly, .allow, schema: .objectSchema([
-            ("includeBreadcrumbs", "boolean"), ("includeMeshScan", "boolean")])),
+            ("includeBreadcrumbs", "boolean"), ("includeMeshScan", "boolean"),
+        ])),
         .init("list_saved_accounts", .readOnly, .allow),
         .init("navigate_app", .appControl, .ask, schema: .objectSchema([
             ("tab", "string"), ("moreScreen", "string"),
             ("worldTool", "string"), ("zenMode", "boolean"),
-            ("startupOverlay", "string")])),
+            ("startupOverlay", "string"),
+        ])),
         .init("manage_session", .appControl, .ask, schema: .objectSchema([
-            ("action", "string"), ("gridKey", "string"),
-            ("residentName", "string"), ("password", "string"),
-            ("startLocation", "string"), ("shareable", "boolean")],
+                ("action", "string"), ("gridKey", "string"),
+                ("residentName", "string"), ("password", "string"),
+                ("startLocation", "string"), ("shareable", "boolean"),
+            ],
             required: ["action"])),
         .init("configure_viewer_settings", .appControl, .ask, schema: .objectSchema([
             ("renderBackend", "string"), ("graphicsPreset", "string"),
@@ -209,35 +212,43 @@ public enum McpCatalogDelta {
             ("performanceMonitor", "boolean"), ("drawDistanceMeters", "number"),
             ("palette", "string"), ("layout", "string"),
             ("rlvaEnabled", "boolean"), ("miniMapVisible", "boolean"),
-            ("aoEnabled", "boolean"), ("localHoverHeight", "number")])),
+            ("aoEnabled", "boolean"), ("localHoverHeight", "number"),
+        ])),
         .init("capture_viewport_and_scene", .testing, .allow, schema: .objectSchema([
             ("includeScene", "boolean"), ("includeSnapshot", "boolean"),
-            ("resolveMissingNames", "boolean")])),
+            ("resolveMissingNames", "boolean"),
+        ])),
         .init("run_app_test_suite", .testing, .ask, schema: .objectSchema([
             ("suite", "string"), ("includeNetworkProbe", "boolean"),
-            ("restoreOriginalRoute", "boolean")])),
+            ("restoreOriginalRoute", "boolean"),
+        ])),
         .init("assert_app_state", .testing, .allow, schema: .objectSchema([
             ("expectedConnectionState", "string"), ("expectedTab", "string"),
             ("expectedMoreScreen", "string"), ("expectedRegionContains", "string"),
             ("expectedRenderBackend", "string"),
             ("requireZeroShaderErrors", "boolean"),
-            ("requireNoActiveRecoveryError", "boolean")])),
+            ("requireNoActiveRecoveryError", "boolean"),
+        ])),
         .init("control_movement", .navigation, .ask, schema: .objectSchema([
-            ("action", "string"), ("durationMs", "integer"),
-            ("fly", "boolean"), ("hoverHeightMeters", "number")],
+                ("action", "string"), ("durationMs", "integer"),
+                ("fly", "boolean"), ("hoverHeightMeters", "number"),
+            ],
             required: ["action"])),
         .init("teleport_history_action", .navigation, .ask, schema: .objectSchema([
-            ("action", "string"), ("query", "string"),
-            ("regionName", "string"), ("index", "integer")],
+                ("action", "string"), ("query", "string"),
+                ("regionName", "string"), ("index", "integer"),
+            ],
             required: ["action"])),
         .init("send_social_message", .social, .ask, schema: .objectSchema([
             ("mode", "string"), ("targetUuid", "string"),
             ("recipientName", "string"), ("message", "string"),
-            ("presence", "string")], required: ["mode"])),
+            ("presence", "string"),
+        ], required: ["mode"])),
         .init("wear_or_detach_inventory", .social, .ask, schema: .objectSchema([
             ("action", "string"), ("itemUuid", "string"),
             ("folderUuid", "string"), ("query", "string"),
-            ("replaceOutfit", "boolean")], required: ["action"])),
+            ("replaceOutfit", "boolean"),
+        ], required: ["action"])),
     ]
 
     /// Required-arg pins for pre-existing tools converted to objectSchema.
@@ -284,9 +295,9 @@ public enum McpRelayProtocol {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         let octets = parts.compactMap { Int($0) }
         guard parts.count == 4, octets.count == 4,
-              octets.allSatisfy({ (0...255).contains($0) }) else { return false }
+              octets.allSatisfy({ (0 ... 255).contains($0) }) else { return false }
         return octets[0] == 10
-            || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 172 && (16 ... 31).contains(octets[1]))
             || (octets[0] == 192 && octets[1] == 168)
     }
 
@@ -397,8 +408,9 @@ extension McpRelayProtocol {
 
     private static func jsonString(_ object: [String: Any]) -> String {
         guard let data = try? JSONSerialization.data(
-            withJSONObject: object, options: [.sortedKeys]),
-            let text = String(data: data, encoding: .utf8) else { return "{}" }
+                  withJSONObject: object, options: [.sortedKeys]
+              ),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
     }
 
@@ -406,7 +418,8 @@ extension McpRelayProtocol {
                                    _ fallback: String) -> String {
         let raw = (root["clientName"] as? String) ?? ""
         let trimmed = String(raw.trimmingCharacters(
-            in: .whitespacesAndNewlines).prefix(48))
+            in: .whitespacesAndNewlines
+        ).prefix(48))
         return trimmed.isEmpty ? fallback : trimmed
     }
 
@@ -433,10 +446,11 @@ extension McpRelayProtocol {
     ) -> McpRelayFrameOutcome {
         guard let data = rawText.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(with: data))
-                as? [String: Any] else {
+              as? [String: Any] else {
             return .rejected(
                 reason: "Malformed JSON frame",
-                errorResponseText: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error: invalid JSON\"}}")
+                errorResponseText: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error: invalid JSON\"}}"
+            )
         }
 
         let frameType = root["type"] as? String
@@ -452,15 +466,18 @@ extension McpRelayProtocol {
                     errorResponseText: envelopeError(
                         correlationId: root["correlationId"],
                         rpcId: payload["id"], code: -32001,
-                        message: "Unauthorized: missing or invalid bearerToken"))
+                        message: "Unauthorized: missing or invalid bearerToken"
+                    )
+                )
             }
             guard let response = server.processJsonRpc(
-                jsonString(payload), clientName(root, defaultClientName))
+                jsonString(payload), clientName(root, defaultClientName)
+            )
             else { return .noReply }
             if let correlationId = root["correlationId"],
                let respData = response.data(using: .utf8),
                let parsed = (try? JSONSerialization.jsonObject(with: respData))
-                as? [String: Any] {
+               as? [String: Any] {
                 return .replyText(jsonString([
                     "type": "mcp_response",
                     "correlationId": correlationId,
@@ -474,19 +491,22 @@ extension McpRelayProtocol {
             if !server.verifyRawToken(tokenInFrame) {
                 return .rejected(
                     reason: "Unauthenticated relay frame rejected",
-                    errorResponseText: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: relay envelope with bearerToken required\"}}")
+                    errorResponseText: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: relay envelope with bearerToken required\"}}"
+                )
             }
         } else if let token = tokenInFrame, !server.verifyRawToken(token) {
             return .rejected(
                 reason: "Invalid bearerToken on frame",
-                errorResponseText: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: invalid bearerToken\"}}")
+                errorResponseText: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Unauthorized: invalid bearerToken\"}}"
+            )
         }
 
         var rpcBody = root
         rpcBody.removeValue(forKey: "bearerToken")
         rpcBody.removeValue(forKey: "clientName")
         guard let response = server.processJsonRpc(
-            jsonString(rpcBody), clientName(root, defaultClientName))
+            jsonString(rpcBody), clientName(root, defaultClientName)
+        )
         else { return .noReply }
         return .replyText(response)
     }
@@ -522,7 +542,8 @@ public enum McpLocalServerPolicy {
                                       expected: String) -> Bool {
         guard let raw = rawToken else { return false }
         let provided = Array(raw.trimmingCharacters(
-            in: .whitespacesAndNewlines).utf8)
+            in: .whitespacesAndNewlines
+        ).utf8)
         let token = Array(expected.utf8)
         if provided.isEmpty || provided.count != token.count { return false }
         var diff: UInt8 = 0
@@ -540,7 +561,7 @@ public enum McpLocalServerPolicy {
     static func stripPort(_ authority: String) -> String {
         if authority.hasPrefix("[") {
             if let close = authority.firstIndex(of: "]") {
-                return String(authority[authority.index(after: authority.startIndex)..<close])
+                return String(authority[authority.index(after: authority.startIndex) ..< close])
             }
             return authority
         }
@@ -557,7 +578,8 @@ public enum McpLocalServerPolicy {
         let effectiveScope = scope
             ?? (bindAddress == "0.0.0.0" ? .lan : .loopback)
         let hostOnly = stripPort(header.trimmingCharacters(
-            in: .whitespaces).lowercased())
+            in: .whitespaces
+        ).lowercased())
         var allowed: Set<String> = ["127.0.0.1", "localhost", "::1",
                                     advertisedHost.lowercased()]
         if bindAddress != "0.0.0.0" { allowed.insert(bindAddress.lowercased()) }
@@ -575,7 +597,8 @@ public enum McpLocalServerPolicy {
         allowedPublicHosts: Set<String> = []
     ) -> Bool {
         let cleaned = originHeader.trimmingCharacters(
-            in: .whitespaces).lowercased()
+            in: .whitespaces
+        ).lowercased()
         if cleaned == "null" { return false }
         var afterScheme = cleaned
         if cleaned.hasPrefix("http://") { afterScheme = String(cleaned.dropFirst(7)) }
@@ -615,6 +638,7 @@ public struct McpAuthRateLimiter {
         public var failures: Int
         public var blockedUntilMs: Int64
     }
+
     public private(set) var buckets: [String: Bucket] = [:]
     public init() {}
 

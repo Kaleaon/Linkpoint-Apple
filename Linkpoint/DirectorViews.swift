@@ -205,7 +205,7 @@ struct DirectorView: View {
                         get: { bridge.directorPlayheadSeconds },
                         set: { bridge.directorScrub(to: $0) }
                     ),
-                    in: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
+                    in: 0 ... (track.totalDuration() > 0 ? track.totalDuration() : 1),
                     step: 0.1
                 )
                 .accessibilityLabel("Playhead, \(formatTime(bridge.directorPlayheadSeconds)) of \(formatTime(track.totalDuration()))")
@@ -331,7 +331,7 @@ struct DirectorView: View {
                             get: { kf.timeSeconds },
                             set: { bridge.directorMoveKeyframe(id: kf.id, to: $0) }
                         ),
-                        in: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
+                        in: (prevTime ?? 0) + 0.001 ... (nextTime ?? kf.timeSeconds + 60),
                         step: 0.1
                     )
                     .accessibilityLabel("Keyframe time, \(formatTime(kf.timeSeconds))")
@@ -345,7 +345,7 @@ struct DirectorView: View {
                             get: { kf.durationSeconds },
                             set: { bridge.directorSetSegmentDuration(index: index, seconds: $0) }
                         ),
-                        in: 0.5...60,
+                        in: 0.5 ... 60,
                         step: 0.5
                     )
                     .accessibilityLabel("Segment duration, \(formatTime(kf.durationSeconds))")
@@ -363,7 +363,7 @@ struct DirectorView: View {
                             get: { Double(kf.fovRadians) * 180.0 / Double.pi },
                             set: { bridge.directorSetKeyframeFov(id: kf.id, degrees: $0) }
                         ),
-                        in: 30...120,
+                        in: 30 ... 120,
                         step: 1
                     )
                     .frame(width: 160)
@@ -446,7 +446,7 @@ struct DirectorView: View {
                             get: { track.totalDuration() },
                             set: { bridge.directorSetTotalDuration($0) }
                         ),
-                        in: 1...600,
+                        in: 1 ... 600,
                         step: 1
                     )
                     .accessibilityLabel("Total duration, \(formatTime(track.totalDuration()))")
@@ -458,10 +458,10 @@ struct DirectorView: View {
                         get: { track.lens.focusDistance.map { Double($0) } },
                         set: { bridge.directorSetFocusDistance($0.map { Float($0) }) }
                     ), format: .number)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 90)
-                    .accessibilityLabel("Focus distance in metres, blank for lock target")
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                        .accessibilityLabel("Focus distance in metres, blank for lock target")
                 }
                 Text("Blank focus distance follows the lock target (D66.13); the format bars and rule-of-thirds overlay need the 3D view (follow-up).")
                     .linkpointFont(.caption)

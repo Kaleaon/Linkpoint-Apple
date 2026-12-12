@@ -50,7 +50,7 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Owns the iOS persistent caches for streaming media and
@@ -188,7 +188,8 @@ final class StreamingCacheController {
     func streamingBytesUsed() -> Int64 {
         if let cache = segmentCache { return cache.bytesUsed() }
         return StreamingCacheController.directorySizeBytes(
-            rootDir.appendingPathComponent(Self.streamingDir))
+            rootDir.appendingPathComponent(Self.streamingDir)
+        )
     }
 
     /// Downloads bytes used: the HTTP + image caches' usage
@@ -196,10 +197,12 @@ final class StreamingCacheController {
     func downloadsExtraBytesUsed() -> Int64 {
         let httpBytes = httpCache?.bytesUsed()
             ?? StreamingCacheController.directorySizeBytes(
-                rootDir.appendingPathComponent(Self.httpCacheDir))
+                rootDir.appendingPathComponent(Self.httpCacheDir)
+            )
         let imageBytes = imageCache?.bytesUsed()
             ?? StreamingCacheController.directorySizeBytes(
-                rootDir.appendingPathComponent(Self.imageCacheDir))
+                rootDir.appendingPathComponent(Self.imageCacheDir)
+            )
         return httpBytes + imageBytes
     }
 
@@ -209,7 +212,8 @@ final class StreamingCacheController {
     func clearStreamingCache() {
         segmentCache = nil
         DiskByteCache.deleteDirectoryContents(
-            rootDir.appendingPathComponent(Self.streamingDir))
+            rootDir.appendingPathComponent(Self.streamingDir)
+        )
         rebuildSegmentCache()
     }
 
@@ -220,9 +224,11 @@ final class StreamingCacheController {
         httpCache = nil
         imageCache = nil
         DiskByteCache.deleteDirectoryContents(
-            rootDir.appendingPathComponent(Self.httpCacheDir))
+            rootDir.appendingPathComponent(Self.httpCacheDir)
+        )
         DiskByteCache.deleteDirectoryContents(
-            rootDir.appendingPathComponent(Self.imageCacheDir))
+            rootDir.appendingPathComponent(Self.imageCacheDir)
+        )
         rebuildDownloadCaches()
     }
 
@@ -243,7 +249,8 @@ final class StreamingCacheController {
         guard streamingEnabled, streamingLimitBytes >= Self.minSimpleCacheBytes else { return }
         segmentCache = DiskByteCache(
             directory: rootDir.appendingPathComponent(Self.streamingDir),
-            maxBytes: streamingLimitBytes)
+            maxBytes: streamingLimitBytes
+        )
     }
 
     /// The trunk's `rebuildDownloadClientsLocked` split:
@@ -259,12 +266,14 @@ final class StreamingCacheController {
         if httpBytes >= Self.minDownloadCacheBytes {
             httpCache = DiskByteCache(
                 directory: rootDir.appendingPathComponent(Self.httpCacheDir),
-                maxBytes: httpBytes)
+                maxBytes: httpBytes
+            )
         }
         if imageBytes >= Self.minDownloadCacheBytes {
             imageCache = DiskByteCache(
                 directory: rootDir.appendingPathComponent(Self.imageCacheDir),
-                maxBytes: imageBytes)
+                maxBytes: imageBytes
+            )
         }
     }
 
@@ -272,7 +281,8 @@ final class StreamingCacheController {
         guard FileManager.default.fileExists(atPath: dir.path) else { return 0 }
         var total: Int64 = 0
         guard let enumerator = FileManager.default.enumerator(
-            at: dir, includingPropertiesForKeys: [.fileSizeKey])
+            at: dir, includingPropertiesForKeys: [.fileSizeKey]
+        )
         else { return 0 }
         for case let file as URL in enumerator {
             let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0

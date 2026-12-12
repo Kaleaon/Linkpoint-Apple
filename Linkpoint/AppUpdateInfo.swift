@@ -120,7 +120,7 @@ func compareVersions(_ a: String, _ b: String) -> ComparisonResult? {
         return nil
     }
     let count = max(aParts.count, bParts.count)
-    for i in 0..<count {
+    for i in 0 ..< count {
         let av = i < aParts.count ? aParts[i] : 0
         let bv = i < bParts.count ? bParts[i] : 0
         if av < bv { return .orderedAscending }
