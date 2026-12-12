@@ -60,12 +60,10 @@ import SwiftUI
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
     @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     AccessibleSwitchRow(
                         title: L10n.Shell.Glow.glowBloom.localized(in: locale),
@@ -90,13 +88,6 @@ struct GlowSettingsView: View {
                     Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
                 }
             }
-            .navigationTitle(L10n.Shell.Glow.glowBloom.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointSheetChrome(title: L10n.Shell.Glow.glowBloom)
     }
 }

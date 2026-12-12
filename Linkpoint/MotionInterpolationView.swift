@@ -62,8 +62,7 @@ struct MotionInterpolationView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // VelocityInterpolate — Toggle, default ON (1).
                     VStack(alignment: .leading, spacing: 4) {
@@ -171,7 +170,6 @@ struct MotionInterpolationView: View {
                     Text(L10n.Shell.Motion.ownAvatarIsNeverPredicted.key)
                 }
             }
-            .navigationTitle("Motion Smoothing")
-        }
+            .linkpointSheetChrome(title: "Motion Smoothing")
     }
 }

@@ -26,7 +26,6 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
@@ -36,8 +35,7 @@ struct LocalRegionView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     Text(L10n.Shell.LocalRegion.aCompactSingleRegionOpensim.key)
                         .font(.footnote)
@@ -129,13 +127,6 @@ struct LocalRegionView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            .navigationTitle(L10n.Shell.Connected.localRegion.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
+            .linkpointSheetChrome(title: L10n.Shell.Connected.localRegion)
     }
 }

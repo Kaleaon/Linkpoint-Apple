@@ -29,17 +29,7 @@ struct BugReportsView: View {
     @State private var githubNotice: String?
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            List {
+        List {
                 Section(L10n.Shell.Common.status.key) {
                     Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
                     Text(bridge.diagnosticsLastFlush)
@@ -176,13 +166,16 @@ struct BugReportsView: View {
                     .accessibilityIdentifier("manual_bug_submit")
                 }
             }
-            .navigationTitle(L10n.Shell.Connected.bugReports.key)
             .onAppear {
                 bridge.refreshDiagnosticsState()
             }
             .sheet(item: $sharePayload) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
             }
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.bugReports,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// One queued report to GitHub (PR #20): the payload is

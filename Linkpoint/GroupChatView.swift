@@ -69,28 +69,6 @@ struct GroupChatView: View {
 
     var body: some View {
         Group {
-            if embeddedInNavigationStack {
-                content
-            } else {
-                NavigationStack {
-                    content
-                }
-            }
-        }
-        .onAppear {
-            bridge.refreshGroupChat()
-        }
-        .onChange(of: bridge.groupTarget) { _, target in
-            if let target {
-                openGroupId = target.id
-                openGroupName = target.name
-                bridge.consumeGroupTarget()
-            }
-        }
-    }
-
-    private var content: some View {
-        Group {
             if let groupId = openGroupId {
                 GroupSessionView(
                     groupId: groupId,
@@ -106,8 +84,20 @@ struct GroupChatView: View {
                 )
             }
         }
-        .navigationTitle(L10n.Screen.groups.key)
-        .navigationBarTitleDisplayMode(.inline)
+        .linkpointSheetChrome(
+            title: L10n.Screen.groups,
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
+        .onAppear {
+            bridge.refreshGroupChat()
+        }
+        .onChange(of: bridge.groupTarget) { _, target in
+            if let target {
+                openGroupId = target.id
+                openGroupName = target.name
+                bridge.consumeGroupTarget()
+            }
+        }
     }
 }
 
@@ -297,70 +287,74 @@ private struct GroupSessionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.backward")
-                        .frame(minWidth: 48, minHeight: 48)
-                }
-                .accessibilityLabel(L10n.Groups.backToGroups.key)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(resolvedName)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(groupSessionStatus(isActive: isActive))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(action: { showNotices.toggle() }) {
-                    Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_notices_toggle")
-                // Mirror cycle 139 (chat modernisation): the
-                // per-group snooze control — a Menu, not a desktop
-                // JOptionPane dialog. A snoozed group offers only
-                // "Turn snooze off"; an unsnoozed group offers the
-                // three Catznip durations. The group's chat still
-                // renders here while snoozed; only the notification
-                // surfaces go quiet.
-                Menu {
-                    if bridge.isGroupSnoozed(groupId: groupId) {
-                        Button(L10n.Shell.Groups.turnSnoozeOff.key) {
-                            bridge.unsnoozeGroup(groupId: groupId)
-                        }
-                    } else {
-                        Button(L10n.Shell.Groups.snoozeFor1Hour.key) {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
-                        }
-                        Button(L10n.Shell.Groups.snoozeFor8Hours.key) {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
-                        }
-                        Button(L10n.Shell.Groups.snoozeUntilITurnIt.key) {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
-                        }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.backward")
+                            .frame(minWidth: 48, minHeight: 48)
                     }
-                } label: {
-                    Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
-                        .labelStyle(.titleAndIcon)
+                    .accessibilityLabel(L10n.Groups.backToGroups.key)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(resolvedName)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text(groupSessionStatus(isActive: isActive))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_snooze_button")
-                if isActive {
-                    Button(L10n.Shell.Groups.leave.key) {
-                        bridge.leaveGroupChat(groupId: groupId)
-                        onBack()
+                WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    Button(action: { showNotices.toggle() }) {
+                        Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
+                            .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 48)
-                    .accessibilityIdentifier("group_session_leave_button")
+                    .accessibilityIdentifier("group_session_notices_toggle")
+                    // Mirror cycle 139 (chat modernisation): the
+                    // per-group snooze control — a Menu, not a desktop
+                    // JOptionPane dialog. A snoozed group offers only
+                    // "Turn snooze off"; an unsnoozed group offers the
+                    // three Catznip durations. The group's chat still
+                    // renders here while snoozed; only the notification
+                    // surfaces go quiet.
+                    Menu {
+                        if bridge.isGroupSnoozed(groupId: groupId) {
+                            Button(L10n.Shell.Groups.turnSnoozeOff.key) {
+                                bridge.unsnoozeGroup(groupId: groupId)
+                            }
+                        } else {
+                            Button(L10n.Shell.Groups.snoozeFor1Hour.key) {
+                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
+                            }
+                            Button(L10n.Shell.Groups.snoozeFor8Hours.key) {
+                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
+                            }
+                            Button(L10n.Shell.Groups.snoozeUntilITurnIt.key) {
+                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
+                            }
+                        }
+                    } label: {
+                        Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("group_session_snooze_button")
+                    if isActive {
+                        Button(L10n.Shell.Groups.leave.key) {
+                            bridge.leaveGroupChat(groupId: groupId)
+                            onBack()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("group_session_leave_button")
+                    }
                 }
             }
             .padding(.horizontal, 8)

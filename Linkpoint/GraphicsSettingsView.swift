@@ -137,16 +137,6 @@ struct GraphicsSettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            formContent
-        } else {
-            NavigationStack {
-                formContent
-            }
-        }
-    }
-
-    private var formContent: some View {
         Form {
                 Section {
                     Text(L10n.Shell.Graphics.switchBetweenFullMetalFilament.key)
@@ -735,7 +725,6 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
-            .navigationTitle("Graphics & Quality")
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
@@ -773,6 +762,10 @@ struct GraphicsSettingsView: View {
             } message: {
                 Text(L10n.Shell.Graphics.storeYourCurrentDrawDistance.key)
             }
+            .linkpointSheetChrome(
+                title: "Graphics & Quality",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     @ViewBuilder

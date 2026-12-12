@@ -426,9 +426,8 @@ struct InventoryView: View {
                 onClose: { readingNotecard = nil })
         }
         .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { _ in
-                // D342.3: no J2K fetch source on iOS yet.
-                .failure(TexturePreviewLoadError.noFetchSource)
+            InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                await bridge.loadTexturePreview(assetId: assetId)
             }, onDismiss: { previewingTexture = nil })
         }
         .sheet(item: $notecardEditorMode) { mode in
@@ -1424,6 +1423,17 @@ private struct InventoryActionSheetView: View {
                         } label: {
                             Label(L10n.Shell.Inventory.moveToTrash.key, systemImage: "trash")
                         }
+                    }
+                    if caps.canEmptyTrashWithConfirm && bridge.supportsPurgeInventoryFolder,
+                       case .folder(let folder) = target {
+                        Button(role: .destructive) {
+                            onEmptyTrashRequest(folder)
+                        } label: {
+                            Label("Empty Trash…", systemImage: "trash.slash")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel("Empty Trash")
+                        .accessibilityIdentifier("inventory_sheet_empty_trash")
                     }
                     if caps.canDeletePermanentlyWithConfirm {
                         Button(role: .destructive) {

@@ -51,8 +51,7 @@ struct GesturesView: View {
     @State private var status: String?
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 if bridge.textModePreferences.noAssetFetch {
                     Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
                         .font(.footnote)
@@ -84,12 +83,13 @@ struct GesturesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(L10n.Shell.Connected.gestures.key)
             .toolbar {
-                Button(L10n.Shell.Common.refresh.key) { gestures = bridge.gestures() }
-                    .accessibilityLabel("Refresh gestures")
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(L10n.Shell.Common.refresh.key) { gestures = bridge.gestures() }
+                        .accessibilityLabel("Refresh gestures")
+                }
             }
             .onAppear { gestures = bridge.gestures() }
-        }
+            .linkpointSheetChrome(title: L10n.Shell.Connected.gestures)
     }
 }
