@@ -1288,6 +1288,87 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertTrue(TpvDisclosure.text.hasPrefix("Linkpoint is an open-source third-party viewer."))
     }
 
+    // MARK: - WCAG 2.2 Level AA Contrast Floors (Theme.swift)
+
+    func testAllPaletteAndLayoutCombinationsMeetWcagAAAccentStatusAndBorderFloors() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let scheme = theme.scheme
+                let extra = theme.extra
+
+                let textSurfaces: [(String, LinkpointRGB)] = [
+                    ("background", scheme.background),
+                    ("surface", scheme.surface),
+                    ("surfaceContainerLow", scheme.surfaceContainerLow),
+                    ("surfaceContainerHigh", scheme.surfaceContainerHigh),
+                ]
+                let textTokens: [(String, LinkpointRGB)] = [
+                    ("primary", scheme.primary),
+                    ("secondary", scheme.secondary),
+                    ("tertiary", scheme.tertiary),
+                    ("ok", extra.ok),
+                    ("warn", extra.warn),
+                    ("info", extra.info),
+                    ("badge", extra.badge),
+                ]
+                for (tokenName, tokenColor) in textTokens {
+                    for (surfaceName, surfaceColor) in textSurfaces {
+                        XCTAssertGreaterThanOrEqual(
+                            ColorContrast.contrastRatio(tokenColor, surfaceColor),
+                            ColorContrast.wcagAAText,
+                            "AA text floor: \(palette.key)/\(layout.key) \(tokenName) on \(surfaceName)"
+                        )
+                    }
+                }
+
+                let borderSurfaces: [(String, LinkpointRGB)] = [
+                    ("background", scheme.background),
+                    ("surface", scheme.surface),
+                    ("surfaceContainerLow", scheme.surfaceContainerLow),
+                ]
+                for (surfaceName, surfaceColor) in borderSurfaces {
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(scheme.outlineVariant, surfaceColor),
+                        ColorContrast.wcagAAChrome,
+                        "AA chrome floor: \(palette.key)/\(layout.key) outlineVariant on \(surfaceName)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testAllPaletteAndLayoutCombinationsMeetWcagAATintedCapsuleFloors() {
+        let capsuleAlpha = 0.15
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let capsuleSurfaces: [(String, LinkpointRGB)] = [
+                    ("surfaceContainerLow", theme.scheme.surfaceContainerLow),
+                    ("surfaceContainer", theme.scheme.surfaceContainer),
+                ]
+                var capsuleAccents: [(String, LinkpointRGB)] = [
+                    ("primary", theme.scheme.primary),
+                ]
+                for family in PaletteFamily.presetGroupOrder {
+                    capsuleAccents.append(("presetGroupAccent.\(family.tagName)", theme.presetGroupAccent(family)))
+                }
+
+                for (accentName, accentColor) in capsuleAccents {
+                    for (surfaceName, surfaceColor) in capsuleSurfaces {
+                        let compositedBg = ColorContrast.blend(surfaceColor, accentColor, fraction: capsuleAlpha)
+                        let fg = theme.tintedCapsuleForeground(accentColor, on: surfaceColor, alpha: capsuleAlpha)
+                        XCTAssertGreaterThanOrEqual(
+                            ColorContrast.contrastRatio(fg, compositedBg),
+                            ColorContrast.wcagAAText,
+                            "AA tinted capsule floor: \(palette.key)/\(layout.key) \(accentName) on \(surfaceName)"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Single-report lookup, lazy .ics export & cached formatters
 
     func testDiagnosticsStoreSingleFileLoadMatchesPendingReports() throws {

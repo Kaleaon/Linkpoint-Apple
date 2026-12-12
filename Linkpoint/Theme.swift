@@ -157,6 +157,43 @@ enum ColorContrast {
         return whiteMin >= blackMin ? .white : .black
     }
 
+    /// Adjust `fg` so it meets `minRatio` against every surface in
+    /// `backgrounds`, preserving hue where possible by searching
+    /// lightness toward white or black.
+    static func ensureMinContrastAgainstAll(
+        _ fg: LinkpointRGB,
+        backgrounds: [LinkpointRGB],
+        minRatio: Double = wcagAAText
+    ) -> LinkpointRGB {
+        if backgrounds.isEmpty || backgrounds.allSatisfy({ contrastRatio(fg, $0) >= minRatio }) {
+            return fg
+        }
+        let avgLum = backgrounds.reduce(0.0) { $0 + relativeLuminance($1) } / Double(backgrounds.count)
+        let towardWhite = searchTowardAll(fg, .white, backgrounds, minRatio)
+        let towardBlack = searchTowardAll(fg, .black, backgrounds, minRatio)
+        let preferLight = avgLum < 0.35
+        let primaryCandidate = preferLight ? towardWhite : towardBlack
+        let fallbackCandidate = preferLight ? towardBlack : towardWhite
+        if let primaryCandidate { return primaryCandidate }
+        if let fallbackCandidate { return fallbackCandidate }
+        let whiteMin = backgrounds.map { contrastRatio(.white, $0) }.min() ?? 1.0
+        let blackMin = backgrounds.map { contrastRatio(.black, $0) }.min() ?? 1.0
+        return whiteMin >= blackMin ? .white : .black
+    }
+
+    /// Composite a `tintAlpha` tint of `fg` over `surface` and
+    /// adjust `fg` in lightness until it meets `minRatio` against
+    /// the composited capsule background (WCAG 1.4.3 / G18).
+    static func ensureMinContrastOnTintedSurface(
+        fg: LinkpointRGB,
+        surface: LinkpointRGB,
+        tintAlpha: Double = 0.15,
+        minRatio: Double = wcagAAText
+    ) -> LinkpointRGB {
+        let tintedBackground = blend(surface, fg, fraction: tintAlpha)
+        return ensureMinContrast(fg: fg, bg: tintedBackground, minRatio: minRatio)
+    }
+
     /// Picks the best legible foreground on `container`: keeps
     /// `preferred` if it meets `minRatio`, otherwise tries
     /// `alternate`, otherwise adjusts `preferred` via
@@ -199,6 +236,27 @@ enum ColorContrast {
             let mid = (lo + hi) * 0.5
             let c = blend(fg, target, fraction: mid)
             if contrastRatio(c, bg1) >= minRatio && contrastRatio(c, bg2) >= minRatio {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return blend(fg, target, fraction: hi)
+    }
+
+    private static func searchTowardAll(
+        _ fg: LinkpointRGB, _ target: LinkpointRGB,
+        _ backgrounds: [LinkpointRGB], _ minRatio: Double
+    ) -> LinkpointRGB? {
+        if !backgrounds.allSatisfy({ contrastRatio(target, $0) >= minRatio }) {
+            return nil
+        }
+        var lo = 0.0
+        var hi = 1.0
+        for _ in 0..<16 {
+            let mid = (lo + hi) * 0.5
+            let c = blend(fg, target, fraction: mid)
+            if backgrounds.allSatisfy({ contrastRatio(c, $0) >= minRatio }) {
                 hi = mid
             } else {
                 lo = mid
@@ -707,6 +765,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let rawBg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
     let rawSurf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
     let rawSurf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
+    let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2]
 
     let rawInk: LinkpointRGB = (forceVoid && palette.light)
         ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink")
@@ -716,8 +776,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let ink = ColorContrast.ensureMinContrastAgainstBoth(rawInk, bg1: rawBg, bg2: rawSurf)
     let ink2 = ColorContrast.ensureMinContrastAgainstBoth(rawInk2, bg1: rawBg, bg2: rawSurf)
 
-    let pri = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("pri"), bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let pri = ColorContrast.ensureMinContrastAgainstAll(
+        palette.color("pri"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
     let onPri = ColorContrast.bestOnColor(container: pri, preferred: palette.color("onpri"), alternate: ink)
 
     let rawPriC: LinkpointRGB = (forceVoid && palette.light)
@@ -725,8 +785,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let onPriC = ColorContrast.bestOnColor(
         container: rawPriC, preferred: palette.color("onpriC"), alternate: ink)
 
-    let sec = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("sec"), bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let sec = ColorContrast.ensureMinContrastAgainstAll(
+        palette.color("sec"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
     let onSec = ColorContrast.bestOnColor(container: sec, preferred: palette.color("onsec"), alternate: ink)
 
     let secContainer: LinkpointRGB = effectiveLight
@@ -735,8 +795,8 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let onSecContainer = ColorContrast.bestOnColor(
         container: secContainer, preferred: ink, alternate: rawBg)
 
-    let tert = ColorContrast.ensureMinContrastAgainstBoth(
-        palette.color("sec2"), bg1: rawBg, bg2: rawSurf, minRatio: ColorContrast.wcagAAChrome)
+    let tert = ColorContrast.ensureMinContrastAgainstAll(
+        palette.color("sec2"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText)
     let onTert = ColorContrast.bestOnColor(container: tert, preferred: rawBg, alternate: ink)
 
     let tertContainer: LinkpointRGB = effectiveLight
@@ -754,11 +814,12 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let onErrContainer = ColorContrast.bestOnColor(
         container: errContainer, preferred: ink, alternate: err)
 
-    let outv: LinkpointRGB = forceVoid
+    let rawOutv: LinkpointRGB = forceVoid
         ? ColorContrast.blend(pri, rawSurf2, fraction: 0.55) : palette.color("outv")
+    let outv = ColorContrast.ensureMinContrastAgainstAll(
+        rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: ColorContrast.wcagAAChrome)
 
     let surfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
-    let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
     let surfDefault = rawSurf
     let surfHigh = rawSurf2
     let surfHighest: LinkpointRGB = effectiveLight
@@ -832,15 +893,15 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
     // accents on tool-panel containers, not only on bg/surf, so
     // they must hold chrome contrast against this third surface too.
     let surf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let surfLow = ColorContrast.blend(bg, surf, fraction: 0.55)
+    let statusSurfaces = [bg, surf, surfLow, surf2]
     let ink = ColorContrast.ensureMinContrastAgainstBoth(
         (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink"),
         bg1: bg, bg2: surf)
 
     func statusToken(_ raw: LinkpointRGB) -> LinkpointRGB {
-        ColorContrast.ensureMinContrast(
-            fg: ColorContrast.ensureMinContrastAgainstBoth(
-                raw, bg1: bg, bg2: surf, minRatio: ColorContrast.wcagAAChrome),
-            bg: surf2, minRatio: ColorContrast.wcagAAChrome)
+        ColorContrast.ensureMinContrastAgainstAll(
+            raw, backgrounds: statusSurfaces, minRatio: ColorContrast.wcagAAText)
     }
     let ok = statusToken(palette.color("ok"))
     let warn = statusToken(palette.color("warn"))
@@ -931,6 +992,20 @@ enum LinkpointAccent {
         case .metalJewel: return scheme.tertiary
         case .daylight: return scheme.secondary
         }
+    }
+
+    /// Returns a WCAG AA (4.5:1) legible foreground for a capsule
+    /// tinted with `accent` at `alpha` over `surface`.
+    func tintedCapsuleForeground(
+        _ accent: LinkpointRGB,
+        on surface: LinkpointRGB,
+        alpha: Double = 0.15
+    ) -> LinkpointRGB {
+        ColorContrast.ensureMinContrastOnTintedSurface(
+            fg: accent,
+            surface: surface,
+            tintAlpha: alpha,
+            minRatio: ColorContrast.wcagAAText)
     }
 
     /// The foreground token the theme pairs with `accent` when it
