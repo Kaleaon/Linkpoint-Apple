@@ -71,8 +71,8 @@ struct GridSearchView: View {
                 }
             },
             hideOnLcars: true,
-            isLcarsPack: theme.pack.navChrome == .lcarsSplitFrame,
-            uppercaseHeaders: theme.pack.uppercaseHeaders
+            isLcarsPack: theme.layout.navChrome == .lcarsSplitFrame,
+            uppercaseHeaders: theme.layout.uppercaseHeaders
         )
         .padding(.horizontal, 12)
         .accessibilityLabel("Grid search category: Places, People, Events, or Groups")
