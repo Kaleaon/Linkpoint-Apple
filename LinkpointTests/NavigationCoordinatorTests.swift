@@ -284,14 +284,14 @@ final class NavigationCoordinatorTests: XCTestCase {
         engine.startWalkingTo(x: 200, y: 128, z: 25, label: "Plaza", from: (128, 128, 25))
         // Stationary across 3 ticks -> stalls.
         for i in 1...2 {
-            let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
+            let step = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
             if case .steering = step {
                 XCTAssertLessThan(i, 3)
             } else {
                 XCTFail("Expected steering before stall timeout")
             }
         }
-        let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
+        let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
         if case .stalled(let msg) = stalled {
             XCTAssertTrue(msg.contains("unable to reach Plaza"), "Unexpected stall message: \(msg)")
         } else {
