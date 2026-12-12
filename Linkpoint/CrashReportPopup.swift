@@ -138,7 +138,7 @@ import UIKit
 /// what the URL carries (possibly truncated); `fullMarkdown` is
 /// the complete sanitized report, copied to the clipboard so
 /// nothing is lost to truncation.
-struct GitHubIssuePayload {
+struct GitHubIssuePayload: Sendable {
     var issueUrl: String
     var title: String
     var body: String
@@ -166,6 +166,24 @@ enum GitHubBugReportBuilder {
         "… [Stack trace truncated to fit GitHub URL limit — full sanitized report copied to clipboard]"
     private static let bodyTruncationNote =
         "\n\n… [Report truncated to fit GitHub URL limit — full sanitized report copied to clipboard]"
+
+    private static let iso8601FormatterLock = NSLock()
+    private static let iso8601Formatter = ISO8601DateFormatter()
+
+    static func iso8601String(from date: Date) -> String {
+        iso8601FormatterLock.lock()
+        defer { iso8601FormatterLock.unlock() }
+        return iso8601Formatter.string(from: date)
+    }
+
+    static func currentDeviceDescription() -> String {
+        #if canImport(UIKit)
+        let device = UIDevice.current
+        return "\(device.model) (\(device.systemName) \(device.systemVersion))"
+        #else
+        return "Headless (\(ProcessInfo.processInfo.operatingSystemVersionString))"
+        #endif
+    }
 
     /// RFC 3986 percent-encoding for a URL query component:
     /// only the unreserved set stays bare; everything else
@@ -219,6 +237,7 @@ enum GitHubBugReportBuilder {
         deviceDescription: String? = nil
     ) -> GitHubIssuePayload {
         let safeBudget = max(maxEncodedURLLength, 320)
+        let resolvedDevice = deviceDescription ?? currentDeviceDescription()
         var clean = report
         // Re-redact every field (the core's `sanitizeReport`
         // step): the report SHOULD already be redacted at
@@ -244,7 +263,7 @@ enum GitHubBugReportBuilder {
             report: clean, fingerprint: fingerprint,
             occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
             stackSlice: clean.detail, stackTruncated: false,
-            includeBreadcrumbs: true, deviceDescription: deviceDescription)
+            includeBreadcrumbs: true, deviceDescription: resolvedDevice)
         let fullURL = composeIssueURL(title: title, body: fullBody)
         if fullURL.count <= safeBudget {
             return GitHubIssuePayload(
@@ -258,7 +277,7 @@ enum GitHubBugReportBuilder {
             report: clean, fingerprint: fingerprint,
             occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
             stackSlice: clean.detail, stackTruncated: false,
-            includeBreadcrumbs: false, deviceDescription: deviceDescription)
+            includeBreadcrumbs: false, deviceDescription: resolvedDevice)
         let noCrumbsURL = composeIssueURL(title: title, body: noCrumbsFullStack)
         if noCrumbsURL.count <= safeBudget {
             return GitHubIssuePayload(
@@ -274,7 +293,7 @@ enum GitHubBugReportBuilder {
                 report: clean, fingerprint: fingerprint,
                 occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
                 stackSlice: "", stackTruncated: true,
-                includeBreadcrumbs: false, deviceDescription: deviceDescription)
+                includeBreadcrumbs: false, deviceDescription: resolvedDevice)
             if composeIssueURL(title: title, body: emptyStackBody).count <= safeBudget {
                 var low = 0
                 var high = clean.detail.count
@@ -286,7 +305,7 @@ enum GitHubBugReportBuilder {
                         report: clean, fingerprint: fingerprint,
                         occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
                         stackSlice: candidateSlice, stackTruncated: true,
-                        includeBreadcrumbs: false, deviceDescription: deviceDescription)
+                        includeBreadcrumbs: false, deviceDescription: resolvedDevice)
                     if composeIssueURL(title: title, body: candidateBody).count <= safeBudget {
                         bestLen = candidateSlice.count
                         low = mid + 1
@@ -310,7 +329,7 @@ enum GitHubBugReportBuilder {
                     report: clean, fingerprint: fingerprint,
                     occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
                     stackSlice: alignedSlice, stackTruncated: true,
-                    includeBreadcrumbs: false, deviceDescription: deviceDescription)
+                    includeBreadcrumbs: false, deviceDescription: resolvedDevice)
                 return GitHubIssuePayload(
                     issueUrl: composeIssueURL(title: title, body: truncatedBody),
                     title: title, body: truncatedBody,
@@ -324,7 +343,7 @@ enum GitHubBugReportBuilder {
             report: clean, fingerprint: fingerprint,
             occurrenceCount: occurrenceCount, breadcrumbs: breadcrumbs,
             stackSlice: "", stackTruncated: false,
-            includeBreadcrumbs: false, deviceDescription: deviceDescription)
+            includeBreadcrumbs: false, deviceDescription: resolvedDevice)
         var low = 0
         var high = baseBody.count
         var bestBody = bodyTruncationNote.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -358,10 +377,10 @@ enum GitHubBugReportBuilder {
         stackSlice: String,
         stackTruncated: Bool,
         includeBreadcrumbs: Bool,
-        deviceDescription: String? = nil
+        deviceDescription: String
     ) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(report.epochMs) / 1000.0)
-        let timestamp = ISO8601DateFormatter().string(from: date)
+        let timestamp = iso8601String(from: date)
         var out = "## Crash / Bug Summary\n"
         out += "- **Kind:** \(report.kind.rawValue)\n"
         out += "- **Title:** \(report.title.isEmpty ? "—" : report.title)\n"
@@ -371,16 +390,7 @@ enum GitHubBugReportBuilder {
         out += "- **Timestamp:** \(timestamp)\n"
         out += "\n## Environment\n"
         out += "- **App Version:** \(report.appVersion.isEmpty ? "—" : report.appVersion) (Filament \(FilamentVersion.target))\n"
-        if let deviceDescription {
-            out += "- **Device:** \(deviceDescription)\n"
-        } else {
-            #if canImport(UIKit)
-            let device = UIDevice.current
-            out += "- **Device:** \(device.model) (\(device.systemName) \(device.systemVersion))\n"
-            #else
-            out += "- **Device:** Headless (\(ProcessInfo.processInfo.operatingSystemVersionString))\n"
-            #endif
-        }
+        out += "- **Device:** \(deviceDescription)\n"
         let context = report.context
         let connection = context["connectionState"] ?? "—"
         let region = context["region"] ?? "—"
@@ -405,9 +415,8 @@ enum GitHubBugReportBuilder {
         }
         if includeBreadcrumbs && !breadcrumbs.isEmpty {
             out += "\n## Recent Breadcrumbs\n"
-            let formatter = ISO8601DateFormatter()
             for crumb in breadcrumbs.suffix(10) {
-                let when = formatter.string(
+                let when = iso8601String(
                     from: Date(timeIntervalSince1970: TimeInterval(crumb.timestampMs) / 1000.0))
                 out += "- `\(when)` [\(crumb.category)] \(crumb.message)\n"
             }
@@ -465,10 +474,11 @@ struct CrashDetectedDialog: View {
     /// the report's stored user notes, if any).
     @State private var notes: String
     @State private var showTrace = false
+    @State private var previewPayload: GitHubIssuePayload?
+    @State private var previewNotes: String?
     @State private var sharePayload: GitHubIssuePayload?
     @State private var launchFailed = false
     @State private var sendNotice: String?
-    @State private var isPreviewTruncated = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.openURL) private var openURL
 
@@ -478,6 +488,22 @@ struct CrashDetectedDialog: View {
         _notes = State(initialValue: report.context["userNotes"] ?? "")
     }
 
+    /// Returns the cached preview payload when it already reflects
+    /// the latest `notes`, or builds it on demand when the user taps
+    /// Share or Copy before the debounced preview task finishes.
+    private func currentPayload() -> GitHubIssuePayload {
+        if let previewPayload, previewNotes == notes {
+            return previewPayload
+        }
+        let built = AutoBugReporter.shared.githubPayload(
+            for: report,
+            additionalNotes: notes,
+            deviceDescription: GitHubBugReportBuilder.currentDeviceDescription()
+        )
+        previewPayload = built
+        previewNotes = notes
+        return built
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -508,7 +534,7 @@ struct CrashDetectedDialog: View {
                             .padding(8)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    if isPreviewTruncated {
+                    if previewPayload?.isTruncated == true {
                         Text("Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -540,8 +566,7 @@ struct CrashDetectedDialog: View {
                         .accessibilityIdentifier("crash_dialog_send_github")
                         HStack(spacing: 8) {
                             Button {
-                                sharePayload = AutoBugReporter.shared.githubPayload(
-                                    for: report, additionalNotes: notes)
+                                sharePayload = currentPayload()
                             } label: {
                                 Label("Share", systemImage: "square.and.arrow.up")
                                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -562,9 +587,7 @@ struct CrashDetectedDialog: View {
                         }
                         HStack(spacing: 8) {
                             Button("Copy Markdown") {
-                                let payload = AutoBugReporter.shared.githubPayload(
-                                    for: report, additionalNotes: notes)
-                                UIPasteboard.general.string = payload.fullMarkdown
+                                UIPasteboard.general.string = currentPayload().fullMarkdown
                                 AutoBugReporter.shared.dismissCrashPrompt(report.id)
                                 bridge.refreshDiagnosticsState()
                                 onClose()
@@ -613,28 +636,29 @@ struct CrashDetectedDialog: View {
             }) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
             }
-            // Debounce truncation preview computation off the main thread so
-            // typing in the notes field never runs regex redaction or URL
-            // binary search synchronously on each keystroke.
-            .task(id: notes) {
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                guard !Task.isCancelled else { return }
-                let currentReport = report
-                let currentNotes = notes
-                let device = UIDevice.current
-                let deviceDescription = "\(device.model) (\(device.systemName) \(device.systemVersion))"
-                let truncated = await Task.detached(priority: .userInitiated) {
-                    AutoBugReporter.shared
-                        .githubPayload(
-                            for: currentReport,
-                            additionalNotes: currentNotes,
-                            deviceDescription: deviceDescription
-                        )
-                        .isTruncated
-                }.value
-                guard !Task.isCancelled else { return }
-                isPreviewTruncated = truncated
+        }
+        .task(id: notes) {
+            let currentNotes = notes
+            let currentReport = report
+            let deviceDescription = GitHubBugReportBuilder.currentDeviceDescription()
+            if previewPayload != nil {
+                do {
+                    try await Task.sleep(for: .milliseconds(150))
+                } catch {
+                    return
+                }
             }
+            guard !Task.isCancelled else { return }
+            let built = await Task.detached(priority: .userInitiated) {
+                AutoBugReporter.shared.githubPayload(
+                    for: currentReport,
+                    additionalNotes: currentNotes,
+                    deviceDescription: deviceDescription
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            previewPayload = built
+            previewNotes = currentNotes
         }
         .accessibilityIdentifier("crash_detected_dialog")
     }
@@ -650,7 +674,8 @@ struct CrashDetectedDialog: View {
             report: report, additionalNotes: notes,
             urlOpener: { url in openURL(url) })
         if launched {
-            isPreviewTruncated = payload.isTruncated
+            previewPayload = payload
+            previewNotes = notes
             sendNotice = payload.isTruncated
                 ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
                 : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."

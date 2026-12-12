@@ -71,11 +71,15 @@ struct PrimParams: Equatable {
 
 /// A built prim mesh: one `MeshFace` per SL face. Unit space —
 /// multiply by the object scale to place it.
-final class PrimMesh {
+final class PrimMesh: Equatable {
     let faces: [MeshFace]
 
     init(faces: [MeshFace]) {
         self.faces = faces
+    }
+
+    static func == (lhs: PrimMesh, rhs: PrimMesh) -> Bool {
+        lhs === rhs || lhs.faces == rhs.faces
     }
 
     /// Axis-aligned bounds as (minX, minY, minZ, maxX, maxY, maxZ),
@@ -118,16 +122,20 @@ final class PrimMesh {
     /// triangles are kept — they contribute no area to a footprint
     /// and their vertices are real mesh vertices.
     func triangulated() -> PrimMesh {
+        var estimatedTriangles = 0
+        for face in faces {
+            let count = face.indices.isEmpty ? face.vertexCount : face.indices.count
+            estimatedTriangles += count / 3
+        }
         var out: [MeshFace] = []
+        out.reserveCapacity(estimatedTriangles)
         var next = 0
         for face in faces {
-            let idx = face.indices.isEmpty ? (0..<face.vertexCount).map { $0 } : face.indices
-            var i = 0
-            while i + 2 < idx.count {
-                let a = idx[i], b = idx[i + 1], c = idx[i + 2]
-                if (0..<face.vertexCount).contains(a)
-                    && (0..<face.vertexCount).contains(b)
-                    && (0..<face.vertexCount).contains(c) {
+            let vCount = face.vertexCount
+            if face.indices.isEmpty {
+                var i = 0
+                while i + 2 < vCount {
+                    let a = i, b = i + 1, c = i + 2
                     let hasUvs = a * 2 + 1 < face.uvs.count
                         && b * 2 + 1 < face.uvs.count
                         && c * 2 + 1 < face.uvs.count
@@ -152,8 +160,43 @@ final class PrimMesh {
                         indices: [0, 1, 2]
                     ))
                     next += 1
+                    i += 3
                 }
-                i += 3
+            } else {
+                let idx = face.indices
+                var i = 0
+                while i + 2 < idx.count {
+                    let a = idx[i], b = idx[i + 1], c = idx[i + 2]
+                    if a >= 0 && a < vCount
+                        && b >= 0 && b < vCount
+                        && c >= 0 && c < vCount {
+                        let hasUvs = a * 2 + 1 < face.uvs.count
+                            && b * 2 + 1 < face.uvs.count
+                            && c * 2 + 1 < face.uvs.count
+                        let uvs: [Float] = hasUvs ? [
+                            face.uvs[a * 2], face.uvs[a * 2 + 1],
+                            face.uvs[b * 2], face.uvs[b * 2 + 1],
+                            face.uvs[c * 2], face.uvs[c * 2 + 1],
+                        ] : []
+                        out.append(MeshFace(
+                            faceIndex: next,
+                            positions: [
+                                face.positions[a * 3], face.positions[a * 3 + 1], face.positions[a * 3 + 2],
+                                face.positions[b * 3], face.positions[b * 3 + 1], face.positions[b * 3 + 2],
+                                face.positions[c * 3], face.positions[c * 3 + 1], face.positions[c * 3 + 2],
+                            ],
+                            normals: [
+                                face.normals[a * 3], face.normals[a * 3 + 1], face.normals[a * 3 + 2],
+                                face.normals[b * 3], face.normals[b * 3 + 1], face.normals[b * 3 + 2],
+                                face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
+                            ],
+                            uvs: uvs,
+                            indices: [0, 1, 2]
+                        ))
+                        next += 1
+                    }
+                    i += 3
+                }
             }
         }
         return PrimMesh(faces: out)
