@@ -37,6 +37,7 @@
 import SwiftUI
 
 struct AppearanceView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -70,7 +71,16 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // The live preview card (cycle 350, R2): Android
@@ -211,7 +221,6 @@ struct AppearanceView: View {
                 }
             }
             .background(theme.scheme.background.color)
-        }
     }
 }
 

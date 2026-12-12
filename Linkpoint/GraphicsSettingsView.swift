@@ -53,10 +53,13 @@ import SwiftUI
 /// persisted under the logged-in account, and (once the renderer
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
+    @State private var showLodDebugDisclosure = false
+    @State private var showMotionSmoothingDisclosure = false
     // Slider drafts (the `LodSettingsView` pattern): the slider binds
     // to the draft so the thumb tracks the drag, and the draft
     // commits into `prefs` when the drag ends.
@@ -134,8 +137,17 @@ struct GraphicsSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        if embeddedInNavigationStack {
+            formContent
+        } else {
+            NavigationStack {
+                formContent
+            }
+        }
+    }
+
+    private var formContent: some View {
+        Form {
                 Section {
                     Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
                         .linkpointFont(.footnote)
@@ -356,7 +368,7 @@ struct GraphicsSettingsView: View {
                         range: WorldRenderOptimization.minDrawDistanceMeters...WorldRenderOptimization.maxDrawDistanceMeters,
                         unit: .meters,
                         step: 1,
-                        summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard).",
+                        summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard, default 128m). Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -365,6 +377,7 @@ struct GraphicsSettingsView: View {
                             }
                         }
                     )
+                    .accessibilityLabel("Draw distance")
                     .accessibilityIdentifier("settings_draw_distance_slider")
                     AccessibleLabeledSlider(
                         label: "Max Rendered Objects",
@@ -427,7 +440,7 @@ struct GraphicsSettingsView: View {
                         range: WorldRenderOptimization.minLodFactor...WorldRenderOptimization.maxLodFactor,
                         unit: .multiplier,
                         step: 0.05,
-                        summary: "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS. This is the trunk render-settings LOD (default 1.25x), not the LOD sheet's viewer default (1.0x) — the renderer leg reconciles the two (O116.1).",
+                        summary: "Matches RenderVolumeLODFactor (0.5x–4.0x, default 1.25x). Higher keeps distant mesh detail; lower boosts FPS. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -436,7 +449,18 @@ struct GraphicsSettingsView: View {
                             }
                         }
                     )
+                    .accessibilityLabel("Object and mesh detail L O D factor")
                     .accessibilityIdentifier("settings_lod_factor_slider")
+                    AccessibleLabeledSlider(
+                        label: "Avatar LOD factor",
+                        value: .constant(LodPreferences.defaultAvatarLodFactor),
+                        range: 0.01...4.0,
+                        unit: .multiplier,
+                        formattedValueOverride: LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor),
+                        summary: "Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).",
+                        enabled: false
+                    )
+                    .accessibilityLabel("Avatar L O D factor, disabled")
                     AccessibleSwitchRow(
                         title: "Haptic feedback",
                         isOn: Binding(
@@ -467,8 +491,51 @@ struct GraphicsSettingsView: View {
                     Text("Mesh & Avatars")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Shadow detail, glow, VRAM budget, avatar complexity, shadow scale, and dynamic sky live in their existing iOS stores or arrive with the renderer leg — they are not re-created here (O116.2).")
+                    Text("VRAM budget, avatar complexity, shadow scale, and dynamic sky arrive with the renderer leg — they are not re-created here (O116.2).")
                         .linkpointFont(.footnote)
+                }
+
+                Section {
+                    Picker("Shadow detail", selection: Binding(
+                        get: { bridge.shadowDetail },
+                        set: { bridge.setShadowDetail($0) }
+                    )) {
+                        ForEach(shadowDetailLevels, id: \.value) { level in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(level.label)
+                                    .linkpointFont(.body)
+                                Text(level.note)
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .tag(level.value)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .accessibilityLabel("Shadow detail")
+                    .accessibilityIdentifier("settings_shadow_detail_picker")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Spot shadow maps in use")
+                            .linkpointFont(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Lighting & Shadows")
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    if let options = bridge.sunShadowOptions {
+                        Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows \(bridge.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                            .linkpointFont(.footnote)
+                    } else {
+                        Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                            .linkpointFont(.footnote)
+                    }
                 }
 
                 Section {
@@ -548,6 +615,22 @@ struct GraphicsSettingsView: View {
                         }
                     )
                     .accessibilityIdentifier("settings_fog_density_slider")
+                    VStack(alignment: .leading, spacing: 4) {
+                        AccessibleSwitchRow(
+                            title: "Glow / Bloom",
+                            isOn: Binding(
+                                get: { bridge.glowOn },
+                                set: { bridge.setGlowOn($0) }
+                            ),
+                            summary: bridge.glowOn
+                                ? "Glowing faces bloom — bright faces soften into the scene"
+                                : "Off — no bloom post-processing"
+                        )
+                        .accessibilityIdentifier("settings_glow_toggle")
+                        Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     AccessibleLabeledSlider(
                         label: "Bloom Glow Strength",
                         value: $bloomStrengthDraft,
@@ -575,6 +658,35 @@ struct GraphicsSettingsView: View {
                         .linkpointFont(.footnote)
                 }
 
+                Section {
+                    DisclosureGroup("LOD Debug Overlay", isExpanded: $showLodDebugDisclosure) {
+                        Toggle("Show LOD debug", isOn: Binding(
+                            get: { bridge.showLodDebug },
+                            set: { bridge.setShowLodDebug($0) }
+                        ))
+                        .accessibilityLabel("Show L O D debug overlay")
+                        .accessibilityIdentifier("settings_lod_debug_toggle")
+                        Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if bridge.showLodDebug {
+                            LodDebugOverlayView()
+                            Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("settings_lod_debug_disclosure")
+
+                    DisclosureGroup("Motion Smoothing (M2 — Coming with 3D View)", isExpanded: $showMotionSmoothingDisclosure) {
+                        motionSmoothingRows
+                    }
+                    .accessibilityIdentifier("settings_motion_smoothing_disclosure")
+                } header: {
+                    Text("Advanced & Debug")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
                 Button("Reset Graphics to Recommended (Mid)") {
                     commit(prefs.resetToRecommended())
                     // A hand-picked preset re-pins the
@@ -596,6 +708,12 @@ struct GraphicsSettingsView: View {
                 fogDensityDraft = prefs.auroraFogDensityMultiplier
                 bloomStrengthDraft = prefs.auroraBloomStrength
             }
+            .onChange(of: bridge.shadowDetail) { _, _ in
+                qualityLevelDraft = Float(sliderLevel)
+            }
+            .onChange(of: bridge.glowOn) { _, _ in
+                qualityLevelDraft = Float(sliderLevel)
+            }
             .alert("Save Graphics Preset", isPresented: $showSavePresetDialog) {
                 TextField("Preset name (e.g. Clubbing, Photo)", text: $newPresetName)
                 Button("Save") {
@@ -615,6 +733,97 @@ struct GraphicsSettingsView: View {
             } message: {
                 Text("Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.")
             }
+    }
+
+    @ViewBuilder
+    private var motionSmoothingRows: some View {
+        let motion = MotionInterpolationSettings.default
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Velocity interpolate", isOn: .constant(motion.velocityInterpolate))
+                .disabled(true)
+                .accessibilityLabel("Velocity interpolate, disabled")
+            Text(MotionInterpolation.velocityInterpolateHelpLine)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Ping interpolate", isOn: .constant(motion.pingInterpolate))
+                .disabled(true)
+                .accessibilityLabel("Ping interpolate, disabled")
+            Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Interpolation time")
+                Spacer()
+                Text("\(MotionInterpolation.jsonNumber(motion.interpolationTime)) s")
+                    .font(.body.monospacedDigit())
+                    .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(motion.interpolationTime)) seconds")
+            }
+            Stepper(
+                "",
+                value: .constant(motion.interpolationTime),
+                in: 0...Double.greatestFiniteMagnitude,
+                step: 0.1
+            )
+            .disabled(true)
+            .accessibilityLabel("Interpolation time, disabled")
+            Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Interpolation phase out")
+                Spacer()
+                Text("\(MotionInterpolation.jsonNumber(motion.phaseOut)) s")
+                    .font(.body.monospacedDigit())
+                    .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(motion.phaseOut)) seconds")
+            }
+            Stepper(
+                "",
+                value: .constant(motion.phaseOut),
+                in: 0...Double.greatestFiniteMagnitude,
+                step: 0.1
+            )
+            .disabled(true)
+            .accessibilityLabel("Interpolation phase out, disabled")
+            Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Region crossing interpolation time")
+                Spacer()
+                Text("\(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) s")
+                    .font(.body.monospacedDigit())
+                    .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) seconds")
+            }
+            Stepper(
+                "",
+                value: .constant(motion.regionCrossingTime),
+                in: 0...Double.greatestFiniteMagnitude,
+                step: 0.1
+            )
+            .disabled(true)
+            .accessibilityLabel("Region crossing interpolation time, disabled")
+            Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(bridge.motionInterpolationAvailable ? "available" : "not available").")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text("Tick state: \(bridge.motionTickStateLabel)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 }
