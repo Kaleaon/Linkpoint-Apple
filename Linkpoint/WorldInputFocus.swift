@@ -118,29 +118,10 @@ import UIKit
 
 // MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
 
-/// The portable step numbers for the world view's
-/// single-pointer controls (spec §4 S11): a tap is a
-/// 350 ms step nudge (turn step 0.28 rad per tap), a hold
-/// is continuous, and a zoom tap moves the camera 1.4 m.
-/// The D-pad / zoom / fly buttons themselves live in the
-/// world view (not this cycle — no world view exists yet);
-/// these constants are pinned here so that chunk uses the
-/// trunk's numbers instead of inventing its own. (The
-/// trunk's strafe loss — spec trap T3 — is recorded in
-/// `docs/WORLD-HUD-A11Y-IOS.md`: the D-pad offers turn
-/// where the old pad offered strafe, and strafe stays
-/// keyboard/gamepad-only until a strafe control lands.)
-enum WorldStepInput {
-    /// A tap's step duration, in milliseconds
-    /// (`STEP_NUDGE_MS = 350`, `WorldScreen.kt`).
-    static let nudgeMs: Int = 350
-    /// One turn tap's orbit step, in radians
-    /// (`STEP_TURN_RAD = 0.28`, `WorldScreen.kt`).
-    static let turnStepRad: Float = 0.28
-    /// One zoom tap's camera move, in metres
-    /// (`CAMERA_ZOOM_STEP_METERS = 1.4`, `WorldScreen.kt`).
-    static let zoomStepMeters: Float = 1.4
-}
+// `WorldStepInput` lives in `MovementDispatch.swift` so pure-Swift
+// `LinkpointCore` builds (which exclude this UIKit file) can reference it
+// alongside `MovementDispatchLoop` without duplicating the declaration in
+// the Xcode app target.
 
 // MARK: - Pointer split (WorldRenderer.kt:397-410, 1659-1673)
 

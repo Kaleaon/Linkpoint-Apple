@@ -2,7 +2,11 @@
 // Depends on cycle-445 McpAccessScope/McpPermissionProfile/
 // McpRelayProtocol. Apple proof pending (no Xcode).
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class McpControlTeleportUiPolicyTests: XCTestCase {
     func testDisplayUrlPerScope() {

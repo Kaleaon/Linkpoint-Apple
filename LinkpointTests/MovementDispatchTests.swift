@@ -14,7 +14,11 @@
 // are called on the main actor, exactly as the bridge calls them.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 @MainActor
 final class MovementDispatchTests: XCTestCase {

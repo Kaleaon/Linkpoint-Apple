@@ -46,6 +46,26 @@
 
 import Foundation
 
+/// Quaternion delta for local-avatar bone rotation overrides.
+/// Defined here while `Poser.swift` remains uncommitted so
+/// `PoseRiggedUnifyPolicy` and `PoseRiggedUnifyPolicyTests` compile
+/// cleanly in both `LinkpointCore` and `Linkpoint.app`.
+struct PoserQuat: Equatable, Hashable, Sendable {
+    var x: Float
+    var y: Float
+    var z: Float
+    var w: Float
+
+    static let identity = PoserQuat(x: 0, y: 0, z: 0, w: 1)
+
+    init(x: Float, y: Float, z: Float, w: Float) {
+        self.x = x
+        self.y = y
+        self.z = z
+        self.w = w
+    }
+}
+
 enum PoseRiggedUnifyPolicy {
 
     /// Android WorldRenderer.AVATAR_SKIN_DISTANCE.

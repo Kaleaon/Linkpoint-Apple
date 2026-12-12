@@ -113,11 +113,16 @@ struct LiveDesignPreviewCard: View {
     var body: some View {
         let borderWidth = Self.cardBorderWidth(layout: layout)
         HStack(spacing: 12) {
+            #if canImport(UIKit)
             LayoutWireframePreview(
                 chrome: layout.navChrome,
                 selected: true
             )
             .frame(width: 72, height: 48)
+            #else
+            Color.clear
+                .frame(width: 72, height: 48)
+            #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.previewTitle(layout: layout, palette: palette))
                     .font(.subheadline)
