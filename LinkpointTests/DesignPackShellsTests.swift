@@ -307,6 +307,29 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(DesignPackShellDispatch.wideWidthThreshold, 680)
     }
 
+    func testDefaultTabShellStyleGeometryAndIdentifiers() {
+        XCTAssertEqual(DefaultTabShellStyle.railWidth, 80)
+        XCTAssertGreaterThanOrEqual(DefaultTabShellStyle.tabMinHeight, 44)
+        XCTAssertEqual(DefaultTabShellStyle.rootIdentifier, "shell_default_root")
+        XCTAssertEqual(DefaultTabShellStyle.railIdentifier, "shell_default_rail")
+        XCTAssertEqual(DefaultTabShellStyle.dockIdentifier, "shell_default_dock")
+    }
+
+    func testAllThirteenNonDesignPackChromesFallbackToDefaultShell() {
+        let nonDesignPackChromes: [NavChrome] = [
+            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
+            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
+            .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua,
+        ]
+        XCTAssertEqual(nonDesignPackChromes.count, 13)
+        for chrome in nonDesignPackChromes {
+            XCTAssertNil(
+                DesignPackShellDispatch.shellKind(for: chrome),
+                "\(chrome) should route to DefaultTabShellView via nil shellKind")
+        }
+        XCTAssertNil(DesignPackShellDispatch.shellKind(for: LayoutPacks.default.navChrome))
+    }
+
     // MARK: - §11. Adaptive fallback shell
 
     func testAdaptiveFallbackShellConstantsAndTouchTargets() {
