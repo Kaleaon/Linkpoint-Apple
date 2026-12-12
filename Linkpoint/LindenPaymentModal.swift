@@ -992,6 +992,7 @@ struct BalanceAndPaymentsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
     @State private var noticeTarget: PaymentTarget?
 
@@ -1021,7 +1022,7 @@ struct BalanceAndPaymentsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Current Balance")
+                                Text(AppLocalization.string(.paymentBalanceCurrent, locale: locale))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
@@ -1030,7 +1031,7 @@ struct BalanceAndPaymentsView: View {
                                     .accessibilityIdentifier("balance_dialog_amount")
                             }
                             Spacer()
-                            Button("Refresh") {
+                            Button(AppLocalization.string(.paymentBalanceRefresh, locale: locale)) {
                                 bridge.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
@@ -1052,12 +1053,18 @@ struct BalanceAndPaymentsView: View {
                     .padding(12)
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                    Text("Session Payment Notices (\(bridge.paymentNotices.count))")
+                    Text(
+                        AppLocalization.string(
+                            .paymentBalanceNoticesHeader,
+                            locale: locale,
+                            placeholders: ["count": "\(bridge.paymentNotices.count)"]
+                        )
+                    )
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
 
                     if bridge.paymentNotices.isEmpty {
-                        Text("No payments yet this session.")
+                        Text(AppLocalization.string(.paymentBalanceNoPayments, locale: locale))
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
@@ -1074,7 +1081,7 @@ struct BalanceAndPaymentsView: View {
                     if !embeddedInNavigationStack {
                         HStack {
                             Spacer()
-                            Button("Close") { dismiss() }
+                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                                 .frame(minHeight: 44)
@@ -1083,12 +1090,12 @@ struct BalanceAndPaymentsView: View {
                 }
                 .padding()
             }
-            .navigationTitle("L$ Balance & Payments")
+            .navigationTitle(AppLocalization.string(.paymentBalanceTitle, locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embeddedInNavigationStack {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
                     }
                 }
             }
@@ -1107,10 +1114,10 @@ struct BalanceAndPaymentsView: View {
         }()
         let statusLabel: String = {
             switch notice.status {
-            case .sent: return "Sent"
-            case .confirmed: return "Confirmed"
-            case .received: return "Received"
-            case .failed: return "Failed"
+            case .sent: return AppLocalization.string(.paymentStatusSent, locale: locale)
+            case .confirmed: return AppLocalization.string(.paymentStatusConfirmed, locale: locale)
+            case .received: return AppLocalization.string(.paymentStatusReceived, locale: locale)
+            case .failed: return AppLocalization.string(.paymentStatusFailed, locale: locale)
             }
         }()
         let timeText = Self.timeFormatter.string(
@@ -1128,7 +1135,7 @@ struct BalanceAndPaymentsView: View {
                     .foregroundStyle(notice.status == .failed ? Color.red : Color.primary)
             }
             HStack {
-                Text(statusLabel + ownerSuffix(notice) + balanceSuffix(notice))
+                Text(paymentNoticeSummary(notice, statusLabel: statusLabel))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -1156,14 +1163,37 @@ struct BalanceAndPaymentsView: View {
         return AnyView(row)
     }
 
-    private func ownerSuffix(_ notice: PaymentNotice) -> String {
-        guard !notice.isResident, let owner = notice.ownerName, !owner.isEmpty else { return "" }
-        return " · Owner: \(owner)"
-    }
-
-    private func balanceSuffix(_ notice: PaymentNotice) -> String {
-        guard let after = notice.balanceAfter else { return "" }
-        return " · Bal: L$ \(after)"
+    private func paymentNoticeSummary(_ notice: PaymentNotice, statusLabel: String) -> String {
+        let owner: String? = (!notice.isResident && !(notice.ownerName ?? "").isEmpty)
+            ? notice.ownerName
+            : nil
+        let balance: String? = notice.balanceAfter.map { "\($0)" }
+        switch (owner, balance) {
+        case let (owner?, balance?):
+            return AppLocalization.string(
+                .paymentNoticeSummaryStatusOwnerBalance,
+                locale: locale,
+                placeholders: ["status": statusLabel, "name": owner, "amount": balance]
+            )
+        case let (owner?, nil):
+            return AppLocalization.string(
+                .paymentNoticeSummaryStatusOwner,
+                locale: locale,
+                placeholders: ["status": statusLabel, "name": owner]
+            )
+        case let (nil, balance?):
+            return AppLocalization.string(
+                .paymentNoticeSummaryStatusBalance,
+                locale: locale,
+                placeholders: ["status": statusLabel, "amount": balance]
+            )
+        case (nil, nil):
+            return AppLocalization.string(
+                .paymentNoticeSummaryStatusOnly,
+                locale: locale,
+                placeholders: ["status": statusLabel]
+            )
+        }
     }
 }
 #endif
