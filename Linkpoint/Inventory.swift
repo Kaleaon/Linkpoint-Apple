@@ -96,6 +96,9 @@
 // Apple build.
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 #if canImport(linkpoint_base)
 import linkpoint_base
 #endif
@@ -123,7 +126,7 @@ struct InventoryFolderInfo: Identifiable, Equatable, Hashable {
 
 /// One item as the shell sees it — the base `InventoryItem` fields
 /// the workspace renders or acts on (id / parentId / name /
-/// assetType / description / assetId).
+/// assetType / description / assetId / invType / flags).
 ///
 /// Mirror cycle 462 (Android PR #117A core c99b1162): the item
 /// also carries the authentic metadata Android added — creator /
@@ -180,6 +183,17 @@ struct InventoryItemInfo: Identifiable, Equatable, Hashable {
             flags: flags, salePrice: salePrice,
             saleType: saleType, creationDate: creationDate)
     }
+
+    func toWearablePolicyItem() -> WearableResolutionPolicy.Item {
+        WearableResolutionPolicy.Item(
+            id: id,
+            name: name,
+            assetType: assetType,
+            invType: invType,
+            description: description,
+            assetId: assetId,
+            flags: flags)
+    }
 }
 
 /// A value-type copy of the base `InventoryState` (rootId /
@@ -234,7 +248,9 @@ struct InventorySnapshot: Equatable {
                     name: item.name,
                     assetType: Int(item.assetType),
                     description: item.description_,
-                    assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil)
+                    assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil,
+                    invType: Int(item.invType),
+                    flags: Int(item.flags))
             }
         }
         self.items = items
@@ -253,6 +269,80 @@ struct InventorySnapshot: Equatable {
     /// present in the folder skeleton.
     func trashFolderId() -> UUID? {
         folders.values.first { $0.typeDefault == 14 }?.id
+    }
+
+    /// Returns the Current Outfit system folder (`FT_CURRENT_OUTFIT = 46`),
+    /// if present in the folder skeleton.
+    func currentOutfitFolderId() -> UUID? {
+        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit }?.id
+    }
+
+    /// Returns the My Outfits system folder (`FT_MY_OUTFITS = 48`),
+    /// if present in the folder skeleton.
+    func myOutfitsFolderId() -> UUID? {
+        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits }?.id
+    }
+
+    /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
+    /// across all loaded folders so `AT_LINK` chains resolve consistently.
+    func toWearablePolicyInventory() -> WearableResolutionPolicy.Inventory {
+        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
+        var flattened: [WearableResolutionPolicy.Item] = []
+        for folderId in sortedFolderIds {
+            if let list = items[folderId] {
+                flattened.append(contentsOf: list.map { $0.toWearablePolicyItem() })
+            }
+        }
+        return WearableResolutionPolicy.Inventory(items: flattened)
+    }
+
+    /// Follows `AT_LINK` (24) chains across loaded folders using
+    /// `WearableResolutionPolicy.Inventory.resolveItem(_:)`.
+    func resolveLinkedItem(_ item: InventoryItemInfo) -> InventoryItemInfo {
+        let resolved = toWearablePolicyInventory().resolveItem(item.toWearablePolicyItem())
+        if resolved.id == item.id { return item }
+        for list in items.values {
+            if let match = list.first(where: { $0.id == resolved.id }) {
+                return match
+            }
+        }
+        return item
+    }
+
+    /// Follows `AT_LINK` (24) chains and returns the target UUID even
+    /// when the final target item is not yet loaded.
+    func linkTargetId(_ item: InventoryItemInfo) -> UUID {
+        toWearablePolicyInventory().linkTargetId(item.toWearablePolicyItem())
+    }
+
+    /// Effective asset type after `AT_LINK` resolution and `invType`/`flags`
+    /// fallback (exact `WearableResolutionPolicy` table).
+    func effectiveAssetType(_ item: InventoryItemInfo) -> Int {
+        toWearablePolicyInventory().effectiveAssetType(item.toWearablePolicyItem())
+    }
+
+    /// Resolves which of the 17 wearable slots `item` belongs to,
+    /// using `worn` first, then `invType`/`flags`, then guarded fallback.
+    func resolveWearableSlot(
+        _ item: InventoryItemInfo,
+        worn: [WearableResolutionPolicy.Worn] = []
+    ) -> WearableResolutionPolicy.Slot? {
+        WearableResolutionPolicy.resolveWearableSlot(
+            item.toWearablePolicyItem(),
+            inventory: toWearablePolicyInventory(),
+            worn: worn)
+    }
+
+    /// Classifies `item` as one of the 17 wearable slots, an attachment
+    /// (object 6 / mesh 49), or ignored.
+    func classifyOutfitItem(
+        _ item: InventoryItemInfo,
+        worn: [WearableResolutionPolicy.Worn] = []
+    ) -> WearableResolutionPolicy.OutfitClass {
+        WearableResolutionPolicy.classifyOutfitItem(
+            item.toWearablePolicyItem(),
+            inventory: toWearablePolicyInventory(),
+            worn: worn)
     }
 
     /// True when [folderId] is the root folder or carries a
@@ -972,6 +1062,28 @@ enum NotecardParser {
             return false
         }
         return true
+    }
+}
+
+/// Ephemeral `URLSession` configuration and request factory for
+/// fetching notecards over the region `ViewerAsset` capability URL.
+/// Disables `URLCache` and cookie storage so bearer capability URLs
+/// and private notecard payloads are never persisted to disk.
+enum NotecardFetchSession {
+    static func makeConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        return configuration
+    }
+
+    static func makeSession() -> URLSession {
+        URLSession(configuration: makeConfiguration())
+    }
+
+    static func makeRequest(url: URL) -> URLRequest {
+        URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
 }
 

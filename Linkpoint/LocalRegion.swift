@@ -442,9 +442,11 @@ struct LocalRegionSettings {
     private static let inviteAccount = "invite"
 
     private let defaults: UserDefaults
+    private let keychain: KeychainStore
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .shared) {
         self.defaults = defaults
+        self.keychain = keychain
     }
 
     var enabled: Bool {
@@ -463,13 +465,13 @@ struct LocalRegionSettings {
     /// Visitors enter it as the login password; anyone who
     /// knows it can choose a resident name.
     var inviteCode: String {
-        if let existing = KeychainStore.read(service: Self.inviteService, account: Self.inviteAccount),
-           !existing.isEmpty {
-            return existing
+        keychain.readOrCreate(
+            service: Self.inviteService,
+            account: Self.inviteAccount,
+            acceptExisting: { !$0.isEmpty }
+        ) {
+            Self.generateInviteCode()
         }
-        let generated = Self.generateInviteCode()
-        KeychainStore.write(generated, service: Self.inviteService, account: Self.inviteAccount)
-        return generated
     }
 
     /// An 8-digit zero-padded code from the caller's RNG

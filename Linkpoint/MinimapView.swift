@@ -67,6 +67,9 @@ struct MinimapView: View {
     /// state; the snapshot's distances/bearings are
     /// zoom-independent and the view projects with this span.
     @State private var zoom: MinimapZoom = .medium
+    /// Whether the map rotates to match the live camera heading.
+    /// Falls back to north-up when `cameraYawRadians` is nil.
+    @State private var rotateMap = false
     /// Whether the range rings draw (mirror cycle 141, pc pass 2
     /// `showRangeRings`, default true). Display state only, like
     /// the zoom — the pc keeps it a panel field, not session
@@ -75,6 +78,28 @@ struct MinimapView: View {
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
+    /// The SLurl / region destination input (mirror cycle 74,
+    /// Android MapScreen's destination field): parsed live through
+    /// SlurlParser; the Go button teleports to the parsed destination.
+    @State private var slurlDestinationInput = ""
+
+    /// The live parse of the destination field, if any.
+    private var parsedSlurlDestination: SlurlDestination? {
+        slurlDestinationInput.isEmpty ? nil : SlurlParser.parse(slurlDestinationInput)
+    }
+
+    /// Whether map rotation is actively applied (toggle is on and a live
+    /// camera heading is available).
+    private func isRotationActive(for snapshot: MinimapSnapshot) -> Bool {
+        rotateMap && snapshot.cameraYawRadians != nil
+    }
+
+    /// Active heading in degrees (0 = north-up, or live camera bearing when
+    /// map rotation is active).
+    private func activeHeadingDegrees(for snapshot: MinimapSnapshot) -> Double {
+        guard rotateMap, let yaw = snapshot.cameraYawRadians else { return 0 }
+        return MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
+    }
     /// The 1 s poll timer (§4.7) — started on appear, stopped on
     /// disappear. Never runs in background.
     @State private var pollTimer: Timer?
@@ -84,14 +109,15 @@ struct MinimapView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let snapshot = bridge.minimapSnapshot {
-                        zoomRow
+                        let rotated = isRotationActive(for: snapshot)
+                        zoomRow(snapshot: snapshot)
                         minimapCanvas(snapshot: snapshot)
                         waypointRow(snapshot: snapshot)
                         slurlDestinationRow
-                        Text(snapshot.statusLine(zoom: zoom))
+                        Text(snapshot.statusLine(zoom: zoom, rotated: rotated))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .accessibilityLabel("Minimap status: \(snapshot.statusLine(zoom: zoom))")
+                            .accessibilityLabel("Minimap status: \(snapshot.statusLine(zoom: zoom, rotated: rotated))")
                         markerList(snapshot: snapshot)
                         mutedLine
                     } else {
@@ -128,8 +154,9 @@ struct MinimapView: View {
 
     // MARK: - Zoom + rotate (§4.2/§4.3)
 
-    private var zoomRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func zoomRow(snapshot: MinimapSnapshot) -> some View {
+        let hasHeading = snapshot.cameraYawRadians != nil
+        return VStack(alignment: .leading, spacing: 8) {
             Picker("Zoom", selection: $zoom) {
                 ForEach(MinimapZoom.allCases, id: \.self) { level in
                     Text(level.label).tag(level)
@@ -137,15 +164,18 @@ struct MinimapView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
-            // ROTATE (§4.3, D-U79-4): north-up only in M2. Show a
-            // read-only capability notice instead of a permanently
-            // disabled toggle until a verified heading source lands.
-            UnavailableCapabilityRow(
-                title: "Rotate minimap",
-                detail: "North-up only — rotation arrives with the 3D view once a heading source is available.",
-                systemImage: "safari"
-            )
-            .accessibilityIdentifier("minimap_rotate_unavailable")
+            Toggle("Rotate", isOn: $rotateMap)
+                .disabled(!hasHeading)
+                .accessibilityLabel(
+                    hasHeading
+                        ? "Rotate minimap — align top of map with camera heading"
+                        : "Rotate minimap — unavailable while camera heading is unknown"
+                )
+            if !hasHeading {
+                Text("Waiting for camera heading — showing north-up.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             // RINGS (mirror cycle 141, pc pass 2): the
             // Whisper/Chat/Shout rings, on by default like the pc's
             // `showRangeRings` (its `JToggleButton("RINGS")`). A
@@ -164,7 +194,8 @@ struct MinimapView: View {
     private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
 
     private func minimapCanvas(snapshot: MinimapSnapshot) -> some View {
-        GeometryReader { proxy in
+        let heading = activeHeadingDegrees(for: snapshot)
+        return GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
             ZStack {
                 // Vector fallback background (§4.6): water colour
@@ -195,11 +226,9 @@ struct MinimapView: View {
                 // Camera-direction wedge (mirror cycle 141, pc
                 // pass 2): where the 3D camera looks, from its
                 // real yaw — absent a yaw source, no wedge, never
-                // invented (the same heading-source gap as
-                // ROTATE; `cameraYawRadians` is nil until a
-                // verified heading source lands).
+                // invented.
                 if let yaw = snapshot.cameraYawRadians {
-                    cameraWedge(yawRadians: yaw, size: size)
+                    cameraWedge(yawRadians: yaw, headingDegrees: heading, size: size)
                 }
                 // Bearing line (§6/§6.3): same-region — from the
                 // self marker to the waypoint point; cross-region
@@ -207,20 +236,19 @@ struct MinimapView: View {
                 // region-bearing direction (a REGION bearing, not
                 // a position bearing).
                 if let waypoint = snapshot.waypoint {
-                    bearingLine(snapshot: snapshot, waypoint: waypoint, size: size)
+                    bearingLine(snapshot: snapshot, waypoint: waypoint, headingDegrees: heading, size: size)
                 }
                 // Markers (§5).
                 ForEach(snapshot.markers) { marker in
-                    markerShape(marker, snapshot: snapshot, size: size)
+                    markerShape(marker, snapshot: snapshot, headingDegrees: heading, size: size)
                 }
                 // The waypoint flag (§6) — drawn after the markers
                 // so it stays on top.
                 if let waypoint = snapshot.waypoint {
-                    waypointFlag(snapshot: snapshot, waypoint: waypoint, size: size)
+                    waypointFlag(snapshot: snapshot, waypoint: waypoint, headingDegrees: heading, size: size)
                 }
                 // Self marker (§5.1): filled circle + white ring +
-                // `YOU`, always centred. M2: a plain dot — no
-                // arrow, no FOV wedge (D-U79-5).
+                // `YOU`, always centred.
                 if snapshot.selfPosition != nil {
                     Circle()
                         .fill(Color.yellow)
@@ -236,15 +264,13 @@ struct MinimapView: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
-            .onTapGesture { point in
-                tapToSetWaypoint(at: point, snapshot: snapshot, size: size)
-            }
             .onTapGesture(count: 2) { point in
-                // Double-tap sets the waypoint only (§6.4) — the
-                // teleport half waits on the direct-handle verb.
-                // Same path as the single tap; setting twice is
-                // idempotent (replace, no queue).
-                tapToSetWaypoint(at: point, snapshot: snapshot, size: size)
+                if let waypoint = tapToSetWaypoint(at: point, snapshot: snapshot, headingDegrees: heading, size: size) {
+                    bridge.teleportToWaypoint(waypoint)
+                }
+            }
+            .onTapGesture { point in
+                tapToSetWaypoint(at: point, snapshot: snapshot, headingDegrees: heading, size: size)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(canvasAccessibilityLabel(snapshot: snapshot))
@@ -281,11 +307,12 @@ struct MinimapView: View {
     /// The camera FOV wedge (pc `cameraWedgePoints`): a yellow
     /// 70/255-alpha triangle from the centre, radius centre ×
     /// 0.55, ±30° around the camera bearing (pc
-    /// `cameraBearingDegrees` from the real yaw). Hidden from
+    /// `cameraBearingDegrees` from the real yaw, adjusted by
+    /// `headingDegrees` when map rotation is active). Hidden from
     /// VoiceOver — the canvas summary names the bearing instead.
-    private func cameraWedge(yawRadians: Float, size: Double) -> some View {
+    private func cameraWedge(yawRadians: Float, headingDegrees: Double, size: Double) -> some View {
         let centre = size / 2
-        let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yawRadians)
+        let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yawRadians) - headingDegrees
         let points = MinimapGeometry.cameraWedgePoints(centre: centre, bearingDegrees: bearing, radiusPx: centre * 0.55)
         return Path { path in
             path.move(to: CGPoint(x: points[0].x, y: points[0].y))
@@ -298,7 +325,7 @@ struct MinimapView: View {
     }
 
     /// The bearing line for the waypoint.
-    private func bearingLine(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, size: Double) -> some View {
+    private func bearingLine(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, headingDegrees: Double, size: Double) -> some View {
         let centre = size / 2
         let radius = size / 2
         let end: (x: Double, y: Double)
@@ -308,7 +335,7 @@ struct MinimapView: View {
             ) else {
                 return AnyView(EmptyView())
             }
-            let radians = bearing * Double.pi / 180
+            let radians = (bearing - headingDegrees) * Double.pi / 180
             end = (centre + sin(radians) * radius, centre - cos(radians) * radius)
         } else {
             guard let selfPosition = snapshot.selfPosition else {
@@ -317,7 +344,9 @@ struct MinimapView: View {
             let point = MinimapGeometry.clampedPoint(
                 offsetDx: waypoint.x - selfPosition.x,
                 offsetDy: waypoint.y - selfPosition.y,
-                spanMetres: zoom.spanMetres, canvasSize: size
+                spanMetres: zoom.spanMetres,
+                canvasSize: size,
+                headingDegrees: headingDegrees
             )
             end = (point.x, point.y)
         }
@@ -332,14 +361,16 @@ struct MinimapView: View {
     }
 
     /// One marker, drawn by kind (§5) — shapes, never colour-only.
-    private func markerShape(_ marker: MinimapMarker, snapshot: MinimapSnapshot, size: Double) -> some View {
+    private func markerShape(_ marker: MinimapMarker, snapshot: MinimapSnapshot, headingDegrees: Double, size: Double) -> some View {
         guard let selfPosition = snapshot.selfPosition else {
             return AnyView(EmptyView())
         }
         let point = MinimapGeometry.clampedPoint(
             offsetDx: marker.x - selfPosition.x,
             offsetDy: marker.y - selfPosition.y,
-            spanMetres: zoom.spanMetres, canvasSize: size
+            spanMetres: zoom.spanMetres,
+            canvasSize: size,
+            headingDegrees: headingDegrees
         )
         let selected = selectedMarkerId == marker.id
         let preset = bridge.accessibilitySettings.colourblind
@@ -383,7 +414,6 @@ struct MinimapView: View {
                 }
                 .position(x: point.x, y: point.y)
                 .accessibilityHidden(true)
-                .accessibilityLabel(markerLabel(marker, edgeClamped: true))
             )
         }
         let shape: AnyView
@@ -452,7 +482,6 @@ struct MinimapView: View {
             // bearing line). Neither reaches here.
             shape = AnyView(EmptyView())
         }
-        let label = markerLabel(marker, edgeClamped: point.clamped)
         return AnyView(
             ZStack {
                 shape
@@ -477,7 +506,6 @@ struct MinimapView: View {
             }
             .position(x: point.x, y: point.y)
             .accessibilityHidden(true)
-            .accessibilityLabel(label)
         )
     }
 
@@ -501,7 +529,7 @@ struct MinimapView: View {
     }
 
     /// The waypoint flag + distance label (§6).
-    private func waypointFlag(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, size: Double) -> some View {
+    private func waypointFlag(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, headingDegrees: Double, size: Double) -> some View {
         if waypoint.isCrossRegion(currentHandle: snapshot.regionHandle) {
             // Cross-region (§6.3): no dot — the flag rides the
             // edge circle in the region-bearing direction, with
@@ -512,7 +540,7 @@ struct MinimapView: View {
                 return AnyView(EmptyView())
             }
             let centre = size / 2
-            let radians = bearing * Double.pi / 180
+            let radians = (bearing - headingDegrees) * Double.pi / 180
             let point = (centre + sin(radians) * (size / 2 - 10), centre - cos(radians) * (size / 2 - 10))
             return AnyView(
                 flagGlyph(at: point, label: waypoint.regionName ?? "Unknown region")
@@ -524,7 +552,9 @@ struct MinimapView: View {
         let point = MinimapGeometry.clampedPoint(
             offsetDx: waypoint.x - selfPosition.x,
             offsetDy: waypoint.y - selfPosition.y,
-            spanMetres: zoom.spanMetres, canvasSize: size
+            spanMetres: zoom.spanMetres,
+            canvasSize: size,
+            headingDegrees: headingDegrees
         )
         let dx = waypoint.x - selfPosition.x
         let dy = waypoint.y - selfPosition.y
@@ -578,15 +608,22 @@ struct MinimapView: View {
     /// never set a cross-region waypoint. Taps that map outside
     /// the region clamp to the nearest in-region point (self
     /// near a region edge); the row shows the actual coords.
-    private func tapToSetWaypoint(at point: CGPoint, snapshot: MinimapSnapshot, size: Double) {
-        guard let selfPosition = snapshot.selfPosition else { return }
-        let scale = size / zoom.spanMetres
-        let centre = size / 2
-        let dx = (point.x - centre) / scale
-        let dy = (centre - point.y) / scale
-        let x = min(max(selfPosition.x + dx, 0), 256)
-        let y = min(max(selfPosition.y + dy, 0), 256)
-        bridge.setWaypointFromMapTap(x: x, y: y, z: selfPosition.z)
+    @discardableResult
+    private func tapToSetWaypoint(
+        at point: CGPoint,
+        snapshot: MinimapSnapshot,
+        headingDegrees: Double,
+        size: Double
+    ) -> MinimapWaypoint? {
+        guard let selfPosition = snapshot.selfPosition else { return nil }
+        let coords = MinimapGeometry.regionCoordinates(
+            forCanvasPoint: (x: Double(point.x), y: Double(point.y)),
+            selfPosition: (x: selfPosition.x, y: selfPosition.y),
+            spanMetres: zoom.spanMetres,
+            canvasSize: size,
+            headingDegrees: headingDegrees
+        )
+        return bridge.setWaypointFromMapTap(x: coords.x, y: coords.y, z: selfPosition.z)
     }
 
     /// The canvas's VoiceOver summary: region, span, nearest
@@ -594,7 +631,8 @@ struct MinimapView: View {
     private func canvasAccessibilityLabel(snapshot: MinimapSnapshot) -> String {
         var parts: [String] = ["Minimap"]
         if let region = snapshot.regionName { parts.append("region \(region)") }
-        parts.append("span \(Int(zoom.spanMetres)) metres, north-up")
+        let orientation = isRotationActive(for: snapshot) ? "rotated" : "north-up"
+        parts.append("span \(Int(zoom.spanMetres)) metres, \(orientation)")
         parts.append(showRangeRings ? "range rings shown" : "range rings hidden")
         if let yaw = snapshot.cameraYawRadians {
             let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
@@ -618,26 +656,38 @@ struct MinimapView: View {
 
     private func waypointRow(snapshot: MinimapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let row = snapshot.waypointRowText() {
+            if let waypoint = snapshot.waypoint, let row = snapshot.waypointRowText() {
+                let canTeleport = waypoint.slurlDestination(
+                    currentRegionName: snapshot.regionName,
+                    currentRegionHandle: snapshot.regionHandle
+                ) != nil
                 Text(row)
                     .font(.body)
                     .accessibilityLabel("Waypoint: \(row)")
-                Button("Clear waypoint") {
-                    bridge.clearWaypoint()
+                HStack(spacing: 12) {
+                    Button("Clear waypoint") {
+                        bridge.clearWaypoint()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityLabel("Clear waypoint")
+                    Button("Teleport to waypoint") {
+                        bridge.teleportToWaypoint(waypoint)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(!canTeleport)
+                    .accessibilityLabel(
+                        canTeleport
+                            ? "Teleport to waypoint"
+                            : "Teleport to waypoint — unavailable without a region name"
+                    )
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Clear waypoint")
-                // TELEPORT TO WAYPOINT (§6.5, D-U79-8): show a
-                // read-only notice until the direct-handle teleport
-                // verb lands rather than a permanently disabled button.
-                UnavailableCapabilityRow(
-                    title: "Teleport to waypoint",
-                    detail: "Arrives with the direct-handle teleport verb — the waypoint already knows its region handle, so no name lookup is needed.",
-                    systemImage: "location.slash"
-                )
-                .accessibilityIdentifier("minimap_waypoint_teleport_unavailable")
+                if !canTeleport {
+                    Text("Teleport requires a known region name for this waypoint.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 Text("No waypoint — promote a ping from chat to set one.")
                     .font(.body)
@@ -649,16 +699,47 @@ struct MinimapView: View {
 
     // MARK: - SLurl destination (§6.5, mirror cycle 74)
 
-    /// The "Go to region or SLurl" notice: replaces the dead-end
-    /// input field + permanently disabled Go button with a clear
-    /// read-only notice until the direct-handle teleport verb lands.
+    /// The "Go to region or SLurl" row: the MapScreen
+    /// destination field in iOS parameters — a text field parsed
+    /// live through SlurlParser, a destination label, and a Go
+    /// button that teleports to the parsed destination.
     private var slurlDestinationRow: some View {
-        UnavailableCapabilityRow(
-            title: "Go to region or SLurl",
-            detail: "Teleport to a region or SLurl destination arrives with the direct-handle teleport verb — the same verb Teleport to waypoint waits on.",
-            systemImage: "map"
-        )
-        .accessibilityIdentifier("minimap_slurl_teleport_unavailable")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Go to region or SLurl")
+                .font(.headline)
+            HStack(spacing: 12) {
+                TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("map_destination_input")
+                Button("Go") {
+                    if let dest = parsedSlurlDestination {
+                        bridge.teleportToSlurlDestination(dest)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(parsedSlurlDestination == nil)
+                .accessibilityLabel(
+                    parsedSlurlDestination.map { "Go to \($0.toDisplayLabel())" }
+                        ?? "Go — enter a valid region or SLurl"
+                )
+            }
+            if !slurlDestinationInput.isEmpty {
+                if let dest = parsedSlurlDestination {
+                    Text("Destination: \(dest.toDisplayLabel())")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
     }
 
     // MARK: - Marker list (§10 text-mode shape)
@@ -678,6 +759,7 @@ struct MinimapView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(snapshot.markers) { marker in
+                    let clamped = isMarkerEdgeClamped(marker, snapshot: snapshot)
                     Button {
                         selectedMarkerId = selectedMarkerId == marker.id ? nil : marker.id
                     } label: {
@@ -691,15 +773,27 @@ struct MinimapView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    // The row's label never claims an edge clamp:
-                    // clamping depends on the canvas zoom, which
-                    // lives in the strip, not this list.
-                    .accessibilityLabel(markerLabel(marker, edgeClamped: false))
+                    .accessibilityLabel(markerLabel(marker, edgeClamped: clamped))
                 }
             }
         }
+    }
+
+    /// Computes whether `marker` clamps to the minimap edge at the
+    /// current `zoom` span so the accessible marker list stays in
+    /// sync with the canvas (§5.5, §10).
+    private func isMarkerEdgeClamped(_ marker: MinimapMarker, snapshot: MinimapSnapshot) -> Bool {
+        guard let selfPosition = snapshot.selfPosition else { return false }
+        return MinimapGeometry.clampedPoint(
+            offsetDx: marker.x - selfPosition.x,
+            offsetDy: marker.y - selfPosition.y,
+            spanMetres: zoom.spanMetres,
+            canvasSize: 200
+        ).clamped
     }
 
     /// Muted-avatar dots (§11, O353.8, G-U79-7 — proposed, claim

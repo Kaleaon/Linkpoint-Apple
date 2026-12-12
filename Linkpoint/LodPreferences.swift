@@ -47,31 +47,52 @@ struct LodPreferences: Codable, Equatable {
     /// Show the LOD debug overlay on the 3D view. Default off.
     var showLodDebug: Bool
 
-    /// `RenderVolumeLODFactor` default (`settings.xml:10294`).
-    static let defaultLodFactor: Float = 1.0
-    /// Minimum `RenderVolumeLODFactor` (`llappviewer.cpp:570`).
-    static let minLodFactor: Float = 0.01
+    /// `RenderVolumeLODFactor` default, reconciled with
+    /// `WorldRenderOptimization.defaultLodFactor` (1.25x) so
+    /// `GraphicsRenderPreferences` is the single source of truth.
+    static let defaultLodFactor: Float = WorldRenderOptimization.defaultLodFactor
+    /// Minimum `RenderVolumeLODFactor`, aligned with
+    /// `WorldRenderOptimization.minLodFactor` (0.5x).
+    static let minLodFactor: Float = WorldRenderOptimization.minLodFactor
     /// Slider cap for `lodFactor` until MAX_LOD_FACTOR is pinned
     /// (O-LOD-UI-1). A LINKPOINT CHOICE, never presented as viewer
     /// parity — the viewer's upper clamp is unpinned.
-    static let maxLodFactor: Float = 4.0
+    static let maxLodFactor: Float = WorldRenderOptimization.maxLodFactor
     /// The viewer's `RenderAvatarLODFactor` default, shown on the
     /// DISABLED avatar control only. NOT persisted, NOT wired to the
     /// mesh `lodFactor` — avatar LOD is not modelled yet.
     static let defaultAvatarLodFactor: Float = 0.5
-    /// Draw-distance default: the trunk's MAX_DISTANCE.
-    static let defaultDrawDistance: Int = 192
-    /// Draw-distance slider minimum (Linkpoint choice, G-LOD-9).
-    static let minDrawDistance: Int = 16
-    /// Draw-distance slider maximum (Linkpoint choice, G-LOD-9).
-    static let maxDrawDistance: Int = 512
+    /// Draw-distance default, reconciled with
+    /// `WorldRenderOptimization.defaultDrawDistanceMeters` (128 m).
+    static let defaultDrawDistance: Int = Int(WorldRenderOptimization.defaultDrawDistanceMeters)
+    /// Draw-distance slider minimum, aligned with
+    /// `WorldRenderOptimization.minDrawDistanceMeters` (32 m).
+    static let minDrawDistance: Int = Int(WorldRenderOptimization.minDrawDistanceMeters)
+    /// Draw-distance slider maximum, aligned with
+    /// `WorldRenderOptimization.maxDrawDistanceMeters` (512 m).
+    static let maxDrawDistance: Int = Int(WorldRenderOptimization.maxDrawDistanceMeters)
 
-    /// The viewer defaults.
+    /// The reconciled defaults (1.25x LOD, 128 m draw distance).
     static let `default` = LodPreferences(
         lodFactor: defaultLodFactor,
         drawDistance: defaultDrawDistance,
         showLodDebug: false
     )
+
+    /// Reconcile LOD preferences against `GraphicsRenderPreferences` as
+    /// the single source of truth for `lodFactor` and `drawDistance`,
+    /// preserving the shell-only `showLodDebug` flag.
+    static func reconciled(
+        with graphics: GraphicsRenderPreferences,
+        showLodDebug: Bool
+    ) -> LodPreferences {
+        let clampedGraphics = graphics.clamped()
+        return LodPreferences(
+            lodFactor: clampedGraphics.lodFactor,
+            drawDistance: Int(clampedGraphics.drawDistanceMeters.rounded()),
+            showLodDebug: showLodDebug
+        ).clamped()
+    }
 
     /// Clamp every field into its valid range: `lodFactor` to
     /// 0.01–4.0 (the 4.0 cap is the Linkpoint choice, O-LOD-UI-1),
@@ -92,32 +113,38 @@ struct LodPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
+    private static let prefsDomain = "lod"
+
     /// One key per account: the grid key and the avatar name the
     /// bridge logged in with. No password or token ever lives here.
     /// The per-account shape is the shell's existing settings store,
     /// NOT a decision of the open scope question (O-LOD-UI-4).
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.lod.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the viewer
     /// defaults when nothing was ever stored. A stored value outside
     /// its range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String) -> LodPreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(LodPreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored.clamped()
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> LodPreferences {
+        AccountUserDefaults.loadJSON(
+            LodPreferences.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        ).clamped()
     }
 
     /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveJSON(
+            self,
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }
