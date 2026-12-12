@@ -99,6 +99,10 @@ jobs:
               sys.exit(1)
           PYEOF
 
+      - name: Verify Swift file reachability from LinkpointApp
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-reachability.py
+
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
         run: |

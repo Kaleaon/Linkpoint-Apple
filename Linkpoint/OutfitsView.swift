@@ -136,6 +136,21 @@ private struct OutfitsContentView: View {
                         }
                     }
                 }
+
+                Section("Body Shape") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(BodyShapeEditorPolicy.shapeCategories.joined(separator: " · "))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        if !commerceInventoryStore.supportsBodyShapeSave {
+                            Text(CommerceInventoryStore.bodyShapeCapabilityNotice)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("outfits_body_shape_capability_notice")
+                        }
+                    }
+                    .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt), alignment: .leading)
+                }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
@@ -174,19 +189,27 @@ private struct OutfitsContentView: View {
                 }
             }
             .task {
+                _ = commerceInventoryStore.planOutfitScreenFolderIds()
                 _ = await controller.requestWearablesIfNeeded()
                 await controller.refreshOutfitsInventory()
             }
             .sheet(item: $selectedOutfitFolder) { folder in
+                let replaceOutcome = commerceInventoryStore.evaluateFolderWearAction(
+                    folder: folder,
+                    mode: .replace
+                )
                 OutfitActionSheetView(
                     folder: folder,
                     livePacketsAvailable: controller.supportsLiveWearablePackets,
+                    folderGateSummary: folderOutcomeSummary(replaceOutcome),
                     onReplace: {
                         selectedOutfitFolder = nil
+                        _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
                         Task { _ = await controller.wearOutfitFolder(folder, replace: true) }
                     },
                     onAdd: {
                         selectedOutfitFolder = nil
+                        _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
                         Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
                     })
                 .linkpointScreenSurface()
@@ -205,6 +228,23 @@ private struct OutfitsContentView: View {
             }
         }
     }
+
+    private func folderOutcomeSummary(_ result: OutfitActionPolicy.FolderWearResult) -> String? {
+        switch result {
+        case .applied:
+            return nil
+        case .empty(let name):
+            return "\(name) has no wearable items loaded yet."
+        case .syncing:
+            return "Outfit sync is in progress."
+        case .notConnected:
+            return commerceInventoryStore.formatOutfitActionResult(.notConnected)
+        case .blockedByRlva(let reason):
+            return commerceInventoryStore.formatOutfitActionResult(.blockedByRlva(reason: reason))
+        case .failed(let reason):
+            return commerceInventoryStore.formatOutfitActionResult(.failed(reason: reason))
+        }
+    }
 }
 
 private struct WornWearableRow: View {
@@ -212,7 +252,13 @@ private struct WornWearableRow: View {
     let livePacketsAvailable: Bool
     let onTakeOff: () -> Void
 
-    private var isMandatory: Bool { entry.isMandatoryBodyPart }
+    private var bomChipKind: OutfitActionPolicy.BomChipKind {
+        OutfitActionPolicy.bomChipKind(slotCode: entry.slot.code)
+    }
+    private var isMandatory: Bool {
+        if case .mandatoryBadge = bomChipKind { return true }
+        return entry.isMandatoryBodyPart
+    }
     private var canTakeOff: Bool {
         AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
     }
@@ -318,6 +364,7 @@ private struct WornAttachmentRow: View {
 private struct OutfitActionSheetView: View {
     let folder: InventoryFolderInfo
     let livePacketsAvailable: Bool
+    let folderGateSummary: String?
     let onReplace: () -> Void
     let onAdd: () -> Void
 
@@ -326,13 +373,21 @@ private struct OutfitActionSheetView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let folderGateSummary {
+                    Section {
+                        Text(folderGateSummary)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("outfits_sheet_gate_summary")
+                    }
+                }
                 Section {
                     Button {
                         onReplace()
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Replace Current Outfit")
+                                Text(OutfitActionPolicy.FolderWearMode.replace.rawValue)
                                 Text("Replaces clothing and attachments while preserving required body parts")
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
@@ -353,7 +408,7 @@ private struct OutfitActionSheetView: View {
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Add to Current Outfit")
+                                Text(OutfitActionPolicy.FolderWearMode.add.rawValue)
                                 Text("Wears and attaches items from this folder without removing current items")
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)

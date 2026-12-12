@@ -25,6 +25,26 @@ final class CommerceInventoryStore {
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
     let supportsPurgeInventoryFolder = true
+    /// `linkpoint-base` does not yet export `giveInventoryItem` (U-67).
+    /// Gates live Give send in `InventoryView` so UI surfaces an honest
+    /// capability notice instead of faking success.
+    let supportsGiveInventoryItem = false
+    /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
+    /// multi-folder requests (U-67). Single-folder fetches remain active.
+    let supportsBatchFetchInventoryDescendents = false
+    /// `linkpoint-base` does not yet export `saveWornShape` / `saveWornShapeAs`
+    /// verbs (U-67). Gates Body Shape persistence in `OutfitsView`.
+    let supportsBodyShapeSave = false
+
+    /// Epoch second when the current session bound, used by
+    /// `InventoryRecentGivePolicy.recentItems` for the `.sinceLogin` window.
+    /// Cleared on logout so a disconnected session never fakes a login cutoff.
+    private(set) var sessionLoginEpochSec: Int64?
+
+    static let giveInventoryCapabilityNotice =
+        "Giving inventory items requires the linkpoint-base giveInventoryItem verb (not yet available on iOS)."
+    static let bodyShapeCapabilityNotice =
+        "Saving body shape edits requires the linkpoint-base saveWornShape / saveWornShapeAs verbs (not yet available on iOS)."
 
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
@@ -139,6 +159,7 @@ final class CommerceInventoryStore {
     func bindSession(gridKey: String, name: String, agentId: UUID?) {
         hasActiveSession = true
         selfId = agentId
+        sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         wearablesController.resetForLogin()
@@ -694,11 +715,209 @@ final class CommerceInventoryStore {
         )
     }
 
+    // MARK: - Wave 1 Policy Evaluation (Recent/Give, Batch Fetch, Outfits, Body Shape)
+
+    func recentInventoryItems(
+        window: InventoryRecentTimeWindow,
+        selectedAssetTypes: Set<Int> = [],
+        query: String = "",
+        sortOrder: InventoryItemSortOrder = .newestFirst,
+        nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970)
+    ) -> [InventoryItemInfo] {
+        InventoryRecentGivePolicy.recentItems(
+            state: inventorySnapshot,
+            window: window,
+            nowEpochSec: nowEpochSec,
+            loginEpochSec: sessionLoginEpochSec,
+            selectedAssetTypes: selectedAssetTypes,
+            query: query,
+            sortOrder: sortOrder
+        )
+    }
+
+    func filterAndSortInventoryItems(
+        _ items: [InventoryItemInfo],
+        selectedAssetTypes: Set<Int>,
+        sortOrder: InventoryItemSortOrder
+    ) -> [InventoryItemInfo] {
+        InventoryRecentGivePolicy.filterAndSort(
+            state: inventorySnapshot,
+            items: items,
+            selectedAssetTypes: selectedAssetTypes,
+            sortOrder: sortOrder
+        )
+    }
+
+    func unloadedInventoryFolderCount() -> Int {
+        InventoryRecentGivePolicy.unloadedFolderCount(state: inventorySnapshot)
+    }
+
+    func evaluateGiveDecision(
+        item: InventoryItemInfo,
+        recipientId: UUID
+    ) -> InventoryGiveDecision {
+        InventoryRecentGivePolicy.giveDecision(
+            state: inventorySnapshot,
+            item: item,
+            recipientId: recipientId,
+            selfId: selfId,
+            isConnected: hasActiveSession
+        )
+    }
+
+    func planBatchFolderFetch(
+        folderIds: [UUID],
+        capabilitiesPending: Bool = false
+    ) -> InventoryEnsureDecision {
+        let loaded = Set(inventorySnapshot.loaded.map(\.uuidString))
+        let hasCap = capabilities[InventoryBatchFetchPolicy.capability].map { !$0.isEmpty } ?? false
+        return InventoryBatchFetchPolicy.ensureDecision(
+            folderIds: folderIds.map(\.uuidString),
+            loaded: loaded,
+            connected: hasActiveSession,
+            capabilityPresent: hasCap && supportsBatchFetchInventoryDescendents,
+            capabilitiesPending: capabilitiesPending
+        )
+    }
+
+    func batchFolderChunks(for folderIds: [UUID]) -> [[String]] {
+        InventoryBatchFetchPolicy.chunks(folderIds.map(\.uuidString))
+    }
+
+    func planOutfitScreenFolderIds() -> [String] {
+        let cofId = inventorySnapshot.folders.values.first(where: { $0.typeDefault == 46 })?.id.uuidString
+        let myOutfitsId = inventorySnapshot.folders.values.first(where: { $0.typeDefault == 48 })?.id.uuidString
+        let loaded = Set(inventorySnapshot.loaded.map(\.uuidString))
+        return InventoryBatchFetchPolicy.outfitScreenFolderIds(
+            cofId: cofId,
+            myOutfitsId: myOutfitsId,
+            loaded: loaded
+        )
+    }
+
+    func planWearOutfitFolder(folderId: UUID) -> InventoryWearPlan {
+        let cofId = inventorySnapshot.folders.values.first(where: { $0.typeDefault == 46 })?.id.uuidString
+        let loaded = Set(inventorySnapshot.loaded.map(\.uuidString))
+        return InventoryBatchFetchPolicy.wearPlan(
+            folderId: folderId.uuidString,
+            cofId: cofId,
+            loaded: loaded
+        )
+    }
+
+    func makeBfsHydrationPlanner(
+        rootId: UUID,
+        includeDescendants: Bool = true
+    ) -> InventoryBfsHydrationPlanner {
+        InventoryBfsHydrationPlanner(
+            rootId: rootId.uuidString,
+            includeDescendants: includeDescendants
+        )
+    }
+
+    func evaluateWearAction(
+        for item: InventoryItemInfo,
+        rlvaReason: String? = nil
+    ) -> OutfitActionResult? {
+        OutfitActionPolicy.wearGate(
+            connected: hasActiveSession,
+            rlvaReason: rlvaReason,
+            snapshot: inventorySnapshot,
+            item: item
+        )
+    }
+
+    func evaluateTakeOffAction(
+        for item: InventoryItemInfo,
+        worn: [WornWearableInfo],
+        rlvaReason: String? = nil
+    ) -> OutfitActionResult? {
+        let matched = OutfitActionPolicy.findWornWearable(
+            snapshot: inventorySnapshot,
+            item: item,
+            worn: worn
+        )
+        return OutfitActionPolicy.takeOffGate(
+            connected: hasActiveSession,
+            rlvaReason: rlvaReason,
+            worn: matched
+        )
+    }
+
+    func evaluateFolderWearAction(
+        folder: InventoryFolderInfo,
+        mode: OutfitActionPolicy.FolderWearMode,
+        rlvaReason: String? = nil
+    ) -> OutfitActionPolicy.FolderWearResult {
+        let items = inventorySnapshot.items[folder.id] ?? []
+        if let gated = OutfitActionPolicy.folderGate(
+            connected: hasActiveSession,
+            rlvaReason: rlvaReason,
+            itemCount: items.count,
+            folderName: folder.name
+        ) {
+            return gated
+        }
+        guard supportsLiveWearablePackets else {
+            return .failed(reason: WearablesController.liveWearablesUnavailableNotice)
+        }
+        return .applied(itemCount: items.count, folderName: folder.name, mode: mode)
+    }
+
+    func bomChipKind(forSlotCode slotCode: Int?) -> OutfitActionPolicy.BomChipKind {
+        OutfitActionPolicy.bomChipKind(slotCode: slotCode)
+    }
+
+    func formatOutfitActionResult(_ result: OutfitActionResult) -> String {
+        OutfitActionPolicy.format(result)
+    }
+
+    func evaluateShapeInPlacePreflight(
+        rlvaBlocked: Bool,
+        hasWornShape: Bool,
+        canModify: Bool
+    ) -> ShapeSaveResult {
+        if let gated = BodyShapeEditorPolicy.inPlacePreflight(
+            rlvaBlocked: rlvaBlocked,
+            hasWornShape: hasWornShape,
+            canModify: canModify
+        ) {
+            return gated
+        }
+        guard supportsBodyShapeSave else {
+            return .error(reason: Self.bodyShapeCapabilityNotice)
+        }
+        return .error(reason: Self.bodyShapeCapabilityNotice)
+    }
+
+    func evaluateShapeSaveAsPreflight(
+        rlvaBlocked: Bool,
+        hasBodyPartsFolder: Bool
+    ) -> ShapeSaveResult {
+        if let gated = BodyShapeEditorPolicy.saveAsPreflight(
+            rlvaBlocked: rlvaBlocked,
+            hasBodyPartsFolder: hasBodyPartsFolder
+        ) {
+            return gated
+        }
+        guard supportsBodyShapeSave else {
+            return .error(reason: Self.bodyShapeCapabilityNotice)
+        }
+        return .error(reason: Self.bodyShapeCapabilityNotice)
+    }
+
+    func shapeUploadRoute() -> BodyShapeEditorPolicy.UploadRoute {
+        let hasUpdateCap = capabilities[BodyShapeEditorPolicy.updateAgentInventoryCap]
+            .map { !$0.isEmpty } ?? false
+        return BodyShapeEditorPolicy.uploadRoute(hasUpdateCap: hasUpdateCap)
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
         hasActiveSession = false
         selfId = nil
+        sessionLoginEpochSec = nil
         capabilities = [:]
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()

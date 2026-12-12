@@ -231,6 +231,7 @@ struct GridSearchView: View {
 /// Detail inspector sheet for a Place, Person, Event, or Group search result.
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     let selection: GridSearchInspectorSelection
@@ -239,57 +240,81 @@ struct GridSearchInspectorSheet: View {
     @State private var confirmFeeGroup: GridSearchGroupResult?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    switch selection {
-                    case .place(let place):
-                        placeInspector(place)
-                    case .person(let person):
-                        personInspector(person)
-                    case .event(let event):
-                        eventInspector(event)
-                    case .group(let group):
-                        groupInspector(group)
-                    }
-
-                    if let feedbackMessage {
-                        Text(feedbackMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Status: \(feedbackMessage)")
-                    }
-                }
-                .padding()
-            }
-            .navigationTitle(inspectorTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Close") { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-            }
-            .alert(
-                "Confirm Group Enrollment Fee",
-                isPresented: Binding(
-                    get: { confirmFeeGroup != nil },
-                    set: { if !$0 { confirmFeeGroup = nil } }
+        if case .group(let group) = selection {
+            GridSearchGroupModalView(
+                profile: socialChatStore.makeGroupModalProfile(
+                    name: group.name,
+                    memberCount: group.memberCount,
+                    openEnrollment: group.openEnrollment,
+                    membershipFee: group.membershipFee,
+                    charter: group.charter
                 ),
-                presenting: confirmFeeGroup
-            ) { group in
-                Button("Cancel", role: .cancel) {
-                    confirmFeeGroup = nil
-                }
-                Button("Pay L$ \(group.membershipFee) & Join") {
+                isMember: group.isMember,
+                needsFeeConfirmation: confirmFeeGroup?.id == group.id,
+                founderKnownName: nil,
+                onFounderProfile: { founderId, name in
+                    socialChatStore.openProfile(id: founderId, name: name)
+                    dismiss()
+                },
+                onJoin: {
+                    if GridSearchGroupJoinPolicy.requiresFeeConfirmation(
+                        openEnrollment: group.openEnrollment,
+                        membershipFee: group.membershipFee,
+                        isMember: group.isMember
+                    ) {
+                        confirmFeeGroup = group
+                    } else {
+                        performJoinGroup(group)
+                    }
+                },
+                onConfirmJoin: {
                     confirmFeeGroup = nil
                     performJoinGroup(group)
+                },
+                onCancelFeeConfirmation: {
+                    confirmFeeGroup = nil
+                },
+                onActivateTag: {
+                    feedbackMessage = "Group tag activation requires live group role protocol support."
+                },
+                onGroupChat: {
+                    socialChatStore.openGroupChat(groupId: group.id)
+                    dismiss()
+                },
+                onDismiss: { dismiss() }
+            )
+        } else {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        switch selection {
+                        case .place(let place):
+                            placeInspector(place)
+                        case .person(let person):
+                            personInspector(person)
+                        case .event(let event):
+                            eventInspector(event)
+                        case .group(let group):
+                            groupInspector(group)
+                        }
+
+                        if let feedbackMessage {
+                            Text(feedbackMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Status: \(feedbackMessage)")
+                        }
+                    }
+                    .padding()
                 }
-            } message: { group in
-                Text(GridSearchGroupJoinPolicy.joinFeePrompt(
-                    groupName: group.name,
-                    membershipFee: group.membershipFee
-                ))
+                .navigationTitle(inspectorTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Close") { dismiss() }
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                }
             }
         }
     }
@@ -335,8 +360,9 @@ struct GridSearchInspectorSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
             .disabled(teleport == .unavailable || !teleportStore.isSessionConnected)
+            .accessibilityIdentifier(SearchActionsPolicy.placeTeleportTag)
             .accessibilityLabel("Teleport to \(place.name) in \(place.simName)")
         }
     }
@@ -393,8 +419,9 @@ struct GridSearchInspectorSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
             .disabled(teleport == .unavailable || !teleportStore.isSessionConnected)
+            .accessibilityIdentifier(SearchActionsPolicy.eventTeleportTag)
             .accessibilityLabel("Teleport to event \(event.name) in \(event.simName)")
         }
     }

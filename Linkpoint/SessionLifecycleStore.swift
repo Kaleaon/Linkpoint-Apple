@@ -210,6 +210,12 @@ final class SessionLifecycleStore {
     private(set) var pendingLoginDestination: SlurlDestination?
     private(set) var sessionCapabilities: [String: String] = [:]
 
+    // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
+
+    private(set) var endpointSecurityPolicy = EndpointSecurityPolicy(allowsLocal: false)
+    private(set) var networkInterfaceTracker = NetworkHandoverRecoveryPolicy.InterfaceTracker()
+    private(set) var lastNetworkHandoverAction: NetworkHandoverRecoveryPolicy.SnapshotAction?
+
     // Diagnostics & bug reporting state
     private(set) var diagnosticsPendingReports: [BugReport] = []
     private(set) var diagnosticsPendingCount: Int = 0
@@ -629,11 +635,47 @@ final class SessionLifecycleStore {
         viewerNotices = []
     }
 
+    // MARK: - Wave 3: Security, MFA, Redaction & Network Handover
+
+    func updateEndpointSecurityPolicy(allowsLocal: Bool) {
+        endpointSecurityPolicy = EndpointSecurityPolicy(allowsLocal: allowsLocal)
+    }
+
+    func isEndpointAddressAllowed(_ addressBytes: [UInt8]) -> Bool {
+        endpointSecurityPolicy.isAllowed(addressBytes: addressBytes)
+    }
+
+    func isExplicitLocalLoginUrl(_ rawUrl: String) -> Bool {
+        EndpointSecurityPolicy.isExplicitLocalUrl(rawUrl)
+    }
+
+    func sanitizeMfaCode(_ raw: String) -> String {
+        MfaHardeningPolicy.sanitizeMfaToken(raw)
+    }
+
+    func showsMfaInputField(needsMfa: Bool, grid: String, input: String) -> Bool {
+        MfaHardeningPolicy.showsMfaField(needsMfa: needsMfa, grid: grid, input: input)
+    }
+
+    func redactDiagnosticPair(key: String, renderedValue: String) -> String {
+        PasswordRedactionCanonicalPolicy.pair(key: key, renderedValue: renderedValue)
+    }
+
+    @discardableResult
+    func applyNetworkPathSnapshot(
+        _ snapshot: NetworkHandoverRecoveryPolicy.PathSnapshot
+    ) -> NetworkHandoverRecoveryPolicy.SnapshotAction {
+        let action = networkInterfaceTracker.apply(snapshot)
+        lastNetworkHandoverAction = action
+        return action
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
         clearViewerNotices()
         sessionCapabilities = [:]
+        lastNetworkHandoverAction = nil
         state = .idle
     }
 }

@@ -1,0 +1,301 @@
+{
+  "entry": "Linkpoint/LinkpointApp.swift",
+  "deferred_files": {
+    "Linkpoint/AdaptiveSplitCockpit.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "iPad split-cockpit multi-pane shell surface"
+    },
+    "Linkpoint/AgentPositionPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "linkpoint-base U-67 live coarse agent position stream"
+    },
+    "Linkpoint/AisBatchCofSyncPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 AISv3 COF batch sync verbs"
+    },
+    "Linkpoint/AppearanceWire148Policy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 AgentSetAppearance / COF wire packets"
+    },
+    "Linkpoint/BackgroundFramePrepWorker.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Metal / Filament background frame prep thread integration"
+    },
+    "Linkpoint/BuildManifestIntegrityPolicy.swift": {
+      "owner_wave": "wave-3-security-release",
+      "dependency": "Xcode release build manifest generation script"
+    },
+    "Linkpoint/BuildStudioAssetPickerPolicy.swift": {
+      "owner_wave": "wave-3-world-building",
+      "dependency": "Build Studio object editor surface and linkpoint-base build verbs"
+    },
+    "Linkpoint/CachingHttp.swift": {
+      "owner_wave": "wave-3-networking",
+      "dependency": "linkpoint-base HTTP cache transport injection"
+    },
+    "Linkpoint/ConfirmDestructiveUndoPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Global destructive-action undo toast coordinator"
+    },
+    "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
+      "owner_wave": "wave-3-networking",
+      "dependency": "linkpoint-base seed capability handover lifecycle hook"
+    },
+    "Linkpoint/DesignTokenContractPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Design token contract verification suite (test-only contract)"
+    },
+    "Linkpoint/DynamicCubemap.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal dynamic cubemap reflection pass"
+    },
+    "Linkpoint/DynamicPrimEffects.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal prim particle/ribbon effect pass"
+    },
+    "Linkpoint/EnvironmentLight.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal IBL environment lighting pass"
+    },
+    "Linkpoint/EnvironmentMapBind.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal environment map texture binding"
+    },
+    "Linkpoint/FilamentRendererSafetyPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Native Filament Metal renderer frame loop"
+    },
+    "Linkpoint/FilamentUploadGradingPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal texture upload color grading pass"
+    },
+    "Linkpoint/FilamentVersion.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal binary version pin verification"
+    },
+    "Linkpoint/GltfPbrShadowPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal glTF PBR shadow caster pass"
+    },
+    "Linkpoint/GpuSkinningPolicy.swift": {
+      "owner_wave": "wave-3-animation-rendering",
+      "dependency": "Filament Metal GPU vertex skinning palette upload"
+    },
+    "Linkpoint/HoverHeightSyncPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 AgentSetHoverHeight packet verb"
+    },
+    "Linkpoint/HttpResponseCapPolicy.swift": {
+      "owner_wave": "wave-3-networking",
+      "dependency": "linkpoint-base HTTP response byte-cap transport wrapper"
+    },
+    "Linkpoint/HudSlotCoordinatorPolicy.swift": {
+      "owner_wave": "wave-3-world-hud",
+      "dependency": "In-world HUD attachment rendering surface"
+    },
+    "Linkpoint/InventoryFetchFallbackPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
+    },
+    "Linkpoint/InventoryParentBatchSortPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 batch inventory parent fetch responses"
+    },
+    "Linkpoint/InventoryRecordSkipPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
+    },
+    "Linkpoint/LiveRegionsPanelFocusPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "VoiceOver live-region focus announcer across docked panels"
+    },
+    "Linkpoint/LocalizationCatalogPolicy.swift": {
+      "owner_wave": "wave-3-localization",
+      "dependency": "Build-time Localizable.xcstrings completeness contract"
+    },
+    "Linkpoint/LocalizationRestoration486Policy.swift": {
+      "owner_wave": "wave-3-localization",
+      "dependency": "Localized string catalog restoration contract"
+    },
+    "Linkpoint/MaterialBundlePolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal .filamat bundle loader in native renderer"
+    },
+    "Linkpoint/McpAppShellPolicy.swift": {
+      "owner_wave": "wave-3-automation",
+      "dependency": "Optional MCP automation bridge runtime (disabled on iOS sandbox)"
+    },
+    "Linkpoint/McpBridgeLifecyclePolicy.swift": {
+      "owner_wave": "wave-3-automation",
+      "dependency": "Optional MCP automation bridge lifecycle host"
+    },
+    "Linkpoint/MeshSkinner.swift": {
+      "owner_wave": "wave-3-animation-rendering",
+      "dependency": "CPU/GPU rigged mesh skinning pipeline in Filament renderer"
+    },
+    "Linkpoint/NarrowRowMigrationPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Compact-width row migration audit contract"
+    },
+    "Linkpoint/NotecardEncoder.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 UpdateNotecardAgentInventory upload verb"
+    },
+    "Linkpoint/ParcelAdminGatingPolicy.swift": {
+      "owner_wave": "wave-3-world-admin",
+      "dependency": "linkpoint-base U-67 parcel ban/eject/return admin verbs"
+    },
+    "Linkpoint/PoseRiggedUnifyPolicy.swift": {
+      "owner_wave": "wave-3-animation-rendering",
+      "dependency": "Filament Metal rigged avatar pose unification pass"
+    },
+    "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Background texture decode offload queue"
+    },
+    "Linkpoint/ReflectionsManager.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal planar/cubemap reflections pass"
+    },
+    "Linkpoint/RefractionPass.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water refraction render pass"
+    },
+    "Linkpoint/RefractionPerEye.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal stereo/per-eye refraction buffer pass"
+    },
+    "Linkpoint/RefractionSampler.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal refraction texture sampler binding"
+    },
+    "Linkpoint/RendererCrashSafetyPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Native Filament Metal renderer lifecycle crash guard"
+    },
+    "Linkpoint/RendererSceneResidualPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Native Filament Metal scene teardown residual check"
+    },
+    "Linkpoint/RlvaSharedFolderPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "RLVa #RLV shared folder subsystem and linkpoint-base wear verbs"
+    },
+    "Linkpoint/SafeListRowPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Safe list row layout contract across dynamic-type views"
+    },
+    "Linkpoint/SceneDirtyMotionPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Native Filament Metal dirty-object transform sync loop"
+    },
+    "Linkpoint/SharedSceneCuller.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Native Filament Metal frustum/distance scene culler"
+    },
+    "Linkpoint/ShellChromePanelPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Docked shell panel chrome contract"
+    },
+    "Linkpoint/SignerGate.swift": {
+      "owner_wave": "wave-3-security-release",
+      "dependency": "App release artifact signing verification gate"
+    },
+    "Linkpoint/SnapshotPreviewPolicy.swift": {
+      "owner_wave": "wave-3-camera-media",
+      "dependency": "In-world snapshot capture and preview sheet"
+    },
+    "Linkpoint/SpatialOctree.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Native Filament Metal spatial octree culling index"
+    },
+    "Linkpoint/SsaShapeSaveBakePolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 SSA UpdateAvatarAppearance / shape save verbs"
+    },
+    "Linkpoint/StagedMaterialPreloadPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal staged material preloader at startup"
+    },
+    "Linkpoint/SubChunkETestPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Sub-chunk E rendering verification contract"
+    },
+    "Linkpoint/SystemDialogPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Unified system dialog modal queue"
+    },
+    "Linkpoint/UploadedCpuEvictionPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Metal GPU texture upload completion callback for CPU buffer eviction"
+    },
+    "Linkpoint/VersionMetadataIntegrityPolicy.swift": {
+      "owner_wave": "wave-3-security-release",
+      "dependency": "Release Info.plist version metadata check"
+    },
+    "Linkpoint/WaterCaustics.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal underwater caustics projection pass"
+    },
+    "Linkpoint/WaterDynamicWaves.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal dynamic wave heightfield pass"
+    },
+    "Linkpoint/WaterMaterialScroll.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water UV scroll uniform driver"
+    },
+    "Linkpoint/WaterPrimMeshSupply.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water prim mesh vertex buffer supply"
+    },
+    "Linkpoint/WaterPrimRefraction.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water prim refraction pass"
+    },
+    "Linkpoint/WaterPrimRenderer.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water prim draw submission"
+    },
+    "Linkpoint/WaterPrimWind.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water prim wind vector uniform driver"
+    },
+    "Linkpoint/WaterRefractionBind.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water refraction texture binding"
+    },
+    "Linkpoint/WaterRenderLayers.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water render-layer ordering"
+    },
+    "Linkpoint/WaterTurbulence.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal water surface turbulence uniform driver"
+    },
+    "Linkpoint/WaterVolumetric.swift": {
+      "owner_wave": "wave-3-water-rendering",
+      "dependency": "Filament Metal underwater volumetric scatter pass"
+    },
+    "Linkpoint/WearableLinkFetchPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "linkpoint-base U-67 wearable inventory link fetch verb"
+    },
+    "Linkpoint/WeatherPrecipMaterial.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal weather precipitation particle material"
+    },
+    "Linkpoint/WorldChatBarGeometry.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Floating world-viewport quick chat bar overlay"
+    },
+    "Linkpoint/XmlSupportPolicy.swift": {
+      "owner_wave": "wave-3-networking",
+      "dependency": "linkpoint-base LLSD/XML serializer integration"
+    },
+    "Linkpoint/XrCameraRig.swift": {
+      "owner_wave": "wave-3-xr",
+      "dependency": "visionOS / OpenXR stereo camera rig runtime"
+    }
+  }
+}

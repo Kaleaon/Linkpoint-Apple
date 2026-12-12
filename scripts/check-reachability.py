@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Verify Swift file reachability from Linkpoint/LinkpointApp.swift.
+
+Performs comment-stripped breadth-first search (BFS) over non-private Swift
+declarations in Linkpoint/ starting from Linkpoint/LinkpointApp.swift, and
+validates every unreachable file against scripts/reachability-allowlist.json.
+
+Exit status:
+  0 — all unreachable files are allowlisted with owner_wave + dependency tags,
+      and the allowlist has no stale or missing entries.
+  1 — one or more unallowlisted unreachable files, invalid allowlist entries,
+      or stale allowlist entries were found.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import sys
+from collections import deque
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+LINKPOINT_DIR = REPO_ROOT / "Linkpoint"
+ENTRY_FILE = "Linkpoint/LinkpointApp.swift"
+ALLOWLIST_PATH = REPO_ROOT / "scripts" / "reachability-allowlist.json"
+
+EXCLUDED_DIRS = {"Linkpoint.xcodeproj", "Frameworks", "Materials"}
+
+TYPE_DECL_RE = re.compile(
+    r"(?m)^[ \t]*(?:(?:public|internal|open|final|indirect|nonisolated|@MainActor|@Observable)\s+)*"
+    r"(?:struct|class|enum|protocol|actor|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+
+TOP_LEVEL_VALUE_OR_FUNC_RE = re.compile(
+    r"(?m)^[ \t]*(?:(?:public|internal|open|nonisolated|@MainActor)\s+)*"
+    r"(?:func|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+
+IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+
+
+def strip_comments_and_strings(source: str) -> str:
+    """Strip Swift // and nested /* ... */ comments while respecting strings."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    block_depth = 0
+
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+
+        if block_depth > 0:
+            if ch == "/" and nxt == "*":
+                block_depth += 1
+                i += 2
+            elif ch == "*" and nxt == "/":
+                block_depth -= 1
+                out.append(" ")
+                i += 2
+            elif ch == "\n":
+                out.append("\n")
+                i += 1
+            else:
+                i += 1
+            continue
+
+        # Line comment
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+
+        # Block comment start
+        if ch == "/" and nxt == "*":
+            block_depth = 1
+            i += 2
+            continue
+
+        # Multi-line string literal """..."""
+        if source.startswith('"""', i):
+            out.append(" ")
+            i += 3
+            while i < n and not source.startswith('"""', i):
+                if source[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    if source[i] == "\n":
+                        out.append("\n")
+                    i += 1
+            if i < n:
+                i += 3
+            continue
+
+        # Single-line string literal "..."
+        if ch == '"':
+            out.append(" ")
+            i += 1
+            while i < n and source[i] != '"' and source[i] != "\n":
+                if source[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            if i < n and source[i] == '"':
+                i += 1
+            continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def extract_top_level_symbols(stripped: str) -> set[str]:
+    """Extract non-private type names, top-level funcs/vars/lets, and
+    non-private extension members (e.g. SwiftUI View / EnvironmentValues helpers)."""
+    symbols: set[str] = set()
+
+    depth = 0
+    in_extension = False
+    for line in stripped.splitlines():
+        trimmed = line.lstrip()
+        is_private = (
+            trimmed.startswith("private ")
+            or trimmed.startswith("fileprivate ")
+            or " private " in trimmed
+            or " fileprivate " in trimmed
+        )
+        if depth == 0:
+            in_extension = trimmed.startswith("extension ") or " extension " in trimmed
+            if not is_private:
+                m_type = TYPE_DECL_RE.match(line)
+                if m_type:
+                    symbols.add(m_type.group(1))
+                else:
+                    m_val = TOP_LEVEL_VALUE_OR_FUNC_RE.match(line)
+                    if m_val:
+                        symbols.add(m_val.group(1))
+        elif depth == 1 and in_extension and not is_private:
+            m_ext = TOP_LEVEL_VALUE_OR_FUNC_RE.match(line)
+            if m_ext:
+                symbols.add(m_ext.group(1))
+
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            depth = 0
+            in_extension = False
+
+    return symbols
+
+
+def discover_swift_files() -> list[pathlib.Path]:
+    files: list[pathlib.Path] = []
+    for path in sorted(LINKPOINT_DIR.rglob("*.swift")):
+        rel_parts = path.relative_to(LINKPOINT_DIR).parts
+        if any(part in EXCLUDED_DIRS for part in rel_parts):
+            continue
+        files.append(path)
+    return files
+
+
+def compute_reachability() -> tuple[set[str], set[str], list[str]]:
+    swift_files = discover_swift_files()
+    rel_paths = [p.relative_to(REPO_ROOT).as_posix() for p in swift_files]
+
+    stripped_by_file: dict[str, str] = {}
+    symbol_to_files: dict[str, set[str]] = {}
+
+    for path, rel in zip(swift_files, rel_paths):
+        source = path.read_text(encoding="utf-8")
+        stripped = strip_comments_and_strings(source)
+        stripped_by_file[rel] = stripped
+        for sym in extract_top_level_symbols(stripped):
+            symbol_to_files.setdefault(sym, set()).add(rel)
+
+    if ENTRY_FILE not in stripped_by_file:
+        raise RuntimeError(f"Entry file not found: {ENTRY_FILE}")
+
+    reached: set[str] = {ENTRY_FILE}
+    queue: deque[str] = deque([ENTRY_FILE])
+
+    while queue:
+        current = queue.popleft()
+        identifiers = set(IDENT_RE.findall(stripped_by_file[current]))
+        for ident in identifiers:
+            targets = symbol_to_files.get(ident)
+            if not targets:
+                continue
+            for target in targets:
+                if target not in reached:
+                    reached.add(target)
+                    queue.append(target)
+
+    all_set = set(rel_paths)
+    unreachable = all_set - reached
+    return reached, unreachable, rel_paths
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--print-unreachable",
+        action="store_true",
+        help="Print all unreachable Swift files and exit 0.",
+    )
+    args = parser.parse_args()
+
+    reached, unreachable, all_files = compute_reachability()
+
+    if args.print_unreachable:
+        print(
+            f"Reached: {len(reached)}/{len(all_files)} "
+            f"(Unreachable: {len(unreachable)})"
+        )
+        for rel in sorted(unreachable):
+            print(rel)
+        return 0
+
+    if not ALLOWLIST_PATH.is_file():
+        print(
+            f"ERROR: Missing allowlist file: {ALLOWLIST_PATH.relative_to(REPO_ROOT)}",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        allowlist_data = json.loads(ALLOWLIST_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        print(f"ERROR: Invalid JSON in allowlist: {exc}", file=sys.stderr)
+        return 1
+
+    deferred = allowlist_data.get("deferred_files")
+    if not isinstance(deferred, dict):
+        print(
+            "ERROR: allowlist JSON must contain a 'deferred_files' object.",
+            file=sys.stderr,
+        )
+        return 1
+
+    errors: list[str] = []
+
+    for rel, meta in sorted(deferred.items()):
+        if not isinstance(meta, dict):
+            errors.append(f"Invalid metadata object for allowlisted file: {rel}")
+            continue
+        owner_wave = meta.get("owner_wave")
+        dependency = meta.get("dependency")
+        if not isinstance(owner_wave, str) or not owner_wave.strip():
+            errors.append(f"Missing/empty 'owner_wave' for allowlisted file: {rel}")
+        if not isinstance(dependency, str) or not dependency.strip():
+            errors.append(f"Missing/empty 'dependency' for allowlisted file: {rel}")
+
+    allowlisted_set = set(deferred.keys())
+    all_set = set(all_files)
+
+    unallowlisted = sorted(unreachable - allowlisted_set)
+    stale_reached = sorted(allowlisted_set & reached)
+    stale_missing = sorted(allowlisted_set - all_set)
+
+    if unallowlisted:
+        errors.append(
+            "Unreachable Swift files not in scripts/reachability-allowlist.json:\n"
+            + "\n".join(f"  - {rel}" for rel in unallowlisted)
+        )
+    if stale_reached:
+        errors.append(
+            "Stale allowlist entries (files are now reachable from LinkpointApp.swift; remove them):\n"
+            + "\n".join(f"  - {rel}" for rel in stale_reached)
+        )
+    if stale_missing:
+        errors.append(
+            "Stale allowlist entries (files no longer exist; remove them):\n"
+            + "\n".join(f"  - {rel}" for rel in stale_missing)
+        )
+
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 1
+
+    print(
+        f"OK: reachability {len(reached)}/{len(all_files)} Swift files reached "
+        f"from {ENTRY_FILE} ({len(unreachable)} allowlisted deferred)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

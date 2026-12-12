@@ -38,6 +38,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
     private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
 
+    // MARK: - Wave 3: Adaptive Frame Governor, Render Stats HUD & XR Runtime
+
+    /// Live OpenXR / visionOS runtime probe is not available in iOS builds.
+    let supportsLiveXrRuntime: Bool = false
+
+    @ObservationIgnored let adaptiveFrameGovernor = AdaptiveFrameGovernor()
+    private(set) var adaptiveBudgetSnapshot: AdaptiveBudgetSnapshot?
+    private(set) var renderStatsHudState = RenderStatsHudState()
+    private(set) var lastRenderStatsEffects: [RenderStatsHudEffect] = []
+    @ObservationIgnored let xrSessionController = XrSessionController(probe: NoRuntimeXrProbe())
+    private(set) var xrSessionState: XrSessionState = .idle
+
     // MARK: - Lighting, Shadows, Glow & Water (E-3, E-4, E-5, E-7)
 
     @ObservationIgnored private var lightRegistry: [Int64: LightCandidate] = [:]
@@ -1185,11 +1197,87 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 #endif
 
+    // MARK: - Wave 3: Frame Governor, Render Stats, Water Driver & XR Runtime
+
+    @discardableResult
+    func recordFrameBudget(
+        seconds: Double,
+        targetFps: Float,
+        batterySaverEnabled: Bool
+    ) -> AdaptiveBudgetSnapshot {
+        let snapshot = adaptiveFrameGovernor.recordFrameDurationSeconds(
+            seconds,
+            targetFps: targetFps,
+            batterySaverEnabled: batterySaverEnabled
+        )
+        adaptiveBudgetSnapshot = snapshot
+        return snapshot
+    }
+
+    @discardableResult
+    func tapRenderStatsChip() -> [RenderStatsHudEffect] {
+        let effects = renderStatsHudState.tapStatsChip()
+        lastRenderStatsEffects = effects
+        return effects
+    }
+
+    @discardableResult
+    func setShowRenderStats(_ enabled: Bool) -> [RenderStatsHudEffect] {
+        let effects = renderStatsHudState.setShowRenderStats(enabled)
+        lastRenderStatsEffects = effects
+        return effects
+    }
+
+    func planWaterMaterialSwap(
+        wantUnderwater: Bool,
+        applied: Bool,
+        hasRenderableInstance: Bool
+    ) -> WaterMaterialDriverPolicy.SwapPlan {
+        WaterMaterialDriverPolicy.swapPlan(
+            wantUnderwater: wantUnderwater,
+            applied: applied,
+            hasRenderableInstance: hasRenderableInstance
+        )
+    }
+
+    @discardableResult
+    func probeXrRuntime() -> XrSessionState {
+        if xrSessionController.state == .noRuntime
+            || xrSessionController.state == .sessionStopped
+            || xrSessionController.state == .error {
+            xrSessionController.reset()
+        }
+        if xrSessionController.state == .idle {
+            xrSessionController.probeRuntime()
+        }
+        xrSessionState = xrSessionController.state
+        return xrSessionState
+    }
+
+    @discardableResult
+    func beginXrSessionIfSupported() -> Bool {
+        guard supportsLiveXrRuntime, xrSessionController.state == .ready else {
+            return false
+        }
+        xrSessionController.beginSession()
+        xrSessionState = xrSessionController.state
+        return true
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
         hasActiveSession = false
         sessionCapabilities = [:]
+        adaptiveFrameGovernor.reset()
+        adaptiveBudgetSnapshot = nil
+        lastRenderStatsEffects = []
+        if xrSessionController.state == .noRuntime
+            || xrSessionController.state == .sessionStopped
+            || xrSessionController.state == .error {
+            xrSessionController.reset()
+        }
+        xrSessionState = xrSessionController.state
         animeshAccount = nil
         graphicsRenderAccount = nil
         glowBloomOptions = nil

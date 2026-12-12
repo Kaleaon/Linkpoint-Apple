@@ -74,6 +74,10 @@ struct LinkpointApp: App {
                     if case .connected = state {
                         clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
                         clientAoAdapter.attach(store: bridge.commerceInventoryStore)
+                        let notifAgent = bridge.lifecycleStore.selfId?.uuidString
+                            ?? bridge.lifecycleStore.signedInDisplayName
+                            ?? "default"
+                        bridge.socialChatStore.restoreNotifications(agentId: notifAgent)
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge))
                         navigationCoordinator.syncFromDriver()
                     } else {
@@ -484,6 +488,7 @@ private final class DockedWindowRef {
 struct DockedSettingsHubView: View {
     let session: ConnectedSession
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var clientAoStore: ClientAoStore
@@ -511,6 +516,7 @@ struct DockedSettingsHubView: View {
         case privacy
         case omnifilter
         case chatLogs
+        case notifications
         case cache
         case diagnostics
         case bugReports
@@ -565,6 +571,19 @@ struct DockedSettingsHubView: View {
                 Button("Privacy") { activeSheet = .privacy }
                 Button("Message rules") { activeSheet = .omnifilter }
                 Button("Chat logs") { activeSheet = .chatLogs }
+                Button {
+                    activeSheet = .notifications
+                } label: {
+                    HStack {
+                        Text("Notifications")
+                        Spacer()
+                        if let badge = socialChatStore.notificationBadgeLabel {
+                            Text(badge)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
 
             Section("System & Diagnostics") {
@@ -632,6 +651,8 @@ struct DockedSettingsHubView: View {
             OmnifilterSettingsView()
         case .chatLogs:
             ChatLogHistoryView()
+        case .notifications:
+            NotificationCenterSheetView()
         case .cache:
             CacheSettingsView()
         case .diagnostics:
@@ -862,6 +883,7 @@ private enum SessionToolSheet: String, Identifiable {
     case groups
     case savedAccounts
     case chatLogs
+    case notifications
     case inventory
     case outfits
     case assetUpload
@@ -1304,6 +1326,8 @@ struct SessionShellHost: View {
             SavedAccountsSheet()
         case .chatLogs:
             ChatLogHistoryView()
+        case .notifications:
+            NotificationCenterSheetView()
         case .inventory:
             InventoryView()
         case .outfits:
@@ -1396,6 +1420,7 @@ private struct SessionToolHubSheetView: View {
                     ToolRow(title: "Privacy", subtitle: "Nearby recording consent settings", systemImage: "hand.raised.fill", tool: .privacy),
                     ToolRow(title: "Message rules", subtitle: "Omnifilter chat & alert rules", systemImage: "line.3.horizontal.decrease.circle", tool: .omnifilter),
                     ToolRow(title: "Presence & auto-reply", subtitle: "Online, Away & Busy messages", systemImage: "person.crop.circle.badge.checkmark", tool: .presenceSettings),
+                    ToolRow(title: "Notifications", subtitle: "Alerts, links & caution history", systemImage: "bell.badge.fill", tool: .notifications),
                 ]),
                 ToolSection(title: "Network, Cache & System", rows: [
                     ToolRow(title: "Asset streaming", subtitle: "Priority streaming & diagnostics", systemImage: "arrow.down.circle", tool: .assetStreaming),
@@ -2796,5 +2821,124 @@ struct UnavailableFeatureSheetView: View {
             }
         }
         .accessibilityIdentifier("unavailable_destination_sheet")
+    }
+}
+
+/// Persistent notification center sheet backed by `SocialChatStore` and
+/// `NotificationCenterPolicy` (Wave 2 wiring).
+private struct NotificationCenterSheetView: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedTab: NotificationCenterPolicy.FilterTab = .all
+
+    private var filteredItems: [NotificationRecord] {
+        socialChatStore.filteredNotifications(tab: selectedTab)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !socialChatStore.supportsLiveNotificationProtocols {
+                    Section {
+                        Label(
+                            "Live grid LoadURL and script-debit notification packets are not yet enabled in linkpoint-base. Local caution alerts and history are active.",
+                            systemImage: "info.circle"
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section {
+                    Picker("Filter", selection: $selectedTab) {
+                        Text(NotificationCenterPolicy.FilterTab.all.rawValue)
+                            .tag(NotificationCenterPolicy.FilterTab.all)
+                        Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
+                            .tag(NotificationCenterPolicy.FilterTab.actionable)
+                        Text(NotificationCenterPolicy.FilterTab.links.rawValue)
+                            .tag(NotificationCenterPolicy.FilterTab.links)
+                        Text(NotificationCenterPolicy.FilterTab.alerts.rawValue)
+                            .tag(NotificationCenterPolicy.FilterTab.alerts)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Toggle(
+                        "Do Not Disturb",
+                        isOn: Binding(
+                            get: { socialChatStore.notificationsDoNotDisturb },
+                            set: { socialChatStore.setNotificationsDoNotDisturb($0) }
+                        )
+                    )
+                    .frame(minHeight: 44)
+                }
+
+                Section("Notifications (\(filteredItems.count))") {
+                    if filteredItems.isEmpty {
+                        Text("No notifications in this category.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(filteredItems, id: \.id) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(item.title)
+                                        .linkpointFont(.headline)
+                                    Spacer()
+                                    Text(item.status.rawValue.capitalized)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if !item.subtitle.isEmpty {
+                                    Text(item.subtitle)
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if !item.body.isEmpty {
+                                    Text(item.body)
+                                        .linkpointFont(.footnote)
+                                }
+                                if let rawUrl = item.url,
+                                   case .valid(let validUrl, _, let host) = socialChatStore.validateNotificationUrl(rawUrl) {
+                                    Text("\(host) — \(validUrl)")
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                HStack(spacing: 12) {
+                                    if item.status == .unread {
+                                        Button("Mark Read") {
+                                            socialChatStore.markNotificationRead(id: item.id)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .frame(minHeight: 44)
+                                    }
+                                    if item.isActive {
+                                        Button("Dismiss") {
+                                            socialChatStore.dismissNotification(id: item.id)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .frame(minHeight: 44)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Notifications")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Mark All Read") {
+                        socialChatStore.markAllNotificationsRead()
+                    }
+                    .disabled(socialChatStore.unreadNotificationCount == 0)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .accessibilityIdentifier("notification_center_sheet")
     }
 }
