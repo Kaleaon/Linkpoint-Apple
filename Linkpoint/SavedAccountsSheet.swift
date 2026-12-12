@@ -96,6 +96,8 @@ struct SavedAccountsSheet: View {
             }
             // Mirror cycle 343: the sheet now carries both halves
             // of Android's "Presence & Switch Alt" dialog.
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Presence & Saved Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

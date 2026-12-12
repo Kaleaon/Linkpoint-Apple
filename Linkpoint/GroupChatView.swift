@@ -85,6 +85,8 @@ struct GroupChatView: View {
                 )
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .linkpointSheetChrome(
             title: L10n.Screen.groups,
             embeddedInNavigationStack: embeddedInNavigationStack

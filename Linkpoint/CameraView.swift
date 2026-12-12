@@ -188,6 +188,8 @@ struct CameraView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Connected.camera.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

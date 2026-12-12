@@ -171,6 +171,8 @@ struct MotionInterpolationView: View {
                     Text(L10n.Shell.Motion.ownAvatarIsNeverPredicted.key)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(title: "Motion Smoothing")
     }
 }

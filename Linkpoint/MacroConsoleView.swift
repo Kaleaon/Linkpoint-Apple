@@ -223,6 +223,8 @@ struct MacroConsoleView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("/lua console")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

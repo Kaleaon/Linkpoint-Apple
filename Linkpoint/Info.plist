@@ -98,7 +98,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Linkpoint uses the local network to connect to on-device and LAN-hosted regions.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Linkpoint uses the microphone for spatial WebRTC voice chat in Second Life and OpenSimulator regions.</string>
+	<string>Linkpoint uses the microphone for spatial and group WebRTC voice chat in Second Life and OpenSimulator regions.</string>
 	<!-- No UIBackgroundModes are declared in this milestone: voice
 	     runs in foreground-only mode, pausing spatial updates and
 	     closing the peer connection on background suspension. See

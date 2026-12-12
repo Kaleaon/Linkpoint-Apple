@@ -202,6 +202,8 @@ struct LanguageSettingsView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Language.title.key)
             .toolbar {
                 if !embeddedInNavigationStack {

@@ -65,6 +65,8 @@ struct RecordingConsentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Connected.privacy.key)
             .toolbar {
                 if !embeddedInNavigationStack {

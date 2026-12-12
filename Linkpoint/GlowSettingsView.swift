@@ -88,6 +88,8 @@ struct GlowSettingsView: View {
                     Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(title: L10n.Shell.Glow.glowBloom)
     }
 }

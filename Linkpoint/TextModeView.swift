@@ -68,6 +68,8 @@ struct TextModeView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointPoliteStatus(status)
             .navigationTitle(L10n.Shell.Connected.textMode.key)
             .navigationBarTitleDisplayMode(.inline)

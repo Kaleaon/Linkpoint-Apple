@@ -243,6 +243,8 @@ struct AssetStreamingView: View {
                     Text(L10n.Shell.Streaming.the8CAbiNames.key)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointSheetChrome(
                 title: "Asset Streaming",
                 embeddedInNavigationStack: embeddedInNavigationStack

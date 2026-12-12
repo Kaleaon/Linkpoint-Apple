@@ -83,6 +83,8 @@ struct GesturesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(L10n.Shell.Common.refresh.key) { gestures = bridge.gestures() }

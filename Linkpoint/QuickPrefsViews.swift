@@ -341,6 +341,8 @@ struct QuickPrefsView: View {
                 }
                 .padding()
             }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

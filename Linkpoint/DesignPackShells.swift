@@ -1798,17 +1798,17 @@ struct DefaultTabShellView<Content: View>: View {
         return Button(action: { context.onSelectTab(tab) }) {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: DefaultTabShellStyle.tabIconSize))
+                    .linkpointFont(DefaultTabShellStyle.tabIconSize)
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.label)
-                    .font(.system(
-                        size: DefaultTabShellStyle.tabLabelFontSize,
+                    .linkpointFont(
+                        DefaultTabShellStyle.tabLabelFontSize,
                         weight: active ? .semibold : .regular,
-                        design: layout.bodyDesign))
+                        design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .lineLimit(1)
             }
@@ -1830,17 +1830,17 @@ struct DefaultTabShellView<Content: View>: View {
         return Button(action: { context.onSelectTab(tab) }) {
             VStack(spacing: 3) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: DefaultTabShellStyle.tabIconSize))
+                    .linkpointFont(DefaultTabShellStyle.tabIconSize)
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.label)
-                    .font(.system(
-                        size: DefaultTabShellStyle.tabLabelFontSize,
+                    .linkpointFont(
+                        DefaultTabShellStyle.tabLabelFontSize,
                         weight: active ? .semibold : .regular,
-                        design: layout.bodyDesign))
+                        design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .lineLimit(1)
             }
@@ -1880,12 +1880,12 @@ struct DefaultTabShellView<Content: View>: View {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(theme.header(context.title))
-                            .font(.system(size: 20, weight: layout.headlineWeight, design: layout.displayDesign))
+                            .linkpointFont(.title3, weight: layout.headlineWeight)
                             .foregroundStyle(scheme.onSurface.color)
                             .lineLimit(1)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
-                                .font(.system(size: 12, weight: .medium, design: layout.bodyDesign))
+                                .linkpointFont(.caption, weight: .medium)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
                                 .lineLimit(1)
                         }

@@ -223,6 +223,8 @@ struct CacheSettingsView: View {
                     Text(L10n.Shell.Cache.localSoundsStreamingMediaTextures.key)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button(L10n.Shell.Common.refresh.key) { bridge.refreshCacheOverview() }

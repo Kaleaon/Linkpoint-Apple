@@ -92,6 +92,8 @@ struct LoginView: View {
     /// can acknowledge it even after SwiftUI clears `crashDialogReport`
     /// during an interactive swipe dismissal.
     @State private var presentedCrashReportId: String?
+    @State private var savedProfilesExpanded = false
+    @State private var tosStatusAnnouncement: String?
 
     @FocusState private var focusedField: Field?
 
@@ -176,6 +178,19 @@ struct LoginView: View {
         return nil
     }
 
+    private var hasAvatarName: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var loginDisabledReason: String? {
+        LoginGatingPolicy.disabledReason(
+            working: working,
+            name: name,
+            password: password,
+            tosAccepted: tosAccepted
+        )
+    }
+
     private var startLabel: String {
         switch start {
         case "home": return L10n.Shell.Login.home.localized(in: locale)
@@ -207,6 +222,7 @@ struct LoginView: View {
     }
 
     var body: some View {
+        NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Pack header (mirror cycle 358, Android
@@ -258,7 +274,7 @@ struct LoginView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.top, 24)
+                .padding(.top, 8)
 
                 LoginPackFormContainerView(navChrome: theme.layout.navChrome) {
                 // Grid picker — Menu is the iOS-native picker for a
@@ -286,110 +302,82 @@ struct LoginView: View {
                     .disabled(working)
                 }
 
-                // Saved Accounts quick-pick chips (mirror cycle
-                // 341, Android a60b1d1c LoginScreen.kt:442-491):
-                // a horizontal scroll of one-tap chips above the
-                // profile picker — the Android surface for the
-                // same stored list. A tap applies the profile
-                // through the existing applyProfile path (name /
-                // grid / start, uri: via SlurlParser — never the
-                // password). The chip is active when the form
-                // already shows that account (case-insensitive,
-                // Android's `selected` rule). Disabled while a
-                // login is in flight, like the rest of the form.
+                // Saved profiles stay hidden on first run when no
+                // profiles exist. When at least one profile is saved,
+                // present selection in a compact disclosure group
+                // below the grid selector so credentials remain
+                // prominent and uncluttered.
                 if !profiles.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.Shell.Login.savedAccounts.key)
-                            .linkpointFont(12)
-                            .foregroundStyle(.secondary)
-                            .linkpointHeading(.h2)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(profiles, id: \.label) { profile in
-                                    let selected = profile.gridKey.lowercased() == grid.key.lowercased()
-                                        && profile.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased()
-                                    Button {
-                                        applyProfile(profile)
-                                    } label: {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "person.crop.circle.badge.checkmark")
-                                            Text("\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)")
+                    DisclosureGroup(isExpanded: $savedProfilesExpanded) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.Shell.Login.savedAccounts.key)
+                                .linkpointFont(12)
+                                .foregroundStyle(.secondary)
+                                .linkpointHeading(.h2)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(profiles, id: \.label) { profile in
+                                        let selected = profile.gridKey.lowercased() == grid.key.lowercased()
+                                            && profile.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased()
+                                        Button {
+                                            applyProfile(profile)
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "person.crop.circle.badge.checkmark")
+                                                Text(verbatim: "\(profile.name) · \(SessionBridge.grid(forKey: profile.gridKey).label)")
+                                            }
+                                            .padding(.horizontal, 12)
+                                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                            .background(
+                                                selected ? theme.scheme.primary.color : .quaternary,
+                                                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                                            .foregroundStyle(
+                                                selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color)
                                         }
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: 44)
-                                        .background(
-                                            selected ? theme.scheme.primary.color : .quaternary,
-                                            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                                        .foregroundStyle(
-                                            selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color)
+                                        .disabled(working)
+                                        .accessibilityIdentifier("login_saved_account_\(profile.gridKey)_\(profile.name)")
                                     }
-                                    .disabled(working)
-                                    .accessibilityIdentifier("login_saved_account_\(profile.gridKey)_\(profile.name)")
                                 }
                             }
+                            HStack(spacing: 8) {
+                                Menu {
+                                    Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
+                                    ForEach(profiles, id: \.label) { profile in
+                                        Button(profile.label) { applyProfile(profile) }
+                                    }
+                                } label: {
+                                    HStack {
+                                        Text(selectedProfile?.label ?? L10n.Shell.Login.customProfile.localized(in: locale))
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                        Spacer()
+                                        Image(systemName: "chevron.up.chevron.down")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                                }
+                                .layoutPriority(1)
+                                .disabled(working)
+                                .accessibilityIdentifier("login_profile_picker")
+                                Button { removeSelectedProfile() } label: {
+                                    Text(L10n.Login.removeProfile.key)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .disabled(working || selectedProfile == nil)
+                                .accessibilityIdentifier("login_remove_profile")
+                            }
                         }
-                    }
-                }
-
-                // Saved profiles (O3 spec §3/§6, mirror cycle
-                // 137, pc e044a841): the picker sits above the
-                // avatar-name row. Selecting a profile fills
-                // name/grid/start — never the password (none is
-                // stored). SAVE stores the form's current name +
-                // grid + start; REMOVE deletes the selected
-                // profile. All three controls are disabled while
-                // a login is in flight, like the rest of the form.
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.Login.savedProfile.key)
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
-                        .linkpointHeading(.h2)
-                    Menu {
-                        Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
-                        ForEach(profiles, id: \.label) { profile in
-                            Button(profile.label) { applyProfile(profile) }
-                        }
+                        .padding(.top, 6)
                     } label: {
-                        HStack {
-                            Text(selectedProfile?.label ?? L10n.Shell.Login.customProfile.localized(in: locale))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Spacer()
-                            Image(systemName: "chevron.up.chevron.down")
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        Text(verbatim: "\(L10n.Login.savedProfile.localized(in: locale)) (\(profiles.count))")
                     }
-                    .disabled(working)
-                    .accessibilityIdentifier("login_profile_picker")
-                    HStack(spacing: 8) {
-                        Button {
-                            saveProfileFromForm()
-                        } label: {
-                            Text(L10n.Common.save.key)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier("login_save_profile")
-                        Button {
-                            removeSelectedProfile()
-                        } label: {
-                            Text(L10n.Login.removeProfile.key)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(working || selectedProfile == nil)
-                        .accessibilityIdentifier("login_remove_profile")
-                    }
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("login_saved_profiles_disclosure")
                 }
 
                 TextField(L10n.Login.avatarName.key, text: $name)
@@ -403,6 +391,22 @@ struct LoginView: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     .submitLabel(.next)
                     .onSubmit { focusedField = .password }
+
+                if hasAvatarName {
+                    HStack {
+                        Spacer()
+                        Button { saveProfileFromForm() } label: {
+                            Text(L10n.Common.save.key)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(working)
+                        .accessibilityIdentifier("login_save_profile")
+                    }
+                }
 
                 SecureField(L10n.Login.password.key, text: $password)
                     .textContentType(.password)
@@ -432,6 +436,7 @@ struct LoginView: View {
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)
                         .focused($focusedField, equals: .mfa)
+                        .numericKeyboardDismissToolbar { focusedField = nil }
                         .disabled(working)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
@@ -618,12 +623,17 @@ struct LoginView: View {
                         set: { accepted in
                             tosAccepted = accepted
                             TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+                            tosStatusAnnouncement = LoginGatingPolicy.tosAnnouncement(
+                                accepted: accepted,
+                                gridLabel: grid.label
+                            )
                         }
                     ))
                     .disabled(working)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("login_tos_checkbox")
                 }
+                .linkpointPoliteStatus(tosStatusAnnouncement)
 
                 if let failureMessage {
                     Text(failureMessage)
@@ -660,52 +670,12 @@ struct LoginView: View {
                 .controlSize(.large)
                 .disabled(!canSubmitLogin)
 
-                // Language (U-63 LANGUAGE section, mirror cycle
-                // 27): the pre-login entry to the Settings
-                // LANGUAGE section (D-LANG-5 — the picker works
-                // pre-login and in-session). A navigation button
-                // ONLY — the login screen carries no picker, no
-                // checkbox, no Apply (D-LANG-8); those live in
-                // the sheet. Pre-login Apply persists to the
-                // remembered account's file when one exists, or
-                // holds the value pending for the next login.
-                Button(L10n.Shell.Language.title.key) {
-                    languageSheetOpen = true
+                if let loginDisabledReason {
+                    Text(loginDisabledReason)
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("login_disabled_reason")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(working)
-                .accessibilityIdentifier("language-settings")
-                // Appearance (layout packs + theme, mirror cycle
-                // 35): the same sheet as the connected screen's
-                // button — pre-login it persists to the remembered
-                // account or holds pending for the next login.
-                Button(L10n.Shell.Connected.appearance.key) {
-                    appearanceSheetOpen = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(working)
-                .accessibilityIdentifier("appearance-settings")
-
-                // "Send bug report" (mirror cycle 84, Android PR
-                // #20): opens the Bug reports sheet directly; the
-                // label counts the saved crash reports so a
-                // previous crash is visible before login, and the
-                // post-crash popup (below) offers the same flow
-                // unprompted when a crash awaits review.
-                Button(bridge.diagnosticsCrashCount > 0
-                       ? L10n.Shell.Login.sendBugReportSaved.formatted(in: locale, values: ["count": "\(bridge.diagnosticsCrashCount)"])
-                       : L10n.Shell.Crash.sendBugReport.localized(in: locale)) {
-                    bugReportsSheetOpen = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(working)
-                .accessibilityIdentifier("login_send_bug_report_button")
 
                 Text(L10n.Shell.Login.passwordsAreSentOnlyTo.key)
                     .linkpointFont(13)
@@ -732,6 +702,70 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        languageSheetOpen = true
+                    } label: {
+                        Label {
+                            Text(L10n.Shell.Language.title.key)
+                        } icon: {
+                            Image(systemName: "globe")
+                        }
+                    }
+                    .accessibilityIdentifier("language-settings")
+
+                    Button {
+                        appearanceSheetOpen = true
+                    } label: {
+                        Label {
+                            Text(L10n.Shell.Connected.appearance.key)
+                        } icon: {
+                            Image(systemName: "paintbrush")
+                        }
+                    }
+                    .accessibilityIdentifier("appearance-settings")
+
+                    Button {
+                        bugReportsSheetOpen = true
+                    } label: {
+                        Label(
+                            bridge.diagnosticsCrashCount > 0
+                                ? L10n.Shell.Login.sendBugReportSaved.formatted(in: locale, values: ["count": "\(bridge.diagnosticsCrashCount)"])
+                                : L10n.Shell.Crash.sendBugReport.localized(in: locale),
+                            systemImage: "ladybug"
+                        )
+                    }
+                    .accessibilityIdentifier("login_send_bug_report_button")
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "ellipsis.circle")
+                        if bridge.diagnosticsCrashCount > 0 {
+                            Text(verbatim: "\(bridge.diagnosticsCrashCount)")
+                                .linkpointFont(.caption2)
+                                .fontWeight(.bold)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(.red, in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(
+                        minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                        minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    )
+                }
+                .disabled(working)
+                .accessibilityLabel(
+                    bridge.diagnosticsCrashCount > 0
+                        ? "Options, \(bridge.diagnosticsCrashCount) crash reports saved"
+                        : "Options"
+                )
+                .accessibilityIdentifier("login_options_menu")
+            }
+        }
         // CRT overlay (mirror cycle 358, Android
         // LoginScreen.kt:1082): Pip-Boy only, per the cycle-353
         // CRT reconciliation (one rule, default TRUE at every
@@ -771,7 +805,9 @@ struct LoginView: View {
         // Layout packs + theme (mirror cycle 35): the login screen
         // wears the current theme — background from the scheme,
         // field corners from the layout pack.
-        .background(theme.scheme.background.color)
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
+        }
         // Single instance: the sheet is driven by one Bool, so a
         // second CREATE ACCOUNT tap while it is open does nothing.
         .sheet(isPresented: $joinSheetOpen) {
@@ -779,15 +815,19 @@ struct LoginView: View {
                 onJoin: applyJoinPrefill,
                 onClose: { joinSheetOpen = false }
             )
+            .linkpointScreenSurface()
         }
         .sheet(isPresented: $languageSheetOpen) {
             LanguageSettingsView()
+                .linkpointScreenSurface()
         }
         .sheet(isPresented: $appearanceSheetOpen) {
             AppearanceView()
+                .linkpointScreenSurface()
         }
         .sheet(isPresented: $bugReportsSheetOpen) {
             BugReportsView()
+                .linkpointScreenSurface()
         }
         // Post-crash popup (mirror cycle 84, Android PR #20):
         // the dialog appears on login-screen appearance when an
@@ -796,6 +836,7 @@ struct LoginView: View {
         // and serialized with root update alerts via launchModals.
         .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
             CrashDetectedDialog(report: report) { crashDialogReport = nil }
+                .linkpointScreenSurface()
         }
         .onAppear {
             bridge.refreshDiagnosticsState()

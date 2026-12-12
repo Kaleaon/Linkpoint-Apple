@@ -246,9 +246,13 @@ struct ChatComposerView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(12)
+        .linkpointCardSurface()
+        .linkpointFont(.body)
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: bridge.presenceConfig)
                 .environment(bridge)
+                .linkpointScreenSurface()
         }
     }
 
