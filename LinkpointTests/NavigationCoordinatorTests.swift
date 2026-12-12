@@ -194,8 +194,8 @@ final class NavigationCoordinatorTests: XCTestCase {
             transactionId: txId,
             itemId: realItemId,
             folderId: folderId,
-            assetId: assetId,
             callbackId: 42,
+            assetId: assetId,
             name: "Ahern (128, 128, 25)",
             description: "Ahern — 128, 128, 25"
         )
@@ -212,13 +212,13 @@ final class NavigationCoordinatorTests: XCTestCase {
         let driver = MockNavigationDriver()
         let coordinator = NavigationCoordinator(driver: driver)
         let synthetic = coordinator.createSyntheticLandmark(transactionId: txId, folderId: folderId, customName: nil)
-        XCTAssertTrue(synthetic.isSynthetic)
+        XCTAssertTrue(synthetic.isPendingReconciliation)
         XCTAssertEqual(synthetic.id, txId)
 
         let reconciled = coordinator.reconcileCreatedInventoryItem(packetBody: body)
         XCTAssertNotNil(reconciled)
         XCTAssertEqual(reconciled?.id, realItemId)
-        XCTAssertEqual(reconciled?.isSynthetic, false)
+        XCTAssertEqual(reconciled?.isPendingReconciliation, false)
         XCTAssertEqual(coordinator.landmarkReconciler.items.count, 1)
         XCTAssertEqual(coordinator.landmarkReconciler.items.first?.id, realItemId)
     }
@@ -279,7 +279,8 @@ final class NavigationCoordinatorTests: XCTestCase {
     // MARK: - Defect #4: AutoPilot Stall Detection & Cancellation
 
     func testAutoPilotStallTimeoutManualCancelAndTeleportCancel() {
-        var engine = AutoPilotEngine(stallTimeoutTicks: 3)
+        var engine = AutoPilotEngine()
+        engine.stallTimeoutTicks = 3
         engine.startWalkingTo(x: 200, y: 128, z: 25, label: "Plaza", from: (128, 128, 25))
         // Stationary across 3 ticks -> stalls.
         for i in 1...2 {
@@ -292,7 +293,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         }
         let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0, targetPosition: nil)
         if case .stalled(let msg) = stalled {
-            XCTAssertTrue(msg.contains("stalled"))
+            XCTAssertTrue(msg.contains("unable to reach Plaza"), "Unexpected stall message: \(msg)")
         } else {
             XCTFail("Expected .stalled outcome, got \(stalled)")
         }
