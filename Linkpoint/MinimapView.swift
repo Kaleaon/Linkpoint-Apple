@@ -93,6 +93,18 @@ struct MinimapView: View {
     private var parsedSlurlDestination: SlurlDestination? {
         slurlDestinationInput.isEmpty ? nil : SlurlParser.parse(slurlDestinationInput)
     }
+    /// Keyboard-accessible same-region waypoint coordinates (0...256).
+    @State private var waypointXInput = ""
+    @State private var waypointYInput = ""
+
+    /// Parsed and clamped (0...256) waypoint coordinates when both fields are valid numbers.
+    private var parsedWaypointCoordinates: (x: Double, y: Double)? {
+        guard let x = MinimapGeometry.parseClampedCoordinate(waypointXInput),
+              let y = MinimapGeometry.parseClampedCoordinate(waypointYInput) else {
+            return nil
+        }
+        return (x, y)
+    }
 
     /// Whether map rotation is actively applied (toggle is on and a live
     /// camera heading is available).
@@ -295,6 +307,12 @@ struct MinimapView: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(canvasAccessibilityLabel(snapshot: snapshot))
+            .accessibilityAction(named: "Set waypoint at current position") {
+                guard let selfPosition = snapshot.selfPosition else { return }
+                let x = min(max(selfPosition.x, 0), MinimapGeometry.regionSizeMetres)
+                let y = min(max(selfPosition.y, 0), MinimapGeometry.regionSizeMetres)
+                bridge.setWaypointFromMapTap(x: x, y: y, z: selfPosition.z)
+            }
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 480)
@@ -552,13 +570,10 @@ struct MinimapView: View {
     /// The waypoint flag + distance label (§6).
     private func waypointFlag(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, headingDegrees: Double, size: Double) -> some View {
         if waypoint.isCrossRegion(currentHandle: snapshot.regionHandle) {
-            guard var bearing = MinimapGeometry.regionBearingDegrees(
+            guard let bearing = MinimapGeometry.regionBearingDegrees(
                 fromHandle: snapshot.regionHandle, toHandle: waypoint.regionHandle
             ) else {
                 return AnyView(EmptyView())
-            }
-            if let yaw = activeRotationYaw(for: snapshot) {
-                bearing -= MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
             }
             let centre = size / 2
             let radians = (bearing - headingDegrees) * Double.pi / 180
@@ -711,10 +726,70 @@ struct MinimapView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("No waypoint — tap the minimap or promote a ping from chat to set one.")
+                Text("No waypoint — tap the minimap, choose a marker action, or enter coordinates below to set one.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("No waypoint set")
+            }
+            waypointCoordinateForm(snapshot: snapshot)
+        }
+    }
+
+    /// Keyboard- and VoiceOver-accessible same-region waypoint input
+    /// (WCAG 2.2 SC 2.1.1, SC 2.5.1): labeled X/Y numeric fields
+    /// clamped to `0...256` with a native Set waypoint button.
+    private func waypointCoordinateForm(snapshot: MinimapSnapshot) -> some View {
+        let hasInput = !waypointXInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !waypointYInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Set waypoint by coordinates")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("X (0–256)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("0–256", text: $waypointXInput)
+                        .keyboardType(.decimalPad)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Waypoint X coordinate, 0 to 256")
+                        .accessibilityIdentifier("minimap_waypoint_x_input")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Y (0–256)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("0–256", text: $waypointYInput)
+                        .keyboardType(.decimalPad)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Waypoint Y coordinate, 0 to 256")
+                        .accessibilityIdentifier("minimap_waypoint_y_input")
+                }
+                Button("Set waypoint") {
+                    guard let coords = parsedWaypointCoordinates else { return }
+                    let z = snapshot.selfPosition?.z ?? 25.0
+                    bridge.setWaypointFromMapTap(x: coords.x, y: coords.y, z: z)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .disabled(parsedWaypointCoordinates == nil)
+                .accessibilityLabel("Set waypoint")
+                .accessibilityIdentifier("minimap_set_waypoint_button")
+            }
+            if hasInput && parsedWaypointCoordinates == nil {
+                Text("Enter numeric X and Y coordinates between 0 and 256.")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
             }
         }
     }
@@ -805,6 +880,11 @@ struct MinimapView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(markerLabel(marker, edgeClamped: clamped))
+                    .accessibilityAction(named: "Set waypoint here") {
+                        let x = min(max(marker.x, 0), MinimapGeometry.regionSizeMetres)
+                        let y = min(max(marker.y, 0), MinimapGeometry.regionSizeMetres)
+                        bridge.setWaypointFromMapTap(x: x, y: y, z: marker.z)
+                    }
                 }
             }
         }

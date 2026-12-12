@@ -32,7 +32,6 @@ import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
     @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
 
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?
@@ -80,7 +79,7 @@ struct AssetUploadView: View {
                     kindHint
                     pickButtons
                     if let parseError {
-                        AccessibleErrorBanner(message: parseError)
+                        AccessibleStatusBanner(parseError, role: .error, font: .body)
                             .accessibilityIdentifier("upload_parse_error")
                     }
                     if wide {
@@ -100,12 +99,11 @@ struct AssetUploadView: View {
                     UploadReceiptsCard(receipts: receipts)
                     uploadRow
                     if let statusNotice {
-                        Text(statusNotice)
-                            .linkpointPoliteStatus(statusNotice)
+                        AccessibleStatusBanner(statusNotice, role: .status, font: .body)
                             .accessibilityIdentifier("upload_status_notice")
                     }
                     if let errorText {
-                        AccessibleErrorBanner(message: errorText)
+                        AccessibleStatusBanner(errorText, role: .error, font: .body)
                             .accessibilityIdentifier("upload_error_text")
                     }
                 }
@@ -114,13 +112,11 @@ struct AssetUploadView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Local Asset Upload Studio")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
-            }
-        }
+        .linkpointSheetChrome(
+            title: "Local Asset Upload Studio",
+            dismissLabel: "Close",
+            dismissPlacement: .cancellationAction
+        )
         .accessibilityIdentifier("asset_upload_screen")
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPickerView { data, fileName in
@@ -288,8 +284,7 @@ struct AssetUploadView: View {
                 .disabled(!payloadReady || uploading || !bridge.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
             if uploading {
-                ProgressView()
-                    .linkpointLoadingStatus("Uploading asset")
+                AccessibleLoadingRow("Uploading asset…", font: .footnote)
             }
         }
     }

@@ -60,27 +60,24 @@ struct DirectorView: View {
     @State private var tickTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack {
-            List {
-                trackSection
-                timelineSection
-                playbackSection
-                captureSection
-                keyframeSection
-                trackSettingsSection
-                recorderSection
-            }
-            .navigationTitle("Director")
-            .navigationBarTitleDisplayMode(.inline)
-            .onReceive(tickTimer) { _ in
-                if bridge.directorPlaybackState != .idle {
-                    bridge.directorTick()
-                }
-            }
-            .onDisappear {
-                bridge.directorStop()
+        List {
+            trackSection
+            timelineSection
+            playbackSection
+            captureSection
+            keyframeSection
+            trackSettingsSection
+            recorderSection
+        }
+        .onReceive(tickTimer) { _ in
+            if bridge.directorPlaybackState != .idle {
+                bridge.directorTick()
             }
         }
+        .onDisappear {
+            bridge.directorStop()
+        }
+        .linkpointSheetChrome(title: "Director")
     }
 
     // MARK: - Track
@@ -95,11 +92,11 @@ struct DirectorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if !bridge.directorValidationErrors.isEmpty {
-                    ForEach(bridge.directorValidationErrors, id: \.self) { error in
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
+                    AccessibleStatusBanner(
+                        bridge.directorValidationErrors.joined(separator: "\n"),
+                        role: .error,
+                        font: .caption
+                    )
                 }
                 Picker("Saved tracks", selection: Binding(
                     get: { bridge.directorTrack?.name ?? "" },
@@ -220,16 +217,17 @@ struct DirectorView: View {
     private var playbackSection: some View {
         Section("Playback") {
             if let denial = bridge.directorDenial {
-                Text("Director stopped: \(denial)")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Director stopped: \(denial)")
+                AccessibleStatusBanner(
+                    "Director stopped: \(denial)",
+                    role: .error,
+                    font: .caption
+                )
                 Button("Dismiss") {
                     bridge.directorClearDenial()
                 }
                 .buttonStyle(.bordered)
             }
-            HStack {
+            WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                 Button("Play") {
                     bridge.directorPlay(loop: false)
                 }
