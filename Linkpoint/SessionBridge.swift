@@ -520,6 +520,10 @@ final class SessionBridge: ObservableObject {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Single-source wearables & COF coordinator shared by
+    /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
+    /// `WearablesTransport` so there is no retain cycle.
+    lazy var wearablesController: WearablesController = WearablesController(transport: self)
     @Published private(set) var state: LoginState = .idle
     @Published private(set) var lastGridKey: String
     @Published private(set) var rememberedName: String
@@ -1517,6 +1521,7 @@ final class SessionBridge: ObservableObject {
         // no balance, no notices and no open payment target.
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        wearablesController.resetForLogin()
         activeGestureIds = []
         // connect/logout return Unit, so their exported completion
         // handlers carry only the error (no result parameter).
@@ -1884,6 +1889,7 @@ final class SessionBridge: ObservableObject {
                 // and any open payment target never survive logout.
                 self.clearPaymentState()
                 self.inventorySnapshot = InventorySnapshot()
+                self.wearablesController.resetForDisconnect()
                 self.activeGestureIds = []
                 // GPU texture eviction (design §6): a texture never
                 // survives logout into the next region — the store
@@ -9785,5 +9791,220 @@ extension SessionBridge {
     /// is not running.
     func movementTapStep(_ channel: MovementStepPulse.Channel, direction: Int) {
         movementDispatchLoop?.tapStep(channel, direction: direction)
+    }
+}
+
+// MARK: - WearablesTransport conformance
+
+extension SessionBridge: WearablesTransport {
+    var isConnected: Bool {
+        if case .connected = state { return true }
+        return false
+    }
+
+    var hasCircuit: Bool {
+        isConnected && session != nil
+    }
+
+    /// `linkpoint-base` does not yet export live wearable packet verbs
+    /// (`AgentWearablesRequest`, `AgentWearablesUpdate`,
+    /// `AgentIsNowWearing`, `AgentSetAppearance`,
+    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). Keep this false
+    /// so live packet-backed actions gate cleanly while COF inspection
+    /// and save-outfit creation run against existing inventory verbs.
+    var supportsLiveWearablePackets: Bool { false }
+
+    var currentInventorySnapshot: InventorySnapshot {
+        inventorySnapshot
+    }
+
+    func canAddOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canRemoveOutfit(layer: String?) -> Bool {
+        _ = layer
+        return true
+    }
+
+    func canDetach(itemId: UUID) -> Bool {
+        _ = itemId
+        return true
+    }
+
+    func sendAgentWearablesRequest() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentWearablesUpdate(
+        serial: Int64,
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = serial
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentIsNowWearing(
+        wearables: [WearableResolutionPolicy.Worn]
+    ) async -> Bool {
+        _ = wearables
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func sendAgentSetAppearance() async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func rezSingleAttachmentFromInv(
+        itemId: UUID,
+        name: String,
+        description: String,
+        attachPoint: Int
+    ) async -> Bool {
+        _ = itemId
+        _ = name
+        _ = description
+        _ = attachPoint
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func detachObject(itemId: UUID) async -> Bool {
+        _ = itemId
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return false
+    }
+
+    func fetchInventoryFolder(id: UUID) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            fetchInventoryFolder(id: id) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
+        guard case .connected = state, let session,
+              let parent = Uuid.companion.parse(text: parentId.uuidString) else {
+            throw InventoryBridgeError.noSession
+        }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UUID, Error>) in
+            session.createInventoryFolder(parentId: parent, name: name, typeDefault: -1) { createdId, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let createdUUID = createdId.flatMap { UUID(uuidString: "\($0)") }
+                guard let validId = createdUUID,
+                      InventorySnapshot.isValidCreatedFolderId(validId, parentId: parentId) else {
+                    continuation.resume(throwing: InventoryBridgeError.invalidCreatedFolderId)
+                    return
+                }
+                continuation.resume(returning: validId)
+            }
+        }
+    }
+
+    func createInventoryLink(
+        folderId: UUID,
+        targetId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String
+    ) async -> UUID {
+        guard case .connected = state, let session,
+              let cap = (session.capabilities.value_ as? [String: String])?["InventoryAPIv3"],
+              !cap.isEmpty else {
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: false, aisIdExtracted: false,
+                udpSent: false, returnedIdParses: false)
+            return outcome == .targetIdFallback ? targetId : UUID()
+        }
+
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        guard let url = URL(string: "\(trimmedCap)/category/\(folderId.uuidString.lowercased())") else {
+            return UUID()
+        }
+
+        let payload: [String: Any] = [
+            "links": [[
+                "linked_id": targetId.uuidString.lowercased(),
+                "type": assetType,
+                "inv_type": invType,
+                "name": AgentWearablesCofSyncPolicy.linkNameTruncated(name),
+                "desc": description,
+            ]],
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            return UUID()
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let ok = (200...299).contains(status)
+            let extracted = Self.extractAisLinkUUID(from: data)
+            let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
+                aisSucceeded: ok,
+                aisIdExtracted: extracted != nil,
+                udpSent: false,
+                returnedIdParses: true)
+            switch outcome {
+            case .aisReturnedId:
+                return extracted ?? targetId
+            case .targetIdFallback:
+                return targetId
+            case .freshRandomId:
+                return UUID()
+            }
+        } catch {
+            return UUID()
+        }
+    }
+
+    func deleteInventoryItem(itemId: UUID) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            removeInventoryItem(itemId: itemId) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    func refreshInventorySnapshot() async -> InventorySnapshot {
+        let refresh: () -> Void = self.refreshInventorySnapshot
+        refresh()
+        return inventorySnapshot
+    }
+
+    private static func extractAisLinkUUID(from data: Data) -> UUID? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let idStr = obj["item_id"] as? String, let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        if let links = obj["links"] as? [[String: Any]],
+           let first = links.first,
+           let idStr = (first["item_id"] as? String) ?? (first["id"] as? String),
+           let uuid = UUID(uuidString: idStr) {
+            return uuid
+        }
+        return nil
     }
 }

@@ -868,6 +868,21 @@ enum AppContentDispatcher {
         case more
     }
 
+    /// Pure, testable More-hub destination routing.
+    enum MoreDestination: Equatable {
+        case outfits
+        case hostHandled
+    }
+
+    static func moreDestination(for screen: MoreScreen) -> MoreDestination {
+        switch screen {
+        case .outfits:
+            return .outfits
+        default:
+            return .hostHandled
+        }
+    }
+
     static func screenKind(for tab: DesignPackTab) -> ScreenKind {
         switch tab {
         case .chat: return .chat
@@ -928,6 +943,7 @@ enum AppContentDispatcher {
     }
 }
 
+#if canImport(UIKit)
 /// The dispatcher view: measures its width, frames the active
 /// arm in the design-pack shell (or bare, for legacy chromes),
 /// and switches arms on tab selection. STAGED — the ContentView
@@ -944,6 +960,7 @@ struct AppContentDispatcherView: View {
     var initialTab: DesignPackTab = .chat
 
     @State private var selectedTab: DesignPackTab
+    @State private var showingOutfits = false
 
     init(
         layout: LayoutPack,
@@ -974,6 +991,9 @@ struct AppContentDispatcherView: View {
                 activeContent
             }
         }
+        .sheet(isPresented: $showingOutfits) {
+            OutfitsView()
+        }
     }
 
     /// The tab→screen switch (D-MOUNT-1): the single content
@@ -998,8 +1018,14 @@ struct AppContentDispatcherView: View {
                 accountLabel: more.accountLabel,
                 presenceStatus: more.presenceStatus,
                 onOpenProfile: more.onOpenProfile,
-                onOpenScreen: more.onOpenScreen
+                onOpenScreen: { screen in
+                    if AppContentDispatcher.moreDestination(for: screen) == .outfits {
+                        showingOutfits = true
+                    }
+                    more.onOpenScreen(screen)
+                }
             )
         }
     }
 }
+#endif
