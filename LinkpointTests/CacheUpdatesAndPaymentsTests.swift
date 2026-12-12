@@ -85,6 +85,161 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true))
     }
 
+    func testAssetCacheManagerReopenPreservesPersistedEntriesAcrossAllBuckets() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-mgr-reopen-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let soundData = Data(repeating: 0x11, count: 120)
+        let textureData = Data(repeating: 0x22, count: 240)
+        let meshData = Data(repeating: 0x33, count: 180)
+        let gltfData = Data(repeating: 0x44, count: 160)
+        let downloadData = Data(repeating: 0x55, count: 100)
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 10_000)
+        manager.sounds.put(key: "sound-1", data: soundData)
+        manager.textures.put(key: "tex-1", data: textureData)
+        manager.meshesAssets.put(key: "mesh-1", data: meshData)
+        manager.gltfAssets.put(key: "gltf-1", data: gltfData)
+        manager.downloads.put(key: "dl-1", data: downloadData)
+
+        let reopened = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 10_000)
+        XCTAssertEqual(reopened.sounds.entryCount(), 1)
+        XCTAssertEqual(reopened.sounds.bytesUsed(), Int64(soundData.count))
+        XCTAssertEqual(reopened.sounds.maxBytes(), reopened.bucketLimitBytes(.sounds))
+        XCTAssertEqual(reopened.sounds.get(key: "sound-1"), soundData)
+
+        XCTAssertEqual(reopened.textures.entryCount(), 1)
+        XCTAssertEqual(reopened.textures.bytesUsed(), Int64(textureData.count))
+        XCTAssertEqual(reopened.textures.maxBytes(), reopened.bucketLimitBytes(.textures))
+        XCTAssertEqual(reopened.textures.get(key: "tex-1"), textureData)
+
+        XCTAssertEqual(reopened.meshesAssets.entryCount(), 1)
+        XCTAssertEqual(reopened.meshesAssets.bytesUsed(), Int64(meshData.count))
+        XCTAssertEqual(reopened.meshesAssets.maxBytes(), reopened.bucketLimitBytes(.meshesAssets))
+        XCTAssertEqual(reopened.meshesAssets.get(key: "mesh-1"), meshData)
+
+        XCTAssertEqual(reopened.gltfAssets.entryCount(), 1)
+        XCTAssertEqual(reopened.gltfAssets.bytesUsed(), Int64(gltfData.count))
+        XCTAssertEqual(reopened.gltfAssets.maxBytes(), reopened.bucketLimitBytes(.gltfAssets))
+        XCTAssertEqual(reopened.gltfAssets.get(key: "gltf-1"), gltfData)
+
+        XCTAssertEqual(reopened.downloads.entryCount(), 1)
+        XCTAssertEqual(reopened.downloads.bytesUsed(), Int64(downloadData.count))
+        XCTAssertEqual(reopened.downloads.maxBytes(), reopened.bucketLimitBytes(.downloads))
+        XCTAssertEqual(reopened.downloads.get(key: "dl-1"), downloadData)
+
+        let expectedTotal = Int64(
+            soundData.count + textureData.count + meshData.count + gltfData.count + downloadData.count
+        )
+        XCTAssertEqual(reopened.overview().totalBytesUsed, expectedTotal)
+    }
+
+    func testAssetCacheManagerReopenWithDisabledBucketAndZeroLimit() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-mgr-disabled-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // With streaming disabled (weight 0.20), textures receives 0.30 / 0.80 = 375 bytes
+        // out of 1000 — larger than its default 300-byte share.
+        let largeTexture = Data(repeating: 0xAA, count: 350)
+        let soundPayload = Data(repeating: 0xBB, count: 60)
+
+        let initial = AssetCacheManager(
+            rootDir: tempDir,
+            totalLimitBytes: 1000,
+            bucketEnabled: [.streaming: false]
+        )
+        XCTAssertEqual(initial.bucketLimitBytes(.textures), 375)
+        initial.textures.put(key: "tex-large", data: largeTexture)
+        initial.sounds.put(key: "sound-old", data: soundPayload)
+        XCTAssertEqual(initial.textures.entryCount(), 1)
+        XCTAssertEqual(initial.sounds.entryCount(), 1)
+
+        // Reopen with both streaming and sounds disabled: sounds is trimmed to 0, while
+        // textures receives the reallocated budget (417 bytes) before init trims so the
+        // 350-byte texture survives.
+        let reopened = AssetCacheManager(
+            rootDir: tempDir,
+            totalLimitBytes: 1000,
+            bucketEnabled: [.streaming: false, .sounds: false]
+        )
+        XCTAssertFalse(reopened.isBucketEnabled(.streaming))
+        XCTAssertFalse(reopened.isBucketEnabled(.sounds))
+        XCTAssertFalse(reopened.sounds.enabled)
+        XCTAssertEqual(reopened.sounds.maxBytes(), 0)
+        XCTAssertEqual(reopened.sounds.entryCount(), 0)
+        XCTAssertEqual(reopened.sounds.bytesUsed(), 0)
+
+        XCTAssertEqual(reopened.bucketLimitBytes(.textures), 417)
+        XCTAssertEqual(reopened.textures.maxBytes(), 417)
+        XCTAssertEqual(reopened.textures.entryCount(), 1)
+        XCTAssertEqual(reopened.textures.bytesUsed(), Int64(largeTexture.count))
+        XCTAssertEqual(reopened.textures.get(key: "tex-large"), largeTexture)
+
+        // Reopening with global caching disabled (totalLimitBytes == 0) trims persisted files.
+        let disabledAll = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 0)
+        XCTAssertEqual(disabledAll.textures.maxBytes(), 0)
+        XCTAssertEqual(disabledAll.textures.entryCount(), 0)
+        XCTAssertEqual(disabledAll.textures.bytesUsed(), 0)
+    }
+
+    func testDiskByteCacheTrimToSizeLinearBulkEviction() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-trim-linear-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let payload = Data(repeating: 0x7F, count: 16)
+
+        func measureFullTrim(fileCount: Int, subdir: String) -> TimeInterval {
+            let dir = tempDir.appendingPathComponent(subdir)
+            let totalBytes = Int64(fileCount * payload.count)
+            let cache = DiskByteCache(directory: dir, maxBytes: totalBytes)
+            for idx in 0..<fileCount {
+                cache.putImmediate(key: "k-\(idx)", data: payload, timestampMs: Int64(1_000_000 + idx))
+            }
+            XCTAssertEqual(cache.entryCount(), fileCount)
+            XCTAssertEqual(cache.bytesUsed(), totalBytes)
+
+            let start = Date()
+            let result = cache.trimToSize(0)
+            let elapsed = Date().timeIntervalSince(start)
+
+            XCTAssertEqual(result.filesRemoved, fileCount)
+            XCTAssertEqual(result.bytesFreed, totalBytes)
+            XCTAssertEqual(cache.entryCount(), 0)
+            XCTAssertEqual(cache.bytesUsed(), 0)
+            return elapsed
+        }
+
+        // Verify partial bulk eviction preserves the newest entries in LRU order.
+        let partialDir = tempDir.appendingPathComponent("partial")
+        let partialCount = 400
+        let keepCount = 100
+        let partialCache = DiskByteCache(
+            directory: partialDir,
+            maxBytes: Int64(partialCount * payload.count)
+        )
+        for idx in 0..<partialCount {
+            partialCache.putImmediate(key: "p-\(idx)", data: payload, timestampMs: Int64(2_000_000 + idx))
+        }
+        let partialResult = partialCache.trimToSize(Int64(keepCount * payload.count))
+        XCTAssertEqual(partialResult.filesRemoved, partialCount - keepCount)
+        XCTAssertEqual(partialResult.bytesFreed, Int64((partialCount - keepCount) * payload.count))
+        XCTAssertEqual(partialCache.entryCount(), keepCount)
+        XCTAssertEqual(partialCache.bytesUsed(), Int64(keepCount * payload.count))
+        XCTAssertFalse(partialCache.contains(key: "p-0"))
+        XCTAssertFalse(partialCache.contains(key: "p-\(partialCount - keepCount - 1)"))
+        XCTAssertTrue(partialCache.contains(key: "p-\(partialCount - keepCount)"))
+        XCTAssertTrue(partialCache.contains(key: "p-\(partialCount - 1)"))
+
+        // Compare bulk trim duration for 200 vs 600 files (3x scale) to guard against
+        // quadratic regression while staying resilient to CI filesystem jitter.
+        let smallElapsed = measureFullTrim(fileCount: 200, subdir: "small")
+        let largeElapsed = measureFullTrim(fileCount: 600, subdir: "large")
+        XCTAssertLessThan(largeElapsed, max(smallElapsed * 10.0, 5.0))
+    }
+
     // MARK: - App Store Update Check (Mirror Cycle 76)
 
     func testAppUpdateLookupParsingAndVersionComparison() {
