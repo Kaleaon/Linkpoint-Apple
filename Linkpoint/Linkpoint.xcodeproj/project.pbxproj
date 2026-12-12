@@ -160,6 +160,7 @@
 		C487487487487460 /* BodyShapeEditorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C487487487487461 /* BodyShapeEditorPolicy.swift */; };
 		C490490490490460 /* ConfirmDestructiveUndoPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C490490490490461 /* ConfirmDestructiveUndoPolicy.swift */; };
 		C491491491491460 /* ParcelAdminGatingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C491491491491461 /* ParcelAdminGatingPolicy.swift */; };
+		C492492492492460 /* SnapshotPreviewPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492461 /* SnapshotPreviewPolicy.swift */; };
 		C476476476476460 /* WearableLinkFetchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476461 /* WearableLinkFetchPolicy.swift */; };
 		C466466466466464 /* Materials in Resources */ = {isa = PBXBuildFile; fileRef = C466466466466465 /* Materials */; };
 		A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* SearchActionsViews.swift */; };
@@ -327,6 +328,7 @@
 		C487487487487462 /* BodyShapeEditorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C487487487487463 /* BodyShapeEditorPolicyTests.swift */; };
 		C490490490490462 /* ConfirmDestructiveUndoPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C490490490490463 /* ConfirmDestructiveUndoPolicyTests.swift */; };
 		C491491491491462 /* ParcelAdminGatingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C491491491491463 /* ParcelAdminGatingPolicyTests.swift */; };
+		C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492463 /* SnapshotPreviewPolicyTests.swift */; };
 		C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476463 /* WearableLinkFetchPolicyTests.swift */; };
 		A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */; };
 		A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */; };
@@ -651,6 +653,7 @@
 		C487487487487461 /* BodyShapeEditorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyShapeEditorPolicy.swift; sourceTree = "<group>"; };
 		C490490490490461 /* ConfirmDestructiveUndoPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmDestructiveUndoPolicy.swift; sourceTree = "<group>"; };
 		C491491491491461 /* ParcelAdminGatingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAdminGatingPolicy.swift; sourceTree = "<group>"; };
+		C492492492492461 /* SnapshotPreviewPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPreviewPolicy.swift; sourceTree = "<group>"; };
 		C476476476476461 /* WearableLinkFetchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicy.swift; sourceTree = "<group>"; };
 		C466466466466465 /* Materials */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Materials; sourceTree = "<group>"; };
 		A1B2C3D4E5F603E9 /* SearchActionsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsViews.swift; sourceTree = "<group>"; };
@@ -818,6 +821,7 @@
 		C487487487487463 /* BodyShapeEditorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyShapeEditorPolicyTests.swift; sourceTree = "<group>"; };
 		C490490490490463 /* ConfirmDestructiveUndoPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmDestructiveUndoPolicyTests.swift; sourceTree = "<group>"; };
 		C491491491491463 /* ParcelAdminGatingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAdminGatingPolicyTests.swift; sourceTree = "<group>"; };
+		C492492492492463 /* SnapshotPreviewPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPreviewPolicyTests.swift; sourceTree = "<group>"; };
 		C476476476476463 /* WearableLinkFetchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaultsTests.swift; sourceTree = "<group>"; };
@@ -1142,6 +1146,7 @@
 				C487487487487461 /* BodyShapeEditorPolicy.swift */,
 				C490490490490461 /* ConfirmDestructiveUndoPolicy.swift */,
 				C491491491491461 /* ParcelAdminGatingPolicy.swift */,
+				C492492492492461 /* SnapshotPreviewPolicy.swift */,
 				C476476476476461 /* WearableLinkFetchPolicy.swift */,
 				C466466466466465 /* Materials */,
 				A1B2C3D4E5F603E9 /* SearchActionsViews.swift */,
@@ -1428,6 +1433,7 @@
 				C487487487487463 /* BodyShapeEditorPolicyTests.swift */,
 				C490490490490463 /* ConfirmDestructiveUndoPolicyTests.swift */,
 				C491491491491463 /* ParcelAdminGatingPolicyTests.swift */,
+				C492492492492463 /* SnapshotPreviewPolicyTests.swift */,
 				C476476476476463 /* WearableLinkFetchPolicyTests.swift */,
 				A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */,
 				A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */,
@@ -1732,6 +1738,7 @@
 				C487487487487460 /* BodyShapeEditorPolicy.swift in Sources */,
 				C490490490490460 /* ConfirmDestructiveUndoPolicy.swift in Sources */,
 				C491491491491460 /* ParcelAdminGatingPolicy.swift in Sources */,
+				C492492492492460 /* SnapshotPreviewPolicy.swift in Sources */,
 				C476476476476460 /* WearableLinkFetchPolicy.swift in Sources */,
 				A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */,
 				A1B2C3D4E5F603F0 /* JoinWebViewNavigationPolicy.swift in Sources */,
@@ -2003,6 +2010,7 @@
 				C487487487487462 /* BodyShapeEditorPolicyTests.swift in Sources */,
 				C490490490490462 /* ConfirmDestructiveUndoPolicyTests.swift in Sources */,
 				C491491491491462 /* ParcelAdminGatingPolicyTests.swift in Sources */,
+				C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */,
 				C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */,

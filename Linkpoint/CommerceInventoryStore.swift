@@ -243,48 +243,22 @@ final class CommerceInventoryStore {
         payPrice: ObjectPayPrice?
     ) -> PaymentSubmissionResult {
         guard hasActiveSession else {
-            return .rejected(reason: "Not connected to Second Life")
+            return .disconnected
         }
-        if let selfId, case .resident(let residentId, _) = target, residentId == selfId {
-            return .rejected(reason: "You cannot pay yourself.")
+        let validation = PaymentValidator.validate(
+            amount: amount,
+            rawInputEmpty: false,
+            currentBalance: lindenBalance,
+            isResident: isResident,
+            targetId: target.targetId,
+            selfId: selfId,
+            payPrice: payPrice,
+            usingCustomInput: usingCustomInput
+        )
+        if case .valid = validation {
+            return .transferGated
         }
-        guard amount > 0 else {
-            return .rejected(reason: "Amount must be greater than L$ 0.")
-        }
-        if let balance = lindenBalance, amount > balance {
-            return .rejected(reason: "Insufficient L$ balance (available: L$ \(balance)).")
-        }
-        if !isResident, usingCustomInput, let payPrice, !payPrice.customInputAllowed {
-            return .rejected(reason: "This object does not accept custom payment amounts.")
-        }
-
-        switch target {
-        case .resident(let agentId, let name):
-            onPayResident?(agentId, amount, description)
-            paymentNotices.insert(
-                PaymentNotice(
-                    id: UUID(),
-                    summary: "Paid L$ \(amount) to \(name)",
-                    timestamp: Date()
-                ),
-                at: 0
-            )
-            if paymentNotices.count > 20 { paymentNotices.removeLast() }
-            return .submitted
-        case .object(let objectId, let name, _):
-            onPayObject?(objectId, amount, description)
-            let recipient = ownerName ?? name
-            paymentNotices.insert(
-                PaymentNotice(
-                    id: UUID(),
-                    summary: "Paid L$ \(amount) to \(recipient)",
-                    timestamp: Date()
-                ),
-                at: 0
-            )
-            if paymentNotices.count > 20 { paymentNotices.removeLast() }
-            return .submitted
-        }
+        return .rejected(reason: validation)
     }
 
     // MARK: - Inventory & Favourites (Reactive — No `.value_` Polling)

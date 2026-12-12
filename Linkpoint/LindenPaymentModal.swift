@@ -616,6 +616,7 @@ private extension Array {
 struct LindenPaymentView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -750,7 +751,7 @@ struct LindenPaymentView: View {
                         }
                     } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
                         AccessibleStatusBanner(
-                            String(localized: "payment.object.load_failed"),
+                            String(localized: "payment.object.load_failed", locale: locale),
                             role: .error,
                             font: .body
                         )
@@ -1032,7 +1033,7 @@ struct LindenPaymentView: View {
             submitError = "Disconnected from simulator. Payment was not sent."
         case .transferGated:
             // D77.5: live transfers are gated in this build.
-            submitError = String(localized: "payment.transfer.disabled")
+            submitError = String(localized: "payment.transfer.disabled", locale: locale)
         }
     }
 }

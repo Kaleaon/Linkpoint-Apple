@@ -84,7 +84,7 @@ final class TeleportStore {
 
     /// Cross-store providers wired by `SessionBridge` so `TeleportStore`
     /// stays decoupled from `SocialChatStore` and `RenderingSettingsStore`.
-    @ObservationIgnored var groupMembershipsProvider: (() -> [GroupMembershipValue])?
+    @ObservationIgnored var groupMembershipsProvider: (() -> [GroupMembership])?
     @ObservationIgnored var waterHeightProvider: (() -> Float)?
 
     /// Epoch-guarded store behind `teleportSession` (s236 race hardening).
