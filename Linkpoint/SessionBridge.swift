@@ -3471,13 +3471,24 @@ final class SessionBridge {
     /// unavailable, never an error).
     private let chatLogStore = ChatLogStore.appStore()
     /// Non-IM local, object, and system chat lines from `session.chat.value_`,
-    /// in arrival order, feeding `LocalChatPanelView` and its VoiceOver
-    /// announcement coalescer.
+    /// in arrival order, feeding `LocalChatView` / `LocalChatPanelView` and
+    /// its VoiceOver announcement coalescer.
     private(set) var localChatEntries: [LocalChatEntry] = []
     /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
-    /// a group id, in arrival order. Feeds `MessagesPanelView` and
-    /// `DetachedConversationSheet`.
+    /// a group id, in arrival order. Feeds `MessagesView` /
+    /// `MessagesPanelView` and `DetachedConversationSheet`.
     private(set) var imChatEntries: [ImChatEntry] = []
+    /// Friends directory mirrored from `session.friends` during
+    /// `refreshGroupChat` and `refreshMinimap`.
+    private(set) var friendsList: [FriendRow] = []
+    /// Nearby residents mirrored from `session.nearby` during
+    /// `refreshGroupChat` and `refreshMinimap`.
+    private(set) var nearbyResidents: [NearbyResidentRow] = []
+    /// A 1:1 IM partner to open from outside `MessagesView` (e.g.
+    /// `FriendsView` or `ResidentProfileSheet`); consumed on open.
+    private(set) var imTarget: ImTarget?
+    /// A resident profile to present in `ResidentProfileSheet`.
+    private(set) var profileTarget: ResidentProfileTarget?
     /// Detached (torn-off) IM partners, in-memory only (the pc
     /// keeps no file for these either): a partner here has its
     /// conversation in the detached sheet instead of the
@@ -3611,10 +3622,11 @@ final class SessionBridge {
                 } ?? false
             )
         }
-        // Non-IM local, object, and system lines for `LocalChatPanelView`.
-        // Mention detection applies `MentionDetector.isMention` and
-        // explicitly excludes `ChatKind.system` rows (docs/CHAT-MODERNISATION-IOS.md,
-        // F139.9 / O-139-5).
+        // Non-IM local, object, and system lines for `LocalChatView` /
+        // `LocalChatPanelView`. Mention detection applies
+        // `LocalChatMentionFilter.isMention` and explicitly excludes
+        // `ChatKind.system` rows (docs/CHAT-MODERNISATION-IOS.md,
+        // D139.7 / F139.9 / O-139-5).
         // TODO(first-Xcode-build): pin `ChatKind.local`, `ChatKind.objectIm`,
         // `ChatKind.system`, and `ChatKind.im` spellings against the generated
         // `linkpoint_base` XCFramework header.
@@ -3629,18 +3641,6 @@ final class SessionBridge {
             } else {
                 return nil
             }
-            let isMention: Bool
-            if localKind != .system, let mentionName {
-                isMention = MentionDetector.isMention(
-                    text: entry.text,
-                    fromName: entry.fromName,
-                    outgoing: entry.outgoing,
-                    history: entry.history,
-                    fullName: mentionName
-                )
-            } else {
-                isMention = false
-            }
             return LocalChatEntry(
                 id: entry.id,
                 kind: localKind,
@@ -3650,7 +3650,14 @@ final class SessionBridge {
                 outgoing: entry.outgoing,
                 timestampMs: entry.timestampMs,
                 history: entry.history,
-                isMention: isMention
+                isMention: LocalChatMentionFilter.isMention(
+                    kind: localKind,
+                    text: entry.text,
+                    fromName: entry.fromName,
+                    outgoing: entry.outgoing,
+                    history: entry.history,
+                    fullName: mentionName
+                )
             )
         }
         // 1-to-1 IM lines (mirror cycle 139): IM rows whose
@@ -3697,31 +3704,33 @@ final class SessionBridge {
             membershipNames: membershipNames
         )
 
+        var liveImPartners = Set(imChatEntries.map(\.partnerId))
+        if let targetId = imTarget?.partnerId {
+            liveImPartners.insert(targetId)
+        }
         detachedImPartners = TornOffConversations.prune(
             detachedImPartners,
-            livePartners: Set(imChatEntries.map(\.partnerId)))
-        // Mention-completion candidates (mirror cycle 139): the
-        // names the shell has seen — nearby avatars, friends, and
-        // group-chat senders — excluding the resident themself.
-        // The nearby/friends feeds have no published list of their
-        // own yet (O-139-2); this pool is the interim source.
-        // TODO(first-Xcode-build): pin the `session.nearby` /
-        // `session.friends` `.value_` reads and the
-        // `NearbyAvatar.name` / `Friend.name` spellings against the
-        // built framework's generated header — each follows the
-        // tree's established `.value_`-cast pattern (minimap
-        // :5469), but the mapping is unverified until the first
-        // Xcode build.
+            livePartners: liveImPartners)
+        // Friends, nearby residents, and mention-completion candidates
+        // from the existing `session.nearby` / `session.friends` flows.
+        let nearbyAvatars = (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? []
+        let baseFriends = (session.friends.value_ as? [linkpoint_base.Friend]) ?? []
+        updateSocialDirectory(
+            nearby: nearbyAvatars,
+            friends: baseFriends,
+            selfPosition: minimapSnapshot?.selfPosition
+        )
         var candidateNames = Set<String>()
-        for avatar in (session.nearby.value_ as? [linkpoint_base.NearbyAvatar]) ?? [] {
-            // `NearbyAvatar.name` is `String?` (generated header, run 130) —
-            // same shape as `Friend.name` on the next line.
+        for avatar in nearbyAvatars {
             if let name = avatar.name, !name.isEmpty { candidateNames.insert(name) }
         }
-        for friend in (session.friends.value_ as? [linkpoint_base.Friend]) ?? [] {
+        for friend in baseFriends {
             if let name = friend.name, !name.isEmpty { candidateNames.insert(name) }
         }
         for entry in groupChatEntries where !entry.fromName.isEmpty {
+            candidateNames.insert(entry.fromName)
+        }
+        for entry in localChatEntries where entry.kind != .system && !entry.fromName.isEmpty {
             candidateNames.insert(entry.fromName)
         }
         if let mentionName { candidateNames.remove(mentionName) }
@@ -3789,6 +3798,10 @@ final class SessionBridge {
         // next login, which reloads it.
         localChatEntries = []
         imChatEntries = []
+        friendsList = []
+        nearbyResidents = []
+        imTarget = nil
+        profileTarget = nil
         mentionCandidateNames = []
         detachedImPartners = []
         groupSnoozes = [:]
@@ -4241,6 +4254,108 @@ final class SessionBridge {
         session.sendInstantMessage(toId: id, text: text)
         refreshGroupChat()
         return true
+    }
+
+    /// Select a 1:1 IM partner to open in `MessagesView` (e.g. from
+    /// `FriendsView` or `ResidentProfileSheet`).
+    func openIm(partnerId: UUID, partnerName: String) {
+        imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
+    }
+
+    /// Clear `imTarget` once `MessagesView` has opened the thread.
+    func consumeImTarget() {
+        imTarget = nil
+    }
+
+    /// Present `ResidentProfileSheet` for the given resident.
+    func openProfile(id: UUID, name: String) {
+        profileTarget = ResidentProfileTarget(id: id, name: name)
+    }
+
+    /// Present `ResidentProfileSheet` for the currently signed-in resident.
+    func openMyProfile() {
+        guard let id = selfId else { return }
+        profileTarget = ResidentProfileTarget(
+            id: id,
+            name: signedInDisplayName ?? "Resident"
+        )
+    }
+
+    /// Dismiss `ResidentProfileSheet`.
+    func dismissProfile() {
+        profileTarget = nil
+    }
+
+    /// Resolve a resident UUID from known social feeds when a chat
+    /// row carries a name without a `fromId`.
+    func resolveResidentId(name: String) -> UUID? {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return nil }
+        if let signedIn = signedInDisplayName?.lowercased(), signedIn == lower {
+            return selfId
+        }
+        if let friend = friendsList.first(where: { $0.name.lowercased() == lower }) {
+            return friend.id
+        }
+        if let nearby = nearbyResidents.first(where: { $0.name.lowercased() == lower }) {
+            return nearby.id
+        }
+        if let im = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+            return im.fromId ?? im.partnerId
+        }
+        if let group = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = group.fromId {
+            return fromId
+        }
+        if let local = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = local.fromId {
+            return fromId
+        }
+        return nil
+    }
+
+    /// Publish `friendsList` and `nearbyResidents` from the base
+    /// `session.friends` and `session.nearby` snapshots. Shared by
+    /// `refreshGroupChat()` and `refreshMinimap()`.
+    private func updateSocialDirectory(
+        nearby: [linkpoint_base.NearbyAvatar],
+        friends: [linkpoint_base.Friend],
+        selfPosition: (x: Double, y: Double, z: Double)?
+    ) {
+        let mappedFriends: [FriendRow] = friends.compactMap { friend in
+            guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
+            let resolvedName = (friend.name?.isEmpty == false) ? (friend.name ?? id.uuidString) : id.uuidString
+            return FriendRow(
+                id: id,
+                name: resolvedName,
+                online: friend.online,
+                rightsGiven: friend.rightsGiven,
+                rightsHas: friend.rightsHas
+            )
+        }
+        let friendIdSet = Set(mappedFriends.map(\.id))
+        let mappedNearby: [NearbyResidentRow] = nearby.compactMap { avatar in
+            guard let id = UUID(uuidString: "\(avatar.id)") else { return nil }
+            let resolvedName = (avatar.name?.isEmpty == false) ? (avatar.name ?? id.uuidString) : id.uuidString
+            let computedDistance: Double?
+            if let reported = avatar.distance?.doubleValue {
+                computedDistance = reported
+            } else if let selfPosition {
+                let dx = Double(avatar.x) - selfPosition.x
+                let dy = Double(avatar.y) - selfPosition.y
+                computedDistance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
+            } else {
+                computedDistance = nil
+            }
+            return NearbyResidentRow(
+                id: id,
+                name: resolvedName,
+                distanceMetres: computedDistance,
+                isFriend: friendIdSet.contains(id)
+            )
+        }
+        friendsList = FriendsDirectory.sortFriends(mappedFriends)
+        nearbyResidents = FriendsDirectory.sortNearby(mappedNearby)
     }
 
     // MARK: - Killer Frost water prims (mirror cycle 85, Android 0fb524a8;
@@ -8126,6 +8241,7 @@ final class SessionBridge {
         // SL grids (agni / aditi) show the vector fallback too
         // until the tile fetch lands (O-U79-4).
         let gridKey = minimapAccount?.gridKey ?? ""
+        updateSocialDirectory(nearby: nearby, friends: friends, selfPosition: selfPosition)
         let isKnownVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
         let hasTileHost = MapSearchTeleportPolicy.sanitizeMapServerBase(mapServerURL) != nil
         let isVectorGrid = isKnownVectorGrid && !hasTileHost

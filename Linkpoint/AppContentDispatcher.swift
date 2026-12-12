@@ -1233,6 +1233,7 @@ private struct WorldControlHostContent: View {
 /// non-design-pack chromes), and switches arms on tab selection
 /// while preserving per-tab state across switches.
 struct AppContentDispatcherView: View {
+    @Environment(SessionBridge.self) private var bridge
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
     var more: MoreMountInputs
@@ -1243,6 +1244,7 @@ struct AppContentDispatcherView: View {
 
     @State private var internalSelectedTab: DesignPackTab
     @State private var visitedTabs: Set<DesignPackTab>
+    @State private var showingMessagesSheet = false
     @State private var showingOutfits = false
 
     init(
@@ -1284,8 +1286,9 @@ struct AppContentDispatcherView: View {
     var body: some View {
         GeometryReader { proxy in
             let wide = AppContentDispatcher.isWide(width: proxy.size.width)
+            let resolvedShell = resolvedShellInputs()
             let context = AppContentDispatcher.makeShellContext(
-                shell: shell,
+                shell: resolvedShell,
                 selectedTab: activeTab,
                 isWide: wide,
                 presenceStatus: more.presenceStatus,
@@ -1303,10 +1306,38 @@ struct AppContentDispatcherView: View {
         .onChange(of: activeTab) { _, tab in
             visitedTabs.insert(tab)
         }
+        .onChange(of: bridge.imTarget) { _, target in
+            if target != nil {
+                showingMessagesSheet = true
+            }
+        }
+        .sheet(isPresented: $showingMessagesSheet) {
+            MessagesView()
+                .environment(bridge)
+                .linkpointScreenSurface()
+        }
+        .sheet(item: Binding(
+            get: { bridge.profileTarget },
+            set: { target in if target == nil { bridge.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
+                .environment(bridge)
+                .linkpointScreenSurface()
+        }
         .sheet(isPresented: $showingOutfits) {
             OutfitsView()
                 .linkpointScreenSurface()
         }
+    }
+
+    private func resolvedShellInputs() -> AppContentShellInputs {
+        var copy = shell
+        let originalMyProfile = shell.onOpenMyProfile
+        copy.onOpenMyProfile = {
+            bridge.openMyProfile()
+            originalMyProfile()
+        }
+        return copy
     }
 
     /// The tab→screen switch (D-MOUNT-1): the single content
@@ -1320,16 +1351,13 @@ struct AppContentDispatcherView: View {
     private var activeContent: some View {
         ZStack {
             if visitedTabs.contains(.chat) {
-                ScrollView {
-                    ChatComposerView()
-                        .padding()
-                }
-                .opacity(activeTab == .chat ? 1 : 0)
-                .allowsHitTesting(activeTab == .chat)
-                .accessibilityHidden(activeTab != .chat)
+                LocalChatView()
+                    .opacity(activeTab == .chat ? 1 : 0)
+                    .allowsHitTesting(activeTab == .chat)
+                    .accessibilityHidden(activeTab != .chat)
             }
             if visitedTabs.contains(.people) {
-                GroupChatView()
+                FriendsView()
                     .opacity(activeTab == .people ? 1 : 0)
                     .allowsHitTesting(activeTab == .people)
                     .accessibilityHidden(activeTab != .people)
@@ -1353,7 +1381,10 @@ struct AppContentDispatcherView: View {
                 MoreHubView(
                     accountLabel: more.accountLabel,
                     presenceStatus: more.presenceStatus,
-                    onOpenProfile: more.onOpenProfile,
+                    onOpenProfile: {
+                        bridge.openMyProfile()
+                        more.onOpenProfile()
+                    },
                     onOpenScreen: { screen in
                         if AppContentDispatcher.moreDestination(for: screen) == .outfits {
                             showingOutfits = true
