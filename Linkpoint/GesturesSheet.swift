@@ -46,13 +46,14 @@ import SwiftUI
 /// the inventory may have changed since the last open, and the
 /// sheet never caches a stale list.
 struct GesturesView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var gestures: [TextModeGesture] = []
     @State private var status: String?
 
     var body: some View {
         List {
-                if bridge.textModePreferences.noAssetFetch {
+            if socialChatStore.textModePreferences.noAssetFetch {
                     Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -67,7 +68,7 @@ struct GesturesView: View {
                         Text(gesture.name)
                         Spacer()
                         Button("Play") {
-                            let played = bridge.playGesture(itemId: gesture.id)
+                            let played = commerceInventoryStore.playGesture(itemId: gesture.id)
                             status = played
                                 ? "Playing gesture “\(gesture.name)”."
                                 : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
@@ -87,11 +88,11 @@ struct GesturesView: View {
             .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Refresh") { gestures = bridge.gestures() }
+                    Button("Refresh") { gestures = commerceInventoryStore.gestures() }
                         .accessibilityLabel("Refresh gestures")
                 }
             }
-            .onAppear { gestures = bridge.gestures() }
+            .onAppear { gestures = commerceInventoryStore.gestures() }
             .linkpointSheetChrome(title: "Gestures")
     }
 }

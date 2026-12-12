@@ -22,7 +22,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
     let qualityConfig: WorldRenderQualityConfig
     let isForegroundActive: Bool
     @Binding var cameraPose: WorldOrbitCameraPose
-    let bridge: SessionBridge
+    let renderingSettingsStore: RenderingSettingsStore
     let onEngineUnavailable: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -30,7 +30,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
             requestedBackend: requestedBackend,
             qualityConfig: qualityConfig,
             cameraPose: $cameraPose,
-            bridge: bridge,
+            renderingSettingsStore: renderingSettingsStore,
             onEngineUnavailable: onEngineUnavailable
         )
     }
@@ -59,7 +59,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
         private let requestedBackend: RenderBackend
         private var qualityConfig: WorldRenderQualityConfig
         private let cameraPoseBinding: Binding<WorldOrbitCameraPose>
-        private weak var bridge: SessionBridge?
+        private weak var renderingSettingsStore: RenderingSettingsStore?
         private let onEngineUnavailable: (String) -> Void
 
         private var engine: FilamentMetalRenderEngine?
@@ -72,14 +72,14 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
             requestedBackend: RenderBackend,
             qualityConfig: WorldRenderQualityConfig,
             cameraPose: Binding<WorldOrbitCameraPose>,
-            bridge: SessionBridge,
+            renderingSettingsStore: RenderingSettingsStore,
             onEngineUnavailable: @escaping (String) -> Void
         ) {
             self.requestedBackend = requestedBackend
             self.qualityConfig = qualityConfig
             self.cameraPoseBinding = cameraPose
             self.currentPose = cameraPose.wrappedValue
-            self.bridge = bridge
+            self.renderingSettingsStore = renderingSettingsStore
             self.onEngineUnavailable = onEngineUnavailable
         }
 
@@ -159,7 +159,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
                 requested: requestedBackend,
                 capability: capability
             )
-            bridge?.updateRenderBackendStatus(selection.status)
+            renderingSettingsStore?.updateRenderBackendStatus(selection.status)
 
             // Try the pre-flight selected backend first.
             if let started = tryStartEngine(backend: selection.backend) {
@@ -179,7 +179,7 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
                     capability: capability,
                     error: fallbackError
                 )
-                bridge?.updateRenderBackendStatus(fallbackStatus)
+                renderingSettingsStore?.updateRenderBackendStatus(fallbackStatus)
 
                 if let reduced = tryStartEngine(backend: .metalReduced) {
                     engine = reduced
@@ -199,15 +199,15 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
                 capability: capability,
                 error: fatalError
             )
-            bridge?.updateRenderBackendStatus(status)
+            renderingSettingsStore?.updateRenderBackendStatus(status)
             onEngineUnavailable(status.fallbackReason ?? "3D Metal viewport unavailable on this device.")
         }
 
         private func tryStartEngine(backend: RenderBackend) -> FilamentMetalRenderEngine? {
             let candidate = FilamentMetalRenderEngine(backend: backend)
             candidate.onBeforeFrameRender = { [weak self, weak candidate] pose, dtSeconds in
-                guard let self, let bridge = self.bridge, let engine = candidate else { return }
-                let actions = bridge.syncFilamentLights(
+                guard let self, let store = self.renderingSettingsStore, let engine = candidate else { return }
+                let actions = store.syncFilamentLights(
                     cameraPosition: pose.eyePosition,
                     cameraAt: pose.forwardUnit,
                     farClip: Double(self.qualityConfig.drawDistanceMeters),
@@ -217,16 +217,16 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
                 )
                 engine.syncLights(
                     actions: actions,
-                    sunShadow: bridge.sunShadowOptions,
-                    sunShadowsEnabled: bridge.sunShadowsActive && self.qualityConfig.sunShadowsEnabled
+                    sunShadow: store.sunShadowOptions,
+                    sunShadowsEnabled: store.sunShadowsActive && self.qualityConfig.sunShadowsEnabled
                 )
             }
             candidate.onDiagnosticsUpdate = { [weak self] diag in
-                guard let bridge = self?.bridge else { return }
+                guard let store = self?.renderingSettingsStore else { return }
                 let snapshot = diag.toSceneDiagnosticsSnapshot()
-                bridge.updateSceneDiagnostics(snapshot)
+                store.updateSceneDiagnostics(snapshot)
                 if diag.fps > 0 {
-                    bridge.feedAdaptiveFpsSample(diag.fps)
+                    store.feedAdaptiveFpsSample(diag.fps)
                 }
             }
 
@@ -258,7 +258,9 @@ struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
 /// `WorldEssentialsCockpit`, `WorldZenToggle`, `WorldDrawerMount`,
 /// `WorldMovementPad`, and the auto-fallback banner.
 struct WorldViewportView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
@@ -273,15 +275,15 @@ struct WorldViewportView: View {
 
     private var activeQualityConfig: WorldRenderQualityConfig {
         WorldRenderQualityConfig.resolve(
-            backend: bridge.renderBackend,
-            drawDistanceMeters: bridge.graphicsRenderPreferences.drawDistanceMeters,
-            shadowDetail: bridge.shadowDetail,
-            glowOn: bridge.glowOn
+            backend: renderingSettingsStore.renderBackend,
+            drawDistanceMeters: renderingSettingsStore.graphicsRenderPreferences.drawDistanceMeters,
+            shadowDetail: renderingSettingsStore.shadowDetail,
+            glowOn: renderingSettingsStore.glowOn
         )
     }
 
     private var isForegroundActive: Bool {
-        scenePhase == .active && bridge.isSceneForegroundActive
+        scenePhase == .active && lifecycleStore.isSceneForegroundActive
     }
 
     var body: some View {
@@ -290,19 +292,19 @@ struct WorldViewportView: View {
                 safeFallbackView(reason: reason)
             } else {
                 WorldMetalSurfaceRepresentable(
-                    requestedBackend: bridge.renderBackend,
+                    requestedBackend: renderingSettingsStore.renderBackend,
                     qualityConfig: activeQualityConfig,
                     isForegroundActive: isForegroundActive,
                     cameraPose: $cameraPose,
-                    bridge: bridge,
+                    renderingSettingsStore: renderingSettingsStore,
                     onEngineUnavailable: { reason in
                         fallbackPlaceholderReason = reason
                     }
                 )
-                // Keyed by `bridge.renderBackend` so switching between `.metal`
+                // Keyed by `renderingSettingsStore.renderBackend` so switching between `.metal`
                 // and `.metalReduced` tears down the old engine and mounts the
                 // new tier cleanly without leaking swapchains.
-                .id(bridge.renderBackend)
+                .id(renderingSettingsStore.renderBackend)
                 .ignoresSafeArea(.container, edges: [])
                 .accessibilityIdentifier("world_metal_viewport")
             }
@@ -310,7 +312,7 @@ struct WorldViewportView: View {
             // Safe-area-aware HUD overlays.
             hudOverlays
         }
-        .onChange(of: bridge.renderBackend) { _, _ in
+        .onChange(of: renderingSettingsStore.renderBackend) { _, _ in
             // Allow retry when the user switches backend tier in Graphics Settings.
             fallbackPlaceholderReason = nil
         }
@@ -335,7 +337,7 @@ struct WorldViewportView: View {
                             state: $cockpit,
                             onOpenVoiceControls: onOpenVoiceControls,
                             onStandUp: {
-                                bridge.standUp()
+                                commerceInventoryStore.standUp()
                                 clientAoAdapter.noteStandUp()
                             }
                         )
@@ -347,12 +349,12 @@ struct WorldViewportView: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
 
-                if !cockpit.zenMode, bridge.renderBackendStatus.showFallbackBanner {
+                if !cockpit.zenMode, renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                     fallbackBanner
                         .padding(.horizontal, 10)
                 }
 
-                if !cockpit.zenMode, let diag = bridge.sceneDiagnostics {
+                if !cockpit.zenMode, let diag = renderingSettingsStore.sceneDiagnostics {
                     Text(diag.statsStrip)
                         .linkpointMonospacedFont(.caption2)
                         .padding(.horizontal, 8)
@@ -407,15 +409,15 @@ struct WorldViewportView: View {
 
     private var fallbackBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+            Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
                 .linkpointFont(.footnote)
             HStack(spacing: 12) {
-                Button("Dismiss") { bridge.dismissRenderFallbackNotice() }
+                Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityIdentifier("render_fallback_dismiss_button")
                 Button("Open Graphics Settings") {
-                    bridge.dismissRenderFallbackNotice()
+                    renderingSettingsStore.dismissRenderFallbackNotice()
                     onOpenGraphicsSettings()
                 }
                 .buttonStyle(.bordered)
