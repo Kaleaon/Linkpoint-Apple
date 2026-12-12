@@ -413,17 +413,16 @@ enum LanguagePushResult: Equatable {
     case failed
 }
 
-/// `{var}` substitution, shell-side (D-LANG-9, mirror cycle
-/// 27): the core's `lp_language_string` renders placeholders
-/// INTACT and the shell substitutes them at render time
-/// (D-U63-C6). General single-pass `{var}` substitution lives
-/// in `String.substitutingPlaceholders(_:)` in
-/// `LocalizedStrings.swift`, supporting all 18 placeholder keys
-/// in `Localizable.xcstrings` while keeping unknown variables
-/// literal. `substitutingName(_:)` remains as the `{name}`
-/// convenience wrapper.
-extension String {
-    func substitutingName(_ name: String) -> String {
-        substitutingPlaceholders(["name": name])
-    }
-}
+/// Catalog placeholder substitution, shell-side (D-LANG-9,
+/// extended for all catalog tokens in `LocalizedStrings.swift` and
+/// `AppLocalization.swift`): the core's `lp_language_string` renders
+/// placeholders INTACT and the shell substitutes `{name}`, `{reason}`,
+/// `{status}`, `{destination}`, `{state}`, `{amount}`, and `{target}`
+/// at render time via `String.substitutingPlaceholders(_:)` in
+/// `Linkpoint/LocalizedStrings.swift` and the typed `substitutingName(_:)`
+/// / `substitutingReason(_:)` / `substitutingStatus(_:)` /
+/// `substitutingDestination(_:)` / `substitutingState(_:)` /
+/// `substitutingAmount(_:)` / `substitutingTarget(_:)` helpers defined
+/// in `Linkpoint/AppLocalization.swift` (pure Swift / `LinkpointCore`
+/// so unit tests verify every placeholder rule under `swift test`).
+/// Unknown variables stay literal — never blank, never dropped.

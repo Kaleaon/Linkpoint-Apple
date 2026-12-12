@@ -227,21 +227,40 @@ def lint(repo_root: Path) -> list[str]:
         placeholders_by_locale: dict[str, set[str]] = {}
         for loc in REQUIRED_LOCALES:
             loc_entry = localizations.get(loc)
-            value = (
-                loc_entry.get("stringUnit", {}).get("value")
-                if isinstance(loc_entry, dict)
-                else None
-            )
-            if not isinstance(value, str) or not value.strip():
+            values: list[str] = []
+            if isinstance(loc_entry, dict):
+                unit_val = loc_entry.get("stringUnit", {}).get("value")
+                if isinstance(unit_val, str):
+                    values.append(unit_val)
+                else:
+                    plural_map = loc_entry.get("variations", {}).get("plural")
+                    if isinstance(plural_map, dict):
+                        if "other" not in plural_map:
+                            errors.append(
+                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing 'other' variant"
+                            )
+                        if loc in ("en", "fr") and "one" not in plural_map:
+                            errors.append(
+                                f"Localizable.xcstrings: plural key '{key}' ({loc}) is missing 'one' variant"
+                            )
+                        for variant_obj in plural_map.values():
+                            if isinstance(variant_obj, dict):
+                                v = variant_obj.get("stringUnit", {}).get("value")
+                                if isinstance(v, str):
+                                    values.append(v)
+            if not values or any(not v.strip() for v in values):
                 errors.append(
                     f"Localizable.xcstrings: key '{key}' is missing non-empty '{loc}' translation"
                 )
                 continue
-            placeholders_by_locale[loc] = set(PLACEHOLDER_RE.findall(value))
-            if "%@" in value:
-                errors.append(
-                    f"Localizable.xcstrings: key '{key}' ({loc}) uses '%@' instead of '{{var}}' placeholder"
-                )
+            loc_placeholders: set[str] = set()
+            for value in values:
+                loc_placeholders.update(PLACEHOLDER_RE.findall(value))
+                if "%@" in value:
+                    errors.append(
+                        f"Localizable.xcstrings: key '{key}' ({loc}) uses '%@' instead of '{{var}}' placeholder"
+                    )
+            placeholders_by_locale[loc] = loc_placeholders
         if len(placeholders_by_locale) == len(REQUIRED_LOCALES):
             en_ph = placeholders_by_locale["en"]
             for loc in ("fr", "ja"):
@@ -258,7 +277,7 @@ def lint(repo_root: Path) -> list[str]:
         no_comments = strip_comments_preserving_lines(source)
         code_only = strip_string_literals_preserving_lines(no_comments)
 
-        if swift_path.name == "LocalizedStrings.swift":
+        if swift_path.name in ("LocalizedStrings.swift", "AppLocalization.swift"):
             for match in STRING_LITERAL_LOCALIZED_RE.finditer(no_comments):
                 line_no = line_number_at(source, match.start())
                 errors.append(

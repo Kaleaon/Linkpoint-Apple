@@ -93,15 +93,9 @@ extension TeleportPhase {
         }
     }
 
-    /// Terminal phases: the teleport is over (COMPLETED, FAILED,
-    /// CANCELLED). Only terminal states offer Dismiss; only FAILED
-    /// offers Retry.
-    var isTerminal: Bool {
-        switch self {
-        case .completed, .failed, .cancelled: return true
-        case .initiating, .contacting, .preparing, .arriving: return false
-        }
-    }
+    // `isTerminal` lives on the enum in TeleportSession.swift:
+    // this file is excluded from the SwiftPM core target, and
+    // NavigationCoordinator (included) reads the property.
 }
 
 /// The pure view-model rules for the teleport progress sheet.

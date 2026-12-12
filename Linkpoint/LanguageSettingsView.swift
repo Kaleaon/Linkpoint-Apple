@@ -274,8 +274,11 @@ struct LanguageSettingsView: View {
     private func pickerRowLabel(_ code: String) -> String {
         if code == LanguagePreferenceValue.defaultCode {
             let resolved = systemResolvedCode
-            let systemDefault = L10n.Shell.Language.systemDefault.localized(in: locale)
-            return "\(systemDefault) (\(LanguageResolverValue.nativeName(resolved)) (\(resolved)))"
+            return AppLocalization.systemDefaultRowLabel(
+                systemDefaultText: L10n.Shell.Language.systemDefault.localized(in: locale),
+                nativeName: LanguageResolverValue.nativeName(resolved),
+                code: resolved
+            )
         }
         return "\(LanguageResolverValue.nativeName(code)) (\(code))"
     }

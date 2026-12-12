@@ -13,7 +13,7 @@ import XCTest
 private final class MockNavigationDriver: NavigationSessionDriver {
     var isConnected: Bool = true
     var currentRegionName: String? = "Ahern"
-    var currentRegionHandle: Int64 = Int64(MapSearchTeleportPolicy.gridToRegionHandle(gridX: 1000, gridY: 1000))
+    var currentRegionHandle: Int64 = Int64(MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000))
     var currentPosition: (x: Float, y: Float, z: Float)? = (128, 128, 25)
     var currentBodyYaw: Float = 0
     var mapServerURL: String? = "https://map.secondlife.com"
@@ -143,7 +143,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         driver.regionHandleResult = .failure(NavigationTeleportError(
             message: "Direct-handle teleport is not yet supported on this runtime."
         ))
-        let handle = MapSearchTeleportPolicy.gridToRegionHandle(gridX: 1005, gridY: 1002)
+        let handle = MapSearchTeleportPolicy.regionHandle(gridX: 1005, gridY: 1002)
         coordinator.teleport(to: .regionHandle(handle: handle, x: 64, y: 64, z: 25, label: "Grid (1005, 1002)"))
         XCTAssertEqual(coordinator.teleportSession?.phase, .failed)
         XCTAssertEqual(coordinator.teleportSession?.error, "Direct-handle teleport is not yet supported on this runtime.")

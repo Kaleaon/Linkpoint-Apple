@@ -361,6 +361,7 @@
 //   torn down on backgrounding (no UIBackgroundModes declared —
 //   see LinkpointApp.swift).
 
+import AVFoundation
 import Foundation
 import Observation
 import SwiftUI
@@ -537,6 +538,9 @@ final class SessionBridge {
     /// root gate alert and the Updates sheet read the same state.
     /// iOS has no in-app installer — see docs/SELF-UPDATE-IOS.md.
     let updates = AppUpdateController()
+    /// Serializes root App Store update alerts and LoginView post-crash
+    /// sheets so only one launch modal displays at a time.
+    let launchModals = LaunchModalCoordinator()
     /// Single-source wearables & COF coordinator shared by
     /// `OutfitsView` and `InventoryView`. Holds `self` weakly via
     /// `WearablesTransport` so there is no retain cycle.
@@ -710,17 +714,37 @@ final class SessionBridge {
     /// status unknown, or unavailable with a reason. Starts
     /// `.unknown` and is refreshed from the core's
     /// `voice.availability` flow (see `refreshVoiceAvailability`).
+    /// `.webRTC` means the gate ALLOWS voice; live call state is
+    /// published separately via `voiceSessionState` and `microphoneMuted`.
     private(set) var voiceAvailability: VoiceAvailability = .unknown
     /// Live WebRTC voice call state, driven by `session.voice.state`
     /// and the installed `IosWebRtcVoiceEngine`.
     private(set) var voiceCallState: VoiceCallState = .idle
     /// Whether the local microphone is muted for the active voice call.
     private(set) var voiceMicrophoneMuted: Bool = false
+    /// Single source of truth for local microphone mute state
+    /// (`VoiceParityPolicy.initialMicrophoneMuted`). Observed by all voice
+    /// controls — never duplicated in per-view `@State`.
+    private(set) var microphoneMuted: Bool = VoiceParityPolicy.initialMicrophoneMuted
+    /// Current lifecycle state of the active voice channel session.
+    private(set) var voiceSessionState: VoiceSessionStateValue = .idle
+    /// Last voice join/connection failure reason, if any.
+    private(set) var voiceFailureMessage: String?
+    /// Whether the user is actively holding push-to-talk.
+    private(set) var isPushToTalkActive: Bool = false
     /// True when the user joined voice without microphone permission
     /// (listen-only fallback per `WebRtcAdapterContract.listenOnlyWithoutMicrophone`).
     private(set) var voiceListenOnly: Bool = false
     /// True while `AVAudioSession` reports an active audio interruption.
     private(set) var voiceAudioInterrupted: Bool = false
+
+    @ObservationIgnored private let voiceCoordinator = VoiceParityCoordinator()
+    @ObservationIgnored private var voiceCollectorTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var voiceSpatialTickTask: Task<Void, Never>?
+    @ObservationIgnored private var voiceGridKey: String?
+    @ObservationIgnored private var lastObservedRegionHandle: Int64?
+    @ObservationIgnored private var lastObservedParcelLocalId: Int?
+    @ObservationIgnored private var voiceCameraForward: VoiceParityPolicy.Vec3?
     /// Whether the local user may moderate nearby (spatial) voice
     /// right now (U-62): the core's `isNearbyChatModerator` over the
     /// core's `moderationContext()`, re-read fresh whenever the
@@ -1469,7 +1493,15 @@ final class SessionBridge {
     /// the request, run LoginClient.login, then start the session
     /// with the result. The MFA branch re-presents the login screen
     /// with the authenticator-code field (see LoginView).
-    func login(grid: linkpoint_base.Grid, name: String, password: String, start: String, mfaToken: String, rememberName: Bool) {
+    func login(
+        grid: linkpoint_base.Grid,
+        name: String,
+        password: String,
+        start: String,
+        mfaToken: String,
+        rememberName: Bool,
+        allowInsecureHTTP: Bool = false
+    ) {
         let phase = state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         // TPV compliance (mirror cycle 110, Android
@@ -1480,6 +1512,18 @@ final class SessionBridge {
         // collects it, this gate is the backstop.
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             state = .failed(message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in.")
+            return
+        }
+        // Transport security: require HTTPS for all non-loopback
+        // remote login endpoints unless explicitly confirmed by
+        // the user; allow HTTP only for loopback hosts and
+        // paired private-LAN LocalRegion endpoints.
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            grid.loginUrl,
+            gridKey: grid.key,
+            allowInsecureHTTP: allowInsecureHTTP
+        ).failureMessage {
+            state = .failed(message: failureMessage)
             return
         }
         let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
@@ -1736,7 +1780,6 @@ final class SessionBridge {
             watchdogIntervalMs: 5_000
         )
         self.session = session
-        self.sessionCreatedAt = createdAt
         // U-32: install the concrete iOS WebRTC voice engine once per session
         // creation, immediately after `self.session` is assigned.
         self.voiceEngine?.release()
@@ -1744,10 +1787,19 @@ final class SessionBridge {
         session.voice.engine = engine
         session.voice.gridKey = grid.key
         self.voiceEngine = engine
-        self.voiceCallState = .idle
-        self.voiceMicrophoneMuted = false
+        self.voiceGridKey = grid.key
+        self.voiceCoordinator.onDisconnect()
+        self.microphoneMuted = self.voiceCoordinator.microphoneMuted
+        self.voiceSessionState = .idle
+        self.voiceFailureMessage = nil
+        self.isPushToTalkActive = false
         self.voiceListenOnly = false
         self.voiceAudioInterrupted = false
+        self.lastObservedRegionHandle = nil
+        self.lastObservedParcelLocalId = nil
+        self.voiceCameraForward = nil
+        self.startVoiceObservers(session: session)
+        self.sessionCreatedAt = createdAt
         // Script dialogs (mirror cycle 37): a new session starts
         // with an empty queue (the trunk's connect-clear) — a dialog
         // from the last session never survives into the next.
@@ -1773,11 +1825,17 @@ final class SessionBridge {
             guard let self else { return }
             Task { @MainActor in
                 if let error {
+                    self.stopVoiceObservers()
+                    self.stopVoiceSpatialTick()
                     self.session?.voice.engine = nil
                     self.voiceEngine?.release()
                     self.voiceEngine = nil
-                    self.voiceCallState = .idle
-                    self.voiceMicrophoneMuted = false
+                    self.voiceGridKey = nil
+                    self.voiceCoordinator.onDisconnect()
+                    self.microphoneMuted = self.voiceCoordinator.microphoneMuted
+                    self.voiceSessionState = .idle
+                    self.voiceFailureMessage = nil
+                    self.isPushToTalkActive = false
                     self.voiceListenOnly = false
                     self.voiceAudioInterrupted = false
                     self.session = nil
@@ -2226,15 +2284,26 @@ final class SessionBridge {
         self.teleportSession = nil
         self.mapServerURL = nil
         self.hasVerifiedHeadingYaw = false
-        // Voice gate & engine: tear down the installed WebRTC voice
-        // engine cleanly and reset call/gate state on logout.
+        // Voice gate & WebRTC engine teardown: cancel reactive
+        // collectors and 10 Hz spatial tick, release the engine
+        // cleanly, clear cached TURN/ICE servers, and reset all
+        // published voice state.
+        self.stopVoiceObservers()
+        self.stopVoiceSpatialTick()
         self.voiceEngine?.release()
         self.voiceEngine = nil
-        self.voiceCallState = .idle
-        self.voiceMicrophoneMuted = false
+        self.voiceGridKey = nil
+        self.lastObservedRegionHandle = nil
+        self.lastObservedParcelLocalId = nil
+        self.voiceCameraForward = nil
+        self.voiceCoordinator.onDisconnect()
         self.voiceListenOnly = false
         self.voiceAudioInterrupted = false
         self.voiceAvailability = .unknown
+        self.microphoneMuted = self.voiceCoordinator.microphoneMuted
+        self.voiceSessionState = .idle
+        self.voiceFailureMessage = nil
+        self.isPushToTalkActive = false
         // U-62: moderation state belongs to the session just
         // left — the menu, the participant list, the self-
         // mute flag and the last status line are all gone on
@@ -6853,114 +6922,479 @@ final class SessionBridge {
     /// (StateFlow) and its `.value` read, and the nested-case
     /// class names in `mapCoreAvailability`, against the built
     /// framework's generated header.
-    func refreshVoiceAvailability() {
-        guard let session else {
-            voiceAvailability = .unknown
-            voiceCallState = .idle
-            return
-        }
-        guard let availability = session.voice.availability.value_ as? linkpoint_base.VoiceAvailability else {
-            voiceAvailability = .unknown
-            refreshVoiceCallState()
-            return
-        }
-        voiceAvailability = mapCoreAvailability(availability)
-        refreshVoiceCallState()
-    }
+    // MARK: - Spatial voice controls & reactive observers (SwiftPM WebRTC)
 
-    /// Synchronize the published voice call state and mute flag from
-    /// `session.voice`. Safe to call while disconnected.
-    func refreshVoiceCallState() {
-        guard let session else {
-            voiceCallState = .idle
-            voiceMicrophoneMuted = false
-            voiceListenOnly = false
-            return
+    /// Bridge adapter for collecting Kotlin `StateFlow` / `SharedFlow`
+    /// emissions from Swift tasks.
+    private final class KotlinFlowCollector: NSObject, Kotlinx_coroutines_coreFlowCollector {
+        private let onEmit: (Any?) -> Void
+
+        init(_ onEmit: @escaping (Any?) -> Void) {
+            self.onEmit = onEmit
+            super.init()
         }
-        voiceMicrophoneMuted = session.voice.microphoneMuted
-        let failureMessage = session.voice.failure.value_ as? String
-        guard let coreState = session.voice.state.value_ as? linkpoint_base.VoiceSessionState else {
-            voiceCallState = .idle
-            return
-        }
-        switch coreState {
-        case .idle:
-            voiceCallState = .idle
-        case .connecting:
-            voiceCallState = .connecting
-        case .connected:
-            voiceCallState = .connected
-        case .closing:
-            voiceCallState = .closing
-        case .closed:
-            voiceCallState = .closed
-        case .failed:
-            voiceCallState = .failed(failureMessage ?? "Voice connection failed")
-        default:
-            voiceCallState = .idle
+
+        func emit(value: Any?) async throws {
+            onEmit(value)
         }
     }
 
-    /// Join spatial (region/parcel) WebRTC voice. Requests microphone
-    /// permission on demand from the UI/bridge layer (never inside the
-    /// voice engine); if denied, joins in listen-only mode without
-    /// attaching a microphone track.
-    func joinLocalVoice() {
+    /// Join the current parcel's spatial WebRTC voice channel.
+    /// Requests microphone permission if undetermined; if denied, proceeds in
+    /// listen-only mode with `microphoneMuted == true`.
+    func joinSpatialVoice() {
         guard let session else { return }
-        voiceCallState = .connecting
+        guard voiceAvailability.permitsJoin else {
+            if case .unavailable(let reason) = voiceAvailability {
+                voiceFailureMessage = reason
+            }
+            return
+        }
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.session === session else { return }
             let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
             self.voiceListenOnly = !micGranted
             if !micGranted {
-                self.voiceMicrophoneMuted = true
+                self.microphoneMuted = self.voiceCoordinator.applyListenOnlyMute()
+                self.isPushToTalkActive = false
                 session.voice.setMicrophoneMuted(muted: true)
+            } else {
+                session.voice.setMicrophoneMuted(muted: self.microphoneMuted)
             }
-            session.voice.joinLocal(parcelLocalId: nil, primary: true) { [weak self] error in
-                guard let self else { return }
-                Task { @MainActor in
-                    if let error {
-                        self.voiceCallState = .failed(error.localizedDescription)
+            self.voiceFailureMessage = nil
+            self.performSpatialJoin(parcelLocalId: nil, isIceRetry: false)
+        }
+    }
+
+    /// Leave the active voice channel and clear spatial auto-rejoin intent.
+    func leaveVoice() {
+        voiceCoordinator.onUserLeave()
+        stopVoiceSpatialTick()
+        isPushToTalkActive = false
+        voiceListenOnly = false
+        voiceFailureMessage = nil
+        voiceEngine?.closeActivePeerConnections()
+        guard let session else {
+            voiceSessionState = .idle
+            voiceParticipants = []
+            return
+        }
+        Task { @MainActor [weak self] in
+            do {
+                try await session.voice.leave()
+            } catch {
+                // Best-effort leave.
+            }
+            guard let self else { return }
+            self.voiceSessionState = .idle
+            self.voiceParticipants = []
+        }
+    }
+
+    /// Toggle local microphone mute using the single-source `microphoneMuted`
+    /// state. Never duplicates mute state in views.
+    func toggleMicrophoneMute() {
+        guard !voiceListenOnly else {
+            microphoneMuted = true
+            isPushToTalkActive = false
+            return
+        }
+        let muted = voiceCoordinator.toggleMute()
+        microphoneMuted = muted
+        isPushToTalkActive = false
+        session?.voice.setMicrophoneMuted(muted: muted)
+    }
+
+    /// Hold-to-talk control: pressing unmutes the microphone; releasing mutes it.
+    func setPushToTalk(_ active: Bool) {
+        guard !voiceListenOnly else {
+            isPushToTalkActive = false
+            microphoneMuted = true
+            return
+        }
+        let muted = voiceCoordinator.setPushToTalk(active)
+        isPushToTalkActive = active
+        microphoneMuted = muted
+        session?.voice.setMicrophoneMuted(muted: muted)
+    }
+
+    private func performSpatialJoin(parcelLocalId: Int?, isIceRetry: Bool) {
+        guard let session else { return }
+        _ = voiceCoordinator.beginJoin(
+            spec: .local(parcelLocalId: parcelLocalId),
+            gridKey: voiceGridKey,
+            isIceRetry: isIceRetry
+        )
+        voiceFailureMessage = nil
+        voiceSessionState = .connecting
+        let boxedParcelId = parcelLocalId.map { KotlinInt(int: Int32($0)) }
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            do {
+                try await session.voice.joinLocal(parcelLocalId: boxedParcelId, primary: true)
+            } catch {
+                guard self.session === session else { return }
+                self.voiceFailureMessage = error.localizedDescription
+                self.voiceSessionState = .failed
+                self.stopVoiceSpatialTick()
+            }
+        }
+    }
+
+    private func startVoiceObservers(session: ViewerSession) {
+        stopVoiceObservers()
+
+        let availabilityTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                guard let core = value as? linkpoint_base.VoiceAvailability else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    let mapped = self.mapCoreAvailability(core)
+                    self.voiceAvailability = mapped
+                    let decision = self.voiceCoordinator.onAvailabilityUpdated(
+                        self.parityAvailability(from: mapped),
+                        sessionConnected: self.voiceSessionState.isConnected
+                    )
+                    self.executeParcelVoiceDecision(decision, session: session)
+                }
+            }
+            do {
+                try await session.voice.availability.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        let participantsTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                let map = (value as? [linkpoint_base.Uuid: linkpoint_base.VoiceParticipant]) ?? [:]
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    self.publishVoiceParticipants(map)
+                }
+            }
+            do {
+                try await session.voice.participants.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        let eventsTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                guard let event = value as? linkpoint_base.VoiceEvent else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    self.handleCoreVoiceEvent(event, session: session)
+                }
+            }
+            do {
+                try await session.voice.events.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        let stateTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                guard let coreState = value as? linkpoint_base.VoiceSessionState else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    let mapped = self.mapCoreVoiceState(coreState)
+                    self.voiceSessionState = mapped
+                    if mapped == .connected {
+                        let parcelInfo = session.voice.parcelVoice.value_ as? linkpoint_base.ParcelVoiceInfo
+                        self.voiceCoordinator.noteConnected(channelUri: parcelInfo?.channelUri)
+                        self.startVoiceSpatialTick()
+                        self.refreshModerationContext()
                     } else {
-                        self.refreshVoiceCallState()
+                        self.stopVoiceSpatialTick()
                     }
-                    self.refreshVoiceParticipants()
+                }
+            }
+            do {
+                try await session.voice.state.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        let failureTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                let message = value as? String
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    self.voiceFailureMessage = message
+                }
+            }
+            do {
+                try await session.voice.failure.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        let regionTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                guard let region = value as? linkpoint_base.RegionInfo else { return }
+                let handle = region.handle
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    if let previous = self.lastObservedRegionHandle, previous != handle {
+                        let action = self.voiceCoordinator.onRegionEntered()
+                        if action == .leaveSpatialKeepIntent {
+                            self.stopVoiceSpatialTick()
+                            self.voiceEngine?.closeActivePeerConnections()
+                        }
+                    }
+                    self.lastObservedRegionHandle = handle
+                }
+            }
+            do {
+                try await session.region.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        let parcelTask = Task { [weak self] in
+            let collector = KotlinFlowCollector { value in
+                guard let parcel = value as? linkpoint_base.ParcelInfo else { return }
+                let localId = Int(parcel.localId)
+                Task { @MainActor [weak self] in
+                    guard let self, self.session === session else { return }
+                    guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
+                        return
+                    }
+                    if self.lastObservedParcelLocalId == localId {
+                        return
+                    }
+                    self.lastObservedParcelLocalId = localId
+                    self.refreshParcelVoiceForAutoRejoin(session: session)
+                }
+            }
+            do {
+                try await session.parcel.collect(collector: collector)
+            } catch {
+                // Cancelled on logout.
+            }
+        }
+
+        voiceCollectorTasks = [
+            availabilityTask,
+            participantsTask,
+            eventsTask,
+            stateTask,
+            failureTask,
+            regionTask,
+            parcelTask,
+        ]
+    }
+
+    private func stopVoiceObservers() {
+        for task in voiceCollectorTasks {
+            task.cancel()
+        }
+        voiceCollectorTasks.removeAll()
+    }
+
+    private func handleCoreVoiceEvent(_ event: linkpoint_base.VoiceEvent, session: ViewerSession) {
+        if let mod = event as? linkpoint_base.VoiceEventSelfModeratorMuted {
+            noteSelfModeratorMuted(mod.muted)
+        } else if event is linkpoint_base.VoiceEventIceConnectionFailed {
+            let shouldRetry = voiceCoordinator.consumeIceFailureRetryIfAllowed(
+                sessionIsCurrent: self.session === session
+            )
+            if shouldRetry {
+                let parcelId: Int?
+                if case .local(let id) = voiceCoordinator.activeSpec {
+                    parcelId = id
+                } else {
+                    parcelId = nil
+                }
+                performSpatialJoin(parcelLocalId: parcelId, isIceRetry: true)
+            } else {
+                voiceFailureMessage = "Voice ICE connection failed."
+                voiceSessionState = .failed
+                stopVoiceSpatialTick()
+            }
+        } else if let trickle = event as? linkpoint_base.VoiceEventTrickleFailed {
+            voiceFailureMessage = trickle.message
+        }
+    }
+
+    private func refreshParcelVoiceForAutoRejoin(session: ViewerSession) {
+        let gen = voiceCoordinator.generation
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            do {
+                guard let info = try await session.voice.refreshParcelVoice() else { return }
+                guard self.session === session else { return }
+                let decision = self.voiceCoordinator.onParcelRefreshed(
+                    parcelLocalId: Int(info.parcelLocalId),
+                    channelUri: info.channelUri,
+                    voiceServerType: info.voiceServerType,
+                    availability: self.parityAvailability(from: self.voiceAvailability),
+                    sessionConnected: self.voiceSessionState.isConnected,
+                    expectedGeneration: gen
+                )
+                self.executeParcelVoiceDecision(decision, session: session)
+            } catch {
+                // Best-effort refresh — failures never crash the event queue.
+            }
+        }
+    }
+
+    private func executeParcelVoiceDecision(
+        _ decision: VoiceParityPolicy.ApplyParcelAction,
+        session: ViewerSession
+    ) {
+        switch decision {
+        case .ignore, .alreadyOnChannel:
+            break
+        case .leaveLocalKeepIntent:
+            stopVoiceSpatialTick()
+            voiceEngine?.closeActivePeerConnections()
+            Task { @MainActor in
+                do {
+                    try await session.voice.leave()
+                } catch {
+                    // Best-effort leave keeping spatial rejoin intent.
+                }
+            }
+        case .joinLocal(let parcelLocalId):
+            performSpatialJoin(parcelLocalId: parcelLocalId, isIceRetry: false)
+        }
+    }
+
+    private func startVoiceSpatialTick() {
+        stopVoiceSpatialTick()
+        let tickNs = UInt64(VoiceParityPolicy.spatialTickMs) * 1_000_000
+        voiceSpatialTickTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self, let session = self.session, self.voiceSessionState.isConnected else {
+                    break
+                }
+                self.sendSpatialPoseTick(session: session)
+                do {
+                    try await Task.sleep(nanoseconds: tickNs)
+                } catch {
+                    break
                 }
             }
         }
     }
 
-    /// Leave the active WebRTC voice channel. Idempotent.
-    func leaveVoice() {
+    private func stopVoiceSpatialTick() {
+        voiceSpatialTickTask?.cancel()
+        voiceSpatialTickTask = nil
+    }
+
+    private func sendSpatialPoseTick(session: ViewerSession) {
+        let region = session.region.value_ as? linkpoint_base.RegionInfo
+        let regionHandle = region?.handle ?? 0
+
+        var regionPos: VoiceParityPolicy.Vec3?
+        if let pos = region?.position, pos.size >= 3 {
+            regionPos = VoiceParityPolicy.Vec3(
+                x: pos.get(index: 0),
+                y: pos.get(index: 1),
+                z: pos.get(index: 2)
+            )
+        }
+
+        var cameraEye: VoiceParityPolicy.Vec3?
+        if let cam = session.cameraState.value_ as? linkpoint_base.CameraState {
+            let eye = VoiceParityPolicy.Vec3(x: cam.position.x, y: cam.position.y, z: cam.position.z)
+            let lookAt = VoiceParityPolicy.Vec3(x: cam.focus.x, y: cam.focus.y, z: cam.focus.z)
+            cameraEye = eye
+            voiceCameraForward = VoiceParityPolicy.updatedCameraForward(
+                eye: eye,
+                lookAt: lookAt,
+                previous: voiceCameraForward
+            )
+        }
+
+        guard let frame = voiceCoordinator.nextSpatialFrame(
+            regionHandle: regionHandle,
+            avatarPos: regionPos,
+            regionPos: regionPos,
+            bodyYawRadians: 0,
+            earsAtCamera: false,
+            cameraEye: cameraEye,
+            cameraForward: voiceCameraForward
+        ) else {
+            return
+        }
+
+        let sp = linkpoint_base.SlData.GlobalPos(
+            x: Int32(frame.speakerPos.x),
+            y: Int32(frame.speakerPos.y),
+            z: Int32(frame.speakerPos.z)
+        )
+        let sh = linkpoint_base.SlData.Heading(
+            x: Int32(frame.speakerHeading.x),
+            y: Int32(frame.speakerHeading.y),
+            z: Int32(frame.speakerHeading.z),
+            w: Int32(frame.speakerHeading.w)
+        )
+        let lp = linkpoint_base.SlData.GlobalPos(
+            x: Int32(frame.listenerPos.x),
+            y: Int32(frame.listenerPos.y),
+            z: Int32(frame.listenerPos.z)
+        )
+        let lh = linkpoint_base.SlData.Heading(
+            x: Int32(frame.listenerHeading.x),
+            y: Int32(frame.listenerHeading.y),
+            z: Int32(frame.listenerHeading.z),
+            w: Int32(frame.listenerHeading.w)
+        )
+        session.voice.updateSpatial(sp: sp, sh: sh, lp: lp, lh: lh)
+    }
+
+    private func publishVoiceParticipants(_ participants: [linkpoint_base.Uuid: linkpoint_base.VoiceParticipant]) {
+        voiceParticipants = participants.map { id, participant in
+            VoiceParticipantRow(
+                id: id.description,
+                displayName: String(id.description.prefix(8)),
+                level: participant.level,
+                speaking: participant.speaking,
+                muted: participant.muted
+            )
+        }.sorted { $0.displayName < $1.displayName }
+    }
+
+    private func mapCoreVoiceState(_ core: linkpoint_base.VoiceSessionState) -> VoiceSessionStateValue {
+        switch core {
+        case .idle: return .idle
+        case .connecting: return .connecting
+        case .connected: return .connected
+        case .closing: return .closing
+        case .closed: return .closed
+        case .failed: return .failed
+        default: return .idle
+        }
+    }
+
+    private func parityAvailability(from value: VoiceAvailability) -> VoiceParityPolicy.Availability {
+        switch value {
+        case .unknown: return .unknown
+        case .webRTC: return .webRtc
+        case .unavailable: return .unavailable
+        }
+    }
+
+    func refreshVoiceAvailability() {
         guard let session else {
-            voiceCallState = .idle
-            voiceListenOnly = false
+            voiceAvailability = .unknown
+            voiceSessionState = .idle
             return
         }
-        voiceCallState = .closing
-        session.voice.leave { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                self.voiceListenOnly = false
-                self.refreshVoiceCallState()
-                self.refreshVoiceParticipants()
-            }
-        }
-    }
-
-    /// Mute or unmute the local microphone in the active voice channel.
-    func setVoiceMicrophoneMuted(_ muted: Bool) {
-        guard !voiceListenOnly else {
-            voiceMicrophoneMuted = true
+        guard let availability = session.voice.availability.value_ as? linkpoint_base.VoiceAvailability else {
+            voiceAvailability = .unknown
             return
         }
-        voiceMicrophoneMuted = muted
-        session?.voice.setMicrophoneMuted(muted: muted)
-    }
-
-    /// Toggle local microphone mute state.
-    func toggleVoiceMicrophoneMute() {
-        setVoiceMicrophoneMuted(!voiceMicrophoneMuted)
+        voiceAvailability = mapCoreAvailability(availability)
     }
 
     /// Map the core's `VoiceAvailability` to the Swift mirror.
@@ -7039,15 +7473,7 @@ final class SessionBridge {
             voiceParticipants = []
             return
         }
-        voiceParticipants = participants.map { id, participant in
-            VoiceParticipantRow(
-                id: id.description,
-                displayName: String(id.description.prefix(8)),
-                level: participant.level,
-                speaking: participant.speaking,
-                muted: participant.muted
-            )
-        }.sorted { $0.displayName < $1.displayName }
+        publishVoiceParticipants(participants)
     }
 
     /// The client-side trust rank for one avatar, as the menu header
@@ -7179,6 +7605,12 @@ final class SessionBridge {
     func noteSelfModeratorMuted(_ muted: Bool) {
         selfModeratorMuted = muted
         selfModeratorMutedNotice = SelfModeratorMuteBanner.line(muted: muted)
+        let updatedMuted = voiceCoordinator.applyModeratorMute(muted)
+        microphoneMuted = updatedMuted
+        if muted {
+            isPushToTalkActive = false
+            session?.voice.setMicrophoneMuted(muted: true)
+        }
     }
 
     /// Dismiss the waiting self-mute notice. The `selfModeratorMuted`
@@ -7198,9 +7630,9 @@ final class SessionBridge {
     /// half lands). No-op while disconnected — the stored values are
     /// re-applied at the next login.
     func applyVoiceProcessingSettings() {
+        voiceEngine?.applyVoiceProcessing(settings: voiceProcessingSettings)
         guard let session else { return }
         session.updateVoiceProcessingSettings(settings: voiceProcessingSettings.toBase())
-        voiceEngine?.applyVoiceProcessing(settings: voiceProcessingSettings)
     }
 
     /// Load the logged-in account's voice-processing settings from
@@ -10167,6 +10599,26 @@ final class SessionBridge {
         }
         switch phase {
         case .background:
+            // Foreground-only voice: pause the 10 Hz spatial tick and cleanly
+            // close active peer connections on background suspension while
+            // preserving spatial rejoin intent for return to the foreground.
+            stopVoiceSpatialTick()
+            let hadSpatial = voiceCoordinator.onBackgroundSuspend()
+            isPushToTalkActive = false
+            if hadSpatial || voiceSessionState.isActive {
+                voiceEngine?.closeActivePeerConnections()
+                if let session {
+                    Task { @MainActor [weak self] in
+                        do {
+                            try await session.voice.leave()
+                        } catch {
+                            // Best-effort teardown on backgrounding.
+                        }
+                        guard let self, self.session === session else { return }
+                        self.voiceSessionState = .idle
+                    }
+                }
+            }
             backgroundCacheEngine?.pause()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
@@ -10202,6 +10654,11 @@ final class SessionBridge {
                 )
             }
             lifecycleCoordinator.handleScenePhase(.active)
+            if session != nil, voiceCoordinator.onForegroundResume() {
+                performSpatialJoin(parcelLocalId: nil, isIceRetry: false)
+            } else if session != nil, voiceSessionState.isConnected {
+                startVoiceSpatialTick()
+            }
         @unknown default:
             lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
         }
