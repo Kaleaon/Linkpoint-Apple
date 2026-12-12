@@ -10,7 +10,11 @@
 // target + staged-349..352 files in the tree).
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class DesignPackShellsTests: XCTestCase {
 

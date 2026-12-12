@@ -13,7 +13,11 @@
 // Xcode build / Appetize run over the landed head.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class FeaturedDesignComboTests: XCTestCase {
 
