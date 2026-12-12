@@ -2121,6 +2121,7 @@ final class SessionBridge: ObservableObject {
         self.glowPostProcessingEnabled = false
         self.appliedGlowBloom = nil
         self.textModeAccount = nil
+        self.textureFetchSource.clearAll()
         // The stored camera preset file survives logout
         // (per-account, NOT cleared on connect/disconnect)
         // — only the live account binding and the live
@@ -5372,6 +5373,18 @@ final class SessionBridge: ObservableObject {
     /// this same state machine.
     @Published var unpackProgress: UnpackProgressState = .idle
 
+    /// Foreground-only `TextureFetchSource` backed by the region `ViewerAsset`
+    /// capability and Apple `ImageIO` JPEG 2000 decoding. Honors
+    /// `textModePreferences.noAssetFetch` before touching the network.
+    lazy var textureFetchSource: ViewerAssetTextureFetchSource = ViewerAssetTextureFetchSource(
+        capabilityUrlProvider: { [weak self] in
+            (self?.session?.capabilities.value_ as? [String: String])?["ViewerAsset"]
+        },
+        isAssetFetchAllowed: { [weak self] in
+            !(self?.textModePreferences.noAssetFetch ?? false)
+        }
+    )
+
     /// Wired to the base `ViewerSession.purgeInventoryFolder` verb
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
@@ -5436,16 +5449,20 @@ final class SessionBridge: ObservableObject {
 
     /// Cycle 463 (#117B): Rez in World row (Android
     /// session.rezInventoryItem, 2 m in front of avatar).
-    /// D342.1: no base rezInventoryItem verb on iOS — honest
-    /// pending error through the banner, never a fake rez.
     func rezInventoryItemInWorld(item: InventoryItemInfo) {
         guard case .connected = state, session != nil else {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        unpackProgress = .error(
-            itemName: item.name,
-            reason: "Rez in World needs the base rezInventoryItem verb — not yet available on iOS.")
+        rezInventoryItem(itemId: item.id) { [weak self] error in
+            if let error {
+                Task { @MainActor in
+                    self?.unpackProgress = .error(
+                        itemName: item.name,
+                        reason: "Unable to rez \"\(item.name)\" in world: \(error.localizedDescription)")
+                }
+            }
+        }
     }
 
     /// Unpacks a boxed Inventory object (`assetType == 6`).
@@ -5686,6 +5703,26 @@ final class SessionBridge: ObservableObject {
         }
         session.activateGesture(itemId: item, active: active) { error in
             completion(error)
+        }
+    }
+
+    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        guard case .connected = state, session != nil else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+        switch result {
+        case .success(let decoded):
+            return .success(TexturePreviewImage(
+                cgImage: decoded.cgImage,
+                width: decoded.width,
+                height: decoded.height,
+                hasAlpha: decoded.hasAlpha
+            ))
+        case .failure(let error):
+            return .failure(TexturePreviewLoadError.underlying(error))
         }
     }
 

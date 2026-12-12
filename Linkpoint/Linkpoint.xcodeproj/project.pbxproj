@@ -392,6 +392,10 @@
 		A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */; };
 		A1B2C3D4E5F60406 /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60407 /* AccountFileStore.swift */; };
 		A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */; };
+		A1B2C3D4E5F60F00 /* Outfits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F01 /* Outfits.swift */; };
+		A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */; };
+		A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */; };
+		A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -806,6 +810,10 @@
 		A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptAndGraphicsReconciliationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60407 /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60F01 /* Outfits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outfits.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSource.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitsPresentationTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSourceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1100,6 +1108,8 @@
 				A1B2C3D4E5F603F7 /* LocalChatPanelView.swift */,
 				A1B2C3D4E5F603F9 /* MessagesPanelView.swift */,
 				A1B2C3D4E5F60407 /* AccountFileStore.swift */,
+				A1B2C3D4E5F60F01 /* Outfits.swift */,
+				A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -1232,6 +1242,8 @@
 				A1B2C3D4E5F60411 /* WrappingFlowLayoutTests.swift */,
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				A1B2C3D4E5F60409 /* AccountFileStoreTests.swift */,
+				A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */,
+				A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -1614,6 +1626,8 @@
 				A1B2C3D4E5F603F6 /* LocalChatPanelView.swift in Sources */,
 				A1B2C3D4E5F603F8 /* MessagesPanelView.swift in Sources */,
 				A1B2C3D4E5F60406 /* AccountFileStore.swift in Sources */,
+				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
+				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1729,6 +1743,8 @@
 				A1B2C3D4E5F60410 /* WrappingFlowLayoutTests.swift in Sources */,
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */,
+				A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */,
+				A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
