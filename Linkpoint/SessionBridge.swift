@@ -1820,6 +1820,8 @@ final class SessionBridge: ObservableObject {
                 self.minimapAccount = nil
                 self.waypoint = nil
                 self.minimapSnapshot = nil
+                self.radarAutoPilotEngine.stop()
+                self.movementAutoPilotState = .idle
                 // E-5: the stored glow preference survives logout
                 // (global, NOT cleared on connect/disconnect)
                 // — only the live binding, the published
@@ -2971,6 +2973,9 @@ final class SessionBridge: ObservableObject {
     /// Shell AutoPilot state (trunk `autoPilot: StateFlow`,
     /// B346-2). Defaults Idle; manual input cancels it.
     @Published var movementAutoPilotState = AutoPilotState.idle
+    /// Pure AutoPilot state machine backing `followAvatar` /
+    /// `stopFollowingAvatar` from the radar resident action sheet.
+    private var radarAutoPilotEngine = AutoPilotEngine()
     /// Whether the last dispatch reached the grid (B346-1).
     @Published var movementWireState = MovementWireState.pendingBaseGapB346_1
     /// Last state handed to `setMovement` (nil until the loop
@@ -6871,6 +6876,146 @@ final class SessionBridge: ObservableObject {
         )
     }
 
+    // MARK: - Radar resident actions
+
+    /// Runtime availability for radar resident actions. Profile
+    /// lookup and resident mute list have no `linkpoint_base` Swift
+    /// exports yet, so they are explicitly reported as unavailable
+    /// with user-facing reasons rather than failing silently.
+    func radarActionAvailability(for resident: RadarResident) -> RadarActionAvailability {
+        let connected: Bool
+        if case .connected = state { connected = true } else { connected = false }
+        let isFollowingTarget: Bool
+        if case .following(let targetId, _, _) = movementAutoPilotState,
+           let residentId = resident.uuid {
+            isFollowingTarget = targetId == residentId
+        } else {
+            isFollowingTarget = false
+        }
+        return RadarActionAvailability(
+            isConnected: connected,
+            hasSelfPosition: minimapSnapshot?.selfPosition != nil,
+            hasValidUUID: resident.uuid != nil,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: isFollowingTarget
+        )
+    }
+
+    /// Teleport to a nearby resident: computes coordinates with a
+    /// 1.5 m personal-space offset via
+    /// `RadarMapGeometry.teleportToAvatarDestination`, cancels any
+    /// active AutoPilot session, and starts a teleport session on
+    /// `SessionBridge` (the same shell-side teleport-session pattern
+    /// as `teleportToSlurlDestination`).
+    ///
+    /// TODO(first-Xcode-build): wire the direct-handle coordinate
+    /// teleport call once `linkpoint_base` exports
+    /// `teleport(regionName:x:y:z:)` / `teleportToRegionHandle`.
+    @discardableResult
+    func teleportToAvatar(
+        targetId: UUID? = nil,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float),
+        targetIsCoarse: Bool = true
+    ) -> RadarActionDispatchResult {
+        _ = targetId
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let dest = RadarMapGeometry.teleportToAvatarDestination(
+            target: targetPosition,
+            myPosition: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z)),
+            targetIsCoarse: targetIsCoarse
+        )
+        radarAutoPilotEngine.noteTeleport()
+        movementAutoPilotState = radarAutoPilotEngine.state
+        let regionLabel = minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: String
+        if let regionLabel, !regionLabel.isEmpty {
+            prefix = regionLabel
+        } else if let targetLabel, !targetLabel.isEmpty {
+            prefix = targetLabel
+        } else {
+            prefix = "Resident"
+        }
+        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        teleportSession = teleportSessionStore.startTeleportSession(destination: destination)
+        return .startedTeleport(
+            destination: destination,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
+    }
+
+    /// Start following a nearby resident via `AutoPilotEngine`.
+    /// Updates `movementAutoPilotState` so both the radar banner
+    /// and movement dispatch observe the active follow session.
+    @discardableResult
+    func followAvatar(
+        targetId: UUID,
+        targetName: String?,
+        targetPosition: (x: Float, y: Float, z: Float)?
+    ) -> RadarActionDispatchResult {
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        guard let selfPos = minimapSnapshot?.selfPosition else {
+            return .disabled(reason: "Current region position is not available yet.")
+        }
+        let started = radarAutoPilotEngine.startFollowing(
+            targetId: targetId,
+            targetName: targetName,
+            targetPosition: targetPosition,
+            from: (x: Float(selfPos.x), y: Float(selfPos.y), z: Float(selfPos.z))
+        )
+        movementAutoPilotState = radarAutoPilotEngine.state
+        guard started else {
+            let label = targetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (label?.isEmpty == false) ? label! : "Resident"
+            return .failed(reason: "\(resolved) is not nearby to follow.")
+        }
+        if case .following(let id, let resolvedName, _) = radarAutoPilotEngine.state {
+            return .startedFollow(targetId: id, targetName: resolvedName)
+        }
+        return .startedFollow(targetId: targetId, targetName: targetName ?? "Resident")
+    }
+
+    /// Stop any active AutoPilot / follow-avatar session.
+    func stopFollowingAvatar() {
+        radarAutoPilotEngine.stop()
+        movementAutoPilotState = .idle
+    }
+
+    /// Request a resident's profile. `linkpoint_base` does not
+    /// export a resident profile lookup verb yet, so this returns
+    /// an explicit `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func requestResidentProfile(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+    }
+
+    /// Mute a resident on the avatar mute list. `linkpoint_base`
+    /// does not export a resident mute-list verb yet (spatial voice
+    /// peer mute is separate), so this returns an explicit
+    /// `.disabled(reason:)` rather than failing silently.
+    @discardableResult
+    func muteAvatar(agentId: UUID, name: String?) -> RadarActionDispatchResult {
+        _ = (agentId, name)
+        guard case .connected = state else {
+            return .disabled(reason: "Not connected to a session.")
+        }
+        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
+    }
+
     /// Set the waypoint from a minimap tap (§6.2, map-tap path):
     /// the tapped region-local (x, y) at the avatar's z.
     /// Same-region only — the minimap shows only the current
@@ -9547,6 +9692,9 @@ extension SessionBridge: MovementDispatchFeed, MovementSessionSink {
             currentAutoPilot: movementAutoPilotState,
             isSeated: movementLocomotion.isSeated)
         movementAutoPilotState = applied.autoPilot
+        if applied.autoPilot == .idle {
+            radarAutoPilotEngine.stop()
+        }
         movementLocomotion = applied.locomotion
         movementBodyYaw = applied.bodyYaw
         lastDispatchedMovement = state
