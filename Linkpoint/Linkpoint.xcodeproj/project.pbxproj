@@ -334,22 +334,22 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
-		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D8 /* WebRTC.xcframework */; };
-		A1B2C3D4E5F603DA /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D8 /* WebRTC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DC /* AvAudioSessionCoordinator.swift */; };
-		A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DE /* IosWebRtcVoiceEngine.swift */; };
-		A1B2C3D4E5F603E1 /* GameControllerInputBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E0 /* GameControllerInputBridge.swift */; };
-		A1B2C3D4E5F603E3 /* WorldKeyCommandAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E2 /* WorldKeyCommandAdapter.swift */; };
+		A1B2C3D4E5F603F1 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F0 /* WebRTC.xcframework */; };
+		A1B2C3D4E5F603F2 /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F0 /* WebRTC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F603F5 /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F4 /* AvAudioSessionCoordinator.swift */; };
+		A1B2C3D4E5F603F7 /* IosWebRtcVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F6 /* IosWebRtcVoiceEngine.swift */; };
+		A1B2C3D4E5F603F9 /* GameControllerInputBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F8 /* GameControllerInputBridge.swift */; };
+		A1B2C3D4E5F603FB /* WorldKeyCommandAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FA /* WorldKeyCommandAdapter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		A1B2C3D4E5F603DB /* Embed Frameworks */ = {
+		A1B2C3D4E5F603F3 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				A1B2C3D4E5F603DA /* WebRTC.xcframework in Embed Frameworks */,
+				A1B2C3D4E5F603F2 /* WebRTC.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -697,11 +697,11 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603D8 /* WebRTC.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/WebRTC.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F603DC /* AvAudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvAudioSessionCoordinator.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603DE /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E0 /* GameControllerInputBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameControllerInputBridge.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F603E2 /* WorldKeyCommandAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldKeyCommandAdapter.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F0 /* WebRTC.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/WebRTC.xcframework; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F4 /* AvAudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvAudioSessionCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F6 /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603F8 /* GameControllerInputBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameControllerInputBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F603FA /* WorldKeyCommandAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldKeyCommandAdapter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -710,7 +710,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */,
-				A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */,
+				A1B2C3D4E5F603F1 /* WebRTC.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -971,11 +971,11 @@
 				A1B2C3D4E5F6038B /* weather_precip.mat */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
-				A1B2C3D4E5F603D8 /* WebRTC.xcframework */,
-				A1B2C3D4E5F603DC /* AvAudioSessionCoordinator.swift */,
-				A1B2C3D4E5F603DE /* IosWebRtcVoiceEngine.swift */,
-				A1B2C3D4E5F603E0 /* GameControllerInputBridge.swift */,
-				A1B2C3D4E5F603E2 /* WorldKeyCommandAdapter.swift */,
+				A1B2C3D4E5F603F0 /* WebRTC.xcframework */,
+				A1B2C3D4E5F603F4 /* AvAudioSessionCoordinator.swift */,
+				A1B2C3D4E5F603F6 /* IosWebRtcVoiceEngine.swift */,
+				A1B2C3D4E5F603F8 /* GameControllerInputBridge.swift */,
+				A1B2C3D4E5F603FA /* WorldKeyCommandAdapter.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1100,7 +1100,7 @@
 				A1B2C3D4E5F60032 /* Sources */,
 				A1B2C3D4E5F60031 /* Frameworks */,
 				A1B2C3D4E5F60033 /* Resources */,
-				A1B2C3D4E5F603DB /* Embed Frameworks */,
+				A1B2C3D4E5F603F3 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -1426,10 +1426,10 @@
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
-				A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */,
-				A1B2C3D4E5F603DF /* IosWebRtcVoiceEngine.swift in Sources */,
-				A1B2C3D4E5F603E1 /* GameControllerInputBridge.swift in Sources */,
-				A1B2C3D4E5F603E3 /* WorldKeyCommandAdapter.swift in Sources */,
+				A1B2C3D4E5F603F5 /* AvAudioSessionCoordinator.swift in Sources */,
+				A1B2C3D4E5F603F7 /* IosWebRtcVoiceEngine.swift in Sources */,
+				A1B2C3D4E5F603F9 /* GameControllerInputBridge.swift in Sources */,
+				A1B2C3D4E5F603FB /* WorldKeyCommandAdapter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
