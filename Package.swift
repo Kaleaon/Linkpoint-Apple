@@ -85,7 +85,6 @@ let package = Package(
                 "DockedLayoutSettingsView.swift",
                 "DockedSessionWindow.swift",
                 "FriendsView.swift",
-                "GameControllerInputBridge.swift",
                 "GamepadMappingView.swift",
                 "GesturesSheet.swift",
                 "GlowSettingsView.swift",
