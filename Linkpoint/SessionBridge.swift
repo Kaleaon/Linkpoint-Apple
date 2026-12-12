@@ -146,6 +146,52 @@ final class SessionBridge {
         lifecycleStore.consumePendingLoginDestination()
     }
 
+    var appearanceTheme: LinkpointTheme { renderingSettingsStore.appearanceTheme }
+    var appearancePaletteKey: String { renderingSettingsStore.appearancePaletteKey }
+    var filamentLightCount: Int { renderingSettingsStore.filamentLightCount }
+    var waterUnderwater: Bool { renderingSettingsStore.waterUnderwater }
+    var waterFogBinding: WaterFogBinding { renderingSettingsStore.waterFogBinding }
+    var projectorMaterialBinding: ProjectorMaterialBinding { renderingSettingsStore.projectorMaterialBinding }
+
+    func setPalette(_ key: String) {
+        renderingSettingsStore.setPalette(key)
+    }
+
+    @discardableResult
+    func syncFilamentLights(
+        cameraPosition: [Double],
+        cameraAt: [Double] = [0, 0, -1],
+        farClip: Double = lightFarClip,
+        frameInterval: Double,
+        deferred: Bool = true,
+        localLightCount: Int = localLightCountDefault,
+        lightDirectionZ: Double = WaterFog.defaultLightDirectionZ,
+        lightDiffuse: [Double]? = nil,
+        lightDirection: [Double]? = nil,
+        surfaceAmbient: [Double]? = nil
+    ) -> [FilamentLightSyncAction] {
+        renderingSettingsStore.syncFilamentLights(
+            cameraPosition: cameraPosition,
+            cameraAt: cameraAt,
+            farClip: farClip,
+            frameInterval: frameInterval,
+            deferred: deferred,
+            localLightCount: localLightCount,
+            lightDirectionZ: lightDirectionZ,
+            lightDiffuse: lightDiffuse,
+            lightDirection: lightDirection,
+            surfaceAmbient: surfaceAmbient
+        )
+    }
+
+    func refreshMinimap() {
+        teleportStore.refreshMinimap()
+    }
+
+    func directorTick() {
+        cameraDirectorStore.directorTick()
+    }
+
     // MARK: - Init & Store Wiring
 
     init(

@@ -97,11 +97,25 @@ struct LinkpointApp: App {
                 // CRT host pref (mirror cycle 353, Root.kt:76,81):
                 // the shared pref feeds the environment value.
                 .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
-                // Accessibility text scale (U-74, mirror cycle 43)
+                // Accessibility text scale (U-74, mirror cycle
+                // 43): the saved shell multiplier, published
+                // for scaled surfaces to read. System (1.0)
+                // leaves Dynamic Type alone; Large / Extra
+                // Large scale on top of it. `.linkpointFont(.body)`
+                // sits inside the environment provider so it
+                // reads the live multiplier and cascades scaled
+                // body text to unstyled Text, Toggle, Picker,
+                // Button, and LabeledContent controls.
+                .linkpointFont(.body)
                 .environment(\.linkpointTextScale, bridge.renderingSettingsStore.accessibilitySettings.textScale.multiplier)
-                // Accessibility reduce motion (U-74)
+                // Accessibility reduce motion (U-74): the saved
+                // in-app reduce-motion toggle, published for UI
+                // transition gates to combine with the iOS
+                // system setting.
                 .environment(\.linkpointReduceMotion, bridge.renderingSettingsStore.accessibilitySettings.reduceMotion)
-                // Preference-gated haptics
+                // Preference-gated haptics: flows the persisted
+                // Graphics & Quality haptic toggle to all SwiftUI
+                // controls and presented sheets.
                 .environment(\.hapticsEnabled, bridge.renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -204,19 +218,20 @@ private struct ReconnectRecoveryBannerView: View {
                         .foregroundStyle(.orange)
                 }
                 Text("settings.reconnect_grid")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                     .accessibilityIdentifier("reconnect_banner_title")
             }
 
             if let reasonKey = disconnected.reasonKey {
                 Text(LocalizedStringKey(reasonKey))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
             if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
                 Text(errorMessage)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("reconnect_banner_error")
             }
@@ -300,16 +315,17 @@ private struct ReconnectingView: View {
             ProgressView()
                 .controlSize(.large)
             Text(statusText)
-                .font(.title2.weight(.semibold))
+                .linkpointFont(.title2)
+                .fontWeight(.semibold)
                 .accessibilityIdentifier("reconnecting_status_text")
             if attempt > 0 {
                 Text("Attempt \(attempt) of \(maxAttempts) — returning to your last location")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             } else {
                 Text("Restoring your session at your last location")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -761,8 +777,8 @@ struct ConnectedView: View {
                         selectedTab = .inventory
                     } label: {
                         Text(LindenPaymentModalDefaults.balancePillLabel(for: commerceInventoryStore.lindenBalance))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
+                            .linkpointFont(.subheadline, monospacedDigit: true)
+                            .fontWeight(.semibold)
                             .foregroundStyle(theme.scheme.primary.color)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -827,7 +843,8 @@ struct ConnectedView: View {
     private var worldToolsBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("World Tools")
-                .font(.headline)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button("Radar") { activeToolSheet = .radar }
@@ -1739,7 +1756,7 @@ struct SettingsHubView: View {
                 Label(title, systemImage: systemImage)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(minHeight: 44)
@@ -1844,20 +1861,21 @@ struct UnavailableFeatureSheetView: View {
             VStack(spacing: 16) {
                 Spacer()
                 Image(systemName: notice.sfSymbol)
-                    .font(.system(size: 44))
+                    .linkpointFont(44)
                     .foregroundStyle(theme.scheme.primary.color)
                     .accessibilityHidden(true)
                 Text(notice.title)
-                    .font(.title2.weight(.semibold))
+                    .linkpointFont(.title2)
+                    .fontWeight(.semibold)
                     .multilineTextAlignment(.center)
                 if !notice.subtitle.isEmpty {
                     Text(notice.subtitle)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
                 Text(notice.message)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)

@@ -110,18 +110,18 @@ struct CacheSettingsView: View {
                         Text("Used")
                         Spacer()
                         Text(usedText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                     }
                     HStack {
                         Text("Free space")
                         Spacer()
                         Text(freeText)
-                            .font(.body.monospacedDigit())
+                            .linkpointFont(.body, monospacedDigit: true)
                             .foregroundStyle(.secondary)
                     }
                     if cacheExceedsFreeSpace {
                         Text("Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -129,7 +129,7 @@ struct CacheSettingsView: View {
                             Text("Max Total")
                             Spacer()
                             Text(AssetCacheManager.formatMbBudget(sliderMb))
-                                .font(.body.monospacedDigit())
+                                .linkpointFont(.body, monospacedDigit: true)
                         }
                         Slider(
                             value: Binding(
@@ -146,7 +146,7 @@ struct CacheSettingsView: View {
                         .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
                         .disabled(!renderingSettingsStore.cacheReady)
                         Text("256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // Presets — the trunk's FlowRow of chips, as
@@ -181,7 +181,7 @@ struct CacheSettingsView: View {
                     .accessibilityIdentifier("settings_cache_clear_all")
                     .disabled(!renderingSettingsStore.cacheReady)
                     Text("Per-account cache in the iOS Caches directory — never backed up to iCloud, never shared with another account. Cached bytes are asset data only; no password, token, or session key is ever cached.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Cache Budget")
@@ -209,10 +209,10 @@ struct CacheSettingsView: View {
                                 .disabled(!renderingSettingsStore.cacheReady)
                             }
                             Text(bucket.description)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                             Text(bucketStatsLine(bucket))
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }

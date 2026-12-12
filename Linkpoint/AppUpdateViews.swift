@@ -161,13 +161,13 @@ struct UpdateSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // Not-Linden-Lab disclosure (TPV compliance,
                 // mirror cycle 110, Android MoreScreens.kt,
                 // 41e8d244 — same wording as the repo README).
                 Text(TpvDisclosure.text)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 // The App Store is the only update channel on iOS:
@@ -182,7 +182,7 @@ struct UpdateSettingsView: View {
                     )
                         if let name = release.name, name != release.version {
                             Text(name)
-                                .font(.body)
+                                .linkpointFont(.body)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

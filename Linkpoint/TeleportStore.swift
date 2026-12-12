@@ -454,7 +454,9 @@ final class TeleportStore {
 
     private func rebuildMinimapSnapshot() {
         guard hasActiveSession else {
-            minimapSnapshot = nil
+            if minimapSnapshot != nil {
+                minimapSnapshot = nil
+            }
             return
         }
         let regionHandle = latestRegion?.regionHandle ?? 0
@@ -503,7 +505,7 @@ final class TeleportStore {
         } else if verifiedCameraYaw == nil, hasVerifiedHeadingYaw {
             verifiedCameraYaw = MinimapGeometry.cameraYawFromBodyYaw(latestMovementBodyYaw)
         }
-        minimapSnapshot = MinimapSnapshot(
+        let nextSnapshot = MinimapSnapshot(
             regionName: regionName,
             regionHandle: regionHandle,
             selfPosition: selfPosition,
@@ -512,6 +514,9 @@ final class TeleportStore {
             isVectorGrid: isVectorGrid,
             cameraYawRadians: verifiedCameraYaw
         )
+        if minimapSnapshot != nextSnapshot {
+            minimapSnapshot = nextSnapshot
+        }
     }
 
     // MARK: - Logout Reset

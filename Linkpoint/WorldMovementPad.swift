@@ -83,7 +83,7 @@ struct WorldPadButton: View {
                 .fill(isPressed ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.15))
                 .frame(width: 48, height: 48)
             Image(systemName: systemImage)
-                .font(.title3)
+                .linkpointFont(.title3)
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
@@ -223,7 +223,7 @@ struct WorldMovementPad: View {
             Button(action: toggleStyle) {
                 Image(systemName: renderingSettingsStore.movementControlStyle == .joystick
                     ? "video.fill" : "gamecontroller.fill")
-                    .font(.system(size: 18))
+                    .linkpointFont(18)
             }
             .buttonStyle(.bordered)
             .frame(minWidth: 48, minHeight: 48)

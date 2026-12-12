@@ -100,7 +100,7 @@ struct GamepadMappingDiagramView: View {
             Section {
                 presetPicker
                 Text(activePreset?.summary ?? "Custom mapping — tap any controller button on the diagram to edit or swap.")
-                    .font(.callout)
+                    .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 12) {
                     Button("Restore SL Standard") {
@@ -120,7 +120,7 @@ struct GamepadMappingDiagramView: View {
                 Text("Controller preset")
             } footer: {
                 Text(connectedSummary)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -138,7 +138,7 @@ struct GamepadMappingDiagramView: View {
             if live.lastButton != nil || !live.pressedButtons.isEmpty {
                 Section {
                     Text(liveStatusLine)
-                        .font(.callout)
+                        .linkpointFont(.callout)
                 } header: {
                     Text("Live controller")
                 }
@@ -146,7 +146,7 @@ struct GamepadMappingDiagramView: View {
 
             Section {
                 Text("The diagram edits the same bindings the Controls pane owns — they persist per account and apply live to world input. Press buttons or move sticks on a connected controller to highlight them live via GameController, or tap any button to rebind it.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -259,7 +259,7 @@ struct GamepadMappingDiagramView: View {
             HStack(spacing: 6) {
                 diagramButton(button: .dpadLeft, shape: .cross)
                 Text("D-Pad")
-                    .font(.caption2)
+                    .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(width: 48, height: 48)
                 diagramButton(button: .dpadRight, shape: .cross)
@@ -307,9 +307,9 @@ struct GamepadMappingDiagramView: View {
     private func stickCard(title: String, roleLabel: String, clickButton: WorldGamepadButton) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.callout)
+                .linkpointFont(.callout)
             Text(roleLabel)
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Circle()
@@ -359,9 +359,9 @@ struct GamepadMappingDiagramView: View {
         } label: {
             VStack(spacing: 2) {
                 Text(spec?.shortGlyph ?? button.displayLabel)
-                    .font(.headline)
+                    .linkpointFont(.headline)
                 Text(WorldInputConfig.shortActionLabel(bound))
-                    .font(.caption2)
+                    .linkpointFont(.caption2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -406,7 +406,7 @@ struct GamepadMappingDiagramView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(mode.label)
                     Text(mode.summary)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -455,11 +455,11 @@ struct GamepadMappingDiagramView: View {
                 Section {
                     if let currentAction {
                         Text("Press any physical gamepad button now to bind it to \(currentAction.label), or pick an action below.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("Press a physical gamepad button to select it, or pick an action below to bind \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel).")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }

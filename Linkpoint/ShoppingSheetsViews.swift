@@ -58,7 +58,7 @@ struct ObjectBuySheetView: View {
                     if unaffordable { insufficientBanner }
                     if let feedbackError {
                         Text(feedbackError)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.red)
                             .accessibilityLiveRegion(.polite)
                     }
@@ -89,10 +89,10 @@ struct ObjectBuySheetView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("Sale type: \(saleTypeLabel) ·")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.priceFormatted(price: price))
-                .font(.headline)
+                .linkpointFont(.headline)
                 .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
         }
     }
@@ -100,16 +100,18 @@ struct ObjectBuySheetView: View {
     private var balanceStrip: some View {
         HStack {
             Text("Your balance: ")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.balanceFormatted(balance: balance))
-                .font(.subheadline.weight(.semibold))
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
             Spacer()
             Text("Remaining: ")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))
-                .font(.subheadline.weight(.semibold))
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
                 .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
         }
         .padding(.horizontal, 12)
@@ -122,13 +124,14 @@ struct ObjectBuySheetView: View {
     private var contentsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(ObjectBuySheetLogic.contentsCountLabel(count: contents?.count))
-                .font(.caption.weight(.semibold))
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
             Divider()
             if let contents {
                 if contents.isEmpty {
                     Text(ObjectBuySheetLogic.emptyContentsText(saleType: saleType))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 6)
                 } else {
@@ -142,10 +145,11 @@ struct ObjectBuySheetView: View {
                                 .accessibilityLabel(item.typeLabel)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
-                                    .font(.subheadline.weight(.semibold))
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(.semibold)
                                     .lineLimit(1)
                                 Text(item.subtitle)
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -158,7 +162,7 @@ struct ObjectBuySheetView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text(ObjectBuySheetLogic.loadingContentsLabel)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 6)
@@ -173,14 +177,14 @@ struct ObjectBuySheetView: View {
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.deliverySummary(
                 saleType: saleType, objectName: objectName))
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var insufficientBanner: some View {
         Text(ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance))
-            .font(.subheadline)
+            .linkpointFont(.subheadline)
             .foregroundStyle(.red)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -264,7 +268,7 @@ struct ContentsActionsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).lineLimit(1)
                         Text(item.subtitle)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -286,7 +290,7 @@ struct ContentsActionsView: View {
             }
             if let statusMessage {
                 Text(statusMessage)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityLiveRegion(.polite)
             }

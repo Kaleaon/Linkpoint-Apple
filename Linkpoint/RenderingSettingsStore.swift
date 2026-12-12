@@ -24,7 +24,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Lighting, Shadows, Glow & Water (E-3, E-4, E-5, E-7)
 
-    private(set) var filamentLightCount: Int = 0
+    @ObservationIgnored private var lightRegistry: [Int64: LightCandidate] = [:]
+    @ObservationIgnored private let lightFader = NearbyLightFader()
+    @ObservationIgnored let filamentLightSync = FilamentLightSync()
+    @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
+    @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
+    @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
+
+    @ObservationIgnored private(set) var filamentLightCount: Int = 0
     private(set) var shadowDetail: Int = SpotShadow.defaultShadowDetail
     private(set) var glowOn: Bool = GlowPreferences.default.enabled
     private(set) var glowBloomOptions: GlowBloomOptions?
@@ -32,17 +39,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var spotShadowWinners: Set<Int64> = []
     private(set) var sunShadowOptions: SunShadowOptions?
     private(set) var sunShadowsActive: Bool = false
-    private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
-    private(set) var waterFogBinding: WaterFogBinding = WaterFogBinding(
-        underwater: false,
-        fogColor: SIMD3<Float>(0, 0, 0),
-        fogDensity: 0,
-        fogStart: 0,
-        fogEnd: 0
+    @ObservationIgnored private(set) var projectorMaterialBinding: ProjectorMaterialBinding = .unbound
+    @ObservationIgnored private(set) var waterFogBinding: WaterFogBinding = WaterFogBinding(
+        parameters: .default,
+        eye: [0, 0, WaterFog.defaultWaterHeight]
     )
-    private(set) var waterGlintBinding: WaterGlintBinding?
-    private(set) var waterUnderwaterBinding: WaterUnderwaterBinding?
-    private(set) var waterUnderwater: Bool = false
+    @ObservationIgnored private(set) var waterGlintBinding: WaterGlintBinding?
+    @ObservationIgnored private(set) var waterUnderwaterBinding: WaterUnderwaterBinding?
+    @ObservationIgnored private(set) var waterUnderwater: Bool = false
     private(set) var waterPrimPlans: [String: WaterPrimPlan] = [:]
     private(set) var waterPrimDrawCount: Int = 0
 
@@ -131,14 +135,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
-
-    var appearanceTheme: LinkpointTheme {
-        LinkpointTheme.resolve(
-            paletteKey: appearancePaletteKey,
-            layoutKey: appearanceLayoutKey,
-            glassEffectsEnabled: glassEffectsEnabled
-        )
-    }
+    @ObservationIgnored private var themeCache: LinkpointThemeCache = LinkpointThemeCache(
+        paletteKey: AppearanceValue.default.paletteKey,
+        layoutKey: AppearanceValue.default.layoutKey,
+        glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+    )
+    private(set) var appearanceTheme: LinkpointTheme = LinkpointTheme.resolve(
+        paletteKey: AppearanceValue.default.paletteKey,
+        layoutKey: AppearanceValue.default.layoutKey,
+        glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+    )
 
     // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
 
@@ -242,9 +248,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let appearance = AppearanceValue.parse(
             AppearanceStore.load(gridKey: account.gridKey, name: account.name)
         )
-        appearanceLayoutKey = appearance.layoutKey
-        appearancePaletteKey = appearance.paletteKey
-        glassEffectsEnabled = appearance.glassEffectsEnabled
+        applyAppearance(
+            layoutKey: appearance.layoutKey,
+            paletteKey: appearance.paletteKey,
+            glassEffectsEnabled: appearance.glassEffectsEnabled
+        )
 #if canImport(UIKit)
         let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
         languagePreference = LanguagePreferenceValue.parse(langText)
@@ -587,32 +595,210 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 AppearanceValue.serialize(pending),
                 gridKey: account.gridKey, name: account.name
             )
-            appearanceLayoutKey = pending.layoutKey
-            appearancePaletteKey = pending.paletteKey
-            glassEffectsEnabled = pending.glassEffectsEnabled
+            applyAppearance(
+                layoutKey: pending.layoutKey,
+                paletteKey: pending.paletteKey,
+                glassEffectsEnabled: pending.glassEffectsEnabled
+            )
             return
         }
         let parsed = AppearanceValue.parse(
             AppearanceStore.load(gridKey: account.gridKey, name: account.name)
         )
-        appearanceLayoutKey = parsed.layoutKey
-        appearancePaletteKey = parsed.paletteKey
-        glassEffectsEnabled = parsed.glassEffectsEnabled
+        applyAppearance(
+            layoutKey: parsed.layoutKey,
+            paletteKey: parsed.paletteKey,
+            glassEffectsEnabled: parsed.glassEffectsEnabled
+        )
     }
 
     func setLayout(_ key: String) {
-        appearanceLayoutKey = LayoutPacks.byKey(key).key
+        applyAppearance(
+            layoutKey: LayoutPacks.byKey(key).key,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
         saveAppearance()
     }
 
     func setPalette(_ key: String) {
-        appearancePaletteKey = Palettes.byKey(key).key
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: Palettes.byKey(key).key,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
         saveAppearance()
     }
 
     func setGlassEffectsEnabled(_ enabled: Bool) {
-        glassEffectsEnabled = enabled
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: enabled
+        )
         saveAppearance()
+    }
+
+    private func applyAppearance(layoutKey: String, paletteKey: String, glassEffectsEnabled: Bool) {
+        if appearanceLayoutKey != layoutKey {
+            appearanceLayoutKey = layoutKey
+        }
+        if appearancePaletteKey != paletteKey {
+            appearancePaletteKey = paletteKey
+        }
+        if self.glassEffectsEnabled != glassEffectsEnabled {
+            self.glassEffectsEnabled = glassEffectsEnabled
+        }
+        let nextTheme = themeCache.resolve(
+            paletteKey: appearancePaletteKey,
+            layoutKey: appearanceLayoutKey,
+            glassEffectsEnabled: self.glassEffectsEnabled
+        )
+        if appearanceTheme != nextTheme {
+            appearanceTheme = nextTheme
+        }
+    }
+
+    // MARK: - Filament Light & Water Fog Sync (E-3 / E-4)
+
+    func nearbyLightsFaded(
+        cameraPosition: [Double],
+        farClip: Double,
+        deferred: Bool,
+        frameInterval: Double,
+        localLightCount: Int = localLightCountDefault
+    ) -> [FadedNearbyLight] {
+        lightFader.update(
+            candidates: Array(lightRegistry.values),
+            cameraPosition: cameraPosition,
+            farClip: farClip,
+            deferred: deferred,
+            frameInterval: frameInterval,
+            localLightCount: localLightCount
+        )
+    }
+
+    @discardableResult
+    func syncFilamentLights(
+        cameraPosition: [Double],
+        cameraAt: [Double] = [0, 0, -1],
+        farClip: Double = lightFarClip,
+        frameInterval: Double,
+        deferred: Bool = true,
+        localLightCount: Int = localLightCountDefault,
+        lightDirectionZ: Double = WaterFog.defaultLightDirectionZ,
+        lightDiffuse: [Double]? = nil,
+        lightDirection: [Double]? = nil,
+        surfaceAmbient: [Double]? = nil
+    ) -> [FilamentLightSyncAction] {
+        let faded = nearbyLightsFaded(
+            cameraPosition: cameraPosition,
+            farClip: farClip,
+            deferred: deferred,
+            frameInterval: frameInterval,
+            localLightCount: localLightCount
+        )
+        let specs = resolveFilamentLights(faded: faded)
+        for spec in specs {
+            guard let tex = spec.projectionTexture else { continue }
+            if let width = projectionTextureWidthProvider?(tex) {
+                residentProjectorTextureWidths[tex] = width
+                textureStore.markUsed(id: tex)
+            } else {
+                residentProjectorTextureWidths.removeValue(forKey: tex)
+            }
+        }
+        let projectorCandidates: [ProjectorCandidate] = specs.compactMap { spec in
+            guard spec.isSpot, spec.projectionTexture != nil else { return nil }
+            guard let entry = lightRegistry[spec.localId],
+                  let image = entry.image,
+                  let scale = entry.scale else { return nil }
+            return ProjectorCandidate(
+                spec: spec, image: image,
+                rotation: entry.rotation, scale: scale
+            )
+        }
+        let boundProjector = selectBoundProjector(
+            candidates: projectorCandidates
+        ) { residentProjectorTextureWidths[$0] }
+        let shadowWinners = selectSpotShadowLights(
+            specs: specs,
+            camera: cameraPosition,
+            cameraAt: cameraAt,
+            shadowDetail: shadowDetail,
+            excludingLocalId: boundProjector?.localId
+        )
+        let actions = filamentLightSync.sync(
+            specs: specs,
+            faded: faded,
+            shadowWinners: shadowWinners,
+            suppressedLocalId: boundProjector?.localId
+        )
+        let nextLightCount = filamentLightSync.lightsCount
+        if filamentLightCount != nextLightCount {
+            filamentLightCount = nextLightCount
+        }
+        let nextProjectorBinding: ProjectorMaterialBinding
+        if let bound = boundProjector {
+            nextProjectorBinding = ProjectorMaterialBinding(
+                projector: bound, texture: bound.texture
+            )
+        } else {
+            nextProjectorBinding = .unbound
+        }
+        if projectorMaterialBinding != nextProjectorBinding {
+            projectorMaterialBinding = nextProjectorBinding
+        }
+        let fogParameters = WaterFogParameters(
+            fogColor: waterFogSettings.fogColor,
+            fogDensity: waterFogSettings.fogDensity,
+            fogMod: waterFogSettings.fogMod,
+            waterHeight: waterFogSettings.waterHeight,
+            lightDirectionZ: lightDirectionZ,
+            eyeZ: cameraPosition[2]
+        )
+        let nextWaterFogBinding = WaterFogBinding(
+            parameters: fogParameters,
+            eye: cameraPosition
+        )
+        if waterFogBinding != nextWaterFogBinding {
+            waterFogBinding = nextWaterFogBinding
+        }
+        let nextWaterGlintBinding: WaterGlintBinding?
+        let nextWaterUnderwaterBinding: WaterUnderwaterBinding?
+        if let lightDiffuse, let lightDirection, let surfaceAmbient {
+            let glintParameters = WaterGlintParameters(
+                blurMultiplier: waterFogSettings.blurMultiplier,
+                lightDiffuse: lightDiffuse,
+                lightDirection: lightDirection
+            )
+            nextWaterGlintBinding = WaterGlintBinding(parameters: glintParameters)
+            nextWaterUnderwaterBinding = WaterUnderwaterBinding(
+                fogParameters: fogParameters,
+                eye: cameraPosition,
+                surfaceAmbient: surfaceAmbient,
+                lightColor: lightDiffuse
+            )
+        } else {
+            nextWaterGlintBinding = nil
+            nextWaterUnderwaterBinding = nil
+        }
+        if waterGlintBinding != nextWaterGlintBinding {
+            waterGlintBinding = nextWaterGlintBinding
+        }
+        if waterUnderwaterBinding != nextWaterUnderwaterBinding {
+            waterUnderwaterBinding = nextWaterUnderwaterBinding
+        }
+        let nextWaterUnderwater = WaterFog.cameraUnderWater(
+            eyeZ: cameraPosition[2], waterHeight: waterFogSettings.waterHeight
+        )
+        if waterUnderwater != nextWaterUnderwater {
+            waterUnderwater = nextWaterUnderwater
+        }
+        if spotShadowWinners != shadowWinners {
+            spotShadowWinners = shadowWinners
+        }
+        return actions
     }
 
     private func saveAppearance() {
@@ -714,14 +900,23 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
 
     func setMovement(_ state: MovementControlState) {
+        let currentMovementAutoPilot: MovementAutoPilotState
+        switch movementAutoPilotState {
+        case .idle:
+            currentMovementAutoPilot = .idle
+        case .following:
+            currentMovementAutoPilot = .following
+        case .walkingTo:
+            currentMovementAutoPilot = .walkingTo
+        }
         let applied = MovementSessionApply.apply(
             state,
             alwaysRun: quickPrefsAlwaysRun,
-            currentAutoPilot: movementAutoPilotState,
+            currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated
         )
-        movementAutoPilotState = applied.autoPilot
         if applied.autoPilot == .idle {
+            movementAutoPilotState = .idle
             radarAutoPilotEngine.stop()
         }
         movementLocomotion = applied.locomotion
@@ -950,11 +1145,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         graphicsRenderAccount = nil
         glowBloomOptions = nil
         glowPostProcessingEnabled = false
+        lightRegistry.removeAll()
+        filamentLightSync.reset()
+        residentProjectorTextureWidths.removeAll()
         filamentLightCount = 0
         spotShadowWinners = []
         sunShadowOptions = nil
         sunShadowsActive = false
         projectorMaterialBinding = .unbound
+        waterFogBinding = WaterFogBinding(
+            parameters: .default,
+            eye: [0, 0, WaterFog.defaultWaterHeight]
+        )
         waterGlintBinding = nil
         waterUnderwaterBinding = nil
         waterUnderwater = false
@@ -990,9 +1192,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if let remembered = onRememberedAccount?() {
             loadRememberedPreLoginSettings(account: remembered)
         } else {
-            appearanceLayoutKey = AppearanceValue.default.layoutKey
-            appearancePaletteKey = AppearanceValue.default.paletteKey
-            glassEffectsEnabled = AppearanceValue.default.glassEffectsEnabled
+            applyAppearance(
+                layoutKey: AppearanceValue.default.layoutKey,
+                paletteKey: AppearanceValue.default.paletteKey,
+                glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+            )
 #if canImport(UIKit)
             languagePreference = .default
             languagePush = .noSession

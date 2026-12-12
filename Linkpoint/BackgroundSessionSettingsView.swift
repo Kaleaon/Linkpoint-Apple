@@ -43,7 +43,7 @@ struct BackgroundSessionSettingsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(row.title)
                             Text(isOn(for: row.key) ? row.summaryOn : row.summaryOff)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
@@ -67,7 +67,7 @@ struct BackgroundSessionSettingsView: View {
                                 ? "Active — asks iOS for a short system-limited grace window during brief app switches before iOS suspends the app"
                                 : "Off — lets iOS suspend immediately when you leave Linkpoint"
                         )
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)

@@ -171,7 +171,7 @@ private struct MessagesThreadListView: View {
                                         .foregroundStyle(thread.hasMention ? Color.accentColor : Color.primary)
                                     if thread.isDetached {
                                         Text("Detached")
-                                            .font(.caption2)
+                                            .linkpointFont(.caption2)
                                             .fontWeight(.semibold)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
@@ -183,11 +183,11 @@ private struct MessagesThreadListView: View {
                                         Date(timeIntervalSince1970: TimeInterval(thread.lastEntry.timestampMs) / 1000),
                                         format: .dateTime.hour().minute()
                                     )
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 }
                                 Text("\(thread.lastEntry.fromName): \(thread.lastEntry.text)")
-                                    .font(.subheadline)
+                                    .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
                             }
@@ -252,8 +252,9 @@ private struct MessagesInlineThreadView: View {
                 .accessibilityIdentifier("messages_thread_back_button")
 
                 Text(partnerName)
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
 
                 Spacer(minLength: 4)
 
@@ -289,7 +290,7 @@ private struct MessagesInlineThreadView: View {
                                             Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000),
                                             format: .dateTime.hour().minute()
                                         )
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                     }
                                     Text(line.text)
@@ -299,7 +300,7 @@ private struct MessagesInlineThreadView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Text("\(line.fromName) mentioned you")
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .fontWeight(.bold)
                                             .foregroundStyle(Color.accentColor)
                                             .accessibilityLabel("\(line.fromName) mentioned you")
@@ -349,7 +350,7 @@ private struct MessagesInlineThreadView: View {
                 }
                 if let sendError {
                     Text(sendError)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }

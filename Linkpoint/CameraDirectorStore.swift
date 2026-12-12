@@ -64,11 +64,12 @@ final class CameraDirectorStore {
     }
 
     func applyCoreCameraState(_ state: CameraStateValue?) {
-        cameraState = state
-        if let state {
-            leapCameraReply = LeapCameraReply.getCameraReply(state: state)
-        } else {
-            leapCameraReply = nil
+        if cameraState != state {
+            cameraState = state
+        }
+        let nextReply = state.map { LeapCameraReply.getCameraReply(state: $0) }
+        if leapCameraReply != nextReply {
+            leapCameraReply = nextReply
         }
     }
 
@@ -120,18 +121,26 @@ final class CameraDirectorStore {
     /// (no `.value_` polling).
     func refreshCameraState() {
         guard hasActiveSession else {
-            cameraState = nil
-            leapCameraReply = nil
+            if cameraState != nil { cameraState = nil }
+            if leapCameraReply != nil { leapCameraReply = nil }
             return
         }
         if let state = cameraState {
-            leapCameraReply = LeapCameraReply.getCameraReply(state: state)
+            let reply = LeapCameraReply.getCameraReply(state: state)
+            if leapCameraReply != reply {
+                leapCameraReply = reply
+            }
         }
     }
 
     func driveCamera(to state: CameraStateValue) {
-        cameraState = state
-        leapCameraReply = LeapCameraReply.getCameraReply(state: state)
+        if cameraState != state {
+            cameraState = state
+        }
+        let reply = LeapCameraReply.getCameraReply(state: state)
+        if leapCameraReply != reply {
+            leapCameraReply = reply
+        }
         guard hasActiveSession else { return }
         onDriveCoreCamera?(state)
     }
@@ -295,7 +304,7 @@ final class CameraDirectorStore {
         if let view = directorPlayer.tick(currentCamera: camera) {
             driveCamera(to: view)
         }
-        if !directorPlayer.isActive {
+        if !directorPlayer.isActive && directorIsRecording {
             directorIsRecording = false
         }
         directorPublishPlayback()
@@ -485,8 +494,14 @@ final class CameraDirectorStore {
     }
 
     private func directorPublishPlayback() {
-        directorPlaybackState = directorPlayer.state
-        directorPlayheadSeconds = directorPlayer.playheadSeconds
+        let nextState = directorPlayer.state
+        if directorPlaybackState != nextState {
+            directorPlaybackState = nextState
+        }
+        let nextPlayhead = directorPlayer.playheadSeconds
+        if directorPlayheadSeconds != nextPlayhead {
+            directorPlayheadSeconds = nextPlayhead
+        }
     }
 
     // MARK: - Logout Reset

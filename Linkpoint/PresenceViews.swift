@@ -249,9 +249,9 @@ struct PresenceStatusChip: View {
         Button(action: onTap) {
             HStack(spacing: 6) {
                 Image(systemName: socialChatStore.presenceConfig.status.systemImage)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                 Text(socialChatStore.presenceConfig.status.label)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .lineLimit(1)
             }
@@ -301,7 +301,7 @@ struct PresenceSettingsView: View {
                     }
                     .listRowBackground(Color.clear)
                     Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Section("Auto-Reply Messages") {
@@ -319,7 +319,7 @@ struct PresenceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Auto-decline teleports when Busy")
                             Text("Automatically refuses incoming teleport offers while Busy")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -356,7 +356,7 @@ struct PresenceSettingsView: View {
                 Image(systemName: status.systemImage)
                 Text(status.shortLabel)
             }
-            .font(.subheadline)
+            .linkpointFont(.subheadline)
             .fontWeight(active ? .semibold : .regular)
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
@@ -385,7 +385,8 @@ struct AltSwitcherPresenceSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Presence Status")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Spacer()
                 Button(action: onOpenSettings) {
                     HStack(spacing: 4) {
@@ -407,7 +408,7 @@ struct AltSwitcherPresenceSection: View {
                             Image(systemName: status.systemImage)
                             Text(status.shortLabel)
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(active ? .semibold : .regular)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)

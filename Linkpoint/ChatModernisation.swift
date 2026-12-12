@@ -414,7 +414,7 @@ struct DetachedConversationSheet: View {
                                             .fontWeight(.bold)
                                             .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                                         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                     Text(line.text)
@@ -424,7 +424,7 @@ struct DetachedConversationSheet: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     if line.isMention {
                                         Text("\(line.fromName) mentioned you")
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .fontWeight(.bold)
                                             .foregroundStyle(Color.accentColor)
                                             .accessibilityLabel("\(line.fromName) mentioned you")
