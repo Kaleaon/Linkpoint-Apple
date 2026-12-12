@@ -434,6 +434,293 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertEqual(fresh, [groupId])
     }
 
+    // MARK: - Split Cache Lock, O(1) LRU & Async Overview
+
+    func testAssetCacheManagerOverviewQueriesFreeSpaceOnce() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-overview-statfs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let countLock = NSLock()
+        var freeSpaceCalls = 0
+        let manager = AssetCacheManager(
+            rootDir: tempDir,
+            totalLimitBytes: 1024 * 1024,
+            freeSpaceProvider: { _ in
+                countLock.withLock { freeSpaceCalls += 1 }
+                return 256 * AssetCacheManager.bytesPerMib
+            }
+        )
+
+        let overview = manager.overview()
+        XCTAssertEqual(countLock.withLock { freeSpaceCalls }, 1)
+        XCTAssertEqual(overview.freeDiskBytes, 256 * AssetCacheManager.bytesPerMib)
+        // Default minFreeDiskMB is 512 MiB, so 256 MiB free triggers diskPressureActive.
+        XCTAssertTrue(overview.diskPressureActive)
+
+        _ = manager.overview()
+        XCTAssertEqual(countLock.withLock { freeSpaceCalls }, 2)
+    }
+
+    func testDiskByteCacheMtimeCooldownAndDirectorySwitch() throws {
+        let rootDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-mtime-test-\(UUID().uuidString)")
+        let dirA = rootDir.appendingPathComponent("a")
+        let dirB = rootDir.appendingPathComponent("b")
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        let cache = DiskByteCache(directory: dirA, maxBytes: 1024)
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+
+        // Recent entry (10s old) should NOT rewrite on-disk mtime on hit (60s cooldown).
+        let recentTsMs = nowMs - 10_000
+        cache.put(key: "recent", data: Data([1, 2, 3]), timestampMs: recentTsMs)
+        let recentFile = dirA.appendingPathComponent(DiskByteCache.hashedFileName(key: "recent"))
+        let recentMtimeBefore = (try FileManager.default.attributesOfItem(atPath: recentFile.path)[.modificationDate] as? Date)
+        XCTAssertEqual(cache.get(key: "recent"), Data([1, 2, 3]))
+        let recentMtimeAfter = (try FileManager.default.attributesOfItem(atPath: recentFile.path)[.modificationDate] as? Date)
+        XCTAssertEqual(recentMtimeBefore, recentMtimeAfter)
+
+        // Older entry (120s old) SHOULD refresh on-disk mtime on hit.
+        let oldTsMs = nowMs - 120_000
+        cache.put(key: "stale", data: Data([4, 5, 6]), timestampMs: oldTsMs)
+        let oldFile = dirA.appendingPathComponent(DiskByteCache.hashedFileName(key: "stale"))
+        let oldMtimeBefore = try XCTUnwrap(
+            FileManager.default.attributesOfItem(atPath: oldFile.path)[.modificationDate] as? Date
+        )
+        XCTAssertEqual(cache.get(key: "stale"), Data([4, 5, 6]))
+        let oldMtimeAfter = try XCTUnwrap(
+            FileManager.default.attributesOfItem(atPath: oldFile.path)[.modificationDate] as? Date
+        )
+        XCTAssertGreaterThan(oldMtimeAfter.timeIntervalSince1970, oldMtimeBefore.timeIntervalSince1970 + 60.0)
+
+        // Switching directories clears previous directory and resets byte count cleanly.
+        cache.switchDirectory(dirB, clearPreviousDir: true)
+        XCTAssertEqual(cache.entryCount(), 0)
+        XCTAssertEqual(cache.bytesUsed(), 0)
+        let remainingInA = (try? FileManager.default.contentsOfDirectory(atPath: dirA.path)) ?? []
+        XCTAssertTrue(remainingInA.isEmpty)
+    }
+
+    @MainActor
+    func testCacheOverviewAsyncRefreshCoalescingAndPrecomputedPublish() async {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-async-overview-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let gateLock = NSLock()
+        var overviewCalls = 0
+        var overviewCalledOnMainThread = false
+        let manager = AssetCacheManager(
+            rootDir: tempDir,
+            totalLimitBytes: 1024 * 1024,
+            freeSpaceProvider: { _ in
+                let callIndex: Int = gateLock.withLock {
+                    overviewCalls += 1
+                    if Thread.isMainThread { overviewCalledOnMainThread = true }
+                    return overviewCalls
+                }
+                // Make the first snapshot slower so a rapid second refresh can overtake it.
+                if callIndex == 1 {
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+                return Int64(callIndex) * AssetCacheManager.bytesPerMib
+            }
+        )
+
+        let coordinator = CacheOverviewRefreshCoordinator()
+        var published: [CacheOverview?] = []
+
+        // Overlapping refreshes: call 1 is superseded by call 2 via sequence counter.
+        coordinator.refresh(
+            manager: manager,
+            isCurrentManager: { $0 === manager },
+            apply: { published.append($0) }
+        )
+        coordinator.refresh(
+            manager: manager,
+            isCurrentManager: { $0 === manager },
+            apply: { published.append($0) }
+        )
+
+        // Wait for background refresh to complete on MainActor.
+        for _ in 0 ..< 40 where published.isEmpty {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        XCTAssertFalse(overviewCalledOnMainThread, "overview() must run off @MainActor")
+        XCTAssertEqual(published.count, 1, "Older overlapping snapshot must be coalesced")
+        XCTAssertNotNil(published.first ?? nil)
+
+        // Precomputed overview (from BackgroundAssetCacheEngine.onOverviewChanged) must be
+        // published directly without invoking manager.overview() again.
+        let callsBeforePrecomputed = gateLock.withLock { overviewCalls }
+        let precomputed = CacheOverview(
+            totalBytesUsed: 4096,
+            totalLimitBytes: 1024 * 1024,
+            freeDiskBytes: 999 * AssetCacheManager.bytesPerMib,
+            externalLocation: false,
+            rootPath: tempDir.path,
+            buckets: []
+        )
+        coordinator.publishPrecomputed(
+            precomputed,
+            from: manager,
+            isCurrentManager: { $0 === manager },
+            apply: { published.append($0) }
+        )
+        XCTAssertEqual(gateLock.withLock { overviewCalls }, callsBeforePrecomputed)
+        XCTAssertEqual(published.last ?? nil, precomputed)
+    }
+
+    func testDiskByteCacheConcurrentStressNoRacesOrTmpLeaks() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-stress-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 4 * 1024 * 1024)
+        let cache = manager.textures
+        let group = DispatchGroup()
+        let queue = DispatchQueue(label: "linkpoint.cache.stress", attributes: .concurrent)
+
+        let payloadA = Data(repeating: 0xAA, count: 4096)
+        let payloadB = Data(repeating: 0xBB, count: 8192)
+        let baseMs = Int64(Date().timeIntervalSince1970 * 1000)
+
+        // Concurrent writers
+        for worker in 0 ..< 4 {
+            group.enter()
+            queue.async {
+                defer { group.leave() }
+                for i in 0 ..< 60 {
+                    let key = "asset_\(i % 24)"
+                    let data = (worker + i).isMultiple(of: 2) ? payloadA : payloadB
+                    let ts = baseMs - Int64((i % 5) * 10_000)
+                    if i.isMultiple(of: 3) {
+                        cache.putImmediate(key: key, data: data, timestampMs: ts)
+                    } else {
+                        cache.put(key: key, data: data, timestampMs: ts)
+                    }
+                }
+            }
+        }
+
+        // Concurrent readers
+        for _ in 0 ..< 4 {
+            group.enter()
+            queue.async {
+                defer { group.leave() }
+                for i in 0 ..< 120 {
+                    let key = "asset_\(i % 24)"
+                    if let bytes = cache.get(key: key) {
+                        XCTAssertTrue(bytes == payloadA || bytes == payloadB)
+                    }
+                    _ = cache.contains(key: key)
+                }
+            }
+        }
+
+        // Concurrent purgers, clears, and overview readers
+        group.enter()
+        queue.async {
+            defer { group.leave() }
+            for i in 0 ..< 20 {
+                _ = cache.purgeOlderThan(baseMs - 15_000)
+                if i == 7 || i == 15 {
+                    cache.clear()
+                }
+                let overview = manager.overview()
+                XCTAssertGreaterThanOrEqual(overview.totalBytesUsed, 0)
+                for bucket in overview.buckets {
+                    XCTAssertGreaterThanOrEqual(bucket.bytesUsed, 0)
+                    XCTAssertGreaterThanOrEqual(bucket.entryCount, 0)
+                }
+            }
+        }
+
+        let waitResult = group.wait(timeout: .now() + 30)
+        XCTAssertEqual(waitResult, .success, "Concurrent cache stress test timed out")
+
+        XCTAssertGreaterThanOrEqual(cache.bytesUsed(), 0)
+        XCTAssertGreaterThanOrEqual(cache.entryCount(), 0)
+        XCTAssertLessThanOrEqual(cache.bytesUsed(), cache.maxBytes())
+
+        // No stale .tmp files may remain after concurrent writes and clears complete.
+        let diskFiles = (try? FileManager.default.contentsOfDirectory(atPath: cache.directory().path)) ?? []
+        let leftoverTmps = diskFiles.filter { $0.hasSuffix(".tmp") }
+        XCTAssertTrue(leftoverTmps.isEmpty, "Found leaked temporary files: \(leftoverTmps)")
+    }
+
+    @MainActor
+    func testDiskByteCacheEvictionAndRefreshBenchmarks() async {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-bench-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // Benchmark 1: Main-actor refreshCacheOverview dispatch latency during an active 16 MiB write.
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 128 * 1024 * 1024)
+        let coordinator = CacheOverviewRefreshCoordinator()
+        let largePayload = Data(repeating: 0x5A, count: 16 * 1024 * 1024)
+
+        let writeStarted = DispatchSemaphore(value: 0)
+        let writeFinished = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            writeStarted.signal()
+            manager.textures.putImmediate(key: "large_16mb_asset", data: largePayload)
+            writeFinished.signal()
+        }
+        _ = writeStarted.wait(timeout: .now() + 5)
+
+        var refreshedOverview: CacheOverview?
+        let refreshStart = ProcessInfo.processInfo.systemUptime
+        coordinator.refresh(
+            manager: manager,
+            isCurrentManager: { $0 === manager },
+            apply: { refreshedOverview = $0 }
+        )
+        let mainActorDispatchMs = (ProcessInfo.processInfo.systemUptime - refreshStart) * 1000.0
+        // Dispatching an async overview refresh on @MainActor must not block on the 16 MiB write.
+        XCTAssertLessThan(mainActorDispatchMs, 100.0, "Main-actor refresh dispatch took \(mainActorDispatchMs) ms")
+
+        _ = writeFinished.wait(timeout: .now() + 30)
+        for _ in 0 ..< 100 where refreshedOverview == nil {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNotNil(refreshedOverview)
+
+        // Benchmark 2: O(N) bulk purgeOlderThan and trimToSize over 2,000 entries.
+        let benchDir = tempDir.appendingPathComponent("bulk_lru_2000")
+        let entryCount = 2_000
+        let entrySize = 64
+        let cache = DiskByteCache(directory: benchDir, maxBytes: Int64(entryCount * entrySize * 2))
+        let smallPayload = Data(repeating: 0x3C, count: entrySize)
+        let baseTsMs: Int64 = 1_700_000_000_000
+
+        for i in 0 ..< entryCount {
+            cache.putImmediate(key: "bulk_\(i)", data: smallPayload, timestampMs: baseTsMs + Int64(i))
+        }
+        XCTAssertEqual(cache.entryCount(), entryCount)
+
+        // Purge the oldest 1,000 entries via purgeOlderThan (O(N) linked-list walk + off-lock unlink).
+        let purgeStart = ProcessInfo.processInfo.systemUptime
+        let purgeResult = cache.purgeOlderThan(baseTsMs + 1_000)
+        let purgeElapsedMs = (ProcessInfo.processInfo.systemUptime - purgeStart) * 1000.0
+        XCTAssertEqual(purgeResult.filesRemoved, 1_000)
+        XCTAssertEqual(cache.entryCount(), 1_000)
+
+        // Trim the remaining 1,000 entries to 0 via trimToSize (O(N) head pops + off-lock unlink).
+        let trimStart = ProcessInfo.processInfo.systemUptime
+        let trimResult = cache.trimToSize(0)
+        let trimElapsedMs = (ProcessInfo.processInfo.systemUptime - trimStart) * 1000.0
+        XCTAssertEqual(trimResult.filesRemoved, 1_000)
+        XCTAssertEqual(cache.entryCount(), 0)
+        XCTAssertEqual(cache.bytesUsed(), 0)
+
+        // Sanity upper bounds confirming linear scaling (no O(N^2) stalls).
+        XCTAssertLessThan(purgeElapsedMs, 10_000.0, "purgeOlderThan(1000/2000) took \(purgeElapsedMs) ms")
+        XCTAssertLessThan(trimElapsedMs, 10_000.0, "trimToSize(1000->0) took \(trimElapsedMs) ms")
+    }
+
     // MARK: - BackgroundAssetCacheEngine Serial Queue & Lifecycle
 
     private final class StubSceneSource: BackgroundAssetSceneSource {

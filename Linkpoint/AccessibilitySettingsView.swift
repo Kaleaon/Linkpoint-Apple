@@ -47,6 +47,7 @@ import SwiftUI
 /// — the per-account file needs the remembered account, or
 /// the value is held pending for the next login).
 struct AccessibilitySettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -92,116 +93,126 @@ struct AccessibilitySettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Text size") {
-                    Picker("Text size", selection: $stagedTextScale) {
-                        ForEach(AccessibilityTextScale.allCases, id: \.self) { scale in
-                            Text(scale.displayName).tag(scale)
-                        }
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        Form {
+            Section("Text size") {
+                Picker("Text size", selection: $stagedTextScale) {
+                    ForEach(AccessibilityTextScale.allCases, id: \.self) { scale in
+                        Text(scale.displayName).tag(scale)
                     }
-                    .accessibilityLabel("Text size")
-                    Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
+                .accessibilityLabel("Text size")
+                Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
-                Section("Colourblind preset") {
-                    Picker("Colourblind preset", selection: $stagedColourblind) {
-                        ForEach(AccessibilityColourblindPreset.allCases, id: \.self) { preset in
-                            Text(preset.displayName).tag(preset)
-                        }
+            Section("Colourblind preset") {
+                Picker("Colourblind preset", selection: $stagedColourblind) {
+                    ForEach(AccessibilityColourblindPreset.allCases, id: \.self) { preset in
+                        Text(preset.displayName).tag(preset)
                     }
-                    .accessibilityLabel("Colourblind preset")
-                    Text("One Okabe-Ito cue mapping for every preset — cues are recoloured, never filtered. This shell has no chat screen yet, so no cue is recoloured in this build; the preset is saved and chat name colours will use it when the chat screen lands.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
+                .accessibilityLabel("Colourblind preset")
+                Text("One Okabe-Ito cue mapping for every preset — cues are recoloured, never filtered. This shell has no chat screen yet, so no cue is recoloured in this build; the preset is saved and chat name colours will use it when the chat screen lands.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
-                Section("High contrast") {
-                    Toggle("High contrast", isOn: .constant(false))
-                        .disabled(true)
-                        .accessibilityLabel("High contrast (unavailable)")
-                    Text("High-contrast theme arrives with the Ktheme mint.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            Section("High contrast") {
+                Toggle("High contrast", isOn: .constant(false))
+                    .disabled(true)
+                    .accessibilityLabel("High contrast (unavailable)")
+                Text("High-contrast theme arrives with the Ktheme mint.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Reduce motion") {
+                Toggle("Reduce motion", isOn: $stagedReduceMotion)
+                    .accessibilityLabel("Reduce motion")
+                Text("On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Input remapping") {
+                NavigationLink("Remap keys & buttons") {
+                    AccessibilityRemapView()
                 }
+                .accessibilityLabel("Remap keys and buttons")
+                Text("Keyboard table with a hold/toggle column and a conflict banner. Rebinding a key needs the keyboard/controller input path — that wiring is a follow-up; hold/toggle choices save now.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
-                Section("Reduce motion") {
-                    Toggle("Reduce motion", isOn: $stagedReduceMotion)
-                        .accessibilityLabel("Reduce motion")
-                    Text("On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            Section("Comfort field of view") {
+                Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Toggle("Reset to Standard (60°) on Apply", isOn: $stagedResetFovToStandard)
+                    .disabled(fovAlreadyStandard)
+                    .accessibilityLabel("Reset field of view to Standard on Apply")
+                Text("Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Live captions") {
+                Text("Live captions unavailable — the voice engine has no audio tap. iOS Live Captions (in iOS Settings > Accessibility) covers calls.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Screen reader") {
+                Text("Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode — the text client is the screen-reader half (U-60).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                // APPLY (D-LANG-3 pattern): the section's
+                // own button, never piggybacked on any SAVE
+                // CHANGES. The pickers + toggles above are
+                // staged until here.
+                Button("Apply") {
+                    applyStaged()
                 }
-
-                Section("Input remapping") {
-                    NavigationLink("Remap keys & buttons") {
-                        AccessibilityRemapView()
-                    }
-                    .accessibilityLabel("Remap keys and buttons")
-                    Text("Keyboard table with a hold/toggle column and a conflict banner. Rebinding a key needs the keyboard/controller input path — that wiring is a follow-up; hold/toggle choices save now.")
+                .buttonStyle(.borderedProminent)
+                .disabled(!hasStagedChange)
+                .accessibilityLabel("Apply accessibility settings")
+                Text("Saved for this account. The grid is told when the U-74 base half lands — there is no session push in this build.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if let statusLine {
+                    Text(statusLine)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
-
-                Section("Comfort field of view") {
-                    Text("Active preset “\(bridge.cameraPresetSettings.activePreset().name)” — field of view \(String(format: "%.1f", activeFovDegrees))°.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle("Reset to Standard (60°) on Apply", isOn: $stagedResetFovToStandard)
-                        .disabled(fovAlreadyStandard)
-                        .accessibilityLabel("Reset field of view to Standard on Apply")
-                    Text("Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section("Live captions") {
-                    Text("Live captions unavailable — the voice engine has no audio tap. iOS Live Captions (in iOS Settings > Accessibility) covers calls.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section("Screen reader") {
-                    Text("Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode — the text client is the screen-reader half (U-60).")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section {
-                    // APPLY (D-LANG-3 pattern): the section's
-                    // own button, never piggybacked on any SAVE
-                    // CHANGES. The pickers + toggles above are
-                    // staged until here.
-                    Button("Apply") {
-                        applyStaged()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!hasStagedChange)
-                    .accessibilityLabel("Apply accessibility settings")
-                    Text("Saved for this account. The grid is told when the U-74 base half lands — there is no session push in this build.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if let statusLine {
-                        Text(statusLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
-            .navigationTitle("Accessibility")
-            .toolbar {
+        }
+        .navigationTitle("Accessibility")
+        .toolbar {
+            if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear {
-                seedStaged()
-            }
-            .onChange(of: bridge.accessibilitySettings) { _, _ in
-                seedStaged()
-            }
+        }
+        .onAppear {
+            seedStaged()
+        }
+        .onChange(of: bridge.accessibilitySettings) { _, _ in
+            seedStaged()
         }
     }
 

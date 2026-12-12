@@ -34,6 +34,7 @@ import SwiftUI
 /// The in-world saved-accounts sheet: the Alt Switcher.
 /// Presented from the connected view's "Saved accounts" button.
 struct SavedAccountsSheet: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -44,59 +45,69 @@ struct SavedAccountsSheet: View {
     @State private var showingPresenceSettings = false
 
     var body: some View {
-        NavigationStack {
-            // Mirror cycle 343: the presence half of Android's
-            // AltAccountSwitcherDialog sits above the saved
-            // accounts list — status quick-picker + Auto-Reply
-            // entry, same dialog, same order as Android. One
-            // wrapping VStack (not two NavigationStack children:
-            // a TupleView root would overlay the two).
-            VStack(alignment: .leading, spacing: 12) {
-                AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
-                Divider()
-                Group {
-                    if bridge.savedProfiles.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Sign in with Remember checked to add accounts here for quick switching.")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                            Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding()
-                    } else {
-                        List(bridge.savedProfiles, id: \.label) { profile in
-                            SavedAccountRow(
-                                profile: profile,
-                                gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
-                                isActive: isActive(profile),
-                                onSwitch: {
-                                    dismiss()
-                                    bridge.switchToSavedAccount(profile)
-                                },
-                                onRemove: {
-                                    bridge.removeSavedAccount(profile)
-                                }
-                            )
-                        }
-                        .listStyle(.plain)
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        // Mirror cycle 343: the presence half of Android's
+        // AltAccountSwitcherDialog sits above the saved
+        // accounts list — status quick-picker + Auto-Reply
+        // entry, same dialog, same order as Android. One
+        // wrapping VStack (not two NavigationStack children:
+        // a TupleView root would overlay the two).
+        VStack(alignment: .leading, spacing: 12) {
+            AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
+            Divider()
+            Group {
+                if bridge.savedProfiles.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Sign in with Remember checked to add accounts here for quick switching.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                        Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
+                    .padding()
+                } else {
+                    List(bridge.savedProfiles, id: \.label) { profile in
+                        SavedAccountRow(
+                            profile: profile,
+                            gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
+                            isActive: isActive(profile),
+                            onSwitch: {
+                                dismiss()
+                                bridge.switchToSavedAccount(profile)
+                            },
+                            onRemove: {
+                                bridge.removeSavedAccount(profile)
+                            }
+                        )
+                    }
+                    .listStyle(.plain)
                 }
             }
-            // Mirror cycle 343: the sheet now carries both halves
-            // of Android's "Presence & Switch Alt" dialog.
-            .navigationTitle("Presence & Saved Accounts")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+        // Mirror cycle 343: the sheet now carries both halves
+        // of Android's "Presence & Switch Alt" dialog.
+        .navigationTitle("Presence & Saved Accounts")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showingPresenceSettings) {
-                PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
-            }
+        }
+        .sheet(isPresented: $showingPresenceSettings) {
+            PresenceSettingsView(config: bridge.presenceConfig)
+                .environmentObject(bridge)
         }
     }
 

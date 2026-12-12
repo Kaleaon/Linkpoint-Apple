@@ -991,6 +991,7 @@ private extension Array {
     /// Tapping a notice opens the payment sheet for that notice's
     /// target; notices with no target are rows, not buttons.
     struct BalanceAndPaymentsView: View {
+        var embeddedInNavigationStack: Bool = false
         @EnvironmentObject private var bridge: SessionBridge
         @Environment(\.dismiss) private var dismiss
         @Environment(\.openURL) private var openURL
@@ -1004,61 +1005,74 @@ private extension Array {
         }()
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Current Balance")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
-                                        .font(.title3)
-                                        .bold()
-                                        .accessibilityIdentifier("balance_dialog_amount")
-                                }
-                                Spacer()
-                                Button("Refresh") {
-                                    bridge.refreshLindenBalance()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("balance_dialog_refresh_button")
+            Group {
+                if embeddedInNavigationStack {
+                    balanceContent
+                } else {
+                    NavigationStack {
+                        balanceContent
+                    }
+                }
+            }
+            .onAppear { bridge.refreshLindenBalance() }
+        }
+
+        private var balanceContent: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Current Balance")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                                    .font(.title3)
+                                    .bold()
+                                    .accessibilityIdentifier("balance_dialog_amount")
                             }
-                            Button {
-                                openURL(LindenPaymentModalDefaults.buyLindenUrl)
-                            } label: {
-                                Label("Buy L$", systemImage: "arrow.up.right.square")
-                                    .frame(maxWidth: .infinity)
+                            Spacer()
+                            Button("Refresh") {
+                                bridge.refreshLindenBalance()
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: 44)
-                            .accessibilityIdentifier("balance_dialog_buy_linden_button")
+                            .accessibilityIdentifier("balance_dialog_refresh_button")
                         }
-                        .padding(12)
-                        .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        Button {
+                            openURL(LindenPaymentModalDefaults.buyLindenUrl)
+                        } label: {
+                            Label("Buy L$", systemImage: "arrow.up.right.square")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("balance_dialog_buy_linden_button")
+                    }
+                    .padding(12)
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                        Text("Session Payment Notices (\(bridge.paymentNotices.count))")
-                            .font(.headline)
+                    Text("Session Payment Notices (\(bridge.paymentNotices.count))")
+                        .font(.headline)
 
-                        if bridge.paymentNotices.isEmpty {
-                            Text("No payments yet this session.")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .padding(.vertical, 8)
-                                .accessibilityIdentifier("balance_dialog_empty_notices")
-                        } else {
-                            VStack(spacing: 8) {
-                                ForEach(bridge.paymentNotices) { notice in
-                                    paymentNoticeRow(notice)
-                                }
+                    if bridge.paymentNotices.isEmpty {
+                        Text("No payments yet this session.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 8)
+                            .accessibilityIdentifier("balance_dialog_empty_notices")
+                    } else {
+                        VStack(spacing: 8) {
+                            ForEach(bridge.paymentNotices) { notice in
+                                paymentNoticeRow(notice)
                             }
-                            .accessibilityIdentifier("balance_dialog_notices_list")
                         }
+                        .accessibilityIdentifier("balance_dialog_notices_list")
+                    }
 
+                    if !embeddedInNavigationStack {
                         HStack {
                             Spacer()
                             Button("Close") { dismiss() }
@@ -1067,20 +1081,21 @@ private extension Array {
                                 .frame(minHeight: 44)
                         }
                     }
-                    .padding()
                 }
-                .navigationTitle("L$ Balance & Payments")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
+                .padding()
+            }
+            .navigationTitle("L$ Balance & Payments")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !embeddedInNavigationStack {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { dismiss() }
                     }
                 }
-                .sheet(item: $noticeTarget) { target in
-                    LindenPaymentView(target: target, onDismiss: { noticeTarget = nil })
-                }
             }
-            .onAppear { bridge.refreshLindenBalance() }
+            .sheet(item: $noticeTarget) { target in
+                LindenPaymentView(target: target, onDismiss: { noticeTarget = nil })
+            }
         }
 
         private func paymentNoticeRow(_ notice: PaymentNotice) -> some View {

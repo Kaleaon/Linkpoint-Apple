@@ -947,14 +947,14 @@ final class SessionBridge: ObservableObject {
     /// `refreshMeshLodDiagnostics()` after every store call the
     /// bridge makes.
     let meshLodStore = MeshLodStore()
-    /// `RenderVolumeLODFactor` (viewer default 1.0, mirrors
-    /// Android `WorldRenderer.lodFactor`); the LOD UI prefs wiring
-    /// landed in mirror cycle 14 (`LodPreferences`,
-    /// `setLodFactor` / `setDrawDistance` / `setShowLodDebug`).
-    @Published var lodFactor: Float = MeshLod.defaultLodFactor
+    /// `RenderVolumeLODFactor` (reconciled default 1.25x from
+    /// `GraphicsRenderPreferences` / `WorldRenderOptimization`);
+    /// kept synchronized with `graphicsRenderPreferences.lodFactor`.
+    @Published var lodFactor: Float = LodPreferences.defaultLodFactor
     /// Draw distance in metres — the trunk's distance cull
-    /// (default 192, the trunk's MAX_DISTANCE). NOT lodFactor
-    /// (K-LOD-2): it removes objects, lodFactor degrades them.
+    /// (reconciled default 128 m from `GraphicsRenderPreferences` /
+    /// `WorldRenderOptimization`). NOT lodFactor (K-LOD-2): it
+    /// removes objects, lodFactor degrades them.
     @Published var drawDistance: Int = LodPreferences.defaultDrawDistance
     /// Show the LOD debug overlay (default off). Shell-side state —
     /// the overlay is a shell rendering choice over renderer data,
@@ -997,6 +997,7 @@ final class SessionBridge: ObservableObject {
     /// logout; the bytes stay on disk under the account root.
     private var cacheManager: AssetCacheManager?
     private var streamingCacheController: StreamingCacheController?
+    private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
     /// The cycle-120 background asset cache engine (write-behind
     /// glTF cache + avatar prefetch + auto-purge monitor). Built
     /// with the cache manager on login, stopped on logout; the
@@ -1017,6 +1018,22 @@ final class SessionBridge: ObservableObject {
     /// names with different object types — see the conformance
     /// note at the end of this file).
     private lazy var preloadSceneSource = SessionBridgePreloadSource(bridge: self)
+    /// Dedicated iOS scene lifecycle coordinator (background diagnostics flush
+    /// with bounded UIKit background task + foreground dead-session recovery).
+    private lazy var lifecycleCoordinator = AppLifecycleCoordinator(
+        checkSessionStatus: { [weak self] in
+            self?.currentLifecycleSessionStatus() ?? .none
+        },
+        onSessionDisconnected: { [weak self] message in
+            self?.clearLiveSessionState(nextState: .failed(message: message))
+        },
+        onSessionStillConnected: { [weak self] in
+            self?.refreshLiveSessionSurfaces()
+        },
+        onForegroundAutoUpload: { [weak self] in
+            self?.flushBugReportsIfAutoSend()
+        }
+    )
     /// Decoded (asset, LOD) records currently held, for
     /// diagnostics.
     @Published private(set) var meshLodCount: Int = 0
@@ -1843,17 +1860,18 @@ final class SessionBridge: ObservableObject {
                     // directory is not an error — the list is empty.
                     self.directorAccount = (gridKey: grid.key, name: name)
                     self.directorRefreshTrackNames()
-                    // LOD UI (design §6, mirror cycle 14): load this
-                    // account's LOD preferences and apply them
-                    // BEFORE the world view can meet the renderer —
-                    // the stored lodFactor is the factor the
-                    // resolver uses from the first frame, not
-                    // applied after the default has already been
-                    // shown. A missing file is not an error — the
-                    // viewer defaults stand.
-                    let lodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    // LOD UI (design §6, mirror cycle 14): reconcile
+                    // drawDistance and lodFactor from
+                    // `graphicsRenderPreferences` (single source of
+                    // truth) while preserving the persisted
+                    // `showLodDebug` toggle.
+                    let storedLodPrefs = LodPreferences.load(gridKey: grid.key, name: name)
+                    let reconciledLodPrefs = LodPreferences.reconciled(
+                        with: self.graphicsRenderPreferences,
+                        showLodDebug: storedLodPrefs.showLodDebug
+                    )
                     self.lodAccount = (gridKey: grid.key, name: name)
-                    self.applyLodPreferences(lodPrefs)
+                    self.applyLodPreferences(reconciledLodPrefs)
                     // Streaming cache (mirror cycle 75): build
                     // this account's cache manager + streaming
                     // controller BEFORE any fetcher can meet the
@@ -2031,19 +2049,24 @@ final class SessionBridge: ObservableObject {
     func logout() {
         clearReconnectContextAndBackgroundTask()
         guard let session else {
-            resetSessionStateAfterLogout()
+            clearLiveSessionState(nextState: .idle)
             return
         }
         state = .working
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
-                self.resetSessionStateAfterLogout()
+                self.clearLiveSessionState(nextState: .idle)
             }
         }
     }
 
-    private func resetSessionStateAfterLogout() {
+    /// Resets all live per-session state without touching persisted per-account
+    /// preferences or queued device-scoped diagnostic reports. Shared by explicit
+    /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`
+    /// so both paths clear the exact same fields.
+    func clearLiveSessionState(nextState: LoginState = .idle) {
+        self.session?.voice.engine = nil
         self.session = nil
         self.sessionCreatedAt = nil
         // Bug reporting (mirror cycle 35): the report
@@ -2159,6 +2182,7 @@ final class SessionBridge: ObservableObject {
         self.cacheAccount = nil
         self.cacheManager = nil
         self.streamingCacheController = nil
+        self.cacheOverviewCoordinator.reset()
         self.cacheOverview = nil
         // Background asset cache engine (mirror cycle 120):
         // stop the writer/monitor/prefetch timers; the
@@ -2174,7 +2198,6 @@ final class SessionBridge: ObservableObject {
         self.teleportSession = nil
         // Voice gate & engine: tear down the installed WebRTC voice
         // engine cleanly and reset call/gate state on logout.
-        session.voice.engine = nil
         self.voiceEngine?.release()
         self.voiceEngine = nil
         self.voiceCallState = .idle
@@ -2252,7 +2275,7 @@ final class SessionBridge: ObservableObject {
         self.omnifilterAccount = nil
         self.cmdLineAccount = nil
         self.filterLogEntries = []
-        self.state = .idle
+        self.state = nextState
     }
 
     // MARK: - Animesh (U-58)
@@ -2285,13 +2308,22 @@ final class SessionBridge: ObservableObject {
     /// (O116.5); until then the trunk defaults stand at the
     /// renderer and these prefs are settings-only.
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
-        graphicsRenderPreferences = preferences
+        let clamped = preferences.clamped()
+        graphicsRenderPreferences = clamped
         // The committed prefs carry the backend key: keep the
         // published selection in step (backend changes themselves
         // go through `setRenderBackend`, which also persists).
-        renderBackend = RenderBackend.byKey(preferences.renderBackendKey)
+        renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+            clamped.save(gridKey: account.gridKey, name: account.name)
+        }
+        // Keep bridged `lodFactor` and `drawDistance` synchronized
+        // with `GraphicsRenderPreferences` as the single source of
+        // truth.
+        let reconciledLod = LodPreferences.reconciled(with: clamped, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         // A manual settings change re-arms adaptive quality from the
         // new preferences — the PC's `armAdaptiveQuality` on
@@ -2401,10 +2433,15 @@ final class SessionBridge: ObservableObject {
     /// (the PC re-pins `currentLevel` after applying for exactly
     /// this reason; here the session already holds it).
     private func applyAdaptivePreset(_ preset: GraphicsPreset, reason: String) {
-        let next = graphicsRenderPreferences.applyingPreset(preset)
+        let next = graphicsRenderPreferences.applyingPreset(preset).clamped()
         graphicsRenderPreferences = next
         if let account = graphicsRenderAccount {
             next.save(gridKey: account.gridKey, name: account.name)
+        }
+        let reconciledLod = LodPreferences.reconciled(with: next, showLodDebug: showLodDebug)
+        applyLodPreferences(reconciledLod)
+        if let account = lodAccount {
+            reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         adaptiveQualityStatus = "Adaptive quality stepped to \(preset.label) (\(reason))"
     }
@@ -9029,10 +9066,26 @@ final class SessionBridge: ObservableObject {
     }
 
     /// Replace the LOD preferences for the logged-in account:
-    /// persist under the account's key and apply. The settings UI
-    /// calls this; until it lands, the viewer defaults stand.
+    /// synchronize `lodFactor` and `drawDistance` into
+    /// `graphicsRenderPreferences` (single source of truth), persist
+    /// both stores under the account's key, and apply. Backward-
+    /// compatible entry point for callers outside `GraphicsSettingsView`.
     func updateLodPreferences(_ preferences: LodPreferences) {
         let clamped = preferences.clamped()
+        let renderChanged =
+            abs(graphicsRenderPreferences.lodFactor - clamped.lodFactor) > 0.0001
+                || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
+        if renderChanged {
+            var updatedGraphics = graphicsRenderPreferences
+            updatedGraphics.lodFactor = clamped.lodFactor
+            updatedGraphics.drawDistanceMeters = Float(clamped.drawDistance)
+            let clampedGraphics = updatedGraphics.clamped()
+            graphicsRenderPreferences = clampedGraphics
+            if let account = graphicsRenderAccount {
+                clampedGraphics.save(gridKey: account.gridKey, name: account.name)
+            }
+            armAdaptiveQuality()
+        }
         applyLodPreferences(clamped)
         if let account = lodAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
@@ -9146,10 +9199,19 @@ final class SessionBridge: ObservableObject {
         // just built. A previous engine (re-login) is stopped
         // first — its hooks detach from the old manager's caches.
         backgroundCacheEngine?.stop()
-        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self] _ in
-            // The monitor timer fires on a utility queue; the
-            // bridge is @MainActor, so hop to main.
-            DispatchQueue.main.async { self?.refreshCacheOverview() }
+        let engine = BackgroundAssetCacheEngine(cacheManager: manager) { [weak self, weak manager] overview in
+            // The monitor timer fires on a utility queue with a precomputed
+            // CacheOverview; hop to @MainActor and assign directly without
+            // recomputing manager.overview() on the main thread.
+            Task { @MainActor [weak self, weak manager] in
+                guard let self, let manager else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
         }
         engine.start()
         engine.startAvatarPrefetcher(
@@ -9169,14 +9231,18 @@ final class SessionBridge: ObservableObject {
 
     /// Refresh the published cache overview from the manager
     /// (the Cache sheet's Refresh button + the sheet's
-    /// onAppear). A nil manager leaves the overview nil — the
-    /// sheet shows "—", never zeros, before login.
+    /// onAppear) on a background utility task so `@MainActor`
+    /// never blocks on filesystem or cache locks. Overlapping
+    /// requests are coalesced with a sequence counter so older
+    /// snapshots cannot overwrite newer ones. A nil manager
+    /// leaves the overview nil — the sheet shows "—", never
+    /// zeros, before login.
     func refreshCacheOverview() {
-        guard let manager = cacheManager else {
-            cacheOverview = nil
-            return
-        }
-        cacheOverview = manager.overview()
+        cacheOverviewCoordinator.refresh(
+            manager: cacheManager,
+            isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+            apply: { [weak self] value in self?.cacheOverview = value }
+        )
     }
 
     /// The current cache preferences value, for the settings UI.
@@ -9849,43 +9915,57 @@ final class SessionBridge: ObservableObject {
 
     /// Called from LinkpointApp on every scenePhase change.
     ///
-    /// - On `.background` while `.connected`, requests a finite named
-    ///   `UIApplication` background task grace window (with no
-    ///   `UIBackgroundModes` declared in Info.plist) so brief app
-    ///   switches keep the UDP circuit alive.
-    /// - On `.active`, ends any active background task cleanly and
-    ///   checks the live `ViewerSession` connection state and UDP
-    ///   watchdog health. If still healthy, refreshes live session
-    ///   surfaces with zero UI reset; if the session dropped while
-    ///   suspended, transitions `LoginState` into `.disconnected` so
-    ///   the connected shell stays mounted with a localized reconnect
-    ///   banner instead of resetting to `LoginView`.
+    /// - Coordinates `AppLifecycleCoordinator` (bounded background
+    ///   diagnostics flush, lifecycle breadcrumbs, and foreground
+    ///   auto-upload / dead-session recovery) alongside the finite
+    ///   session keepalive grace window (with no `UIBackgroundModes`
+    ///   declared in Info.plist) and background asset cache pause/resume.
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
             backgroundCacheEngine?.pause()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
-            guard case .connected = state, session != nil else { return }
-            beginSessionBackgroundTask()
+            lifecycleCoordinator.handleScenePhase(.background)
+            if case .connected = state, session != nil {
+                beginSessionBackgroundTask()
+            }
         case .active:
             backgroundCacheEngine?.resume()
             let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
             if let taskId = snapshot.taskIdToEnd {
                 UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
             }
-            guard case .connected(let connectedSession) = state else { return }
-            evaluateForegroundSessionHealth(
-                connectedSession: connectedSession,
-                elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
-                didExpire: snapshot.didExpire
-            )
+            if case .connected(let connectedSession) = state {
+                evaluateForegroundSessionHealth(
+                    connectedSession: connectedSession,
+                    elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
+                    didExpire: snapshot.didExpire
+                )
+            }
+            lifecycleCoordinator.handleScenePhase(.active)
         case .inactive:
-            // Leave transient system overlays unhandled so timers do not thrash.
-            break
+            lifecycleCoordinator.handleScenePhase(.inactive)
         @unknown default:
-            break
+            lifecycleCoordinator.handleScenePhase(AppLifecyclePhase(phase))
         }
+    }
+
+    /// Inspects the active `ViewerSession` connection state when returning
+    /// to the foreground so a session that died while suspended is torn down
+    /// cleanly instead of leaving stale UI in place.
+    private func currentLifecycleSessionStatus() -> LifecycleSessionStatus {
+        guard case .connected = state else {
+            return .none
+        }
+        guard let session else {
+            return .disconnected
+        }
+        if let connectionState = session.state.value_ as? linkpoint_base.ConnectionState,
+           connectionState == linkpoint_base.ConnectionState.disconnected {
+            return .disconnected
+        }
+        return .connected
     }
 
     private func beginSessionBackgroundTask() {
@@ -10004,6 +10084,7 @@ final class SessionBridge: ObservableObject {
         refreshScriptDialogs()
         refreshGroupChat()
         refreshTeleportSession()
+        refreshDiagnosticsState()
     }
 
     // MARK: - Device id (Keychain)

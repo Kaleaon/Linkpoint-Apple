@@ -36,6 +36,7 @@ import SwiftUI
 /// a unified Settings screen and a CHAT · 2010 screen — the same
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -70,33 +71,43 @@ struct OmnifilterSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("Section", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Message rules section")
-                .padding()
-                switch tab {
-                case .rules: rulesTab
-                case .filterLog: filterLogTab
-                case .chatCommands: chatCommandsTab
-                }
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
             }
-            .navigationTitle("Message Rules")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Message rules section")
+            .padding()
+            switch tab {
+            case .rules: rulesTab
+            case .filterLog: filterLogTab
+            case .chatCommands: chatCommandsTab
+            }
+        }
+        .navigationTitle("Message Rules")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
             }
-            .onAppear {
-                if draft == nil { draft = bridge.omnifilterPreferences }
-                if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
-                bridge.refreshFilterLog()
-            }
+        }
+        .onAppear {
+            if draft == nil { draft = bridge.omnifilterPreferences }
+            if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
+            bridge.refreshFilterLog()
         }
     }
 

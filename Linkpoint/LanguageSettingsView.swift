@@ -92,6 +92,7 @@ import SwiftUI
 /// (pre-login — the per-account file needs the remembered
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
@@ -126,74 +127,84 @@ struct LanguageSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("shell.language.title") {
-                    Picker(
-                        "shell.language.title",
-                        selection: $stagedCode
-                    ) {
-                        ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
-                            Text(pickerRowLabel(code)).tag(code)
-                        }
-                    }
-                    .accessibilityLabel("Language")
-                    Text("The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle(
-                        "shell.language.share_with_scripts",
-                        isOn: $stagedIsPublic
-                    )
-                    .accessibilityLabel("Share my language with scripts")
-                    Text("shell.language.share_explainer")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    // APPLY (D-LANG-3): the section's own button,
-                    // never piggybacked on any SAVE CHANGES. The
-                    // picker + toggle above are staged until here.
-                    Button("Apply") {
-                        applyStaged()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!hasStagedChange)
-                    .accessibilityLabel("Apply language settings")
-                }
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
 
-                Section {
-                    Text("Using \(LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel)) (\(bridge.resolvedLanguageLabel)).")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if bridge.languagePreference.purgeCacheOnNextStartup {
-                        Text("The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+    private var content: some View {
+        Form {
+            Section("shell.language.title") {
+                Picker(
+                    "shell.language.title",
+                    selection: $stagedCode
+                ) {
+                    ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
+                        Text(pickerRowLabel(code)).tag(code)
                     }
                 }
+                .accessibilityLabel("Language")
+                Text("The saved choice wins. \"System language\" follows this device; anything else is the language the viewer uses until you change it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Toggle(
+                    "shell.language.share_with_scripts",
+                    isOn: $stagedIsPublic
+                )
+                .accessibilityLabel("Share my language with scripts")
+                Text("shell.language.share_explainer")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                // APPLY (D-LANG-3): the section's own button,
+                // never piggybacked on any SAVE CHANGES. The
+                // picker + toggle above are staged until here.
+                Button("Apply") {
+                    applyStaged()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!hasStagedChange)
+                .accessibilityLabel("Apply language settings")
+            }
 
-                Section {
-                    Text(pushStateText)
+            Section {
+                Text("Using \(LanguageResolverValue.nativeName(bridge.resolvedLanguageLabel)) (\(bridge.resolvedLanguageLabel)).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if bridge.languagePreference.purgeCacheOnNextStartup {
+                    Text("The language changed — the inventory-name cache will be purged on the next start so default item names retranslate. This device has no inventory-name cache yet, so the flag clears with nothing to purge.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    if let statusLine {
-                        Text(statusLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
-            .navigationTitle("shell.language.title")
-            .toolbar {
+
+            Section {
+                Text(pushStateText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if let statusLine {
+                    Text(statusLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("shell.language.title")
+        .toolbar {
+            if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear {
-                seedStaged()
-            }
-            .onChange(of: bridge.languagePreference) { _, _ in
-                seedStaged()
-            }
+        }
+        .onAppear {
+            seedStaged()
+        }
+        .onChange(of: bridge.languagePreference) { _, _ in
+            seedStaged()
         }
     }
 

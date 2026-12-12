@@ -30,34 +30,45 @@ import SwiftUI
 /// Reached from the connected view's Privacy button (post-login —
 /// the per-account file needs the logged-in account binding).
 struct RecordingConsentView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Privacy") {
-                    Toggle(
-                        "Don't include me in other people's recordings",
-                        isOn: Binding(
-                            get: { bridge.recordingConsentOptOut },
-                            set: { bridge.setRecordingConsentOptOut($0) }
-                        )
-                    )
-                    .accessibilityLabel("Don't include me in other people's recordings")
-                    Text(RecordingConsent.scopeLine)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section {
-                    Text(pushStateText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
             }
-            .navigationTitle("Privacy")
-            .toolbar {
+        }
+    }
+
+    private var content: some View {
+        Form {
+            Section("Privacy") {
+                Toggle(
+                    "Don't include me in other people's recordings",
+                    isOn: Binding(
+                        get: { bridge.recordingConsentOptOut },
+                        set: { bridge.setRecordingConsentOptOut($0) }
+                    )
+                )
+                .accessibilityLabel("Don't include me in other people's recordings")
+                Text(RecordingConsent.scopeLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Text(pushStateText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Privacy")
+        .toolbar {
+            if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }

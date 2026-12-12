@@ -37,6 +37,7 @@
 import SwiftUI
 
 struct AppearanceView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -70,144 +71,152 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // The live preview card (cycle 350, R2): Android
-                    // mounts `LiveDesignPreviewCard` first in the
-                    // appearance panel, above the layout-pack
-                    // section (`AppearancePicker.kt:175-180`). iOS
-                    // mounts it here, above the "Layout pack"
-                    // header. The CRT state is `false` until R5
-                    // lands the CRT pref (D350-1) — there is no
-                    // `crtEffectsEnabled` on iOS yet and no
-                    // `CrtScanlineOverlay` to mount.
-                    LiveDesignPreviewCard(
-                        layout: theme.layout,
-                        palette: activePalette,
-                        crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
-                    )
-                    // The featured combos strip (cycle 356): Android mounts
-                    // `FeaturedDesignCombosStrip` after the live preview
-                    // card (`AppearancePicker.kt:180-186`, `:234-240`). A
-                    // tap applies layout then palette through the existing
-                    // bridge path — no new apply path, no joystick reset.
-                    FeaturedDesignCombosStrip(
-                        currentLayoutKey: bridge.appearanceLayoutKey,
-                        currentPaletteKey: bridge.appearancePaletteKey,
-                        onSelectCombo: { combo in
-                            bridge.setLayout(combo.layoutKey)
-                            bridge.setPalette(combo.paletteKey)
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                // The live preview card (cycle 350, R2): Android
+                // mounts `LiveDesignPreviewCard` first in the
+                // appearance panel, above the layout-pack
+                // section (`AppearancePicker.kt:175-180`). iOS
+                // mounts it here, above the "Layout pack"
+                // header. The CRT state is `false` until R5
+                // lands the CRT pref (D350-1) — there is no
+                // `crtEffectsEnabled` on iOS yet and no
+                // `CrtScanlineOverlay` to mount.
+                LiveDesignPreviewCard(
+                    layout: theme.layout,
+                    palette: activePalette,
+                    crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
+                )
+                // The featured combos strip (cycle 356): Android mounts
+                // `FeaturedDesignCombosStrip` after the live preview
+                // card (`AppearancePicker.kt:180-186`, `:234-240`). A
+                // tap applies layout then palette through the existing
+                // bridge path — no new apply path, no joystick reset.
+                FeaturedDesignCombosStrip(
+                    currentLayoutKey: bridge.appearanceLayoutKey,
+                    currentPaletteKey: bridge.appearancePaletteKey,
+                    onSelectCombo: { combo in
+                        bridge.setLayout(combo.layoutKey)
+                        bridge.setPalette(combo.paletteKey)
+                    }
+                )
+                Divider()
+                    .background(theme.scheme.outlineVariant.color)
+                Text(theme.header("Layout pack"))
+                    .font(.headline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
+                    .font(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible())],
+                    spacing: 8
+                ) {
+                    ForEach(LayoutPacks.all, id: \.key) { pack in
+                        LayoutPackTile(
+                            pack: pack,
+                            selected: bridge.appearanceLayoutKey == pack.key
+                        ) {
+                            bridge.setLayout(pack.key)
                         }
-                    )
-                    Divider()
-                        .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Layout pack"))
+                    }
+                }
+                Divider()
+                    .background(theme.scheme.outlineVariant.color)
+                // Colour Presets — collapsible preset groups
+                // (mirror cycle 115): the section title carries
+                // the pack count, the Expand all / Minimize
+                // all toggle flips every visible group, the
+                // active-preset summary stays visible even when
+                // every group is minimized, and each group is a
+                // DisclosureGroup whose rows appear only while
+                // it is expanded.
+                HStack(alignment: .center) {
+                    Text(theme.header("Colour Presets (\(Palettes.all.count))"))
                         .font(.headline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.primary.color)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
-                        .font(.caption)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    LazyVGrid(
-                        columns: [GridItem(.flexible()), GridItem(.flexible())],
-                        spacing: 8
-                    ) {
-                        ForEach(LayoutPacks.all, id: \.key) { pack in
-                            LayoutPackTile(
-                                pack: pack,
-                                selected: bridge.appearanceLayoutKey == pack.key
+                    Spacer()
+                    Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
+                        expandAllHapticCount += 1
+                        if allVisibleExpanded {
+                            expandedGroups.subtract(groupsToRender)
+                        } else {
+                            expandedGroups.formUnion(groupsToRender)
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                    .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
+                }
+                ActivePresetSummaryCard(
+                    palette: activePalette,
+                    group: activePalette.family
+                )
+                .accessibilityIdentifier("colour_presets_active_summary")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PaletteFamily.allCases, id: \.self) { fam in
+                            AccessibleFilterChip(
+                                label: fam.label,
+                                isSelected: family == fam,
+                                tint: theme.scheme.primary.color
                             ) {
-                                bridge.setLayout(pack.key)
+                                family = fam
                             }
                         }
                     }
-                    Divider()
-                        .background(theme.scheme.outlineVariant.color)
-                    // Colour Presets — collapsible preset groups
-                    // (mirror cycle 115): the section title carries
-                    // the pack count, the Expand all / Minimize
-                    // all toggle flips every visible group, the
-                    // active-preset summary stays visible even when
-                    // every group is minimized, and each group is a
-                    // DisclosureGroup whose rows appear only while
-                    // it is expanded.
-                    HStack(alignment: .center) {
-                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
-                            expandAllHapticCount += 1
-                            if allVisibleExpanded {
-                                expandedGroups.subtract(groupsToRender)
+                }
+                ForEach(groupsToRender, id: \.self) { group in
+                    PresetGroupSection(
+                        group: group,
+                        palettes: Palettes.all.filter { $0.family == group },
+                        activePalette: activePalette,
+                        isExpanded: expandedGroups.contains(group),
+                        onToggle: {
+                            if expandedGroups.contains(group) {
+                                expandedGroups.remove(group)
                             } else {
-                                expandedGroups.formUnion(groupsToRender)
+                                expandedGroups.insert(group)
                             }
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityIdentifier("colour_presets_expand_all_toggle")
-                        .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
-                    }
-                    ActivePresetSummaryCard(
-                        palette: activePalette,
-                        group: activePalette.family
+                        },
+                        onSelectPalette: { bridge.setPalette($0) },
+                        selectedKey: bridge.appearancePaletteKey
                     )
-                    .accessibilityIdentifier("colour_presets_active_summary")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(PaletteFamily.allCases, id: \.self) { fam in
-                                AccessibleFilterChip(
-                                    label: fam.label,
-                                    isSelected: family == fam,
-                                    tint: theme.scheme.primary.color
-                                ) {
-                                    family = fam
-                                }
-                            }
-                        }
-                    }
-                    ForEach(groupsToRender, id: \.self) { group in
-                        PresetGroupSection(
-                            group: group,
-                            palettes: Palettes.all.filter { $0.family == group },
-                            activePalette: activePalette,
-                            isExpanded: expandedGroups.contains(group),
-                            onToggle: {
-                                if expandedGroups.contains(group) {
-                                    expandedGroups.remove(group)
-                                } else {
-                                    expandedGroups.insert(group)
-                                }
-                            },
-                            onSelectPalette: { bridge.setPalette($0) },
-                            selectedKey: bridge.appearancePaletteKey
-                        )
-                    }
-                    // The honest limit, carried on the sheet itself:
-                    // the full nav shells (a dock / rail / pivot bar
-                    // in the world view) arrive with the renderer —
-                    // the picker changes geometry, type and colour
-                    // on the screens that exist today.
-                    Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
-                        .font(.footnote)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
-                .padding()
+                // The honest limit, carried on the sheet itself:
+                // the full nav shells (a dock / rail / pivot bar
+                // in the world view) arrive with the renderer —
+                // the picker changes geometry, type and colour
+                // on the screens that exist today.
+                Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
+                    .font(.footnote)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
-            .navigationTitle(theme.header("Theme & Layout"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-            .background(theme.scheme.background.color)
+            .padding()
         }
+        .navigationTitle(theme.header("Theme & Layout"))
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { dismiss() }
+            }
+        }
+        .background(theme.scheme.background.color)
     }
 }
 

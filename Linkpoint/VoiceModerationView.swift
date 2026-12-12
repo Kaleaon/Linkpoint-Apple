@@ -58,105 +58,116 @@ import SwiftUI
 /// moderation menu + self-mute banner + voice-processing settings.
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            List {
-                // Self-mute banner (VoiceEvent.SelfModeratorMuted):
-                // a moderator muted / unmuted the LOCAL user. The
-                // core already cut the microphone on mute; it never
-                // re-enables it on unmute — the user presses
-                // push-to-talk again. The banner carries NO moderator
-                // name (O-B8.12-7 — the event carries only the bool).
-                if let notice = bridge.selfModeratorMutedNotice {
-                    Section {
-                        HStack(alignment: .top) {
-                            Text(notice)
-                                .font(.callout)
-                            Spacer()
-                            Button("Dismiss") {
-                                bridge.dismissSelfModeratorMuteNotice()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                }
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
 
-                Section("Nearby voice") {
-                    if bridge.voiceParticipants.isEmpty {
-                        Text("No one is in voice range.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                        Text("Join spatial voice to see nearby participants in this region.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(bridge.voiceParticipants) { row in
-                            VoiceParticipantRowView(row: row)
-                        }
-                    }
-                }
-
-                // Voice-processing settings (U-62, the "AI noise
-                // suppression" half): echo cancellation / AGC /
-                // noise suppression 0..4, viewer defaults 1/1/4.
-                // Stored per account, applied at join and on update.
-                // The APM itself is the engine's (U-32) — these
-                // controls set the stored values, they do not run DSP.
-                Section("Voice processing") {
-                    // Mirror cycle 90 (PR #12): the trunk's voice
-                    // switches are ThemedSwitchRow — one merged
-                    // Role.Switch stop, >= 48dp. The iOS rows are
-                    // the native-Toggle equivalent (44pt floor,
-                    // combined label + value).
-                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                        get: { bridge.voiceProcessingSettings.echoCancellation },
-                        set: { bridge.setEchoCancellation($0) }
-                    ))
-                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                        get: { bridge.voiceProcessingSettings.automaticGainControl },
-                        set: { bridge.setAutomaticGainControl($0) }
-                    ))
-                    Stepper(
-                        "Noise suppression: \(bridge.voiceProcessingSettings.noiseSuppressionName)",
-                        value: Binding(
-                            get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
-                            set: { bridge.setNoiseSuppressionLevel($0) }
-                        ),
-                        in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
-                    )
-                    Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                // Status line (D-VMM-7): the last moderation
-                // action's report — success or failure reason.
-                if let status = bridge.voiceModerationStatus {
-                    Section {
-                        Text(status)
+    private var content: some View {
+        List {
+            // Self-mute banner (VoiceEvent.SelfModeratorMuted):
+            // a moderator muted / unmuted the LOCAL user. The
+            // core already cut the microphone on mute; it never
+            // re-enables it on unmute — the user presses
+            // push-to-talk again. The banner carries NO moderator
+            // name (O-B8.12-7 — the event carries only the bool).
+            if let notice = bridge.selfModeratorMutedNotice {
+                Section {
+                    HStack(alignment: .top) {
+                        Text(notice)
                             .font(.callout)
+                        Spacer()
+                        Button("Dismiss") {
+                            bridge.dismissSelfModeratorMuteNotice()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
             }
-            .linkpointPoliteStatus(bridge.voiceModerationStatus)
-            .navigationTitle("Voice moderation")
-            .toolbar {
+
+            Section("Nearby voice") {
+                if bridge.voiceParticipants.isEmpty {
+                    Text("No one is in voice range.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                    Text("Join spatial voice to see nearby participants in this region.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(bridge.voiceParticipants) { row in
+                        VoiceParticipantRowView(row: row)
+                    }
+                }
+            }
+
+            // Voice-processing settings (U-62, the "AI noise
+            // suppression" half): echo cancellation / AGC /
+            // noise suppression 0..4, viewer defaults 1/1/4.
+            // Stored per account, applied at join and on update.
+            // The APM itself is the engine's (U-32) — these
+            // controls set the stored values, they do not run DSP.
+            Section("Voice processing") {
+                // Mirror cycle 90 (PR #12): the trunk's voice
+                // switches are ThemedSwitchRow — one merged
+                // Role.Switch stop, >= 48dp. The iOS rows are
+                // the native-Toggle equivalent (44pt floor,
+                // combined label + value).
+                AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
+                    get: { bridge.voiceProcessingSettings.echoCancellation },
+                    set: { bridge.setEchoCancellation($0) }
+                ))
+                AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
+                    get: { bridge.voiceProcessingSettings.automaticGainControl },
+                    set: { bridge.setAutomaticGainControl($0) }
+                ))
+                Stepper(
+                    "Noise suppression: \(bridge.voiceProcessingSettings.noiseSuppressionName)",
+                    value: Binding(
+                        get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
+                        set: { bridge.setNoiseSuppressionLevel($0) }
+                    ),
+                    in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
+                )
+                Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            // Status line (D-VMM-7): the last moderation
+            // action's report — success or failure reason.
+            if let status = bridge.voiceModerationStatus {
+                Section {
+                    Text(status)
+                        .font(.callout)
+                }
+            }
+        }
+        .linkpointPoliteStatus(bridge.voiceModerationStatus)
+        .navigationTitle("Voice moderation")
+        .toolbar {
+            if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear {
-                // D-VMM-6: enablement is evaluated fresh at every
-                // menu open — re-read the context and the
-                // participant list now that the sheet is on screen
-                // (group powers may have populated since login).
-                bridge.refreshModerationContext()
-                bridge.refreshVoiceParticipants()
-            }
+        }
+        .onAppear {
+            // D-VMM-6: enablement is evaluated fresh at every
+            // menu open — re-read the context and the
+            // participant list now that the sheet is on screen
+            // (group powers may have populated since login).
+            bridge.refreshModerationContext()
+            bridge.refreshVoiceParticipants()
         }
     }
 }
