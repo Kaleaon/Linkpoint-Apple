@@ -186,6 +186,7 @@ struct CameraView: View {
                         Text(status)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
@@ -263,8 +264,10 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera presets")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Tap a preset to edit it below — selecting never makes it active. Apply makes it active. Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -338,6 +341,7 @@ struct CameraView: View {
             .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
         } header: {
             Text("Preset editor")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Edit-cancel, iOS translation of the Windows spec's Esc
             // snap (K10): there is no Esc on iOS. The draft lives
@@ -349,6 +353,7 @@ struct CameraView: View {
             // Zoom slider writes preset-file zoomFraction (not the 0.9 settings
             // default); slider ranges live in CameraFloaterSliderRanges.
             Text(LocalizedStringKey("camera.editor.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -387,10 +392,12 @@ struct CameraView: View {
             }
         } header: {
             Text("Current pose")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Shown as-is from avatar root; head-height refinement
             // (mThirdPersonHeadOffset) is M3 work.
             Text(LocalizedStringKey("camera.pose.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -411,6 +418,7 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera mode")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Windows spec §6, translated: mode display is live
             // once a camera state exists; switching needs the 3D
@@ -419,6 +427,7 @@ struct CameraView: View {
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
             Text(LocalizedStringKey("camera.mode.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -455,9 +464,11 @@ struct CameraView: View {
             }
         } header: {
             Text("Save a custom preset")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Per-account file using `# linkpoint-camera-presets v1`.
             Text(LocalizedStringKey("camera.presets.storage_footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -511,9 +522,11 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera read-out (LEAP getCamera)")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Mirrors LLAgent/getCamera reply; LEAP transport is not wired in this shell.
             Text(LocalizedStringKey("camera.script_readout.footer"))
+                .linkpointFont(.footnote)
         }
     }
 

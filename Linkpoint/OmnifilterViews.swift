@@ -158,6 +158,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Rules ship OFF. An auto-reply fires only on a rule you wrote or imported by hand — there is no suggested rule, no built-in rule, no rule imported silently.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -278,6 +279,7 @@ struct OmnifilterSettingsView: View {
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityHint("Edits this message rule")
                         Spacer()
                         if rule.order > 0 {
                             Button("Up") { moveRule(rule, by: -1) }
@@ -331,6 +333,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -731,6 +734,7 @@ struct OmnifilterSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text("Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb).")
+                    .linkpointFont(.footnote)
             }
             Section {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in

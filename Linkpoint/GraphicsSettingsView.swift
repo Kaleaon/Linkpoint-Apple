@@ -63,17 +63,17 @@ struct GraphicsSettingsView: View {
     // Slider drafts (the `LodSettingsView` pattern): the slider binds
     // to the draft so the thumb tracks the drag, and the draft
     // commits into `prefs` when the drag ends.
-    @State private var qualityLevelDraft: Double = Double(GraphicsPreset.recommended.rawValue)
-    @State private var drawDistanceDraft: Double = Double(GraphicsRenderPreferences.default.drawDistanceMeters)
-    @State private var maxObjectsDraft: Double = Double(GraphicsRenderPreferences.default.maxDrawnObjects)
-    @State private var lodFactorDraft: Double = Double(GraphicsRenderPreferences.default.lodFactor)
+    @State private var qualityLevelDraft: Float = Float(GraphicsPreset.recommended.rawValue)
+    @State private var drawDistanceDraft: Float = GraphicsRenderPreferences.default.drawDistanceMeters
+    @State private var maxObjectsDraft: Float = Float(GraphicsRenderPreferences.default.maxDrawnObjects)
+    @State private var lodFactorDraft: Float = GraphicsRenderPreferences.default.lodFactor
     // Aurora atmosphere drafts (mirror cycle 181, Android c6c98df0
     // `GraphicsSettingsSection.kt` LIGHTING tab): same commit-on-
     // edit-end pattern as the other sliders.
-    @State private var godRaysIntensityDraft: Double = Double(GraphicsRenderPreferences.default.auroraGodRaysIntensity)
-    @State private var skyAuroraIntensityDraft: Double = Double(GraphicsRenderPreferences.default.auroraSkyIntensity)
-    @State private var fogDensityDraft: Double = Double(GraphicsRenderPreferences.default.auroraFogDensityMultiplier)
-    @State private var bloomStrengthDraft: Double = Double(GraphicsRenderPreferences.default.auroraBloomStrength)
+    @State private var godRaysIntensityDraft: Float = GraphicsRenderPreferences.default.auroraGodRaysIntensity
+    @State private var skyAuroraIntensityDraft: Float = GraphicsRenderPreferences.default.auroraSkyIntensity
+    @State private var fogDensityDraft: Float = GraphicsRenderPreferences.default.auroraFogDensityMultiplier
+    @State private var bloomStrengthDraft: Float = GraphicsRenderPreferences.default.auroraBloomStrength
 
     private var snapshot: GraphicsQualitySnapshot {
         prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)
@@ -127,14 +127,14 @@ struct GraphicsSettingsView: View {
         // Keep the slider drafts in step with the committed values
         // (tier chips, saved presets, and Reset change the values
         // without a drag).
-        drawDistanceDraft = Double(prefs.drawDistanceMeters)
-        maxObjectsDraft = Double(prefs.maxDrawnObjects)
-        lodFactorDraft = Double(prefs.lodFactor)
-        godRaysIntensityDraft = Double(prefs.auroraGodRaysIntensity)
-        skyAuroraIntensityDraft = Double(prefs.auroraSkyIntensity)
-        fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
-        bloomStrengthDraft = Double(prefs.auroraBloomStrength)
-        qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(snapshot))
+        drawDistanceDraft = prefs.drawDistanceMeters
+        maxObjectsDraft = Float(prefs.maxDrawnObjects)
+        lodFactorDraft = prefs.lodFactor
+        godRaysIntensityDraft = prefs.auroraGodRaysIntensity
+        skyAuroraIntensityDraft = prefs.auroraSkyIntensity
+        fogDensityDraft = prefs.auroraFogDensityMultiplier
+        bloomStrengthDraft = prefs.auroraBloomStrength
+        qualityLevelDraft = Float(WorldRenderOptimization.nearestPresetLevel(snapshot))
         bridge.updateGraphicsRenderPreferences(prefs)
     }
 
@@ -155,6 +155,7 @@ struct GraphicsSettingsView: View {
                     )) {
                         ForEach(RenderBackend.allCases, id: \.self) { backend in
                             Text(backend.label)
+                                .linkpointFont(.body)
                                 .tag(backend)
                                 .accessibilityIdentifier("settings_render_engine_\(backend.key)")
                         }
@@ -165,6 +166,7 @@ struct GraphicsSettingsView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_render_engine_status")
+                        .linkpointPoliteStatus(bridge.renderBackendStatus.statusLine)
                     if bridge.renderBackendStatus.fallbackOccurred,
                        let reason = bridge.renderBackendStatus.fallbackReason {
                         Text(reason)
@@ -173,9 +175,11 @@ struct GraphicsSettingsView: View {
                     }
                 } header: {
                     Text("3D Render Engine")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // Persisted now; Metal renderer leg applies it (O116.5).
                     Text(LocalizedStringKey("settings.graphics.engine.footer"))
+                        .linkpointFont(.footnote)
                 }
 
                 Section {
@@ -218,18 +222,21 @@ struct GraphicsSettingsView: View {
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings_vsync_live_summary")
+                            .linkpointPoliteStatus("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge)")
                     }
                 } header: {
                     Text("Power Efficiency & Adaptive V-Sync")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Battery Saver caps the frame rate at 30 FPS and forces 50%–72% render scale in every V-Sync mode. Low Power Mode and thermal state are read from iOS, not invented.")
+                        .linkpointFont(.footnote)
                 }
 
                 Section {
                     AccessibleLabeledSlider(
                         label: "Performance vs. Quality",
                         value: $qualityLevelDraft,
-                        range: 0...Double(GraphicsPreset.allCases.count - 1),
+                        range: 0...Float(GraphicsPreset.allCases.count - 1),
                         step: 1,
                         summary: exactPreset?.summary ?? "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile.",
                         accessibilityLabelOverride: "Graphics quality",
@@ -242,7 +249,7 @@ struct GraphicsSettingsView: View {
                                 // adaptive-quality ceiling (mirror
                                 // cycle 142).
                                 bridge.noteUserPreset(picked)
-                                qualityLevelDraft = Double(sliderLevel)
+                                qualityLevelDraft = Float(sliderLevel)
                             }
                         },
                         formatValue: { level in
@@ -263,14 +270,17 @@ struct GraphicsSettingsView: View {
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .tint(exactPreset == preset ? .accentColor : nil)
+                                .accessibilityAddTraits(exactPreset == preset ? .isSelected : [])
                                 .accessibilityIdentifier("settings_graphics_preset_\(preset.key)")
                             }
                         }
                     }
                 } header: {
                     Text("Quality and Speed (Low to Ultra)")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("\(statusLabel) · \(Int(prefs.drawDistanceMeters))m draw · \(prefs.maxDrawnObjects) objs · \(String(format: "%.2fx", prefs.lodFactor)) LOD\(prefs.batterySaverEnabled ? " · Battery Saver (30 FPS)" : "")")
+                        .linkpointFont(.footnote)
                 }
 
                 Section {
@@ -292,17 +302,21 @@ struct GraphicsSettingsView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings_adaptive_quality_summary")
+                        .linkpointPoliteStatus(prefs.adaptiveQualityEnabled ? bridge.adaptiveQualityStatus : nil)
                 } header: {
                     Text("Adaptive Quality (DeltaFPS)")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // Mirroring linkpoint-pc be19cf5b slice 5 (6 low samples to drop,
                     // 20 high samples to restore, 10-sample cooldown).
                     Text(LocalizedStringKey("settings.graphics.adaptive.footer"))
+                        .linkpointFont(.footnote)
                 }
 
                 Section {
                     HStack {
                         Text("Saved Graphics Presets (\(prefs.savedPresets.count)/\(SavedGraphicsPresetCodec.maxSavedPresets))")
+                            .linkpointFont(.body)
                         Spacer()
                         Button("Save") {
                             newPresetName = activeSavedPreset?.name ?? ""
@@ -341,13 +355,14 @@ struct GraphicsSettingsView: View {
                     }
                 } header: {
                     Text("Saved Graphics Presets")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
                     AccessibleLabeledSlider(
                         label: "Draw Distance",
                         value: $drawDistanceDraft,
-                        range: Double(WorldRenderOptimization.minDrawDistanceMeters)...Double(WorldRenderOptimization.maxDrawDistanceMeters),
+                        range: WorldRenderOptimization.minDrawDistanceMeters...WorldRenderOptimization.maxDrawDistanceMeters,
                         step: 1,
                         summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard, default 128m). Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.",
                         accessibilityLabelOverride: "Draw distance",
@@ -355,16 +370,16 @@ struct GraphicsSettingsView: View {
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
-                                updated.drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(Float(drawDistanceDraft))
+                                updated.drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceDraft)
                                 commit(updated)
                             }
                         },
-                        formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
+                        formatValue: { AccessibleControlsDefaults.formatWholeMeters(Double($0)) }
                     )
                     AccessibleLabeledSlider(
                         label: "Max Rendered Objects",
                         value: $maxObjectsDraft,
-                        range: Double(WorldRenderOptimization.minDrawnObjects)...Double(WorldRenderOptimization.maxDrawnObjects),
+                        range: Float(WorldRenderOptimization.minDrawnObjects)...Float(WorldRenderOptimization.maxDrawnObjects),
                         step: 10,
                         unit: .integer,
                         summary: "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls.",
@@ -413,6 +428,7 @@ struct GraphicsSettingsView: View {
                     )
                 } header: {
                     Text("General")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
@@ -421,7 +437,7 @@ struct GraphicsSettingsView: View {
                     AccessibleLabeledSlider(
                         label: "Object & Mesh Detail (LOD Factor)",
                         value: $lodFactorDraft,
-                        range: Double(WorldRenderOptimization.minLodFactor)...Double(WorldRenderOptimization.maxLodFactor),
+                        range: WorldRenderOptimization.minLodFactor...WorldRenderOptimization.maxLodFactor,
                         step: 0.05,
                         unit: .multiplier,
                         summary: String(localized: "settings.graphics.lod.description"),
@@ -430,19 +446,19 @@ struct GraphicsSettingsView: View {
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
-                                updated.lodFactor = WorldRenderOptimization.clampLodFactor(Float(lodFactorDraft))
+                                updated.lodFactor = WorldRenderOptimization.clampLodFactor(lodFactorDraft)
                                 commit(updated)
                             }
                         }
                     )
                     AccessibleLabeledSlider(
                         label: "Avatar LOD factor",
-                        value: .constant(Double(LodPreferences.defaultAvatarLodFactor)),
+                        value: .constant(LodPreferences.defaultAvatarLodFactor),
                         range: 0.01...4.0,
                         summary: "Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).",
                         enabled: false,
                         accessibilityLabelOverride: "Avatar L O D factor, disabled",
-                        formatValue: { LodDebugFormat.lodFactorText(Float($0)) }
+                        formatValue: { LodDebugFormat.lodFactorText($0) }
                     )
                     AccessibleSwitchRow(
                         title: "Haptic feedback",
@@ -473,10 +489,12 @@ struct GraphicsSettingsView: View {
                     )
                 } header: {
                     Text("Mesh & Avatars")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // VRAM budget, avatar complexity, shadow scale, and dynamic sky
                     // arrive with the renderer leg — not re-created here (O116.2).
                     Text(LocalizedStringKey("settings.graphics.mesh_avatars.footer"))
+                        .linkpointFont(.footnote)
                 }
 
                 Section {
@@ -487,6 +505,7 @@ struct GraphicsSettingsView: View {
                         ForEach(shadowDetailLevels, id: \.value) { level in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(level.label)
+                                    .linkpointFont(.body)
                                 Text(level.note)
                                     .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
@@ -510,11 +529,14 @@ struct GraphicsSettingsView: View {
                     }
                 } header: {
                     Text("Lighting & Shadows")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if let options = bridge.sunShadowOptions {
                         Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows \(bridge.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                            .linkpointFont(.footnote)
                     } else {
                         Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                            .linkpointFont(.footnote)
                     }
                 }
 
@@ -544,7 +566,7 @@ struct GraphicsSettingsView: View {
                             onEditingChanged: { editing in
                                 if !editing {
                                     var updated = prefs
-                                    updated.auroraGodRaysIntensity = Float(godRaysIntensityDraft)
+                                    updated.auroraGodRaysIntensity = godRaysIntensityDraft
                                     commit(updated)
                                 }
                             }
@@ -575,7 +597,7 @@ struct GraphicsSettingsView: View {
                             onEditingChanged: { editing in
                                 if !editing {
                                     var updated = prefs
-                                    updated.auroraSkyIntensity = Float(skyAuroraIntensityDraft)
+                                    updated.auroraSkyIntensity = skyAuroraIntensityDraft
                                     commit(updated)
                                 }
                             }
@@ -593,7 +615,7 @@ struct GraphicsSettingsView: View {
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
-                                updated.auroraFogDensityMultiplier = Float(fogDensityDraft)
+                                updated.auroraFogDensityMultiplier = fogDensityDraft
                                 commit(updated)
                             }
                         }
@@ -629,18 +651,20 @@ struct GraphicsSettingsView: View {
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
-                                updated.auroraBloomStrength = Float(bloomStrengthDraft)
+                                updated.auroraBloomStrength = bloomStrengthDraft
                                 commit(updated)
                             }
                         }
                     )
                 } header: {
                     Text("Aurora Atmosphere & Shaders")
+                        .accessibilityAddTraits(.isHeader)
                 } footer: {
                     // Mirror cycle 181 (Android c6c98df0); settings persist until the
                     // Metal renderer leg applies them (O116.5). Force Sky Aurora Preview
                     // rides the PhotoTools drawer iOS landing (O181-2).
                     Text(LocalizedStringKey("settings.graphics.aurora.footer"))
+                        .linkpointFont(.footnote)
                 }
 
                 Section {
@@ -670,6 +694,7 @@ struct GraphicsSettingsView: View {
                     .accessibilityIdentifier("settings_motion_smoothing_disclosure")
                 } header: {
                     Text("Advanced & Debug")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 Button("Reset Graphics to Recommended (Mid)") {
@@ -684,21 +709,21 @@ struct GraphicsSettingsView: View {
             .linkpointFont(.body)
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences
-                qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
+                qualityLevelDraft = Float(WorldRenderOptimization.nearestPresetLevel(
                     prefs.snapshot(shadowDetail: bridge.shadowDetail, glowOn: bridge.glowOn)))
-                drawDistanceDraft = Double(prefs.drawDistanceMeters)
-                maxObjectsDraft = Double(prefs.maxDrawnObjects)
-                lodFactorDraft = Double(prefs.lodFactor)
-                godRaysIntensityDraft = Double(prefs.auroraGodRaysIntensity)
-                skyAuroraIntensityDraft = Double(prefs.auroraSkyIntensity)
-                fogDensityDraft = Double(prefs.auroraFogDensityMultiplier)
-                bloomStrengthDraft = Double(prefs.auroraBloomStrength)
+                drawDistanceDraft = prefs.drawDistanceMeters
+                maxObjectsDraft = Float(prefs.maxDrawnObjects)
+                lodFactorDraft = prefs.lodFactor
+                godRaysIntensityDraft = prefs.auroraGodRaysIntensity
+                skyAuroraIntensityDraft = prefs.auroraSkyIntensity
+                fogDensityDraft = prefs.auroraFogDensityMultiplier
+                bloomStrengthDraft = prefs.auroraBloomStrength
             }
             .onChange(of: bridge.shadowDetail) { _, _ in
-                qualityLevelDraft = Double(sliderLevel)
+                qualityLevelDraft = Float(sliderLevel)
             }
             .onChange(of: bridge.glowOn) { _, _ in
-                qualityLevelDraft = Double(sliderLevel)
+                qualityLevelDraft = Float(sliderLevel)
             }
             .alert("Save Graphics Preset", isPresented: $showSavePresetDialog) {
                 TextField("Preset name (e.g. Clubbing, Photo)", text: $newPresetName)

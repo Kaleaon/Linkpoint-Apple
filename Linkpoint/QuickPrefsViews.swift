@@ -320,9 +320,9 @@ struct QuickPrefsView: View {
     @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
     // Slider drafts (the LodSettingsView pattern): the slider binds
     // to the draft and commits on edit end.
-    @State private var hoverDraft: Double = 0
-    @State private var drawDistanceDraft: Double = Double(QuickPrefsMath.drawDistanceDefault)
-    @State private var complexityDraft: Double = Double(QuickPrefsMath.complexityDefault)
+    @State private var hoverDraft: Float = 0
+    @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
+    @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
 
     var body: some View {
         NavigationStack {
@@ -355,9 +355,9 @@ struct QuickPrefsView: View {
         .onAppear {
             movementStyle = MovementPreferences.controlStyle()
             joystickAxis = MovementPreferences.horizontalMode()
-            hoverDraft = Double(bridge.quickPrefsHoverHeight)
-            drawDistanceDraft = Double(bridge.drawDistance)
-            complexityDraft = Double(bridge.quickPrefsMaxAvatarComplexity)
+            hoverDraft = bridge.quickPrefsHoverHeight
+            drawDistanceDraft = Float(bridge.drawDistance)
+            complexityDraft = Float(bridge.quickPrefsMaxAvatarComplexity)
         }
     }
 
@@ -374,6 +374,7 @@ struct QuickPrefsView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .tint(bridge.presenceConfig.status == status ? .accentColor : nil)
+                    .accessibilityAddTraits(bridge.presenceConfig.status == status ? .isSelected : [])
                     .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
                 }
             }
@@ -399,6 +400,7 @@ struct QuickPrefsView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .tint(movementStyle == style ? .accentColor : nil)
+                    .accessibilityAddTraits(movementStyle == style ? .isSelected : [])
                     .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
                 }
             }
@@ -413,6 +415,7 @@ struct QuickPrefsView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(joystickAxis == mode ? .accentColor : nil)
+                        .accessibilityAddTraits(joystickAxis == mode ? .isSelected : [])
                         .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
                     }
                 }
@@ -437,7 +440,7 @@ struct QuickPrefsView: View {
             AccessibleLabeledSlider(
                 label: "Hover Height",
                 value: $hoverDraft,
-                range: Double(QuickPrefsMath.hoverMin)...Double(QuickPrefsMath.hoverMax),
+                range: QuickPrefsMath.hoverMin...QuickPrefsMath.hoverMax,
                 accessibilityIdentifier: "quick_prefs_hover_slider",
                 onEditingChanged: { editing in
                     if !editing {
@@ -445,12 +448,12 @@ struct QuickPrefsView: View {
                         // pattern): snap, then persist. T7: the
                         // 220 ms debounce belongs to the future
                         // grid-sync path, not to this persist.
-                        let snapped = QuickPrefsMath.snapHover(Float(hoverDraft))
-                        hoverDraft = Double(snapped)
+                        let snapped = QuickPrefsMath.snapHover(hoverDraft)
+                        hoverDraft = snapped
                         bridge.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
                     }
                 },
-                formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
+                formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0)) }
             )
             HStack {
                 Spacer()
@@ -460,8 +463,9 @@ struct QuickPrefsView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(!QuickPrefsMath.isHoverResetEnabled(Float(hoverDraft)))
+                .disabled(!QuickPrefsMath.isHoverResetEnabled(hoverDraft))
                 .accessibilityIdentifier("quick_prefs_hover_reset")
+                .accessibilityHint("Resets avatar hover height to 0.00 metres")
             }
         }
     }
@@ -496,6 +500,7 @@ struct QuickPrefsView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(bridge.quickPrefsCameraPreset == preset ? .accentColor : nil)
+                        .accessibilityAddTraits(bridge.quickPrefsCameraPreset == preset ? .isSelected : [])
                         .accessibilityIdentifier(preset.testTag)
                     }
                 }
@@ -524,6 +529,7 @@ struct QuickPrefsView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(bridge.quickPrefsSkyPreset == preset ? .accentColor : nil)
+                        .accessibilityAddTraits(bridge.quickPrefsSkyPreset == preset ? .isSelected : [])
                         .accessibilityIdentifier(preset.testTag)
                     }
                 }
@@ -546,7 +552,7 @@ struct QuickPrefsView: View {
             AccessibleLabeledSlider(
                 label: "Draw Distance",
                 value: $drawDistanceDraft,
-                range: Double(QuickPrefsMath.drawDistanceMin)...Double(QuickPrefsMath.drawDistanceMax),
+                range: QuickPrefsMath.drawDistanceMin...QuickPrefsMath.drawDistanceMax,
                 accessibilityIdentifier: "quick_prefs_draw_distance",
                 onEditingChanged: { editing in
                     if !editing {
@@ -557,18 +563,18 @@ struct QuickPrefsView: View {
                         bridge.setDrawDistance(Int(drawDistanceDraft.rounded()))
                     }
                 },
-                formatValue: { QuickPrefsMath.drawDistanceLabel(Float($0)) }
+                formatValue: { QuickPrefsMath.drawDistanceLabel($0) }
             )
             AccessibleLabeledSlider(
                 label: "Max Avatar Complexity",
                 value: $complexityDraft,
-                range: Double(QuickPrefsMath.complexityMin)...Double(QuickPrefsMath.complexityMax),
+                range: Float(QuickPrefsMath.complexityMin)...Float(QuickPrefsMath.complexityMax),
                 accessibilityIdentifier: "quick_prefs_max_complexity",
                 onEditingChanged: { editing in
                     if !editing {
                         // T17: writes multiples of 5,000 only.
-                        let quantised = QuickPrefsMath.quantiseComplexity(Float(complexityDraft))
-                        complexityDraft = Double(quantised)
+                        let quantised = QuickPrefsMath.quantiseComplexity(complexityDraft)
+                        complexityDraft = Float(quantised)
                         bridge.setQuickPrefsMaxAvatarComplexity(quantised)
                     }
                 },
