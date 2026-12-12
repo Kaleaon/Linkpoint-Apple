@@ -35,6 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
@@ -123,44 +124,14 @@ struct InventoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                headerRow
-                if bridge.unpackProgress != .idle {
-                    InventoryUnpackStatusBanner(
-                        state: bridge.unpackProgress,
-                        onDismiss: { bridge.dismissUnpackProgress() },
-                        onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
-                }
-                searchField
-                filterTabRow
-                if let error {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if canRetryInventoryLoad {
-                            Button("Retry") { inventoryLoadAttempt += 1 }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("inventory_retry_load")
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
-                    emptyState
-                } else {
-                    entryList
-                }
-                if isSelecting {
-                    bulkActionToolbar
+        Group {
+            if embeddedInNavigationStack {
+                inventoryBody
+            } else {
+                NavigationStack {
+                    inventoryBody
                 }
             }
-            .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
-            .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { bridge.refreshInventorySnapshot() }
         .onDisappear { cancelDeepSearch() }
@@ -269,6 +240,22 @@ struct InventoryView: View {
                 onUnpackBox: { item in
                     activeSheetTarget = nil
                     bridge.unpackBoxItem(item: item)
+                },
+                onWear: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.wearItem(item) }
+                },
+                onTakeOff: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.takeOffOrDetachItem(item) }
+                },
+                onAttach: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.attachItem(item) }
+                },
+                onDetach: { item in
+                    activeSheetTarget = nil
+                    Task { _ = await bridge.wearablesController.takeOffOrDetachItem(item) }
                 })
         }
         .sheet(item: $moveRequest) { request in
@@ -439,9 +426,8 @@ struct InventoryView: View {
                 onClose: { readingNotecard = nil })
         }
         .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { _ in
-                // D342.3: no J2K fetch source on iOS yet.
-                .failure(TexturePreviewLoadError.noFetchSource)
+            InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                await bridge.loadTexturePreview(assetId: assetId)
             }, onDismiss: { previewingTexture = nil })
         }
         .sheet(item: $notecardEditorMode) { mode in
@@ -460,6 +446,45 @@ struct InventoryView: View {
         }
     }
 
+    private var inventoryBody: some View {
+        VStack(spacing: 0) {
+            headerRow
+            if bridge.unpackProgress != .idle {
+                InventoryUnpackStatusBanner(
+                    state: bridge.unpackProgress,
+                    onDismiss: { bridge.dismissUnpackProgress() },
+                    onDeleteBox: { bridge.deleteUnpackedBox(localId: $0) })
+            }
+            InventoryWearablesNoticeBanner(controller: bridge.wearablesController)
+            searchField
+            filterTabRow
+            if let error {
+                VStack(alignment: .leading, spacing: 4) {
+                    AccessibleStatusBanner(error, role: .error, font: .caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if canRetryInventoryLoad {
+                        Button("Retry") { inventoryLoadAttempt += 1 }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("inventory_retry_load")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
+                emptyState
+            } else {
+                entryList
+            }
+            if isSelecting {
+                bulkActionToolbar
+            }
+        }
+        .navigationTitle(visible.isGlobalSearch ? "Search Results" : (currentFolder?.name ?? "Inventory"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
     // MARK: - Header, search, list
 
     private var headerRow: some View {
@@ -476,7 +501,7 @@ struct InventoryView: View {
             if loading || mutationBusy {
                 ProgressView()
                     .padding(.trailing, 8)
-                    .accessibilityLabel("Loading inventory")
+                    .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
             if isTrash && bridge.supportsPurgeInventoryFolder, let folder = currentFolder {
@@ -1009,60 +1034,53 @@ private struct InventoryFolderRow: View {
     let onOpenActions: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            if isSelecting {
-                if isSelectable {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "lock.fill")
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-            }
-            Image(systemName: "folder.fill")
-                .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(folder.name)
-                    .lineLimit(1)
-                    .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
-                if showLocation, let parentId = folder.parentId {
-                    Text(snapshot.folderBreadcrumb(parentId))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-            if !isSelecting {
-                Button {
-                    onOpenActions()
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Folder actions")
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isSelecting && !isSelectable { return }
-            onOpen()
-        }
-        .onLongPressGesture {
-            if isSelecting && !isSelectable { return }
-            onOpenActions()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            isSelecting && !isSelectable
+        AccessibleActionRow(
+            accessibilityLabel: isSelecting && !isSelectable
                 ? "Protected system folder, \(folder.name), cannot be selected"
-                : "Folder, \(folder.name)"
-        )
-        .accessibilityAddTraits(isSelecting && isSelected ? [.isButton, .isSelected] : .isButton)
+                : "Folder, \(folder.name)",
+            action: {
+                if isSelecting && !isSelectable { return }
+                onOpen()
+            },
+            enabled: !(isSelecting && !isSelectable),
+            isSelected: isSelecting && isSelected,
+            secondaryActionName: isSelecting ? nil : "Folder actions",
+            secondaryAction: isSelecting ? nil : onOpenActions,
+            onLongPress: {
+                if isSelecting && !isSelectable { return }
+                onOpenActions()
+            }
+        ) {
+            HStack(spacing: 12) {
+                if isSelecting {
+                    if isSelectable {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                Image(systemName: "folder.fill")
+                    .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(folder.name)
+                        .lineLimit(1)
+                        .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
+                    if showLocation, let parentId = folder.parentId {
+                        Text(snapshot.folderBreadcrumb(parentId))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        } secondaryLabel: {
+            Image(systemName: "ellipsis")
+        }
     }
 }
 
@@ -1099,43 +1117,37 @@ private struct InventoryItemRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            if isSelecting {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                    .accessibilityHidden(true)
-            }
-            if let icon = leadingIcon {
-                Image(systemName: icon)
-                    .foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text((isFavourite ? "★ " : "") + item.name)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            if !isSelecting {
-                Button {
-                    onOpenActions()
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(minWidth: 44, minHeight: 44)
+        AccessibleActionRow(
+            accessibilityLabel: "\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)",
+            action: onPrimaryTap,
+            isSelected: isSelecting && isSelected,
+            secondaryActionName: isSelecting ? nil : "Item actions",
+            secondaryAction: isSelecting ? nil : onOpenActions,
+            onLongPress: onOpenActions
+        ) {
+            HStack(spacing: 12) {
+                if isSelecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityLabel("Item actions")
-                .buttonStyle(.plain)
+                if let icon = leadingIcon {
+                    Image(systemName: icon)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text((isFavourite ? "★ " : "") + item.name)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
+        } secondaryLabel: {
+            Image(systemName: "ellipsis")
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onPrimaryTap)
-        .onLongPressGesture(perform: onOpenActions)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)")
-        .accessibilityAddTraits(isSelecting && isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -1167,6 +1179,10 @@ private struct InventoryActionSheetView: View {
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
+    let onWear: (InventoryItemInfo) -> Void
+    let onTakeOff: (InventoryItemInfo) -> Void
+    let onAttach: (InventoryItemInfo) -> Void
+    let onDetach: (InventoryItemInfo) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -1192,6 +1208,7 @@ private struct InventoryActionSheetView: View {
                         Text(target.name)
                             .font(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h2)
                         Text(meta)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1213,6 +1230,75 @@ private struct InventoryActionSheetView: View {
                                     ? "Remove from Favourites" : "Favourite",
                                 systemImage: bridge.isInventoryFavourite(itemId: item.id)
                                     ? "star.slash" : "star")
+                        }
+                        let wearableSpec = InventoryWearableActionSpec.evaluate(
+                            item: item,
+                            snapshot: snapshot,
+                            worn: bridge.wearablesController.wornSorted)
+                        if wearableSpec.showsWearRow {
+                            Button {
+                                onWear(item)
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Wear")
+                                        if let subtitle = wearableSpec.wearSubtitle {
+                                            Text(subtitle)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                } icon: {
+                                    Image(systemName: "tshirt")
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_wear")
+                        }
+                        if wearableSpec.showsTakeOffRow {
+                            Button {
+                                onTakeOff(item)
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Take Off")
+                                        Text(wearableSpec.takeOffSubtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(
+                                                wearableSpec.isMandatoryBodyPart
+                                                    ? Color.primary.opacity(
+                                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                                                    : .secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "minus.circle")
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .disabled(!wearableSpec.takeOffEnabled)
+                            .opacity(
+                                wearableSpec.takeOffEnabled
+                                    ? 1.0
+                                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                            .accessibilityIdentifier("inventory_sheet_take_off")
+                        }
+                        if wearableSpec.showsAttachRow {
+                            Button {
+                                onAttach(item)
+                            } label: {
+                                Label("Attach", systemImage: "paperclip")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_attach")
+                        }
+                        if wearableSpec.showsDetachRow {
+                            Button {
+                                onDetach(item)
+                            } label: {
+                                Label("Detach", systemImage: "xmark.circle")
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inventory_sheet_detach")
                         }
                         switch item.assetType {
                         case InventoryActionLogic.assetLandmark:
@@ -1255,29 +1341,15 @@ private struct InventoryActionSheetView: View {
                         default:
                             EmptyView()
                         }
-                        if caps.canWearOrAttach {
-                            if item.assetType == InventoryActionLogic.assetClothing
-                                || item.assetType == InventoryActionLogic.assetBodyPart {
-                                Button {
-                                    onWearOrAttach(item, true)
-                                } label: {
-                                    Label("Wear", systemImage: "tshirt")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_wear")
-                            } else {
-                                Button {
-                                    onWearOrAttach(item, true)
-                                } label: {
-                                    Label("Attach", systemImage: "figure.stand")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_attach")
-                                Button {
-                                    onWearOrAttach(item, false)
-                                } label: {
-                                    Label("Add", systemImage: "plus.circle")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_add_attachment")
+                        if caps.canWearOrAttach,
+                           item.assetType != InventoryActionLogic.assetClothing,
+                           item.assetType != InventoryActionLogic.assetBodyPart {
+                            Button {
+                                onWearOrAttach(item, false)
+                            } label: {
+                                Label("Add", systemImage: "plus.circle")
                             }
+                            .accessibilityIdentifier("inventory_sheet_add_attachment")
                         }
                         if caps.canRezInWorld {
                             Button {
@@ -1353,6 +1425,17 @@ private struct InventoryActionSheetView: View {
                             Label("Move to Trash", systemImage: "trash")
                         }
                     }
+                    if caps.canEmptyTrashWithConfirm && bridge.supportsPurgeInventoryFolder,
+                       case .folder(let folder) = target {
+                        Button(role: .destructive) {
+                            onEmptyTrashRequest(folder)
+                        } label: {
+                            Label("Empty Trash…", systemImage: "trash.slash")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel("Empty Trash")
+                        .accessibilityIdentifier("inventory_sheet_empty_trash")
+                    }
                     if caps.canDeletePermanentlyWithConfirm {
                         Button(role: .destructive) {
                             onDeletePermanentlyRequest(target)
@@ -1366,6 +1449,22 @@ private struct InventoryActionSheetView: View {
                         Text("Protected system folders cannot be renamed, moved, or deleted.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+                }
+                if case .item(let item) = target {
+                    let wearableSpec = InventoryWearableActionSpec.evaluate(
+                        item: item,
+                        snapshot: snapshot,
+                        worn: bridge.wearablesController.wornSorted)
+                    if wearableSpec.isMandatoryBodyPart {
+                        Section {
+                            Text(wearableSpec.mandatoryRefusalNotice)
+                                .font(.caption)
+                                .foregroundStyle(
+                                    Color.primary.opacity(
+                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
+                                .accessibilityIdentifier("inventory_sheet_body_part_notice")
+                        }
                     }
                 }
             }
@@ -1465,27 +1564,36 @@ private struct InventoryMovePickerView: View {
                 } else {
                     List(destinations) { dest in
                         let isCurrentParent = dest.id == currentParentId
-                        HStack(spacing: 12) {
-                            Image(systemName: "folder.fill")
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                    .lineLimit(1)
-                                Text(isCurrentParent
-                                     ? "\(snapshot.folderBreadcrumb(dest.id)) · Current folder"
-                                     : snapshot.folderBreadcrumb(dest.id))
-                                    .font(.caption)
+                        let breadcrumb = snapshot.folderBreadcrumb(dest.id)
+                        AccessibleActionRow(
+                            accessibilityLabel: isCurrentParent
+                                ? "\(breadcrumb), current folder"
+                                : "Move to \(breadcrumb)",
+                            accessibilityHint: isCurrentParent
+                                ? "Current parent folder, unavailable as a move destination."
+                                : "Double-tap to move here.",
+                            action: {
+                                guard !isCurrentParent else { return }
+                                onPick(dest)
+                            },
+                            enabled: !isCurrentParent
+                        ) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "folder.fill")
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(dest.name.isEmpty ? "My Inventory" : dest.name)
+                                        .lineLimit(1)
+                                    Text(isCurrentParent
+                                         ? "\(breadcrumb) · Current folder"
+                                         : breadcrumb)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
                             }
                         }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            guard !isCurrentParent else { return }
-                            onPick(dest)
-                        }
-                        .accessibilityLabel("Move to \(snapshot.folderBreadcrumb(dest.id))")
                     }
                     .listStyle(.plain)
                 }
@@ -1527,13 +1635,10 @@ private struct InventoryNotecardReaderView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if loading {
-                        ProgressView("Loading notecard…")
-                            .frame(maxWidth: .infinity, alignment: .center)
+                        AccessibleLoadingRow("Loading notecard…")
                             .padding(.vertical, 24)
                     } else if let error {
-                        Text(error)
-                            .font(.body)
-                            .foregroundStyle(.red)
+                        AccessibleStatusBanner(error, role: .error, font: .body)
                         Button("Retry") { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
@@ -1544,8 +1649,7 @@ private struct InventoryNotecardReaderView: View {
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
-                            Text("Embedded SLurl Destinations")
-                                .font(.headline)
+                            AccessibleSectionHeader("Embedded SLurl Destinations")
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)
@@ -1574,6 +1678,33 @@ private struct InventoryNotecardReaderView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Wearables notice banner
+
+private struct InventoryWearablesNoticeBanner: View {
+    @ObservedObject var controller: WearablesController
+
+    var body: some View {
+        if let notice = controller.lastNotice {
+            HStack(alignment: .center, spacing: 8) {
+                Text(notice)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Dismiss") {
+                    controller.clearNotice()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inventory_wearables_notice_dismiss")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
     }
 }

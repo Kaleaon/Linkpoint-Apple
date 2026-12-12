@@ -62,31 +62,32 @@ import UIKit
 /// group and clears, exactly like the trunk's LaunchedEffect on
 /// `groupTarget`.
 struct GroupChatView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let groupId = openGroupId {
-                    GroupSessionView(
-                        groupId: groupId,
-                        groupName: openGroupName,
-                        onBack: { openGroupId = nil }
-                    )
-                } else {
-                    GroupConversationListView(
-                        onOpen: { id, name in
-                            openGroupId = id
-                            openGroupName = name
-                        }
-                    )
-                }
+        Group {
+            if let groupId = openGroupId {
+                GroupSessionView(
+                    groupId: groupId,
+                    groupName: openGroupName,
+                    onBack: { openGroupId = nil }
+                )
+            } else {
+                GroupConversationListView(
+                    onOpen: { id, name in
+                        openGroupId = id
+                        openGroupName = name
+                    }
+                )
             }
-            .navigationTitle("Groups")
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .linkpointSheetChrome(
+            title: "Groups",
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
         .onAppear {
             bridge.refreshGroupChat()
         }
@@ -286,70 +287,75 @@ private struct GroupSessionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.backward")
-                        .frame(minWidth: 48, minHeight: 48)
-                }
-                .accessibilityLabel("Back to groups")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(resolvedName)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(groupSessionStatus(isActive: isActive))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(action: { showNotices.toggle() }) {
-                    Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_notices_toggle")
-                // Mirror cycle 139 (chat modernisation): the
-                // per-group snooze control — a Menu, not a desktop
-                // JOptionPane dialog. A snoozed group offers only
-                // "Turn snooze off"; an unsnoozed group offers the
-                // three Catznip durations. The group's chat still
-                // renders here while snoozed; only the notification
-                // surfaces go quiet.
-                Menu {
-                    if bridge.isGroupSnoozed(groupId: groupId) {
-                        Button("Turn snooze off") {
-                            bridge.unsnoozeGroup(groupId: groupId)
-                        }
-                    } else {
-                        Button("Snooze for 1 hour") {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
-                        }
-                        Button("Snooze for 8 hours") {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
-                        }
-                        Button("Snooze until I turn it back on") {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
-                        }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.backward")
+                            .frame(minWidth: 48, minHeight: 48)
                     }
-                } label: {
-                    Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
-                        .labelStyle(.titleAndIcon)
+                    .accessibilityLabel("Back to groups")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(resolvedName)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .linkpointHeading(.h1)
+                        Text(groupSessionStatus(isActive: isActive))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_snooze_button")
-                if isActive {
-                    Button("Leave") {
-                        bridge.leaveGroupChat(groupId: groupId)
-                        onBack()
+                WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    Button(action: { showNotices.toggle() }) {
+                        Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
+                            .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 48)
-                    .accessibilityIdentifier("group_session_leave_button")
+                    .accessibilityIdentifier("group_session_notices_toggle")
+                    // Mirror cycle 139 (chat modernisation): the
+                    // per-group snooze control — a Menu, not a desktop
+                    // JOptionPane dialog. A snoozed group offers only
+                    // "Turn snooze off"; an unsnoozed group offers the
+                    // three Catznip durations. The group's chat still
+                    // renders here while snoozed; only the notification
+                    // surfaces go quiet.
+                    Menu {
+                        if bridge.isGroupSnoozed(groupId: groupId) {
+                            Button("Turn snooze off") {
+                                bridge.unsnoozeGroup(groupId: groupId)
+                            }
+                        } else {
+                            Button("Snooze for 1 hour") {
+                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
+                            }
+                            Button("Snooze for 8 hours") {
+                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
+                            }
+                            Button("Snooze until I turn it back on") {
+                                bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
+                            }
+                        }
+                    } label: {
+                        Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("group_session_snooze_button")
+                    if isActive {
+                        Button("Leave") {
+                            bridge.leaveGroupChat(groupId: groupId)
+                            onBack()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("group_session_leave_button")
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -414,6 +420,8 @@ private struct GroupSessionNoticeListView: View {
 /// the trunk's primary / tertiary split, translated to the iOS
 /// theme (no palette values invented).
 private struct GroupTranscriptView: View {
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let lines: [GroupChatEntry]
 
     var body: some View {
@@ -454,6 +462,7 @@ private struct GroupTranscriptView: View {
                                         .fontWeight(.bold)
                                         .foregroundStyle(Color.accentColor)
                                         .accessibilityLabel("\(line.fromName) mentioned you")
+                                        .linkpointPoliteStatus("\(line.fromName) mentioned you")
                                 }
                             }
                             .id(line.id)
@@ -470,7 +479,10 @@ private struct GroupTranscriptView: View {
             }
             .onChange(of: lines.count) { _, _ in
                 if let last = lines.last {
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if AccessibilityMotion.shouldReduceMotion(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {
@@ -559,7 +571,6 @@ private struct GroupSessionComposerView: View {
 /// shares a temp .ics file through ShareLink; the file is written
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
-    @EnvironmentObject private var bridge: SessionBridge
     let notice: GroupNoticeRow
     var showGroupName: Bool = true
 
@@ -582,6 +593,7 @@ struct GroupNoticeCardView: View {
                 Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
                     .font(.subheadline)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h3)
                 Spacer()
                 Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
                     .font(.caption)
@@ -599,9 +611,14 @@ struct GroupNoticeCardView: View {
             }
             HStack {
                 Spacer()
-                if let url = icsFileURL(for: notice) {
+                let transferable = GroupNoticeIcsTransferable(notice: notice)
+                if transferable.canExport {
+                    let previewTitle = notice.subject.isEmpty ? "Group Notice" : notice.subject
                     if isEventLike {
-                        ShareLink(item: url) {
+                        ShareLink(
+                            item: transferable,
+                            preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
+                        ) {
                             Label("Add Event (.ics)", systemImage: "calendar")
                         }
                         .buttonStyle(.borderedProminent)
@@ -609,7 +626,10 @@ struct GroupNoticeCardView: View {
                         .frame(minHeight: 48)
                         .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
                     } else {
-                        ShareLink(item: url) {
+                        ShareLink(
+                            item: transferable,
+                            preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
+                        ) {
                             Label("Export .ics", systemImage: "calendar")
                         }
                         .buttonStyle(.bordered)
@@ -624,22 +644,6 @@ struct GroupNoticeCardView: View {
         .background(Color.secondary.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("group_notice_card_\(notice.id.uuidString)")
-    }
-
-    /// Write the notice's .ics text to a temp file for the
-    /// ShareLink. A nil build (unbuildable event) hides the
-    /// export button rather than sharing a broken file.
-    private func icsFileURL(for notice: GroupNoticeRow) -> URL? {
-        let event = GroupIcs.event(for: notice)
-        guard let text = GroupIcs.build(event) else { return nil }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(GroupIcs.fileName(summary: event.summary))
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return url
-        } catch {
-            return nil
-        }
     }
 }
 
@@ -741,6 +745,7 @@ struct PendingOffersBannerView: View {
                     Text(first.badgeTitle)
                         .font(.subheadline)
                         .fontWeight(.bold)
+                        .linkpointHeading(.h2)
                     if let chip = first.assetTypeChip {
                         Text(chip)
                             .font(.caption)
@@ -778,6 +783,30 @@ struct PendingOffersBannerView: View {
             .padding(.vertical, 10)
             .background(Color.accentColor.opacity(0.15))
             .accessibilityIdentifier("pending_offers_banner")
+            .linkpointPoliteStatus(offerAnnouncement(for: first))
+        }
+    }
+
+    private func offerAnnouncement(for offer: PendingOfferRow) -> String {
+        switch offer {
+        case .inventory(_, _, let fromName, let text, let assetType, _, _):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let item = text.isEmpty ? assetTypeLabel(for: assetType) : text
+            return "\(offer.badgeTitle) from \(sender): \(item)"
+        case .groupInvite(_, let groupId, let fromName, _, _, _, _, _):
+            let groupName = bridge.groupMemberships.first { $0.id == groupId }?.name ?? "a group"
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return "\(offer.badgeTitle) to \(groupName) from \(sender)"
+        case .lure(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
+        case .friend(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
         }
     }
 }
@@ -810,6 +839,7 @@ private struct PendingOfferBodyView: View {
             Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
                 .font(.headline)
                 .fontWeight(.bold)
+                .linkpointHeading(.h3)
             Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
                 .font(.body)
             if let fee = offer.feeBadgeText {

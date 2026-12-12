@@ -112,43 +112,34 @@ import SwiftUI
 enum WorldInputSettingsStore {
     static let fileName = "world-input-settings.txt"
 
+    private static let store = AccountFileStore(
+        category: "world-input",
+        sanitizationPolicy: .preserveUnderscoreRuns
+    )
+
     /// The account's world-input directory:
     /// Application Support/linkpoint/world-input/
     /// <grid>_<name>/. The name is sanitized the same way
     /// as the accessibility settings' file name.
     static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(AccessibilitySettingsStore.sanitize(gridKey))_\(AccessibilitySettingsStore.sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("world-input", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        store.directory(gridKey: gridKey, name: name)
     }
 
     /// The account's settings file URL.
     static func settingsURL(gridKey: String, name: String) -> URL? {
-        settingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
+        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// True when the account has a settings file on disk.
     static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        store.exists(fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// The account's stored config, or nil when no file
     /// exists (the caller falls back to the viewer
     /// defaults — a missing file is not an error).
     static func load(gridKey: String, name: String) -> WorldInputConfig? {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let text = store.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
             return nil
         }
         return WorldInputConfig.parse(text)
@@ -159,19 +150,7 @@ enum WorldInputSettingsStore {
     /// in-memory value — the write-then-update rule).
     @discardableResult
     static func save(_ config: WorldInputConfig, gridKey: String, name: String) -> Bool {
-        guard let directory = settingsDirectory(gridKey: gridKey, name: name),
-              let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
-            try config.serialize().write(
-                to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        store.saveString(config.serialize(), fileName: fileName, gridKey: gridKey, name: name)
     }
 }
 
@@ -238,6 +217,10 @@ final class WorldRebindCapture: ObservableObject {
 struct WorldInputSettingsView: View {
     @ObservedObject var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
+    /// Routes movement control style changes through
+    /// `SessionBridge.setMovementControlStyle(_:)` so the virtual joystick
+    /// resets to neutral on every style switch.
+    var onControlStyleChange: ((MovementControlStyle) -> Void)? = nil
 
     @StateObject private var capture = WorldRebindCapture()
     @State private var showingCapture = false
@@ -395,8 +378,12 @@ struct WorldInputSettingsView: View {
             }
         }
         .navigationTitle("Controls")
+        .onAppear {
+            controlStyle = MovementPreferences.controlStyle()
+            horizontalMode = MovementPreferences.horizontalMode()
+        }
         .onChange(of: controlStyle) { _, next in
-            MovementPreferences.setControlStyle(next)
+            applyControlStyleChange(next)
         }
         .onChange(of: horizontalMode) { _, next in
             MovementPreferences.setHorizontalMode(next)
@@ -468,6 +455,7 @@ struct WorldInputSettingsView: View {
                 if let action = capture.action {
                     Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
                         .font(.headline)
+                        .linkpointHeading(.h2)
                 }
                 Text("Press Esc to cancel or Tab to navigate dialog actions.")
                     .font(.callout)
@@ -518,6 +506,11 @@ struct WorldInputSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
+            .background(
+                WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            )
             .navigationTitle("Rebind key")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -545,6 +538,18 @@ struct WorldInputSettingsView: View {
             .onChange(of: capture.cancelled) { _, cancelled in
                 if cancelled { showingCapture = false }
             }
+        }
+    }
+
+    /// Applies a movement control style switch, delegating to the bridge
+    /// choke point when provided and always resetting the touch joystick
+    /// to neutral so a stale stick cannot keep driving movement.
+    func applyControlStyleChange(_ next: MovementControlStyle) {
+        if let onControlStyleChange {
+            onControlStyleChange(next)
+        } else {
+            MovementPreferences.setControlStyle(next)
+            controller.setTouchJoystick(.neutral)
         }
     }
 

@@ -62,8 +62,7 @@ struct MotionInterpolationView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // VelocityInterpolate — Toggle, default ON (1).
                     VStack(alignment: .leading, spacing: 4) {
@@ -158,6 +157,7 @@ struct MotionInterpolationView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Frame tick")
                             .font(.headline)
+                            .linkpointHeading(.h3)
                         Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -171,7 +171,6 @@ struct MotionInterpolationView: View {
                     Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
                 }
             }
-            .navigationTitle("Motion Smoothing")
-        }
+            .linkpointSheetChrome(title: "Motion Smoothing")
     }
 }

@@ -148,6 +148,7 @@ struct LodDebugOverlayView: View {
             Text("MESH LOD")
                 .font(.headline)
                 .accessibilityLabel("Mesh L O D debug overlay")
+                .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {
                 Text("Drawn by detail:")

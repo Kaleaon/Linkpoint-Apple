@@ -91,6 +91,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// root is per-account, so there is nothing to manage until
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
@@ -100,8 +101,7 @@ struct CacheSettingsView: View {
     private var isEnabled: Bool { bridge.cachePreferences.isEnabled }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // Budget — used / limit + free space, the
                     // trunk's "Cache Budget & Location" panel
@@ -223,9 +223,8 @@ struct CacheSettingsView: View {
                     Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
                 }
             }
-            .navigationTitle("Cache")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
                     Button("Refresh") { bridge.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!bridge.cacheReady)
@@ -246,7 +245,10 @@ struct CacheSettingsView: View {
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue
             }
-        }
+            .linkpointSheetChrome(
+                title: "Cache",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var usedText: String {

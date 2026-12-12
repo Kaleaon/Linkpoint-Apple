@@ -298,6 +298,69 @@ enum MoreScreen: String, CaseIterable {
     var testTag: String {
         "more_item_" + MoreHubStyle.snakeCase(rawValue)
     }
+
+    /// iOS routing table for every `MoreScreen` destination:
+    /// 6 directly backed views, `.sound` → `VoiceModerationView`,
+    /// `.settings` → `SettingsHubView`, and the 9 unbuilt cases
+    /// mapped to `.unavailable(self)` so no tap fails silently.
+    var route: MoreScreenRoute {
+        switch self {
+        case .inventory: return .inventory
+        case .groups: return .groups
+        case .gestures: return .gestures
+        case .assetUpload: return .assetUpload
+        case .controls: return .controls
+        case .diagnostics: return .diagnostics
+        case .sound: return .sound
+        case .settings: return .settings
+        case .outfits, .gridSearch, .areaSearch, .objects,
+             .parcel, .contacts, .blocked, .calendar,
+             .developerSettings:
+            return .unavailable(self)
+        }
+    }
+}
+
+/// Pure, testable iOS destination routing for `MoreScreen`.
+enum MoreScreenRoute: Equatable {
+    case inventory
+    case groups
+    case gestures
+    case assetUpload
+    case controls
+    case diagnostics
+    case sound
+    case settings
+    case unavailable(MoreScreen)
+}
+
+/// Honest unavailable-destination descriptor presented when a user
+/// taps a `MoreScreen` destination or profile action that does not
+/// have an iOS view yet.
+struct UnavailableFeatureNotice: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let message: String
+    let sfSymbol: String
+
+    static let profile = UnavailableFeatureNotice(
+        id: "profile",
+        title: "Resident Profile",
+        subtitle: "Bio, picks, groups & account details",
+        message: "Resident profile viewing and editing is not available on iOS yet. You can still update your presence status and switch accounts from the Account Hub.",
+        sfSymbol: "person.crop.circle"
+    )
+
+    static func forScreen(_ screen: MoreScreen) -> UnavailableFeatureNotice {
+        UnavailableFeatureNotice(
+            id: screen.rawValue,
+            title: screen.label,
+            subtitle: screen.subtitle,
+            message: "\(screen.label) is not available on iOS yet. This destination will appear here once its native iOS view lands.",
+            sfSymbol: screen.sfSymbol
+        )
+    }
 }
 
 /// The presence status the profile card shows — Android
@@ -695,6 +758,7 @@ struct MoreSectionTitleView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 sectionMark(chrome)
+                #if canImport(UIKit)
                 Text(theme.header(title))
                     .font(.system(size: 14, weight: .semibold))
                     .tracking(theme.layout.headerLetterSpacing)
@@ -703,6 +767,19 @@ struct MoreSectionTitleView: View {
                             ? theme.scheme.secondary.color
                             : theme.scheme.primary.color)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
+                #else
+                Text(theme.header(title))
+                    .font(.system(size: 14, weight: .semibold))
+                    .tracking(theme.layout.headerLetterSpacing)
+                    .foregroundStyle(
+                        MoreHubStyle.sectionTitleIsSecondary(chrome)
+                            ? theme.scheme.secondary.color
+                            : theme.scheme.primary.color)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHeading(.h2)
+                #endif
             }
             if MoreHubStyle.sectionTitleHasDivider(chrome) {
                 Spacer()

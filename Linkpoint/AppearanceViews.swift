@@ -37,9 +37,9 @@
 import SwiftUI
 
 struct AppearanceView: View {
+    var embeddedInNavigationStack: Bool = false
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
     @State private var family: PaletteFamily = .all
 
     /// Which preset groups are expanded — empty at first, so all
@@ -51,6 +51,7 @@ struct AppearanceView: View {
     /// re-creation — expansion is never persisted to the account
     /// file, only the selected palette is.
     @State private var expandedGroups: Set<PaletteFamily> = []
+    @State private var expandAllHapticCount = 0
 
     /// The groups this sheet renders: all four in trunk order
     /// when the filter is All, the single selected family
@@ -69,8 +70,7 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // The live preview card (cycle 350, R2): Android
                     // mounts `LiveDesignPreviewCard` first in the
@@ -101,11 +101,14 @@ struct AppearanceView: View {
                     )
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Layout pack"))
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .accessibilityAddTraits(.isHeader)
+                    AccessibleSectionHeader(
+                        "Layout pack",
+                        level: .h2,
+                        useThemeHeaderCasing: true,
+                        font: .headline,
+                        fontWeight: .semibold,
+                        foregroundColor: theme.scheme.primary.color
+                    )
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
                         .font(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -133,13 +136,17 @@ struct AppearanceView: View {
                     // DisclosureGroup whose rows appear only while
                     // it is expanded.
                     HStack(alignment: .center) {
-                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
-                            .accessibilityAddTraits(.isHeader)
+                        AccessibleSectionHeader(
+                            "Colour Presets (\(Palettes.all.count))",
+                            level: .h2,
+                            useThemeHeaderCasing: true,
+                            font: .headline,
+                            fontWeight: .semibold,
+                            foregroundColor: theme.scheme.primary.color
+                        )
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
+                            expandAllHapticCount += 1
                             if allVisibleExpanded {
                                 expandedGroups.subtract(groupsToRender)
                             } else {
@@ -150,6 +157,7 @@ struct AppearanceView: View {
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                        .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
                     }
                     ActivePresetSummaryCard(
                         palette: activePalette,
@@ -197,14 +205,11 @@ struct AppearanceView: View {
                 }
                 .padding()
             }
-            .navigationTitle(theme.header("Theme & Layout"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
             .background(theme.scheme.background.color)
-        }
+            .linkpointSheetChrome(
+                title: theme.header("Theme & Layout"),
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 }
 
@@ -564,7 +569,7 @@ private struct ActivePresetSummaryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
-                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }
@@ -592,6 +597,7 @@ private struct PresetGroupSection: View {
     var selectedKey: String
 
     @Environment(\.linkpointTheme) private var theme
+    @State private var toggleHapticCount = 0
 
     private var containsActive: Bool { activePalette.family == group }
     private var groupAccent: Color { theme.presetGroupAccent(group).color }
@@ -611,7 +617,10 @@ private struct PresetGroupSection: View {
         DisclosureGroup(
             isExpanded: Binding(
                 get: { isExpanded },
-                set: { _ in onToggle() }
+                set: { _ in
+                    toggleHapticCount += 1
+                    onToggle()
+                }
             )
         ) {
             VStack(alignment: .leading, spacing: 8) {
@@ -639,6 +648,7 @@ private struct PresetGroupSection: View {
             .frame(minHeight: 56)
         }
         .accessibilityIdentifier("preset_group_toggle_\(group.tagName)")
+        .gatedSensoryFeedback(.impact(weight: .light), trigger: toggleHapticCount)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
@@ -671,7 +681,11 @@ private struct PresetGroupHeaderStrip: View {
 
     @Environment(\.linkpointTheme) private var theme
 
-    private var groupAccent: Color { theme.presetGroupAccent(group).color }
+    private var groupAccentRGB: LinkpointRGB { theme.presetGroupAccent(group) }
+    private var groupAccent: Color { groupAccentRGB.color }
+    private var headerSurface: LinkpointRGB {
+        isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow
+    }
 
     /// The Android `PresetGroupHeaderStrip` marker — the trunk `when`
     /// arms, via `SettingsThemeStyle.headerMark(for:)` (cycle 349):
@@ -719,11 +733,16 @@ private struct PresetGroupHeaderStrip: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
                         .lineLimit(1)
+                        .linkpointHeading(.h3)
                     if let name = activePresetName {
                         Text(name)
                             .font(.caption2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
+                            .foregroundStyle(
+                                theme.tintedCapsuleForeground(
+                                    theme.scheme.primary,
+                                    on: headerSurface
+                                ).color)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
@@ -752,7 +771,11 @@ private struct PresetGroupHeaderStrip: View {
             Text("\(count) presets")
                 .font(.caption2)
                 .fontWeight(.semibold)
-                .foregroundStyle(groupAccent)
+                .foregroundStyle(
+                    theme.tintedCapsuleForeground(
+                        groupAccentRGB,
+                        on: headerSurface
+                    ).color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())
@@ -766,11 +789,15 @@ private struct PaletteRow: View {
     var onTap: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @State private var selectHapticCount = 0
 
     private static let swatchTokens = ["bg", "surf", "pri", "sec", "sec2"]
 
     var body: some View {
-        Button(action: onTap) {
+        Button(action: {
+            selectHapticCount += 1
+            onTap()
+        }) {
             HStack(spacing: 10) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
@@ -826,5 +853,6 @@ private struct PaletteRow: View {
         .accessibilityLabel("\(palette.name), \(palette.light ? "Light theme" : "Dark theme"), \(palette.note)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("palette_\(palette.key)")
+        .gatedSensoryFeedback(.selection, trigger: selectHapticCount)
     }
 }
