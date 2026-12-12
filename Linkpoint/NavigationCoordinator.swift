@@ -466,6 +466,19 @@ final class NavigationCoordinator: ObservableObject {
             } else {
                 failAttempt(attemptId: attemptId, reason: "Could not start landmark teleport.")
             }
+        case .slurl(let destination):
+            switch driver.dispatchTeleportNamedRegion(
+                regionName: destination.region,
+                x: Float(destination.x),
+                y: Float(destination.y),
+                z: Float(destination.z),
+                gridHost: destination.gridHost
+            ) {
+            case .success:
+                startTeleportObservationIfNeeded()
+            case .failure(let err):
+                failAttempt(attemptId: attemptId, reason: err.message)
+            }
         case .namedRegion(let regionName, let x, let y, let z, let gridHost):
             switch driver.dispatchTeleportNamedRegion(regionName: regionName, x: x, y: y, z: z, gridHost: gridHost) {
             case .success:

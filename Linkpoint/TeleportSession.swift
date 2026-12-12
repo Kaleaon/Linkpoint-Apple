@@ -43,11 +43,12 @@ enum TeleportPhase: String, Equatable {
 }
 
 /// Typed teleport target so retries relaunch the exact destination
-/// kind (Home, landmark UUID, region handle + coords, or named region /
-/// SLurl) rather than falling back to Home.
+/// kind (Home, landmark UUID, SLurl, region handle + coords, or named
+/// region) rather than falling back to Home.
 enum TeleportTarget: Equatable, Hashable {
     case home
     case landmark(id: String, name: String)
+    case slurl(SlurlDestination)
     case regionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String)
     case namedRegion(regionName: String, x: Float, y: Float, z: Float, gridHost: String? = nil)
 
@@ -59,6 +60,8 @@ enum TeleportTarget: Equatable, Hashable {
         case .landmark(_, let name):
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? "Landmark" : trimmed
+        case .slurl(let destination):
+            return destination.toDisplayLabel()
         case .regionHandle(_, let x, let y, let z, let label):
             let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { return trimmed }
@@ -67,6 +70,9 @@ enum TeleportTarget: Equatable, Hashable {
             return "\(regionName) (\(Int(x)), \(Int(y)), \(Int(z)))"
         }
     }
+
+    /// Alias for `displayLabel` used by shell callers.
+    var displayDestination: String { displayLabel }
 
     /// Infer a typed target from a legacy string-only destination.
     static func inferred(from destination: String) -> TeleportTarget {
@@ -99,6 +105,11 @@ enum TeleportTarget: Equatable, Hashable {
 struct TeleportSessionState: Equatable {
     var active: Bool = true
     var destination: String
+    /// Shell-side typed destination retained across core progress
+    /// refreshes so `retryTeleport` can re-launch home, landmark,
+    /// or SLurl targets without losing the landmark UUID or SLurl
+    /// coordinates.
+    var target: TeleportTarget? = nil
     var regionName: String? = nil
     var phase: TeleportPhase = .initiating
     var stepPercent: Int = 10
@@ -112,9 +123,6 @@ struct TeleportSessionState: Equatable {
     var completedAt: Date? = nil
     /// Monotonic id of the teleport attempt this state belongs to.
     var attemptId: Int64 = 0
-    /// Typed target for reliable retry (Home, landmark UUID, region
-    /// handle, or named region / SLurl).
-    var target: TeleportTarget? = nil
 }
 
 /// Monotonic teleport-attempt epoch, mirroring the base's
@@ -148,38 +156,29 @@ final class TeleportSessionStore {
     /// Mirrors the base's `_teleportSession` StateFlow value.
     private(set) var session: TeleportSessionState?
 
-    /// Start a session for a typed `TeleportTarget`:
+    /// Start a session for a typed `target` (`ViewerSession.kt:290-301`):
     /// INITIATING at 15%, stamped with a fresh attempt id.
     @discardableResult
     func startTeleportSession(target: TeleportTarget) -> TeleportSessionState {
-        let label = target.displayLabel
-        let state = TeleportSessionState(
-            active: true,
-            destination: label,
-            phase: .initiating,
-            stepPercent: 15,
-            statusText: "Resolving \(label)...",
-            startedAt: Date(),
-            attemptId: epoch.next(),
-            target: target
-        )
-        session = state
-        return state
+        startTeleportSession(destination: target.displayLabel, target: target)
     }
 
     /// Start a session for `destination` (`ViewerSession.kt:290-301`):
     /// INITIATING at 15%, stamped with a fresh attempt id.
     @discardableResult
-    func startTeleportSession(destination: String, target: TeleportTarget? = nil) -> TeleportSessionState {
+    func startTeleportSession(
+        destination: String,
+        target: TeleportTarget? = nil
+    ) -> TeleportSessionState {
         let state = TeleportSessionState(
             active: true,
             destination: destination,
+            target: target,
             phase: .initiating,
             stepPercent: 15,
             statusText: "Resolving \(destination)...",
             startedAt: Date(),
-            attemptId: epoch.next(),
-            target: target ?? TeleportTarget.inferred(from: destination)
+            attemptId: epoch.next()
         )
         session = state
         return state
@@ -188,7 +187,7 @@ final class TeleportSessionStore {
     /// Advance the session (`ViewerSession.kt:303-330`): a nil session
     /// starts a fresh stamped one (destination `regionName` or
     /// "Destination"); an existing session is copied forward, keeping
-    /// its attempt id and target, with the percent clamped to 0...100.
+    /// its attempt id and typed target, with the percent clamped to 0...100.
     func updateTeleportProgress(
         phase: TeleportPhase,
         stepPercent: Int,
@@ -200,6 +199,7 @@ final class TeleportSessionStore {
             session = TeleportSessionState(
                 active: current.active,
                 destination: current.destination,
+                target: current.target,
                 regionName: regionName ?? current.regionName,
                 phase: phase,
                 stepPercent: validPercent,
@@ -207,20 +207,19 @@ final class TeleportSessionStore {
                 error: current.error,
                 startedAt: current.startedAt,
                 completedAt: current.completedAt,
-                attemptId: current.attemptId,
-                target: current.target
+                attemptId: current.attemptId
             )
         } else {
             session = TeleportSessionState(
                 active: true,
                 destination: regionName ?? "Destination",
+                target: regionName.map { TeleportTarget.inferred(from: $0) },
                 regionName: regionName,
                 phase: phase,
                 stepPercent: validPercent,
                 statusText: statusText,
                 startedAt: Date(),
-                attemptId: epoch.next(),
-                target: regionName.map { TeleportTarget.inferred(from: $0) }
+                attemptId: epoch.next()
             )
         }
     }
@@ -240,6 +239,7 @@ final class TeleportSessionStore {
             session = TeleportSessionState(
                 active: current.active,
                 destination: current.destination,
+                target: current.target,
                 regionName: current.regionName,
                 phase: .failed,
                 stepPercent: current.stepPercent,
@@ -247,8 +247,7 @@ final class TeleportSessionStore {
                 error: reason,
                 startedAt: current.startedAt,
                 completedAt: current.completedAt,
-                attemptId: current.attemptId,
-                target: current.target
+                attemptId: current.attemptId
             )
         } else {
             session = TeleportSessionState(
@@ -274,6 +273,7 @@ final class TeleportSessionStore {
         session = TeleportSessionState(
             active: current.active,
             destination: current.destination,
+            target: current.target,
             regionName: regionName ?? current.regionName,
             phase: .completed,
             stepPercent: 100,
@@ -281,9 +281,26 @@ final class TeleportSessionStore {
             error: current.error,
             startedAt: current.startedAt,
             completedAt: Date(),
-            attemptId: current.attemptId,
-            target: current.target
+            attemptId: current.attemptId
         )
+    }
+
+    /// Synchronize the store with a snapshot mapped from the core's
+    /// `teleportSession` flow. A nil snapshot clears the store; a
+    /// non-nil snapshot updates phase, progress, region, status, and
+    /// error while retaining the previously recorded typed `target`
+    /// when the incoming snapshot does not carry one.
+    @discardableResult
+    func syncFromCore(_ coreState: TeleportSessionState?) -> TeleportSessionState? {
+        guard var incoming = coreState else {
+            session = nil
+            return nil
+        }
+        if incoming.target == nil {
+            incoming.target = session?.target
+        }
+        session = incoming
+        return incoming
     }
 
     /// Clear the session (`ViewerSession.kt:377-382`, teardown half).
@@ -307,17 +324,10 @@ final class TeleportSessionStore {
     /// that threw at `requireConnected()` and failed the freshly
     /// started INITIATING session before the caller could observe it).
     /// On the connected path a fresh session is started and its
-    /// attempt id captured; `launch` is the caller's async launcher
-    /// (e.g. a Task in the bridge) and receives the destination plus
+    /// attempt id captured; `launch` is the caller's launcher
+    /// (e.g. the bridge) and receives the stored typed target plus
     /// the new attempt id, so work that throws before starting can
     /// fail under that id (`failTeleportSession(reason:attemptId:)`).
-    /// The base's `teleport()` already fails under its own attempt
-    /// id, so the guarded catch only fires when it throws before
-    /// starting (e.g. a logout raced the retry). The base's `home`
-    /// branch calls `teleportHome()` directly rather than in a
-    /// coroutine — the bridge's launcher does the same by dispatching
-    /// on the destination. When `launch` is nil the fresh INITIATING
-    /// session is left in place for the live leg to drive.
     /// Replace the store's mirror from an external core state while
     /// preserving the last known typed `TeleportTarget` if the core
     /// state has none.
@@ -333,8 +343,9 @@ final class TeleportSessionStore {
     }
 
     /// Retry the current teleport (`ViewerSession.kt:385-418`, session
-    /// 236) using the stored typed `TeleportTarget`. Preserves the
-    /// synchronous disconnected failure rule and monotonic attempt id.
+    /// 236) using the stored typed `TeleportTarget` (inferring one if
+    /// legacy). Preserves the synchronous disconnected failure rule and
+    /// monotonic attempt id.
     func retryTeleportTarget(isConnected: Bool, launch: ((TeleportTarget, Int64) -> Void)? = nil) {
         guard let current = session else { return }
         let target = current.target ?? TeleportTarget.inferred(from: current.destination)
@@ -346,16 +357,17 @@ final class TeleportSessionStore {
         launch?(target, attempt)
     }
 
-    /// Legacy string-based retry wrapper kept for existing callers and tests.
-    func retryTeleport(isConnected: Bool, launch: ((String, Int64) -> Void)? = nil) {
+    /// When `launch` is nil the fresh INITIATING session is left in
+    /// place for the live leg to drive.
+    func retryTeleport(isConnected: Bool, launch: ((TeleportTarget?, Int64) -> Void)? = nil) {
         guard let current = session else { return }
         let destination = current.destination
-        let target = current.target ?? TeleportTarget.inferred(from: destination)
+        let target = current.target
         if !isConnected {
             failTeleportSession(reason: "Not connected to Second Life")
             return
         }
         let attempt = startTeleportSession(destination: destination, target: target).attemptId
-        launch?(destination, attempt)
+        launch?(target, attempt)
     }
 }
