@@ -1,72 +1,62 @@
-// Linkpoint for iOS — SPM WebRTC voice engine adapter (U-32 + Voice Parity).
+// Linkpoint for iOS — SwiftPM WebRTC voice engine implementation
+// (stasel/WebRTC 159.0.0, foreground-only spatial voice).
 //
-// Implements `VoiceEngineAdapter`, `VoiceEngineFactoryAdapter`,
-// `VoicePeerConnectionAdapter`, `VoiceDataChannelAdapter`, and
-// `VoiceAdapterAudioSession` backed by the prebuilt `WebRTC` Swift package
-// (`stasel/WebRTC`) and bridges into `linkpoint_base.VoiceEngine`.
+// Conforms to `linkpoint_base.VoiceEngine` and vends the `...Adapter`
+// protocols from `VoiceEngine.swift` / `WebRtcVoiceAdapter.swift` inward
+// without colliding with Kotlin/Native exported symbols.
 //
-// Guardrails honoured:
-// - Name collision pin (`VoiceEngine.swift:L22-L31`): no type here is named
-//   `VoiceEngine`, `VoicePeerConnection`, `VoiceDataChannel`,
-//   `VoicePeerListener`, or `VoiceDataChannelListener`. Core protocols are
-//   always qualified as `linkpoint_base.*`.
-// - Foreground-only voice: no `UIBackgroundModes` `audio`; `AVAudioSession`
-//   is configured only for the join/close pair and restored on close.
-// - Listen-only fallback: `addMicrophoneTrack()` never prompts for permission
-//   and skips capture cleanly when microphone permission is not granted.
-// - No custom C++ `webrtc::AudioProcessing::Config` bindings or `CallKit`.
+// Excluded from pure-Swift `Package.swift` `LinkpointCore` (just like
+// `SessionBridge.swift`) so `swift test` on macOS requires no binary
+// WebRTC artifacts; compiled in `Linkpoint.xcodeproj` for `ios-arm64`
+// and `ios-arm64-simulator`.
 
-import AVFoundation
 import Foundation
 
-#if canImport(WebRTC)
+#if canImport(WebRTC) && canImport(AVFoundation) && canImport(linkpoint_base)
+import AVFoundation
 import WebRTC
-#endif
-
-#if canImport(linkpoint_base)
 import linkpoint_base
-#endif
 
 // MARK: - Errors
 
 enum IosWebRtcVoiceError: LocalizedError {
-    case webrtcUnavailable
-    case peerClosed
-    case invalidCreationOrder(String)
-    case offerCreationFailed(String)
-    case sdpApplyFailed(String)
+    case peerConnectionCreationFailed
+    case dataChannelCreationFailed
+    case dataChannelRequiredBeforeOffer
+    case peerConnectionClosed
+    case emptyOfferSdp
 
     var errorDescription: String? {
         switch self {
-        case .webrtcUnavailable:
-            return "WebRTC framework is not linked in this build."
-        case .peerClosed:
-            return "Voice peer connection is closed."
-        case .invalidCreationOrder(let detail):
-            return "Invalid WebRTC creation order: \(detail)"
-        case .offerCreationFailed(let detail):
-            return "Failed to create WebRTC offer: \(detail)"
-        case .sdpApplyFailed(let detail):
-            return "Failed to apply WebRTC session description: \(detail)"
+        case .peerConnectionCreationFailed:
+            return "Failed to create WebRTC peer connection."
+        case .dataChannelCreationFailed:
+            return "Failed to create SLData WebRTC data channel."
+        case .dataChannelRequiredBeforeOffer:
+            return "SLData data channel must be created before createOffer."
+        case .peerConnectionClosed:
+            return "WebRTC peer connection is already closed."
+        case .emptyOfferSdp:
+            return "WebRTC produced an empty offer SDP."
         }
     }
 }
 
-// MARK: - AVAudioSession save/restore (VoiceAdapterAudioSession)
+// MARK: - AVAudioSession save / restore
 
-/// Manages `AVAudioSession` around a voice call's join/close lifecycle:
-/// saves the app's previous category, mode, and options before switching to
-/// `.playAndRecord` / `.voiceChat`, and restores them once on `endVoiceAudioSession()`.
-final class IosVoiceAudioSession: VoiceAdapterAudioSession {
+/// Saves the app's active `AVAudioSession` category/mode/options on join,
+/// switches to `.playAndRecord` + `.voiceChat`, and restores the saved state
+/// exactly once on idempotent `close()`.
+final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
     private let lock = NSLock()
-    private var active = false
+    private var isVoiceSessionActive = false
     private var savedCategory: AVAudioSession.Category?
     private var savedMode: AVAudioSession.Mode?
-    private var savedOptions: AVAudioSession.CategoryOptions?
+    private var savedOptions: AVAudioSession.CategoryOptions = []
 
     func beginVoiceAudioSession() {
         lock.lock()
-        if active {
+        if isVoiceSessionActive {
             lock.unlock()
             return
         }
@@ -74,7 +64,7 @@ final class IosVoiceAudioSession: VoiceAdapterAudioSession {
         savedCategory = session.category
         savedMode = session.mode
         savedOptions = session.categoryOptions
-        active = true
+        isVoiceSessionActive = true
         lock.unlock()
 
         do {
@@ -85,115 +75,243 @@ final class IosVoiceAudioSession: VoiceAdapterAudioSession {
             )
             try session.setActive(true)
         } catch {
-            // Best-effort: keep saved state so endVoiceAudioSession restores cleanly.
+            // Best-effort: never crash join if another audio route interrupts.
         }
     }
 
     func endVoiceAudioSession() {
         lock.lock()
-        guard active else {
+        guard isVoiceSessionActive else {
             lock.unlock()
             return
         }
-        active = false
-        let previousCategory = savedCategory
-        let previousMode = savedMode
-        let previousOptions = savedOptions
+        isVoiceSessionActive = false
+        let category = savedCategory
+        let mode = savedMode
+        let options = savedOptions
         savedCategory = nil
         savedMode = nil
-        savedOptions = nil
+        savedOptions = []
         lock.unlock()
 
         let session = AVAudioSession.sharedInstance()
-        if let previousCategory, let previousMode, let previousOptions {
-            try? session.setCategory(previousCategory, mode: previousMode, options: previousOptions)
+        if let category, let mode {
+            do {
+                try session.setCategory(category, mode: mode, options: options)
+            } catch {
+                // Best-effort restore on teardown.
+            }
         }
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        do {
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {
+            // Best-effort deactivation on teardown.
+        }
     }
 }
 
-// MARK: - Weak peer box
+// MARK: - Ordered "SLData" data channel adapter
 
-private final class WeakPeerBox {
-    weak var peer: IosWebRtcPeerConnection?
-    init(_ peer: IosWebRtcPeerConnection) {
-        self.peer = peer
-    }
-}
-
-// MARK: - Engine (IosWebRtcVoiceEngine)
-
-/// Prebuilt-SPM WebRTC voice engine for iOS.
-/// Installed on `ViewerSession.voice.engine` in `SessionBridge` immediately
-/// after `self.session` is assigned.
-final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFactoryAdapter {
-    private static let sslLock = NSLock()
-    private static var sslInitialized = false
-
+final class IosWebRtcDataChannelAdapter: NSObject, VoiceDataChannelAdapter, RTCDataChannelDelegate {
+    private let channel: RTCDataChannel
     private let lock = NSLock()
-    private var activePeers: [WeakPeerBox] = []
-    private var currentSettings: VoiceProcessingSettingsValue = .default
-    private var currentApmPlan: VoiceApmConfig = VoiceApmConfig.fromSettings(.default)
+    private var closed = false
+    private var _listener: VoiceDataChannelListenerAdapter?
+    private var _coreListener: linkpoint_base.VoiceDataChannelListener?
 
-    #if canImport(WebRTC)
-    private var factory: RTCPeerConnectionFactory?
-    #endif
+    var listener: VoiceDataChannelListenerAdapter? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _listener
+        }
+        set {
+            lock.lock()
+            _listener = closed ? nil : newValue
+            lock.unlock()
+        }
+    }
 
-    /// Called on an arbitrary thread when `addMicrophoneTrack()` falls back to
-    /// listen-only mode because iOS microphone permission was not granted.
-    var onListenOnlyFallback: (() -> Void)?
+    var coreListener: linkpoint_base.VoiceDataChannelListener? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _coreListener
+        }
+        set {
+            lock.lock()
+            _coreListener = closed ? nil : newValue
+            lock.unlock()
+        }
+    }
 
-    /// Provides a fresh audio-session save/restore coordinator per peer connection.
-    private let audioSessionFactory: () -> VoiceAdapterAudioSession
+    init(channel: RTCDataChannel) {
+        self.channel = channel
+        super.init()
+        channel.delegate = self
+    }
 
-    init(audioSessionFactory: @escaping () -> VoiceAdapterAudioSession = { IosVoiceAudioSession() }) {
-        self.audioSessionFactory = audioSessionFactory
+    var isOpen: Bool {
+        lock.lock()
+        let isClosed = closed
+        lock.unlock()
+        return !isClosed && channel.readyState == .open
+    }
+
+    func send(text: String) -> Bool {
+        guard isOpen, let data = text.data(using: .utf8) else { return false }
+        let buffer = RTCDataBuffer(data: data, isBinary: false)
+        return channel.sendData(buffer)
+    }
+
+    func close() {
+        lock.lock()
+        if closed {
+            lock.unlock()
+            return
+        }
+        closed = true
+        _listener = nil
+        _coreListener = nil
+        lock.unlock()
+
+        channel.delegate = nil
+        channel.close()
+    }
+
+    // MARK: RTCDataChannelDelegate (never block)
+
+    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        guard dataChannel.readyState == .open else { return }
+        lock.lock()
+        let adapterListener = _listener
+        let core = _coreListener
+        lock.unlock()
+        adapterListener?.onOpen()
+        core?.onOpen()
+    }
+
+    func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary, let text = String(data: buffer.data, encoding: .utf8) else {
+            return
+        }
+        lock.lock()
+        let adapterListener = _listener
+        let core = _coreListener
+        lock.unlock()
+        adapterListener?.onMessage(text: text)
+        core?.onMessage(text: text)
+    }
+
+    func dataChannel(_ dataChannel: RTCDataChannel, didChangeBufferedAmount amount: UInt64) {
+        // Intentional no-op (VoiceAdapterObserverMapping.dataChannelObserverNoOps).
+    }
+}
+
+// MARK: - Core bridge wrapper for VoiceDataChannel
+
+final class IosWebRtcCoreDataChannel: NSObject, linkpoint_base.VoiceDataChannel {
+    let adapter: IosWebRtcDataChannelAdapter
+
+    init(adapter: IosWebRtcDataChannelAdapter) {
+        self.adapter = adapter
         super.init()
     }
 
-    convenience init(audioSession: VoiceAdapterAudioSession) {
-        self.init(audioSessionFactory: { audioSession })
+    var listener: linkpoint_base.VoiceDataChannelListener? {
+        get { adapter.coreListener }
+        set { adapter.coreListener = newValue }
     }
 
-    deinit {
-        release()
+    var isOpen: Bool {
+        adapter.isOpen
     }
 
-    /// Returns whether iOS microphone recording permission is currently granted.
-    static var hasMicrophonePermission: Bool {
-        if #available(iOS 17.0, *) {
-            return AVAudioApplication.shared.recordPermission == .granted
-        } else {
-            return AVAudioSession.sharedInstance().recordPermission == .granted
+    func send(text: String) -> Bool {
+        adapter.send(text: text)
+    }
+
+    func close() {
+        adapter.close()
+    }
+}
+
+// MARK: - WebRTC peer connection adapter
+
+final class IosWebRtcPeerConnectionAdapter: NSObject, VoicePeerConnectionAdapter, RTCPeerConnectionDelegate {
+    private let factory: RTCPeerConnectionFactory
+    private let peerConnection: RTCPeerConnection
+    private let audioSession: VoiceAdapterAudioSession
+    private let cachedIceServersProvider: () -> [VoiceParityPolicy.IceServer]
+    private let onListenOnlyFallback: (() -> Void)?
+    private let lock = NSLock()
+
+    private var closed = false
+    private var didCreateDataChannel = false
+    private var didCreateOffer = false
+    private var appliedCachedIceBeforeRemote = false
+    private var microphoneEnabled = true
+    private var currentProcessingSettings: VoiceProcessingSettingsValue
+
+    private var _listener: VoicePeerListenerAdapter?
+    private var _coreListener: linkpoint_base.VoicePeerListener?
+    private var dataChannel: IosWebRtcDataChannelAdapter?
+    private var audioSource: RTCAudioSource?
+    private var audioTrack: RTCAudioTrack?
+    private var audioSender: RTCRtpSender?
+
+    var listener: VoicePeerListenerAdapter? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _listener
+        }
+        set {
+            lock.lock()
+            _listener = closed ? nil : newValue
+            lock.unlock()
         }
     }
 
-    #if canImport(WebRTC)
-    private static func ensureSslInitialized() {
-        sslLock.lock()
-        defer { sslLock.unlock() }
-        if !sslInitialized {
-            RTCInitializeSSL()
-            sslInitialized = true
+    var coreListener: linkpoint_base.VoicePeerListener? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _coreListener
+        }
+        set {
+            lock.lock()
+            _coreListener = closed ? nil : newValue
+            lock.unlock()
         }
     }
 
-    private func ensureFactory() -> RTCPeerConnectionFactory {
-        lock.lock()
-        defer { lock.unlock() }
-        if let existing = factory {
-            return existing
+    init(
+        factory: RTCPeerConnectionFactory,
+        iceServers: [VoiceParityPolicy.IceServer],
+        processingSettings: VoiceProcessingSettingsValue,
+        audioSession: VoiceAdapterAudioSession,
+        cachedIceServersProvider: @escaping () -> [VoiceParityPolicy.IceServer],
+        onListenOnlyFallback: (() -> Void)? = nil
+    ) throws {
+        self.factory = factory
+        self.currentProcessingSettings = processingSettings
+        self.audioSession = audioSession
+        self.cachedIceServersProvider = cachedIceServersProvider
+        self.onListenOnlyFallback = onListenOnlyFallback
+
+        let config = Self.makeConfiguration(iceServers: iceServers)
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        guard let pc = factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
+            throw IosWebRtcVoiceError.peerConnectionCreationFailed
         }
-        Self.ensureSslInitialized()
-        let created = RTCPeerConnectionFactory()
-        factory = created
-        return created
+        self.peerConnection = pc
+        super.init()
+        pc.delegate = self
+        audioSession.beginVoiceAudioSession()
     }
 
-    /// Builds an `RTCConfiguration` honouring `WebRtcAdapterContract` and
-    /// `VoiceParityPolicy.RtcConfig`: Unified Plan, max-bundle, require RTCP
-    /// mux, and continual ICE gathering.
-    static func makeRtcConfiguration(iceServers: [VoiceParityPolicy.IceServer]) -> RTCConfiguration {
+    static func makeConfiguration(iceServers: [VoiceParityPolicy.IceServer]) -> RTCConfiguration {
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         config.bundlePolicy = .maxBundle
@@ -209,677 +327,498 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
         return config
     }
 
-    /// Builds audio-source `RTCMediaConstraints` from `VoiceParityPolicy.Processing`.
-    static func makeAudioSourceConstraints(for settings: VoiceProcessingSettingsValue) -> RTCMediaConstraints {
-        let clamped = settings.clamped()
-        let proc = VoiceParityPolicy.Processing(
-            echoCancellation: clamped.echoCancellation,
-            automaticGainControl: clamped.automaticGainControl,
-            noiseSuppressionLevel: clamped.noiseSuppressionLevel
-        )
-        let mandatory: [String: String] = [
-            WebRtcAdapterContract.apmConstraintEchoCancellation: proc.echoCancellation ? "true" : "false",
-            WebRtcAdapterContract.apmConstraintAutoGainControl: proc.automaticGainControl ? "true" : "false",
-            WebRtcAdapterContract.apmConstraintNoiseSuppression: proc.noiseSuppressionOn ? "true" : "false",
-            WebRtcAdapterContract.apmConstraintHighpassFilter: proc.highpassFilter ? "true" : "false",
-        ]
-        return RTCMediaConstraints(mandatoryConstraints: mandatory, optionalConstraints: nil)
-    }
-    #endif
-
-    // MARK: VoiceEngineAdapter & VoiceEngineFactoryAdapter
-
-    func createPeerConnection(iceServerUrls: [String]) -> VoicePeerConnectionAdapter {
-        let servers = iceServerUrls.isEmpty
-            ? []
-            : [VoiceParityPolicy.IceServer(urls: iceServerUrls, username: nil, credential: nil)]
-        return createPeerConnection(iceServers: servers)
-    }
-
-    func createPeerConnection(iceServers: [VoiceParityPolicy.IceServer]) -> IosWebRtcPeerConnection {
-        lock.lock()
-        let settings = currentSettings
-        lock.unlock()
-
-        let audioSession = audioSessionFactory()
-        audioSession.beginVoiceAudioSession()
-
-        #if canImport(WebRTC)
-        let rtcFactory = ensureFactory()
-        let peer = IosWebRtcPeerConnection(
-            factory: rtcFactory,
-            iceServers: iceServers,
-            initialSettings: settings,
-            audioSession: audioSession,
-            onListenOnlyFallback: { [weak self] in
-                self?.onListenOnlyFallback?()
-            }
-        )
-        #else
-        let peer = IosWebRtcPeerConnection(
-            iceServers: iceServers,
-            initialSettings: settings,
-            audioSession: audioSession,
-            onListenOnlyFallback: { [weak self] in
-                self?.onListenOnlyFallback?()
-            }
-        )
-        #endif
-
-        registerPeer(peer)
-        return peer
-    }
-
-    func applyVoiceProcessing(settings: VoiceProcessingSettingsValue) {
-        let clamped = settings.clamped()
-        let plan = VoiceApmConfig.fromSettings(clamped)
-        lock.lock()
-        currentSettings = clamped
-        currentApmPlan = plan
-        let peers = livePeersLocked()
-        lock.unlock()
-
-        for peer in peers {
-            peer.replaceAudioTrack(with: clamped)
-        }
-    }
-
-    func applyApmPlan(_ plan: VoiceApmConfig) {
-        let nsLevel: Int
-        if !plan.noiseSuppressionEnabled {
-            nsLevel = VoiceProcessingSettingsValue.nsNone
-        } else {
-            switch plan.noiseSuppressionLevel {
-            case .low: nsLevel = VoiceProcessingSettingsValue.nsLow
-            case .moderate: nsLevel = VoiceProcessingSettingsValue.nsModerate
-            case .high: nsLevel = VoiceProcessingSettingsValue.nsHigh
-            case .veryHigh: nsLevel = VoiceProcessingSettingsValue.nsVeryHigh
-            case .none: nsLevel = VoiceProcessingSettingsValue.nsNone
-            }
-        }
-        let settings = VoiceProcessingSettingsValue(
-            echoCancellation: plan.echoCancellerEnabled,
-            automaticGainControl: plan.gainController2Enabled,
-            noiseSuppressionLevel: nsLevel
-        )
-        applyVoiceProcessing(settings: settings)
-    }
-
-    /// Updates ICE servers on all live peer connections (used when provisioned
-    /// TURN servers arrive before remote SDP or during ICE recovery).
-    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
-        lock.lock()
-        let peers = livePeersLocked()
-        lock.unlock()
-        for peer in peers {
-            peer.updateIceServers(servers)
-        }
-    }
-
-    /// Sets microphone enabled state across all live peer connections.
-    func setAllMicrophonesEnabled(_ enabled: Bool) {
-        lock.lock()
-        let peers = livePeersLocked()
-        lock.unlock()
-        for peer in peers {
-            peer.setMicrophoneEnabled(enabled)
-        }
-    }
-
-    /// Foreground-only guardrail: mutes and closes all live peer connections
-    /// when the iOS scene transitions to the background.
-    func disconnectAllForBackground() {
-        lock.lock()
-        let peers = livePeersLocked()
-        activePeers.removeAll()
-        lock.unlock()
-        for peer in peers {
-            peer.setMicrophoneEnabled(false)
-            peer.close()
-        }
-    }
-
-    func release() {
-        lock.lock()
-        let peers = livePeersLocked()
-        activePeers.removeAll()
-        #if canImport(WebRTC)
-        factory = nil
-        #endif
-        lock.unlock()
-
-        for peer in peers {
-            peer.close()
-        }
-    }
-
-    private func registerPeer(_ peer: IosWebRtcPeerConnection) {
-        lock.lock()
-        activePeers = activePeers.filter { $0.peer != nil }
-        activePeers.append(WeakPeerBox(peer))
-        lock.unlock()
-    }
-
-    private func livePeersLocked() -> [IosWebRtcPeerConnection] {
-        activePeers = activePeers.filter { $0.peer != nil }
-        return activePeers.compactMap { $0.peer }
-    }
-}
-
-// MARK: - Peer connection (IosWebRtcPeerConnection)
-
-/// Wraps one `RTCPeerConnection` and enforces the `VoicePeerConnectionAdapter`
-/// and `WebRtcAdapterContract` lifecycle:
-/// - `createDataChannel("SLData")` (ordered, negotiated = false) before `createOffer`
-/// - `addMicrophoneTrack()` (`ARDAMSa0` / `ARDAMS`) permission-gated (listen-only when denied)
-/// - `updateIceServers(_:)` with `gatherContinually`
-/// - Mid-session `replaceAudioTrack(with:)` per `VoiceParityPolicy.trackSwapAction`
-/// - Idempotent, ordered `close()` restoring `AVAudioSession` once
-final class IosWebRtcPeerConnection: NSObject, VoicePeerConnectionAdapter {
-    private let lock = NSLock()
-    private var isClosed = false
-    private var didCreateOffer = false
-    private var microphoneEnabled = VoiceParityPolicy.microphoneEnabled(
-        muted: VoiceParityPolicy.initialMicrophoneMuted
-    )
-    private var currentSettings: VoiceProcessingSettingsValue
-    private let audioSession: VoiceAdapterAudioSession
-    private let onListenOnlyFallback: (() -> Void)?
-    private var dataChannel: IosWebRtcDataChannel?
-
-    private var _listener: VoicePeerListenerAdapter?
-    var listener: VoicePeerListenerAdapter? {
-        get {
-            lock.lock()
-            defer { lock.unlock() }
-            return _listener
-        }
-        set {
-            lock.lock()
-            _listener = newValue
-            lock.unlock()
-        }
-    }
-
-    #if canImport(WebRTC)
-    private let factory: RTCPeerConnectionFactory
-    private var peerConnection: RTCPeerConnection?
-    private var audioSource: RTCAudioSource?
-    private var audioTrack: RTCAudioTrack?
-    private var audioSender: RTCRtpSender?
-
-    /// Optional callback for full candidate metadata (sdpMid / sdpMLineIndex)
-    /// consumed by the `linkpoint_base` bridge wrapper.
-    var onDetailedIceCandidate: ((_ sdp: String, _ sdpMid: String?, _ sdpMLineIndex: Int32) -> Void)?
-
-    init(
-        factory: RTCPeerConnectionFactory,
-        iceServers: [VoiceParityPolicy.IceServer],
-        initialSettings: VoiceProcessingSettingsValue,
-        audioSession: VoiceAdapterAudioSession,
-        onListenOnlyFallback: (() -> Void)?
-    ) {
-        self.factory = factory
-        self.currentSettings = initialSettings.clamped()
-        self.audioSession = audioSession
-        self.onListenOnlyFallback = onListenOnlyFallback
-        super.init()
-
-        let config = IosWebRtcVoiceEngine.makeRtcConfiguration(iceServers: iceServers)
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        self.peerConnection = factory.peerConnection(with: config, constraints: constraints, delegate: self)
-    }
-    #else
-    init(
-        iceServers: [VoiceParityPolicy.IceServer],
-        initialSettings: VoiceProcessingSettingsValue,
-        audioSession: VoiceAdapterAudioSession,
-        onListenOnlyFallback: (() -> Void)?
-    ) {
-        self.currentSettings = initialSettings.clamped()
-        self.audioSession = audioSession
-        self.onListenOnlyFallback = onListenOnlyFallback
-        super.init()
-        _ = iceServers
-    }
-    #endif
-
-    deinit {
-        close()
-    }
-
     func createDataChannel(label: String) -> VoiceDataChannelAdapter {
+        createDataChannelAdapter(label: label)
+    }
+
+    func createDataChannelAdapter(label: String) -> IosWebRtcDataChannelAdapter {
         lock.lock()
-        let closed = isClosed
-        let offerStarted = didCreateOffer
+        precondition(!didCreateOffer, "createDataChannel(\(label)) must precede createOffer")
         lock.unlock()
 
-        precondition(!offerStarted, "createDataChannel must precede createOffer (WebRtcAdapterContract.creationOrder)")
-        guard !closed else {
-            return IosWebRtcDataChannel(rtcChannel: nil)
+        let dcConfig = RTCDataChannelConfiguration()
+        dcConfig.isOrdered = WebRtcAdapterContract.dataChannelOrdered
+        dcConfig.isNegotiated = WebRtcAdapterContract.dataChannelNegotiated
+
+        guard let rtcChannel = peerConnection.dataChannel(forLabel: label, configuration: dcConfig) else {
+            preconditionFailure("WebRTC failed to create ordered data channel '\(label)'")
         }
-
-        #if canImport(WebRTC)
-        let channelLabel = label.isEmpty ? WebRtcAdapterContract.dataChannelLabel : label
-        let config = RTCDataChannelConfiguration()
-        config.isOrdered = WebRtcAdapterContract.dataChannelOrdered
-        config.isNegotiated = WebRtcAdapterContract.dataChannelNegotiated
-        let rtcChannel = peerConnection?.dataChannel(forLabel: channelLabel, configuration: config)
-        let adapter = IosWebRtcDataChannel(rtcChannel: rtcChannel)
-        #else
-        let adapter = IosWebRtcDataChannel(rtcChannel: nil)
-        #endif
-
+        let adapter = IosWebRtcDataChannelAdapter(channel: rtcChannel)
         lock.lock()
         dataChannel = adapter
+        didCreateDataChannel = true
         lock.unlock()
         return adapter
     }
 
     func addMicrophoneTrack() {
         lock.lock()
-        let closed = isClosed
-        let settings = currentSettings
+        if closed || didCreateOffer || audioSender != nil {
+            lock.unlock()
+            return
+        }
+        let settings = currentProcessingSettings
         let micEnabled = microphoneEnabled
         lock.unlock()
 
-        guard !closed else { return }
-
-        // Listen-only gate: never prompt from inside the engine; if mic
-        // permission is not granted, skip capture and negotiate receive-only.
+        // Listen-only gate: never prompt from the engine; skip mic capture
+        // when record permission has not been granted so receive-only audio
+        // still negotiates cleanly.
         guard IosWebRtcVoiceEngine.hasMicrophonePermission else {
-            lock.lock()
-            microphoneEnabled = false
-            lock.unlock()
             onListenOnlyFallback?()
             return
         }
 
-        #if canImport(WebRTC)
-        guard let pc = peerConnection else { return }
-        let constraints = IosWebRtcVoiceEngine.makeAudioSourceConstraints(for: settings)
+        let mandatory = VoiceProcessingConstraintMapper.audioSourceConstraints(for: settings)
+        let constraints = RTCMediaConstraints(mandatoryConstraints: mandatory, optionalConstraints: nil)
         let source = factory.audioSource(with: constraints)
-        let track = factory.audioTrack(with: source, trackId: VoiceParityPolicy.audioTrackId)
+        let track = factory.audioTrack(with: source, trackId: WebRtcAdapterContract.microphoneTrackId)
         track.isEnabled = micEnabled
-        let sender = pc.add(track, streamIds: [VoiceParityPolicy.audioStreamId])
+
+        guard let sender = peerConnection.add(track, streamIds: [WebRtcAdapterContract.microphoneStreamId]) else {
+            track.isEnabled = false
+            return
+        }
 
         lock.lock()
-        if isClosed {
-            track.isEnabled = false
+        if closed {
             lock.unlock()
+            track.isEnabled = false
             return
         }
         audioSource = source
         audioTrack = track
         audioSender = sender
         lock.unlock()
-        #endif
     }
 
     func createOffer() async throws -> String {
         lock.lock()
-        if isClosed {
+        guard !closed else {
             lock.unlock()
-            throw IosWebRtcVoiceError.peerClosed
+            throw IosWebRtcVoiceError.peerConnectionClosed
+        }
+        guard didCreateDataChannel else {
+            lock.unlock()
+            throw IosWebRtcVoiceError.dataChannelRequiredBeforeOffer
         }
         didCreateOffer = true
         lock.unlock()
 
-        #if canImport(WebRTC)
-        guard let pc = peerConnection else {
-            throw IosWebRtcVoiceError.peerClosed
-        }
-        let mandatory: [String: String] = [
-            "OfferToReceiveAudio": WebRtcAdapterContract.offerToReceiveAudio ? "true" : "false",
-            "OfferToReceiveVideo": WebRtcAdapterContract.offerToReceiveVideo ? "true" : "false",
-        ]
-        let constraints = RTCMediaConstraints(mandatoryConstraints: mandatory, optionalConstraints: nil)
+        let constraints = RTCMediaConstraints(
+            mandatoryConstraints: VoiceProcessingConstraintMapper.offerConstraints(),
+            optionalConstraints: nil
+        )
         return try await withCheckedThrowingContinuation { continuation in
-            pc.offer(for: constraints) { sdp, error in
+            peerConnection.offer(for: constraints) { sdp, error in
                 if let error {
-                    continuation.resume(throwing: IosWebRtcVoiceError.offerCreationFailed(error.localizedDescription))
-                } else if let sdp {
-                    continuation.resume(returning: sdp.sdp)
+                    continuation.resume(throwing: error)
+                } else if let sdpString = sdp?.sdp, !sdpString.isEmpty {
+                    continuation.resume(returning: sdpString)
                 } else {
-                    continuation.resume(throwing: IosWebRtcVoiceError.offerCreationFailed("Empty SDP offer"))
+                    continuation.resume(throwing: IosWebRtcVoiceError.emptyOfferSdp)
                 }
             }
         }
-        #else
-        throw IosWebRtcVoiceError.webrtcUnavailable
-        #endif
     }
 
     func setLocalDescription(_ sdp: String) async throws {
         lock.lock()
-        let closed = isClosed
+        let isClosed = closed
         lock.unlock()
-        guard !closed else { throw IosWebRtcVoiceError.peerClosed }
+        guard !isClosed else { throw IosWebRtcVoiceError.peerConnectionClosed }
 
-        #if canImport(WebRTC)
-        guard let pc = peerConnection else { throw IosWebRtcVoiceError.peerClosed }
         let desc = RTCSessionDescription(type: .offer, sdp: sdp)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            pc.setLocalDescription(desc) { error in
+            peerConnection.setLocalDescription(desc) { error in
                 if let error {
-                    continuation.resume(throwing: IosWebRtcVoiceError.sdpApplyFailed(error.localizedDescription))
+                    continuation.resume(throwing: error)
                 } else {
                     continuation.resume(returning: ())
                 }
             }
         }
-        #else
-        throw IosWebRtcVoiceError.webrtcUnavailable
-        #endif
     }
 
     func setRemoteDescription(_ sdp: String) async throws {
         lock.lock()
-        let closed = isClosed
+        let isClosed = closed
+        let shouldCheckCached = !appliedCachedIceBeforeRemote
         lock.unlock()
-        guard !closed else { throw IosWebRtcVoiceError.peerClosed }
+        guard !isClosed else { throw IosWebRtcVoiceError.peerConnectionClosed }
 
-        #if canImport(WebRTC)
-        guard let pc = peerConnection else { throw IosWebRtcVoiceError.peerClosed }
+        // Apply cached provisioned TURN/ICE servers via updateIceServers
+        // BEFORE applying the remote answer SDP (VoiceParityPolicy).
+        if shouldCheckCached {
+            let cached = cachedIceServersProvider()
+            if !cached.isEmpty {
+                _ = updateIceServers(cached)
+            }
+            lock.lock()
+            appliedCachedIceBeforeRemote = true
+            lock.unlock()
+        }
+
         let desc = RTCSessionDescription(type: .answer, sdp: sdp)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            pc.setRemoteDescription(desc) { error in
+            peerConnection.setRemoteDescription(desc) { error in
                 if let error {
-                    continuation.resume(throwing: IosWebRtcVoiceError.sdpApplyFailed(error.localizedDescription))
+                    continuation.resume(throwing: error)
                 } else {
                     continuation.resume(returning: ())
                 }
             }
         }
-        #else
-        throw IosWebRtcVoiceError.webrtcUnavailable
-        #endif
+    }
+
+    @discardableResult
+    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) -> Bool {
+        lock.lock()
+        let isClosed = closed
+        lock.unlock()
+        guard VoiceParityPolicy.shouldUpdateIceServers(peerClosed: isClosed, servers: servers) else {
+            return false
+        }
+        let config = Self.makeConfiguration(iceServers: servers)
+        return peerConnection.setConfiguration(config)
     }
 
     func setMicrophoneEnabled(_ enabled: Bool) {
         lock.lock()
         microphoneEnabled = enabled
-        #if canImport(WebRTC)
-        audioTrack?.isEnabled = enabled
-        #endif
+        let track = closed ? nil : audioTrack
         lock.unlock()
+        track?.isEnabled = enabled
     }
 
-    /// Applies provisioned ICE/TURN servers via `RTCPeerConnection.setConfiguration`
-    /// per `VoiceParityPolicy.shouldUpdateIceServers`.
     @discardableResult
-    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) -> Bool {
+    func swapMicrophoneTrack(settings: VoiceProcessingSettingsValue) -> Bool {
         lock.lock()
-        let closed = isClosed
+        currentProcessingSettings = settings.clamped()
+        let isClosed = closed
+        let sender = audioSender
+        let micEnabled = microphoneEnabled
         lock.unlock()
 
-        guard VoiceParityPolicy.shouldUpdateIceServers(peerClosed: closed, servers: servers) else {
+        let preCheck = VoiceParityPolicy.trackSwapAction(
+            peerClosed: isClosed,
+            hasSender: sender != nil,
+            swapSucceeded: true
+        )
+        guard preCheck != .noOpClosedOrListenOnly, let sender else {
             return false
         }
 
-        #if canImport(WebRTC)
-        guard let pc = peerConnection else { return false }
-        let config = IosWebRtcVoiceEngine.makeRtcConfiguration(iceServers: servers)
-        return pc.setConfiguration(config)
-        #else
-        return false
-        #endif
-    }
-
-    /// Swaps the active microphone `RTCAudioTrack` mid-session when APM
-    /// settings change, preserving `microphoneEnabled` per
-    /// `VoiceParityPolicy.trackSwapAction`.
-    func replaceAudioTrack(with settings: VoiceProcessingSettingsValue) {
-        let clamped = settings.clamped()
-        lock.lock()
-        currentSettings = clamped
-        let closed = isClosed
-        let micEnabled = microphoneEnabled
-        #if canImport(WebRTC)
-        let sender = audioSender
-        let oldTrack = audioTrack
-        #endif
-        lock.unlock()
-
-        #if canImport(WebRTC)
-        guard !closed, let sender else {
-            _ = VoiceParityPolicy.trackSwapAction(peerClosed: closed, hasSender: false, swapSucceeded: false)
-            return
-        }
-
-        let constraints = IosWebRtcVoiceEngine.makeAudioSourceConstraints(for: clamped)
+        let mandatory = VoiceProcessingConstraintMapper.audioSourceConstraints(for: settings)
+        let constraints = RTCMediaConstraints(mandatoryConstraints: mandatory, optionalConstraints: nil)
         let newSource = factory.audioSource(with: constraints)
-        let newTrack = factory.audioTrack(with: newSource, trackId: VoiceParityPolicy.audioTrackId)
+        let newTrack = factory.audioTrack(with: newSource, trackId: WebRtcAdapterContract.microphoneTrackId)
         newTrack.isEnabled = micEnabled
 
         sender.track = newTrack
-        let swapSucceeded = (sender.track === newTrack)
+        let swapped = (sender.track === newTrack)
         let action = VoiceParityPolicy.trackSwapAction(
-            peerClosed: closed,
+            peerClosed: isClosed,
             hasSender: true,
-            swapSucceeded: swapSucceeded
+            swapSucceeded: swapped
         )
-
         switch action {
         case .swapDisposeOld:
-            oldTrack?.isEnabled = false
             lock.lock()
+            let oldTrack = audioTrack
             audioSource = newSource
             audioTrack = newTrack
             lock.unlock()
-        case .keepOldDisposeNew:
+            oldTrack?.isEnabled = false
+            return true
+        case .keepOldDisposeNew, .noOpClosedOrListenOnly:
             newTrack.isEnabled = false
-        case .noOpClosedOrListenOnly:
-            newTrack.isEnabled = false
+            return false
         }
-        #else
-        _ = micEnabled
-        _ = VoiceParityPolicy.trackSwapAction(peerClosed: closed, hasSender: false, swapSucceeded: false)
-        #endif
     }
 
-    /// Idempotent, ordered close (`WebRtcVoiceAdapter.swift:L307-L314`):
-    /// 1. Null listener first
-    /// 2. Close data channel
-    /// 3. Disable and release audio track
-    /// 4. Release audio source
-    /// 5. Close peer connection
-    /// 6. Restore `AVAudioSession` once
+    /// Best-effort idempotent teardown order (WebRtcVoiceAdapter.swift:307-314):
+    /// 1. listener nulled FIRST
+    /// 2. data channel closed
+    /// 3. audio track disabled & released
+    /// 4. audio source released
+    /// 5. peer connection closed
+    /// 6. AVAudioSession restored once
     func close() {
         lock.lock()
-        if isClosed {
+        if closed {
             lock.unlock()
             return
         }
-        isClosed = true
+        closed = true
+        // 1. Listener nulled FIRST.
         _listener = nil
-        let channel = dataChannel
+        _coreListener = nil
+        let channelToClose = dataChannel
+        let trackToClose = audioTrack
         dataChannel = nil
-        #if canImport(WebRTC)
-        onDetailedIceCandidate = nil
-        let track = audioTrack
         audioTrack = nil
         audioSource = nil
         audioSender = nil
-        let pc = peerConnection
-        peerConnection = nil
-        #endif
         lock.unlock()
 
-        channel?.close()
-        #if canImport(WebRTC)
-        track?.isEnabled = false
-        pc?.close()
-        #endif
+        // 2. Data channel.
+        channelToClose?.close()
+        // 3. Audio track disabled + released.
+        trackToClose?.isEnabled = false
+        // 4. Audio source already released above.
+        // 5. Peer connection.
+        peerConnection.delegate = nil
+        peerConnection.close()
+        // 6. Audio session restored once.
         audioSession.endVoiceAudioSession()
     }
-}
 
-#if canImport(WebRTC)
-extension IosWebRtcPeerConnection: RTCPeerConnectionDelegate {
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
-        // No-op per VoiceAdapterObserverMapping.
-    }
+    // MARK: RTCPeerConnectionDelegate (never block)
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
-        // No-op per VoiceAdapterObserverMapping.
-    }
-
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {
-        // No-op per VoiceAdapterObserverMapping.
-    }
-
-    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
-        // No-op per VoiceAdapterObserverMapping.
-    }
-
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
-        if newState == .failed {
-            listener?.onIceConnectionFailed()
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        lock.lock()
+        let adapterListener = _listener
+        let core = _coreListener
+        lock.unlock()
+        adapterListener?.onIceCandidate(sdpLine: candidate.sdp)
+        if let core {
+            let voiceCandidate = linkpoint_base.VoiceCandidate(
+                candidate: candidate.sdp,
+                sdpMid: candidate.sdpMid,
+                sdpMLineIndex: Int32(candidate.sdpMLineIndex)
+            )
+            core.onIceCandidate(candidate: voiceCandidate)
         }
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
-        if newState == .complete {
-            listener?.onIceGatheringComplete()
-        }
+        guard newState == .complete else { return }
+        lock.lock()
+        let adapterListener = _listener
+        let core = _coreListener
+        lock.unlock()
+        adapterListener?.onIceGatheringComplete()
+        core?.onIceGatheringComplete()
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
-        if let detailed = onDetailedIceCandidate {
-            detailed(candidate.sdp, candidate.sdpMid, candidate.sdpMLineIndex)
-        } else {
-            listener?.onIceCandidate(sdpLine: candidate.sdp)
-        }
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        guard newState == .failed else { return }
+        lock.lock()
+        let adapterListener = _listener
+        let core = _coreListener
+        lock.unlock()
+        adapterListener?.onIceConnectionFailed()
+        core?.onIceConnectionFailed()
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {
-        // No-op per VoiceAdapterObserverMapping.
+    // Intentional no-ops (VoiceAdapterObserverMapping.peerObserverNoOps).
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+}
+
+// MARK: - Core bridge wrapper for VoicePeerConnection
+
+final class IosWebRtcCorePeerConnection: NSObject, linkpoint_base.VoicePeerConnection {
+    let adapter: IosWebRtcPeerConnectionAdapter
+
+    init(adapter: IosWebRtcPeerConnectionAdapter) {
+        self.adapter = adapter
+        super.init()
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
-        // No-op per VoiceAdapterObserverMapping.
+    var listener: linkpoint_base.VoicePeerListener? {
+        get { adapter.coreListener }
+        set { adapter.coreListener = newValue }
+    }
+
+    func createDataChannel(label: String) -> any linkpoint_base.VoiceDataChannel {
+        let dcAdapter = adapter.createDataChannelAdapter(label: label)
+        return IosWebRtcCoreDataChannel(adapter: dcAdapter)
+    }
+
+    func addMicrophoneTrack() {
+        adapter.addMicrophoneTrack()
+    }
+
+    func createOffer() async throws -> String {
+        try await adapter.createOffer()
+    }
+
+    func setLocalDescription(sdp: String) async throws {
+        try await adapter.setLocalDescription(sdp)
+    }
+
+    func setRemoteDescription(sdp: String) async throws {
+        try await adapter.setRemoteDescription(sdp)
+    }
+
+    func setMicrophoneEnabled(enabled: Bool) {
+        adapter.setMicrophoneEnabled(enabled)
+    }
+
+    func close() {
+        adapter.close()
     }
 }
-#endif
 
-// MARK: - Data channel (IosWebRtcDataChannel)
+// MARK: - One-factory-per-lifetime holder
 
-/// Ordered text-only `"SLData"` channel adapter.
-final class IosWebRtcDataChannel: NSObject, VoiceDataChannelAdapter {
+final class IosWebRtcEngineFactory {
+    private static let initializeSslOnce: Void = {
+        RTCInitializeSSL()
+    }()
+
     private let lock = NSLock()
-    private var isClosed = false
-    private var _listener: VoiceDataChannelListenerAdapter?
+    private var factory: RTCPeerConnectionFactory?
 
-    var listener: VoiceDataChannelListenerAdapter? {
+    func ensureFactory() -> RTCPeerConnectionFactory {
+        _ = Self.initializeSslOnce
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = factory {
+            return existing
+        }
+        // App owns AVAudioSession via AvAudioSessionCoordinator /
+        // IosVoiceAdapterAudioSession; disable automatic audio-session
+        // takeover in WebRTC's ADM.
+        let rtcAudio = RTCAudioSession.sharedInstance()
+        rtcAudio.useManualAudio = true
+        rtcAudio.isAudioEnabled = true
+        let created = RTCPeerConnectionFactory()
+        factory = created
+        return created
+    }
+
+    func release() {
+        lock.lock()
+        factory = nil
+        lock.unlock()
+    }
+}
+
+// MARK: - Concrete iOS WebRTC Voice Engine
+
+/// Concrete iOS WebRTC voice engine installed on `ViewerSession.voice.engine`.
+/// Conforms to `linkpoint_base.VoiceEngine` and `VoiceEngineAdapter` /
+/// `VoiceEngineFactoryAdapter`.
+final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFactoryAdapter, linkpoint_base.VoiceEngine {
+
+    private final class WeakPeerBox {
+        weak var peer: IosWebRtcPeerConnectionAdapter?
+        init(_ peer: IosWebRtcPeerConnectionAdapter) {
+            self.peer = peer
+        }
+    }
+
+    private let factoryHolder: IosWebRtcEngineFactory
+    private let audioSessionProvider: () -> VoiceAdapterAudioSession
+    private let lock = NSLock()
+
+    private var processingSettings: VoiceProcessingSettingsValue = .default
+    private var cachedProvisionedIceServers: [VoiceParityPolicy.IceServer] = []
+    private var activePeers: [WeakPeerBox] = []
+    private var _onListenOnlyFallback: (() -> Void)?
+
+    /// Whether iOS microphone capture permission has been granted.
+    static var hasMicrophonePermission: Bool {
+        AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    /// Invoked when `addMicrophoneTrack()` falls back to listen-only mode
+    /// because microphone capture permission was not granted.
+    var onListenOnlyFallback: (() -> Void)? {
         get {
             lock.lock()
             defer { lock.unlock() }
-            return _listener
+            return _onListenOnlyFallback
         }
         set {
             lock.lock()
-            _listener = newValue
+            _onListenOnlyFallback = newValue
             lock.unlock()
         }
     }
 
-    #if canImport(WebRTC)
-    private var rtcChannel: RTCDataChannel?
-
-    init(rtcChannel: RTCDataChannel?) {
-        self.rtcChannel = rtcChannel
-        super.init()
-        rtcChannel?.delegate = self
-    }
-
-    var isOpen: Bool {
-        lock.lock()
-        let ch = rtcChannel
-        lock.unlock()
-        return ch?.readyState == .open
-    }
-
-    func send(text: String) -> Bool {
-        lock.lock()
-        let ch = rtcChannel
-        let closed = isClosed
-        lock.unlock()
-        guard !closed, let ch, ch.readyState == .open, let data = text.data(using: .utf8) else {
-            return false
-        }
-        let buffer = RTCDataBuffer(data: data, isBinary: false)
-        return ch.sendData(buffer)
-    }
-
-    func close() {
-        lock.lock()
-        if isClosed {
-            lock.unlock()
-            return
-        }
-        isClosed = true
-        _listener = nil
-        let ch = rtcChannel
-        rtcChannel = nil
-        lock.unlock()
-
-        ch?.delegate = nil
-        ch?.close()
-    }
-    #else
-    init(rtcChannel: Any?) {
-        _ = rtcChannel
+    init(
+        factoryHolder: IosWebRtcEngineFactory = IosWebRtcEngineFactory(),
+        audioSessionProvider: @escaping () -> VoiceAdapterAudioSession = { IosVoiceAdapterAudioSession() }
+    ) {
+        self.factoryHolder = factoryHolder
+        self.audioSessionProvider = audioSessionProvider
         super.init()
     }
 
-    var isOpen: Bool { false }
-    func send(text: String) -> Bool { false }
+    convenience init(audioSession: VoiceAdapterAudioSession) {
+        self.init(audioSessionProvider: { audioSession })
+    }
 
-    func close() {
+    // MARK: - VoiceEngineAdapter / VoiceEngineFactoryAdapter
+
+    func createPeerConnection(iceServerUrls: [String]) -> VoicePeerConnectionAdapter {
+        let defaults = iceServerUrls.map {
+            VoiceParityPolicy.IceServer(urls: [$0], username: nil, credential: nil)
+        }
+        return makePeerAdapter(gridDefaults: defaults)
+    }
+
+    func applyVoiceProcessing(settings: VoiceProcessingSettingsValue) {
+        let clamped = settings.clamped()
         lock.lock()
-        isClosed = true
-        _listener = nil
+        processingSettings = clamped
+        activePeers.removeAll { $0.peer == nil }
+        let livePeers = activePeers.compactMap { $0.peer }
         lock.unlock()
-    }
-    #endif
-}
 
-#if canImport(WebRTC)
-extension IosWebRtcDataChannel: RTCDataChannelDelegate {
-    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
-        if dataChannel.readyState == .open {
-            listener?.onOpen()
+        for peer in livePeers {
+            _ = peer.swapMicrophoneTrack(settings: clamped)
         }
     }
 
-    func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
-        // Text frames only per WebRtcAdapterContract — binary frames are ignored.
-        guard !buffer.isBinary else { return }
-        if let text = String(data: buffer.data, encoding: .utf8) {
-            listener?.onMessage(text: text)
+    func applyApmPlan(_ plan: VoiceApmConfig) {
+        let level: Int
+        if !plan.noiseSuppressionEnabled {
+            level = VoiceProcessingSettingsValue.nsNone
+        } else {
+            switch plan.noiseSuppressionLevel {
+            case .low: level = VoiceProcessingSettingsValue.nsLow
+            case .moderate: level = VoiceProcessingSettingsValue.nsModerate
+            case .high: level = VoiceProcessingSettingsValue.nsHigh
+            case .veryHigh, .none: level = VoiceProcessingSettingsValue.nsVeryHigh
+            }
         }
+        applyVoiceProcessing(settings: VoiceProcessingSettingsValue(
+            echoCancellation: plan.echoCancellerEnabled,
+            automaticGainControl: plan.gainController2Enabled,
+            noiseSuppressionLevel: level
+        ))
     }
-}
-#endif
 
-// MARK: - linkpoint_base.VoiceEngine interop bridge
+    func release() {
+        closeActivePeerConnections()
+        clearCachedIceServers()
+        factoryHolder.release()
+    }
 
-#if canImport(linkpoint_base)
-extension IosWebRtcVoiceEngine: linkpoint_base.VoiceEngine {
-    func createPeerConnection(iceServers: [IceServerConfig]) -> any linkpoint_base.VoicePeerConnection {
-        let mapped = iceServers.map { cfg in
+    // MARK: - linkpoint_base.VoiceEngine
+
+    func createPeerConnection(iceServers: [linkpoint_base.IceServerConfig]) -> any linkpoint_base.VoicePeerConnection {
+        let mapped = iceServers.map {
             VoiceParityPolicy.IceServer(
-                urls: cfg.urls,
-                username: cfg.username,
-                credential: cfg.credential
+                urls: $0.urls,
+                username: $0.username,
+                credential: $0.credential
             )
         }
-        let inner = createPeerConnection(iceServers: mapped)
-        return IosLinkpointPeerConnectionBridge(inner: inner)
+        let adapter = makePeerAdapter(gridDefaults: mapped)
+        return IosWebRtcCorePeerConnection(adapter: adapter)
     }
 
-    func applyVoiceProcessing(settings: VoiceProcessingSettings) {
+    func applyVoiceProcessing(settings: linkpoint_base.VoiceProcessingSettings) {
         let value = VoiceProcessingSettingsValue(
             echoCancellation: settings.echoCancellation,
             automaticGainControl: settings.automaticGainControl,
@@ -887,155 +826,97 @@ extension IosWebRtcVoiceEngine: linkpoint_base.VoiceEngine {
         )
         applyVoiceProcessing(settings: value)
     }
-}
 
-/// Bridges `IosWebRtcPeerConnection` (`VoicePeerConnectionAdapter`) onto
-/// `linkpoint_base.VoicePeerConnection` without colliding on property/type names.
-private final class IosLinkpointPeerConnectionBridge: NSObject, linkpoint_base.VoicePeerConnection {
-    private let inner: IosWebRtcPeerConnection
-    private var listenerProxy: IosLinkpointPeerListenerProxy?
+    // MARK: - TURN/ICE cache & teardown helpers
 
-    var listener: (any linkpoint_base.VoicePeerListener)? {
-        get { listenerProxy?.coreListener }
-        set {
-            if let newValue {
-                let proxy = IosLinkpointPeerListenerProxy(coreListener: newValue)
-                listenerProxy = proxy
-                inner.listener = proxy
-                #if canImport(WebRTC)
-                inner.onDetailedIceCandidate = { [weak newValue] sdp, mid, mLineIndex in
-                    let candidate = VoiceCandidate(
-                        sdp: sdp,
-                        sdpMid: mid,
-                        sdpMLineIndex: mLineIndex
-                    )
-                    newValue?.onIceCandidate(candidate: candidate)
-                }
-                #endif
-            } else {
-                listenerProxy = nil
-                inner.listener = nil
-                #if canImport(WebRTC)
-                inner.onDetailedIceCandidate = nil
-                #endif
+    func cacheProvisionedIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
+        let action = VoiceParityPolicy.provisionedIceAction(servers: servers)
+        guard action.cache else { return }
+        lock.lock()
+        cachedProvisionedIceServers = servers
+        activePeers.removeAll { $0.peer == nil }
+        let livePeers = activePeers.compactMap { $0.peer }
+        lock.unlock()
+
+        if action.updateBeforeRemote {
+            for peer in livePeers {
+                _ = peer.updateIceServers(servers)
             }
         }
     }
 
-    init(inner: IosWebRtcPeerConnection) {
-        self.inner = inner
-        super.init()
+    func clearCachedIceServers() {
+        lock.lock()
+        cachedProvisionedIceServers = []
+        lock.unlock()
     }
 
-    func createDataChannel(label: String) -> any linkpoint_base.VoiceDataChannel {
-        let channel = inner.createDataChannel(label: label)
-        return IosLinkpointDataChannelBridge(inner: channel)
+    func closeActivePeerConnections() {
+        lock.lock()
+        let livePeers = activePeers.compactMap { $0.peer }
+        activePeers.removeAll()
+        lock.unlock()
+
+        for peer in livePeers {
+            peer.close()
+        }
     }
 
-    func addMicrophoneTrack() {
-        inner.addMicrophoneTrack()
+    func setAllMicrophonesEnabled(_ enabled: Bool) {
+        lock.lock()
+        activePeers.removeAll { $0.peer == nil }
+        let livePeers = activePeers.compactMap { $0.peer }
+        lock.unlock()
+
+        for peer in livePeers {
+            peer.setMicrophoneEnabled(enabled)
+        }
     }
 
-    func createOffer() async throws -> String {
-        try await inner.createOffer()
+    func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
+        cacheProvisionedIceServers(servers)
     }
 
-    func setLocalDescription(sdp: String) async throws {
-        try await inner.setLocalDescription(sdp)
+    func disconnectAllForBackground() {
+        closeActivePeerConnections()
     }
 
-    func setRemoteDescription(sdp: String) async throws {
-        try await inner.setRemoteDescription(sdp)
-    }
+    // MARK: - Internal peer construction
 
-    func setMicrophoneEnabled(enabled: Bool) {
-        inner.setMicrophoneEnabled(enabled)
-    }
+    private func makePeerAdapter(gridDefaults: [VoiceParityPolicy.IceServer]) -> IosWebRtcPeerConnectionAdapter {
+        lock.lock()
+        let cached = cachedProvisionedIceServers
+        let settings = processingSettings
+        let listenOnlyCallback = _onListenOnlyFallback
+        lock.unlock()
 
-    func updateIceServers(iceServers: [IceServerConfig]) {
-        let mapped = iceServers.map { cfg in
-            VoiceParityPolicy.IceServer(
-                urls: cfg.urls,
-                username: cfg.username,
-                credential: cfg.credential
+        let initialServers = VoiceParityPolicy.initialIceServers(
+            cached: cached,
+            gridDefaults: gridDefaults
+        )
+        let factory = factoryHolder.ensureFactory()
+        do {
+            let adapter = try IosWebRtcPeerConnectionAdapter(
+                factory: factory,
+                iceServers: initialServers,
+                processingSettings: settings,
+                audioSession: audioSessionProvider(),
+                cachedIceServersProvider: { [weak self] in
+                    guard let self else { return [] }
+                    self.lock.lock()
+                    defer { self.lock.unlock() }
+                    return self.cachedProvisionedIceServers
+                },
+                onListenOnlyFallback: listenOnlyCallback
             )
+            lock.lock()
+            activePeers.removeAll { $0.peer == nil }
+            activePeers.append(WeakPeerBox(adapter))
+            lock.unlock()
+            return adapter
+        } catch {
+            preconditionFailure("Unable to initialize iOS WebRTC peer connection: \(error.localizedDescription)")
         }
-        _ = inner.updateIceServers(mapped)
-    }
-
-    func close() {
-        inner.close()
-    }
-}
-
-private final class IosLinkpointPeerListenerProxy: VoicePeerListenerAdapter {
-    weak var coreListener: (any linkpoint_base.VoicePeerListener)?
-
-    init(coreListener: any linkpoint_base.VoicePeerListener) {
-        self.coreListener = coreListener
-    }
-
-    func onIceCandidate(sdpLine: String) {
-        let candidate = VoiceCandidate(sdp: sdpLine, sdpMid: nil, sdpMLineIndex: 0)
-        coreListener?.onIceCandidate(candidate: candidate)
-    }
-
-    func onIceGatheringComplete() {
-        coreListener?.onIceGatheringComplete()
-    }
-
-    func onIceConnectionFailed() {
-        coreListener?.onIceConnectionFailed()
-    }
-}
-
-private final class IosLinkpointDataChannelBridge: NSObject, linkpoint_base.VoiceDataChannel {
-    private let inner: VoiceDataChannelAdapter
-    private var listenerProxy: IosLinkpointDataChannelListenerProxy?
-
-    var listener: (any linkpoint_base.VoiceDataChannelListener)? {
-        get { listenerProxy?.coreListener }
-        set {
-            if let newValue {
-                let proxy = IosLinkpointDataChannelListenerProxy(coreListener: newValue)
-                listenerProxy = proxy
-                inner.listener = proxy
-            } else {
-                listenerProxy = nil
-                inner.listener = nil
-            }
-        }
-    }
-
-    var isOpen: Bool { inner.isOpen }
-
-    init(inner: VoiceDataChannelAdapter) {
-        self.inner = inner
-        super.init()
-    }
-
-    func send(text: String) -> Bool {
-        inner.send(text: text)
-    }
-
-    func close() {
-        inner.close()
-    }
-}
-
-private final class IosLinkpointDataChannelListenerProxy: VoiceDataChannelListenerAdapter {
-    weak var coreListener: (any linkpoint_base.VoiceDataChannelListener)?
-
-    init(coreListener: any linkpoint_base.VoiceDataChannelListener) {
-        self.coreListener = coreListener
-    }
-
-    func onOpen() {
-        coreListener?.onOpen()
-    }
-
-    func onMessage(text: String) {
-        coreListener?.onMessage(text: text)
     }
 }
 #endif
