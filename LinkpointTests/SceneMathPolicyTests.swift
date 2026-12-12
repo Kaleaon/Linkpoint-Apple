@@ -2,7 +2,11 @@
 // (PR #116, 4ea36fc3; 6 tests). Landed cycle 460;
 // no Xcode here, Apple proof pending.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class SceneMathPolicyTests: XCTestCase {
     typealias Vec3 = SceneMath.Vec3

@@ -30,32 +30,28 @@ import SwiftUI
 /// in session — the Android gate is root-level too.
 struct AppUpdateGateModifier: ViewModifier {
     @ObservedObject var controller: AppUpdateController
+    @ObservedObject var coordinator: LaunchModalCoordinator
 
     private var availableRelease: AppStoreRelease? {
-        if case .available(let release, _) = controller.state {
-            return release
-        }
-        return nil
+        coordinator.activeUpdateAvailable?.release
     }
 
     private var availableCurrentVersion: String? {
-        if case .available(_, let current) = controller.state {
-            return current
-        }
-        return nil
+        coordinator.activeUpdateAvailable?.currentVersion
     }
 
     private var failedMessage: String? {
-        if case .failed(let message, _) = controller.state {
-            return message
-        }
-        return nil
+        coordinator.activeUpdateFailedMessage
     }
 
     func body(content: Content) -> some View {
         content
             .onAppear {
                 controller.checkAuto()
+                syncUpdateState(controller.state)
+            }
+            .onChange(of: controller.state) { _, newState in
+                syncUpdateState(newState)
             }
             // "Update available" (Android `UpdateGate` Available
             // dialog, iOS edition): Update now opens the App Store
@@ -65,7 +61,15 @@ struct AppUpdateGateModifier: ViewModifier {
                 "Update available",
                 isPresented: Binding(
                     get: { availableRelease != nil },
-                    set: { showing in if !showing { controller.dismiss() } }
+                    set: { showing in
+                        if !showing {
+                            controller.dismiss()
+                            coordinator.cancelAll { modal in
+                                if case .updateAvailable = modal { return true }
+                                return false
+                            }
+                        }
+                    }
                 ),
                 presenting: availableRelease
             ) { release in
@@ -90,7 +94,15 @@ struct AppUpdateGateModifier: ViewModifier {
                 "Update failed",
                 isPresented: Binding(
                     get: { failedMessage != nil },
-                    set: { showing in if !showing { controller.dismiss() } }
+                    set: { showing in
+                        if !showing {
+                            controller.dismiss()
+                            coordinator.cancelAll { modal in
+                                if case .updateFailed = modal { return true }
+                                return false
+                            }
+                        }
+                    }
                 ),
                 presenting: failedMessage
             ) { _ in
@@ -105,6 +117,32 @@ struct AppUpdateGateModifier: ViewModifier {
             } message: { message in
                 Text(message)
             }
+    }
+
+    private func syncUpdateState(_ state: AppUpdateState) {
+        switch state {
+        case .available(let release, let currentVersion):
+            coordinator.cancelAll { modal in
+                if case .updateFailed = modal { return true }
+                return false
+            }
+            coordinator.enqueue(.updateAvailable(release: release, currentVersion: currentVersion))
+        case .failed(let message, _):
+            coordinator.cancelAll { modal in
+                if case .updateAvailable = modal { return true }
+                return false
+            }
+            coordinator.enqueue(.updateFailed(message: message))
+        case .idle, .checking, .upToDate:
+            coordinator.cancelAll { modal in
+                switch modal {
+                case .updateAvailable, .updateFailed:
+                    return true
+                case .crashReport:
+                    return false
+                }
+            }
+        }
     }
 
     private func availableMessageText(for release: AppStoreRelease) -> String {
@@ -123,9 +161,12 @@ struct AppUpdateGateModifier: ViewModifier {
 
 extension View {
     /// Attach the App Store update gate (auto check + alerts) to a
-    /// root view.
-    func appUpdateGate(_ controller: AppUpdateController) -> some View {
-        modifier(AppUpdateGateModifier(controller: controller))
+    /// root view, serialized through `coordinator`.
+    func appUpdateGate(
+        _ controller: AppUpdateController,
+        coordinator: LaunchModalCoordinator
+    ) -> some View {
+        modifier(AppUpdateGateModifier(controller: controller, coordinator: coordinator))
     }
 }
 
@@ -161,13 +202,13 @@ struct UpdateSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // Not-Linden-Lab disclosure (TPV compliance,
                 // mirror cycle 110, Android MoreScreens.kt,
                 // 41e8d244 — same wording as the repo README).
                 Text(TpvDisclosure.text)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 // The App Store is the only update channel on iOS:
@@ -175,13 +216,14 @@ struct UpdateSettingsView: View {
                 // progress UI and no install-permission step here.
                 switch controller.state {
                 case .available(let release, let current):
-                    Text("Linkpoint \(release.version) is ready on the App Store — you're on \(current).")
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .linkpointPoliteStatus("Linkpoint \(release.version) is ready on the App Store")
+                    AccessibleStatusBanner(
+                        "Linkpoint \(release.version) is ready on the App Store — you're on \(current).",
+                        role: .status,
+                        font: .body
+                    )
                         if let name = release.name, name != release.version {
                             Text(name)
-                                .font(.body)
+                                .linkpointFont(.body)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -200,7 +242,7 @@ struct UpdateSettingsView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("update_skip_button")
                     case .failed(let message, _):
-                        AccessibleErrorBanner(message: message)
+                        AccessibleStatusBanner(message, role: .error, font: .body)
                         Button("Retry") {
                             controller.retry()
                         }
@@ -218,16 +260,13 @@ struct UpdateSettingsView: View {
                         .disabled(controller.state == .checking)
                         .accessibilityIdentifier("settings_check_updates")
                         if controller.state == .checking {
-                            Text("Checking for updates…")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .linkpointLoadingStatus("Checking for updates")
+                            AccessibleLoadingRow("Checking for updates…", font: .footnote)
                         } else if case .upToDate(let version) = controller.state {
-                            Text("You're on the latest version — \(version)")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .linkpointPoliteStatus("You're on the latest version, \(version)")
-                                .accessibilityIdentifier("settings_up_to_date")
+                            AccessibleStatusBanner(
+                                "You're on the latest version — \(version)",
+                                role: .status
+                            )
+                            .accessibilityIdentifier("settings_up_to_date")
                         }
                     }
                 }

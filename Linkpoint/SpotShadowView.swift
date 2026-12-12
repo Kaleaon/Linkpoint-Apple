@@ -44,11 +44,10 @@ import SwiftUI
 /// next light sync re-selects the ≤ 2 winners. Level 1 enables
 /// the sun's 4-split shadow map and its row says so.
 struct SpotShadowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section {
                     // The three levels under their viewer labels,
                     // in viewer order — the rows are verbatim from
@@ -61,7 +60,7 @@ struct SpotShadowView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(level.label)
                                 Text(level.note)
-                                    .font(.footnote)
+                                    .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
                             }
                             .tag(level.value)
@@ -77,12 +76,13 @@ struct SpotShadowView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Spot shadow maps in use")
-                            .font(.headline)
+                            .linkpointFont(.headline)
+                            .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                         Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -95,7 +95,8 @@ struct SpotShadowView: View {
                     }
                 }
             }
-            .navigationTitle("Shadow Detail")
-        }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .linkpointSheetChrome(title: "Shadow Detail")
     }
 }

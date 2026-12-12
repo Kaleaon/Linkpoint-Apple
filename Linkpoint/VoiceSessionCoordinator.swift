@@ -1,0 +1,419 @@
+// Linkpoint for iOS — pure-Swift voice session coordinator & WebRTC
+// constraint mapper (compiled in both LinkpointCore and Linkpoint.app).
+//
+// Keeps all VoiceParityPolicy runtime orchestration (TURN/ICE caching &
+// retry-once, 10 Hz spatial frame deduplication, parcel/region auto-rejoin,
+// foreground-only background suspension, reactive mute / push-to-talk, and
+// VoiceProcessingSettingsValue -> WebRTC audio constraint mapping) testable
+// under `swift test` without requiring binary WebRTC artifacts on macOS.
+
+import Foundation
+
+// MARK: - Voice session state mirror
+
+/// Pure-Swift mirror of `linkpoint_base.VoiceSessionState` for UI and
+/// coordinator logic.
+enum VoiceSessionStateValue: String, Equatable {
+    case idle
+    case connecting
+    case connected
+    case closing
+    case closed
+    case failed
+
+    var isActive: Bool {
+        self == .connecting || self == .connected
+    }
+
+    var isConnected: Bool {
+        self == .connected
+    }
+
+    var statusText: String {
+        switch self {
+        case .idle, .closed:
+            return "Voice: disconnected"
+        case .connecting:
+            return "Voice: connecting…"
+        case .connected:
+            return "Voice: connected"
+        case .closing:
+            return "Voice: disconnecting…"
+        case .failed:
+            return "Voice: connection failed"
+        }
+    }
+}
+
+// MARK: - Voice processing -> WebRTC media constraints
+
+/// Maps `VoiceProcessingSettingsValue` (U-62) into WebRTC mandatory
+/// `RTCMediaConstraints` dictionaries for `RTCAudioSource` and offer creation.
+///
+/// Fine-grained 4-level C++ `webrtc::AudioProcessing::Config` tuning is out of
+/// scope for prebuilt ObjC WebRTC binaries; noise suppression maps to boolean
+/// `"true"` whenever `noiseSuppressionLevel > nsNone` (0), paired with iOS
+/// `VoiceProcessingIO`.
+enum VoiceProcessingConstraintMapper {
+
+    static func processing(from settings: VoiceProcessingSettingsValue) -> VoiceParityPolicy.Processing {
+        let clamped = settings.clamped()
+        return VoiceParityPolicy.Processing(
+            echoCancellation: clamped.echoCancellation,
+            automaticGainControl: clamped.automaticGainControl,
+            noiseSuppressionLevel: clamped.noiseSuppressionLevel
+        )
+    }
+
+    static func audioSourceConstraints(for settings: VoiceProcessingSettingsValue) -> [String: String] {
+        let proc = processing(from: settings)
+        return [
+            WebRtcAdapterContract.apmConstraintEchoCancellation: proc.echoCancellation ? "true" : "false",
+            WebRtcAdapterContract.apmConstraintAutoGainControl: proc.automaticGainControl ? "true" : "false",
+            WebRtcAdapterContract.apmConstraintNoiseSuppression: proc.noiseSuppressionOn ? "true" : "false",
+            WebRtcAdapterContract.apmConstraintHighpassFilter: proc.highpassFilter ? "true" : "false",
+        ]
+    }
+
+    static func offerConstraints() -> [String: String] {
+        [
+            "OfferToReceiveAudio": WebRtcAdapterContract.offerToReceiveAudio ? "true" : "false",
+            "OfferToReceiveVideo": WebRtcAdapterContract.offerToReceiveVideo ? "true" : "false",
+        ]
+    }
+}
+
+// MARK: - Foreground spatial voice parity coordinator
+
+/// Stateful coordinator enforcing `VoiceParityPolicy` rules for foreground
+/// iOS spatial voice sessions: TURN caching, at-most-once ICE retry, parcel
+/// and region auto-rejoin, foreground-only background suspension/resume,
+/// spatial pose deduplication, and single-source reactive mute / push-to-talk.
+final class VoiceParityCoordinator {
+
+    struct PendingParcel: Equatable {
+        var parcelLocalId: Int
+        var channelUri: String
+        var voiceServerType: String
+    }
+
+    private(set) var generation: Int = 0
+    private(set) var spatialJoinDesired: Bool = false
+    private(set) var activeSpec: VoiceParityPolicy.Spec?
+    private(set) var activeChannelUri: String?
+    private(set) var pendingParcel: PendingParcel?
+    private(set) var cachedProvisionedIceServers: [VoiceParityPolicy.IceServer] = []
+    private(set) var startedWithCachedIceServers: Bool = false
+    private(set) var isIceRetry: Bool = false
+    private(set) var retryAlreadyTriggered: Bool = false
+    private(set) var microphoneMuted: Bool = VoiceParityPolicy.initialMicrophoneMuted
+    private(set) var pushToTalkActive: Bool = false
+    private(set) var suspendedForBackground: Bool = false
+    private(set) var lastSentSpatialFrame: VoiceParityPolicy.SpatialFrame?
+
+    // MARK: - Join & ICE / TURN policy
+
+    /// Record a channel join attempt and resolve the initial ICE servers
+    /// (`VoiceParityPolicy.initialIceServers`).
+    @discardableResult
+    func beginJoin(
+        spec: VoiceParityPolicy.Spec,
+        gridKey: String?,
+        isIceRetry: Bool = false
+    ) -> [VoiceParityPolicy.IceServer] {
+        if !isIceRetry {
+            spatialJoinDesired = VoiceParityPolicy.spatialJoinDesired(afterJoining: spec)
+            pendingParcel = nil
+            retryAlreadyTriggered = false
+        }
+        activeSpec = spec
+        activeChannelUri = nil
+        suspendedForBackground = false
+        lastSentSpatialFrame = nil
+        self.isIceRetry = isIceRetry
+        startedWithCachedIceServers = !cachedProvisionedIceServers.isEmpty
+
+        let defaults = VoiceParityPolicy.defaultStunServers(gridKey: gridKey)
+        return VoiceParityPolicy.initialIceServers(
+            cached: cachedProvisionedIceServers,
+            gridDefaults: defaults
+        )
+    }
+
+    /// Apply provisioned TURN/ICE servers from the provision answer.
+    /// Non-empty lists are cached and flagged for `updateIceServers` before
+    /// remote answer SDP; empty lists do neither.
+    func noteProvisionedIceServers(
+        _ servers: [VoiceParityPolicy.IceServer]
+    ) -> (cache: Bool, updateBeforeRemote: Bool) {
+        let action = VoiceParityPolicy.provisionedIceAction(servers: servers)
+        if action.cache {
+            cachedProvisionedIceServers = servers
+        }
+        return action
+    }
+
+    /// Record that the active session reached `.connected` on `channelUri`.
+    func noteConnected(channelUri: String?) {
+        activeChannelUri = channelUri
+    }
+
+    /// Evaluate whether an ICE connection failure should trigger the single
+    /// permitted retry (`VoiceParityPolicy.shouldRetryIce`).
+    func consumeIceFailureRetryIfAllowed(sessionIsCurrent: Bool) -> Bool {
+        let shouldRetry = VoiceParityPolicy.shouldRetryIce(
+            isIceRetry: isIceRetry,
+            startedWithCachedIceServers: startedWithCachedIceServers,
+            cachedNow: cachedProvisionedIceServers,
+            sessionIsCurrent: sessionIsCurrent,
+            retryAlreadyTriggered: retryAlreadyTriggered
+        )
+        if shouldRetry {
+            retryAlreadyTriggered = true
+        }
+        return shouldRetry
+    }
+
+    // MARK: - Region / parcel auto-rejoin
+
+    /// Handle entering a new region. Preserves Multiagent calls; disconnects
+    /// spatial voice while keeping rejoin intent, bumps generation, and
+    /// clears any pending parcel.
+    func onRegionEntered() -> VoiceParityPolicy.RegionEntryAction {
+        generation &+= 1
+        pendingParcel = nil
+        lastSentSpatialFrame = nil
+        let action = VoiceParityPolicy.regionEntryAction(activeSpec: activeSpec)
+        if action == .leaveSpatialKeepIntent {
+            applyLeaveEffects(VoiceParityPolicy.internalLeave)
+            activeSpec = nil
+            activeChannelUri = nil
+        }
+        return action
+    }
+
+    /// Handle a parcel voice info refresh under the current region availability.
+    func onParcelRefreshed(
+        parcelLocalId: Int,
+        channelUri: String,
+        voiceServerType: String,
+        availability: VoiceParityPolicy.Availability,
+        sessionConnected: Bool,
+        expectedGeneration: Int? = nil
+    ) -> VoiceParityPolicy.ApplyParcelAction {
+        let generationCurrent = (expectedGeneration ?? generation) == generation
+        guard generationCurrent else { return .ignore }
+
+        let refreshAction = VoiceParityPolicy.parcelRefreshAction(
+            activeSpec: activeSpec,
+            spatialJoinDesired: spatialJoinDesired,
+            availability: availability
+        )
+        switch refreshAction {
+        case .infoOnly:
+            return .ignore
+        case .stashPendingUntilFeatures:
+            pendingParcel = PendingParcel(
+                parcelLocalId: parcelLocalId,
+                channelUri: channelUri,
+                voiceServerType: voiceServerType
+            )
+            return .ignore
+        case .leaveLocalKeepIntent:
+            applyLeaveEffects(VoiceParityPolicy.internalLeave)
+            activeSpec = nil
+            activeChannelUri = nil
+            return .leaveLocalKeepIntent
+        case .applyForSpatial:
+            let decision = VoiceParityPolicy.applyParcelAction(
+                generationCurrent: generationCurrent,
+                spatialJoinDesired: spatialJoinDesired,
+                activeSpec: activeSpec,
+                channelUri: channelUri,
+                voiceServerType: voiceServerType,
+                parcelLocalId: parcelLocalId,
+                sessionConnected: sessionConnected,
+                activeChannelUri: activeChannelUri
+            )
+            if decision == .leaveLocalKeepIntent {
+                applyLeaveEffects(VoiceParityPolicy.internalLeave)
+                activeSpec = nil
+                activeChannelUri = nil
+            }
+            return decision
+        }
+    }
+
+    /// Drain any stashed parcel once SimulatorFeatures resolves availability.
+    func onAvailabilityUpdated(
+        _ availability: VoiceParityPolicy.Availability,
+        sessionConnected: Bool
+    ) -> VoiceParityPolicy.ApplyParcelAction {
+        switch availability {
+        case .unknown:
+            return .ignore
+        case .unavailable:
+            pendingParcel = nil
+            if activeSpec?.isLocal == true {
+                applyLeaveEffects(VoiceParityPolicy.internalLeave)
+                activeSpec = nil
+                activeChannelUri = nil
+                return .leaveLocalKeepIntent
+            }
+            return .ignore
+        case .webRtc:
+            guard let pending = pendingParcel else { return .ignore }
+            pendingParcel = nil
+            return onParcelRefreshed(
+                parcelLocalId: pending.parcelLocalId,
+                channelUri: pending.channelUri,
+                voiceServerType: pending.voiceServerType,
+                availability: .webRtc,
+                sessionConnected: sessionConnected
+            )
+        }
+    }
+
+    // MARK: - Leave, disconnect & foreground-only background lifecycle
+
+    func onUserLeave() {
+        applyLeaveEffects(VoiceParityPolicy.userLeave)
+        activeSpec = nil
+        activeChannelUri = nil
+        suspendedForBackground = false
+        lastSentSpatialFrame = nil
+    }
+
+    func onInternalLeave() {
+        applyLeaveEffects(VoiceParityPolicy.internalLeave)
+        activeSpec = nil
+        activeChannelUri = nil
+        lastSentSpatialFrame = nil
+    }
+
+    func onDisconnect() {
+        applyLeaveEffects(VoiceParityPolicy.disconnect)
+        activeSpec = nil
+        activeChannelUri = nil
+        suspendedForBackground = false
+        microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
+        pushToTalkActive = false
+        lastSentSpatialFrame = nil
+        generation &+= 1
+    }
+
+    /// Foreground-only background suspension: closes the active spatial peer
+    /// connection while preserving `spatialJoinDesired` so returning to the
+    /// foreground automatically rejoins.
+    @discardableResult
+    func onBackgroundSuspend() -> Bool {
+        let hadSpatial = (activeSpec?.isLocal == true) || spatialJoinDesired
+        suspendedForBackground = hadSpatial
+        if activeSpec != nil {
+            applyLeaveEffects(VoiceParityPolicy.internalLeave)
+            activeSpec = nil
+            activeChannelUri = nil
+        }
+        pushToTalkActive = false
+        lastSentSpatialFrame = nil
+        return hadSpatial
+    }
+
+    /// Returns `true` when foreground return should automatically rejoin
+    /// spatial voice.
+    func onForegroundResume() -> Bool {
+        let shouldRejoin = suspendedForBackground && spatialJoinDesired
+        suspendedForBackground = false
+        return shouldRejoin
+    }
+
+    private func applyLeaveEffects(_ effects: VoiceParityPolicy.LeaveEffects) {
+        if effects.clearsSpatialIntent {
+            spatialJoinDesired = false
+        }
+        if effects.clearsPendingParcel {
+            pendingParcel = nil
+        }
+        if effects.clearsCachedIceServers {
+            cachedProvisionedIceServers = []
+        }
+        if effects.cancelsIceRetry {
+            isIceRetry = false
+            retryAlreadyTriggered = false
+        }
+    }
+
+    // MARK: - Reactive mute & push-to-talk
+
+    @discardableResult
+    func toggleMute() -> Bool {
+        pushToTalkActive = false
+        microphoneMuted = VoiceParityPolicy.toggledMute(current: microphoneMuted)
+        return microphoneMuted
+    }
+
+    @discardableResult
+    func applyListenOnlyMute() -> Bool {
+        pushToTalkActive = false
+        microphoneMuted = true
+        return microphoneMuted
+    }
+
+    /// Inbound self-moderator mute cuts the mic immediately; moderator unmute
+    /// never auto-unmutes the local microphone.
+    @discardableResult
+    func applyModeratorMute(_ moderatorMuted: Bool) -> Bool {
+        if moderatorMuted {
+            pushToTalkActive = false
+        }
+        microphoneMuted = VoiceParityPolicy.muteAfterModeratorEvent(
+            current: microphoneMuted,
+            moderatorMuted: moderatorMuted
+        )
+        return microphoneMuted
+    }
+
+    /// Hold-to-talk control: pressing unmutes the microphone; releasing mutes it.
+    @discardableResult
+    func setPushToTalk(_ active: Bool) -> Bool {
+        pushToTalkActive = active
+        microphoneMuted = !active
+        return microphoneMuted
+    }
+
+    var microphoneEnabled: Bool {
+        VoiceParityPolicy.microphoneEnabled(muted: microphoneMuted)
+    }
+
+    // MARK: - Spatial pose deduplication (10 Hz tick)
+
+    /// Compute and deduplicate the next spatial frame for the 10 Hz ticker.
+    /// Returns `nil` when no speaker position is known or the frame matches
+    /// the last transmitted frame.
+    func nextSpatialFrame(
+        regionHandle: Int64,
+        avatarPos: VoiceParityPolicy.Vec3?,
+        regionPos: VoiceParityPolicy.Vec3?,
+        bodyYawRadians: Float,
+        earsAtCamera: Bool,
+        cameraEye: VoiceParityPolicy.Vec3?,
+        cameraForward: VoiceParityPolicy.Vec3?
+    ) -> VoiceParityPolicy.SpatialFrame? {
+        guard let next = VoiceParityPolicy.spatialFrame(
+            regionHandle: regionHandle,
+            avatarPos: avatarPos,
+            regionPos: regionPos,
+            bodyYawRadians: bodyYawRadians,
+            earsAtCamera: earsAtCamera,
+            cameraEye: cameraEye,
+            cameraForward: cameraForward
+        ) else {
+            return nil
+        }
+        guard VoiceParityPolicy.shouldSendSpatial(previous: lastSentSpatialFrame, next: next) else {
+            return nil
+        }
+        lastSentSpatialFrame = next
+        return next
+    }
+}
