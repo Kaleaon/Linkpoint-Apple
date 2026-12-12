@@ -576,7 +576,7 @@ private struct ActivePresetSummaryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
-                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }
@@ -688,7 +688,11 @@ private struct PresetGroupHeaderStrip: View {
 
     @Environment(\.linkpointTheme) private var theme
 
-    private var groupAccent: Color { theme.presetGroupAccent(group).color }
+    private var groupAccentRGB: LinkpointRGB { theme.presetGroupAccent(group) }
+    private var groupAccent: Color { groupAccentRGB.color }
+    private var headerSurface: LinkpointRGB {
+        isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow
+    }
 
     /// The Android `PresetGroupHeaderStrip` marker — the trunk `when`
     /// arms, via `SettingsThemeStyle.headerMark(for:)` (cycle 349):
@@ -740,7 +744,11 @@ private struct PresetGroupHeaderStrip: View {
                         Text(name)
                             .linkpointFont(.caption2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
+                            .foregroundStyle(
+                                theme.tintedCapsuleForeground(
+                                    theme.scheme.primary,
+                                    on: headerSurface
+                                ).color)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
@@ -769,7 +777,11 @@ private struct PresetGroupHeaderStrip: View {
             Text("\(count) presets")
                 .linkpointFont(.caption2)
                 .fontWeight(.semibold)
-                .foregroundStyle(groupAccent)
+                .foregroundStyle(
+                    theme.tintedCapsuleForeground(
+                        groupAccentRGB,
+                        on: headerSurface
+                    ).color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())

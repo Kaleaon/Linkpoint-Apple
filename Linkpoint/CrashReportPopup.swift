@@ -535,15 +535,14 @@ struct CrashDetectedDialog: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     if previewPayload?.isTruncated == true {
-                        Text("Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("crash_dialog_truncation_notice")
+                        AccessibleStatusBanner(
+                            "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
+                            role: .status
+                        )
+                        .accessibilityIdentifier("crash_dialog_truncation_notice")
                     }
                     if let sendNotice {
-                        Text(sendNotice)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(sendNotice, role: .status)
                     }
                     Button {
                         sendToGitHub()
@@ -596,9 +595,10 @@ struct CrashDetectedDialog: View {
                         .accessibilityIdentifier("crash_dialog_dismiss")
                     }
                     if launchFailed {
-                        Text("Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(
+                            "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.",
+                            role: .error
+                        )
                     }
                 }
                 .padding(16)

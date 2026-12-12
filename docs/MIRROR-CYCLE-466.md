@@ -32,8 +32,8 @@ Disk 66 GB. No Xcode: UNVERIFIED-ON-APPLE.
 - Duplicate removed: `Linkpoint/weather_precip.mat` (the iOS
   analogue of Android's 12 duplicate removals; canonical source
   only now), pbxproj resource entry replaced by the Materials
-  folder. pbxproj IDs …F0–…F5, dup-definition audit clean
-  (661 defs).
+  folder. pbxproj IDs C466466466466460–…465 (rebased onto the
+  moving Stitch head; local dup audit clean).
 - `scripts/compile-materials.sh`: include-expansion + matc
   version check against the `FilamentVersion.swift` pin,
   `--api=metal` only, freshness-gate commands documented.
@@ -60,3 +60,11 @@ Disk 66 GB. No Xcode: UNVERIFIED-ON-APPLE.
 - G-466-2: no Filament Metal world view yet — bundles are
   packaged resources awaiting the renderer that loads them;
   Appetize/device verdict owed. Nothing faked.
+
+Landed: remote cfb6bf3e00bb450e2cf1e253bee9ec79a120219b
+(parent a70372a68170d75aacf099668aea35956141e179, tree
+ddbabb91ae6bf69fd6484bc10f5a39d93927fa95, 49 files
++2883/-8, PATCH 200, commit readback verified). Apple
+head was moving under a Stitch merge burst during the
+leg (2621b543 -> a70372a6); the landing was rebased
+onto the fresh head each attempt, never pushed stale.
