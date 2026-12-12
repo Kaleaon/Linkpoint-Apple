@@ -50,37 +50,39 @@ import SwiftUI
 
 /// The Director timeline sheet.
 struct DirectorView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// The selected keyframe's id, or nil when none is selected.
     @State private var selectedKeyframeId: String?
     /// The new-track name field.
     @State private var newTrackName = ""
-    /// The 30 fps tick that drives playback while the sheet is up.
-    @State private var tickTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+
+    private var isPlaybackActive: Bool {
+        bridge.directorPlaybackState != .idle
+    }
 
     var body: some View {
-        NavigationStack {
-            List {
-                trackSection
-                timelineSection
-                playbackSection
-                captureSection
-                keyframeSection
-                trackSettingsSection
-                recorderSection
-            }
-            .navigationTitle("Director")
-            .navigationBarTitleDisplayMode(.inline)
-            .onReceive(tickTimer) { _ in
-                if bridge.directorPlaybackState != .idle {
-                    bridge.directorTick()
-                }
-            }
-            .onDisappear {
-                bridge.directorStop()
+        List {
+            trackSection
+            timelineSection
+            playbackSection
+            captureSection
+            keyframeSection
+            trackSettingsSection
+            recorderSection
+        }
+        .task(id: isPlaybackActive) {
+            guard isPlaybackActive else { return }
+            while !Task.isCancelled && bridge.directorPlaybackState != .idle {
+                try? await Task.sleep(nanoseconds: 33_333_333)
+                guard !Task.isCancelled, bridge.directorPlaybackState != .idle else { break }
+                bridge.directorTick()
             }
         }
+        .onDisappear {
+            bridge.directorStop()
+        }
+        .linkpointSheetChrome(title: "Director")
     }
 
     // MARK: - Track
@@ -91,6 +93,7 @@ struct DirectorView: View {
                 Text(track.name)
                     .font(.headline)
                     .accessibilityLabel("Track \(track.name)")
+                    .linkpointHeading(.h3)
                 Text("\(track.keyframes.count) keyframes · \(formatTime(track.totalDuration())) total")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -230,7 +233,7 @@ struct DirectorView: View {
                 }
                 .buttonStyle(.bordered)
             }
-            HStack {
+            WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                 Button("Play") {
                     bridge.directorPlay(loop: false)
                 }
@@ -315,6 +318,7 @@ struct DirectorView: View {
                 let nextTime = index + 1 < track.keyframes.count ? track.keyframes[index + 1].timeSeconds : nil
                 Text("Keyframe \(index) at \(formatTime(kf.timeSeconds))")
                     .font(.headline)
+                    .linkpointHeading(.h3)
                 if index == 0 {
                     Text("The first keyframe stays at 0 (D66.20).")
                         .font(.caption)

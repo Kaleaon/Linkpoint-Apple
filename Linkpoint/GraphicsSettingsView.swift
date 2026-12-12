@@ -24,7 +24,7 @@
 //   defaults, never as invented iOS controls.
 // - The trunk's live V-Sync preview (display Hz + power state)
 //   reads the real iOS snapshot (`DevicePowerState.current` +
-//   `UIScreen.maximumFramesPerSecond`) — no invented battery API.
+//   active `UIWindowScene.screen.maximumFramesPerSecond`) — no invented battery API.
 // - Haptics: the toggle commits `hapticFeedbackEnabled` live and
 //   gates all app `.sensoryFeedback` triggers via `@Environment(\.hapticsEnabled)`.
 // - Every slider commits on edit end (the `LodSettingsView`
@@ -54,7 +54,7 @@ import SwiftUI
 /// leg lands) applied to the renderer — no relog, no rebuild.
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -101,6 +101,7 @@ struct GraphicsSettingsView: View {
         return "Custom (~\(GraphicsPreset.byLevel(sliderLevel).label))"
     }
 
+    @MainActor
     private var liveVSyncDecision: VSyncDecision {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         return AdaptiveVSyncController().resolve(
@@ -110,6 +111,7 @@ struct GraphicsSettingsView: View {
         )
     }
 
+    @MainActor
     private var livePowerLabel: String {
         let power = DevicePowerState.current(appBatterySaver: prefs.batterySaverEnabled)
         var label = "\(Int(DevicePowerState.currentDisplayRefreshHz().rounded())) Hz display"
@@ -137,16 +139,6 @@ struct GraphicsSettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            formContent
-        } else {
-            NavigationStack {
-                formContent
-            }
-        }
-    }
-
-    private var formContent: some View {
         Form {
                 Section {
                     Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
@@ -203,6 +195,7 @@ struct GraphicsSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("V-Sync & Frame Pacing")
                             .font(.headline)
+                            .linkpointHeading(.h3)
                         Picker("V-Sync mode", selection: Binding(
                             get: { prefs.vsyncMode },
                             set: { next in
@@ -529,6 +522,7 @@ struct GraphicsSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Spot shadow maps in use")
                             .font(.headline)
+                            .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -735,7 +729,6 @@ struct GraphicsSettingsView: View {
                 }
                 .accessibilityIdentifier("settings_graphics_reset_button")
             }
-            .navigationTitle("Graphics & Quality")
             .onAppear {
                 prefs = bridge.graphicsRenderPreferences
                 qualityLevelDraft = Double(WorldRenderOptimization.nearestPresetLevel(
@@ -773,6 +766,10 @@ struct GraphicsSettingsView: View {
             } message: {
                 Text("Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.")
             }
+            .linkpointSheetChrome(
+                title: "Graphics & Quality",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     @ViewBuilder

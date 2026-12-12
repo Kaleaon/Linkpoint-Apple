@@ -31,8 +31,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?
@@ -113,13 +112,11 @@ struct AssetUploadView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Local Asset Upload Studio")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
-            }
-        }
+        .linkpointSheetChrome(
+            title: "Local Asset Upload Studio",
+            dismissLabel: "Close",
+            dismissPlacement: .cancellationAction
+        )
         .accessibilityIdentifier("asset_upload_screen")
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPickerView { data, fileName in
@@ -208,9 +205,7 @@ struct AssetUploadView: View {
 
     private var kindHint: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(kind.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader(kind.title)
             Text(kind.extensionsLabel).font(.subheadline).foregroundStyle(.secondary)
             Text(kind.hint).font(.callout).foregroundStyle(.secondary)
         }
@@ -251,9 +246,7 @@ struct AssetUploadView: View {
 
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Next-owner permissions")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Next-owner permissions")
             AccessibleSwitchRow(title: "Modify", isOn: $permModify)
                 .accessibilityIdentifier("upload_perm_modify")
             AccessibleSwitchRow(title: "Copy", isOn: $permCopy)
@@ -265,9 +258,7 @@ struct AssetUploadView: View {
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Destination folder")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Destination folder")
             AccessibleSwitchRow(title: "Use current folder", isOn: $useCurrentFolder)
                 .accessibilityIdentifier("upload_folder_current")
             if !useCurrentFolder {
@@ -461,9 +452,7 @@ struct ColladaToGltfPipelineCard: View {
                 stepPill(3, label: "Grid LLMesh", active: stage == .gltfReady || stage == .directGltfReady)
             }
             HStack {
-                Text(stage.badgeLabel)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                AccessibleSectionHeader(stage.badgeLabel)
                 Spacer()
                 if let result = mesh.conversionResult {
                     Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
@@ -545,9 +534,7 @@ struct NonMeshAssetInspectionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pre-flight")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            AccessibleSectionHeader("Pre-flight")
             switch inspection {
             case let .image(img):
                 if let preview = imagePreview {
@@ -614,9 +601,7 @@ struct UploadReceiptsCard: View {
     var body: some View {
         if !receipts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Upload receipts")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                AccessibleSectionHeader("Upload receipts")
                 ForEach(receipts) { receipt in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {

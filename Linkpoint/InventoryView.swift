@@ -36,7 +36,7 @@ import SwiftUI
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -426,9 +426,8 @@ struct InventoryView: View {
                 onClose: { readingNotecard = nil })
         }
         .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { _ in
-                // D342.3: no J2K fetch source on iOS yet.
-                .failure(TexturePreviewLoadError.noFetchSource)
+            InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                await bridge.loadTexturePreview(assetId: assetId)
             }, onDismiss: { previewingTexture = nil })
         }
         .sheet(item: $notecardEditorMode) { mode in
@@ -1160,7 +1159,7 @@ private struct InventoryItemRow: View {
 /// Rows follow the trunk's sheet order and the capabilities computed
 /// by `InventoryActionLogic.capabilitiesFor`.
 private struct InventoryActionSheetView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: InventoryTarget
     let snapshot: InventorySnapshot
     let onWearOrAttach: (InventoryItemInfo, Bool) -> Void
@@ -1211,6 +1210,7 @@ private struct InventoryActionSheetView: View {
                         Text(target.name)
                             .font(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h2)
                         Text(meta)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1426,6 +1426,17 @@ private struct InventoryActionSheetView: View {
                         } label: {
                             Label("Move to Trash", systemImage: "trash")
                         }
+                    }
+                    if caps.canEmptyTrashWithConfirm && bridge.supportsPurgeInventoryFolder,
+                       case .folder(let folder) = target {
+                        Button(role: .destructive) {
+                            onEmptyTrashRequest(folder)
+                        } label: {
+                            Label("Empty Trash…", systemImage: "trash.slash")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel("Empty Trash")
+                        .accessibilityIdentifier("inventory_sheet_empty_trash")
                     }
                     if caps.canDeletePermanentlyWithConfirm {
                         Button(role: .destructive) {
@@ -1653,8 +1664,7 @@ private struct InventoryNotecardReaderView: View {
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
-                            Text("Embedded SLurl Destinations")
-                                .font(.headline)
+                            AccessibleSectionHeader("Embedded SLurl Destinations")
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)

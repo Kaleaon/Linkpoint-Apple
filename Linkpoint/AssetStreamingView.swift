@@ -75,8 +75,7 @@ import SwiftUI
 /// writes, simulates, or smooths.
 struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SessionBridge.self) private var bridge
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -103,22 +102,7 @@ struct AssetStreamingView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { dismiss() }
-                        }
-                    }
-            }
-        }
-    }
-
-    private var content: some View {
-            Form {
+        Form {
                 Section {
                     // The U-60 gate line (spec §3.2): the header
                     // reads the gate state from the snapshot, never
@@ -244,7 +228,7 @@ struct AssetStreamingView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Streaming capabilities")
                             .font(.headline)
-                            .accessibilityAddTraits(.isHeader)
+                            .linkpointHeading(.h3)
                         Text("Priority queue, live reprioritization, on-demand, discard refinement, frame-budget pump, persistent cache, bandwidth adaptation, mesh LOD fetch — none live yet. A capability reads true only when it is live in the running build, never when it is specced.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -259,7 +243,10 @@ struct AssetStreamingView: View {
                     Text("The §8 C-ABI names (lp_streaming_json, lp_streaming_capabilities_json, lp_streaming_fetch_now, lp_streaming_tick) are proposals only — nothing frozen (freeze firm 152; proposed max 163). The header draft now carries the U-69 streaming section (sibling cycle-28 agent, linux-seed working tree) — the spec's \"0 stream hits\" pin is stale as of this cycle; the section adds seven pure-function declarations whose arithmetic agrees with this sheet's model.")
                 }
             }
-            .navigationTitle("Asset Streaming")
+            .linkpointSheetChrome(
+                title: "Asset Streaming",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —

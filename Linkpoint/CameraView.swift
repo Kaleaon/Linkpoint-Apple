@@ -91,7 +91,7 @@ enum CameraFloaterSliderRanges {
 }
 
 struct CameraView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var newPresetName = ""
@@ -282,6 +282,7 @@ struct CameraView: View {
             Text("Editing \(selectedPreset.name)")
                 .font(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
+                .linkpointHeading(.h2)
             if hasUnsavedEdits {
                 Text("Unsaved edits — Save persists them, Discard restores the saved values.")
                     .font(.caption)

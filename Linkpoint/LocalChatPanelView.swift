@@ -23,7 +23,7 @@ import UIKit
 /// Combined local chat transcript and composer bar for the docked `LOCAL` tab
 /// and non-docked `ConnectedView`.
 struct LocalChatPanelView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     /// Optional explicit transcript height when embedded inside an outer
     /// `ScrollView` (such as `ConnectedView`). Leave `nil` in `DockedSessionView`

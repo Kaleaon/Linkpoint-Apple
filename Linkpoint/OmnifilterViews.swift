@@ -37,7 +37,7 @@ import SwiftUI
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var tab: Tab = .rules

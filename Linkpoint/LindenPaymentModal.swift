@@ -589,7 +589,7 @@ private extension Array {
 /// confirmation review showing recipient name, object owner name,
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -772,7 +772,7 @@ struct LindenPaymentView: View {
             if !presets.isEmpty {
                 Text(target.isResident ? "Quick Amounts" : "Vendor Amounts")
                     .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                    .linkpointHeading(.h2)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
                     ForEach(presets, id: \.self) { amount in
                         AccessibleFilterChip(
@@ -857,7 +857,7 @@ struct LindenPaymentView: View {
                 Text("Please confirm exact payment details")
                     .font(.subheadline)
                     .bold()
-                    .accessibilityAddTraits(.isHeader)
+                    .linkpointHeading(.h2)
                 confirmationRow(
                     label: target.isResident ? "Recipient" : "Object",
                     value: recipientName,
@@ -990,7 +990,7 @@ struct LindenPaymentView: View {
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var noticeTarget: PaymentTarget?
@@ -1054,6 +1054,7 @@ struct BalanceAndPaymentsView: View {
 
                     Text("Session Payment Notices (\(bridge.paymentNotices.count))")
                         .font(.headline)
+                        .linkpointHeading(.h2)
 
                     if bridge.paymentNotices.isEmpty {
                         Text("No payments yet this session.")

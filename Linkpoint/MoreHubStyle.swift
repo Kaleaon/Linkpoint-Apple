@@ -758,6 +758,7 @@ struct MoreSectionTitleView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 sectionMark(chrome)
+                #if canImport(UIKit)
                 Text(theme.header(title))
                     .font(.system(size: 14, weight: .semibold))
                     .tracking(theme.layout.headerLetterSpacing)
@@ -766,6 +767,19 @@ struct MoreSectionTitleView: View {
                             ? theme.scheme.secondary.color
                             : theme.scheme.primary.color)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
+                #else
+                Text(theme.header(title))
+                    .font(.system(size: 14, weight: .semibold))
+                    .tracking(theme.layout.headerLetterSpacing)
+                    .foregroundStyle(
+                        MoreHubStyle.sectionTitleIsSecondary(chrome)
+                            ? theme.scheme.secondary.color
+                            : theme.scheme.primary.color)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHeading(.h2)
+                #endif
             }
             if MoreHubStyle.sectionTitleHasDivider(chrome) {
                 Spacer()

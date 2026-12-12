@@ -140,7 +140,7 @@ enum LodDebugFormat {
 /// a feed point today (no renderer histogram yet — the strip stays
 /// "—" until the renderer feeds a snapshot).
 struct LodDebugOverlayView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var pollTimer: Timer?
 
     var body: some View {
@@ -148,6 +148,7 @@ struct LodDebugOverlayView: View {
             Text("MESH LOD")
                 .font(.headline)
                 .accessibilityLabel("Mesh L O D debug overlay")
+                .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {
                 Text("Drawn by detail:")

@@ -22,7 +22,7 @@ import UIKit
 
 /// Live 1-on-1 instant messaging panel over `bridge.imChatEntries`.
 struct MessagesPanelView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     @State private var selectedPartnerId: UUID?
     @State private var selectedPartnerName: String = ""
@@ -109,7 +109,7 @@ struct MessagesPanelView: View {
                 partnerId: thread.partnerId,
                 partnerName: thread.partnerName
             )
-            .environmentObject(bridge)
+            .environment(bridge)
         }
     }
 
@@ -146,7 +146,7 @@ struct MessagesPanelView: View {
 
 /// Active 1-on-1 partner threads list.
 private struct MessagesThreadListView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let threads: [ImPartnerThread]
     let onOpen: (ImPartnerThread) -> Void
     let onDetach: (ImPartnerThread) -> Void
@@ -229,7 +229,7 @@ private struct MessagesThreadListView: View {
 
 /// Inline 1-on-1 conversation view with transcript, Detach action, and reply composer.
 private struct MessagesInlineThreadView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let partnerId: UUID
     let partnerName: String
     let onBack: () -> Void
@@ -255,6 +255,7 @@ private struct MessagesInlineThreadView: View {
                 Text(partnerName)
                     .font(.headline)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
 
                 Spacer(minLength: 4)
 

@@ -152,11 +152,15 @@ struct RadarScreenView: View {
     var inputs: RadarMountInputs = RadarMountInputs()
 
     #if canImport(UIKit)
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pollTimer: Timer?
     @State private var activeModal: RadarScreenModal?
     @State private var statusBanner: String?
+
+    private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
 
     private var resolvedLayout: LayoutPack {
         layout ?? theme.layout
@@ -165,6 +169,9 @@ struct RadarScreenView: View {
     private var resolvedYawDegrees: CGFloat {
         if inputs.yawDegrees != 0 {
             return inputs.yawDegrees
+        }
+        if let cameraYaw = bridge.minimapSnapshot?.cameraYawRadians {
+            return CGFloat(-Double(cameraYaw) * 180.0 / Double.pi)
         }
         return -CGFloat(bridge.movementBodyYaw) * 180 / .pi
     }
@@ -187,7 +194,8 @@ struct RadarScreenView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 followingBanner
-                if let statusBanner {
+                navigationAutoPilotBanner
+                if let statusBanner = statusBanner ?? navigation.lastNavigationNotice, !statusBanner.isEmpty {
                     HStack(spacing: 8) {
                         Text(statusBanner)
                             .font(.footnote)
@@ -196,6 +204,7 @@ struct RadarScreenView: View {
                         Spacer(minLength: 8)
                         Button("Dismiss") {
                             self.statusBanner = nil
+                            navigation.lastNavigationNotice = nil
                         }
                         .font(.footnote)
                         .frame(minWidth: 44, minHeight: 44)
@@ -207,17 +216,26 @@ struct RadarScreenView: View {
                 }
 
                 radarScope(snapshot: snapshot, residents: residents)
+                Toggle("Map backdrop", isOn: $navigation.showRadarMapBackdrop)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Show map tile backdrop under radar scope")
                 residentList(snapshot: snapshot, residents: residents)
             }
             .padding()
         }
         .background(theme.scheme.background.color)
         .onAppear {
-            bridge.refreshMinimap()
-            startPolling()
+            startForegroundRadar()
         }
         .onDisappear {
-            stopPolling()
+            stopForegroundRadar()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                startForegroundRadar()
+            } else {
+                stopForegroundRadar()
+            }
         }
         .sheet(item: $activeModal) { modal in
             switch modal {
@@ -257,10 +275,35 @@ struct RadarScreenView: View {
                         }
                         return result
                     },
+                    onWalkTo: {
+                        let avatar = RadarNearbyAvatar(
+                            id: resident.uuid ?? UUID(),
+                            name: resident.displayName,
+                            x: Int(resident.x.rounded()),
+                            y: Int(resident.y.rounded()),
+                            z: Int(resident.z.rounded())
+                        )
+                        navigation.walkToAvatar(avatar)
+                        statusBanner = "Walking to \(resident.displayName)."
+                        activeModal = nil
+                    },
+                    onLookAt: {
+                        let avatar = RadarNearbyAvatar(
+                            id: resident.uuid ?? UUID(),
+                            name: resident.displayName,
+                            x: Int(resident.x.rounded()),
+                            y: Int(resident.y.rounded()),
+                            z: Int(resident.z.rounded())
+                        )
+                        navigation.lookAtAvatar(avatar)
+                        statusBanner = "Looking at \(resident.displayName)."
+                        activeModal = nil
+                    },
                     onToggleFollow: {
                         let availability = bridge.radarActionAvailability(for: resident)
                         if availability.isFollowingTarget {
                             bridge.stopFollowingAvatar()
+                            navigation.stopAutoPilot()
                             statusBanner = "Stopped following \(resident.displayName)."
                             return .stoppedFollow
                         }
@@ -298,7 +341,7 @@ struct RadarScreenView: View {
                     bridge.dismissPaymentModal()
                     activeModal = nil
                 }
-                .environmentObject(bridge)
+                .environment(bridge)
             case .teleport:
                 if let teleportSession = bridge.teleportSession {
                     TeleportProgressView(
@@ -328,6 +371,40 @@ struct RadarScreenView: View {
                     .padding()
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var navigationAutoPilotBanner: some View {
+        if navigation.autoPilotState != .idle {
+            HStack(spacing: 12) {
+                Image(systemName: "figure.walk")
+                    .accessibilityHidden(true)
+                Text(navigationAutoPilotBannerText)
+                    .font(.subheadline)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                Button("Stop", role: .destructive) {
+                    navigation.stopAutoPilot()
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Stop auto-pilot")
+            }
+            .padding(12)
+            .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityIdentifier("radar_autopilot_banner")
+        }
+    }
+
+    private var navigationAutoPilotBannerText: String {
+        switch navigation.autoPilotState {
+        case .idle:
+            return ""
+        case .walkingTo(_, _, _, let label):
+            return "Walking to \(label)"
+        case .following(_, let targetName, _):
+            return "Following \(targetName ?? "Resident")"
         }
     }
 
@@ -369,15 +446,38 @@ struct RadarScreenView: View {
             ?? Color(red: 0.84, green: 0.37, blue: 0)
         let selfColor = theme.scheme.primary.color
         let borderColor = theme.scheme.onPrimary.color
+        let showBackdrop = navigation.showRadarMapBackdrop || inputs.showMapBackdrop
+        let _ = navigation.tileLoader.revision
 
         return GeometryReader { proxy in
             ZStack {
+                if showBackdrop {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Self.waterColor)
+                    if let snapshot,
+                       !snapshot.isVectorGrid,
+                       snapshot.regionHandle != 0,
+                       let server = navigation.mapServerURL {
+                        let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+                        if let uiImage = navigation.tileLoader.cachedImage(
+                            x: grid.x, y: grid.y, mapServerURL: server, zoomLevel: 1
+                        ) {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .interpolation(.medium)
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+
                 RadarScopeOverlayView(
                     layout: resolvedLayout,
                     crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled,
                     yawDegrees: resolvedYawDegrees,
                     selfPoint: resolvedSelfPoint,
-                    showMapBackdrop: inputs.showMapBackdrop
+                    showMapBackdrop: showBackdrop
                 )
 
                 Canvas { context, size in
@@ -474,6 +574,7 @@ struct RadarScreenView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Nearby residents (\(residents.count))")
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 Spacer(minLength: 8)
                 if let regionName = snapshot?.regionName, !regionName.isEmpty {
                     Text(regionName)
@@ -571,6 +672,28 @@ struct RadarScreenView: View {
         }
     }
 
+    private func startForegroundRadar() {
+        guard scenePhase == .active else { return }
+        navigation.setMapOrRadarVisible(true)
+        bridge.refreshMinimap()
+        requestRadarTile()
+        startPolling()
+    }
+
+    private func stopForegroundRadar() {
+        stopPolling()
+        navigation.setMapOrRadarVisible(false)
+    }
+
+    private func requestRadarTile() {
+        guard let snapshot = bridge.minimapSnapshot,
+              !snapshot.isVectorGrid,
+              snapshot.regionHandle != 0,
+              let server = navigation.mapServerURL else { return }
+        let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+        navigation.tileLoader.requestTile(x: grid.x, y: grid.y, mapServerURL: server, zoomLevel: 1)
+    }
+
     private func startPolling() {
         stopPolling()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
@@ -619,6 +742,8 @@ private struct RadarResidentActionSheet: View {
     let onSendIM: (String) -> RadarActionDispatchResult
     let onPay: () -> Void
     let onTeleport: () -> RadarActionDispatchResult
+    let onWalkTo: () -> Void
+    let onLookAt: () -> Void
     let onToggleFollow: () -> RadarActionDispatchResult
     let onProfile: () -> RadarActionDispatchResult
     let onMute: () -> RadarActionDispatchResult
@@ -671,6 +796,7 @@ private struct RadarResidentActionSheet: View {
             HStack(spacing: 8) {
                 Text(resident.displayName)
                     .font(.headline)
+                    .linkpointHeading(.h2)
                 if resident.isFriend {
                     Text("Friend")
                         .font(.caption)
@@ -750,6 +876,20 @@ private struct RadarResidentActionSheet: View {
                     feedbackMessage = reason
                 }
             }
+
+            Button(action: onWalkTo) {
+                Label("Walk To", systemImage: "figure.walk.motion")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("radar_action_walk_to")
+
+            Button(action: onLookAt) {
+                Label("Look At", systemImage: "eye")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("radar_action_look_at")
 
             actionRow(
                 title: availability.isFollowingTarget ? "Stop Following" : "Follow",
@@ -949,7 +1089,7 @@ enum AppContentDispatcher {
 /// while visible, forwards hardware keyboard input, and displays live movement
 /// axes and connected controller status.
 struct WorldControlHostView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     var body: some View {
         WorldControlHostContent(inputController: bridge.worldInputController)
@@ -967,7 +1107,7 @@ struct WorldControlHostView: View {
 }
 
 private struct WorldControlHostContent: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @ObservedObject var inputController: WorldInputController
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
@@ -980,6 +1120,7 @@ private struct WorldControlHostContent: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("World Controls Staging")
                             .font(.headline)
+                            .linkpointHeading(.h2)
                         Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -1134,7 +1275,7 @@ struct AppContentDispatcherView: View {
         case .radar:
             RadarScreenView(layout: layout, inputs: radar)
         case .map:
-            MinimapView()
+            MapTabView()
         case .world:
             WorldControlHostView()
         case .more:
