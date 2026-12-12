@@ -44,6 +44,15 @@ sh scripts/local-ci-check.sh --simulator ../linkpoint-base
 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 sh scripts/package-appetize.sh ../linkpoint-base
 sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
+```
+
+To share `DerivedData` between packaging and `xcodebuild test` (compiling `Linkpoint.app` once, matching CI):
+
+```sh
+DERIVED_DATA_PATH=build-appetize/DerivedData \
+CLEAN_DERIVED_DATA=0 \
+XCODE_DESTINATION="platform=iOS Simulator,name=iPhone 16" \
+  sh scripts/package-appetize.sh ../linkpoint-base
 
 xcodebuild test \
   -project Linkpoint/Linkpoint.xcodeproj \
@@ -51,13 +60,19 @@ xcodebuild test \
   -configuration Debug \
   -sdk iphonesimulator \
   -destination "platform=iOS Simulator,name=iPhone 16" \
-  -derivedDataPath build-test/DerivedData \
+  -derivedDataPath build-appetize/DerivedData \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
   ARCHS=arm64 \
   ONLY_ACTIVE_ARCH=YES
 ```
+
+`scripts/package-appetize.sh` accepts three optional environment variables (preserving clean local defaults when unset):
+
+- `DERIVED_DATA_PATH` — Xcode `DerivedData` directory (default: `build-appetize/DerivedData`).
+- `CLEAN_DERIVED_DATA` — set to `0` to preserve `DERIVED_DATA_PATH` for incremental builds (default: `1`, clean build).
+- `XCODE_DESTINATION` — `xcodebuild -destination` value (default: `generic/platform=iOS Simulator`).
 
 ## 3. Pure-Swift (`Package.swift`) Scope vs. Full Xcode Simulator Tests
 
@@ -75,3 +90,6 @@ xcodebuild test \
 - **Never bypass Git hooks** or unset `core.hooksPath` to force a commit or push through.
 - **Never suppress errors or disable/skip tests** to make a check pass. Fix the underlying compile error, failing test, or shell syntax issue.
 - **Never allow missing toolchains to pass silently**: if `swift` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
+- **Shared `DerivedData` & packaging order**: always package and zip `Linkpoint.app` **before** running `xcodebuild test` against a shared `DerivedData` directory, keep `Linkpoint.app` inside `Linkpoint.appetize.zip` free of `LinkpointTests.xctest` plugins, and keep `xcodebuild` flags identical between `scripts/package-appetize.sh` and `xcodebuild test` so `Linkpoint.app` is not recompiled.
+- **Keep build outputs ignored**: `build-appetize/` and `build-test/` must remain ignored in `.gitignore` so cached or generated outputs never appear in `git status`.
+- **GitHub Actions secrets guard**: in `.github/workflows/appetize.yml`, never reference `${{ secrets.* }}` inside an `if:` condition; guard secret-dependent steps in shell instead.
