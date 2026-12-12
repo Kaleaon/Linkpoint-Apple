@@ -300,29 +300,29 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertNotNil(northYaw)
         XCTAssertEqual(northYaw ?? 99, 0, accuracy: 0.001)
 
-        // Looking east (dx > 0, dy == 0) -> yaw +pi/2
+        // Looking east (dx > 0, dy == 0) -> bearing +90°, yaw -pi/2
         let eastYaw = MinimapGeometry.cameraYawRadians(
             fromCameraPosition: (x: 120, y: 128),
             focus: (x: 140, y: 128)
         )
         XCTAssertNotNil(eastYaw)
-        XCTAssertEqual(eastYaw ?? 99, Float.pi / 2, accuracy: 0.001)
+        XCTAssertEqual(eastYaw ?? 99, -Float.pi / 2, accuracy: 0.001)
 
-        // Facing east, a point 10m east of self should project directly UP (north = +10m on screen)
-        let rotated = MinimapGeometry.rotatedOffset(dx: 10, dy: 0, headingYawRadians: Float.pi / 2)
+        // Facing east (yaw = -pi/2), a point 10m east of self should project directly UP (+10m on screen)
+        let rotated = MinimapGeometry.rotatedOffset(dx: 10, dy: 0, headingYawRadians: -Float.pi / 2)
         XCTAssertEqual(rotated.dx, 0, accuracy: 0.001)
         XCTAssertEqual(rotated.dy, 10, accuracy: 0.001)
 
         // Inverse rotation recovers original world offset
-        let unrotated = MinimapGeometry.unrotatedOffset(dx: rotated.dx, dy: rotated.dy, headingYawRadians: Float.pi / 2)
+        let unrotated = MinimapGeometry.unrotatedOffset(screenDx: rotated.dx, screenDy: rotated.dy, headingYawRadians: -Float.pi / 2)
         XCTAssertEqual(unrotated.dx, 10, accuracy: 0.001)
         XCTAssertEqual(unrotated.dy, 0, accuracy: 0.001)
 
-        // Body yaw conversion (0 rad = +X east -> +pi/2 clockwise from north)
+        // Body yaw conversion (0 rad = +X east -> -pi/2 camera yaw, bearing +90° east)
         let bodyEastYaw = MinimapGeometry.cameraYawRadians(fromBodyYaw: 0)
-        XCTAssertEqual(bodyEastYaw, Float.pi / 2, accuracy: 0.001)
+        XCTAssertEqual(bodyEastYaw, -Float.pi / 2, accuracy: 0.001)
 
-        // Status line reflects Heading-up vs North-up
+        // Status line reflects heading-up vs north-up
         let snap = MinimapSnapshot(
             regionName: "Ahern",
             regionHandle: 1000,
@@ -332,7 +332,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             isVectorGrid: false,
             cameraYawRadians: 0.5
         )
-        XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: true).contains("Heading-up"))
-        XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: false).contains("North-up"))
+        XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: true).contains("heading-up"))
+        XCTAssertTrue(snap.statusLine(zoom: .medium, rotateWithHeading: false).contains("north-up"))
     }
 }

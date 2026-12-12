@@ -52,27 +52,6 @@ public struct TeleportHistoryEntry: Equatable, Identifiable, Codable {
     }
 }
 
-/// Typed teleport destination retained by `SessionBridge` for reliable retry.
-enum TeleportTarget: Equatable {
-    case home
-    case directHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String, regionName: String?)
-    case namedRegion(name: String, x: Float, y: Float, z: Float)
-    case slurl(SlurlDestination)
-
-    var destinationLabel: String {
-        switch self {
-        case .home:
-            return "Home"
-        case .directHandle(_, _, _, _, let label, _):
-            return label
-        case .namedRegion(let name, let x, let y, let z):
-            return "\(name) (\(Int(x)), \(Int(y)), \(Int(z)))"
-        case .slurl(let dest):
-            return dest.toDisplayLabel()
-        }
-    }
-}
-
 /// Bounded browser-style back/forward history of visited regions.
 public final class TeleportHistoryStore {
     public let maxEntries: Int
