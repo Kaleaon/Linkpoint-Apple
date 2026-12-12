@@ -125,7 +125,7 @@ enum DesignPackTab: String, CaseIterable {
 /// Pure geometry + alphas for the CRT overlay —
 /// Android `CrtScanlineOverlay` (DesignPackShells.kt:45-108).
 /// All numbers verbatim; colours are resolved by the view from the
-/// live scheme (light vs dark via `scheme.isLight`).
+/// live theme (light vs dark via `theme.extra.isLight`).
 enum CrtScanlineOverlayStyle {
     /// Horizontal lines every 3 pt, 1 pt stroke.
     static let lineStep: CGFloat = 3
@@ -1068,11 +1068,25 @@ struct PipBoyConsoleShellView<Content: View>: View {
     }
 
     var body: some View {
-        let scheme = theme.scheme
-        let layout = theme.layout
         ZStack {
             HStack(spacing: 0) {
                 if context.isWide {
+                    rail
+                }
+                mainColumn
+            }
+            CrtScanlineOverlayView(enabled: crtEnabled)
+        }
+        .background(theme.scheme.background.color)
+        .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
+    }
+
+    // Split out of `body` (Appetize 48952366622): the single
+    // expression exceeded the type-checker's time budget.
+    private var rail: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        return Group {
                     VStack(alignment: .leading, spacing: PipBoyShellStyle.tabSpacing) {
                         Text(PipBoyShellStyle.railHeaderText)
                             .linkpointFont(12, weight: .bold, design: layout.displayDesign)
@@ -1119,9 +1133,13 @@ struct PipBoyConsoleShellView<Content: View>: View {
                     Divider()
                         .background(scheme.primary.color.opacity(PipBoyShellStyle.verticalDividerAlpha))
                         .frame(width: PipBoyShellStyle.dividerThickness)
-                }
+        }
+    }
 
-                VStack(spacing: 0) {
+    private var mainColumn: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        return VStack(spacing: 0) {
                     // Top phosphor bezel hairline + status row.
                     VStack(spacing: 0) {
                         Divider()
@@ -1150,7 +1168,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         // Notched top tab bar (narrow) or hairline (wide).
                         if !context.isWide {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 2, alignment: .bottom) {
+                                HStack(alignment: .bottom, spacing: 2) {
                                     ForEach(DesignPackTab.allCases, id: \.self) { tab in
                                         let active = context.selectedTab == tab
                                         Button(action: { context.onSelectTab(tab) }) {
@@ -1210,11 +1228,6 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         .accessibilityIdentifier(PipBoyShellStyle.telemetryBarIdentifier)
                     }
                 }
-            }
-            CrtScanlineOverlayView(enabled: crtEnabled)
-        }
-        .background(scheme.background.color)
-        .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
     }
 }
 

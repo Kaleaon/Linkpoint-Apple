@@ -483,19 +483,21 @@ enum ThemedToolChromeGeometry {
             return ChromeBorder(width: 1.25, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .orbitalHud:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
-        case .liquidGlass, .frutigerAero, .pspXmb, .macAqua:
+        case .liquidGlass:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.onSurface, alpha: active ? 1.0 : 0.22)
-        case .m3Expressive:
+        case .m3Expressive, .frutigerAero, .macAqua:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .lcarsSplitFrame:
             return ChromeBorder(width: 1.5, rgb: accent, alpha: 1.0)
-        case .leftRail, .bottomEditorial, .winampClassic, .win95Classic:
+        case .leftRail, .bottomEditorial:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
-        case .compactDock:
+        case .compactDock, .pspXmb:
             return ChromeBorder(width: 0.75, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .bottomDock:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
-        case .topPivot:
+        case .topPivot, .winampClassic, .win95Classic:
+            // Classic-skin grouping per ShellChromePanelPolicy
+            // (PR #122): retro chromes carry no panel border.
             return nil
         }
     }
@@ -583,9 +585,15 @@ struct ThemedToolPanel<Content: View>: View {
             case .leftRail: leftRailBranch
             case .bottomEditorial: editorialBranch
             case .orbitalHud: orbitalBranch
-            case .compactDock, .winampClassic, .win95Classic: compactDockBranch
+            case .compactDock: compactDockBranch
             case .stargateCommand: stargateBranch
-            case .bottomDock, .liquidGlass, .m3Expressive, .frutigerAero, .pspXmb, .macAqua: dockBranch
+            case .bottomDock, .liquidGlass, .m3Expressive,
+                 .winampClassic, .win95Classic, .frutigerAero,
+                 .pspXmb, .macAqua: dockBranch
+            // Classic skins take the generic dock layout for now;
+            // header colours/fill/border/radii above are already
+            // per-chrome. Dedicated classic branches ride the
+            // queued Android LookResolver migration.
             }
         }
         .background(shape.fill(fill.color))
