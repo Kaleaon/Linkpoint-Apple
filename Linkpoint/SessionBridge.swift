@@ -2465,17 +2465,19 @@ final class SessionBridge: ObservableObject {
 
     /// Run one composer line through the chat pipeline (U-65 §6.1):
     /// trim → `/lua` prefix first (U-59, never chat, never a CmdLine
-    /// word) → the core's `sendChatLine` (channel 0; the core runs
-    /// the CmdLine word match and consumes the line when a word
-    /// matches, reporting as a local system line) → ordinary chat.
-    /// A malformed command is consumed with a usage report — it is
-    /// never sent as chat. The composer is channel-0 only (D65.15);
-    /// the core enforces the channel rule.
+    /// word) → chat-type/channel triggers (`/me`, `/whisper`, `/shout`,
+    /// `/<channel>`) → the core's `sendChatLine` (with resolved `chatType`
+    /// and `channel`; CmdLine word matching only intercepts channel 0).
     ///
     /// TODO(first-Xcode-build): pin the `sendChatLine(text:chatType:channel:)`
     /// completion-handler spelling (a suspend fun returning Bool)
     /// against the built framework's generated header.
-    func sendChatLine(_ line: String, completion: @escaping (ChatComposerOutcome) -> Void) {
+    func sendChatLine(
+        _ line: String,
+        speechRange: LocalChatSpeechRange = .say,
+        channel: Int = 0,
+        completion: @escaping (ChatComposerOutcome) -> Void
+    ) {
         guard let session else {
             completion(.notConnected)
             return
@@ -2484,10 +2486,15 @@ final class SessionBridge: ObservableObject {
         // (ChatComposer.classify) — the bridge performs only the
         // side effects it names. The `.cmdLineCandidate` and `.chat`
         // routes both go through the core's `sendChatLine`: the core
-        // runs the word match and consumes the line when a word
-        // matches, or sends it as chat otherwise.
+        // runs the word match on channel 0 and consumes the line when
+        // a word matches, or sends it as chat with the resolved
+        // `chatType` and `channel` otherwise.
         switch ChatComposer.classify(
-            line: line, luaPrefix: macroPreferences.commandPrefix, cmdLine: cmdLinePreferences
+            line: line,
+            luaPrefix: macroPreferences.commandPrefix,
+            cmdLine: cmdLinePreferences,
+            speechRange: speechRange,
+            channel: channel
         ) {
         case .empty:
             completion(.empty)
@@ -2498,23 +2505,29 @@ final class SessionBridge: ObservableObject {
             // for a line typed in the composer — the console's
             // `.console` source would be the wrong trust level.
             session.runMacroCommand(
-                line: line.trimmingCharacters(in: .whitespaces), source: .chatLine
-            ) { _, _ in
+                line: line.trimmingCharacters(in: .whitespacesAndNewlines), source: .chatLine
+            ) { [weak self] _, _ in
                 Task { @MainActor in
+                    self?.refreshGroupChat()
                     completion(.macro)
                 }
             }
-        case .cmdLineCandidate, .chat:
+        case .cmdLineCandidate(_, let text, let chatType, let resolvedChannel),
+             .chat(let text, let chatType, let resolvedChannel):
             session.sendChatLine(
-                text: line.trimmingCharacters(in: .whitespaces), chatType: 1, channel: 0
+                text: text,
+                chatType: Int32(chatType),
+                channel: Int32(resolvedChannel)
             ) { [weak self] consumed, error in
-                guard self != nil else { return }
+                guard let self else { return }
                 Task { @MainActor in
                     if error != nil {
                         completion(.notConnected)
                     } else if consumed?.boolValue == true {
+                        self.refreshGroupChat()
                         completion(.consumed)
                     } else {
+                        self.refreshGroupChat()
                         completion(.sent)
                     }
                 }
@@ -3035,9 +3048,13 @@ final class SessionBridge: ObservableObject {
     /// Application Support directory — logging is then
     /// unavailable, never an error).
     private let chatLogStore = ChatLogStore.appStore()
+    /// Non-IM local, object, and system chat lines from `session.chat.value_`,
+    /// in arrival order, feeding `LocalChatPanelView` and its VoiceOver
+    /// announcement coalescer.
+    @Published private(set) var localChatEntries: [LocalChatEntry] = []
     /// 1-to-1 IM lines: ChatKind.IM rows whose session id is NOT
-    /// a group id, in arrival order. The Messages view does not
-    /// exist yet — the detached sheet reads these.
+    /// a group id, in arrival order. Feeds `MessagesPanelView` and
+    /// `DetachedConversationSheet`.
     @Published private(set) var imChatEntries: [ImChatEntry] = []
     /// Detached (torn-off) IM partners, in-memory only (the pc
     /// keeps no file for these either): a partner here has its
@@ -3172,10 +3189,52 @@ final class SessionBridge: ObservableObject {
                 } ?? false
             )
         }
+        // Non-IM local, object, and system lines for `LocalChatPanelView`.
+        // Mention detection applies `MentionDetector.isMention` and
+        // explicitly excludes `ChatKind.system` rows (docs/CHAT-MODERNISATION-IOS.md,
+        // F139.9 / O-139-5).
+        // TODO(first-Xcode-build): pin `ChatKind.local`, `ChatKind.objectIm`,
+        // `ChatKind.system`, and `ChatKind.im` spellings against the generated
+        // `linkpoint_base` XCFramework header.
+        localChatEntries = chatRows.compactMap { entry in
+            let localKind: LocalChatKind
+            if entry.kind == linkpoint_base.ChatKind.local {
+                localKind = .local
+            } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                localKind = .objectIm
+            } else if entry.kind == linkpoint_base.ChatKind.system {
+                localKind = .system
+            } else {
+                return nil
+            }
+            let isMention: Bool
+            if localKind != .system, let mentionName {
+                isMention = MentionDetector.isMention(
+                    text: entry.text,
+                    fromName: entry.fromName,
+                    outgoing: entry.outgoing,
+                    history: entry.history,
+                    fullName: mentionName
+                )
+            } else {
+                isMention = false
+            }
+            return LocalChatEntry(
+                id: entry.id,
+                kind: localKind,
+                fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
+                fromName: entry.fromName,
+                text: entry.text,
+                outgoing: entry.outgoing,
+                timestampMs: entry.timestampMs,
+                history: entry.history,
+                isMention: isMention
+            )
+        }
         // 1-to-1 IM lines (mirror cycle 139): IM rows whose
-        // session id is a partner, not a group — the detached
-        // sheet's transcript source. Group ids are the membership
-        // + session ids; a 1-to-1 session id is never one of them.
+        // session id is a partner, not a group — the Messages pane
+        // and detached sheet's transcript source. Group ids are the
+        // membership + session ids; a 1-to-1 session id is never one of them.
         let groupIds = Set(groupMemberships.map(\.id))
             .union(groupChatSessions.map(\.id))
         imChatEntries = chatRows.compactMap { entry in
@@ -3301,6 +3360,7 @@ final class SessionBridge: ObservableObject {
         // are per-account, not per-session: only the in-memory
         // map clears here — the file keeps the state for the
         // next login, which reloads it.
+        localChatEntries = []
         imChatEntries = []
         mentionCandidateNames = []
         detachedImPartners = []
