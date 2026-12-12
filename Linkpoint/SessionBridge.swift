@@ -9950,22 +9950,22 @@ final class SessionBridge: ObservableObject {
     /// Keychain, not UserDefaults: it must survive app updates and
     /// must not be trivially readable alongside the preferences.
     private var deviceId: String {
-        if let existing = KeychainStore.read(service: "linkpoint.device-id", account: "device") {
-            return existing
+        KeychainStore.shared.readOrCreate(
+            service: "linkpoint.device-id",
+            account: "device"
+        ) {
+            UUID().uuidString
         }
-        let fresh = UUID().uuidString
-        KeychainStore.write(fresh, service: "linkpoint.device-id", account: "device")
-        return fresh
     }
 
     // MARK: - MFA hash (Keychain)
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        KeychainStore.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.shared.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        KeychainStore.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+        KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }
 
