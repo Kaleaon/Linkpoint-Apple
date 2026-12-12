@@ -97,6 +97,11 @@
 #if canImport(CryptoKit)
 import CryptoKit
 #endif
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import Foundation
 
 /// The six persistent disk cache buckets (trunk
@@ -180,7 +185,7 @@ enum CacheBucket: String, CaseIterable {
 }
 
 /// One bucket's accounting line (trunk `BucketStats`).
-struct BucketStats: Equatable {
+struct BucketStats: Equatable, Sendable {
     let bucket: CacheBucket
     let bytesUsed: Int64
     let limitBytes: Int64
@@ -195,7 +200,7 @@ struct BucketStats: Equatable {
 /// gains `minFreeDiskBytes`, `autoPurgeEnabled`,
 /// `diskPressureActive`, `totalAutoPurgedFiles`,
 /// `totalAutoPurgedBytes`, `lastAutoPurgeMs`, `lastPurgeReason`).
-struct CacheOverview: Equatable {
+struct CacheOverview: Equatable, Sendable {
     let totalBytesUsed: Int64
     let totalLimitBytes: Int64
     let freeDiskBytes: Int64
@@ -238,7 +243,7 @@ struct CacheOverview: Equatable {
 /// - Init scans the directory: stray `.tmp` files are deleted,
 ///   non-`.dat` files ignored, entries inserted oldest
 ///   last-modified first so eviction order is LRU.
-final class DiskByteCache {
+final class DiskByteCache: @unchecked Sendable {
     /// One cached entry as the store sees it.
     struct Entry {
         let fileName: String
@@ -246,8 +251,22 @@ final class DiskByteCache {
         var lastAccessMs: Int64
     }
 
+    /// Intrusive doubly-linked list node for O(1) LRU touch/eviction.
+    private final class LruNode {
+        var entry: Entry
+        var prev: LruNode?
+        var next: LruNode?
+
+        init(entry: Entry) {
+            self.entry = entry
+        }
+    }
+
+    /// Cooldown between on-disk modification-date updates on cache hits (60 s).
+    private static let mtimeTouchCooldownMs: Int64 = 60_000
+
     /// The stats snapshot (trunk `StatsSnapshot`).
-    struct StatsSnapshot: Equatable {
+    struct StatsSnapshot: Equatable, Sendable {
         let bytesUsed: Int64
         let limitBytes: Int64
         let entryCount: Int
@@ -261,32 +280,46 @@ final class DiskByteCache {
     private var bytesUsedValue: Int64 = 0
     private var hits: Int64 = 0
     private var misses: Int64 = 0
-    /// The trunk's `@Volatile var enabled`.
-    var enabled: Bool
+    private var enabledValue: Bool
+    /// Monotonic generation incremented on `clear()` and `switchDirectory()` so
+    /// in-flight writes outside the lock cannot resurrect stale entries.
+    private var generation: UInt64 = 0
 
-    /// Recursive lock: public methods hold it; private `*Locked`
-    /// helpers assume it (the engine's IO thread writes while the
-    /// main actor reads).
+    /// The trunk's `@Volatile var enabled`, synchronized under the metadata lock.
+    var enabled: Bool {
+        get { lock.withLock { enabledValue } }
+        set { lock.withLock { enabledValue = newValue } }
+    }
+
+    /// Metadata lock: protects only in-memory index, LRU list, counters,
+    /// `dir`, `enabledValue`, and `generation`. Never held across disk I/O.
     private let lock = NSRecursiveLock()
 
     /// Cycle-120 write-behind hook storage (see
     /// `BackgroundAssetCache.swift` for the accessors).
     let cycle120Hooks = DiskByteCacheCycle120Hooks()
 
-    private var entries: [String: Entry] = [:]
-    /// Access order, least-recently-used first. `get` moves the
-    /// key to the end; eviction takes from the front. Swift
-    /// dictionaries are unordered, so the order lives here
-    /// (the trunk gets it free from LinkedHashMap accessOrder).
-    private var order: [String] = []
+    private var entries: [String: LruNode] = [:]
+    /// Intrusive LRU doubly-linked list: `lruHead` is least-recently-used
+    /// (evicted first), `lruTail` is most-recently-used.
+    private var lruHead: LruNode?
+    private var lruTail: LruNode?
 
     init(directory: URL, maxBytes: Int64, enabled: Bool = true) {
         self.dir = directory
         self.maxBytesValue = max(0, maxBytes)
-        self.enabled = enabled
+        self.enabledValue = enabled
+        let scanned = DiskByteCache.scanDirectory(directory)
+        let evictedURLs: [URL] = lock.withLock {
+            loadScannedLocked(scanned)
+            return trimToSizeLocked(maxBytesValue).evictedURLs
+        }
+        DiskByteCache.removeFiles(evictedURLs)
+    }
+
+    deinit {
         lock.withLock {
-            scanDirectoryLocked()
-            _ = trimToSizeLocked(maxBytesValue)
+            clearNodesLocked()
         }
     }
 
@@ -300,78 +333,104 @@ final class DiskByteCache {
             StatsSnapshot(
                 bytesUsed: bytesUsedValue, limitBytes: maxBytesValue,
                 entryCount: entries.count, hits: hits, misses: misses,
-                enabled: enabled
+                enabled: enabledValue
             )
         }
     }
 
     func setMaxBytes(_ newMaxBytes: Int64) {
-        lock.withLock {
+        let evictedURLs: [URL] = lock.withLock {
             maxBytesValue = max(0, newMaxBytes)
-            _ = trimToSizeLocked(maxBytesValue)
+            return trimToSizeLocked(maxBytesValue).evictedURLs
         }
+        DiskByteCache.removeFiles(evictedURLs)
     }
 
     /// Move the store to a new directory, optionally clearing
     /// the previous one. A move to the same path is a no-op
     /// (trunk `switchDirectory`).
     func switchDirectory(_ newDir: URL, clearPreviousDir: Bool = true) {
-        lock.withLock {
-            guard dir.path != newDir.path else { return }
+        let transition: (oldDir: URL, generation: UInt64)? = lock.withLock {
+            guard dir.path != newDir.path else { return nil }
             let oldDir = dir
-            if clearPreviousDir {
-                DiskByteCache.deleteDirectoryContents(oldDir)
-            }
             dir = newDir
-            entries.removeAll()
-            order.removeAll()
+            generation &+= 1
+            clearNodesLocked()
             bytesUsedValue = 0
-            scanDirectoryLocked()
-            _ = trimToSizeLocked(maxBytesValue)
+            return (oldDir, generation)
         }
+        guard let (oldDir, capturedGen) = transition else { return }
+        if clearPreviousDir {
+            DiskByteCache.deleteDirectoryContents(oldDir)
+        }
+        let scanned = DiskByteCache.scanDirectory(newDir)
+        let evictedURLs: [URL] = lock.withLock {
+            guard generation == capturedGen, dir.path == newDir.path else { return [] }
+            loadScannedLocked(scanned, skipExisting: true)
+            return trimToSizeLocked(maxBytesValue).evictedURLs
+        }
+        DiskByteCache.removeFiles(evictedURLs)
     }
 
     /// The cached bytes for `key`, or nil on a miss / when
     /// disabled / when the file is gone or unreadable. A hit
-    /// refreshes the entry's last-access time AND the file's
-    /// modification date, so restarts preserve approximate
-    /// recency (trunk `get`). Cycle 120: an in-flight
-    /// background write (via `pendingReader`) counts as a hit
-    /// and is returned before touching disk.
+    /// refreshes the entry's last-access time AND (after a 60s
+    /// cooldown) the file's modification date outside the lock,
+    /// so restarts preserve approximate recency (trunk `get`).
+    /// Cycle 120: an in-flight background write (via `pendingReader`)
+    /// counts as a hit and is returned before touching disk.
     func get(key: String) -> Data? {
         guard enabled else { return nil }
         if let pending = cycle120Hooks.pendingReader?(key) {
             lock.withLock { hits += 1 }
             return pending
         }
-        return lock.withLock {
-            let fileName = DiskByteCache.hashedFileName(key: key)
-            guard let entry = entries[fileName] else {
+        let fileName = DiskByteCache.hashedFileName(key: key)
+        let lookup: (file: URL, node: LruNode, generation: UInt64)? = lock.withLock {
+            guard enabledValue else { return nil }
+            guard let node = entries[fileName] else {
                 misses += 1
                 return nil
             }
-            let file = dir.appendingPathComponent(fileName)
-            guard FileManager.default.fileExists(atPath: file.path) else {
-                removeEntry(fileName: fileName, sizeBytes: entry.sizeBytes)
-                misses += 1
-                return nil
-            }
-            do {
-                let data = try Data(contentsOf: file)
-                let now = Date()
-                entries[fileName]?.lastAccessMs = Int64(now.timeIntervalSince1970 * 1000)
-                touch(fileName: fileName)
-                try? FileManager.default.setAttributes(
-                    [.modificationDate: now], ofItemAtPath: file.path)
-                hits += 1
-                return data
-            } catch {
-                removeEntry(fileName: fileName, sizeBytes: entry.sizeBytes)
-                try? FileManager.default.removeItem(at: file)
-                misses += 1
-                return nil
-            }
+            return (dir.appendingPathComponent(fileName), node, generation)
         }
+        guard let (file, node, capturedGen) = lookup else { return nil }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: file)
+        } catch {
+            let shouldRemoveFile: Bool = lock.withLock {
+                misses += 1
+                guard generation == capturedGen, entries[fileName] === node else {
+                    return false
+                }
+                removeNodeLocked(node)
+                return true
+            }
+            if shouldRemoveFile {
+                try? FileManager.default.removeItem(at: file)
+            }
+            return nil
+        }
+
+        let now = Date()
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        let shouldTouchMtime: Bool = lock.withLock {
+            hits += 1
+            guard generation == capturedGen, entries[fileName] === node else {
+                return false
+            }
+            let previousAccessMs = node.entry.lastAccessMs
+            node.entry.lastAccessMs = nowMs
+            moveToTailLocked(node)
+            return (nowMs - previousAccessMs) > Self.mtimeTouchCooldownMs
+        }
+        if shouldTouchMtime {
+            try? FileManager.default.setAttributes(
+                [.modificationDate: now], ofItemAtPath: file.path)
+        }
+        return data
     }
 
     /// True when the key has a live file on disk. A stale entry
@@ -381,16 +440,21 @@ final class DiskByteCache {
     func contains(key: String) -> Bool {
         guard enabled else { return false }
         if cycle120Hooks.pendingReader?(key) != nil { return true }
-        return lock.withLock {
-            let fileName = DiskByteCache.hashedFileName(key: key)
-            guard let entry = entries[fileName] else { return false }
-            let file = dir.appendingPathComponent(fileName)
-            guard FileManager.default.fileExists(atPath: file.path) else {
-                removeEntry(fileName: fileName, sizeBytes: entry.sizeBytes)
-                return false
-            }
+        let fileName = DiskByteCache.hashedFileName(key: key)
+        let lookup: (file: URL, node: LruNode, generation: UInt64)? = lock.withLock {
+            guard enabledValue else { return nil }
+            guard let node = entries[fileName] else { return nil }
+            return (dir.appendingPathComponent(fileName), node, generation)
+        }
+        guard let (file, node, capturedGen) = lookup else { return false }
+        if FileManager.default.fileExists(atPath: file.path) {
             return true
         }
+        lock.withLock {
+            guard generation == capturedGen, entries[fileName] === node else { return }
+            removeNodeLocked(node)
+        }
+        return false
     }
 
     /// Store `data` under `key`, evicting LRU entries first so
@@ -410,11 +474,7 @@ final class DiskByteCache {
     func put(key: String, data: Data, timestampMs: Int64) {
         guard enabled, !data.isEmpty else { return }
         if let writer = cycle120Hooks.backgroundWriter, writer(key, data, timestampMs) { return }
-        var written = false
-        var size: Int64 = 0
-        lock.withLock {
-            (written, size) = writeEntryLocked(key: key, data: data, timestampMs: timestampMs, preTrim: true)
-        }
+        let (written, size) = writeEntry(key: key, data: data, timestampMs: timestampMs, preTrim: true)
         if written { cycle120Hooks.onBytesWritten?(size) }
     }
 
@@ -424,67 +484,108 @@ final class DiskByteCache {
     /// writes, then trims to the limit.
     func putImmediate(key: String, data: Data, timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
         guard enabled, !data.isEmpty else { return }
-        var written = false
-        var size: Int64 = 0
-        lock.withLock {
-            (written, size) = writeEntryLocked(key: key, data: data, timestampMs: timestampMs, preTrim: false)
-        }
+        let (written, size) = writeEntry(key: key, data: data, timestampMs: timestampMs, preTrim: false)
         if written { cycle120Hooks.onBytesWritten?(size) }
     }
 
-    /// Shared write path. `preTrim` is the pre-existing `put`
-    /// rule (trim LRU entries BEFORE writing so the incoming
-    /// entry fits); `putImmediate` follows the trunk shape
-    /// (write, then trim to the limit). Called with the lock held.
-    private func writeEntryLocked(key: String, data: Data, timestampMs: Int64, preTrim: Bool) -> (Bool, Int64) {
+    /// Shared write path with all disk I/O performed outside the metadata lock.
+    /// `preTrim` is the pre-existing `put` rule (trim LRU entries BEFORE writing
+    /// so the incoming entry fits); `putImmediate` follows the trunk shape
+    /// (write, then trim to the limit).
+    private func writeEntry(key: String, data: Data, timestampMs: Int64, preTrim: Bool) -> (Bool, Int64) {
         let size = Int64(data.count)
         let fileName = DiskByteCache.hashedFileName(key: key)
-        guard maxBytesValue > 0, size <= maxBytesValue else { return (false, size) }
-        try? FileManager.default.createDirectory(
-            at: dir, withIntermediateDirectories: true)
-        guard FileManager.default.fileExists(atPath: dir.path) else { return (false, size) }
-
-        if let old = entries.removeValue(forKey: fileName) {
-            bytesUsedValue = max(0, bytesUsedValue - old.sizeBytes)
-            order.removeAll { $0 == fileName }
+        let preflight: (targetDir: URL, generation: UInt64, preTrimEvictedURLs: [URL])? = lock.withLock {
+            guard enabledValue, maxBytesValue > 0, size <= maxBytesValue else { return nil }
+            var preEvicted: [URL] = []
+            if preTrim {
+                preEvicted = trimToSizeLocked(max(0, maxBytesValue - size), excluding: fileName).evictedURLs
+            }
+            return (dir, generation, preEvicted)
         }
-        if preTrim { _ = trimToSizeLocked(max(0, maxBytesValue - size)) }
+        guard let (targetDir, capturedGen, preTrimEvictedURLs) = preflight else { return (false, size) }
+        DiskByteCache.removeFiles(preTrimEvictedURLs)
 
-        let target = dir.appendingPathComponent(fileName)
-        let tmp = dir.appendingPathComponent(fileName + ".tmp")
+        let fm = FileManager.default
+        try? fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        guard fm.fileExists(atPath: targetDir.path) else { return (false, size) }
+
+        let target = targetDir.appendingPathComponent(fileName)
+        let tmp = targetDir.appendingPathComponent("\(fileName).\(UUID().uuidString).tmp")
         do {
-            try data.write(to: tmp, options: [.atomic])
-            if FileManager.default.fileExists(atPath: target.path) {
-                try FileManager.default.removeItem(at: target)
-            }
-            do {
-                try FileManager.default.moveItem(at: tmp, to: target)
-            } catch {
-                // The trunk falls back to copy-then-delete when
-                // the rename fails; same here.
-                try FileManager.default.copyItem(at: tmp, to: target)
-                try? FileManager.default.removeItem(at: tmp)
-            }
+            // Write directly without `.atomic` — the unique temp file is
+            // atomically renamed into place below, avoiding double-atomic I/O.
+            try data.write(to: tmp, options: [])
             let date = Date(timeIntervalSince1970: TimeInterval(timestampMs) / 1000)
-            try? FileManager.default.setAttributes(
-                [.modificationDate: date], ofItemAtPath: target.path)
-            entries[fileName] = Entry(
-                fileName: fileName, sizeBytes: size, lastAccessMs: timestampMs)
-            order.append(fileName)
-            bytesUsedValue += size
-            _ = trimToSizeLocked(maxBytesValue)
-            return (true, size)
+            try? fm.setAttributes([.modificationDate: date], ofItemAtPath: tmp.path)
         } catch {
-            try? FileManager.default.removeItem(at: tmp)
+            try? fm.removeItem(at: tmp)
             return (false, size)
         }
+
+        // Discard stale in-flight writes before replacing the target file if
+        // `clear()` or `switchDirectory()` advanced `generation` while writing.
+        let stillValidBeforeReplace: Bool = lock.withLock {
+            generation == capturedGen
+                && dir.path == targetDir.path
+                && enabledValue
+                && maxBytesValue > 0
+                && size <= maxBytesValue
+        }
+        guard stillValidBeforeReplace else {
+            try? fm.removeItem(at: tmp)
+            return (false, size)
+        }
+
+        do {
+            try DiskByteCache.atomicReplace(from: tmp, to: target)
+        } catch {
+            try? fm.removeItem(at: tmp)
+            return (false, size)
+        }
+
+        let commit: (committed: Bool, evictedURLs: [URL], removeStaleTarget: Bool) = lock.withLock {
+            guard generation == capturedGen,
+                  dir.path == targetDir.path,
+                  enabledValue,
+                  maxBytesValue > 0,
+                  size <= maxBytesValue
+            else {
+                let targetOwnedByCurrentDir = (dir.path == targetDir.path && entries[fileName] != nil)
+                return (false, [], !targetOwnedByCurrentDir)
+            }
+            if let old = entries.removeValue(forKey: fileName) {
+                unlinkNodeLocked(old)
+                bytesUsedValue = max(0, bytesUsedValue - old.entry.sizeBytes)
+            }
+            let node = LruNode(entry: Entry(
+                fileName: fileName, sizeBytes: size, lastAccessMs: timestampMs))
+            entries[fileName] = node
+            appendNodeLocked(node)
+            bytesUsedValue += size
+            let evicted = trimToSizeLocked(maxBytesValue).evictedURLs
+            return (true, evicted, false)
+        }
+        guard commit.committed else {
+            try? fm.removeItem(at: tmp)
+            if commit.removeStaleTarget {
+                try? fm.removeItem(at: target)
+            }
+            return (false, size)
+        }
+        DiskByteCache.removeFiles(commit.evictedURLs)
+        return (true, size)
     }
 
     /// Trim least-recently-used entries until usage fits
     /// `targetBytes` (trunk `trimToSize`). Cycle 120: returns
     /// the `PurgeResult` the auto-purge accounting needs.
     func trimToSize(_ targetBytes: Int64) -> PurgeResult {
-        lock.withLock { trimToSizeLocked(max(0, targetBytes)) }
+        let (result, evictedURLs) = lock.withLock {
+            trimToSizeLocked(max(0, targetBytes))
+        }
+        DiskByteCache.removeFiles(evictedURLs)
+        return result
     }
 
     /// Evict the least-recently-used entries until at least
@@ -492,70 +593,171 @@ final class DiskByteCache {
     /// `evictOldest`, cycle 120).
     func evictOldest(_ bytesToFree: Int64) -> PurgeResult {
         guard bytesToFree > 0 else { return PurgeResult() }
-        return lock.withLock {
+        let (result, evictedURLs) = lock.withLock {
             let target = max(0, bytesUsedValue - bytesToFree)
             return trimToSizeLocked(target)
         }
+        DiskByteCache.removeFiles(evictedURLs)
+        return result
     }
 
     /// Purge entries whose last-access timestamp is strictly
     /// older than `cutoffEpochMs` (trunk `purgeOlderThan`,
-    /// cycle 120).
+    /// cycle 120). Runs in O(N) total / O(1) per entry.
     func purgeOlderThan(_ cutoffEpochMs: Int64) -> PurgeResult {
         guard cutoffEpochMs > 0 else { return PurgeResult() }
-        return lock.withLock {
+        let (result, evictedURLs): (PurgeResult, [URL]) = lock.withLock {
             var removed = 0
             var freed: Int64 = 0
-            for (name, entry) in entries where entry.lastAccessMs < cutoffEpochMs {
-                try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
-                bytesUsedValue = max(0, bytesUsedValue - entry.sizeBytes)
-                removed += 1
-                freed += entry.sizeBytes
-                entries.removeValue(forKey: name)
-                order.removeAll { $0 == name }
+            var urls: [URL] = []
+            var node = lruHead
+            while let current = node {
+                node = current.next
+                if current.entry.lastAccessMs < cutoffEpochMs {
+                    unlinkNodeLocked(current)
+                    entries.removeValue(forKey: current.entry.fileName)
+                    bytesUsedValue = max(0, bytesUsedValue - current.entry.sizeBytes)
+                    removed += 1
+                    freed += current.entry.sizeBytes
+                    urls.append(dir.appendingPathComponent(current.entry.fileName))
+                }
             }
-            return PurgeResult(filesRemoved: removed, bytesFreed: freed)
+            return (PurgeResult(filesRemoved: removed, bytesFreed: freed), urls)
         }
+        DiskByteCache.removeFiles(evictedURLs)
+        return result
     }
 
     /// Drop every entry and reset hits/misses to zero (trunk
-    /// `clear`).
+    /// `clear`). Detaches entries and advances `generation`
+    /// under the lock, then deletes detached files outside the lock.
     func clear() {
-        lock.withLock {
-            entries.removeAll()
-            order.removeAll()
+        let evictedURLs: [URL] = lock.withLock {
+            var urls: [URL] = []
+            urls.reserveCapacity(entries.count)
+            var node = lruHead
+            while let current = node {
+                urls.append(dir.appendingPathComponent(current.entry.fileName))
+                node = current.next
+            }
+            clearNodesLocked()
             bytesUsedValue = 0
             hits = 0
             misses = 0
-            DiskByteCache.deleteDirectoryContents(dir)
+            generation &+= 1
+            return urls
         }
+        DiskByteCache.removeFiles(evictedURLs)
     }
 
     // MARK: - Private
 
-    private func touch(fileName: String) {
-        order.removeAll { $0 == fileName }
-        order.append(fileName)
+    private func appendNodeLocked(_ node: LruNode) {
+        node.prev = lruTail
+        node.next = nil
+        if let tail = lruTail {
+            tail.next = node
+        } else {
+            lruHead = node
+        }
+        lruTail = node
     }
 
-    private func removeEntry(fileName: String, sizeBytes: Int64) {
-        entries.removeValue(forKey: fileName)
-        order.removeAll { $0 == fileName }
-        bytesUsedValue = max(0, bytesUsedValue - sizeBytes)
+    private func unlinkNodeLocked(_ node: LruNode) {
+        let prev = node.prev
+        let next = node.next
+        if let prev {
+            prev.next = next
+        } else if lruHead === node {
+            lruHead = next
+        }
+        if let next {
+            next.prev = prev
+        } else if lruTail === node {
+            lruTail = prev
+        }
+        node.prev = nil
+        node.next = nil
     }
 
-    private func scanDirectoryLocked() {
+    private func moveToTailLocked(_ node: LruNode) {
+        guard lruTail !== node else { return }
+        unlinkNodeLocked(node)
+        appendNodeLocked(node)
+    }
+
+    private func removeNodeLocked(_ node: LruNode) {
+        unlinkNodeLocked(node)
+        entries.removeValue(forKey: node.entry.fileName)
+        bytesUsedValue = max(0, bytesUsedValue - node.entry.sizeBytes)
+    }
+
+    private func clearNodesLocked() {
+        var node = lruHead
+        while let current = node {
+            node = current.next
+            current.prev = nil
+            current.next = nil
+        }
+        lruHead = nil
+        lruTail = nil
         entries.removeAll()
-        order.removeAll()
-        bytesUsedValue = 0
+    }
+
+    private func loadScannedLocked(_ scanned: [Entry], skipExisting: Bool = false) {
+        for entry in scanned {
+            if skipExisting, entries[entry.fileName] != nil {
+                continue
+            }
+            if let old = entries.removeValue(forKey: entry.fileName) {
+                unlinkNodeLocked(old)
+                bytesUsedValue = max(0, bytesUsedValue - old.entry.sizeBytes)
+            }
+            let node = LruNode(entry: entry)
+            entries[entry.fileName] = node
+            appendNodeLocked(node)
+            bytesUsedValue += entry.sizeBytes
+        }
+    }
+
+    private func trimToSizeLocked(
+        _ limit: Int64,
+        excluding excludedFileName: String? = nil
+    ) -> (result: PurgeResult, evictedURLs: [URL]) {
+        let excludedSize = excludedFileName.flatMap { entries[$0]?.entry.sizeBytes } ?? 0
+        var effectiveUsed = max(0, bytesUsedValue - excludedSize)
+        guard effectiveUsed > limit else { return (PurgeResult(), []) }
+        var removed = 0
+        var freed: Int64 = 0
+        var evictedURLs: [URL] = []
+        var cursor = lruHead
+        while effectiveUsed > limit, let current = cursor {
+            cursor = current.next
+            if let excludedFileName, current.entry.fileName == excludedFileName {
+                continue
+            }
+            unlinkNodeLocked(current)
+            entries.removeValue(forKey: current.entry.fileName)
+            bytesUsedValue = max(0, bytesUsedValue - current.entry.sizeBytes)
+            effectiveUsed = max(0, effectiveUsed - current.entry.sizeBytes)
+            removed += 1
+            freed += current.entry.sizeBytes
+            evictedURLs.append(dir.appendingPathComponent(current.entry.fileName))
+        }
+        return (PurgeResult(filesRemoved: removed, bytesFreed: freed), evictedURLs)
+    }
+
+    /// Scan `directory` on disk outside the metadata lock, deleting stray
+    /// `.tmp` files and returning `.dat` entries sorted oldest-first.
+    private static func scanDirectory(_ directory: URL) -> [Entry] {
         let fm = FileManager.default
-        if !fm.fileExists(atPath: dir.path) {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            return
+        if !fm.fileExists(atPath: directory.path) {
+            try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            return []
         }
         guard let files = try? fm.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
-        else { return }
+            at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
+        else { return [] }
         var scanned: [Entry] = []
         for file in files {
             guard file.lastPathComponent.hasSuffix(".dat") else {
@@ -571,35 +773,39 @@ final class DiskByteCache {
                 fileName: file.lastPathComponent, sizeBytes: max(0, size),
                 lastAccessMs: Int64(mtime.timeIntervalSince1970 * 1000)))
         }
-        // Oldest last-modified first, so the access-order list
-        // evicts oldest first (trunk `scanDirectoryLocked`).
+        // Oldest last-modified first, so the LRU list evicts oldest first.
         scanned.sort { $0.lastAccessMs < $1.lastAccessMs }
-        for entry in scanned {
-            entries[entry.fileName] = entry
-            order.append(entry.fileName)
-            bytesUsedValue += entry.sizeBytes
+        return scanned
+    }
+
+    private static func removeFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let fm = FileManager.default
+        for url in urls {
+            try? fm.removeItem(at: url)
         }
     }
 
-    private func trimToSizeLocked(_ limit: Int64) -> PurgeResult {
-        guard bytesUsedValue > limit else { return PurgeResult() }
-        var removed = 0
-        var freed: Int64 = 0
-        var evictedCount = 0
-        while bytesUsedValue > limit, evictedCount < order.count {
-            let oldest = order[evictedCount]
-            evictedCount += 1
-            guard let entry = entries.removeValue(forKey: oldest) else { continue }
-            try? FileManager.default.removeItem(
-                at: dir.appendingPathComponent(oldest))
-            bytesUsedValue = max(0, bytesUsedValue - entry.sizeBytes)
-            removed += 1
-            freed += entry.sizeBytes
+    private static func atomicReplace(from source: URL, to destination: URL) throws {
+        #if canImport(Darwin)
+        if Darwin.rename(source.path, destination.path) == 0 {
+            return
         }
-        if evictedCount > 0 {
-            order.removeFirst(evictedCount)
+        #elseif canImport(Glibc)
+        if Glibc.rename(source.path, destination.path) == 0 {
+            return
         }
-        return PurgeResult(filesRemoved: removed, bytesFreed: freed)
+        #endif
+        let fm = FileManager.default
+        do {
+            _ = try fm.replaceItemAt(destination, withItemAt: source)
+        } catch {
+            if fm.fileExists(atPath: destination.path) {
+                try? fm.removeItem(at: destination)
+            }
+            try fm.copyItem(at: source, to: destination)
+            try? fm.removeItem(at: source)
+        }
     }
 
     /// The on-disk file name for a key: SHA-256 hex of the
@@ -635,7 +841,7 @@ final class DiskByteCache {
 /// bytes are owned by the StreamingCacheController and counted
 /// through the external providers (the trunk's
 /// `externalBytesProvider` / `externalClearer` shape, D75.2).
-final class AssetCacheManager {
+final class AssetCacheManager: @unchecked Sendable {
     static let bytesPerMib: Int64 = 1024 * 1024
     static let bytesPerGib: Int64 = 1024 * 1024 * 1024
     static let minTotalCacheMb: Int = 256
@@ -643,6 +849,7 @@ final class AssetCacheManager {
     static let maxTotalCacheMb: Int = 100 * 1024 // 100 GiB = 102,400 MiB
     static let maxTotalCacheBytes: Int64 = 100 * bytesPerGib // 107,374,182,400 bytes
 
+    private let configLock = NSLock()
     private var rootDir: URL
     private var totalLimitBytesValue: Int64
     private var bucketEnabled: [CacheBucket: Bool] = [:]
@@ -726,8 +933,12 @@ final class AssetCacheManager {
             enabled: resolvedBucketEnabled[.downloads] ?? true)
     }
 
-    func rootDirectory() -> URL { rootDir }
-    func totalLimitBytes() -> Int64 { totalLimitBytesValue }
+    func rootDirectory() -> URL {
+        configLock.withLock { rootDir }
+    }
+    func totalLimitBytes() -> Int64 {
+        configLock.withLock { totalLimitBytesValue }
+    }
 
     func setTotalLimitMb(_ limitMb: Int) {
         setTotalLimitBytes(
@@ -735,16 +946,20 @@ final class AssetCacheManager {
     }
 
     func setTotalLimitBytes(_ bytes: Int64) {
-        totalLimitBytesValue = min(max(0, bytes), Self.maxTotalCacheBytes)
+        configLock.withLock {
+            totalLimitBytesValue = min(max(0, bytes), Self.maxTotalCacheBytes)
+        }
         recomputeLimits()
     }
 
     func isBucketEnabled(_ bucket: CacheBucket) -> Bool {
-        bucketEnabled[bucket] ?? true
+        configLock.withLock { bucketEnabled[bucket] ?? true }
     }
 
     func setBucketEnabled(_ bucket: CacheBucket, enabled: Bool) {
-        bucketEnabled[bucket] = enabled
+        configLock.withLock {
+            bucketEnabled[bucket] = enabled
+        }
         diskCacheFor(bucket)?.enabled = enabled
         recomputeLimits()
     }
@@ -754,11 +969,15 @@ final class AssetCacheManager {
     /// location (D75.3), so there is no `externalLocation`
     /// flag — the overview always reports `false`.
     func configureLocation(_ newRootDir: URL, clearOldLocation: Bool = true) {
-        guard rootDir.path != newRootDir.path else { return }
+        let oldRoot: URL? = configLock.withLock {
+            guard rootDir.path != newRootDir.path else { return nil }
+            let previous = rootDir
+            rootDir = newRootDir
+            return previous
+        }
+        guard let oldRoot else { return }
         try? FileManager.default.createDirectory(
             at: newRootDir, withIntermediateDirectories: true)
-        let oldRoot = rootDir
-        rootDir = newRootDir
         sounds.switchDirectory(
             newRootDir.appendingPathComponent(CacheBucket.sounds.dirName),
             clearPreviousDir: clearOldLocation)
@@ -780,6 +999,11 @@ final class AssetCacheManager {
         recomputeLimits()
     }
 
+    func bucketLimitBytes(_ bucket: CacheBucket) -> Int64 {
+        let (limit, enabledMap) = configLock.withLock { (totalLimitBytesValue, bucketEnabled) }
+        return Self.computeBucketLimitBytes(bucket, totalLimitBytes: limit, bucketEnabled: enabledMap)
+    }
+
     static func computeBucketLimitBytes(
         _ bucket: CacheBucket,
         totalLimitBytes: Int64,
@@ -792,14 +1016,6 @@ final class AssetCacheManager {
         guard activeWeight > 0 else { return 0 }
         let raw = (Double(totalLimitBytes) * bucket.weight) / activeWeight
         return min(max(Int64(raw.rounded(.toNearestOrAwayFromZero)), 0), totalLimitBytes)
-    }
-
-    func bucketLimitBytes(_ bucket: CacheBucket) -> Int64 {
-        Self.computeBucketLimitBytes(
-            bucket,
-            totalLimitBytes: totalLimitBytesValue,
-            bucketEnabled: bucketEnabled
-        )
     }
 
     func clearBucket(_ bucket: CacheBucket) {
@@ -819,6 +1035,9 @@ final class AssetCacheManager {
     }
 
     func overview() -> CacheOverview {
+        let (currentRoot, currentLimit, enabledMap) = configLock.withLock {
+            (rootDir, totalLimitBytesValue, bucketEnabled)
+        }
         let buckets = CacheBucket.allCases.map { bucket -> BucketStats in
             let disk = diskCacheFor(bucket)?.statsSnapshot()
             let extBytes = max(0, externalBytesProvider(bucket))
@@ -826,22 +1045,23 @@ final class AssetCacheManager {
             return BucketStats(
                 bucket: bucket,
                 bytesUsed: (disk?.bytesUsed ?? 0) + extBytes,
-                limitBytes: bucketLimitBytes(bucket),
+                limitBytes: Self.computeBucketLimitBytes(
+                    bucket, totalLimitBytes: currentLimit, bucketEnabled: enabledMap),
                 entryCount: (disk?.entryCount ?? 0) + extCount,
                 hits: disk?.hits ?? 0,
                 misses: disk?.misses ?? 0,
-                enabled: bucketEnabled[bucket] ?? true
+                enabled: enabledMap[bucket] ?? true
             )
         }
         let totalUsed = buckets.reduce(0) { $0 + $1.bytesUsed }
-        let freeDisk = max(0, freeSpaceProvider(rootDir))
-        let purgeState = cycle120OverviewState()
+        let freeDisk = max(0, freeSpaceProvider(currentRoot))
+        let purgeState = cycle120OverviewState(freeDiskBytes: freeDisk)
         return CacheOverview(
             totalBytesUsed: totalUsed,
-            totalLimitBytes: totalLimitBytesValue,
+            totalLimitBytes: currentLimit,
             freeDiskBytes: freeDisk,
             externalLocation: false,
-            rootPath: rootDir.path,
+            rootPath: currentRoot.path,
             buckets: buckets,
             minFreeDiskBytes: purgeState.minFreeDiskBytes,
             autoPurgeEnabled: purgeState.autoPurgeEnabled,
@@ -927,9 +1147,10 @@ final class AssetCacheManager {
             //    lowWater when usage reaches highWater (or on a forced
             //    sweep above lowWater).
             let totalUsedNow = totalBytesUsedLocked()
-            let highWaterBytes = Int64(Double(totalLimitBytesValue) * Double(currentPolicy.highWaterRatio))
-            let lowWaterBytes = Int64(Double(totalLimitBytesValue) * Double(currentPolicy.lowWaterRatio))
-            if totalLimitBytesValue > 0 && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes)) {
+            let currentTotalLimit = totalLimitBytes()
+            let highWaterBytes = Int64(Double(currentTotalLimit) * Double(currentPolicy.highWaterRatio))
+            let lowWaterBytes = Int64(Double(currentTotalLimit) * Double(currentPolicy.lowWaterRatio))
+            if currentTotalLimit > 0 && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes)) {
                 let overflow = max(0, totalUsedNow - lowWaterBytes)
                 let freedForBudget = purgeOldestAcrossBucketsLocked(overflow)
                 reclaimed = reclaimed + freedForBudget
@@ -978,10 +1199,12 @@ final class AssetCacheManager {
     }
 
     /// The cycle-120 `overview()` fields, from the policy state.
-    func cycle120OverviewState() -> (minFreeDiskBytes: Int64, autoPurgeEnabled: Bool, diskPressureActive: Bool, totalAutoPurgedFiles: Int, totalAutoPurgedBytes: Int64, lastAutoPurgeMs: Int64, lastPurgeReason: PurgeReason) {
-        cycle120PolicyState.withLock { state in
-            let freeDisk = queryFreeDiskBytesLocked()
-            return (
+    /// Accepts a precomputed `freeDiskBytes` queried outside the policy lock
+    /// so `overview()` only invokes `freeSpaceProvider` once per snapshot.
+    func cycle120OverviewState(freeDiskBytes: Int64? = nil) -> (minFreeDiskBytes: Int64, autoPurgeEnabled: Bool, diskPressureActive: Bool, totalAutoPurgedFiles: Int, totalAutoPurgedBytes: Int64, lastAutoPurgeMs: Int64, lastPurgeReason: PurgeReason) {
+        let freeDisk = max(0, freeDiskBytes ?? queryFreeDiskBytesLocked())
+        return cycle120PolicyState.withLock { state in
+            (
                 minFreeDiskBytes: state.policy.minFreeDiskBytes,
                 autoPurgeEnabled: state.policy.autoPurgeEnabled,
                 diskPressureActive: state.policy.minFreeDiskBytes > 0 && freeDisk < state.policy.minFreeDiskBytes,
@@ -1000,7 +1223,7 @@ final class AssetCacheManager {
     /// that with the avatar-preserving order in 6bb511b5.)
     func enforceGlobalBudget() {
         recomputeLimits()
-        let overflow = max(0, totalBytesUsedLocked() - totalLimitBytesValue)
+        let overflow = max(0, totalBytesUsedLocked() - totalLimitBytes())
         guard overflow > 0 else { return }
         _ = purgeOldestAcrossBucketsLocked(overflow)
     }
@@ -1012,7 +1235,7 @@ final class AssetCacheManager {
     }
 
     private func queryFreeDiskBytesLocked() -> Int64 {
-        max(0, freeSpaceProvider(rootDir))
+        max(0, freeSpaceProvider(rootDirectory()))
     }
 
     // MARK: - Private
@@ -1110,32 +1333,38 @@ struct CachePreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
+    private static let prefsDomain = "cache"
+
     /// One key per account: the grid key and the avatar name
     /// the bridge logged in with. No password or token ever
     /// lives here — the cache holds asset bytes only (D75.4).
     static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.cache.\(gridKey):\(name)"
+        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
     }
 
     /// Load the stored preferences for an account, or the
     /// defaults when nothing was ever stored. A stored value
     /// outside its range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String) -> CachePreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(CachePreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored.clamped()
+    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> CachePreferences {
+        AccountUserDefaults.loadJSON(
+            CachePreferences.self,
+            domain: prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaultValue: .default,
+            defaults: defaults
+        ).clamped()
     }
 
     /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
+        AccountUserDefaults.saveJSON(
+            self,
+            domain: Self.prefsDomain,
+            gridKey: gridKey,
+            name: name,
+            defaults: defaults
+        )
     }
 }
 
@@ -1217,5 +1446,59 @@ enum CacheFetchKey {
     /// it never fires a capability-less HTTP request.
     static func fetchAllowed(capabilityKnown: Bool, diskContains: Bool) -> Bool {
         capabilityKnown || diskContains
+    }
+}
+
+/// Coalesces off-main-actor `AssetCacheManager.overview()` refreshes and
+/// precomputed background sweep publications so `@MainActor` never blocks on
+/// cache locks or filesystem calls and older snapshots cannot overwrite newer ones.
+@MainActor
+final class CacheOverviewRefreshCoordinator {
+    private var sequence: UInt64 = 0
+    private var activeTask: Task<Void, Never>?
+
+    func refresh(
+        manager: AssetCacheManager?,
+        isCurrentManager: @escaping @MainActor (AssetCacheManager) -> Bool,
+        apply: @escaping @MainActor (CacheOverview?) -> Void
+    ) {
+        sequence &+= 1
+        let currentSeq = sequence
+        activeTask?.cancel()
+        guard let manager else {
+            activeTask = nil
+            apply(nil)
+            return
+        }
+        activeTask = Task.detached(priority: .utility) { [weak self, manager] in
+            guard !Task.isCancelled else { return }
+            let snapshot = manager.overview()
+            await MainActor.run { [weak self] in
+                guard let self,
+                      self.sequence == currentSeq,
+                      isCurrentManager(manager)
+                else { return }
+                apply(snapshot)
+            }
+        }
+    }
+
+    func publishPrecomputed(
+        _ overview: CacheOverview,
+        from manager: AssetCacheManager,
+        isCurrentManager: @escaping @MainActor (AssetCacheManager) -> Bool,
+        apply: @escaping @MainActor (CacheOverview?) -> Void
+    ) {
+        guard isCurrentManager(manager) else { return }
+        sequence &+= 1
+        activeTask?.cancel()
+        activeTask = nil
+        apply(overview)
+    }
+
+    func reset() {
+        sequence &+= 1
+        activeTask?.cancel()
+        activeTask = nil
     }
 }
