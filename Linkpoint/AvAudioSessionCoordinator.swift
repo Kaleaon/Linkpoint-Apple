@@ -1,0 +1,191 @@
+// Linkpoint for iOS — AVFAudio session coordinator for WebRTC voice.
+//
+// Concrete implementation of `VoiceAdapterAudioSession`
+// (`WebRtcVoiceAdapter.swift:L264-L275`): saves the active
+// `AVAudioSession` category/mode/options before switching to
+// `.playAndRecord` + `.voiceChat`, and restores them idempotently on
+// teardown. Never prompts for microphone permission inside the voice
+// engine — permission requests belong to the UI/bridge layer, while
+// this coordinator exposes a read-only `hasMicrophonePermission()`
+// check for listen-only fallback (`WebRtcAdapterContract.listenOnlyWithoutMicrophone`).
+//
+// Excluded from `LinkpointCore` in `Package.swift` so `swift test`
+// stays platform-independent.
+
+import AVFAudio
+import Foundation
+
+final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
+    private struct SavedSessionState {
+        let category: AVAudioSession.Category
+        let mode: AVAudioSession.Mode
+        let options: AVAudioSession.CategoryOptions
+    }
+
+    private let lock = NSLock()
+    private var savedState: SavedSessionState?
+    private var isVoiceActive = false
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
+
+    /// Called on the main actor when an `AVAudioSession` interruption
+    /// begins (`true`) or ends (`false`).
+    var onInterruptionChanged: (@MainActor (Bool) -> Void)?
+
+    /// Called on the main actor when the audio route changes (e.g.
+    /// Bluetooth headset connected/disconnected).
+    var onRouteChanged: (@MainActor (AVAudioSession.RouteChangeReason) -> Void)?
+
+    deinit {
+        endVoiceAudioSession()
+    }
+
+    // MARK: - VoiceAdapterAudioSession
+
+    /// Save the current `AVAudioSession` configuration and switch to
+    /// `.playAndRecord` / `.voiceChat`. Safe to call from any thread;
+    /// idempotent while already active so the original state is never
+    /// overwritten by the voice category.
+    func beginVoiceAudioSession() {
+        lock.lock()
+        guard !isVoiceActive else {
+            lock.unlock()
+            return
+        }
+
+        let session = AVAudioSession.sharedInstance()
+        savedState = SavedSessionState(
+            category: session.category,
+            mode: session.mode,
+            options: session.categoryOptions
+        )
+        isVoiceActive = true
+        installNotificationObserversLocked()
+        lock.unlock()
+
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .voiceChat,
+                options: [.allowBluetooth, .defaultToSpeaker]
+            )
+            try session.setActive(true)
+        } catch {
+            // Best-effort activation: if iOS rejects category/active
+            // (e.g. another high-priority call owns audio), keep the
+            // saved state so `endVoiceAudioSession()` still restores cleanly.
+        }
+    }
+
+    /// Restore the saved `AVAudioSession` configuration. Strictly
+    /// idempotent: subsequent calls after the first restore are no-ops.
+    func endVoiceAudioSession() {
+        lock.lock()
+        guard isVoiceActive else {
+            lock.unlock()
+            return
+        }
+        isVoiceActive = false
+        let previous = savedState
+        savedState = nil
+        removeNotificationObserversLocked()
+        lock.unlock()
+
+        let session = AVAudioSession.sharedInstance()
+        if let previous {
+            do {
+                try session.setCategory(
+                    previous.category,
+                    mode: previous.mode,
+                    options: previous.options
+                )
+            } catch {
+                // Best-effort restore.
+            }
+        }
+        do {
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {
+            // Best-effort deactivation.
+        }
+    }
+
+    // MARK: - Microphone permission (read-only inside engine; UI prompts)
+
+    /// Read-only check used by `IosWebRtcVoiceEngine` when attaching the
+    /// microphone track. Never triggers a system permission prompt.
+    func hasMicrophonePermission() -> Bool {
+        AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    /// On-demand microphone permission request for the UI/bridge layer
+    /// before joining a voice channel. Returns `true` if granted,
+    /// `false` if denied (caller proceeds in listen-only mode).
+    static func requestMicrophonePermission() async -> Bool {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted:
+            return true
+        case .denied:
+            return false
+        case .undetermined:
+            return await AVAudioApplication.requestRecordPermission()
+        @unknown default:
+            return false
+        }
+    }
+
+    // MARK: - Notification observers (always dispatched to @MainActor)
+
+    private func installNotificationObserversLocked() {
+        let center = NotificationCenter.default
+        interruptionObserver = center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] notification in
+            guard let self else { return }
+            guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+                return
+            }
+            let interrupted = (type == .began)
+            if type == .ended,
+               let rawOptions = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt {
+                let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
+                if options.contains(.shouldResume) {
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                }
+            }
+            Task { @MainActor [weak self] in
+                self?.onInterruptionChanged?(interrupted)
+            }
+        }
+
+        routeChangeObserver = center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] notification in
+            guard let self else { return }
+            guard let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else {
+                return
+            }
+            Task { @MainActor [weak self] in
+                self?.onRouteChanged?(reason)
+            }
+        }
+    }
+
+    private func removeNotificationObserversLocked() {
+        let center = NotificationCenter.default
+        if let observer = interruptionObserver {
+            center.removeObserver(observer)
+            interruptionObserver = nil
+        }
+        if let observer = routeChangeObserver {
+            center.removeObserver(observer)
+            routeChangeObserver = nil
+        }
+    }
+}

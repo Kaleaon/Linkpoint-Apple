@@ -131,9 +131,8 @@ final class AutoBugReporter {
     /// Breadcrumb message cap — the Android `.take(240)`.
     static let breadcrumbMaxLength = 240
     /// Stored-report cap — the Android `MAX_STORED_REPORTS`.
-    /// RECORDED, NOT ENFORCED on iOS (D73.5): the iOS store has
-    /// no cap, and this chunk never deletes a queued report the
-    /// user has not dismissed.
+    /// Enforced by `DiagnosticsStore.prune(maxCount:)` after each
+    /// report save (oldest `.json` files deleted first).
     static let maxStoredReports = 50
     /// User-notes cap — the Android `.take(2000)`.
     static let userNotesMaxLength = 2000
@@ -245,10 +244,15 @@ final class AutoBugReporter {
         set { DiagnosticsSettings.autoSend = newValue }
     }
 
-    /// The upload endpoint — the EXISTING effective endpoint
-    /// (override or the Vercel default, D-BUG-5).
+    /// The upload endpoint — the override or the build-configured
+    /// Info.plist collector endpoint.
     static var uploadEndpoint: String {
         DiagnosticsSettings.effectiveEndpoint
+    }
+
+    /// The collector bearer auth key from Info.plist (`BUG_REPORT_KEY`).
+    static var uploadAuthKey: String {
+        DiagnosticsSettings.authKey
     }
 
     /// Whether this process is a test harness (XCTest linked).
@@ -261,19 +265,28 @@ final class AutoBugReporter {
 
     /// Mirror of Android 98b61e9e `shouldAutoUpload()`: automatic
     /// (unsolicited) uploads only ever run in a real app run, with
-    /// auto-send on, against a valid endpoint. iOS has no app key
-    /// (D176.2), so there is no key term. Explicit flushes
-    /// (`uploadPendingReports` / the sheet's Send now / manual
-    /// capture) are NOT gated by this — they are user actions.
-    static func shouldAutoUpload() -> Bool {
-        !isTestHarness && autoUploadEnabled && isValidEndpoint(uploadEndpoint)
+    /// auto-send on, against a valid endpoint, and with a non-empty
+    /// collector auth key. Explicit flushes (`flushBugReports` /
+    /// the sheet's Send now / manual capture) are NOT gated by
+    /// this — they are user actions.
+    static func shouldAutoUpload(
+        isTestHarness: Bool = AutoBugReporter.isTestHarness,
+        autoUploadEnabled: Bool = AutoBugReporter.autoUploadEnabled,
+        endpoint: String = AutoBugReporter.uploadEndpoint,
+        authKey: String = AutoBugReporter.uploadAuthKey
+    ) -> Bool {
+        !isTestHarness
+            && autoUploadEnabled
+            && isValidEndpoint(endpoint)
+            && !authKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Validates the endpoint via `DiagnosticsSettings.validatedEndpointURL(from:)`:
-    /// `https` with a non-empty host, or `http` with an exact loopback host
-    /// (`127.0.0.1`, `localhost`, or `::1`), and no embedded credentials.
+    /// Validates the endpoint via `DiagnosticsSettings.isValidEndpoint(_:)`
+    /// (`URLComponents`-backed: `https` with a non-empty host, or `http` with
+    /// an exact loopback host `127.0.0.1`, `localhost`, or `::1`, and no
+    /// embedded credentials).
     static func isValidEndpoint(_ raw: String) -> Bool {
-        DiagnosticsSettings.validatedEndpointURL(from: raw) != nil
+        DiagnosticsSettings.isValidEndpoint(raw)
     }
 
     // MARK: - Breadcrumbs
@@ -653,8 +666,9 @@ final class AutoBugReporter {
     /// flushes oldest-first and deletes only on a 2xx). A second
     /// concurrent flush returns 0 inside the reporter.
     func uploadPendingReports() {
-        let endpoint = Self.uploadEndpoint
-        guard Self.isValidEndpoint(endpoint) else { return }
+        guard DiagnosticsSettings.isCollectorConfigured(
+            endpoint: Self.uploadEndpoint, authKey: Self.uploadAuthKey
+        ) else { return }
         Task {
             _ = await reporter.flush()
         }

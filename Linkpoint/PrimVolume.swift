@@ -128,6 +128,14 @@ final class PrimMesh {
                 if (0..<face.vertexCount).contains(a)
                     && (0..<face.vertexCount).contains(b)
                     && (0..<face.vertexCount).contains(c) {
+                    let hasUvs = a * 2 + 1 < face.uvs.count
+                        && b * 2 + 1 < face.uvs.count
+                        && c * 2 + 1 < face.uvs.count
+                    let uvs: [Float] = hasUvs ? [
+                        face.uvs[a * 2], face.uvs[a * 2 + 1],
+                        face.uvs[b * 2], face.uvs[b * 2 + 1],
+                        face.uvs[c * 2], face.uvs[c * 2 + 1],
+                    ] : []
                     out.append(MeshFace(
                         faceIndex: next,
                         positions: [
@@ -140,11 +148,7 @@ final class PrimMesh {
                             face.normals[b * 3], face.normals[b * 3 + 1], face.normals[b * 3 + 2],
                             face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
                         ],
-                        uvs: [
-                            face.uvs[a * 2], face.uvs[a * 2 + 1],
-                            face.uvs[b * 2], face.uvs[b * 2 + 1],
-                            face.uvs[c * 2], face.uvs[c * 2 + 1],
-                        ],
+                        uvs: uvs,
                         indices: [0, 1, 2]
                     ))
                     next += 1
