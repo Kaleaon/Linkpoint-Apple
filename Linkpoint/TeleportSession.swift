@@ -40,6 +40,18 @@ enum TeleportPhase: String, Equatable {
 
     /// The wire name, as the base spells it (`TeleportPhase.wireName`).
     var wireName: String { rawValue }
+
+    /// Terminal phases: the teleport is over (COMPLETED, FAILED,
+    /// CANCELLED). Only terminal states offer Dismiss; only FAILED
+    /// offers Retry. Defined here, not in TeleportProgressView's
+    /// extension: that file is excluded from the SwiftPM core
+    /// target, while NavigationCoordinator (included) reads this.
+    var isTerminal: Bool {
+        switch self {
+        case .completed, .failed, .cancelled: return true
+        case .initiating, .contacting, .preparing, .arriving: return false
+        }
+    }
 }
 
 /// Typed teleport target so retries relaunch the exact destination
