@@ -90,7 +90,7 @@ struct VoiceModerationView: View {
                         Text("No one is in voice range.")
                             .font(.body)
                             .foregroundStyle(.secondary)
-                        Text("Voice calls are not wired yet — this list fills when a voice session joins the spatial channel.")
+                        Text("Join spatial voice to see nearby participants in this region.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
