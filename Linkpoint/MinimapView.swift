@@ -60,7 +60,7 @@ import SwiftUI
 
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -84,7 +84,9 @@ struct MinimapView: View {
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
-    /// The SLurl / region destination input parsed live through SlurlParser.
+    /// The SLurl / region destination input (mirror cycle 74,
+    /// Android MapScreen's destination field), parsed live through
+    /// SlurlParser; the Go button teleports to the parsed destination.
     @State private var slurlDestinationInput = ""
 
     /// The live parse of the destination field, if any.
@@ -136,22 +138,24 @@ struct MinimapView: View {
                         hasTiles: hasTile
                     )
                     Text(status)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Minimap status: \(status)")
                     markerList(snapshot: snapshot)
                     mutedLine
                 } else {
                     Text("Not connected")
-                        .font(.body)
+                        .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                     Text("The minimap is live only while a session is connected.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
             .padding()
         }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
         .onAppear {
             startForegroundPolling()
         }
@@ -245,7 +249,7 @@ struct MinimapView: View {
                 )
             if !hasHeading {
                 Text("Waiting for camera heading — showing north-up.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             // RINGS (mirror cycle 141, pc pass 2): the
@@ -295,7 +299,7 @@ struct MinimapView: View {
                     .stroke(Color.secondary, lineWidth: 1)
                 if let region = snapshot.regionName {
                     Text(region)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.white.opacity(0.85))
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
@@ -342,7 +346,7 @@ struct MinimapView: View {
                         .overlay(Circle().stroke(Color.white, lineWidth: 2))
                         .position(x: size / 2, y: size / 2)
                     Text("YOU")
-                        .font(.caption2)
+                        .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
                         .position(x: size / 2, y: size / 2 + 18)
@@ -388,7 +392,7 @@ struct MinimapView: View {
                     .frame(width: radius * 2, height: radius * 2)
                     .position(x: centre, y: centre)
                 Text(ring.label)
-                    .font(.caption2)
+                    .linkpointFont(.caption2)
                     .foregroundStyle(.white.opacity(0.85))
                     .position(x: centre + 3, y: centre - radius + 11)
             }
@@ -489,7 +493,7 @@ struct MinimapView: View {
                         .rotationEffect(.degrees(angle))
                     if selected, let name = marker.name {
                         Text("\(name)\(marker.isLeader ? " LEADER" : "")")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 4)
@@ -499,7 +503,7 @@ struct MinimapView: View {
                     }
                     if let distance = marker.distanceMetres {
                         Text("\(Int(distance.rounded())) m")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .foregroundStyle(.white)
                             .offset(y: 14)
                     }
@@ -562,7 +566,7 @@ struct MinimapView: View {
                     triangle(size: 8, color: .orange)
                     if let type = marker.pingType {
                         Text(type)
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(.white)
                     }
@@ -579,7 +583,7 @@ struct MinimapView: View {
                 shape
                 if selected, let name = marker.name {
                     Text("\(name)\(marker.isLeader ? " LEADER" : "")\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")")
-                        .font(.caption2)
+                        .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 4)
@@ -591,7 +595,7 @@ struct MinimapView: View {
                     // distance label. The label is the distance,
                     // not a name.
                     Text("\(Int(distance.rounded())) m")
-                        .font(.caption2)
+                        .linkpointFont(.caption2)
                         .foregroundStyle(.white)
                         .offset(y: 14)
                 }
@@ -671,7 +675,7 @@ struct MinimapView: View {
                     .rotationEffect(.degrees(90))
             }
             Text(label)
-                .font(.caption2)
+                .linkpointFont(.caption2)
                 .fontWeight(.bold)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
@@ -754,7 +758,7 @@ struct MinimapView: View {
                     currentRegionHandle: snapshot.regionHandle
                 ) != nil
                 Text(row)
-                    .font(.body)
+                    .linkpointFont(.body)
                     .accessibilityLabel("Waypoint: \(row)")
                 HStack(spacing: 12) {
                     Button("Clear waypoint") {
@@ -777,12 +781,12 @@ struct MinimapView: View {
                 }
                 if !canTeleport {
                     Text("Teleport requires a known region name for this waypoint.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             } else {
                 Text("No waypoint — tap the minimap, choose a marker action, or enter coordinates below to set one.")
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("No waypoint set")
             }
@@ -798,12 +802,12 @@ struct MinimapView: View {
             || !waypointYInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 8) {
             Text("Set waypoint by coordinates")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("X (0–256)")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("0–256", text: $waypointXInput)
                         .keyboardType(.decimalPad)
@@ -817,7 +821,7 @@ struct MinimapView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Y (0–256)")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("0–256", text: $waypointYInput)
                         .keyboardType(.decimalPad)
@@ -843,7 +847,7 @@ struct MinimapView: View {
             }
             if hasInput && parsedWaypointCoordinates == nil {
                 Text("Enter numeric X and Y coordinates between 0 and 256.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.red)
             }
         }
@@ -882,17 +886,17 @@ struct MinimapView: View {
             if !slurlDestinationInput.isEmpty {
                 if let dest = parsedSlurlDestination {
                     Text("Destination: \(dest.toDisplayLabel())")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Enter a valid region name, Region/x/y/z, or SLurl")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.red)
                 }
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
                 Text(notice)
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Navigation notice: \(notice)")
             }
@@ -911,7 +915,7 @@ struct MinimapView: View {
             AccessibleSectionHeader("Markers")
             if snapshot.markers.isEmpty {
                 Text("No other avatars in this region.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(snapshot.markers) { marker in
@@ -921,11 +925,11 @@ struct MinimapView: View {
                     } label: {
                         HStack {
                             Text(marker.textModeRow ?? marker.name ?? "Unknown")
-                                .font(.body)
+                                .linkpointFont(.body)
                             Spacer()
                             if selectedMarkerId == marker.id {
                                 Text("Selected")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -963,7 +967,7 @@ struct MinimapView: View {
     /// avatars render normally and this row shows the honest line.
     private var mutedLine: some View {
         Text("Muted-avatar dots arrive with the U-79 core.")
-            .font(.footnote)
+            .linkpointFont(.footnote)
             .foregroundStyle(.secondary)
     }
 }

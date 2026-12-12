@@ -46,7 +46,7 @@ import SwiftUI
 /// the inventory may have changed since the last open, and the
 /// sheet never caches a stale list.
 struct GesturesView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var gestures: [TextModeGesture] = []
     @State private var status: String?
 
@@ -54,12 +54,12 @@ struct GesturesView: View {
         List {
                 if bridge.textModePreferences.noAssetFetch {
                     Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if gestures.isEmpty {
                     Text("No gestures in the loaded inventory yet.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(gestures) { gesture in
@@ -79,10 +79,12 @@ struct GesturesView: View {
                 }
                 if let status {
                     Text(status)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Refresh") { gestures = bridge.gestures() }

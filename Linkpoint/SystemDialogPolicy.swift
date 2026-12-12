@@ -338,6 +338,7 @@ public final class ScreenSubViewRegistry: ObservableObject {
 /// Theming rides the iOS design-pack tokens at the call site;
 /// this view takes plain colours so it stays pack-agnostic.
 public struct ThemedSegmentedSubViewBar: View {
+    @Environment(\.linkpointTheme) private var theme
     public var entries: [SubViewEntry]
     public var selectedId: String
     public var onSelect: (String) -> Void
@@ -383,18 +384,20 @@ public struct ThemedSegmentedSubViewBar: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(uppercaseHeaders ? entry.label.uppercased() : entry.label)
-                            .font(.subheadline.weight(selected ? .bold : .medium))
+                            .linkpointFont(.subheadline)
+                            .fontWeight(selected ? .bold : .medium)
                             .lineLimit(1)
                         if badgeCount(entry) > 0 {
                             Text("\(badgeCount(entry))")
-                                .font(.caption2.weight(.bold))
+                                .linkpointFont(.caption2)
+                                .fontWeight(.bold)
                         }
                     }
                     .frame(minWidth: scrollable ? 64 : nil,
                            minHeight: SystemDialogSheetPolicy.minTouchTargetPt)
                     .frame(maxWidth: scrollable ? nil : .infinity)
                     .padding(.horizontal, 10)
-                    .background(selected ? Color.accentColor.opacity(0.25)
+                    .background(selected ? theme.scheme.primary.color.opacity(0.25)
                                          : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }

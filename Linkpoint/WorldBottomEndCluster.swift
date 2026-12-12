@@ -213,6 +213,7 @@ struct WorldBottomEndActions {
 /// chip, HUD chip). BottomEnd, 6 pt spacing, 12 pt padding —
 /// the host places it BottomEnd with the chat-bar clearance.
 struct WorldBottomEndCluster: View {
+    @Environment(\.linkpointTheme) private var theme
     @Binding var state: WorldBottomEndState
     var actions: WorldBottomEndActions = WorldBottomEndActions()
 
@@ -234,6 +235,8 @@ struct WorldBottomEndCluster: View {
             bottomRow
         }
         .padding(12)
+        .tint(theme.scheme.primary.color)
+        .linkpointFont(.body)
     }
 
     // MARK: HUD scale (only while a HUD is displayed)
@@ -303,11 +306,11 @@ struct WorldBottomEndCluster: View {
             HStack {
                 #if canImport(UIKit)
                 Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .linkpointHeading(.h2)
                 #else
                 Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
-                    .font(.headline)
+                    .linkpointFont(.headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHeading(.h2)
                 #endif

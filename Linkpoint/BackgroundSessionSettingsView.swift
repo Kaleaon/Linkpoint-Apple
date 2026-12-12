@@ -15,7 +15,7 @@ import SwiftUI
 
 struct BackgroundSessionSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -43,7 +43,7 @@ struct BackgroundSessionSettingsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(row.title)
                             Text(isOn(for: row.key) ? row.summaryOn : row.summaryOff)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
@@ -67,7 +67,7 @@ struct BackgroundSessionSettingsView: View {
                                 ? "Active — asks iOS for a short system-limited grace window during brief app switches before iOS suspends the app"
                                 : "Off — lets iOS suspend immediately when you leave Linkpoint"
                         )
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
@@ -80,6 +80,8 @@ struct BackgroundSessionSettingsView: View {
                 Text("iOS does not allow indefinite background connections or fake audio/VoIP modes. Linkpoint can only stay connected during a short, system-determined grace window when you switch apps, and local message alerts deliver only while the app is still alive in that window. After iOS suspends the app, auto-reconnect waits until you return to Linkpoint and restores your session at your last location. Swiping the app closed ends the session.")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
         .navigationTitle("Background & Notifications")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -31,7 +31,7 @@ import SwiftUI
 /// the per-account file needs the logged-in account binding).
 struct RecordingConsentView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -56,16 +56,18 @@ struct RecordingConsentView: View {
                     )
                     .accessibilityLabel("Don't include me in other people's recordings")
                     Text(RecordingConsent.scopeLine)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section {
                     Text(pushStateText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Privacy")
             .toolbar {
                 if !embeddedInNavigationStack {
@@ -116,13 +118,13 @@ struct RecorderPrivacyRow: View {
     var body: some View {
         HStack {
             Text(RecordingConsent.countLabel(optedOutCount: optedOutCount))
-                .font(.callout)
+                .linkpointFont(.callout)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(Color.secondary.opacity(0.2))
                 .clipShape(Capsule())
             Text(RecordingConsent.honestLimitSentence)
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         .accessibilityLabel("\(RecordingConsent.countLabel(optedOutCount: optedOutCount)). \(RecordingConsent.honestLimitSentence)")

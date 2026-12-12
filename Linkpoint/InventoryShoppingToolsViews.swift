@@ -55,6 +55,7 @@ enum TexturePreviewLoadError: LocalizedError {
 /// zoom, transparency toggle, UUID copy — Android's dialog in
 /// iOS parameters.
 struct InventoryTexturePreviewView: View {
+    @Environment(\.linkpointTheme) private var theme
     let item: InventoryItemInfo
     /// Loads one decoded preview frame for an asset id. D342.3:
     /// no live implementation exists yet; the caller supplies a
@@ -99,8 +100,8 @@ struct InventoryTexturePreviewView: View {
                                     context.fill(
                                         Path(rect),
                                         with: .color((r + c) % 2 == 0
-                                            ? Color(.systemBackground)
-                                            : Color(.secondarySystemBackground)))
+                                            ? theme.scheme.background.color
+                                            : theme.scheme.surface.color))
                                 }
                             }
                         }
@@ -112,7 +113,7 @@ struct InventoryTexturePreviewView: View {
                             Image(systemName: "exclamationmark.triangle")
                                 .foregroundStyle(.red)
                             Text(error)
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                                 .foregroundStyle(.red)
                                 .multilineTextAlignment(.center)
                         }
@@ -127,7 +128,7 @@ struct InventoryTexturePreviewView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 260)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .linkpointCardSurface(cornerRadius: 12)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .gesture(
                     MagnificationGesture()
@@ -171,7 +172,7 @@ struct InventoryTexturePreviewView: View {
                     }
                     Text(TexturePixelConversion.infoLine(
                         width: preview.width, height: preview.height, hasAlpha: preview.hasAlpha))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -179,7 +180,7 @@ struct InventoryTexturePreviewView: View {
                 if let assetId = item.assetId {
                     HStack(spacing: 6) {
                         Text(assetId.uuidString)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -304,18 +305,18 @@ struct NotecardEditorView: View {
                     .accessibilityIdentifier("notecard_editor_body_input")
                 HStack {
                     Text("\(NotecardEditorRules.byteCount(bodyText)) bytes UTF-8")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
                     if isDirty {
                         Text(mode.isCreate ? "Ready to create" : "Unsaved changes")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.accentColor)
                     }
                 }
                 if let error {
                     Text(error)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLiveRegion(.polite)
@@ -360,6 +361,7 @@ struct NotecardEditorView: View {
 /// tab while unpacking a boxed object. Hidden while idle —
 /// Android's banner in iOS parameters (44pt dismiss target).
 struct InventoryUnpackStatusBanner: View {
+    @Environment(\.linkpointTheme) private var theme
     let state: UnpackProgressState
     let onDismiss: () -> Void
     /// Cycle 463 (#117B): manual cleanup for an unconfirmed
@@ -387,11 +389,11 @@ struct InventoryUnpackStatusBanner: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text(state.detail)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                     if case .unconfirmed(_, _, let boxLocalId) = state,
                        let onDeleteBox {
@@ -433,7 +435,7 @@ struct InventoryUnpackStatusBanner: View {
 
     private var bannerBackground: Color {
         switch state {
-        case .working: return Color(.secondarySystemBackground)
+        case .working: return theme.scheme.surface.color
         case .done: return Color.green.opacity(0.15)
         case .unconfirmed: return Color.orange.opacity(0.15)
         case .error: return Color.red.opacity(0.15)

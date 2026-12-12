@@ -59,7 +59,7 @@ import SwiftUI
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -94,14 +94,77 @@ struct VoiceModerationView: View {
                     }
                 }
 
+                Section("Spatial voice") {
+                    Text(bridge.voiceSessionState.statusText)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let failure = bridge.voiceFailureMessage, !failure.isEmpty {
+                        Text(failure)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                    HStack(spacing: 12) {
+                        if bridge.voiceSessionState.isActive {
+                            Button("Leave voice") {
+                                bridge.leaveVoice()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice_sheet_leave_button")
+                        } else {
+                            Button("Join spatial voice") {
+                                bridge.joinSpatialVoice()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!bridge.voiceAvailability.permitsJoin)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice_sheet_join_button")
+                        }
+                        Button(bridge.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                            bridge.toggleMicrophoneMute()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("voice_sheet_mute_button")
+                    }
+                    Text(bridge.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                        .linkpointFont(16, weight: .medium)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(bridge.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                        )
+                        .foregroundStyle(bridge.isPushToTalkActive ? Color.white : Color.primary)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    if !bridge.isPushToTalkActive {
+                                        bridge.setPushToTalk(true)
+                                    }
+                                }
+                                .onEnded { _ in
+                                    bridge.setPushToTalk(false)
+                                }
+                        )
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("Push to talk")
+                        .accessibilityValue(bridge.isPushToTalkActive ? "Active" : "Inactive")
+                        .accessibilityIdentifier("voice_sheet_ptt_button")
+                }
+
                 Section("Nearby voice") {
                     if bridge.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
-                        Text("Join spatial voice to see nearby participants in this region.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            bridge.voiceSessionState.isConnected
+                                ? "Connected to spatial voice — nearby speakers appear here as they join."
+                                : "Join spatial voice above to connect and talk with nearby avatars."
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                     } else {
                         ForEach(bridge.voiceParticipants) { row in
                             VoiceParticipantRowView(row: row)
@@ -138,7 +201,7 @@ struct VoiceModerationView: View {
                         in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
                     )
                     Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
@@ -150,6 +213,8 @@ struct VoiceModerationView: View {
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointPoliteStatus(bridge.voiceModerationStatus)
             .navigationTitle("Voice moderation")
             .toolbar {
@@ -175,7 +240,7 @@ struct VoiceModerationView: View {
 /// personal-mute button (separate affordance, D-VMM-5), and the
 /// moderation context menu (hidden when not a moderator, D-VMM-3).
 private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let row: VoiceParticipantRow
 
     /// The row's trust rank for the menu header — display-only.
@@ -208,19 +273,19 @@ private struct VoiceParticipantRowView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.displayName)
-                        .font(.body)
+                        .linkpointFont(.body)
                     HStack(spacing: 8) {
                         if let speaking = row.speakingText {
                             Text(speaking)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Text("Level \(row.levelPercent)%")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let muted = row.mutedTag {
                             Text(muted)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
