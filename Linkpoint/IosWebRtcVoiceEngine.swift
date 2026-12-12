@@ -42,74 +42,6 @@ enum IosWebRtcVoiceError: LocalizedError {
     }
 }
 
-// MARK: - AVAudioSession save / restore
-
-/// Saves the app's active `AVAudioSession` category/mode/options on join,
-/// switches to `.playAndRecord` + `.voiceChat`, and restores the saved state
-/// exactly once on idempotent `close()`.
-final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
-    private let lock = NSLock()
-    private var isVoiceSessionActive = false
-    private var savedCategory: AVAudioSession.Category?
-    private var savedMode: AVAudioSession.Mode?
-    private var savedOptions: AVAudioSession.CategoryOptions = []
-
-    func beginVoiceAudioSession() {
-        lock.lock()
-        if isVoiceSessionActive {
-            lock.unlock()
-            return
-        }
-        let session = AVAudioSession.sharedInstance()
-        savedCategory = session.category
-        savedMode = session.mode
-        savedOptions = session.categoryOptions
-        isVoiceSessionActive = true
-        lock.unlock()
-
-        do {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .voiceChat,
-                options: [.allowBluetooth, .defaultToSpeaker]
-            )
-            try session.setActive(true)
-        } catch {
-            // Best-effort: never crash join if another audio route interrupts.
-        }
-    }
-
-    func endVoiceAudioSession() {
-        lock.lock()
-        guard isVoiceSessionActive else {
-            lock.unlock()
-            return
-        }
-        isVoiceSessionActive = false
-        let category = savedCategory
-        let mode = savedMode
-        let options = savedOptions
-        savedCategory = nil
-        savedMode = nil
-        savedOptions = []
-        lock.unlock()
-
-        let session = AVAudioSession.sharedInstance()
-        if let category, let mode {
-            do {
-                try session.setCategory(category, mode: mode, options: options)
-            } catch {
-                // Best-effort restore on teardown.
-            }
-        }
-        do {
-            try session.setActive(false, options: .notifyOthersOnDeactivation)
-        } catch {
-            // Best-effort deactivation on teardown.
-        }
-    }
-}
-
 // MARK: - Ordered "SLData" data channel adapter
 
 final class IosWebRtcDataChannelAdapter: NSObject, VoiceDataChannelAdapter, RTCDataChannelDelegate {
@@ -683,9 +615,8 @@ final class IosWebRtcEngineFactory {
         if let existing = factory {
             return existing
         }
-        // App owns AVAudioSession via AvAudioSessionCoordinator /
-        // IosVoiceAdapterAudioSession; disable automatic audio-session
-        // takeover in WebRTC's ADM.
+        // App owns AVAudioSession via AvAudioSessionCoordinator; disable
+        // automatic audio-session takeover in WebRTC's ADM.
         let rtcAudio = RTCAudioSession.sharedInstance()
         rtcAudio.useManualAudio = true
         rtcAudio.isAudioEnabled = true
@@ -746,7 +677,7 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
 
     init(
         factoryHolder: IosWebRtcEngineFactory = IosWebRtcEngineFactory(),
-        audioSessionProvider: @escaping () -> VoiceAdapterAudioSession = { IosVoiceAdapterAudioSession() }
+        audioSessionProvider: @escaping () -> VoiceAdapterAudioSession = { AvAudioSessionCoordinator() }
     ) {
         self.factoryHolder = factoryHolder
         self.audioSessionProvider = audioSessionProvider

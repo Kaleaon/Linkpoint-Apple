@@ -12,7 +12,7 @@ import Foundation
 
 /// Non-IM chat row kinds surfaced in the local chat transcript.
 /// Mirrors `linkpoint_base.ChatKind` minus `.im`.
-enum LocalChatKind: Equatable {
+public enum LocalChatKind: String, Equatable, Codable {
     case local
     case objectIm
     case system
@@ -29,23 +29,23 @@ enum LocalChatKind: Equatable {
 
 /// One line of the local chat transcript (local, object IM, or system),
 /// mirrored from `session.chat.value_` in `SessionBridge`.
-struct LocalChatEntry: Identifiable, Equatable {
-    let id: Int64
-    let kind: LocalChatKind
-    let fromId: UUID?
-    let fromName: String
-    let text: String
-    let outgoing: Bool
-    let timestampMs: Int64
+public struct LocalChatEntry: Identifiable, Equatable {
+    public let id: Int64
+    public let kind: LocalChatKind
+    public let fromId: UUID?
+    public let fromName: String
+    public let text: String
+    public let outgoing: Bool
+    public let timestampMs: Int64
     /// True when this line is a stored history row (never a live mention).
-    let history: Bool
+    public let history: Bool
     /// True when this live incoming non-system line mentions the signed-in
     /// resident (`kind != .system` gate per docs/CHAT-MODERNISATION-IOS.md).
-    let isMention: Bool
+    public let isMention: Bool
     /// Wire `ChatFromViewer` type byte (0 = Whisper, 1 = Say, 2 = Shout).
-    let chatType: Int
+    public let chatType: Int
 
-    init(
+    public init(
         id: Int64,
         kind: LocalChatKind,
         fromId: UUID?,
@@ -55,7 +55,7 @@ struct LocalChatEntry: Identifiable, Equatable {
         timestampMs: Int64,
         history: Bool,
         isMention: Bool,
-        chatType: Int = LocalChatSpeechRange.say.rawValue
+        chatType: Int = 1 // LocalChatSpeechRange.say.rawValue
     ) {
         self.id = id
         self.kind = kind
@@ -65,7 +65,7 @@ struct LocalChatEntry: Identifiable, Equatable {
         self.outgoing = outgoing
         self.timestampMs = timestampMs
         self.history = history
-        self.isMention = isMention
+        self.isMention = (kind == .system) ? false : isMention
         self.chatType = chatType
     }
 
@@ -328,7 +328,7 @@ struct ImPartnerThread: Identifiable, Equatable {
 
 /// Pure grouping of `ImChatEntry` rows into partner threads sorted
 /// most-recent-first.
-enum ImThreadBuilder {
+public enum ImThreadBuilder {
     static func threads(
         from entries: [ImChatEntry],
         detachedPartners: Set<UUID> = [],

@@ -17,8 +17,8 @@
 // - Safe areas / notch: the form sits inside the safe area; only
 //   the background extends under it. No content is placed where
 //   the Dynamic Island, notch or Home indicator lives.
-// - Keyboard: name field is .autocapitalization(.none) +
-//   .disableAutocorrection(true); password uses .password
+// - Keyboard: name field is .textInputAutocapitalization(.never) +
+//   .autocorrectionDisabled(); password uses .password
 //   content type with secure entry; MFA code uses the numeric
 //   keypad (.numberPad) with one-time-code content type.
 // - Errors: the base LoginFailure message is shown verbatim in
@@ -346,7 +346,7 @@ struct LoginView: View {
                                 text: $customGridName
                             )
                                 .textInputAutocapitalization(.words)
-                                .disableAutocorrection(true)
+                                .autocorrectionDisabled()
                                 .disabled(working)
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 44)
@@ -359,7 +359,7 @@ struct LoginView: View {
                                 text: $customGridUri
                             )
                                 .textInputAutocapitalization(.never)
-                                .disableAutocorrection(true)
+                                .autocorrectionDisabled()
                                 .keyboardType(.URL)
                                 .disabled(working)
                                 .padding(.horizontal, 12)
@@ -489,7 +489,7 @@ struct LoginView: View {
                         Text(LocalizedStringKey("login.avatar_name"))
                     }
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
                     .textContentType(.username)
                     .focused($focusedField, equals: .name)
                     .disabled(working)
@@ -647,7 +647,7 @@ struct LoginView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         TextField(LocalizedStringKey("shell.login.custom_start_placeholder"), text: $customStartInput)
                             .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled()
                             .disabled(working)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 44)

@@ -167,6 +167,7 @@ struct TeleportPanelView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
 
     let session: ConnectedSession
 
@@ -204,7 +205,7 @@ struct TeleportPanelView: View {
 
     var body: some View {
         List {
-            if let activeTeleport = teleportStore.teleportSession {
+            if let activeTeleport = navigationCoordinator.teleportSession ?? teleportStore.teleportSession {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -222,12 +223,17 @@ struct TeleportPanelView: View {
                         HStack(spacing: 8) {
                             if activeTeleport.phase == .failed {
                                 Button("Retry") {
-                                    teleportStore.retryTeleport(isConnected: teleportStore.isSessionConnected)
+                                    if navigationCoordinator.teleportSession != nil {
+                                        navigationCoordinator.retryTeleport()
+                                    } else {
+                                        teleportStore.retryTeleport(isConnected: teleportStore.isSessionConnected)
+                                    }
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .frame(minHeight: 44)
                             }
                             Button("Cancel") {
+                                navigationCoordinator.cancelTeleport()
                                 teleportStore.cancelTeleportSession()
                             }
                             .buttonStyle(.bordered)
@@ -246,7 +252,8 @@ struct TeleportPanelView: View {
                 LabeledContent("Coordinates", value: currentPositionLabel)
                 HStack(spacing: 8) {
                     Button {
-                        if teleportStore.teleportHome() {
+                        if teleportStore.isSessionConnected {
+                            navigationCoordinator.teleportHome()
                             statusMessage = "Teleporting Home…"
                         } else {
                             statusMessage = "Not connected to Second Life."
@@ -260,23 +267,23 @@ struct TeleportPanelView: View {
                     .accessibilityLabel("Teleport Home")
 
                     Button {
-                        teleportStore.teleportBack()
+                        navigationCoordinator.teleportBack()
                     } label: {
                         Label("Back", systemImage: "chevron.backward")
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(!teleportStore.canTeleportBack)
+                    .disabled(!navigationCoordinator.canGoBack)
                     .accessibilityLabel("Teleport back in history")
 
                     Button {
-                        teleportStore.teleportForward()
+                        navigationCoordinator.teleportForward()
                     } label: {
                         Label("Forward", systemImage: "chevron.forward")
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(!teleportStore.canTeleportForward)
+                    .disabled(!navigationCoordinator.canGoForward)
                     .accessibilityLabel("Teleport forward in history")
                 }
             } header: {
@@ -321,11 +328,8 @@ struct TeleportPanelView: View {
                 } else {
                     ForEach(landmarks) { landmark in
                         Button {
-                            if teleportStore.teleportToLandmark(itemId: landmark.id, name: landmark.name) {
-                                statusMessage = "Teleporting to \(landmark.name)…"
-                            } else {
-                                statusMessage = "Could not start teleport to \(landmark.name)."
-                            }
+                            navigationCoordinator.teleportToLandmark(id: landmark.id, name: landmark.name)
+                            statusMessage = "Teleporting to \(landmark.name)…"
                         } label: {
                             HStack {
                                 Image(systemName: "mappin.and.ellipse")
@@ -352,27 +356,27 @@ struct TeleportPanelView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            let historyEntries = Array(teleportStore.teleportHistoryStore.entries.reversed())
+            let historyEntries = Array(navigationCoordinator.teleportHistory.backStack.reversed())
             if !historyEntries.isEmpty {
                 Section {
-                    ForEach(historyEntries) { record in
+                    ForEach(Array(historyEntries.enumerated()), id: \.offset) { _, record in
                         Button {
-                            if record.regionHandle != 0 {
-                                teleportStore.teleportToRegionHandle(
-                                    record.regionHandle,
+                            if !record.regionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                navigationCoordinator.teleport(to: .namedRegion(
+                                    regionName: record.regionName,
                                     x: record.x,
                                     y: record.y,
                                     z: record.z,
-                                    label: record.displayLabel,
-                                    regionName: record.regionName
-                                )
-                            } else {
-                                teleportStore.teleportToRegion(
-                                    name: record.regionName,
+                                    gridHost: nil
+                                ))
+                            } else if record.regionHandle != 0 {
+                                navigationCoordinator.teleport(to: .regionHandle(
+                                    handle: UInt64(bitPattern: record.regionHandle),
                                     x: record.x,
                                     y: record.y,
-                                    z: record.z
-                                )
+                                    z: record.z,
+                                    label: record.displayLabel
+                                ))
                             }
                             statusMessage = "Teleporting to \(record.displayLabel)…"
                         } label: {
@@ -415,15 +419,16 @@ struct TeleportPanelView: View {
         let trimmed = destinationInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if let parsedSlurl = SlurlParser.parse(trimmed) {
-            teleportStore.teleportToSlurlDestination(parsedSlurl)
+            navigationCoordinator.teleportToSlurl(parsedSlurl)
             statusMessage = "Teleporting to \(parsedSlurl.region) (\(parsedSlurl.x), \(parsedSlurl.y), \(parsedSlurl.z))…"
         } else {
-            teleportStore.teleportToRegion(
-                name: trimmed,
+            navigationCoordinator.teleport(to: .namedRegion(
+                regionName: trimmed,
                 x: Float(coordX),
                 y: Float(coordY),
-                z: Float(coordZ)
-            )
+                z: Float(coordZ),
+                gridHost: nil
+            ))
             statusMessage = "Teleporting to \(trimmed) (\(coordX), \(coordY), \(coordZ))…"
         }
     }

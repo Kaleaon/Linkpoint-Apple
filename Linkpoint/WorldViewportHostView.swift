@@ -126,6 +126,7 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
+        cockpit.buildStudioAvailable = true
         focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
     }
 
@@ -164,9 +165,10 @@ struct WorldViewportHostView: View {
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingDiagnosticsSheet = false
+    @State private var buildStudioTarget: BuildStudioTarget?
 
     var onOpenGraphicsSettings: () -> Void = {}
-    var onOpenVoiceControls: () -> Void = {}
+    var onOpenVoiceControls: (() -> Void)? = nil
     var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
     var body: some View {
@@ -223,6 +225,9 @@ struct WorldViewportHostView: View {
         }
         .sheet(isPresented: $showingDiagnosticsSheet) {
             DiagnosticsSummaryView(regionName: activeRegionName)
+        }
+        .sheet(item: $buildStudioTarget) { target in
+            BuildStudioSheetView(target: target)
         }
     }
 
@@ -431,6 +436,20 @@ struct WorldViewportHostView: View {
             showingCameraSheet = true
         case .inspect3D:
             showingDiagnosticsSheet = true
+        case .buildStudio:
+            if let pick = controller.selectedPick {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: pick.localId,
+                    label: pick.label,
+                    initialFaceIndex: pick.face
+                )
+            } else {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: 0,
+                    label: "Selected Object",
+                    initialFaceIndex: -1
+                )
+            }
         case .photo, .search, .quickTouch, .rlva:
             break
         }
@@ -485,6 +504,20 @@ struct WorldViewportHostView: View {
             .buttonStyle(.borderedProminent)
             .frame(minHeight: 48)
             .accessibilityIdentifier("world_pick_touch_button")
+
+            Button {
+                buildStudioTarget = BuildStudioTarget(
+                    localId: pick.localId,
+                    label: pick.label,
+                    initialFaceIndex: pick.face
+                )
+            } label: {
+                Label("Build", systemImage: "hammer.fill")
+                    .frame(minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Inspect in Build Studio")
+            .accessibilityIdentifier("world_pick_build_button")
 
             Button(action: { controller.dismissPick() }) {
                 Image(systemName: "xmark")
