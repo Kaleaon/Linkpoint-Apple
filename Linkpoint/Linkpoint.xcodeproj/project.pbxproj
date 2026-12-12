@@ -129,6 +129,9 @@
 		A1B2C3D4E5F603E2 /* ShoppingSheetsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E3 /* ShoppingSheetsViews.swift */; };
 		A1B2C3D4E5F603E6 /* SearchActionsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E7 /* SearchActionsPolicy.swift */; };
 		A1B2C3D4E5F603EC /* AgentPositionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603ED /* AgentPositionPolicy.swift */; };
+		C466466466466460 /* MaterialBundlePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C466466466466461 /* MaterialBundlePolicy.swift */; };
+		C467467467467460 /* GltfPbrShadowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467461 /* GltfPbrShadowPolicy.swift */; };
+		C466466466466464 /* Materials in Resources */ = {isa = PBXBuildFile; fileRef = C466466466466465 /* Materials */; };
 		A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E9 /* SearchActionsViews.swift */; };
 		A1B2C3D4E5F603F0 /* JoinWebViewNavigationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F1 /* JoinWebViewNavigationPolicy.swift */; };
 		A1B2C3D4E5F603F4 /* AccountUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F5 /* AccountUserDefaults.swift */; };
@@ -262,6 +265,8 @@
 		A1B2C3D4E5F603E4 /* ShoppingSheetsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */; };
 		A1B2C3D4E5F603EA /* SearchActionsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EB /* SearchActionsPolicyTests.swift */; };
 		A1B2C3D4E5F603EE /* AgentPositionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EF /* AgentPositionPolicyTests.swift */; };
+		C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C466466466466463 /* MaterialBundlePolicyTests.swift */; };
+		C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467463 /* GltfPbrShadowPolicyTests.swift */; };
 		A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */; };
 		A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */; };
 		A1B2C3D4E5F603FC /* AccessibilityMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603FD /* AccessibilityMotionTests.swift */; };
@@ -342,7 +347,6 @@
 		A1B2C3D4E5F60177 /* WaterMaterialScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60178 /* WaterMaterialScroll.swift */; };
 		A1B2C3D4E5F60179 /* WaterTurbulence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60180 /* WaterTurbulence.swift */; };
 		A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A4 /* Localizable.xcstrings */; };
-		A1B2C3D4E5F6038A /* weather_precip.mat in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6038B /* weather_precip.mat */; };
 		A1B2C3D4E5F600D2 /* linkpoint_base.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */; };
 		A1B2C3D4E5F60201 /* SlurlAndMinimapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */; };
 		A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */; };
@@ -523,6 +527,9 @@
 		A1B2C3D4E5F603E3 /* ShoppingSheetsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheetsViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603E7 /* SearchActionsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603ED /* AgentPositionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPositionPolicy.swift; sourceTree = "<group>"; };
+		C466466466466461 /* MaterialBundlePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialBundlePolicy.swift; sourceTree = "<group>"; };
+		C467467467467461 /* GltfPbrShadowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicy.swift; sourceTree = "<group>"; };
+		C466466466466465 /* Materials */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Materials; sourceTree = "<group>"; };
 		A1B2C3D4E5F603E9 /* SearchActionsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F1 /* JoinWebViewNavigationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F5 /* AccountUserDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaults.swift; sourceTree = "<group>"; };
@@ -656,6 +663,8 @@
 		A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheetsPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603EB /* SearchActionsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603EF /* AgentPositionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPositionPolicyTests.swift; sourceTree = "<group>"; };
+		C466466466466463 /* MaterialBundlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialBundlePolicyTests.swift; sourceTree = "<group>"; };
+		C467467467467463 /* GltfPbrShadowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaultsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603FD /* AccessibilityMotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityMotionTests.swift; sourceTree = "<group>"; };
@@ -736,7 +745,6 @@
 		A1B2C3D4E5F60178 /* WaterMaterialScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterMaterialScroll.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60180 /* WaterTurbulence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterTurbulence.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		A1B2C3D4E5F6038B /* weather_precip.mat */ = {isa = PBXFileReference; lastKnownFileType = text; path = weather_precip.mat; sourceTree = "<group>"; };
 		A1B2C3D4E5F60014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F60021 /* Linkpoint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Linkpoint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/linkpoint_base.xcframework; sourceTree = "<group>"; };
@@ -917,6 +925,9 @@
 				A1B2C3D4E5F603E3 /* ShoppingSheetsViews.swift */,
 				A1B2C3D4E5F603E7 /* SearchActionsPolicy.swift */,
 				A1B2C3D4E5F603ED /* AgentPositionPolicy.swift */,
+				C466466466466461 /* MaterialBundlePolicy.swift */,
+				C467467467467461 /* GltfPbrShadowPolicy.swift */,
+				C466466466466465 /* Materials */,
 				A1B2C3D4E5F603E9 /* SearchActionsViews.swift */,
 				A1B2C3D4E5F603F1 /* JoinWebViewNavigationPolicy.swift */,
 				A1B2C3D4E5F603F5 /* AccountUserDefaults.swift */,
@@ -1055,7 +1066,6 @@
 				A1B2C3D4E5F603F7 /* LocalChatPanelView.swift */,
 				A1B2C3D4E5F603F9 /* MessagesPanelView.swift */,
 				A1B2C3D4E5F600A4 /* Localizable.xcstrings */,
-				A1B2C3D4E5F6038B /* weather_precip.mat */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				A1B2C3D4E5F603D8 /* WebRTC.xcframework */,
@@ -1157,6 +1167,8 @@
 				A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */,
 				A1B2C3D4E5F603EB /* SearchActionsPolicyTests.swift */,
 				A1B2C3D4E5F603EF /* AgentPositionPolicyTests.swift */,
+				C466466466466463 /* MaterialBundlePolicyTests.swift */,
+				C467467467467463 /* GltfPbrShadowPolicyTests.swift */,
 				A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */,
 				A1B2C3D4E5F603F7 /* AccountUserDefaultsTests.swift */,
 				A1B2C3D4E5F603FD /* AccessibilityMotionTests.swift */,
@@ -1270,7 +1282,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600A3 /* Localizable.xcstrings in Resources */,
-				A1B2C3D4E5F6038A /* weather_precip.mat in Resources */,
+				C466466466466464 /* Materials in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1410,6 +1422,8 @@
 				A1B2C3D4E5F603E2 /* ShoppingSheetsViews.swift in Sources */,
 				A1B2C3D4E5F603E6 /* SearchActionsPolicy.swift in Sources */,
 				A1B2C3D4E5F603EC /* AgentPositionPolicy.swift in Sources */,
+				C466466466466460 /* MaterialBundlePolicy.swift in Sources */,
+				C467467467467460 /* GltfPbrShadowPolicy.swift in Sources */,
 				A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */,
 				A1B2C3D4E5F603F0 /* JoinWebViewNavigationPolicy.swift in Sources */,
 				A1B2C3D4E5F603F4 /* AccountUserDefaults.swift in Sources */,
@@ -1636,6 +1650,8 @@
 				A1B2C3D4E5F603E4 /* ShoppingSheetsPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603EA /* SearchActionsPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603EE /* AgentPositionPolicyTests.swift in Sources */,
+				C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */,
+				C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F6 /* AccountUserDefaultsTests.swift in Sources */,
 				A1B2C3D4E5F603FC /* AccessibilityMotionTests.swift in Sources */,
