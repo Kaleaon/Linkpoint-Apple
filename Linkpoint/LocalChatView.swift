@@ -15,11 +15,12 @@ import SwiftUI
 import UIKit
 
 struct LocalChatView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     var onMessageSent: (() -> Void)? = nil
 
     private var entries: [LocalChatEntry] {
-        bridge.localChatEntries
+        socialChatStore.localChatEntries
     }
 
     var body: some View {
@@ -69,13 +70,13 @@ struct LocalChatView: View {
         }
         .accessibilityIdentifier("local_chat_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { break }
-                bridge.refreshGroupChat()
+                socialChatStore.refreshGroupChat()
             }
         }
     }
@@ -83,10 +84,16 @@ struct LocalChatView: View {
     private func openProfile(for line: LocalChatEntry) {
         guard line.kind != .system else { return }
         let resolvedId = line.fromId
-            ?? (line.outgoing ? bridge.selfId : bridge.resolveResidentId(name: line.fromName))
+            ?? (line.outgoing
+                ? lifecycleStore.selfId
+                : socialChatStore.resolveResidentId(
+                    name: line.fromName,
+                    selfId: lifecycleStore.selfId,
+                    signedInDisplayName: lifecycleStore.signedInDisplayName
+                ))
         guard let targetId = resolvedId else { return }
         let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
-        bridge.openProfile(id: targetId, name: displayName)
+        socialChatStore.openProfile(id: targetId, name: displayName)
     }
 }
 

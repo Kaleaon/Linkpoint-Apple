@@ -10,14 +10,14 @@ import UIKit
 
 struct MessagesView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     @State private var openPartnerId: UUID?
     @State private var openPartnerName = ""
     @State private var detachedSheetTarget: ResidentProfileTarget?
 
     private var activeImTarget: ImTarget? {
-        if let pending = bridge.imTarget {
+        if let pending = socialChatStore.imTarget {
             return pending
         }
         if let openPartnerId {
@@ -28,9 +28,9 @@ struct MessagesView: View {
 
     private var threads: [ImConversationSummary] {
         ImThreadGrouper.group(
-            entries: bridge.imChatEntries,
-            friends: bridge.friendsList,
-            nearby: bridge.nearbyResidents,
+            entries: socialChatStore.imChatEntries,
+            friends: socialChatStore.friendsList,
+            nearby: socialChatStore.nearbyResidents,
             imTarget: activeImTarget
         )
     }
@@ -49,22 +49,22 @@ struct MessagesView: View {
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
             consumePendingImTarget()
         }
-        .onChange(of: bridge.imTarget) { _, _ in
+        .onChange(of: socialChatStore.imTarget) { _, _ in
             consumePendingImTarget()
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { break }
-                bridge.refreshGroupChat()
+                socialChatStore.refreshGroupChat()
             }
         }
         .sheet(item: $detachedSheetTarget, onDismiss: {
-            if let partnerId = openPartnerId, bridge.detachedImPartners.contains(partnerId) {
-                bridge.reattachImConversation(partnerId: partnerId)
+            if let partnerId = openPartnerId, socialChatStore.detachedImPartners.contains(partnerId) {
+                socialChatStore.reattachImConversation(partnerId: partnerId)
             }
         }) { target in
             DetachedConversationSheet(
@@ -72,14 +72,13 @@ struct MessagesView: View {
                 partnerName: target.name,
                 onOpenProfile: { id, name in
                     detachedSheetTarget = nil
-                    bridge.reattachImConversation(partnerId: target.id)
-                    bridge.openProfile(id: id, name: name)
+                    socialChatStore.reattachImConversation(partnerId: target.id)
+                    socialChatStore.openProfile(id: id, name: name)
                 }
             )
-            .environment(bridge)
             .onDisappear {
-                if bridge.detachedImPartners.contains(target.id) {
-                    bridge.reattachImConversation(partnerId: target.id)
+                if socialChatStore.detachedImPartners.contains(target.id) {
+                    socialChatStore.reattachImConversation(partnerId: target.id)
                 }
             }
         }
@@ -93,22 +92,22 @@ struct MessagesView: View {
             ImThreadDetailView(
                 partnerId: partnerId,
                 partnerName: resolvedName,
-                isDetached: bridge.detachedImPartners.contains(partnerId),
+                isDetached: socialChatStore.detachedImPartners.contains(partnerId),
                 onBack: { openPartnerId = nil },
                 onDetach: {
-                    bridge.detachImConversation(partnerId: partnerId)
+                    socialChatStore.detachImConversation(partnerId: partnerId)
                     detachedSheetTarget = ResidentProfileTarget(id: partnerId, name: resolvedName)
                 },
                 onOpenProfile: { id, name in
-                    bridge.openProfile(id: id, name: name)
+                    socialChatStore.openProfile(id: id, name: name)
                 }
             )
         } else {
             ImConversationListView(
                 threads: threads,
-                detachedPartners: bridge.detachedImPartners,
+                detachedPartners: socialChatStore.detachedImPartners,
                 onOpen: { thread in
-                    if bridge.detachedImPartners.contains(thread.id) {
+                    if socialChatStore.detachedImPartners.contains(thread.id) {
                         detachedSheetTarget = ResidentProfileTarget(id: thread.id, name: thread.partnerName)
                     } else {
                         openPartnerId = thread.id
@@ -116,22 +115,22 @@ struct MessagesView: View {
                     }
                 },
                 onOpenProfile: { thread in
-                    bridge.openProfile(id: thread.id, name: thread.partnerName)
+                    socialChatStore.openProfile(id: thread.id, name: thread.partnerName)
                 }
             )
         }
     }
 
     private func consumePendingImTarget() {
-        guard let target = bridge.imTarget else { return }
+        guard let target = socialChatStore.imTarget else { return }
         openPartnerId = target.partnerId
         openPartnerName = target.partnerName
-        bridge.consumeImTarget()
+        socialChatStore.consumeImTarget()
     }
 }
 
 private struct ImConversationListView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
     let onOpen: (ImConversationSummary) -> Void
@@ -201,13 +200,14 @@ private struct ImConversationListView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("im_conversations_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 }
 
 private struct ImThreadDetailView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -218,7 +218,7 @@ private struct ImThreadDetailView: View {
     @State private var text = ""
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
     private var mentionCandidates: [String] {
@@ -227,8 +227,8 @@ private struct ImThreadDetailView: View {
         }
         return MentionCompletion.candidates(
             prefix: prefix,
-            names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName
+            names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName
         )
     }
 
@@ -383,14 +383,14 @@ private struct ImThreadDetailView: View {
     }
 
     private func openSenderProfile(for line: ImChatEntry) {
-        let resolvedId = line.fromId ?? (line.outgoing ? bridge.selfId : partnerId)
+        let resolvedId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
         guard let targetId = resolvedId else { return }
         let name = line.fromName.isEmpty ? partnerName : line.fromName
         onOpenProfile(targetId, name)
     }
 
     private func send() {
-        if bridge.sendInstantMessage(partnerId: partnerId, text: text) {
+        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: text) {
             text = ""
         }
     }

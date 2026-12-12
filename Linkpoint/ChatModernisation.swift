@@ -380,7 +380,8 @@ enum TornOffConversations {
 /// the conversation to the pane only — the pc's windowClosed
 /// arm, in sheet form.
 struct DetachedConversationSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID
@@ -391,17 +392,17 @@ struct DetachedConversationSheet: View {
     @StateObject private var errorFeedback = ActionErrorFeedbackState()
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
     private func openSenderProfile(for line: ImChatEntry) {
-        let targetId = line.fromId ?? (line.outgoing ? bridge.selfId : partnerId)
+        let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
         guard let targetId else { return }
         let name = line.fromName.isEmpty ? partnerName : line.fromName
         if let onOpenProfile {
             onOpenProfile(targetId, name)
         } else {
-            bridge.openProfile(id: targetId, name: name)
+            socialChatStore.openProfile(id: targetId, name: name)
         }
     }
 
@@ -487,7 +488,7 @@ struct DetachedConversationSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Reattach") {
-                        bridge.reattachImConversation(partnerId: partnerId)
+                        socialChatStore.reattachImConversation(partnerId: partnerId)
                         dismiss()
                     }
                     .frame(minHeight: 44)
@@ -501,7 +502,7 @@ struct DetachedConversationSheet: View {
     private func send() {
         let draft = text
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if bridge.sendInstantMessage(partnerId: partnerId, text: draft) {
+        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft) {
             text = ""
             errorFeedback.dismiss()
         } else {

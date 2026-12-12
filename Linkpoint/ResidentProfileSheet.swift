@@ -9,21 +9,22 @@
 import SwiftUI
 
 struct ResidentProfileSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
     let target: ResidentProfileTarget
 
     private var isSelf: Bool {
-        bridge.selfId == target.id
+        lifecycleStore.selfId == target.id
     }
 
     private var matchingFriend: FriendRow? {
-        bridge.friendsList.first(where: { $0.id == target.id })
+        socialChatStore.friendsList.first(where: { $0.id == target.id })
     }
 
     private var matchingNearby: NearbyResidentRow? {
-        bridge.nearbyResidents.first(where: { $0.id == target.id })
+        socialChatStore.nearbyResidents.first(where: { $0.id == target.id })
     }
 
     private var resolvedName: String {
@@ -33,7 +34,7 @@ struct ResidentProfileSheet: View {
         if let nearby = matchingNearby, !nearby.name.isEmpty {
             return nearby.name
         }
-        if isSelf, let signedIn = bridge.signedInDisplayName, !signedIn.isEmpty {
+        if isSelf, let signedIn = lifecycleStore.signedInDisplayName, !signedIn.isEmpty {
             return signedIn
         }
         return target.name.isEmpty ? target.id.uuidString : target.name
@@ -64,18 +65,18 @@ struct ResidentProfileSheet: View {
 
     private var sharedGroups: [GroupMembership] {
         if isSelf {
-            return bridge.groupMemberships
+            return socialChatStore.groupMemberships
         }
         let lowerName = resolvedName.lowercased()
         let seenGroupIds = Set(
-            bridge.groupChatEntries
+            socialChatStore.groupChatEntries
                 .filter { entry in
                     entry.fromId == target.id
                         || (!lowerName.isEmpty && entry.fromName.lowercased() == lowerName)
                 }
                 .map(\.groupId)
         )
-        return bridge.groupMemberships.filter { seenGroupIds.contains($0.id) }
+        return socialChatStore.groupMemberships.filter { seenGroupIds.contains($0.id) }
     }
 
     var body: some View {
@@ -114,9 +115,9 @@ struct ResidentProfileSheet: View {
                         Button {
                             let id = target.id
                             let name = resolvedName
-                            bridge.dismissProfile()
+                            socialChatStore.dismissProfile()
                             dismiss()
-                            bridge.openIm(partnerId: id, partnerName: name)
+                            socialChatStore.openIm(partnerId: id, partnerName: name)
                         } label: {
                             Label("Message \(resolvedName)", systemImage: "bubble.left.fill")
                                 .frame(maxWidth: .infinity, minHeight: 48)
@@ -157,7 +158,7 @@ struct ResidentProfileSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") {
-                        bridge.dismissProfile()
+                        socialChatStore.dismissProfile()
                         dismiss()
                     }
                     .frame(minHeight: 44)

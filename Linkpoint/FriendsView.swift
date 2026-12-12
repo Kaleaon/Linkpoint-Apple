@@ -9,15 +9,16 @@ import SwiftUI
 
 struct FriendsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
     @State private var searchQuery = ""
 
     private var filteredFriends: [FriendRow] {
-        FriendsDirectory.filterFriends(bridge.friendsList, query: searchQuery)
+        FriendsDirectory.filterFriends(socialChatStore.friendsList, query: searchQuery)
     }
 
     private var filteredNearby: [NearbyResidentRow] {
-        FriendsDirectory.filterNearby(bridge.nearbyResidents, query: searchQuery)
+        FriendsDirectory.filterNearby(socialChatStore.nearbyResidents, query: searchQuery)
     }
 
     private var onlineFriendsCount: Int {
@@ -84,10 +85,10 @@ struct FriendsView: View {
                             FriendDirectoryRowView(
                                 friend: friend,
                                 onMessage: {
-                                    bridge.openIm(partnerId: friend.id, partnerName: friend.name)
+                                    socialChatStore.openIm(partnerId: friend.id, partnerName: friend.name)
                                 },
                                 onProfile: {
-                                    bridge.openProfile(id: friend.id, name: friend.name)
+                                    socialChatStore.openProfile(id: friend.id, name: friend.name)
                                 }
                             )
                         }
@@ -105,10 +106,10 @@ struct FriendsView: View {
                             NearbyDirectoryRowView(
                                 resident: resident,
                                 onMessage: {
-                                    bridge.openIm(partnerId: resident.id, partnerName: resident.name)
+                                    socialChatStore.openIm(partnerId: resident.id, partnerName: resident.name)
                                 },
                                 onProfile: {
-                                    bridge.openProfile(id: resident.id, name: resident.name)
+                                    socialChatStore.openProfile(id: resident.id, name: resident.name)
                                 }
                             )
                         }
@@ -124,8 +125,8 @@ struct FriendsView: View {
     }
 
     private func refreshFeeds() {
-        bridge.refreshGroupChat()
-        bridge.refreshMinimap()
+        socialChatStore.refreshGroupChat()
+        teleportStore.refreshMinimap()
     }
 }
 

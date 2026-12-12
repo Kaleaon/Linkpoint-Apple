@@ -152,7 +152,11 @@ struct RadarScreenView: View {
     var inputs: RadarMountInputs = RadarMountInputs()
 
     #if canImport(UIKit)
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -170,26 +174,25 @@ struct RadarScreenView: View {
         if inputs.yawDegrees != 0 {
             return inputs.yawDegrees
         }
-        if let cameraYaw = bridge.minimapSnapshot?.cameraYawRadians {
+        if let cameraYaw = teleportStore.minimapSnapshot?.cameraYawRadians {
             return CGFloat(-Double(cameraYaw) * 180.0 / Double.pi)
         }
-        return -CGFloat(bridge.movementBodyYaw) * 180 / .pi
+        return -CGFloat(renderingSettingsStore.movementBodyYaw) * 180 / .pi
     }
 
     private var resolvedSelfPoint: CGPoint {
         RadarScreenModel.selfCanvasUnitPoint(
-            from: bridge.minimapSnapshot,
+            from: teleportStore.minimapSnapshot,
             fallback: inputs.selfPoint
         )
     }
 
     private var isConnected: Bool {
-        if case .connected = bridge.state { return true }
-        return false
+        lifecycleStore.hasLiveSession
     }
 
     var body: some View {
-        let snapshot = bridge.minimapSnapshot
+        let snapshot = teleportStore.minimapSnapshot
         let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -242,7 +245,11 @@ struct RadarScreenView: View {
             case .actions(let resident):
                 RadarResidentActionSheet(
                     resident: resident,
-                    availability: bridge.radarActionAvailability(for: resident),
+                    availability: teleportStore.radarActionAvailability(
+                        for: resident,
+                        isConnected: isConnected,
+                        movementAutoPilotState: renderingSettingsStore.movementAutoPilotState
+                    ),
                     onSendIM: { text in
                         guard let uuid = resident.uuid else {
                             return .disabled(reason: "Resident ID is unavailable for instant messaging.")
@@ -251,7 +258,7 @@ struct RadarScreenView: View {
                         guard !trimmed.isEmpty else {
                             return .failed(reason: "Enter a message before sending.")
                         }
-                        if bridge.sendInstantMessage(partnerId: uuid, text: trimmed) {
+                        if socialChatStore.sendInstantMessage(partnerId: uuid, text: trimmed) {
                             statusBanner = "Sent IM to \(resident.displayName)."
                             return .sentInstantMessage(partnerId: uuid, text: trimmed)
                         }
@@ -260,17 +267,18 @@ struct RadarScreenView: View {
                     onPay: {
                         guard let uuid = resident.uuid else { return }
                         let target = PaymentTarget.resident(id: uuid, name: resident.displayName)
-                        bridge.openPaymentModal(target)
+                        commerceInventoryStore.openPaymentModal(target)
                         activeModal = .payment(target)
                     },
                     onTeleport: {
-                        let result = bridge.teleportToAvatar(
+                        let result = teleportStore.teleportToAvatar(
+                            isConnected: isConnected,
                             targetId: resident.uuid,
                             targetName: resident.displayName,
                             targetPosition: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z)),
                             targetIsCoarse: true
                         )
-                        if case .startedTeleport = result, bridge.teleportSession != nil {
+                        if case .startedTeleport = result, teleportStore.teleportSession != nil {
                             activeModal = .teleport
                         }
                         return result
@@ -300,9 +308,13 @@ struct RadarScreenView: View {
                         activeModal = nil
                     },
                     onToggleFollow: {
-                        let availability = bridge.radarActionAvailability(for: resident)
+                        let availability = teleportStore.radarActionAvailability(
+                            for: resident,
+                            isConnected: isConnected,
+                            movementAutoPilotState: renderingSettingsStore.movementAutoPilotState
+                        )
                         if availability.isFollowingTarget {
-                            bridge.stopFollowingAvatar()
+                            renderingSettingsStore.stopFollowingAvatar()
                             navigation.stopAutoPilot()
                             statusBanner = "Stopped following \(resident.displayName)."
                             return .stoppedFollow
@@ -310,7 +322,9 @@ struct RadarScreenView: View {
                         guard let uuid = resident.uuid else {
                             return .disabled(reason: "Resident ID is unavailable for following.")
                         }
-                        let result = bridge.followAvatar(
+                        let result = renderingSettingsStore.followAvatar(
+                            isConnected: isConnected,
+                            selfPosition: teleportStore.minimapSnapshot?.selfPosition,
                             targetId: uuid,
                             targetName: resident.name,
                             targetPosition: (x: Float(resident.x), y: Float(resident.y), z: Float(resident.z))
@@ -324,13 +338,13 @@ struct RadarScreenView: View {
                         guard let uuid = resident.uuid else {
                             return .disabled(reason: "Resident ID is unavailable for profile lookup.")
                         }
-                        return bridge.requestResidentProfile(agentId: uuid, name: resident.name)
+                        return teleportStore.requestResidentProfile(isConnected: isConnected, agentId: uuid, name: resident.name)
                     },
                     onMute: {
                         guard let uuid = resident.uuid else {
                             return .disabled(reason: "Resident ID is unavailable for muting.")
                         }
-                        return bridge.muteAvatar(agentId: uuid, name: resident.name)
+                        return teleportStore.muteAvatar(isConnected: isConnected, agentId: uuid, name: resident.name)
                     },
                     onClose: {
                         activeModal = nil
@@ -338,28 +352,24 @@ struct RadarScreenView: View {
                 )
             case .payment(let target):
                 LindenPaymentView(target: target) {
-                    bridge.dismissPaymentModal()
+                    commerceInventoryStore.dismissPaymentModal()
                     activeModal = nil
                 }
-                .environment(bridge)
             case .teleport:
-                if let teleportSession = bridge.teleportSession {
+                if let teleportSession = teleportStore.teleportSession {
                     TeleportProgressView(
                         session: teleportSession,
                         isConnected: isConnected,
-                        onRetry: { bridge.retryTeleport() },
+                        onRetry: { teleportStore.retryTeleport(isConnected: isConnected) },
                         onCancel: {
-                            bridge.cancelTeleportSession()
+                            teleportStore.cancelTeleportSession()
                             activeModal = nil
                         },
                         onDismiss: {
-                            bridge.cancelTeleportSession()
+                            teleportStore.cancelTeleportSession()
                             activeModal = nil
                         }
                     )
-                    .onAppear {
-                        bridge.refreshTeleportSession()
-                    }
                 } else {
                     VStack(spacing: 12) {
                         Text("Teleport session ended.")
@@ -401,7 +411,7 @@ struct RadarScreenView: View {
         switch navigation.autoPilotState {
         case .idle:
             return ""
-        case .walkingTo(_, _, _, let label):
+        case .walkingTo(let label, _, _, _, _):
             return "Walking to \(label)"
         case .following(_, let targetName, _):
             return "Following \(targetName ?? "Resident")"
@@ -410,7 +420,7 @@ struct RadarScreenView: View {
 
     @ViewBuilder
     private var followingBanner: some View {
-        if case .following(_, let targetName, let distance) = bridge.movementAutoPilotState {
+        if case .following(_, let targetName, let distance) = renderingSettingsStore.movementAutoPilotState {
             HStack(spacing: 12) {
                 Image(systemName: "figure.walk")
                     .accessibilityHidden(true)
@@ -424,7 +434,7 @@ struct RadarScreenView: View {
                 }
                 Spacer(minLength: 8)
                 Button("Stop") {
-                    bridge.stopFollowingAvatar()
+                    renderingSettingsStore.stopFollowingAvatar()
                     statusBanner = "Stopped following \(targetName)."
                 }
                 .buttonStyle(.bordered)
@@ -439,7 +449,7 @@ struct RadarScreenView: View {
 
     private func radarScope(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
         let spatialSummary = snapshot.map(RadarAccessibility.summarizeMinimap) ?? "Region radar: not connected"
-        let preset = bridge.accessibilitySettings.colourblind
+        let preset = renderingSettingsStore.accessibilitySettings.colourblind
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
             ?? Color(red: 0, green: 0.62, blue: 0.45)
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
@@ -564,7 +574,7 @@ struct RadarScreenView: View {
 
     private func residentList(snapshot: MinimapSnapshot?, residents: [RadarResident]) -> some View {
         let followingId: UUID? = {
-            if case .following(let targetId, _, _) = bridge.movementAutoPilotState {
+            if case .following(let targetId, _, _) = renderingSettingsStore.movementAutoPilotState {
                 return targetId
             }
             return nil
@@ -675,7 +685,7 @@ struct RadarScreenView: View {
     private func startForegroundRadar() {
         guard scenePhase == .active else { return }
         navigation.setMapOrRadarVisible(true)
-        bridge.refreshMinimap()
+        teleportStore.refreshMinimap()
         requestRadarTile()
         startPolling()
     }
@@ -686,7 +696,7 @@ struct RadarScreenView: View {
     }
 
     private func requestRadarTile() {
-        guard let snapshot = bridge.minimapSnapshot,
+        guard let snapshot = teleportStore.minimapSnapshot,
               !snapshot.isVectorGrid,
               snapshot.regionHandle != 0,
               let server = navigation.mapServerURL else { return }
@@ -698,7 +708,7 @@ struct RadarScreenView: View {
         stopPolling()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             Task { @MainActor in
-                bridge.refreshMinimap()
+                teleportStore.refreshMinimap()
             }
         }
     }
@@ -1124,25 +1134,25 @@ enum AppContentDispatcher {
 /// while visible, forwards hardware keyboard input, and displays live movement
 /// axes and connected controller status.
 struct WorldControlHostView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
-        WorldControlHostContent(inputController: bridge.worldInputController)
+        WorldControlHostContent(inputController: renderingSettingsStore.worldInputController)
             .onAppear {
-                bridge.worldInputController.worldActive = true
-                bridge.worldInputController.viewportFocused = true
-                bridge.startMovementDispatch()
+                renderingSettingsStore.worldInputController.worldActive = true
+                renderingSettingsStore.worldInputController.viewportFocused = true
+                renderingSettingsStore.startMovementDispatch()
             }
             .onDisappear {
-                bridge.stopMovementDispatch()
-                bridge.worldInputController.viewportFocused = false
-                bridge.worldInputController.worldActive = false
+                renderingSettingsStore.stopMovementDispatch()
+                renderingSettingsStore.worldInputController.viewportFocused = false
+                renderingSettingsStore.worldInputController.worldActive = false
             }
     }
 }
 
 private struct WorldControlHostContent: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @ObservedObject var inputController: WorldInputController
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
@@ -1183,7 +1193,7 @@ private struct WorldControlHostContent: View {
                             HStack {
                                 Text("Control Style")
                                 Spacer()
-                                Text("\(bridge.movementControlStyle.label) · \(horizontalMode.label)")
+                                Text("\(renderingSettingsStore.movementControlStyle.label) · \(horizontalMode.label)")
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -1250,7 +1260,10 @@ private struct WorldControlHostContent: View {
 /// non-design-pack chromes), and switches arms on tab selection
 /// while preserving per-tab state across switches.
 struct AppContentDispatcherView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
     var layout: LayoutPack
     var radar: RadarMountInputs = RadarMountInputs()
@@ -1320,29 +1333,26 @@ struct AppContentDispatcherView: View {
             }
             .sheet(isPresented: $showingGridSearch) {
                 GridSearchView()
-                    .environment(bridge)
             }
         }
         .linkpointScreenSurface()
         .onChange(of: activeTab) { _, tab in
             visitedTabs.insert(tab)
         }
-        .onChange(of: bridge.imTarget) { _, target in
+        .onChange(of: socialChatStore.imTarget) { _, target in
             if target != nil {
                 showingMessagesSheet = true
             }
         }
         .sheet(isPresented: $showingMessagesSheet) {
             MessagesView()
-                .environment(bridge)
                 .linkpointScreenSurface()
         }
         .sheet(item: Binding(
-            get: { bridge.profileTarget },
-            set: { target in if target == nil { bridge.dismissProfile() } }
+            get: { socialChatStore.profileTarget },
+            set: { target in if target == nil { socialChatStore.dismissProfile() } }
         )) { target in
             ResidentProfileSheet(target: target)
-                .environment(bridge)
                 .linkpointScreenSurface()
         }
         .sheet(isPresented: $showingOutfits) {
@@ -1356,22 +1366,25 @@ struct AppContentDispatcherView: View {
         let originalMyProfile = shell.onOpenMyProfile
         let originalTeleportBack = shell.onTeleportBack
         let originalTeleportForward = shell.onTeleportForward
-        copy.canGoBack = bridge.canTeleportBack || shell.canGoBack
-        copy.canGoForward = bridge.canTeleportForward || shell.canGoForward
+        copy.canGoBack = teleportStore.canTeleportBack || shell.canGoBack
+        copy.canGoForward = teleportStore.canTeleportForward || shell.canGoForward
         copy.onOpenMyProfile = {
-            bridge.openMyProfile()
+            socialChatStore.openMyProfile(
+                id: lifecycleStore.selfId,
+                name: lifecycleStore.signedInDisplayName
+            )
             originalMyProfile()
         }
         copy.onTeleportBack = {
-            if bridge.canTeleportBack {
-                bridge.teleportBack()
+            if teleportStore.canTeleportBack {
+                teleportStore.teleportBack()
             } else {
                 originalTeleportBack()
             }
         }
         copy.onTeleportForward = {
-            if bridge.canTeleportForward {
-                bridge.teleportForward()
+            if teleportStore.canTeleportForward {
+                teleportStore.teleportForward()
             } else {
                 originalTeleportForward()
             }
@@ -1418,7 +1431,7 @@ struct AppContentDispatcherView: View {
                     worldContent()
                 } else {
                     WorldViewportHostView()
-                        .id(bridge.renderBackend)
+                        .id(renderingSettingsStore.renderBackend)
                 }
             }
             if visitedTabs.contains(.more) {
@@ -1426,7 +1439,10 @@ struct AppContentDispatcherView: View {
                     accountLabel: more.accountLabel,
                     presenceStatus: more.presenceStatus,
                     onOpenProfile: {
-                        bridge.openMyProfile()
+                        socialChatStore.openMyProfile(
+                            id: lifecycleStore.selfId,
+                            name: lifecycleStore.signedInDisplayName
+                        )
                         more.onOpenProfile()
                     },
                     onOpenScreen: { screen in
