@@ -91,6 +91,11 @@ struct GroupChatView: View {
         )
         .onAppear {
             bridge.refreshGroupChat()
+            if let target = bridge.groupTarget {
+                openGroupId = target.id
+                openGroupName = target.name
+                bridge.consumeGroupTarget()
+            }
         }
         .onChange(of: bridge.groupTarget) { _, target in
             if let target {
