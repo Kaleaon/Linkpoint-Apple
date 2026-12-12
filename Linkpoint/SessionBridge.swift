@@ -8993,11 +8993,12 @@ final class SessionBridge: ObservableObject {
         }
     }
 
-    /// Flush only when automatic sending is on (the launch /
-    /// login path). The sheet's "Send now" and a manual capture
-    /// flush regardless — those are explicit user actions.
+    /// Flush only when automatic sending is permitted (real app
+    /// context, auto-send on, valid endpoint, and non-empty auth
+    /// key). The sheet's "Send now" and a manual capture flush
+    /// regardless — those are explicit user actions.
     func flushBugReportsIfAutoSend() {
-        guard DiagnosticsSettings.autoSend else { return }
+        guard AutoBugReporter.shouldAutoUpload() else { return }
         flushBugReports()
     }
 
