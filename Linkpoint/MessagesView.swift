@@ -16,7 +16,7 @@ private struct DetachedSheetTarget: Identifiable {
 }
 
 struct MessagesView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var openPartnerId: UUID?
     @State private var openPartnerName: String = ""
     @State private var detachedSheetTarget: DetachedSheetTarget?
@@ -82,7 +82,7 @@ struct MessagesView: View {
             }
         }) { target in
             DetachedConversationSheet(partnerId: target.id, partnerName: target.name)
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 
@@ -104,7 +104,7 @@ struct MessagesView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "person.crop.circle.fill")
-                                .font(.title2)
+                                .linkpointFont(.title2)
                                 .foregroundStyle(Color.accentColor)
                                 .accessibilityHidden(true)
 
@@ -115,7 +115,7 @@ struct MessagesView: View {
                                         .lineLimit(1)
                                     if thread.isDetached {
                                         Text("Detached")
-                                            .font(.caption2)
+                                            .linkpointFont(.caption2)
                                             .fontWeight(.bold)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
@@ -124,7 +124,7 @@ struct MessagesView: View {
                                     }
                                     if thread.hasUnreadMention {
                                         Text("@")
-                                            .font(.caption2)
+                                            .linkpointFont(.caption2)
                                             .fontWeight(.bold)
                                             .foregroundStyle(Color.accentColor)
                                             .accessibilityLabel("Mentioned you")
@@ -132,13 +132,13 @@ struct MessagesView: View {
                                 }
                                 if let typing = bridge.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
                                     Text(typing)
-                                        .font(.subheadline)
+                                        .linkpointFont(.subheadline)
                                         .italic()
                                         .foregroundStyle(Color.accentColor)
                                         .lineLimit(1)
                                 } else {
                                     Text(thread.lastMessageText)
-                                        .font(.subheadline)
+                                        .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
@@ -147,7 +147,7 @@ struct MessagesView: View {
                             Spacer()
                             Text(Date(timeIntervalSince1970: TimeInterval(thread.lastTimestampMs) / 1000),
                                  format: .dateTime.hour().minute())
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle())
@@ -183,7 +183,7 @@ struct MessagesView: View {
 }
 
 private struct ImConversationDetailView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let partnerId: UUID
     let partnerName: String
     let onBack: () -> Void
@@ -220,10 +220,10 @@ private struct ImConversationDetailView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(partnerName)
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .lineLimit(1)
                         Text("Tap to view profile")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 48, alignment: .leading)
@@ -272,7 +272,7 @@ private struct ImConversationDetailView: View {
                                         .buttonStyle(.plain)
                                         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000),
                                              format: .dateTime.hour().minute())
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                     Text(line.text)
@@ -285,7 +285,7 @@ private struct ImConversationDetailView: View {
                                             bridge.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
-                                                .font(.caption)
+                                                .linkpointFont(.caption)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(Color.accentColor)
                                         }
@@ -320,11 +320,11 @@ private struct ImConversationDetailView: View {
             if let typingText = bridge.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                 HStack(spacing: 6) {
                     Image(systemName: "ellipsis.bubble")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(Color.accentColor)
                         .accessibilityHidden(true)
                     Text(typingText)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .italic()
                         .foregroundStyle(.secondary)
                     Spacer()

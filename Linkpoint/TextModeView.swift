@@ -33,7 +33,7 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var objects: [TextModeObject] = []
@@ -63,7 +63,7 @@ struct TextModeView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -93,6 +93,7 @@ struct TextModeView: View {
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+        .teleportProgressOverlay()
     }
 
     // MARK: - Settings
@@ -119,13 +120,13 @@ struct TextModeView: View {
             .accessibilityLabel("Skip scene-asset downloads")
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
             Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
             Text("Text mode")
         } footer: {
             Text("Radegast-style text client: everything except the 3D view. VoiceOver reads this whole screen from the native controls.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -135,7 +136,7 @@ struct TextModeView: View {
         Section {
             if objects.isEmpty {
                 Text("No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(objects) { object in
@@ -143,23 +144,23 @@ struct TextModeView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(objectLabel(object))
-                                .font(.body)
+                                .linkpointFont(.body)
                             Spacer()
                             if object.isAvatar {
                                 Text("avatar")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             if object.isAnimeshRoot {
                                 Text("animesh")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(accessibilityLabel(object))
 
-                        HStack(spacing: 12) {
+                        WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                             Button("Touch") {
                                 touchObject(object)
                             }
@@ -211,7 +212,7 @@ struct TextModeView: View {
             Text("Nearby objects")
         } footer: {
             Text("Objects have no names here — the grid sends names separately, and this shell does not fetch them yet. Touch is a tap (grab + release); Grab holds until Release.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -336,7 +337,7 @@ struct TextModeView: View {
                 .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
             } else {
                 Text("Select an object above (after grabbing it) to move it.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         } header: {
@@ -371,7 +372,7 @@ struct TextModeView: View {
             .buttonStyle(.bordered)
             if landmarks.isEmpty {
                 Text("No landmarks in the Landmarks folder yet — they appear after the folder is fetched.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(landmarks) { landmark in
@@ -398,12 +399,12 @@ struct TextModeView: View {
         Section {
             if bridge.textModePreferences.noAssetFetch {
                 Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if gestures.isEmpty {
                 Text("No gestures in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(gestures) { gesture in
@@ -430,7 +431,7 @@ struct TextModeView: View {
         Section {
             if animations.isEmpty {
                 Text("No animations in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(animations) { animation in
@@ -488,7 +489,7 @@ struct TextModeView: View {
             Text("World")
         } footer: {
             Text("Radegast's World-menu verbs, in iOS form. Fly, always-run and the rest of the menu arrive with the full text shell.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 

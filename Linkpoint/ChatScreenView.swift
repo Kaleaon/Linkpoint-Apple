@@ -22,7 +22,7 @@ enum ChatScreenSegment: String, CaseIterable, Identifiable {
 }
 
 struct ChatScreenView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var selectedSegment: ChatScreenSegment = .local
     @State private var showingPresenceSettings = false
     @State private var showingChatLogs = false
@@ -67,11 +67,11 @@ struct ChatScreenView: View {
         }
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+                .environment(bridge)
         }
         .sheet(isPresented: $showingChatLogs) {
             ChatLogHistoryView()
-                .environmentObject(bridge)
+                .environment(bridge)
         }
     }
 
@@ -83,7 +83,7 @@ struct ChatScreenView: View {
                 showingChatLogs = true
             } label: {
                 Label("Logs", systemImage: "doc.text.magnifyingglass")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 48)
@@ -100,7 +100,7 @@ struct ChatScreenView: View {
 // MARK: - Local chat transcript + enhanced composer
 
 private struct LocalChatPaneView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var draft = ""
     @State private var chatMode: LocalChatMode = .say
     @State private var channel: Int32 = 0
@@ -162,7 +162,7 @@ private struct LocalChatPaneView: View {
                         }
                     } label: {
                         Label(chatMode.label, systemImage: "waveform")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .fontWeight(.medium)
                     }
                     .buttonStyle(.bordered)
@@ -175,7 +175,7 @@ private struct LocalChatPaneView: View {
                         showingChannelPopover = true
                     } label: {
                         Label("Ch \(channel)", systemImage: "number")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
@@ -194,7 +194,7 @@ private struct LocalChatPaneView: View {
                         composerFocused = true
                     } label: {
                         Text("/me")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
                     }
                     .buttonStyle(.bordered)
@@ -229,7 +229,7 @@ private struct LocalChatPaneView: View {
 
             if let lastOutcome {
                 Text(lastOutcome)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 12)
             }
@@ -321,7 +321,7 @@ private struct ChannelSelectorSheet: View {
 // MARK: - Live local chat transcript
 
 private struct LocalChatTranscriptView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let lines: [LocalChatEntry]
 
     var body: some View {
@@ -364,7 +364,7 @@ private struct LocalChatTranscriptView: View {
 }
 
 private struct LocalChatRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let line: LocalChatEntry
 
     var body: some View {
@@ -372,7 +372,7 @@ private struct LocalChatRowView: View {
             if line.kind == .system {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(line.text)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .italic()
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 4)
@@ -392,7 +392,7 @@ private struct LocalChatRowView: View {
 
                     if line.kind == .objectIm {
                         Text("Object")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.18))
@@ -413,7 +413,7 @@ private struct LocalChatRowView: View {
                         bridge.openResidentProfile(named: line.fromName, knownId: line.fromId)
                     } label: {
                         Text("\(line.fromName) mentioned you")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Color.accentColor)
                     }
@@ -426,7 +426,7 @@ private struct LocalChatRowView: View {
 
     private var timestampView: some View {
         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-            .font(.caption)
+            .linkpointFont(.caption)
             .foregroundStyle(.secondary)
     }
 }

@@ -10,7 +10,7 @@ import SwiftUI
 import UIKit
 
 struct ResidentProfileView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     let profile: ResidentProfile
@@ -26,7 +26,7 @@ struct ResidentProfileView: View {
                                 .fill(Color.accentColor.opacity(0.18))
                                 .frame(width: 56, height: 56)
                             Text(initials(for: profile.displayName))
-                                .font(.title3)
+                                .linkpointFont(.title3)
                                 .fontWeight(.bold)
                                 .foregroundStyle(Color.accentColor)
                         }
@@ -34,7 +34,7 @@ struct ResidentProfileView: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text(profile.displayName)
-                                .font(.title3)
+                                .linkpointFont(.title3)
                                 .fontWeight(.bold)
                             statusLine
                         }
@@ -68,7 +68,7 @@ struct ResidentProfileView: View {
                 Section("Profile Details") {
                     LabeledContent("Resident ID") {
                         Text(profile.id.uuidString.lowercased())
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -83,7 +83,7 @@ struct ResidentProfileView: View {
                     if let bio = profile.bio, !bio.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Bio")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             Text(bio)
                         }
@@ -91,15 +91,15 @@ struct ResidentProfileView: View {
                         switch profile.loadState {
                         case .pendingBaseVerb:
                             Text("Grid profile bio, born-on date, and group list will load automatically once the linkpoint-base resident profile bridge verb is linked.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         case .loaded:
                             Text("No bio set on this resident's profile.")
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         case .unavailable(let reason):
                             Text(reason)
-                                .font(.footnote)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -137,16 +137,16 @@ struct ResidentProfileView: View {
                     profile.isOnline == true ? "Friend · Online" : "Friend · Offline",
                     systemImage: profile.isOnline == true ? "checkmark.circle.fill" : "circle"
                 )
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(profile.isOnline == true ? Color.green : Color.secondary)
             } else {
                 Text("Resident")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let distance = profile.distanceMeters {
                 Text("· \(Int(distance.rounded())) m away")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }

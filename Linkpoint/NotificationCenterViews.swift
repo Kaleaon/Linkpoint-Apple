@@ -14,7 +14,7 @@ import SwiftUI
 // MARK: - Header bell badge button
 
 struct NotificationBellButton: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
 
     private var unread: Int { bridge.unreadNotificationCount }
     private var hasCaution: Bool { bridge.hasCautionNotification }
@@ -27,13 +27,13 @@ struct NotificationBellButton: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: dnd ? "bell.slash.fill" : "bell.fill")
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(hasCaution ? Color.red : (dnd ? Color.secondary : Color.primary))
                     .frame(minWidth: 48, minHeight: 48)
 
                 if let badge {
                     Text(badge)
-                        .font(.caption2)
+                        .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
@@ -59,7 +59,7 @@ struct NotificationBellButton: View {
 // MARK: - Notification center drawer sheet
 
 struct NotificationCenterDrawerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedTab: NotificationCenterPolicy.FilterTab = .all
@@ -79,10 +79,10 @@ struct NotificationCenterDrawerView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Do Not Disturb")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
                         Text("Suppresses offer and dialog banners. Security warnings always remain visible.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -106,11 +106,11 @@ struct NotificationCenterDrawerView: View {
                     VStack(spacing: 8) {
                         Spacer()
                         Image(systemName: "bell.badge")
-                            .font(.largeTitle)
+                            .linkpointFont(.largeTitle)
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(NotificationCenterPolicy.emptyStateLabel(tab: selectedTab))
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
                     }
@@ -157,7 +157,7 @@ struct NotificationCenterDrawerView: View {
 }
 
 private struct NotificationCardRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     let item: NotificationRecord
 
     private var matchingOffer: PendingOfferRow? {
@@ -200,7 +200,7 @@ private struct NotificationCardRowView: View {
                         .accessibilityHidden(true)
                 }
                 Text(item.title)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.bold)
                     .foregroundStyle(item.requiresCaution ? Color.red : Color.primary)
                 Spacer()
@@ -212,24 +212,24 @@ private struct NotificationCardRowView: View {
                 }
                 Text(Date(timeIntervalSince1970: TimeInterval(item.timestampMs) / 1000),
                      format: .dateTime.hour().minute())
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
             if !item.subtitle.isEmpty {
                 Text(item.subtitle)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
             if !item.body.isEmpty {
                 Text(item.body)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
             }
 
             if let summary = item.resolutionSummary, item.isHistory {
                 Text(summary)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .fontWeight(.semibold)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -340,7 +340,7 @@ private struct NotificationCardRowView: View {
 // MARK: - LoadURL validation modal
 
 struct LoadUrlModalView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
 
@@ -354,25 +354,26 @@ struct LoadUrlModalView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 Text(record.subtitle.isEmpty ? "Scripted Object" : record.subtitle)
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
 
                 if !record.body.isEmpty {
                     Text(record.body)
-                        .font(.body)
+                        .linkpointFont(.body)
                 }
 
                 switch validation {
                 case .valid(let validURL, _, let host):
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Destination: \(host)", systemImage: "safari")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
                         Text(validURL)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                         Text("This link will open in your external browser outside Linkpoint.")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     .padding(12)
@@ -382,15 +383,15 @@ struct LoadUrlModalView: View {
                 case .rejected(let reason):
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Blocked Unsafe Link", systemImage: "exclamationmark.shield.fill")
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .fontWeight(.bold)
                             .foregroundStyle(.red)
                         Text(reason)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.red)
                         if let raw = record.url, !raw.isEmpty {
                             Text(raw)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -443,7 +444,7 @@ struct LoadUrlModalView: View {
 // MARK: - Script debit / elevated caution modal (NEVER suppressed by DND)
 
 struct ScriptDebitCautionModalView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     let prompt: ScriptPermissionPrompt
@@ -453,26 +454,27 @@ struct ScriptDebitCautionModalView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.title2)
+                        .linkpointFont(.title2)
                         .foregroundStyle(.red)
                         .accessibilityHidden(true)
                     Text(NotificationCenterPolicy.cautionTitle(questions: prompt.questions))
-                        .font(.headline)
+                        .linkpointFont(.headline)
                         .foregroundStyle(.red)
+                        .linkpointHeading(.h2)
                 }
 
                 Text(NotificationCenterPolicy.cautionBody(questions: prompt.questions))
-                    .font(.body)
+                    .linkpointFont(.body)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Object: \(prompt.objectName.isEmpty ? "Scripted Object" : prompt.objectName)")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                     Text("Owner: \(prompt.objectOwner.isEmpty ? "Unknown" : prompt.objectOwner)")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                     Text("Requested: \(prompt.permissionLabels.joined(separator: ", "))")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.red)
                 }

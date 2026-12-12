@@ -16,7 +16,7 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 }
 
 struct FriendsScreenView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
 
@@ -129,7 +129,7 @@ struct FriendsScreenView: View {
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
                         Text(friend.isOnline ? "Online" : "Offline")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -176,7 +176,7 @@ struct FriendsScreenView: View {
                                         .fontWeight(.semibold)
                                         .foregroundStyle(.primary)
                                     Text("Distance: \(resident.distanceLabel)")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()

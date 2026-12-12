@@ -385,7 +385,7 @@ enum TornOffConversations {
 /// The sheet, the registry and the verbs are the landable
 /// shell-side piece; the host lands with the Messages view.
 struct DetachedConversationSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionBridge.self) private var bridge
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID
@@ -422,7 +422,7 @@ struct DetachedConversationSheet: View {
                                         }
                                         .buttonStyle(.plain)
                                         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .font(.caption)
+                                            .linkpointFont(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                     Text(line.text)
@@ -435,7 +435,7 @@ struct DetachedConversationSheet: View {
                                             bridge.openResidentProfile(named: line.fromName, knownId: line.fromId ?? partnerId)
                                         } label: {
                                             Text("\(line.fromName) mentioned you")
-                                                .font(.caption)
+                                                .linkpointFont(.caption)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(Color.accentColor)
                                         }
@@ -453,11 +453,11 @@ struct DetachedConversationSheet: View {
                 if let typing = bridge.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                     HStack(spacing: 6) {
                         Image(systemName: "ellipsis.bubble")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(Color.accentColor)
                             .accessibilityHidden(true)
                         Text(typing)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .italic()
                             .foregroundStyle(.secondary)
                         Spacer()
