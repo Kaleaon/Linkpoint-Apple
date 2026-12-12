@@ -2056,8 +2056,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                             .lineLimit(1)
                         #else
                         Text(theme.header(context.title))
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityHeading(.h1)
+                            .linkpointHeading(.h1)
                             .linkpointFont(
                                 AdaptiveFallbackShellStyle.headerTitleFontSize,
                                 weight: layout.headlineWeight,
