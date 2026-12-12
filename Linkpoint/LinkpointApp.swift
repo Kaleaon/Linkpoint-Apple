@@ -725,6 +725,9 @@ struct DockedSessionHost: View {
             "map": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(MapTabView().linkpointScreenSurface())
             },
+            "search": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(GridSearchView().linkpointScreenSurface())
+            },
             "offers": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(PendingOffersBannerView().linkpointScreenSurface())
             },
@@ -1470,6 +1473,7 @@ enum ConnectedTab: Hashable {
 enum ActiveToolSheet: String, Identifiable, Hashable {
     case radar
     case minimap
+    case gridSearch
     case camera
     case director
     case textMode
@@ -1835,6 +1839,9 @@ struct ConnectedView: View {
                         Button("Radar", systemImage: "dot.radiowaves.left.and.right") {
                             activeToolSheet = .radar
                         }
+                        Button("Grid Search", systemImage: "magnifyingglass") {
+                            activeToolSheet = .gridSearch
+                        }
                         Button("Outfits", systemImage: "tshirt") {
                             activeToolSheet = .outfits
                         }
@@ -1878,6 +1885,9 @@ struct ConnectedView: View {
                         .controlSize(.small)
                         .accessibilityIdentifier("session_radar_button")
                     Button(AppLocalization.string(.shellActionMinimap, locale: locale)) { activeToolSheet = .minimap }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Grid Search") { activeToolSheet = .gridSearch }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     Button(AppLocalization.string(.shellActionCamera, locale: locale)) { activeToolSheet = .camera }
@@ -2135,6 +2145,9 @@ struct ConnectedView: View {
             MapTabView()
                 .environment(bridge)
                 .environmentObject(navigationCoordinator)
+        case .gridSearch:
+            GridSearchView()
+                .environment(bridge)
         case .camera:
             CameraView()
         case .director:
