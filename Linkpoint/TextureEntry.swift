@@ -76,6 +76,9 @@ struct FaceAppearance: Equatable {
 /// The per-face colours and texture ids of an object. Faces without an
 /// exception use `defaultFace` (base `core/scene/TextureEntry.kt`).
 struct TextureEntry {
+    /// The grid's built-in plain white texture (same UUID as `FaceAppearance.blankId`).
+    static let blankId = FaceAppearance.blankId
+
     /// The default face appearance (base `default`).
     let defaultFace: FaceAppearance
     private let faces: [Int: FaceAppearance]

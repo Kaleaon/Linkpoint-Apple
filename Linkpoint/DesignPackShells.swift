@@ -185,7 +185,7 @@ struct CrtScanlineOverlayView: View {
         if isEnabled {
             Canvas { context, size in
                 let scheme = theme.scheme
-                let isLight = scheme.isLight
+                let isLight = theme.extra.isLight
                 let lineColor = (isLight ? scheme.primary.color : .black)
                     .opacity(isLight
                         ? CrtScanlineOverlayStyle.lightLineAlpha
@@ -1096,149 +1096,17 @@ struct PipBoyConsoleShellView<Content: View>: View {
         ZStack {
             HStack(spacing: 0) {
                 if context.isWide {
-                    VStack(alignment: .leading, spacing: PipBoyShellStyle.tabSpacing) {
-                        Text(PipBoyShellStyle.railHeaderText)
-                            .linkpointFont(12, weight: .bold, design: layout.displayDesign)
-                            .foregroundStyle(scheme.primary.color)
-                            .padding(.horizontal, PipBoyShellStyle.headerHorizontalPadding)
-                            .padding(.vertical, PipBoyShellStyle.headerVerticalPadding)
-                        Divider()
-                            .background(scheme.primary.color.opacity(PipBoyShellStyle.dividerAlpha))
-                            .frame(height: PipBoyShellStyle.dividerThickness)
-                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
-                            let active = context.selectedTab == tab
-                            Button {
-                                context.onSelectTab(tab)
-                            } label: {
-                                HStack(spacing: PipBoyShellStyle.tabIconTextSpacing) {
-                                    Image(systemName: tab.systemImage)
-                                        .linkpointFont(PipBoyShellStyle.tabIconSize)
-                                    Text(theme.header(tab.label))
-                                        .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                                .frame(maxWidth: .infinity, minHeight: PipBoyShellStyle.tabMinHeight, alignment: .leading)
-                                .padding(.horizontal, PipBoyShellStyle.tabHorizontalPadding)
-                                .padding(.vertical, PipBoyShellStyle.tabVerticalPadding)
-                            }
-                            .buttonStyle(.plain)
-                            .background(active
-                                ? scheme.primaryContainer.color.opacity(PipBoyShellStyle.activeBackgroundAlpha)
-                                : .clear)
-                            .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
-                                    .stroke(
-                                        active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
-                                        lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth
-                                    )
-                            )
-                            .accessibilityIdentifier(tab.identifier)
-                        }
-                        Spacer()
-                    }
-                    .frame(width: PipBoyShellStyle.railWidth)
-                    .padding(.vertical, PipBoyShellStyle.railVerticalPadding)
-                    .padding(.horizontal, PipBoyShellStyle.railHorizontalPadding)
-                    .background(scheme.surface.color)
-                    .accessibilityIdentifier(PipBoyShellStyle.railIdentifier)
-                    Divider()
-                        .background(scheme.primary.color.opacity(PipBoyShellStyle.verticalDividerAlpha))
-                        .frame(width: PipBoyShellStyle.dividerThickness)
+                    wideRail(scheme: scheme, layout: layout)
                 }
 
                 VStack(spacing: 0) {
-                    // Top phosphor bezel hairline + status row.
-                    VStack(spacing: 0) {
-                        Divider()
-                            .background(scheme.primary.color)
-                            .frame(height: PipBoyShellStyle.dividerThickness)
-                        HStack(alignment: .center) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(PipBoyShellStyle.bracketedTitle(context.title))
-                                    .linkpointFont(16, weight: .bold, design: layout.displayDesign)
-                                    .foregroundStyle(scheme.primary.color)
-                                    .lineLimit(1)
-                                if !context.subtitle.isEmpty {
-                                    Text(theme.header(context.subtitle))
-                                        .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
-                                        .foregroundStyle(scheme.onSurfaceVariant.color)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer()
-                            DesignPackHeaderActions(context: context)
-                        }
-                        .padding(.leading, PipBoyShellStyle.topBarHorizontalPadding)
-                        .padding(.trailing, PipBoyShellStyle.topBarTrailingPadding)
-                        .padding(.top, PipBoyShellStyle.topBarTopPadding)
-                        .padding(.bottom, PipBoyShellStyle.topBarBottomPadding)
-                        // Notched top tab bar (narrow) or hairline (wide).
-                        if !context.isWide {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 2, alignment: .bottom) {
-                                    ForEach(DesignPackTab.allCases, id: \.self) { tab in
-                                        let active = context.selectedTab == tab
-                                        Button {
-                                            context.onSelectTab(tab)
-                                        } label: {
-                                            Text(theme.header(tab.label))
-                                                .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
-                                                .tracking(PipBoyShellStyle.topTabLetterSpacing)
-                                                .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                                                .lineLimit(1)
-                                                .padding(.horizontal, PipBoyShellStyle.topTabHorizontalPadding)
-                                                .padding(.vertical, PipBoyShellStyle.topTabVerticalPadding)
-                                                .frame(minWidth: PipBoyShellStyle.topTabMinWidth, minHeight: PipBoyShellStyle.topTabMinHeight)
-                                                .background(active ? scheme.background.color : .clear)
-                                                .overlay(active
-                                                    ? PipBoyNotchBorder()
-                                                    .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
-                                                    : nil)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityIdentifier(tab.identifier)
-                                    }
-                                }
-                            }
-                            .background(
-                                Divider()
-                                    .background(scheme.primary.color.opacity(PipBoyShellStyle.topTabBaselineAlpha))
-                                    .frame(height: PipBoyShellStyle.dividerThickness),
-                                alignment: .bottom
-                            )
-                            .accessibilityIdentifier(PipBoyShellStyle.topTabsIdentifier)
-                        } else {
-                            Divider()
-                                .background(scheme.primary.color.opacity(PipBoyShellStyle.wideDividerAlpha))
-                                .frame(height: PipBoyShellStyle.dividerThickness)
-                        }
-                    }
-                    .background(scheme.surface.color)
+                    topHeader(scheme: scheme, layout: layout)
 
                     content()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    // Bottom segmented telemetry bar (narrow, keyboard hidden).
                     if !context.isWide && !context.isKeyboardVisible {
-                        VStack(spacing: 0) {
-                            Divider()
-                                .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
-                                .frame(height: PipBoyShellStyle.telemetryDividerThickness)
-                            HStack(spacing: PipBoyShellStyle.telemetrySpacing) {
-                                PipBoyTelemetryCellView(
-                                    label: "TAB",
-                                    value: context.selectedTab.label.uppercased()
-                                )
-                                PipBoyTelemetryCellView(label: "BAL", value: context.balance)
-                                PipBoyTelemetryCellView(label: "STAT", value: telemetryStat)
-                            }
-                            .padding(.horizontal, PipBoyShellStyle.telemetryHorizontalPadding)
-                            .padding(.vertical, PipBoyShellStyle.telemetryVerticalPadding)
-                        }
-                        .background(scheme.surface.color)
-                        .accessibilityIdentifier(PipBoyShellStyle.telemetryBarIdentifier)
+                        telemetryBar(scheme: scheme)
                     }
                 }
             }
@@ -1246,6 +1114,163 @@ struct PipBoyConsoleShellView<Content: View>: View {
         }
         .background(scheme.background.color)
         .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
+    }
+
+    @ViewBuilder
+    private func wideRail(scheme: LinkpointScheme, layout: LayoutPack) -> some View {
+        VStack(alignment: .leading, spacing: PipBoyShellStyle.tabSpacing) {
+            Text(PipBoyShellStyle.railHeaderText)
+                .linkpointFont(12, weight: .bold, design: layout.displayDesign)
+                .foregroundStyle(scheme.primary.color)
+                .padding(.horizontal, PipBoyShellStyle.headerHorizontalPadding)
+                .padding(.vertical, PipBoyShellStyle.headerVerticalPadding)
+            Divider()
+                .background(scheme.primary.color.opacity(PipBoyShellStyle.dividerAlpha))
+                .frame(height: PipBoyShellStyle.dividerThickness)
+            ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                wideRailTabButton(tab: tab, scheme: scheme, layout: layout)
+            }
+            Spacer()
+        }
+        .frame(width: PipBoyShellStyle.railWidth)
+        .padding(.vertical, PipBoyShellStyle.railVerticalPadding)
+        .padding(.horizontal, PipBoyShellStyle.railHorizontalPadding)
+        .background(scheme.surface.color)
+        .accessibilityIdentifier(PipBoyShellStyle.railIdentifier)
+        Divider()
+            .background(scheme.primary.color.opacity(PipBoyShellStyle.verticalDividerAlpha))
+            .frame(width: PipBoyShellStyle.dividerThickness)
+    }
+
+    @ViewBuilder
+    private func wideRailTabButton(tab: DesignPackTab, scheme: LinkpointScheme, layout: LayoutPack) -> some View {
+        let active = context.selectedTab == tab
+        Button {
+            context.onSelectTab(tab)
+        } label: {
+            HStack(spacing: PipBoyShellStyle.tabIconTextSpacing) {
+                Image(systemName: tab.systemImage)
+                    .linkpointFont(PipBoyShellStyle.tabIconSize)
+                Text(theme.header(tab.label))
+                    .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+            .frame(maxWidth: .infinity, minHeight: PipBoyShellStyle.tabMinHeight, alignment: .leading)
+            .padding(.horizontal, PipBoyShellStyle.tabHorizontalPadding)
+            .padding(.vertical, PipBoyShellStyle.tabVerticalPadding)
+        }
+        .buttonStyle(.plain)
+        .background(active
+            ? scheme.primaryContainer.color.opacity(PipBoyShellStyle.activeBackgroundAlpha)
+            : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
+                .stroke(
+                    active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
+                    lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth
+                )
+        )
+        .accessibilityIdentifier(tab.identifier)
+    }
+
+    @ViewBuilder
+    private func topHeader(scheme: LinkpointScheme, layout: LayoutPack) -> some View {
+        // Top phosphor bezel hairline + status row.
+        VStack(spacing: 0) {
+            Divider()
+                .background(scheme.primary.color)
+                .frame(height: PipBoyShellStyle.dividerThickness)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(PipBoyShellStyle.bracketedTitle(context.title))
+                        .linkpointFont(16, weight: .bold, design: layout.displayDesign)
+                        .foregroundStyle(scheme.primary.color)
+                        .lineLimit(1)
+                    if !context.subtitle.isEmpty {
+                        Text(theme.header(context.subtitle))
+                            .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
+                            .foregroundStyle(scheme.onSurfaceVariant.color)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                DesignPackHeaderActions(context: context)
+            }
+            .padding(.leading, PipBoyShellStyle.topBarHorizontalPadding)
+            .padding(.trailing, PipBoyShellStyle.topBarTrailingPadding)
+            .padding(.top, PipBoyShellStyle.topBarTopPadding)
+            .padding(.bottom, PipBoyShellStyle.topBarBottomPadding)
+            // Notched top tab bar (narrow) or hairline (wide).
+            if !context.isWide {
+                topTabs(scheme: scheme, layout: layout)
+            } else {
+                Divider()
+                    .background(scheme.primary.color.opacity(PipBoyShellStyle.wideDividerAlpha))
+                    .frame(height: PipBoyShellStyle.dividerThickness)
+            }
+        }
+        .background(scheme.surface.color)
+    }
+
+    @ViewBuilder
+    private func topTabs(scheme: LinkpointScheme, layout: LayoutPack) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                    let active = context.selectedTab == tab
+                    Button {
+                        context.onSelectTab(tab)
+                    } label: {
+                        Text(theme.header(tab.label))
+                            .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
+                            .tracking(PipBoyShellStyle.topTabLetterSpacing)
+                            .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
+                            .lineLimit(1)
+                            .padding(.horizontal, PipBoyShellStyle.topTabHorizontalPadding)
+                            .padding(.vertical, PipBoyShellStyle.topTabVerticalPadding)
+                            .frame(minWidth: PipBoyShellStyle.topTabMinWidth, minHeight: PipBoyShellStyle.topTabMinHeight)
+                            .background(active ? scheme.background.color : .clear)
+                            .overlay(active
+                                ? PipBoyNotchBorder()
+                                .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
+                                : nil)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(tab.identifier)
+                }
+            }
+        }
+        .background(
+            Divider()
+                .background(scheme.primary.color.opacity(PipBoyShellStyle.topTabBaselineAlpha))
+                .frame(height: PipBoyShellStyle.dividerThickness),
+            alignment: .bottom
+        )
+        .accessibilityIdentifier(PipBoyShellStyle.topTabsIdentifier)
+    }
+
+    @ViewBuilder
+    private func telemetryBar(scheme: LinkpointScheme) -> some View {
+        // Bottom segmented telemetry bar (narrow, keyboard hidden).
+        VStack(spacing: 0) {
+            Divider()
+                .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
+                .frame(height: PipBoyShellStyle.telemetryDividerThickness)
+            HStack(spacing: PipBoyShellStyle.telemetrySpacing) {
+                PipBoyTelemetryCellView(
+                    label: "TAB",
+                    value: context.selectedTab.label.uppercased()
+                )
+                PipBoyTelemetryCellView(label: "BAL", value: context.balance)
+                PipBoyTelemetryCellView(label: "STAT", value: telemetryStat)
+            }
+            .padding(.horizontal, PipBoyShellStyle.telemetryHorizontalPadding)
+            .padding(.vertical, PipBoyShellStyle.telemetryVerticalPadding)
+        }
+        .background(scheme.surface.color)
+        .accessibilityIdentifier(PipBoyShellStyle.telemetryBarIdentifier)
     }
 }
 
