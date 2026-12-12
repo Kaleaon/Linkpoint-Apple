@@ -74,7 +74,7 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         XCTAssertTrue(second!.event.folderIds.contains(folderB))
         XCTAssertNotEqual(
             state.items[folderB]!.first {
-                $0.id.uuidString.hasSuffix("000a") }!.crc32, 0)
+                $0.id == UUID(uuidString: moved)! }!.crc32, 0)
         XCTAssertEqual(state.parent(
             of: UUID(uuidString: moved)!), folderB)
 
@@ -263,8 +263,8 @@ final class InventoryParentBatchSortPolicyTests: XCTestCase {
         XCTAssertEqual(state.totalSortPasses, 55)
         XCTAssertEqual(state.parentByItem.count, 1040)
         for (_, list) in state.items {
-            XCTAssertEqual(list.map(\.name.lowercased()),
-                           list.map(\.name.lowercased()).sorted())
+            XCTAssertEqual(list.map { $0.name.lowercased() },
+                           list.map { $0.name.lowercased() }.sorted())
             XCTAssertEqual(Set(list.map(\.id)).count, list.count)
         }
         XCTAssertTrue(state.indexIsConsistent)

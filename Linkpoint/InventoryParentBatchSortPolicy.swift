@@ -387,7 +387,7 @@ struct InventoryParentBatchState: Equatable {
         folderId: UUID, newItems: [InventoryItemInfo]
     ) -> [UUID] {
         var dest = items[folderId] ?? []
-        let existing = Set(dest.map(\.id))
+        var existing = Set(dest.map(\.id))
         var added: [UUID] = []
         for raw in newItems
         where raw.id != InventoryStreaming.nullUuid
@@ -395,6 +395,7 @@ struct InventoryParentBatchState: Equatable {
             if let prior = parentByItem[raw.id], prior != folderId {
                 items[prior]?.removeAll { $0.id == raw.id }
             }
+            existing.insert(raw.id)
             dest.append(raw.withParent(folderId))
             parentByItem[raw.id] = folderId
             added.append(raw.id)
