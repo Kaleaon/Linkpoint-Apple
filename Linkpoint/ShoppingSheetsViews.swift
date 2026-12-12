@@ -60,7 +60,7 @@ struct ObjectBuySheetView: View {
                         Text(feedbackError)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.red)
-                            .accessibilityLiveRegion(.polite)
+                            .linkpointPoliteStatus(feedbackError)
                     }
                     footer
                 }
@@ -118,7 +118,9 @@ struct ObjectBuySheetView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityLiveRegion(.polite)
+        .linkpointPoliteStatus(
+            "Remaining: \(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))"
+        )
         .accessibilityIdentifier("object_buy_balance_strip")
     }
 
@@ -192,7 +194,9 @@ struct ObjectBuySheetView: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-            .accessibilityLiveRegion(.polite)
+            .linkpointPoliteStatus(
+                ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
+            )
             .accessibilityIdentifier("object_buy_insufficient_balance")
     }
 
@@ -297,7 +301,7 @@ struct ContentsActionsView: View {
                 Text(statusMessage)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(Color.accentColor)
-                    .accessibilityLiveRegion(.polite)
+                    .linkpointPoliteStatus(statusMessage)
             }
         }
         .alert(

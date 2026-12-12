@@ -317,7 +317,7 @@ struct NotecardEditorView: View {
                     if isDirty {
                         Text(mode.isCreate ? "Ready to create" : "Unsaved changes")
                             .linkpointFont(.caption)
-                            .foregroundStyle(.accentColor)
+                            .foregroundStyle(Color.accentColor)
                     }
                 }
                 if let error {
@@ -325,7 +325,7 @@ struct NotecardEditorView: View {
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLiveRegion(.polite)
+                        .linkpointPoliteStatus(error)
                 }
                 Spacer()
             }
@@ -431,7 +431,7 @@ struct InventoryUnpackStatusBanner: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .accessibilityIdentifier("inventory_unpack_banner")
-            .accessibilityLiveRegion(.polite)
+            .linkpointPoliteStatus("\(state.title). \(state.detail)")
         }
     }
 

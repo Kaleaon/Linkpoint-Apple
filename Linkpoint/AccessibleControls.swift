@@ -1202,7 +1202,7 @@ extension AccessibleControlsDefaults {
             self.secondaryLabel = secondaryLabel()
         }
 
-        fileprivate init(
+        private init(
             customActions: [AccessibleRowAction],
             minHeight: CGFloat,
             buttonConfig: ButtonConfig?,

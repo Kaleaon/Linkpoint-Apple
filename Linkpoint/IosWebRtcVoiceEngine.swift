@@ -797,7 +797,7 @@ import Foundation
             ))
         }
 
-        func release() {
+        func releaseFactory() {
             closeActivePeerConnections()
             clearCachedIceServers()
             factoryHolder.release()

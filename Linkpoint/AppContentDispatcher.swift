@@ -401,7 +401,7 @@ struct RadarScreenView: View {
             switch navigation.autoPilotState {
             case .idle:
                 return ""
-            case .walkingTo(_, _, _, let label):
+            case .walkingTo(let label, _, _, _, _):
                 return "Walking to \(label)"
             case .following(_, let targetName, _):
                 return "Following \(targetName ?? "Resident")"
