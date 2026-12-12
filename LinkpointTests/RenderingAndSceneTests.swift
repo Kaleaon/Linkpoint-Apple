@@ -203,11 +203,12 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(parsed.volumetricLighting, true)
         XCTAssertEqual(parsed.dynamicWaves, false)
 
+        let unitBox = PrimVolume.build(params: PrimParams())
         let displacer = WaterPrim.parseDescription("d xr k4.5")
         XCTAssertTrue(displacer.isDisplacer)
         XCTAssertEqual(displacer.displacerCut, .region)
         XCTAssertEqual(
-            WaterPrimRender.planFor(WaterPrimObjectInput(), settings: displacer, mesh: .unitBox(), eep: .defaultWater),
+            WaterPrimRender.planFor(WaterPrimObjectInput(), settings: displacer, mesh: unitBox, eep: .defaultWater),
             .displacer(cut: .region, wakeStrength: 4.5)
         )
 
@@ -225,7 +226,7 @@ final class RenderingAndSceneTests: XCTestCase {
             rotation: .identity,
             face0Color: [0.1, 0.4, 0.6, 0.2]
         )
-        let plan = WaterPrimRender.planFor(input, settings: parsed, mesh: .unitBox(), eep: .defaultWater)
+        let plan = WaterPrimRender.planFor(input, settings: parsed, mesh: unitBox, eep: .defaultWater)
         guard case .water(let id, let surfaceFaces, let level, let params, let isFiniteBox, let bounds, _) = plan else {
             return XCTFail("Expected .water plan, got \(plan)")
         }
@@ -240,33 +241,33 @@ final class RenderingAndSceneTests: XCTestCase {
 
         // A sculpt prim reaches the plan with the triangulated supply (Mirror Cycle 104,
         // Android sculptPrimIsWaterFromTriangulatedMesh): it IS water — only the
-        // finite-box rule stays parametric. The unit box triangulates to 14 triangles;
-        // the 3 top-cap triangles are the surface, the level is the box top, and a
+        // finite-box rule stays parametric. The unit box triangulates to 16 triangles;
+        // the 4 top-cap triangles are the surface, the level is the box top, and a
         // sculpt is never a finite box (its shape is the asset, not the parametric volume).
         var sculptInput = input
         sculptInput.hasSculpt = true
         let sculptPlan = WaterPrimRender.planFor(
-            sculptInput, settings: parsed, mesh: .unitBox().triangulated(), eep: .defaultWater)
+            sculptInput, settings: parsed, mesh: unitBox.triangulated(), eep: .defaultWater)
         guard case .water(let sculptId, let sculptFaces, let sculptLevel, _,
                           let sculptFinite, let sculptBounds, _) = sculptPlan else {
             return XCTFail("Expected .water plan for sculpt prim, got \(sculptPlan)")
         }
         XCTAssertEqual(sculptId, primId)
-        XCTAssertEqual(sculptFaces, [0, 1, 2])
+        XCTAssertEqual(sculptFaces, [0, 1, 2, 3])
         XCTAssertEqual(sculptLevel, 24.0, accuracy: 1e-4)
         XCTAssertFalse(sculptFinite)
         XCTAssertNil(sculptBounds)
 
-        // Surface footprint projects top face to world XY at z = 0 (3 fan triangles = 9 vertices).
+        // Surface footprint projects top face to world XY at z = 0 (4 fan triangles = 12 vertices).
         let footprint = WaterPrimRender.surfaceFootprint(
             plan: plan,
-            mesh: .unitBox(),
+            mesh: unitBox,
             worldPosition: input.position,
             worldRotation: .identity,
             scale: input.scale
         )
-        XCTAssertEqual(footprint.indexCount, 9)
-        XCTAssertEqual(footprint.positions.count, 27)
+        XCTAssertEqual(footprint.indexCount, 12)
+        XCTAssertEqual(footprint.positions.count, 36)
         for i in stride(from: 2, to: footprint.positions.count, by: 3) {
             XCTAssertEqual(footprint.positions[i], 0, accuracy: 1e-6)
         }
@@ -274,7 +275,7 @@ final class RenderingAndSceneTests: XCTestCase {
         // Mirror Cycle 88: finite-box side walls (4 walls * 2 triangles * 3 vertices = 24 vertices).
         let walls = WaterPrimRender.wallGeometry(
             plan: plan,
-            mesh: .unitBox(),
+            mesh: unitBox,
             worldPosition: input.position,
             worldRotation: .identity,
             scale: input.scale
@@ -286,7 +287,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(
             WaterPrimRender.wallGeometry(
                 plan: .notWater,
-                mesh: .unitBox(),
+                mesh: unitBox,
                 worldPosition: input.position,
                 worldRotation: .identity,
                 scale: input.scale
@@ -302,7 +303,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 position: CameraVec3(x: 128, y: 128, z: 23)
             ),
             settings: primCutSettings,
-            mesh: .unitBox()
+            mesh: unitBox
         )!
         let highCut = WaterPrimRender.displacerCut(
             input: WaterPrimObjectInput(
@@ -310,7 +311,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 position: CameraVec3(x: 128, y: 128, z: 30)
             ),
             settings: primCutSettings,
-            mesh: .unitBox()
+            mesh: unitBox
         )!
         let selectedPrimCuts = WaterPrimRender.cutsForLevel(
             cuts: [straddlingCut, highCut],
@@ -325,7 +326,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 position: CameraVec3(x: 100, y: 100, z: 20)
             ),
             settings: WaterPrim.parseDescription("d xb k1.5"),
-            mesh: .unitBox()
+            mesh: unitBox
         )!
         regionDisplacers.set([straddlingCut, bothCut])
         XCTAssertEqual(regionDisplacers.uniforms(waterHeight: 20.0).count, 1)
@@ -350,7 +351,7 @@ final class RenderingAndSceneTests: XCTestCase {
 
         // Mirror Cycle 92: ray-parity "camera inside" volume check + strict waterLevel gate.
         XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
-            mesh: .unitBox(),
+            mesh: unitBox,
             eye: CameraVec3(x: 128, y: 128, z: 22),
             waterLevel: 24.0,
             worldPosition: input.position,
@@ -359,7 +360,7 @@ final class RenderingAndSceneTests: XCTestCase {
         ))
         // Eye at or above waterLevel is never underwater.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
-            mesh: .unitBox(),
+            mesh: unitBox,
             eye: CameraVec3(x: 128, y: 128, z: 24.0),
             waterLevel: 24.0,
             worldPosition: input.position,
@@ -368,7 +369,7 @@ final class RenderingAndSceneTests: XCTestCase {
         ))
         // Eye outside horizontal footprint is not inside volume.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
-            mesh: .unitBox(),
+            mesh: unitBox,
             eye: CameraVec3(x: 140, y: 128, z: 22),
             waterLevel: 24.0,
             worldPosition: input.position,
@@ -438,7 +439,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let swoPlan = WaterPrimRender.planFor(
             input,
             settings: WaterPrim.parseDescription("w1,0 O90 W2 S0.5"),
-            mesh: .unitBox(),
+            mesh: unitBox,
             eep: .defaultWater
         )
         let swoUniforms = WaterPrimRenderer.resolveUniforms(
@@ -490,7 +491,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let turbPlan = WaterPrimRender.planFor(
             input,
             settings: WaterPrim.parseDescription("T0.75"),
-            mesh: .unitBox(),
+            mesh: unitBox,
             eep: .defaultWater
         )
         let turbUniforms = WaterPrimRenderer.resolveUniforms(
@@ -518,7 +519,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let u0Plan = WaterPrimRender.planFor(
             input,
             settings: WaterPrim.parseDescription("U0 u0.8"),
-            mesh: .unitBox(),
+            mesh: unitBox,
             eep: .defaultWater
         )
         XCTAssertFalse(WaterPrimRenderer.isUnderwaterEffect(entry: WaterPrimRendererEntry(

@@ -566,13 +566,12 @@ struct WaterPrimRendererEntry {
 /// (`WaterPrimMeshSupply.peekTriangulated` — one face per triangle,
 /// fresh sequential triangle ids, not SL face numbers; cycle 104,
 /// Android 3b0b7c70); for a parametric prim it is
-/// `PrimVolume.build` (via `WaterPrimMesh.unitBox` /
-/// `.unitCylinder` until the `PrimVolume` port lands). While a
-/// mesh/sculpt prim's asset is still downloading the world view
-/// returns no supply and the prim is planned on a later sync.
+/// `PrimVolume.build`. While a mesh/sculpt prim's asset is still
+/// downloading the world view returns no supply and the prim is
+/// planned on a later sync.
 struct WaterPrimDrawSupply {
     var input: WaterPrimObjectInput
-    var mesh: WaterPrimMesh
+    var mesh: PrimMesh
     /// Avatars never carry a marker (the trunk skips them).
     var isAvatar: Bool
     /// The prim is worn (attachment root resolved) — the trunk

@@ -187,5 +187,14 @@ final class CameraXrAndVoiceTests: XCTestCase {
             TrustRankValue.forAvatar(ageDays: 400, isFriend: true, sharedGroupCount: 2, locallyBlockedOrMuted: true),
             .nuisance
         )
+
+        XCTAssertFalse(VoiceCallState.idle.isActive)
+        XCTAssertTrue(VoiceCallState.connecting.isActive)
+        XCTAssertTrue(VoiceCallState.connected.isActive)
+        XCTAssertTrue(VoiceCallState.closing.isActive)
+        XCTAssertFalse(VoiceCallState.closed.isActive)
+        XCTAssertFalse(VoiceCallState.failed("timeout").isActive)
+        XCTAssertEqual(VoiceCallState.connected.statusText, "Voice call: connected")
+        XCTAssertEqual(VoiceCallState.failed("timeout").statusText, "Voice call failed: timeout")
     }
 }
