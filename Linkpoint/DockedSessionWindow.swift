@@ -518,11 +518,18 @@ public final class DockedSessionWindow: ObservableObject {
             .map { $0.id }
     }
 
+    /// Whether a panel id has a registered view builder in this window.
+    public func hasBuilder(for id: String) -> Bool {
+        panelBuilders[id] != nil
+    }
+
     /// Open docked panels (LEFT / RIGHT / BOTTOM, excluding the
     /// Chat panel, which the view renders with its mode switcher).
+    /// Unwired panels (no registered builder) are filtered out so
+    /// placeholder chrome never renders in side docks.
     public func dockedPanelIds() -> [String] {
         (sideDockPanelIds(slot: .left) + sideDockPanelIds(slot: .right))
-            .filter { $0 != "chat" }
+            .filter { $0 != "chat" && hasBuilder(for: $0) }
     }
 
     /// Whether the minimap corner shows: the Map panel is closed
@@ -991,126 +998,150 @@ public struct DockedSessionView: View {
         )
     }
 
+    /// O5 header row (spec §2.2, iOS form): the Zen toggle beside
+    /// the layout-pack quick-switcher, at the top of the docked
+    /// window in the toolbar strip the model already reserves
+    /// (56 dp — the 44-pt row ends inside it). The Picker lists
+    /// the same items in the same order as the Appearance sheet's
+    /// tile grid (`LayoutPacks.all`, "Name (key)") and drives the
+    /// same handler — `bridge.setLayout` — so the two surfaces
+    /// cannot drift (D-O5-5); the host's onChange on
+    /// `appearanceLayoutKey` calls `switchPack`, which is the
+    /// geometry half. Touch-first: Button + menu Picker, no hover
+    /// semantics, 44-pt minimum targets (F122.7 carried). The
+    /// tooltip equivalent is the selected pack's subtitle, exposed
+    /// as the Picker's accessibility hint (data, not copy). No
+    /// keyboard shortcut in O5 (G-O5-4).
+    ///
+    /// The PANELS launcher (O4 pass 2, be19cf5b slice 7) sits
+    /// first in this row — the leftmost affordance, the iOS form
+    /// of PcDockedWindow's "PANELS ▾" button at the top-left of
+    /// the docked root (6,6,110,26, POPUP_LAYER). A SwiftUI Menu,
+    /// not a JButton copy: the row is inside the safe area, so no
+    /// notch/Dynamic Island math is needed, and the menu is built
+    /// from live state on every render (the iOS form of "built on
+    /// click from LIVE state").
+    /// Native SwiftUI top toolbar placed inside `.safeAreaInset(edge: .top)`.
+    /// Uses an adaptive `HStack` with `Spacer()` and compact menus so
+    /// `PANELS`, `Zen`, layout pack picker, `MORE · LEGACY`, and `Log out`
+    /// stay visible inside the safe area with >= 44pt touch targets and zero
+    /// clipping or overlap on 390pt iPhone portrait widths.
     @ViewBuilder
-    private var panelsMenu: some View {
-        Menu("PANELS") {
-            ForEach(window.panelLauncherEntries(), id: \.self) { id in
-                let title = LpLayoutModel.def(id)?.title ?? id
-                Button(
-                    window.state.panels[id]?.open == true
-                        ? "Close \(title)" : title
-                ) {
-                    window.togglePanelFromLauncher(id)
-                }
-            }
-        }
-        .frame(minWidth: 44, minHeight: 44)
-        .accessibilityLabel("Panels — open or close panels")
-    }
-
-    @ViewBuilder
-    private var zenButton: some View {
-        Button(window.state.zen ? "Exit Zen" : "Zen") {
-            window.toggleZen()
-        }
-        .buttonStyle(.bordered)
-        .frame(minWidth: 44, minHeight: 44)
-        .accessibilityLabel(window.state.zen ? "Exit Zen" : "Enter Zen")
-    }
-
-    @ViewBuilder
-    private var layoutPackPicker: some View {
-        Picker("Layout pack", selection: Binding(
-            get: { window.state.packKey },
-            set: { bridge.setLayout($0) }
-        )) {
-            ForEach(LayoutPacks.all, id: \.key) { pack in
-                Text("\(pack.name) (\(pack.key))").tag(pack.key)
-            }
-        }
-        .pickerStyle(.menu)
-        .frame(minWidth: 44, minHeight: 44)
-        .accessibilityLabel("Layout pack")
-        .accessibilityHint(
-            LayoutPacks.byKey(window.state.packKey).subtitle)
-    }
-
-    @ViewBuilder
-    private var legacyButton: some View {
-        if !window.state.zen && !window.legacyStripIds.isEmpty {
-            Button("MORE · LEGACY") {
-                showingLegacyList = true
-            }
-            .buttonStyle(.bordered)
-            .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel(
-                "More panels — \(window.legacyStripIds.count) not yet docked")
-            .accessibilityIdentifier("docked_more_legacy_button")
-        }
-    }
-
-    @ViewBuilder
-    private var logoutButton: some View {
-        Button("Log out", role: .destructive) {
-            bridge.logout()
-        }
-        .buttonStyle(.bordered)
-        .frame(minWidth: 44, minHeight: 44)
-        .accessibilityLabel("Log out")
-        .accessibilityIdentifier("docked_header_logout_button")
-    }
-
-    @ViewBuilder
-    private var zenLayoutNote: some View {
-        if window.state.zen {
-            Text("Layout applies when Zen is off")
-                .linkpointFont(.caption)
-                .lineLimit(1)
-                .accessibilityLabel(
-                    "Layout \(LayoutPacks.byKey(window.state.packKey).name) applies when Zen is off")
-        }
-    }
-
-    /// Adaptive top toolbar (O5 header row + MORE · LEGACY + Log out):
-    /// spans `width` inside the safe area with horizontal padding and
-    /// 44-pt minimum touch targets. On compact viewports (390pt–430pt
-    /// portrait iPhones), splits into two rows so `MORE · LEGACY` and
-    /// `Log out` stay fully visible onscreen without overlapping any
-    /// control; on wide viewports, lays out in a single bar.
-    @ViewBuilder
-    private func headerRow(width: CGFloat) -> some View {
-        Group {
-            if width < 640 {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        panelsMenu
-                        zenButton
-                        Spacer(minLength: 4)
-                        logoutButton
+    private func topToolbar() -> some View {
+        let activePack = LayoutPacks.byKey(window.state.packKey)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Menu {
+                    ForEach(window.panelLauncherEntries(), id: \.self) { id in
+                        let title = LpLayoutModel.def(id)?.title ?? id
+                        Button(
+                            window.state.panels[id]?.open == true
+                                ? "Close \(title)" : title
+                        ) {
+                            window.togglePanelFromLauncher(id)
+                        }
                     }
-                    HStack(spacing: 8) {
-                        layoutPackPicker
+                } label: {
+                    Text("PANELS")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("Panels — open or close panels")
+
+                Button {
+                    window.toggleZen()
+                } label: {
+                    Text(window.state.zen ? "Exit Zen" : "Zen")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel(window.state.zen ? "Exit Zen" : "Enter Zen")
+
+                Menu {
+                    ForEach(LayoutPacks.all, id: \.key) { pack in
+                        Button {
+                            bridge.setLayout(pack.key)
+                        } label: {
+                            if pack.key == window.state.packKey {
+                                Label("\(pack.name) (\(pack.key))", systemImage: "checkmark")
+                            } else {
+                                Text("\(pack.name) (\(pack.key))")
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(activePack.name)
                             .lineLimit(1)
-                        Spacer(minLength: 4)
-                        zenLayoutNote
-                        legacyButton
+                            .truncationMode(.tail)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
                     }
+                    .font(.caption.weight(.medium))
+                    .frame(minWidth: 44, minHeight: 44)
                 }
-            } else {
-                HStack(spacing: 8) {
-                    panelsMenu
-                    zenButton
-                    layoutPackPicker
-                    zenLayoutNote
-                    Spacer(minLength: 8)
-                    legacyButton
-                    logoutButton
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .layoutPriority(-1)
+                .accessibilityLabel("Layout pack: \(activePack.name)")
+                .accessibilityHint(activePack.subtitle)
+
+                Spacer(minLength: 4)
+
+                if !window.state.zen && !window.legacyStripIds.isEmpty {
+                    Button {
+                        showingLegacyList = true
+                    } label: {
+                        Text("MORE · LEGACY")
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel(
+                        "More panels — \(window.legacyStripIds.count) not yet docked")
+                    .accessibilityIdentifier("docked_more_legacy_button")
                 }
+
+                Button(role: .destructive) {
+                    bridge.logout()
+                } label: {
+                    Text("Log out")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("docked_logout_button")
+                .accessibilityLabel("Log out")
+            }
+
+            if window.state.zen {
+                Text("Layout applies when Zen is off")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(
+                        "Layout \(activePack.name) applies when Zen is off")
             }
         }
         .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .frame(width: width, alignment: .topLeading)
+        .padding(.vertical, 4)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
     }
 
     public var body: some View {
@@ -1176,12 +1207,6 @@ public struct DockedSessionView: View {
                             sortPriority: 2)
                     }
                 }
-
-                // Adaptive top toolbar: frame chrome, stays visible
-                // in Zen (D-O5-9) and renders above docks so every
-                // control remains tappable inside the safe area.
-                headerRow(width: proxy.size.width)
-                    .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
             }
             .task(id: proxy.size) {
                 // Rotation / split view / Stage Manager: adopt the
@@ -1191,6 +1216,10 @@ public struct DockedSessionView: View {
                     widthPx: Int(proxy.size.width),
                     heightPx: Int(proxy.size.height)))
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            topToolbar()
+                .linkpointLandmarkRegion("Session toolbar", sortPriority: 5)
         }
         .sheet(item: activeSheetBinding, onDismiss: {
             if let id = pendingLegacyPanelId {
@@ -1284,21 +1313,53 @@ public struct DockedSessionView: View {
         }
     }
 
-    /// The MORE · LEGACY list: every unmigrated panel, in
-    /// registry order. Tapping a row stores `pendingLegacyPanelId`
-    /// and dismisses the list so the unified sheet's `onDismiss`
-    /// raises the target panel cleanly after dismissal completes.
+    /// The MORE · LEGACY list: every unmigrated panel, grouped by
+    /// builder availability so users can clearly see which panels are
+    /// wired in this build and which are not yet available. Tapping an
+    /// available row stores `pendingLegacyPanelId` and dismisses the
+    /// list so the unified sheet's `onDismiss` raises the target panel
+    /// cleanly after dismissal completes.
     @ViewBuilder
     private func legacyListView() -> some View {
+        let availableIds = window.legacyStripIds.filter { window.hasBuilder(for: $0) }
+        let unavailableIds = window.legacyStripIds.filter { !window.hasBuilder(for: $0) }
         NavigationStack {
-            List(window.legacyStripIds, id: \.self) { id in
-                Button(
-                    LpLayoutModel.def(id)?.title ?? id
-                ) {
-                    pendingLegacyPanelId = id
-                    showingLegacyList = false
+            List {
+                if !availableIds.isEmpty {
+                    Section("Available") {
+                        ForEach(availableIds, id: \.self) { id in
+                            Button {
+                                pendingLegacyPanelId = id
+                                showingLegacyList = false
+                            } label: {
+                                HStack {
+                                    Text(LpLayoutModel.def(id)?.title ?? id)
+                                    Spacer()
+                                    Text("Ready")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                        }
+                    }
                 }
-                .frame(minHeight: 44)
+                if !unavailableIds.isEmpty {
+                    Section("Not yet available in this build") {
+                        ForEach(unavailableIds, id: \.self) { id in
+                            HStack {
+                                Text(LpLayoutModel.def(id)?.title ?? id)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("Not wired")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("\(LpLayoutModel.def(id)?.title ?? id), not wired in this build")
+                        }
+                    }
+                }
             }
             .navigationTitle("MORE · LEGACY")
             .navigationBarTitleDisplayMode(.inline)
