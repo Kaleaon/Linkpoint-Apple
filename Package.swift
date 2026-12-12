@@ -110,6 +110,7 @@ let package = Package(
                 "MotionInterpolationView.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
+                "OutfitsView.swift",
                 "RecordingConsentView.swift",
                 "SavedAccountsSheet.swift",
                 "ScriptDialog.swift",

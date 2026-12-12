@@ -637,8 +637,16 @@ struct LoginView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                     Menu {
-                        Button(LocalizedStringKey("shell.login.start_last")) { start = "last" }
-                        Button(LocalizedStringKey("shell.login.start_home")) { start = "home" }
+                        Button(LocalizedStringKey("shell.login.start_last")) {
+                            customStartMode = false
+                            selectedDest = nil
+                            start = "last"
+                        }
+                        Button(LocalizedStringKey("shell.login.start_home")) {
+                            customStartMode = false
+                            selectedDest = nil
+                            start = "home"
+                        }
                         // Custom region or SLurl (mirror cycle 74,
                         // Android LoginScreen.kt:299-315): opens
                         // custom mode; a parseable field becomes
@@ -1050,12 +1058,17 @@ struct LoginView: View {
 
     private func attemptLogin() {
         focusedField = nil
+        let submittedMfaCode = mfaMessage != nil ? mfaCode : ""
+        if mfaMessage == nil {
+            mfaCode = ""
+        }
         bridge.login(
             grid: grid,
             name: name,
             password: password,
             start: start,
-            mfaToken: mfaCode
+            mfaToken: submittedMfaCode,
+            rememberName: remember
         )
     }
 }
