@@ -712,7 +712,7 @@ struct DockedSessionHost: View {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(
-                    Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+                    Text(LocalizedStringKey("world.placeholder.coming_soon"))
                         .linkpointFont(.body)
                         .accessibilityLabel("3D world view not available yet")
                         .linkpointScreenSurface())
@@ -2022,7 +2022,7 @@ struct ConnectedView: View {
         // world view lands, the same key tears the old engine down
         // and mounts the new one on a backend change.
         Group {
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+            Text(LocalizedStringKey("world.placeholder.coming_soon"))
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
             if bridge.renderBackendStatus.showFallbackBanner {
