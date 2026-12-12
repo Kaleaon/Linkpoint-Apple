@@ -362,7 +362,6 @@
 //   see LinkpointApp.swift).
 
 import Foundation
-import Security
 import SwiftUI
 import UIKit
 
@@ -9205,57 +9204,22 @@ final class SessionBridge: ObservableObject {
     /// Keychain, not UserDefaults: it must survive app updates and
     /// must not be trivially readable alongside the preferences.
     private var deviceId: String {
-        if let existing = keychainRead(service: "linkpoint.device-id", account: "device") {
+        if let existing = KeychainStore.read(service: "linkpoint.device-id", account: "device") {
             return existing
         }
         let fresh = UUID().uuidString
-        keychainWrite(fresh, service: "linkpoint.device-id", account: "device")
+        KeychainStore.write(fresh, service: "linkpoint.device-id", account: "device")
         return fresh
     }
 
     // MARK: - MFA hash (Keychain)
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        keychainRead(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        keychainWrite(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
-    }
-
-    // MARK: - Keychain helpers (default access group)
-
-    private func keychainRead(service: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return value
-    }
-
-    private func keychainWrite(_ value: String, service: String, account: String) {
-        guard let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        if SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            SecItemAdd(attributes as CFDictionary, nil)
-        }
+        KeychainStore.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }
 
