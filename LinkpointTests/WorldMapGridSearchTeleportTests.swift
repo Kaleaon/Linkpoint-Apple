@@ -400,10 +400,10 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             name: "Builders Guild",
             charter: "Constructive collaboration",
             memberCount: 88,
+            roleCount: 4,
             openEnrollment: true,
             membershipFee: 250,
             isMember: false,
-            roleCount: 4,
             memberTitle: "Apprentice",
             insigniaId: insigniaId,
             founderId: founderId,
@@ -463,12 +463,12 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
     // MARK: - Live Directory Wire Codecs
 
     func testDirectoryWireCodecParcelEventAndJoinGroupRoundTrips() {
-        XCTAssertEqual(DirectoryWireCodec.parcelInfoRequestLowId, 54)
-        XCTAssertEqual(DirectoryWireCodec.parcelInfoReplyLowId, 55)
-        XCTAssertEqual(DirectoryWireCodec.eventInfoRequestLowId, 179)
-        XCTAssertEqual(DirectoryWireCodec.eventInfoReplyLowId, 180)
-        XCTAssertEqual(DirectoryWireCodec.joinGroupRequestLowId, 343)
-        XCTAssertEqual(DirectoryWireCodec.joinGroupReplyLowId, 344)
+        XCTAssertEqual(DirectoryWireCodec.parcelInfoRequestLow, 54)
+        XCTAssertEqual(DirectoryWireCodec.parcelInfoReplyLow, 55)
+        XCTAssertEqual(DirectoryWireCodec.eventInfoRequestLow, 179)
+        XCTAssertEqual(DirectoryWireCodec.eventInfoReplyLow, 180)
+        XCTAssertEqual(DirectoryWireCodec.joinGroupRequestLow, 343)
+        XCTAssertEqual(DirectoryWireCodec.joinGroupReplyLow, 344)
 
         let agentId = UUID()
         let sessionId = UUID()

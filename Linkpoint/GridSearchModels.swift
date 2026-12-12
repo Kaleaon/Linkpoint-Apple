@@ -611,7 +611,7 @@ public struct DestinationGuideItem: Equatable, Identifiable {
         self.maturity = maturity
     }
 
-    public var parsedDestination: SlurlDestination? {
+    var parsedDestination: SlurlDestination? {
         SlurlParser.parse(slurl)
     }
 }
