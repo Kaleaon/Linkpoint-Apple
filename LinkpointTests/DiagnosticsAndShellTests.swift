@@ -255,7 +255,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "liquid_glass": ("Liquid Glass", true, 0xFF0E64F3, 0xFFFFFFFF),
             "liquid_glass_dark": ("Liquid Glass Dark", false, 0xFF0091FF, 0xFF000000),
         ]
-        XCTAssertEqual(Palettes.all.count, 51)
+        XCTAssertEqual(Palettes.all.count, 56)
         for (key, want) in d220 {
             let palette = Palettes.byKey(key)
             XCTAssertEqual(palette.key, key, "D220: \(key) missing")
@@ -278,10 +278,10 @@ final class DiagnosticsAndShellTests: XCTestCase {
         for palette in Palettes.all {
             counts[palette.family, default: 0] += 1
         }
-        XCTAssertEqual(counts[.terminalNeon], 16, "D220: Terminal & Neon")
-        XCTAssertEqual(counts[.consoleAmber], 12, "D220: Console & Amber")
-        XCTAssertEqual(counts[.metalJewel], 12, "D220: Metal & Jewel")
-        XCTAssertEqual(counts[.daylight], 11, "D220: Daylight")
+        XCTAssertEqual(counts[.terminalNeon], 17, "D220: Terminal & Neon")
+        XCTAssertEqual(counts[.consoleAmber], 13, "D220: Console & Amber")
+        XCTAssertEqual(counts[.metalJewel], 13, "D220: Metal & Jewel")
+        XCTAssertEqual(counts[.daylight], 13, "D220: Daylight")
         XCTAssertEqual(Palettes.byKey("metro_cyan").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("metro_zune").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("material_design_dark").family, .terminalNeon)
@@ -320,9 +320,9 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "pipboy_manual": ("Pip-Boy Field Manual", true, 0xFF166B3B, 0xFFF5F2E6),
             "liquid_sky": ("Liquid Sky Daylight", true, 0xFF0E66D4, 0xFFF2F7FC),
         ]
-        XCTAssertEqual(Palettes.all.count, 51)
-        XCTAssertEqual(LayoutPacks.all.count, 12)
-        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 612)
+        XCTAssertEqual(Palettes.all.count, 56)
+        XCTAssertEqual(LayoutPacks.all.count, 17)
+        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 952)
         for (key, want) in newPalettes {
             let palette = Palettes.byKey(key)
             XCTAssertEqual(palette.key, key, "cycle 337: \(key) missing")
@@ -1215,8 +1215,8 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertNotNil(info["UILaunchScreen"])
 
         // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
-        XCTAssertEqual(LayoutPacks.all.count, 12)
-        XCTAssertEqual(Palettes.all.count, 51)
+        XCTAssertEqual(LayoutPacks.all.count, 17)
+        XCTAssertEqual(Palettes.all.count, 56)
         let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
         for reached in [false, true] {
             let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(

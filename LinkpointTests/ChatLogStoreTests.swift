@@ -169,6 +169,7 @@ final class ChatLogStoreTests: XCTestCase {
             [\(stamp)] [Local Chat] Alice: Hello
             [\(stamp)] [Local Chat] Unknown: Anon line
             [\(stamp)] [IM · Bob] You: Reply
+
             """
         XCTAssertEqual(
             ChatLogStore.formatPlainTextExport(records: records, accountLabel: "Alice Liddell"),

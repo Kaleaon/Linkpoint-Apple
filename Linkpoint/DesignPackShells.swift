@@ -1880,6 +1880,7 @@ struct DefaultTabShellView<Content: View>: View {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(theme.header(context.title))
+                            .linkpointHeading(.h1)
                             .linkpointFont(.title3, weight: layout.headlineWeight)
                             .foregroundStyle(scheme.onSurface.color)
                             .lineLimit(1)
