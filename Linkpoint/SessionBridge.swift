@@ -45,6 +45,16 @@ final class SessionBridge {
     private var session: ViewerSession?
     private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     private let flowSubscriptions = FlowSubscriptionBag()
+    /// Live `GCController` observer and input binder for `worldInputController`.
+    private lazy var gameControllerBridge = GameControllerInputBridge(controller: renderingSettingsStore.worldInputController)
+    /// Shared `AVAudioSession` coordinator owned by the app shell.
+    private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
+    private var voiceEngine: IosWebRtcVoiceEngine?
+    /// Cached latest `session.voice.state` and `session.voice.failure` values
+    /// delivered reactively via `FlowBridge` (zero `.value_` polling).
+    private var latestCoreVoiceState: linkpoint_base.VoiceSessionState?
+    private var latestVoiceFailureMessage: String?
 
     /// Cached core OmnifilterSettings from `session.omnifilterSettings` StateFlow
     /// so `exportOmnifilterRuleSet` never polls `.value_`.
@@ -88,6 +98,7 @@ final class SessionBridge {
 
     var state: LoginState { lifecycleStore.state }
     var worldInputController: WorldInputController { renderingSettingsStore.worldInputController }
+    var worldInputFocusController: WorldInputFocusController { renderingSettingsStore.worldInputFocusController }
     var pendingLoginDestination: SlurlDestination? { lifecycleStore.pendingLoginDestination }
     var startLocation: String { lifecycleStore.startLocation }
 
@@ -121,6 +132,12 @@ final class SessionBridge {
         )
 
         wireStoreCallbacks()
+        // Start observing physical Bluetooth / MFi game controllers on launch.
+        self.gameControllerBridge.start()
+        // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak voiceStore] interrupted in
+            voiceStore?.applyVoiceAudioInterrupted(interrupted)
+        }
         renderingSettingsStore.loadRememberedPreLoginSettings(account: lifecycleStore.rememberedAccount)
         lifecycleStore.refreshDiagnosticsState()
         lifecycleStore.flushBugReportsIfAutoSend()
@@ -139,6 +156,20 @@ final class SessionBridge {
         }
         lifecycleStore.onSceneBecameActive = { [weak self] in
             self?.resyncOnForeground()
+        }
+        lifecycleStore.onScenePhaseChanged = { [weak self] phase in
+            guard let self else { return }
+            switch phase {
+            case .background:
+                self.renderingSettingsStore.backgroundCacheEngine?.pause()
+            case .active:
+                self.renderingSettingsStore.backgroundCacheEngine?.resume()
+            case .inactive:
+                // Leave transient system overlays unhandled so timers do not thrash.
+                break
+            @unknown default:
+                break
+            }
         }
         lifecycleStore.onCapabilitiesChanged = { [weak self] caps in
             self?.commerceInventoryStore.applyCapabilities(caps)
@@ -224,7 +255,18 @@ final class SessionBridge {
             self?.session?.loadVoiceProcessingSettings(text: text)
         }
         voiceStore.onApplyCoreVoiceProcessing = { [weak self] settings in
-            self?.session?.updateVoiceProcessingSettings(settings: settings.toBase())
+            guard let self else { return }
+            self.session?.updateVoiceProcessingSettings(settings: settings.toBase())
+            self.voiceEngine?.applyVoiceProcessing(settings: settings)
+        }
+        voiceStore.onJoinLocalVoice = { [weak self] in
+            self?.joinLocalVoice()
+        }
+        voiceStore.onLeaveVoice = { [weak self] in
+            self?.leaveVoice()
+        }
+        voiceStore.onSetVoiceMicrophoneMuted = { [weak self] muted in
+            self?.session?.voice.setMicrophoneMuted(muted: muted)
         }
 
         // Camera & Director wiring
@@ -721,6 +763,18 @@ final class SessionBridge {
         )
         self.session = session
 
+        // U-32: install the concrete iOS WebRTC voice engine once per session
+        // creation, immediately after `self.session` is assigned.
+        self.voiceEngine?.release()
+        let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
+        session.voice.engine = engine
+        session.voice.gridKey = grid.key
+        self.voiceEngine = engine
+        self.voiceStore.applyVoiceCallState(.idle)
+        self.voiceStore.applyVoiceMicrophoneMuted(false)
+        self.voiceStore.applyVoiceListenOnly(false)
+        self.voiceStore.applyVoiceAudioInterrupted(false)
+
         // Clear any residual state before subscribing.
         flowSubscriptions.cancelAll()
         clearCoreCaches()
@@ -735,8 +789,12 @@ final class SessionBridge {
             Task { @MainActor in
                 if let error {
                     self.flowSubscriptions.cancelAll()
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.release()
+                    self.voiceEngine = nil
                     self.session = nil
                     self.clearCoreCaches()
+                    self.voiceStore.resetForLogout()
                     self.lifecycleStore.updateState(.failed(message: "Could not connect: \(error.localizedDescription)"))
                 } else {
                     let agentUuid = UUID(uuidString: result.agentId)
@@ -783,6 +841,9 @@ final class SessionBridge {
         session.logout { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
+                session.voice.engine = nil
+                self.voiceEngine?.release()
+                self.voiceEngine = nil
                 self.session = nil
                 DiagnosticsReporter.shared.clearContext()
                 self.resetAllStoresForLogout()
@@ -801,11 +862,90 @@ final class SessionBridge {
     }
 
     private func clearCoreCaches() {
+        latestCoreVoiceState = nil
+        latestVoiceFailureMessage = nil
         latestCoreOmnifilterSettings = nil
         latestCoreOffersById = [:]
         latestCoreScriptDialogsById = [:]
         latestCoreNoticesById = [:]
         latestCoreInvitesById = [:]
+    }
+
+    // MARK: - WebRTC Voice Call Actions
+
+    /// Join spatial (region/parcel) WebRTC voice. Requests microphone
+    /// permission on demand from the UI/bridge layer (never inside the
+    /// voice engine); if denied, joins in listen-only mode without
+    /// attaching a microphone track.
+    private func joinLocalVoice() {
+        guard let session else { return }
+        voiceStore.applyVoiceCallState(.connecting)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
+            self.voiceStore.applyVoiceListenOnly(!micGranted)
+            if !micGranted {
+                self.voiceStore.applyVoiceMicrophoneMuted(true)
+                session.voice.setMicrophoneMuted(muted: true)
+            }
+            session.voice.joinLocal(parcelLocalId: nil, primary: true) { [weak self] error in
+                guard let self else { return }
+                Task { @MainActor in
+                    if let error {
+                        self.voiceStore.applyVoiceCallState(.failed(error.localizedDescription))
+                    } else {
+                        self.syncVoiceCallState()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Leave the active WebRTC voice channel. Idempotent.
+    private func leaveVoice() {
+        guard let session else {
+            voiceStore.applyVoiceCallState(.idle)
+            voiceStore.applyVoiceListenOnly(false)
+            return
+        }
+        voiceStore.applyVoiceCallState(.closing)
+        session.voice.leave { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.voiceStore.applyVoiceListenOnly(false)
+                self.syncVoiceCallState()
+            }
+        }
+    }
+
+    private func syncVoiceCallState() {
+        guard let session else {
+            voiceStore.applyVoiceCallState(.idle)
+            voiceStore.applyVoiceMicrophoneMuted(false)
+            voiceStore.applyVoiceListenOnly(false)
+            return
+        }
+        voiceStore.applyVoiceMicrophoneMuted(session.voice.microphoneMuted)
+        guard let coreState = latestCoreVoiceState else {
+            voiceStore.applyVoiceCallState(.idle)
+            return
+        }
+        switch coreState {
+        case .idle:
+            voiceStore.applyVoiceCallState(.idle)
+        case .connecting:
+            voiceStore.applyVoiceCallState(.connecting)
+        case .connected:
+            voiceStore.applyVoiceCallState(.connected)
+        case .closing:
+            voiceStore.applyVoiceCallState(.closing)
+        case .closed:
+            voiceStore.applyVoiceCallState(.closed)
+        case .failed:
+            voiceStore.applyVoiceCallState(.failed(latestVoiceFailureMessage ?? "Voice connection failed"))
+        default:
+            voiceStore.applyVoiceCallState(.idle)
+        }
     }
 
     // MARK: - ScenePhase Foreground Resync (Requirement 8)
@@ -834,13 +974,33 @@ final class SessionBridge {
             }
         }
 
-        // 2. Voice availability & participants (StateFlows)
+        // 2. Voice availability, call state, failure & participants (StateFlows)
         FlowBridge.collectStateFlow(
             session.voice.availability,
             as: linkpoint_base.VoiceAvailability.self,
             in: flowSubscriptions
         ) { [weak voiceStore] core in
             voiceStore?.applyVoiceAvailability(Self.mapVoiceAvailability(core))
+        }
+
+        FlowBridge.collectStateFlow(
+            session.voice.failure,
+            as: String.self,
+            in: flowSubscriptions
+        ) { [weak self] failure in
+            guard let self else { return }
+            self.latestVoiceFailureMessage = failure
+            self.syncVoiceCallState()
+        }
+
+        FlowBridge.collectStateFlow(
+            session.voice.state,
+            as: linkpoint_base.VoiceSessionState.self,
+            in: flowSubscriptions
+        ) { [weak self] coreState in
+            guard let self else { return }
+            self.latestCoreVoiceState = coreState
+            self.syncVoiceCallState()
         }
 
         FlowBridge.collectStateFlow(

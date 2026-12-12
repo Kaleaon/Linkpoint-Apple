@@ -170,6 +170,7 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
     @ObservationIgnored var onQueueInSessionTeleport: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onSceneBecameActive: (() -> Void)?
+    @ObservationIgnored var onScenePhaseChanged: ((ScenePhase) -> Void)?
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
 #if canImport(linkpoint_base)
     @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String) -> Void)?
@@ -351,6 +352,7 @@ final class SessionLifecycleStore {
     // MARK: - Scene Lifecycle
 
     func scenePhaseChanged(_ phase: ScenePhase) {
+        onScenePhaseChanged?(phase)
         if phase == .active {
             onSceneBecameActive?()
         }
@@ -409,7 +411,7 @@ final class SessionLifecycleStore {
     }
 
     func flushBugReportsIfAutoSend() {
-        guard DiagnosticsSettings.autoSend else { return }
+        guard AutoBugReporter.shouldAutoUpload() else { return }
         flushBugReports()
     }
 

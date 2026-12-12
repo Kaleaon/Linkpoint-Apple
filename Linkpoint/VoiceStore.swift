@@ -12,6 +12,10 @@ final class VoiceStore {
     // MARK: - Voice Gate & Moderation State
 
     private(set) var voiceAvailability: VoiceAvailability = .unknown
+    private(set) var voiceCallState: VoiceCallState = .idle
+    private(set) var voiceMicrophoneMuted: Bool = false
+    private(set) var voiceListenOnly: Bool = false
+    private(set) var voiceAudioInterrupted: Bool = false
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
@@ -58,6 +62,9 @@ final class VoiceStore {
     @ObservationIgnored var onSetPeerMuted: ((String, Bool) -> Void)?
     @ObservationIgnored var onLoadCoreVoiceProcessing: ((String?) -> Void)?
     @ObservationIgnored var onApplyCoreVoiceProcessing: ((VoiceProcessingSettingsValue) -> Void)?
+    @ObservationIgnored var onJoinLocalVoice: (() -> Void)?
+    @ObservationIgnored var onLeaveVoice: (() -> Void)?
+    @ObservationIgnored var onSetVoiceMicrophoneMuted: ((Bool) -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -77,6 +84,51 @@ final class VoiceStore {
 
     func applyVoiceAvailability(_ availability: VoiceAvailability) {
         voiceAvailability = availability
+    }
+
+    func applyVoiceCallState(_ state: VoiceCallState) {
+        voiceCallState = state
+    }
+
+    func applyVoiceMicrophoneMuted(_ muted: Bool) {
+        voiceMicrophoneMuted = muted
+    }
+
+    func applyVoiceListenOnly(_ listenOnly: Bool) {
+        voiceListenOnly = listenOnly
+    }
+
+    func applyVoiceAudioInterrupted(_ interrupted: Bool) {
+        voiceAudioInterrupted = interrupted
+    }
+
+    func joinLocalVoice() {
+        guard hasActiveSession else { return }
+        voiceCallState = .connecting
+        onJoinLocalVoice?()
+    }
+
+    func leaveVoice() {
+        guard hasActiveSession else {
+            voiceCallState = .idle
+            voiceListenOnly = false
+            return
+        }
+        voiceCallState = .closing
+        onLeaveVoice?()
+    }
+
+    func setVoiceMicrophoneMuted(_ muted: Bool) {
+        guard !voiceListenOnly else {
+            voiceMicrophoneMuted = true
+            return
+        }
+        voiceMicrophoneMuted = muted
+        onSetVoiceMicrophoneMuted?(muted)
+    }
+
+    func toggleVoiceMicrophoneMute() {
+        setVoiceMicrophoneMuted(!voiceMicrophoneMuted)
     }
 
     func applyVoiceParticipants(_ participants: [VoiceParticipantRow]) {
@@ -260,6 +312,10 @@ final class VoiceStore {
     func resetForLogout() {
         hasActiveSession = false
         voiceAvailability = .unknown
+        voiceCallState = .idle
+        voiceMicrophoneMuted = false
+        voiceListenOnly = false
+        voiceAudioInterrupted = false
         voiceProcessingAccount = nil
         isVoiceModerator = false
         voiceParticipants = []

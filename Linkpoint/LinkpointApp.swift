@@ -271,6 +271,10 @@ struct ConnectedView: View {
                 .padding()
             }
             .background(theme.scheme.background.color)
+            .background(
+                WorldKeyCommandHostView(focusController: renderingSettingsStore.worldInputFocusController)
+                    .frame(width: 0, height: 0)
+            )
             .navigationTitle(theme.header("Linkpoint"))
             .onAppear(perform: refreshSessionStateOnAppear)
             .onChange(of: socialChatStore.groupTarget) { _, target in
@@ -314,9 +318,7 @@ struct ConnectedView: View {
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
         }
-        Text("Voice calls are not wired yet — this line reports the region's voice availability only.")
-            .linkpointFont(13)
-            .foregroundStyle(.secondary)
+        voiceCallControlsSection
         // Mirror cycle 177: the world placeholder is keyed by the
         // selected render backend (the trunk's
         // `key(renderEngineBackend)` in Root.kt) — when the Metal
@@ -349,6 +351,55 @@ struct ConnectedView: View {
             }
         }
         .id(renderingSettingsStore.renderBackend)
+    }
+
+    @ViewBuilder
+    private var voiceCallControlsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(voiceCallStatusLine)
+                .linkpointFont(13)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("voice_call_status_text")
+            if voiceStore.voiceAudioInterrupted {
+                Text("Voice audio interrupted by system audio session.")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if voiceStore.voiceCallState.isActive {
+                    Button("Leave voice") {
+                        voiceStore.leaveVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("voice_leave_button")
+
+                    Button(voiceStore.voiceMicrophoneMuted ? "Unmute mic" : "Mute mic") {
+                        voiceStore.toggleVoiceMicrophoneMute()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(voiceStore.voiceListenOnly)
+                    .accessibilityIdentifier("voice_mute_button")
+                } else {
+                    Button("Join voice") {
+                        voiceStore.joinLocalVoice()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(voiceStore.voiceAvailability != .webRTC || voiceStore.voiceCallState == .connecting)
+                    .accessibilityIdentifier("voice_join_button")
+                }
+            }
+        }
+    }
+
+    private var voiceCallStatusLine: String {
+        let base = voiceStore.voiceCallState.statusText
+        if voiceStore.voiceListenOnly && voiceStore.voiceCallState.isActive {
+            return "\(base) (Listen-only — microphone access denied)"
+        }
+        return base
     }
 
     @ViewBuilder

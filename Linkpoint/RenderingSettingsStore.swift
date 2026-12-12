@@ -164,6 +164,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // MARK: - App-Only Excluded-Type Settings (UIKit / App Target)
 
 #if canImport(UIKit)
+    @ObservationIgnored lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
     private(set) var animeshPreferences: AnimeshPreferences = .default
     private(set) var languagePreference: LanguagePreferenceValue = .default
     private(set) var languagePush: LanguagePushResult = .noSession
