@@ -103,6 +103,9 @@ final class SessionBridge {
     private var latestCoreRegionInfo: linkpoint_base.RegionInfo?
     private var latestCoreCameraState: linkpoint_base.CameraState?
 
+    /// Cached core TeleportSessionState from `session.teleportSession` StateFlow
+    /// read by `SessionBridgeNavigationDriver` on `NavigationCoordinator`'s polling ticks.
+    private(set) var latestCoreTeleportSession: TeleportSessionState?
     /// Cached core OmnifilterSettings from `session.omnifilterSettings` StateFlow
     /// so `exportOmnifilterRuleSet` never polls `.value_`.
     private var latestCoreOmnifilterSettings: linkpoint_base.OmnifilterSettings?
@@ -305,45 +308,10 @@ final class SessionBridge {
             self?.clearReconnectContextAndBackgroundTask()
         }
 
-        // Teleport <-> CameraDirector & Core wiring
-        teleportStore.onTeleportCompleted = { [weak self] in
-            self?.cameraDirectorStore.directorEndForTeleport()
-        }
-        teleportStore.onTeleportHomeRequested = { [weak self] in
-            self?.session?.teleportHome()
-        }
-        teleportStore.onTeleportToLandmarkRequested = { [weak self] itemId in
-            guard let self, let session = self.session, let id = Uuid.companion.parse(text: itemId) else {
-                return false
-            }
-            session.teleportToLandmark(landmarkId: id)
-            return true
-        }
-        teleportStore.onTeleportToSlurlRequested = { [weak self] dest in
-            self?.session?.teleport(
-                regionName: dest.region,
-                x: Float(dest.x),
-                y: Float(dest.y),
-                z: Float(dest.z)
-            )
-        }
-        teleportStore.onDispatchNamedRegionTeleport = { [weak self] regionName, x, y, z, attemptId in
-            self?.dispatchNamedRegionTeleport(regionName: regionName, x: x, y: y, z: z, attemptId: attemptId)
-        }
-        teleportStore.onDispatchRegionHandleTeleport = { [weak self] handle, x, y, z, attemptId in
-            self?.dispatchRegionHandleTeleport(handle: handle, x: x, y: y, z: z, attemptId: attemptId)
-        }
-        teleportStore.onDispatchCoreTeleport = { [weak self] target, attemptId in
-            self?.dispatchCoreTeleport(for: target, attemptId: attemptId)
-        }
-        teleportStore.onCancelCoreTeleportRequested = { [weak self] in
-            self?.session?.cancelTeleportSession()
-        }
+        // Minimap / Grid Search / Heading providers (teleport state & completion
+        // are owned exclusively by NavigationCoordinator).
         teleportStore.onRegionNameChanged = { [weak self] regionName in
             self?.lifecycleStore.updateConnectedRegionName(regionName)
-        }
-        teleportStore.onRadarTeleportStarted = { [weak self] in
-            self?.renderingSettingsStore.noteRadarTeleport()
         }
         teleportStore.groupMembershipsProvider = { [weak self] in
             self?.socialChatStore.groupMemberships ?? []
@@ -754,11 +722,11 @@ final class SessionBridge {
         commerceInventoryStore.onQueueTeleportPrompt = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
         }
-        commerceInventoryStore.onTeleportToLandmark = { [weak self] itemId, name in
-            self?.teleportStore.teleportToLandmark(itemId: itemId, name: name) ?? false
+        commerceInventoryStore.onTeleportToLandmark = { [weak self] itemId, _ in
+            self?.transportTeleportLandmark(id: itemId) ?? false
         }
         commerceInventoryStore.onTeleportHome = { [weak self] in
-            self?.teleportStore.teleportHome() ?? false
+            self?.transportTeleportHome() ?? false
         }
 
         // Social & Chat wiring
@@ -1405,6 +1373,7 @@ final class SessionBridge {
 
     private func clearCoreCaches() {
         latestCoreConnectionState = nil
+        latestCoreTeleportSession = nil
         latestCoreVoiceState = nil
         latestVoiceFailureMessage = nil
         latestCoreParcelVoice = nil
@@ -1417,25 +1386,42 @@ final class SessionBridge {
         latestCoreInvitesById = [:]
     }
 
-    private func dispatchNamedRegionTeleport(
+    // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
+
+    func transportTeleportHome() -> Bool {
+        guard case .connected = lifecycleStore.state, let session else { return false }
+        session.teleportHome()
+        return true
+    }
+
+    func transportTeleportLandmark(id: String) -> Bool {
+        guard case .connected = lifecycleStore.state,
+              let session,
+              let landmarkId = Uuid.companion.parse(text: id) else {
+            return false
+        }
+        session.teleportToLandmark(landmarkId: landmarkId)
+        return true
+    }
+
+    func transportTeleportNamedRegion(
         regionName: String,
         x: Float,
         y: Float,
         z: Float,
-        attemptId: Int64
-    ) {
+        gridHost: String?,
+        onAsyncFailure: @escaping (String) -> Void
+    ) -> Result<Void, NavigationTeleportError> {
+        _ = gridHost
         guard case .connected = lifecycleStore.state, let session else {
-            _ = teleportStore.failTeleportSession(attemptId: attemptId, error: "Not connected to Second Life")
-            return
+            return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
         }
         let currentRegion = teleportStore.minimapSnapshot?.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let isSameRegion = !currentRegion.isEmpty && currentRegion.caseInsensitiveCompare(regionName) == .orderedSame
         guard socialChatStore.cmdLinePreferences.enabled else {
-            _ = teleportStore.failTeleportSession(
-                attemptId: attemptId,
-                error: "Enable chat commands or use a landmark to teleport to \(regionName)."
-            )
-            return
+            return .failure(NavigationTeleportError(
+                message: "Enable chat commands or use a landmark to teleport to \(regionName)."
+            ))
         }
         let commandLine: String
         if isSameRegion {
@@ -1445,80 +1431,54 @@ final class SessionBridge {
             let word = socialChatStore.cmdLinePreferences.word(for: .teleportRegion)
             commandLine = "\(word) \(regionName)"
         }
-        session.sendChatLine(text: commandLine, chatType: 1, channel: 0) { [weak self] consumed, error in
-            guard let self else { return }
+        session.sendChatLine(text: commandLine, chatType: 1, channel: 0) { consumed, error in
             Task { @MainActor in
                 if let error {
-                    _ = self.teleportStore.failTeleportSession(
-                        attemptId: attemptId,
-                        error: MapSearchTeleportPolicy.slashTeleportFailure(
-                            regionName: regionName, reason: error.localizedDescription
-                        )
-                    )
+                    onAsyncFailure(MapSearchTeleportPolicy.slashTeleportFailure(
+                        regionName: regionName,
+                        reason: error.localizedDescription
+                    ))
                 } else if consumed?.boolValue != true {
-                    _ = self.teleportStore.failTeleportSession(
-                        attemptId: attemptId,
-                        error: MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: regionName)
-                    )
+                    onAsyncFailure(MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: regionName))
                 }
             }
         }
+        return .success(())
     }
 
-    private func dispatchRegionHandleTeleport(
+    func transportTeleportRegionHandle(
         handle: UInt64,
         x: Float,
         y: Float,
         z: Float,
-        attemptId: Int64
-    ) {
+        label: String,
+        onAsyncFailure: @escaping (String) -> Void
+    ) -> Result<Void, NavigationTeleportError> {
+        _ = label
         guard case .connected = lifecycleStore.state else {
-            _ = teleportStore.failTeleportSession(attemptId: attemptId, error: "Not connected to Second Life")
-            return
+            return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
         }
         if let currentHandle = teleportStore.minimapSnapshot?.regionHandle,
            currentHandle != 0,
            UInt64(bitPattern: currentHandle) == handle,
            let regionName = teleportStore.minimapSnapshot?.regionName, !regionName.isEmpty {
-            dispatchNamedRegionTeleport(regionName: regionName, x: x, y: y, z: z, attemptId: attemptId)
-            return
+            return transportTeleportNamedRegion(
+                regionName: regionName,
+                x: x,
+                y: y,
+                z: z,
+                gridHost: nil,
+                onAsyncFailure: onAsyncFailure
+            )
         }
-        _ = teleportStore.failTeleportSession(
-            attemptId: attemptId,
-            error: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport."
-        )
+        return .failure(NavigationTeleportError(
+            message: "Direct-handle teleport is not yet exported by the core runtime. Use a region name or SLurl to teleport."
+        ))
     }
 
-    private func dispatchCoreTeleport(for target: TeleportTarget, attemptId: Int64) {
-        switch target {
-        case .home:
-            session?.teleportHome()
-        case .landmark(let id, _):
-            if let landmarkId = Uuid.companion.parse(text: id), let session {
-                session.teleportToLandmark(landmarkId: landmarkId)
-            } else {
-                _ = teleportStore.failTeleportSession(
-                    attemptId: attemptId,
-                    error: "Landmark UUID is invalid or unavailable."
-                )
-            }
-        case .slurl(let dest):
-            dispatchNamedRegionTeleport(
-                regionName: dest.region,
-                x: Float(dest.x),
-                y: Float(dest.y),
-                z: Float(dest.z),
-                attemptId: attemptId
-            )
-        case .namedRegion(let regionName, let x, let y, let z, _):
-            dispatchNamedRegionTeleport(
-                regionName: regionName, x: x, y: y, z: z, attemptId: attemptId
-            )
-        case .regionHandle(let handle, let x, let y, let z, _):
-            dispatchRegionHandleTeleport(
-                handle: handle, x: x, y: y, z: z, attemptId: attemptId
-            )
-        }
+    func transportCancelTeleport() {
+        session?.cancelTeleportSession()
+        latestCoreTeleportSession = nil
     }
 
     // MARK: - WebRTC Spatial Voice Call Actions (SwiftPM WebRTC)
@@ -2396,14 +2356,14 @@ final class SessionBridge {
             voiceStore?.applyVoiceParticipants(rows)
         }
 
-        // 3. TeleportSession StateFlow (live phase transitions + Director stop on completion)
+        // 3. TeleportSession StateFlow (cached for NavigationCoordinator's single foreground observer)
         FlowBridge.collectStateFlow(
             session.teleportSession,
             as: linkpoint_base.TeleportSessionState.self,
             in: flowSubscriptions
-        ) { [weak teleportStore] core in
-            let mapped = core.map { Self.mapTeleportSessionState($0) }
-            teleportStore?.applyCoreTeleportSession(mapped)
+        ) { [weak self] core in
+            guard let self, self.session === session else { return }
+            self.latestCoreTeleportSession = core.map { Self.mapTeleportSessionState($0) }
         }
 
         // 4. Region, Parcel, Nearby, Friends StateFlows (Minimap + Voice auto-rejoin + Mention candidates)
