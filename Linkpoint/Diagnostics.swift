@@ -51,7 +51,7 @@ import FoundationNetworking
 
 /// The report kind, verbatim from the core BugReportKind
 /// (CRASH / ERROR / MANUAL). Raw values are the wire values.
-enum BugReportKind: String, Codable {
+enum BugReportKind: String, Codable, Sendable {
     case crash = "CRASH"
     case error = "ERROR"
     case manual = "MANUAL"
@@ -63,7 +63,7 @@ enum BugReportKind: String, Codable {
 /// Field order matches the core's declaration order. Equatable
 /// so LoginView can `.onChange` on the pending-crash prompt
 /// (mirror cycle 84, PR #20).
-struct BugReport: Codable, Identifiable, Equatable {
+struct BugReport: Codable, Identifiable, Equatable, Sendable {
     var schema: Int = 1
     var id: String
     var epochMs: Int64
@@ -84,71 +84,88 @@ struct BugReport: Codable, Identifiable, Equatable {
 }
 
 /// Strips secrets from any text before it enters a bug report.
-/// Covers credential assignments, Authorization headers, bare
-/// Bearer tokens, email addresses, URL credentials, capability
-/// URLs, and non-loopback IPv4 addresses (preserving 127.x.x.x
-/// for local OpenSim debug URLs).
+/// Pre-compiled ICU `NSRegularExpression` rules cover key/value
+/// assignments (including multi-word quoted values), auth and
+/// cookie headers, Second Life / OpenSim capability URLs (`/cap/`
+/// and `/caps/`), bare Bearer tokens, URL-embedded credentials,
+/// email addresses, and non-loopback IPv4 addresses (preserving
+/// `127.x.x.x`, `0.0.0.0`, and version strings like `v2.0.0.106`).
+/// All rules are synchronous, linear-time, and idempotent so
+/// capture and GitHub report building can both redact safely.
 enum ReportRedactor {
     static let redacted = "REDACTED"
 
-    /// password=hunter2 / token: abc / session-id = xyz / api_key "…" /
-    /// mfa_hash=… / mfa_token=… / bearer=… / cookie=… / circuit_code=…
+    /// Secret key names shared across quoted and unquoted assignment rules.
+    static let secretKeyNamesPattern =
+        #"password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id|mfa[-_ ]?hash|mfa[-_ ]?token|circuit[-_ ]?code|cookie|bearer"#
+
+    /// Double-quoted secret values (including spaces) up to the closing `"`.
+    static let doubleQuotedAssignmentPattern =
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*"|[ \t]+")([^"\r\n]++)(?=")"#
+    /// Single-quoted secret values (including spaces) up to the closing `'`.
+    static let singleQuotedAssignmentPattern =
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*'|[ \t]+')([^'\r\n]++)(?=')"#
+    /// Unquoted fallback: password=hunter2 / token: abc / mfa_hash=xyz / circuit_code: 123
     static let assignmentPattern =
-        #"(?i)(password|passwd|pwd|token|secret|api[-_ ]?key|session[-_ ]?id|secure[-_ ]?session[-_ ]?id|mfa[-_ ]?hash|mfa[-_ ]?token|bearer|cookie|circuit[-_ ]?code)(\s*["']?\s*[:=]\s*["']?|\s+["'])([^\s"'&,\]]+)"#
+        "(?i)(\(secretKeyNamesPattern))" + #"([ \t]*["']?[ \t]*[:=][ \t]*["']?|[ \t]+["'])([^\s"'&,\]]+)"#
     /// Authorization: Bearer abc.def / Authorization: Basic …
     static let authHeaderPattern =
-        #"(?i)(authorization\s*:\s*)(\S+(\s+\S+)?)"#
-    /// Bare Bearer tokens without an Authorization header.
-    static let bearerPattern =
-        #"(?i)\b(bearer\s+)(?!REDACTED\b)([A-Za-z0-9._~+/=-]{4,})"#
-    /// URL embedded credentials: https://user:pass@host
+        #"(?i)(authorization[ \t]*:[ \t]*)(\S+([ \t]+\S+)?)"#
+    /// Cookie: sid=abc; … / Set-Cookie: session_id=…
+    static let cookieHeaderPattern =
+        #"(?i)\b((?:set-)?cookie[ \t]*:[ \t]*)([^\r\n]+)"#
+    /// Second Life / OpenSim capability URLs: /cap/<token> or /caps/<token>
+    static let capUrlPattern =
+        #"(?i)(/(?:cap|caps)/)([^\s"'<>?&#)\]/]+)"#
+    /// Bare Bearer <token> strings outside Authorization headers.
+    static let bearerTokenPattern =
+        #"(?i)\b(bearer[ \t]+)([^\s"'&,\]]+)"#
+    /// URL-embedded credentials: scheme://user:pass@host
     static let urlCredentialsPattern =
-        #"(?i)([a-z][a-z0-9+.-]*://)([^/\s@:]+:[^/\s@]+)(@)"#
-    /// Second Life / OpenSim capability URLs: https://host/cap/<token> or /caps/<token>
-    static let capabilityUrlPattern =
-        #"(?i)(https?://[^\s"'<>]+/(?:cap|caps)/)([^\s"'<>?&#)\]]+)"#
+        #"\b([a-zA-Z][a-zA-Z0-9+.-]*+://)[^\s/@:]++:[^\s/@]++@"#
     /// Email addresses: user@example.com (skipping REDACTED@ from urlCredentialsPattern).
     static let emailPattern =
         #"\b(?!REDACTED@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"#
-    /// Non-loopback IPv4 addresses (127.x.x.x is preserved for local OpenSim debug URLs).
+    /// Non-loopback IPv4 addresses (preserves 127.x.x.x loopback, 0.0.0.0, and version strings like v2.0.0.106).
     static let ipv4Pattern =
-        #"(?<![A-Za-z0-9.])(?!127\.)(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
+        #"(?<![A-Za-z0-9.])(?!127\.|0\.0\.0\.0(?![0-9.]))(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![0-9.])"#
 
     /// Compiled once. `try!` is deliberate: these are fixed
-    /// literal patterns (ICU syntax); a compile failure must crash
-    /// loudly at first use, never silently pass secrets through
-    /// unredacted.
+    /// literal patterns (ICU syntax); a compile failure must
+    /// crash loudly at first use, never silently pass secrets
+    /// through unredacted.
+    static let doubleQuotedAssignment = try! NSRegularExpression(pattern: doubleQuotedAssignmentPattern)
+    static let singleQuotedAssignment = try! NSRegularExpression(pattern: singleQuotedAssignmentPattern)
     static let assignment = try! NSRegularExpression(pattern: assignmentPattern)
     static let authHeader = try! NSRegularExpression(pattern: authHeaderPattern)
-    static let bearer = try! NSRegularExpression(pattern: bearerPattern)
+    static let cookieHeader = try! NSRegularExpression(pattern: cookieHeaderPattern)
+    static let capUrl = try! NSRegularExpression(pattern: capUrlPattern)
+    static let bearerToken = try! NSRegularExpression(pattern: bearerTokenPattern)
     static let urlCredentials = try! NSRegularExpression(pattern: urlCredentialsPattern)
-    static let capabilityUrl = try! NSRegularExpression(pattern: capabilityUrlPattern)
     static let email = try! NSRegularExpression(pattern: emailPattern)
     static let ipv4 = try! NSRegularExpression(pattern: ipv4Pattern)
 
+    private static let rules: [(regex: NSRegularExpression, template: String)] = [
+        (urlCredentials, "$1" + redacted + "@"),
+        (capUrl, "$1" + redacted),
+        (authHeader, "$1" + redacted),
+        (cookieHeader, "$1" + redacted),
+        (doubleQuotedAssignment, "$1$2" + redacted),
+        (singleQuotedAssignment, "$1$2" + redacted),
+        (assignment, "$1$2" + redacted),
+        (bearerToken, "$1" + redacted),
+        (email, redacted),
+        (ipv4, redacted),
+    ]
+
     static func redact(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
         var out = text
-        out = urlCredentials.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted + "$3")
-        out = capabilityUrl.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted)
-        out = assignment.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1$2" + redacted)
-        out = authHeader.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted)
-        out = bearer.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: "$1" + redacted)
-        out = email.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: redacted)
-        out = ipv4.stringByReplacingMatches(
-            in: out, options: [], range: NSRange(out.startIndex..., in: out),
-            withTemplate: redacted)
+        for rule in rules {
+            let range = NSRange(out.startIndex..., in: out)
+            out = rule.regex.stringByReplacingMatches(
+                in: out, options: [], range: range, withTemplate: rule.template)
+        }
         return out
     }
 
@@ -164,8 +181,8 @@ enum ReportRedactor {
         return out
     }
 
-    /// Secret-key rule: a context KEY containing one of these
-    /// secret identifiers redacts the whole value.
+    /// Context KEY rule: a key containing any of these secret
+    /// tokens redacts the entire value.
     static func isSecretKey(_ key: String) -> Bool {
         let normalized = key.lowercased()
             .replacingOccurrences(of: "-", with: "")
@@ -175,11 +192,11 @@ enum ReportRedactor {
             || normalized.contains("secret")
             || normalized.contains("session")
             || normalized.contains("apikey")
-            || normalized.contains("mfahash")
-            || normalized.contains("mfatoken")
-            || normalized.contains("bearer")
+            || normalized.contains("mfa")
             || normalized.contains("cookie")
-            || normalized.contains("circuitcode")
+            || normalized.contains("circuit")
+            || normalized.contains("bearer")
+            || normalized.contains("cap")
     }
 }
 
@@ -294,13 +311,37 @@ enum DiagnosticsSettings {
         return override.isEmpty ? defaultEndpoint : override
     }
 
-    /// Non-empty `https://` or loopback `http://` endpoint.
-    static func isValidEndpoint(_ raw: String) -> Bool {
+    /// Validates a diagnostics collector endpoint using `URLComponents`.
+    /// Accepts only `https` with a non-empty host, or `http` with an exact
+    /// loopback host (`127.0.0.1`, `localhost`, or `::1`), and rejects any
+    /// URL with embedded credentials (`user` or `password`).
+    static func validatedEndpointURL(from raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
-        return trimmed.hasPrefix("https://")
-            || trimmed.hasPrefix("http://127.0.0.1")
-            || trimmed.hasPrefix("http://localhost")
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              components.user == nil,
+              components.password == nil,
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
+        switch scheme {
+        case "https":
+            return components.url
+        case "http":
+            guard host == "127.0.0.1" || host == "localhost" || host == "::1" else {
+                return nil
+            }
+            return components.url
+        default:
+            return nil
+        }
+    }
+
+    /// Non-empty `https://` or loopback `http://` endpoint validated via `URLComponents`.
+    static func isValidEndpoint(_ raw: String) -> Bool {
+        validatedEndpointURL(from: raw) != nil
     }
 
     /// True when both a valid collector endpoint and a non-empty
@@ -465,6 +506,18 @@ enum DiagnosticsStore {
         }
         let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return id.isEmpty ? nil : id
+    }
+
+    /// Read one queued report's JSON text directly by id without
+    /// scanning the `bug-reports/` directory. Returns nil when
+    /// the file does not exist or cannot be read as UTF-8.
+    static func load(id: String) -> String? {
+        guard !id.isEmpty,
+              let url = fileURL(id: id),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        return text
     }
 
     /// All queued report JSON texts, oldest first (ids start with
@@ -636,6 +689,19 @@ final class DiagnosticsReporter {
         return DiagnosticsStore.count() + fallback
     }
 
+    /// Look up a single queued report by id without scanning the
+    /// entire `bug-reports/` directory. Returns nil when no file
+    /// exists for `id` or the file cannot be decoded.
+    func pendingReport(id: String) -> BugReport? {
+        guard let json = DiagnosticsStore.load(id: id),
+              let data = json.data(using: .utf8),
+              let report = try? JSONDecoder().decode(BugReport.self, from: data),
+              report.id == id else {
+            return nil
+        }
+        return report
+    }
+
     /// The queued reports, oldest first. A file that does not
     /// decode as a BugReport is skipped — a half-written file
     /// must never break the sheet.
@@ -704,8 +770,26 @@ final class DiagnosticsReporter {
         }
         var sent = 0
         let endpoint = DiagnosticsSettings.effectiveEndpoint
-        let authKey = DiagnosticsSettings.authKey
-        guard DiagnosticsSettings.isCollectorConfigured(endpoint: endpoint, authKey: authKey) else {
+        let trimmedEndpoint = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedEndpoint.isEmpty {
+            let remaining = pendingCount
+            if remaining == 0 {
+                setLastFlushDescription("Nothing to send")
+            } else {
+                setLastFlushDescription("Collector not configured — \(remaining) report(s) queued locally")
+            }
+            return 0
+        }
+        guard let url = DiagnosticsSettings.validatedEndpointURL(from: trimmedEndpoint) else {
+            let remaining = pendingCount
+            let description = remaining == 0
+                ? "Invalid endpoint — must use HTTPS or loopback HTTP"
+                : "Invalid endpoint — \(remaining) report(s) still queued"
+            setLastFlushDescription(description)
+            return 0
+        }
+        let authKey = DiagnosticsSettings.authKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !authKey.isEmpty else {
             let remaining = pendingCount
             if remaining == 0 {
                 setLastFlushDescription("Nothing to send")
@@ -715,8 +799,7 @@ final class DiagnosticsReporter {
             return 0
         }
         for (id, json) in DiagnosticsStore.loadAll() {
-            guard let url = URL(string: endpoint),
-                  let body = json.data(using: .utf8) else {
+            guard let body = json.data(using: .utf8) else {
                 break
             }
             var request = URLRequest(url: url)
