@@ -386,9 +386,69 @@ final class ClientAoTests: XCTestCase {
         reloaded.setAccount("Somebody Else")
         XCTAssertEqual(reloaded.profile, .viewerDefaults)
         // Sanitiser: path separators and ".." cannot
-        // escape the account directory.
+        // escape the account directory, and matches AccountFileStore.
         XCTAssertEqual(ClientAoFile.sanitizeAccount("../../x"), ".._.._x")
         XCTAssertEqual(ClientAoFile.sanitizeAccount("First Last"), "First_Last")
+        XCTAssertEqual(
+            ClientAoFile.sanitizeAccount("First  Last"),
+            AccountFileStore.sanitize("First  Last", policy: .preserveUnderscoreRuns)
+        )
+    }
+
+    @MainActor
+    func testStoreLegacyUppercaseFallbackAndMigrationOnSave() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClientAoTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let account = "Legacy AO Resident"
+        let legacyURL = try XCTUnwrap(ClientAoFile.legacyFileURL(for: account, rootDirectory: tempRoot))
+        let canonicalURL = try XCTUnwrap(ClientAoFile.fileURL(for: account, rootDirectory: tempRoot))
+        XCTAssertTrue(legacyURL.path.contains("/Linkpoint/ClientAo/Legacy_AO_Resident/ao_profile.txt"))
+        XCTAssertTrue(canonicalURL.path.contains("/linkpoint/client-ao/Legacy_AO_Resident/ao_profile.txt"))
+
+        let legacyProfile = ClientAoProfile(enabled: true, activeSetId: "legacy", sets: [
+            ClientAoSet(id: "legacy", name: "Legacy Set", slots: [.stand: [stand1]], standCycleSeconds: 30),
+        ])
+        try FileManager.default.createDirectory(
+            at: legacyURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try ClientAoCodec.encode(legacyProfile).write(to: legacyURL, atomically: true, encoding: .utf8)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: canonicalURL.path))
+
+        // Loading falls back to the legacy uppercase Linkpoint/ClientAo path.
+        let store = ClientAoStore(account: account, rootDirectory: tempRoot)
+        XCTAssertEqual(store.profile, legacyProfile)
+
+        // Saving writes to the canonical lowercase linkpoint/client-ao path.
+        store.setEnabled(false)
+        XCTAssertNil(store.lastError)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: canonicalURL.path))
+
+        // Subsequent loads read the canonical path rather than the stale legacy file.
+        let reloaded = ClientAoStore(account: account, rootDirectory: tempRoot)
+        XCTAssertFalse(reloaded.profile.enabled)
+        XCTAssertEqual(reloaded.profile.activeSetId, "legacy")
+    }
+
+    @MainActor
+    func testStoreSaveErrorPopulatesLastError() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClientAoErrorTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        // A regular file at the root blocks directory creation and forces a write error.
+        let blockingFile = tempRoot.appendingPathComponent("blocked-root", isDirectory: false)
+        try Data("block".utf8).write(to: blockingFile)
+
+        let store = ClientAoStore(account: "Error Resident", rootDirectory: blockingFile)
+        XCTAssertNil(store.lastError)
+        store.setEnabled(true)
+        XCTAssertNotNil(store.lastError)
+        XCTAssertTrue(store.lastError?.hasPrefix("Could not save the AO profile (") == true)
     }
 
     @MainActor

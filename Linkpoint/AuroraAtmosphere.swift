@@ -225,10 +225,10 @@ enum AuroraAtmosphere {
         let lz = l.z
 
         // Camera orthonormal basis in Z-up region coordinates.
-        let fwd = normalizeOrDefault(cameraPose.center - cameraPose.eye, SIMD3<Float>(1, 0, 0))
-        let upHint = normalizeOrDefault(cameraPose.up, SIMD3<Float>(0, 0, 1))
-        let right = normalizeOrDefault(cross(fwd, upHint), SIMD3<Float>(0, -1, 0))
-        let camUp = normalizeOrDefault(cross(right, fwd), SIMD3<Float>(0, 0, 1))
+        let fwd = SceneMath.normalized(cameraPose.center - cameraPose.eye, eps: 1e-5, fallback: SIMD3<Float>(1, 0, 0))
+        let upHint = SceneMath.normalized(cameraPose.up, eps: 1e-5, fallback: SIMD3<Float>(0, 0, 1))
+        let right = SceneMath.normalized(simd_cross(fwd, upHint), eps: 1e-5, fallback: SIMD3<Float>(0, -1, 0))
+        let camUp = SceneMath.normalized(simd_cross(right, fwd), eps: 1e-5, fallback: SIMD3<Float>(0, 0, 1))
 
         let forwardDot = dot(fwd, l)
         let rightDot = dot(right, l)
@@ -382,17 +382,5 @@ enum AuroraAtmosphere {
     /// the tests can pin it directly).
     static func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
         SceneMath.smoothstep(edge0, edge1, x)
-    }
-
-    private static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3<Float>(
-            a.y * b.z - a.z * b.y,
-            a.z * b.x - a.x * b.z,
-            a.x * b.y - a.y * b.x)
-    }
-
-    private static func normalizeOrDefault(_ v: SIMD3<Float>, _ fallback: SIMD3<Float>) -> SIMD3<Float> {
-        let len = length(v)
-        return len > 1e-5 ? v / len : fallback
     }
 }

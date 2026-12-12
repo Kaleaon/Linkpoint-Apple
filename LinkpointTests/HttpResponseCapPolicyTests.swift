@@ -16,6 +16,10 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         XCTAssertEqual(HttpResponseCapPolicy.maxErrorResponseBytes, 64 * 1024)
         XCTAssertEqual(HttpResponseCapPolicy.maxHeaderBytes, 64 * 1024)
         XCTAssertEqual(HttpResponseCapPolicy.maxCapabilityResponseBytes, 1 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxLoginResponseBytes, 16 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxSeedResponseBytes, 8 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxEventQueueResponseBytes, 8 * 1024 * 1024)
+        XCTAssertEqual(HttpResponseCapPolicy.maxGridInfoResponseBytes, 1 * 1024 * 1024)
         XCTAssertEqual(HttpResponseCapPolicy.maxSoundBytes, 4 * 1024 * 1024)
         XCTAssertEqual(HttpResponseCapPolicy.maxTextureResponseBytes, 32 * 1024 * 1024)
         XCTAssertEqual(HttpResponseCapPolicy.maxMeshResponseBytes, 32 * 1024 * 1024)
@@ -63,6 +67,40 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         XCTAssertThrowsError(
             try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 1, limit: 40 * 1024)) {
             XCTAssertEqual($0 as? HttpResponseCapError, .bodyExceeds(limit: 40 * 1024))
+        }
+    }
+
+    // Mirror cycle 503 (Android ce10de8b): account-scaled
+    // login / seed / event-queue bodies clear 1 MiB;
+    // small fixed-shape replies stay capped.
+    func testLoginSeedEventQueueCaps503() {
+        let mib = 1024 * 1024
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: mib + 1, domain: .loginXmlRpc))
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: 16 * mib, domain: .loginXmlRpc))
+        XCTAssertFalse(HttpResponseCapPolicy.accepts(bodyBytes: 16 * mib + 1, domain: .loginXmlRpc))
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: mib + 1, domain: .seedCapability))
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: 8 * mib, domain: .seedCapability))
+        XCTAssertFalse(HttpResponseCapPolicy.accepts(bodyBytes: 8 * mib + 1, domain: .seedCapability))
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: mib + 1, domain: .eventQueue))
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: 8 * mib, domain: .eventQueue))
+        XCTAssertFalse(HttpResponseCapPolicy.accepts(bodyBytes: 8 * mib + 1, domain: .eventQueue))
+        XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: mib, domain: .smallCapability))
+        XCTAssertFalse(HttpResponseCapPolicy.accepts(bodyBytes: mib + 1, domain: .smallCapability))
+        XCTAssertFalse(HttpResponseCapPolicy.accepts(bodyBytes: mib + 1, domain: .gridInfo))
+        XCTAssertFalse(HttpResponseCapPolicy.accepts(bodyBytes: -1, domain: .loginXmlRpc))
+        XCTAssertEqual(HttpResponseCapPolicy.cap(for: .loginXmlRpc),
+                       HttpResponseCapPolicy.defaultMaxResponseBytes)
+    }
+
+    func testAccumulateRejectsNegativeAndOverflow() {
+        XCTAssertThrowsError(
+            try HttpResponseCapPolicy.accumulate(total: -1, chunkCount: 1, limit: 1024)) {
+            XCTAssertEqual($0 as? HttpResponseCapError,
+                           .invalidAccumulation(total: -1, chunkCount: 1))
+        }
+        XCTAssertThrowsError(
+            try HttpResponseCapPolicy.accumulate(total: 0, chunkCount: Int.max, limit: 1024)) {
+            XCTAssertEqual($0 as? HttpResponseCapError, .bodyExceeds(limit: 1024))
         }
     }
 
