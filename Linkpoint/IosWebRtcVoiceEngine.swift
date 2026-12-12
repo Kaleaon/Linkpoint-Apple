@@ -68,11 +68,19 @@ final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
         lock.unlock()
 
         do {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .voiceChat,
-                options: [.allowBluetooth, .defaultToSpeaker]
-            )
+            if IosWebRtcVoiceEngine.hasMicrophonePermission {
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .voiceChat,
+                    options: [.allowBluetooth, .defaultToSpeaker]
+                )
+            } else {
+                try session.setCategory(
+                    .playback,
+                    mode: .voiceChat,
+                    options: []
+                )
+            }
             try session.setActive(true)
         } catch {
             // Best-effort: never crash join if another audio route interrupts.
@@ -879,6 +887,40 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
 
     func disconnectAllForBackground() {
         closeActivePeerConnections()
+    }
+
+    // MARK: - CallKit / AVAudioSession coordination
+
+    /// Forwards `AVAudioSession` activation (from CallKit's
+    /// `CXProviderDelegate.provider(_:didActivate:)` or direct activation)
+    /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
+    /// CallKit's delegate queue.
+    static func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+        let rtcAudio = RTCAudioSession.sharedInstance()
+        rtcAudio.lockForConfiguration()
+        rtcAudio.audioSessionDidActivate(audioSession)
+        rtcAudio.isAudioEnabled = true
+        rtcAudio.unlockForConfiguration()
+    }
+
+    /// Forwards `AVAudioSession` deactivation (from CallKit's
+    /// `CXProviderDelegate.provider(_:didDeactivate:)` or call teardown)
+    /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
+    /// CallKit's delegate queue.
+    static func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+        let rtcAudio = RTCAudioSession.sharedInstance()
+        rtcAudio.lockForConfiguration()
+        rtcAudio.isAudioEnabled = false
+        rtcAudio.audioSessionDidDeactivate(audioSession)
+        rtcAudio.unlockForConfiguration()
+    }
+
+    func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+        Self.handleAudioSessionDidActivate(audioSession)
+    }
+
+    func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+        Self.handleAudioSessionDidDeactivate(audioSession)
     }
 
     // MARK: - Internal peer construction

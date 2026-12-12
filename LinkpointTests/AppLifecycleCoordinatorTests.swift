@@ -318,7 +318,9 @@ final class AppLifecycleCoordinatorTests: XCTestCase {
         let micDesc = info["NSMicrophoneUsageDescription"] as? String ?? ""
         XCTAssertFalse(micDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-        XCTAssertNil(info["UIBackgroundModes"])
+        let backgroundModes = info["UIBackgroundModes"] as? [String] ?? []
+        XCTAssertEqual(backgroundModes, ["audio"])
+        XCTAssertFalse(backgroundModes.contains("voip"))
 
         let bridge = SessionBridge()
         bridge.clearLiveSessionState(nextState: .failed(message: AppLifecycleCoordinator.suspendedDisconnectMessage))

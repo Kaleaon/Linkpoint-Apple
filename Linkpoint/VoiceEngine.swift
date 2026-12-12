@@ -266,10 +266,13 @@ enum VoiceEngineContract {
     /// dedicated per-participant tracks when present.
     static let perParticipantVolumeTodo = "stasel/WebRTC 159.0.0: server-side SLData ug gain maps (mixed stream)"
 
-    /// Background audio — foreground-only: no `UIBackgroundModes`
-    /// `audio` entitlement is declared. On background suspension the
-    /// shell pauses the 10 Hz spatial tick and cleanly closes the
-    /// active peer connection while preserving spatial rejoin intent
-    /// for return to the foreground.
-    static let backgroundAudioDecision = "foreground-only"
+    /// Background audio — active-call audio only: `Info.plist` declares
+    /// `UIBackgroundModes` = `["audio"]` (never `voip`/PushKit) paired with
+    /// CallKit (`CXProvider` / `CXCallController`) so active spatial and
+    /// group WebRTC calls continue across screen locks and app switches.
+    /// Entering `.background` during an active call pauses the 10 Hz spatial
+    /// tick while keeping peer connections and `AVAudioSession` live; ending
+    /// the call immediately deactivates `AVAudioSession` so idle sessions
+    /// comply with Apple App Store Review Guideline 2.5.4.
+    static let backgroundAudioDecision = "active-call-audio"
 }

@@ -128,6 +128,7 @@ let package = Package(
                 "TextModePreferences.swift",
                 "TextModeView.swift",
                 "ViewerNoticeBannerView.swift",
+                "VoiceCallKitCoordinator.swift",
                 "VoiceMixerView.swift",
                 "VoiceModerationView.swift",
                 "WorldAccessibility.swift",
