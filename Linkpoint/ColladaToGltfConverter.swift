@@ -132,7 +132,7 @@ enum ColladaToGltfConverter {
         let rotateXUp = options.convertToYUp && upAxis == "X_UP"
 
         // 2. Parse <library_effects> and <library_materials>.
-        let effectsById = parseEffects(doc.descendants(named: "effect"))
+        let effectsById = try parseEffects(doc.descendants(named: "effect"))
         var materials: [ColladaMaterialInfo] = []
         var materialIndexById: [String: Int] = [:]
         for matEl in doc.descendants(named: "material") {
@@ -178,14 +178,17 @@ enum ColladaToGltfConverter {
             renormalizeProvidedNormals: true,
             zeroNormalFallback: SceneMath.Vec3(0, 1, 0)
         )
-        let primitives: [PrimitiveWithMaterial] = ColladaMeshParser
-            .parseGeometries(in: doc, options: parseOptions)
+        let primitives: [PrimitiveWithMaterial] = try ColladaMeshParser
+            .parseGeometries(
+                in: doc,
+                options: parseOptions,
+                wrapError: AssetUploadError.conversionFailed
+            )
             .map { parsed in
                 let matIdx = symbolToMaterialIdx[parsed.materialSymbol]
                     ?? materialIndexById[parsed.materialSymbol]
                 return PrimitiveWithMaterial(submesh: parsed.submesh, materialIndex: matIdx)
             }
-
         guard !primitives.isEmpty else { throw AssetUploadError.noTriangulatedGeometry }
 
         let modelName: String = {
@@ -194,7 +197,7 @@ enum ColladaToGltfConverter {
             guard let raw, !raw.isEmpty else { return "ColladaMesh" }
             return raw
         }()
-        let (gltfJson, glbBytes) = packGlb(modelName: modelName, primitives: primitives.map { (submesh: $0.submesh, materialIndex: $0.materialIndex) }, materials: materials)
+        let (gltfJson, glbBytes) = try packGlb(modelName: modelName, primitives: primitives.map { (submesh: $0.submesh, materialIndex: $0.materialIndex) }, materials: materials)
         let parsedModel = ParsedModel(name: modelName, submeshes: primitives.map { $0.submesh })
 
         // Pre-flight 3D asset diagnostics (reversed normals, inverted UVs, degenerate geometry).
@@ -234,7 +237,7 @@ enum ColladaToGltfConverter {
         modelName: String,
         primitives: [(submesh: SubmeshInput, materialIndex: Int?)],
         materials: [ColladaMaterialInfo]
-    ) -> (String, Data) {
+    ) throws -> (String, Data) {
         var bin = Data()
         var bufferViews: [BufferViewDef] = []
         var accessors: [AccessorDef] = []
@@ -321,10 +324,20 @@ enum ColladaToGltfConverter {
             var maxX = -Float.infinity, maxY = -Float.infinity, maxZ = -Float.infinity
             for i in 0..<vCount {
                 let x = sm.positions[i * 3], y = sm.positions[i * 3 + 1], z = sm.positions[i * 3 + 2]
+                guard x.isFinite, y.isFinite, z.isFinite else {
+                    throw AssetUploadError.conversionFailed("Non-finite vertex position in glTF accessor bounds")
+                }
                 minX = min(minX, x); minY = min(minY, y); minZ = min(minZ, z)
                 maxX = max(maxX, x); maxY = max(maxY, y); maxZ = max(maxZ, z)
             }
-            if !minX.isFinite { minX = 0; minY = 0; minZ = 0; maxX = 0; maxY = 0; maxZ = 0 }
+            if vCount == 0 {
+                minX = 0; minY = 0; minZ = 0; maxX = 0; maxY = 0; maxZ = 0
+            } else {
+                guard minX.isFinite, minY.isFinite, minZ.isFinite,
+                      maxX.isFinite, maxY.isFinite, maxZ.isFinite else {
+                    throw AssetUploadError.conversionFailed("Non-finite glTF accessor min/max bounds")
+                }
+            }
 
             let posBv = appendFloats(sm.positions, target: targetArrayBuffer)
             let posAcc = accessors.count
@@ -387,7 +400,15 @@ enum ColladaToGltfConverter {
             return a
         }
 
-        let compactJson = try! JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        guard JSONSerialization.isValidJSONObject(root) else {
+            throw AssetUploadError.conversionFailed("Failed to serialize glTF JSON: invalid JSON object")
+        }
+        let compactJson: Data
+        do {
+            compactJson = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        } catch {
+            throw AssetUploadError.conversionFailed("Failed to serialize glTF JSON: \(error.localizedDescription)")
+        }
         let jsonPadding = (4 - (compactJson.count % 4)) % 4
         let paddedJsonLen = compactJson.count + jsonPadding
         let totalLen = 12 + 8 + paddedJsonLen + 8 + binBytes.count
@@ -414,7 +435,7 @@ enum ColladaToGltfConverter {
 
     // MARK: - Effects
 
-    private static func parseEffects(_ effectNodes: [XmlElement]) -> [String: ColladaMaterialInfo] {
+    private static func parseEffects(_ effectNodes: [XmlElement]) throws -> [String: ColladaMaterialInfo] {
         var out: [String: ColladaMaterialInfo] = [:]
         for eff in effectNodes {
             guard let id = eff.attributes["id"], !id.isEmpty else { continue }
@@ -422,10 +443,23 @@ enum ColladaToGltfConverter {
                   let tech = profile.firstChild(named: "technique") else { continue }
             guard let shader = tech.firstChild(named: "phong") ?? tech.firstChild(named: "blinn")
                     ?? tech.firstChild(named: "lambert") ?? tech.firstChild(named: "constant") else { continue }
-            let diffuseColor = shader.firstChild(named: "diffuse")?.firstChild(named: "color").map { ColladaMeshParser.parseFloatList($0.text) }
-            let emissionColor = shader.firstChild(named: "emission")?.firstChild(named: "color").map { ColladaMeshParser.parseFloatList($0.text) }
-            let shininess = shader.firstChild(named: "shininess")?.firstChild(named: "float")
-                .flatMap { Float($0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            let diffuseColor = try (shader.firstChild(named: "diffuse")?.firstChild(named: "color")).map {
+                try ColladaMeshParser.parseFloatList($0.text, wrapError: AssetUploadError.conversionFailed)
+            }
+            let emissionColor = try (shader.firstChild(named: "emission")?.firstChild(named: "color")).map {
+                try ColladaMeshParser.parseFloatList($0.text, wrapError: AssetUploadError.conversionFailed)
+            }
+            let shininess: Float?
+            if let shininessText = shader.firstChild(named: "shininess")?.firstChild(named: "float")?.text
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               let parsed = Float(shininessText) {
+                guard parsed.isFinite else {
+                    throw AssetUploadError.conversionFailed("Non-finite shininess value '\(shininessText)' in Collada material")
+                }
+                shininess = parsed
+            } else {
+                shininess = nil
+            }
             let baseColor: [Float]
             if let diffuseColor, diffuseColor.count >= 3 {
                 baseColor = [
@@ -496,18 +530,14 @@ enum ColladaMeshParser {
         let materialSymbol: String
     }
 
-    /// Pre-scan raw XML bytes for forbidden `<!DOCTYPE` / `<!ENTITY` declarations
-    /// (first 8192 bytes, case-insensitive) and parse into an `XmlElement` tree.
+    /// Parse raw XML bytes into an `XmlElement` tree. `XmlElement.parse`
+    /// enforces full-payload encoding-aware DOCTYPE/ENTITY rejection,
+    /// XMLParserDelegate DTD abort callbacks, and XML byte/element/depth/text
+    /// resource caps.
     static func parseXmlDocument(
         _ xmlBytes: Data,
         wrapError: (String) -> Error
     ) throws -> XmlElement {
-        // Hardening: reject DOCTYPE / ENTITY declarations before parsing
-        // (trunk: disallow-doctype-decl + external entities disabled).
-        let headText = String(decoding: xmlBytes.prefix(8192), as: UTF8.self).uppercased()
-        if headText.contains("<!DOCTYPE") || headText.contains("<!ENTITY") {
-            throw wrapError("Invalid Collada (.dae) XML: DOCTYPE / ENTITY declarations are not allowed")
-        }
         do {
             return try XmlElement.parse(xmlBytes)
         } catch {
@@ -519,8 +549,9 @@ enum ColladaMeshParser {
     /// `<polylist>` primitives and deduplicating vertices by `pi/ni/ui`.
     static func parseGeometries(
         in doc: XmlElement,
-        options: Options = Options()
-    ) -> [ParsedPrimitive] {
+        options: Options = Options(),
+        wrapError: (String) -> Error = AssetUploadError.conversionFailed
+    ) throws -> [ParsedPrimitive] {
         var primitives: [ParsedPrimitive] = []
         let geometries = doc.descendants(named: "geometry")
         for (gIdx, geomEl) in geometries.enumerated() {
@@ -533,9 +564,17 @@ enum ColladaMeshParser {
             for src in meshEl.children(named: "source") {
                 guard let srcId = src.attributes["id"], !srcId.isEmpty,
                       let fa = src.firstChild(named: "float_array") else { continue }
-                let floats = parseFloatList(fa.text)
+                let floats = try parseFloatList(fa.text, wrapError: wrapError)
                 let accessor = src.firstChild(named: "technique_common")?.firstChild(named: "accessor")
-                let stride = accessor?.attributes["stride"].flatMap(Int.init) ?? 3
+                let stride: Int
+                if let strideRaw = accessor?.attributes["stride"] {
+                    guard let parsedStride = Int(strideRaw), parsedStride > 0 else {
+                        throw wrapError("Invalid Collada accessor stride '\(strideRaw)'")
+                    }
+                    stride = parsedStride
+                } else {
+                    stride = 3
+                }
                 if !floats.isEmpty { floatArrays[srcId] = (floats, stride) }
             }
 
@@ -574,7 +613,15 @@ enum ColladaMeshParser {
                 var uvSrcId: String?; var uvOffset = -1
                 for inp in inputs {
                     let sem = inp.attributes["semantic"] ?? ""
-                    let off = inp.attributes["offset"].flatMap(Int.init) ?? 0
+                    let off: Int
+                    if let offRaw = inp.attributes["offset"] {
+                        guard let parsedOff = Int(offRaw), parsedOff >= 0 else {
+                            throw wrapError("Invalid Collada input offset '\(offRaw)'")
+                        }
+                        off = parsedOff
+                    } else {
+                        off = 0
+                    }
                     maxOffset = max(maxOffset, off)
                     let rawSrcRaw = inp.attributes["source"] ?? ""
                     let rawSrc = rawSrcRaw.hasPrefix("#") ? String(rawSrcRaw.dropFirst()) : rawSrcRaw
@@ -597,13 +644,20 @@ enum ColladaMeshParser {
                     default: break
                     }
                 }
-                guard let posSrcId, let posData = floatArrays[posSrcId] else { continue }
+                guard let posSrcId, posOffset >= 0, let posData = floatArrays[posSrcId] else { continue }
                 let normData = normSrcId.flatMap { floatArrays[$0] }
                 let uvData = uvSrcId.flatMap { floatArrays[$0] }
-                let stride = maxOffset + 1
+                let (stride, strideOverflow) = maxOffset.addingReportingOverflow(1)
+                guard !strideOverflow, stride > 0 else {
+                    throw wrapError("Invalid Collada input stride")
+                }
+                let (minIndexCount, minCountOverflow) = stride.multipliedReportingOverflow(by: 3)
+                guard !minCountOverflow else {
+                    throw wrapError("Collada input stride overflow")
+                }
 
                 let rawIndices = parseIntList(pg.firstChild(named: "p")?.text ?? "")
-                guard rawIndices.count >= stride * 3 else { continue }
+                guard rawIndices.count >= minIndexCount else { continue }
                 let vcountList: [Int] = pg.name == "polylist"
                     ? parseIntList(pg.firstChild(named: "vcount")?.text ?? "") : []
 
@@ -615,7 +669,11 @@ enum ColladaMeshParser {
                 } else {
                     var cursor = 0
                     for vc in vcountList {
-                        if cursor + vc > cornerCount { break }
+                        guard vc >= 0 else {
+                            throw wrapError("Negative Collada polylist vcount \(vc)")
+                        }
+                        let (nextCursor, cursorOverflow) = cursor.addingReportingOverflow(vc)
+                        if cursorOverflow || nextCursor > cornerCount { break }
                         if vc >= 3 {
                             for k in 1..<(vc - 1) {
                                 triCorners.append(cursor)
@@ -623,7 +681,7 @@ enum ColladaMeshParser {
                                 triCorners.append(cursor + k + 1)
                             }
                         }
-                        cursor += vc
+                        cursor = nextCursor
                     }
                 }
                 guard triCorners.count >= 3 else { continue }
@@ -638,8 +696,29 @@ enum ColladaMeshParser {
                 for (i, corner) in triCorners.enumerated() {
                     let base = corner * stride
                     let pi = rawIndices[base + posOffset]
-                    let ni = normOffset >= 0 ? rawIndices[base + normOffset] : -1
-                    let ui = uvOffset >= 0 ? rawIndices[base + uvOffset] : -1
+                    guard pi >= 0 else {
+                        throw wrapError("Negative position index \(pi) in Collada <p>")
+                    }
+                    let ni: Int
+                    if normOffset >= 0 {
+                        let rawNi = rawIndices[base + normOffset]
+                        guard rawNi >= 0 else {
+                            throw wrapError("Negative normal index \(rawNi) in Collada <p>")
+                        }
+                        ni = rawNi
+                    } else {
+                        ni = -1
+                    }
+                    let ui: Int
+                    if uvOffset >= 0 {
+                        let rawUi = rawIndices[base + uvOffset]
+                        guard rawUi >= 0 else {
+                            throw wrapError("Negative texcoord index \(rawUi) in Collada <p>")
+                        }
+                        ui = rawUi
+                    } else {
+                        ui = -1
+                    }
                     let key = VertexCornerKey(positionIndex: pi, normalIndex: ni, uvIndex: ui)
                     if let mapped = vertKeyMap[key] {
                         outIdx[i] = mapped
@@ -648,22 +727,25 @@ enum ColladaMeshParser {
                     let idx = vertKeyMap.count
                     vertKeyMap[key] = idx
                     let pStride = posData.stride
-                    let rx = (pi >= 0 && pi * pStride < posData.values.count ? posData.values[pi * pStride] : 0) * options.scale
-                    let ry = (pi >= 0 && pi * pStride + 1 < posData.values.count ? posData.values[pi * pStride + 1] : 0) * options.scale
-                    let rz = (pi >= 0 && pi * pStride + 2 < posData.values.count ? posData.values[pi * pStride + 2] : 0) * options.scale
+                    let rx = safeFloat(posData.values, index: pi, stride: pStride, component: 0, default: 0) * options.scale
+                    let ry = safeFloat(posData.values, index: pi, stride: pStride, component: 1, default: 0) * options.scale
+                    let rz = safeFloat(posData.values, index: pi, stride: pStride, component: 2, default: 0) * options.scale
+                    guard rx.isFinite, ry.isFinite, rz.isFinite else {
+                        throw wrapError("Non-finite vertex position in Collada geometry")
+                    }
                     transformVec3(rx, ry, rz, rotateZUp: options.rotateZUp, rotateXUp: options.rotateXUp, into: &outPos)
 
                     if let normData, ni >= 0 {
                         let nStride = normData.stride
-                        let nx = ni * nStride < normData.values.count ? normData.values[ni * nStride] : 0
-                        let ny = ni * nStride + 1 < normData.values.count ? normData.values[ni * nStride + 1] : 0
-                        let nz = ni * nStride + 2 < normData.values.count ? normData.values[ni * nStride + 2] : 1
+                        let nx = safeFloat(normData.values, index: ni, stride: nStride, component: 0, default: 0)
+                        let ny = safeFloat(normData.values, index: ni, stride: nStride, component: 1, default: 0)
+                        let nz = safeFloat(normData.values, index: ni, stride: nStride, component: 2, default: 1)
                         transformVec3(nx, ny, nz, rotateZUp: options.rotateZUp, rotateXUp: options.rotateXUp, into: &outNorm)
                     }
                     if let uvData, ui >= 0 {
                         let uStride = uvData.stride
-                        outUv.append(ui * uStride < uvData.values.count ? uvData.values[ui * uStride] : 0)
-                        outUv.append(ui * uStride + 1 < uvData.values.count ? uvData.values[ui * uStride + 1] : 0)
+                        outUv.append(safeFloat(uvData.values, index: ui, stride: uStride, component: 0, default: 0))
+                        outUv.append(safeFloat(uvData.values, index: ui, stride: uStride, component: 1, default: 0))
                     }
                     outIdx[i] = idx
                 }
@@ -709,12 +791,39 @@ enum ColladaMeshParser {
         return primitives
     }
 
-    static func parseFloatList(_ raw: String) -> [Float] {
-        raw.split { $0.isWhitespace }.compactMap { Float($0) }
+    static func parseFloatList(
+        _ raw: String,
+        wrapError: (String) -> Error = AssetUploadError.conversionFailed
+    ) throws -> [Float] {
+        var out: [Float] = []
+        for token in raw.split(whereSeparator: { $0.isWhitespace }) {
+            if let value = Float(token) {
+                guard value.isFinite else {
+                    throw wrapError("Non-finite float value '\(token)' in Collada XML")
+                }
+                out.append(value)
+            }
+        }
+        return out
     }
 
     static func parseIntList(_ raw: String) -> [Int] {
         raw.split { $0.isWhitespace }.compactMap { Int($0) }
+    }
+
+    private static func safeFloat(
+        _ values: [Float],
+        index: Int,
+        stride: Int,
+        component: Int,
+        default fallback: Float = 0
+    ) -> Float {
+        guard index >= 0, stride > 0, component >= 0 else { return fallback }
+        let (base, mulOverflow) = index.multipliedReportingOverflow(by: stride)
+        guard !mulOverflow else { return fallback }
+        let (pos, addOverflow) = base.addingReportingOverflow(component)
+        guard !addOverflow, pos >= 0, pos < values.count else { return fallback }
+        return values[pos]
     }
 
     private static func transformVec3(
@@ -745,6 +854,20 @@ enum ColladaMeshParser {
 /// of the element itself (not descendants). Tag names are matched literally;
 /// Collada files in the wild use no namespaces on these tags.
 final class XmlElement {
+    struct Limits {
+        let maxXmlBytes: Int
+        let maxElementCount: Int
+        let maxNestingDepth: Int
+        let maxTotalTextLength: Int
+
+        static let `default` = Limits(
+            maxXmlBytes: 32 * 1024 * 1024,
+            maxElementCount: 200_000,
+            maxNestingDepth: 128,
+            maxTotalTextLength: 32 * 1024 * 1024
+        )
+    }
+
     let name: String
     let attributes: [String: String]
     var children: [XmlElement] = []
@@ -776,26 +899,100 @@ final class XmlElement {
         }
     }
 
-    static func parse(_ data: Data) throws -> XmlElement {
-        let builder = XmlTreeBuilder()
+    static func parse(_ data: Data, limits: Limits = .default) throws -> XmlElement {
+        guard data.count <= limits.maxXmlBytes else {
+            throw AssetUploadError.conversionFailed(
+                "XML payload size (\(data.count) bytes) exceeds maximum allowed (\(limits.maxXmlBytes) bytes)"
+            )
+        }
+        if containsForbiddenDeclaration(data) {
+            throw AssetUploadError.conversionFailed("DOCTYPE / ENTITY declarations are not allowed")
+        }
+        let builder = XmlTreeBuilder(limits: limits)
         let parser = XMLParser(data: data)
         parser.delegate = builder
         parser.shouldProcessNamespaces = false
         parser.shouldReportNamespacePrefixes = false
         parser.shouldResolveExternalEntities = false
-        guard parser.parse(), let root = builder.root else {
-            throw AssetUploadError.conversionFailed("Invalid Collada (.dae) XML: \(builder.error?.localizedDescription ?? "parse error")")
+        guard parser.parse(), builder.error == nil, let root = builder.root else {
+            if let uploadError = builder.error as? AssetUploadError {
+                throw uploadError
+            }
+            throw AssetUploadError.conversionFailed(builder.error?.localizedDescription ?? "parse error")
         }
         return root
+    }
+
+    /// Encoding-aware full-payload scan for `<!DOCTYPE` / `<!ENTITY` so bare
+    /// DOCTYPE declarations (which do not trigger XMLParser subset callbacks)
+    /// cannot bypass hardening via UTF-16/UTF-32 or >8 KiB leading comments.
+    private static func containsForbiddenDeclaration(_ data: Data) -> Bool {
+        let decoded = decodeXmlTextForScan(data)
+        return decoded.range(of: "<!DOCTYPE", options: .caseInsensitive) != nil
+            || decoded.range(of: "<!ENTITY", options: .caseInsensitive) != nil
+    }
+
+    private static func decodeXmlTextForScan(_ data: Data) -> String {
+        let prefix = [UInt8](data.prefix(4))
+        if prefix.count >= 4 {
+            if prefix[0] == 0x00 && prefix[1] == 0x00 && prefix[2] == 0xFE && prefix[3] == 0xFF,
+               let text = String(data: data, encoding: .utf32BigEndian) {
+                return text
+            }
+            if prefix[0] == 0xFF && prefix[1] == 0xFE && prefix[2] == 0x00 && prefix[3] == 0x00,
+               let text = String(data: data, encoding: .utf32LittleEndian) {
+                return text
+            }
+        }
+        if prefix.count >= 2 {
+            if (prefix[0] == 0xFE && prefix[1] == 0xFF) || (prefix[0] == 0xFF && prefix[1] == 0xFE),
+               let text = String(data: data, encoding: .utf16) {
+                return text
+            }
+            if prefix[0] == 0x00 && prefix[1] != 0x00,
+               let text = String(data: data, encoding: .utf16BigEndian) {
+                return text
+            }
+            if prefix[0] != 0x00 && prefix[1] == 0x00,
+               let text = String(data: data, encoding: .utf16LittleEndian) {
+                return text
+            }
+        }
+        return String(decoding: data, as: UTF8.self)
     }
 }
 
 private final class XmlTreeBuilder: NSObject, XMLParserDelegate {
+    private let limits: XmlElement.Limits
     var root: XmlElement?
     private var stack: [XmlElement] = []
+    private var elementCount: Int = 0
+    private var totalTextLength: Int = 0
     var error: Error?
 
+    init(limits: XmlElement.Limits) {
+        self.limits = limits
+        super.init()
+    }
+
+    private func abort(_ parser: XMLParser, message: String) {
+        if error == nil {
+            error = AssetUploadError.conversionFailed(message)
+        }
+        parser.abortParsing()
+    }
+
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        guard error == nil else { return }
+        elementCount += 1
+        if elementCount > limits.maxElementCount {
+            abort(parser, message: "XML element count exceeds maximum allowed (\(limits.maxElementCount))")
+            return
+        }
+        if stack.count + 1 > limits.maxNestingDepth {
+            abort(parser, message: "XML nesting depth exceeds maximum allowed (\(limits.maxNestingDepth))")
+            return
+        }
         let el = XmlElement(name: elementName, attributes: attributeDict)
         if let top = stack.last {
             top.children.append(el)
@@ -810,16 +1007,50 @@ private final class XmlTreeBuilder: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
+        guard error == nil else { return }
+        let (nextLength, overflow) = totalTextLength.addingReportingOverflow(string.count)
+        if overflow || nextLength > limits.maxTotalTextLength {
+            abort(parser, message: "XML cumulative text length exceeds maximum allowed (\(limits.maxTotalTextLength))")
+            return
+        }
+        totalTextLength = nextLength
         stack.last?.text += string
     }
 
     func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
-        error = parseError
+        if error == nil {
+            error = parseError
+        }
+    }
+
+    // Reject all DTD and entity declarations immediately by aborting parsing.
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
+        abort(parser, message: "DOCTYPE / ENTITY declarations are not allowed (internal entity '\(name)')")
+    }
+
+    func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) {
+        abort(parser, message: "DOCTYPE / ENTITY declarations are not allowed (external entity '\(name)')")
+    }
+
+    func parser(_ parser: XMLParser, foundUnparsedEntityDeclarationWithName name: String, publicID: String?, systemID: String?, notationName: String?) {
+        abort(parser, message: "DOCTYPE / ENTITY declarations are not allowed (unparsed entity '\(name)')")
+    }
+
+    func parser(_ parser: XMLParser, foundElementDeclarationWithName elementName: String, model: String) {
+        abort(parser, message: "DOCTYPE / ENTITY declarations are not allowed (element declaration '\(elementName)')")
+    }
+
+    func parser(_ parser: XMLParser, foundAttributeDeclarationWithName attributeName: String, forElement elementName: String, type: String?, defaultValue: String?) {
+        abort(parser, message: "DOCTYPE / ENTITY declarations are not allowed (attribute declaration '\(attributeName)')")
+    }
+
+    func parser(_ parser: XMLParser, foundNotationDeclarationWithName name: String, publicID: String?, systemID: String?) {
+        abort(parser, message: "DOCTYPE / ENTITY declarations are not allowed (notation declaration '\(name)')")
     }
 
     // External entities are never resolved; an unresolved entity is a parse
     // failure for our purposes (trunk: external-general-entities = false).
     func parser(_ parser: XMLParser, foundUnresolvedEntityWithName name: String) {
-        error = AssetUploadError.conversionFailed("Unresolved entity &\(name); in Collada XML")
+        abort(parser, message: "Unresolved entity &\(name); in Collada XML")
     }
 }

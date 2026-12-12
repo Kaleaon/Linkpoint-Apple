@@ -357,11 +357,12 @@ final class ColladaMeshParsingTests: XCTestCase {
 
     // MARK: - Shared numeric list helpers
 
-    func testNumericListParsing() {
+    func testNumericListParsing() throws {
         XCTAssertEqual(
-            ColladaMeshParser.parseFloatList("  1.5\t-2.25\n3  invalid  0 "),
+            try ColladaMeshParser.parseFloatList("  1.5\t-2.25\n3  invalid  0 "),
             [1.5, -2.25, 3, 0]
         )
+        XCTAssertThrowsError(try ColladaMeshParser.parseFloatList("1.0 NaN 2.0"))
         XCTAssertEqual(
             ColladaMeshParser.parseIntList(" 0  1\n2\t-3 foo "),
             [0, 1, 2, -3]

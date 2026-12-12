@@ -55,6 +55,9 @@ struct ParsedModel {
 /// binary format (trunk `MeshUploadEncoder`).
 enum MeshUploadEncoder {
 
+    static let maxGltfVertexCount: Int = 500_000
+    static let maxGltfIndexCount: Int = 3_000_000
+
     /// Parse a `.glb` (magic `glTF`), `.gltf` (glTF 2.0 JSON), or `.dae`
     /// (Collada XML) payload into normalized submeshes.
     static func parseModel(_ bytes: Data, fileName: String = "mesh.dae") throws -> ParsedModel {
@@ -174,8 +177,12 @@ enum MeshUploadEncoder {
             renormalizeProvidedNormals: false,
             zeroNormalFallback: SceneMath.Vec3(0, 0, 1)
         )
-        let submeshes = ColladaMeshParser
-            .parseGeometries(in: doc, options: parseOptions)
+        let submeshes = try ColladaMeshParser
+            .parseGeometries(
+                in: doc,
+                options: parseOptions,
+                wrapError: AssetUploadError.malformedMesh
+            )
             .map { $0.submesh }
         let modelName = fileName.split(separator: "/").last
             .map { String($0).split(separator: ".").dropLast().joined(separator: ".") }
@@ -211,7 +218,7 @@ enum MeshUploadEncoder {
         guard let root = try? JSONSerialization.jsonObject(with: jsonChunkData) as? [String: Any] else {
             throw AssetUploadError.malformedMesh("Not a valid glTF JSON document")
         }
-        return parseGltfDocument(root, buffers: [binChunk], fileName: fileName)
+        return try parseGltfDocument(root, buffers: [binChunk], fileName: fileName)
     }
 
     /// Parse a standalone `.gltf` JSON file whose `buffers[].uri` uses embedded
@@ -236,63 +243,157 @@ enum MeshUploadEncoder {
             }
             decodedBuffers.append(decoded)
         }
-        return parseGltfDocument(root, buffers: decodedBuffers, fileName: fileName)
+        return try parseGltfDocument(root, buffers: decodedBuffers, fileName: fileName)
     }
 
-    private static func parseGltfDocument(_ root: [String: Any], buffers: [Data], fileName: String) -> ParsedModel {
+    private static func parseGltfDocument(_ root: [String: Any], buffers: [Data], fileName: String) throws -> ParsedModel {
         let accessors = root["accessors"] as? [[String: Any]] ?? []
         let bufferViews = root["bufferViews"] as? [[String: Any]] ?? []
         let meshes = root["meshes"] as? [[String: Any]] ?? []
         var submeshes: [SubmeshInput] = []
 
-        func readFloats(_ accessorIdx: Int, components: Int) -> [Float]? {
-            guard accessorIdx < accessors.count else { return nil }
+        func parseNonNegativeInt(_ dict: [String: Any], key: String, default defaultValue: Int) throws -> Int {
+            guard let raw = dict[key] else { return defaultValue }
+            guard let value = raw as? Int, value >= 0 else {
+                throw AssetUploadError.malformedMesh("Invalid negative or non-integer glTF field '\(key)'")
+            }
+            return value
+        }
+
+        func readFloats(_ accessorIdx: Int, components: Int) throws -> [Float] {
+            guard components > 0 else {
+                throw AssetUploadError.malformedMesh("Invalid glTF component count \(components)")
+            }
+            guard accessorIdx >= 0, accessorIdx < accessors.count else {
+                throw AssetUploadError.malformedMesh("glTF accessor index \(accessorIdx) out of bounds")
+            }
             let acc = accessors[accessorIdx]
-            guard let bvIdx = acc["bufferView"] as? Int, bvIdx < bufferViews.count else { return nil }
+            guard let bvIdx = acc["bufferView"] as? Int, bvIdx >= 0, bvIdx < bufferViews.count else {
+                throw AssetUploadError.malformedMesh("glTF bufferView index out of bounds")
+            }
             let bv = bufferViews[bvIdx]
-            let bufIdx = bv["buffer"] as? Int ?? 0
-            guard bufIdx < buffers.count else { return nil }
+            let bufIdx = try parseNonNegativeInt(bv, key: "buffer", default: 0)
+            guard bufIdx < buffers.count else {
+                throw AssetUploadError.malformedMesh("glTF buffer index \(bufIdx) out of bounds")
+            }
             let bin = buffers[bufIdx]
-            let viewOffset = bv["byteOffset"] as? Int ?? 0
-            let accOffset = acc["byteOffset"] as? Int ?? 0
-            let byteStride = bv["byteStride"] as? Int ?? (components * 4)
-            guard let count = acc["count"] as? Int else { return nil }
+            let viewOffset = try parseNonNegativeInt(bv, key: "byteOffset", default: 0)
+            if bv["byteLength"] != nil {
+                _ = try parseNonNegativeInt(bv, key: "byteLength", default: 0)
+            }
+            let accOffset = try parseNonNegativeInt(acc, key: "byteOffset", default: 0)
+            let elementSize = components * 4
+            let byteStride: Int
+            if let rawStride = bv["byteStride"] {
+                guard let parsedStride = rawStride as? Int, parsedStride >= elementSize else {
+                    throw AssetUploadError.malformedMesh("Invalid glTF byteStride")
+                }
+                byteStride = parsedStride
+            } else {
+                byteStride = elementSize
+            }
+            guard let count = acc["count"] as? Int, count >= 0 else {
+                throw AssetUploadError.malformedMesh("Invalid glTF accessor count")
+            }
+            guard count <= maxGltfVertexCount else {
+                throw AssetUploadError.malformedMesh("glTF vertex count \(count) exceeds maximum allowed (\(maxGltfVertexCount))")
+            }
+            let (startOffset, startOverflow) = viewOffset.addingReportingOverflow(accOffset)
+            guard !startOverflow, startOffset >= 0, startOffset <= bin.count else {
+                throw AssetUploadError.malformedMesh("glTF accessor byteOffset out of buffer bounds")
+            }
+            if count == 0 { return [] }
+            let (span, mulOverflow) = (count - 1).multipliedReportingOverflow(by: byteStride)
+            guard !mulOverflow else {
+                throw AssetUploadError.malformedMesh("glTF accessor byte span overflow")
+            }
+            let (lastStart, addOverflow1) = startOffset.addingReportingOverflow(span)
+            guard !addOverflow1 else {
+                throw AssetUploadError.malformedMesh("glTF accessor byte offset overflow")
+            }
+            let (requiredEnd, addOverflow2) = lastStart.addingReportingOverflow(elementSize)
+            guard !addOverflow2, requiredEnd <= bin.count else {
+                throw AssetUploadError.malformedMesh("glTF accessor exceeds available buffer byteLength")
+            }
+
             var out = [Float](repeating: 0, count: count * components)
             for i in 0..<count {
-                let base = viewOffset + accOffset + i * byteStride
-                guard base + components * 4 <= bin.count else { break }
+                let base = startOffset + i * byteStride
                 for c in 0..<components {
-                    out[i * components + c] = readFloat32LE(bin, at: base + c * 4)
+                    let value = readFloat32LE(bin, at: base + c * 4)
+                    guard value.isFinite else {
+                        throw AssetUploadError.malformedMesh("Non-finite float value in glTF buffer")
+                    }
+                    out[i * components + c] = value
                 }
             }
             return out
         }
 
-        func readIndices(_ accessorIdx: Int) -> [Int]? {
-            guard accessorIdx < accessors.count else { return nil }
+        func readIndices(_ accessorIdx: Int) throws -> [Int] {
+            guard accessorIdx >= 0, accessorIdx < accessors.count else {
+                throw AssetUploadError.malformedMesh("glTF index accessor \(accessorIdx) out of bounds")
+            }
             let acc = accessors[accessorIdx]
-            guard let bvIdx = acc["bufferView"] as? Int, bvIdx < bufferViews.count else { return nil }
+            guard let bvIdx = acc["bufferView"] as? Int, bvIdx >= 0, bvIdx < bufferViews.count else {
+                throw AssetUploadError.malformedMesh("glTF index bufferView out of bounds")
+            }
             let bv = bufferViews[bvIdx]
-            let bufIdx = bv["buffer"] as? Int ?? 0
-            guard bufIdx < buffers.count else { return nil }
+            let bufIdx = try parseNonNegativeInt(bv, key: "buffer", default: 0)
+            guard bufIdx < buffers.count else {
+                throw AssetUploadError.malformedMesh("glTF index buffer \(bufIdx) out of bounds")
+            }
             let bin = buffers[bufIdx]
-            let viewOffset = bv["byteOffset"] as? Int ?? 0
-            let accOffset = acc["byteOffset"] as? Int ?? 0
-            guard let count = acc["count"] as? Int,
-                  let compType = acc["componentType"] as? Int else { return nil }
+            let viewOffset = try parseNonNegativeInt(bv, key: "byteOffset", default: 0)
+            if bv["byteLength"] != nil {
+                _ = try parseNonNegativeInt(bv, key: "byteLength", default: 0)
+            }
+            let accOffset = try parseNonNegativeInt(acc, key: "byteOffset", default: 0)
+            guard let count = acc["count"] as? Int, count >= 0 else {
+                throw AssetUploadError.malformedMesh("Invalid glTF index accessor count")
+            }
+            guard count <= maxGltfIndexCount else {
+                throw AssetUploadError.malformedMesh("glTF index count \(count) exceeds maximum allowed (\(maxGltfIndexCount))")
+            }
+            guard let compType = acc["componentType"] as? Int else {
+                throw AssetUploadError.malformedMesh("Missing glTF index componentType")
+            }
+            let elemBytes: Int
+            switch compType {
+            case 5121: elemBytes = 1
+            case 5123: elemBytes = 2
+            case 5125: elemBytes = 4
+            default:
+                throw AssetUploadError.malformedMesh("Unsupported glTF index componentType \(compType)")
+            }
+            let (startOffset, startOverflow) = viewOffset.addingReportingOverflow(accOffset)
+            guard !startOverflow, startOffset >= 0, startOffset <= bin.count else {
+                throw AssetUploadError.malformedMesh("glTF index accessor byteOffset out of buffer bounds")
+            }
+            let (byteSpan, mulOverflow) = count.multipliedReportingOverflow(by: elemBytes)
+            guard !mulOverflow else {
+                throw AssetUploadError.malformedMesh("glTF index accessor byte span overflow")
+            }
+            let (requiredEnd, endOverflow) = startOffset.addingReportingOverflow(byteSpan)
+            guard !endOverflow, requiredEnd <= bin.count else {
+                throw AssetUploadError.malformedMesh("glTF index accessor exceeds available buffer byteLength")
+            }
+
             var out = [Int](repeating: 0, count: count)
             for i in 0..<count {
                 switch compType {
                 case 5121:
-                    let pos = viewOffset + accOffset + i
-                    out[i] = pos < bin.count ? Int(bin[pos]) : 0
+                    out[i] = Int(bin[startOffset + i])
                 case 5123:
-                    let pos = viewOffset + accOffset + i * 2
-                    if pos + 2 <= bin.count { out[i] = Int(readUInt16LE(bin, at: pos)) }
+                    out[i] = Int(readUInt16LE(bin, at: startOffset + i * 2))
                 case 5125:
-                    let pos = viewOffset + accOffset + i * 4
-                    if pos + 4 <= bin.count { out[i] = Int(readInt32LE(bin, at: pos)) }
-                default: break
+                    let raw = readUInt32LE(bin, at: startOffset + i * 4)
+                    guard let parsed = Int(exactly: raw) else {
+                        throw AssetUploadError.malformedMesh("glTF UNSIGNED_INT index \(raw) out of range")
+                    }
+                    out[i] = parsed
+                default:
+                    break
                 }
             }
             return out
@@ -303,15 +404,41 @@ enum MeshUploadEncoder {
             let primitives = mObj["primitives"] as? [[String: Any]] ?? []
             for (pIdx, pObj) in primitives.enumerated() {
                 guard let attrs = pObj["attributes"] as? [String: Any],
-                      let posIdx = attrs["POSITION"] as? Int,
-                      let positions = readFloats(posIdx, components: 3) else { continue }
+                      let posIdx = attrs["POSITION"] as? Int else { continue }
+                let positions = try readFloats(posIdx, components: 3)
                 let vertCount = positions.count / 3
-                let indices = (pObj["indices"] as? Int).flatMap { readIndices($0) }
-                    ?? Array(0..<vertCount)
-                let normals = (attrs["NORMAL"] as? Int).flatMap { readFloats($0, components: 3) }
-                    ?? computeNormals(positions, indices: indices)
-                let uvs = (attrs["TEXCOORD_0"] as? Int).flatMap { readFloats($0, components: 2) }
-                    ?? [Float](repeating: 0, count: vertCount * 2)
+                let indices: [Int]
+                if let rawIdx = pObj["indices"] {
+                    guard let idxAccessor = rawIdx as? Int else {
+                        throw AssetUploadError.malformedMesh("Invalid glTF primitive indices accessor")
+                    }
+                    indices = try readIndices(idxAccessor)
+                } else {
+                    indices = Array(0..<vertCount)
+                }
+                for idx in indices {
+                    guard idx >= 0 && idx < vertCount else {
+                        throw AssetUploadError.malformedMesh("glTF vertex index \(idx) out of bounds for \(vertCount) vertices")
+                    }
+                }
+                let normals: [Float]
+                if let rawNorm = attrs["NORMAL"] {
+                    guard let normIdx = rawNorm as? Int else {
+                        throw AssetUploadError.malformedMesh("Invalid glTF NORMAL accessor")
+                    }
+                    normals = try readFloats(normIdx, components: 3)
+                } else {
+                    normals = computeNormals(positions, indices: indices)
+                }
+                let uvs: [Float]
+                if let rawUv = attrs["TEXCOORD_0"] {
+                    guard let uvIdx = rawUv as? Int else {
+                        throw AssetUploadError.malformedMesh("Invalid glTF TEXCOORD_0 accessor")
+                    }
+                    uvs = try readFloats(uvIdx, components: 2)
+                } else {
+                    uvs = [Float](repeating: 0, count: vertCount * 2)
+                }
                 submeshes.append(SubmeshInput(name: "\(mName) #\(pIdx)", positions: positions, normals: normals, uvs: uvs, indices: indices))
             }
         }
