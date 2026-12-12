@@ -381,6 +381,142 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(AutoBugReporter.shouldAutoUpload())
     }
 
+    func testReportRedactorExpandedPatternsAndLoopbackExemption() {
+        let dirty = """
+        Bare Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig
+        Contact alice.resident+test@example.com for account issues
+        Login https://alice:hunter2@grid.example.com/login
+        Cap https://sim10234.agni.lindenlab.com:12043/cap/a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        LocalCap http://127.0.0.1:9000/CAPS/deadbeef-1234-5678-90ab-cdef01234567/
+        PublicIP 198.51.100.42 and 203.0.113.10:13000 and 10.0.0.5
+        Loopback http://127.0.0.1:9000/login and 127.12.34.56
+        Release v2.0.0.106
+        mfa_hash=hash_998877 mfa_token=654321 bearer=tok_inline_42 cookie=sid_xyz987 circuit_code=424242
+        """
+        let clean = ReportRedactor.redact(dirty)
+
+        // Secrets must be stripped.
+        XCTAssertFalse(clean.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertFalse(clean.contains("alice.resident+test@example.com"))
+        XCTAssertFalse(clean.contains("alice:hunter2"))
+        XCTAssertFalse(clean.contains("a1b2c3d4-e5f6-7890-abcd-ef1234567890"))
+        XCTAssertFalse(clean.contains("deadbeef-1234-5678-90ab-cdef01234567"))
+        XCTAssertFalse(clean.contains("198.51.100.42"))
+        XCTAssertFalse(clean.contains("203.0.113.10"))
+        XCTAssertFalse(clean.contains("10.0.0.5"))
+        XCTAssertFalse(clean.contains("hash_998877"))
+        XCTAssertFalse(clean.contains("654321"))
+        XCTAssertFalse(clean.contains("tok_inline_42"))
+        XCTAssertFalse(clean.contains("sid_xyz987"))
+        XCTAssertFalse(clean.contains("424242"))
+
+        // Structure and loopback addresses must be preserved.
+        XCTAssertTrue(clean.contains("Bare Bearer REDACTED"))
+        XCTAssertTrue(clean.contains("https://REDACTED@grid.example.com/login"))
+        XCTAssertTrue(clean.contains("https://sim10234.agni.lindenlab.com:12043/cap/REDACTED"))
+        XCTAssertTrue(clean.contains("http://127.0.0.1:9000/CAPS/REDACTED"))
+        XCTAssertTrue(clean.contains("http://127.0.0.1:9000/login"))
+        XCTAssertTrue(clean.contains("127.12.34.56"))
+        XCTAssertTrue(clean.contains("v2.0.0.106"))
+        XCTAssertTrue(clean.contains("mfa_hash=REDACTED"))
+        XCTAssertTrue(clean.contains("mfa_token=REDACTED"))
+        XCTAssertTrue(clean.contains("bearer=REDACTED"))
+        XCTAssertTrue(clean.contains("cookie=REDACTED"))
+        XCTAssertTrue(clean.contains("circuit_code=REDACTED"))
+
+        // Re-redacting already-redacted output must be idempotent.
+        XCTAssertEqual(ReportRedactor.redact(clean), clean)
+
+        // Context map key redaction for all new secret key classes.
+        let redactedMap = ReportRedactor.redactMap([
+            "grid": "agni",
+            "mfa_hash": "secret-mfa-hash",
+            "mfaToken": "123456",
+            "bearer": "bare-secret",
+            "cookie": "session=abc",
+            "circuit_code": "999888",
+            "circuitCode": "777666",
+        ])
+        XCTAssertEqual(redactedMap["grid"], "agni")
+        XCTAssertEqual(redactedMap["mfa_hash"], "REDACTED")
+        XCTAssertEqual(redactedMap["mfaToken"], "REDACTED")
+        XCTAssertEqual(redactedMap["bearer"], "REDACTED")
+        XCTAssertEqual(redactedMap["cookie"], "REDACTED")
+        XCTAssertEqual(redactedMap["circuit_code"], "REDACTED")
+        XCTAssertEqual(redactedMap["circuitCode"], "REDACTED")
+    }
+
+    func testDiagnosticsStorePruneEnforcesCapOldestFirstAndPreservesCrashIdFile() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-prune-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let total = AutoBugReporter.maxStoredReports + 5
+        for i in 1...total {
+            let fileURL = tempDir.appendingPathComponent("1700000000000-ios-\(i)-abc.json")
+            try "{\"id\":\"\(i)\"}".write(to: fileURL, atomically: true, encoding: .utf8)
+        }
+        let crashIdURL = tempDir.appendingPathComponent(DiagnosticsStore.unacknowledgedCrashIdFileName)
+        try "1700000000000-ios-\(total)-abc".write(to: crashIdURL, atomically: true, encoding: .utf8)
+
+        let deleted = DiagnosticsStore.prune(maxCount: AutoBugReporter.maxStoredReports, in: tempDir)
+        XCTAssertEqual(deleted, 5)
+
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        let remainingJson = remaining
+            .filter { $0.hasSuffix(".json") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+        XCTAssertEqual(remainingJson.count, AutoBugReporter.maxStoredReports)
+        XCTAssertEqual(remainingJson.first, "1700000000000-ios-6-abc.json")
+        XCTAssertEqual(remainingJson.last, "1700000000000-ios-\(total)-abc.json")
+        XCTAssertTrue(remaining.contains(DiagnosticsStore.unacknowledgedCrashIdFileName))
+        XCTAssertEqual(
+            try String(contentsOf: crashIdURL, encoding: .utf8),
+            "1700000000000-ios-\(total)-abc"
+        )
+    }
+
+    func testShouldAutoUploadRequiresValidEndpointAndAuthKey() {
+        let validEndpoint = "https://linkpoint-reports.example.workers.dev/report"
+        let validKey = "lp_test_collector_key"
+
+        // All requirements satisfied -> allowed.
+        XCTAssertTrue(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: validKey))
+        XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(
+            endpoint: validEndpoint, authKey: validKey))
+
+        // Missing or whitespace-only auth key -> blocked.
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: ""))
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: "   "))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(
+            endpoint: validEndpoint, authKey: ""))
+
+        // Missing or invalid endpoint -> blocked.
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: "", authKey: validKey))
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: true,
+            endpoint: "http://example.com/report", authKey: validKey))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(
+            endpoint: "", authKey: validKey))
+
+        // Auto-send disabled or test harness -> blocked even when endpoint + key exist.
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: false, autoUploadEnabled: false,
+            endpoint: validEndpoint, authKey: validKey))
+        XCTAssertFalse(AutoBugReporter.shouldAutoUpload(
+            isTestHarness: true, autoUploadEnabled: true,
+            endpoint: validEndpoint, authKey: validKey))
+    }
+
     // MARK: - TeleportSession & AccessibilityRemap
 
     func testTeleportSessionEpochGuardAndDisconnectedRetry() {
@@ -687,6 +823,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(4.5, unit: .meters), "4.5 m")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.5, unit: .seconds), "1.5 s")
+        XCTAssertEqual(AccessibleControlsDefaults.copyButtonLabel(subject: "login URL"), "Copy login URL")
+        XCTAssertEqual(AccessibleControlsDefaults.copyButtonAnnouncement(subject: "login URL"), "Copied login URL")
+        XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Network unavailable"), "Error: Network unavailable")
+        XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Error: Already prefixed"), "Error: Already prefixed")
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: 150), 1.0, accuracy: 1e-6)
         XCTAssertEqual(AccessibleControlsDefaults.determinateProgressFraction(percent: -10), 0.0, accuracy: 1e-6)
 
