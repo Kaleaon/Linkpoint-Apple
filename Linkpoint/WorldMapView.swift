@@ -659,7 +659,7 @@ struct PlaceInspectorSheet: View {
                     }
                     LabeledContent("Region", value: place.simName.isEmpty ? "Unknown" : place.simName)
                     LabeledContent("Maturity", value: coords.maturityLabel)
-                    if coords.hasGlobalCoords {
+                    if coords.regionHandle != 0 {
                         LabeledContent("Coordinates", value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))")
                     }
                     LabeledContent("Area", value: "\(place.area) m²")
