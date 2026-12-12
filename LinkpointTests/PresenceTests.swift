@@ -213,4 +213,31 @@ final class PresenceTests: XCTestCase {
             config: awayConfig(), senderId: sender, selfId: nil,
             fromGroup: false, isStandardAgentIm: true, nowMs: 1_001))
     }
+
+    // MARK: - Lossless PresenceStatus <-> MorePresenceStatus conversion
+
+    func testPresenceStatusConvertsLosslesslyToMorePresenceStatus() {
+        XCTAssertEqual(PresenceStatus.online.morePresenceStatus, .online)
+        XCTAssertEqual(PresenceStatus.away.morePresenceStatus, .away)
+        XCTAssertEqual(PresenceStatus.busy.morePresenceStatus, .busy)
+        for status in PresenceStatus.allCases {
+            let mapped = MorePresenceStatus(status)
+            XCTAssertEqual(mapped, status.morePresenceStatus)
+            XCTAssertEqual(PresenceStatus(mapped), status)
+            XCTAssertEqual(mapped.presenceStatus, status)
+        }
+    }
+
+    func testMorePresenceStatusConvertsLosslesslyToPresenceStatus() {
+        XCTAssertEqual(MorePresenceStatus.online.presenceStatus, .online)
+        XCTAssertEqual(MorePresenceStatus.away.presenceStatus, .away)
+        XCTAssertEqual(MorePresenceStatus.busy.presenceStatus, .busy)
+        for status in MorePresenceStatus.allCases {
+            let mapped = PresenceStatus(status)
+            XCTAssertEqual(mapped, status.presenceStatus)
+            XCTAssertEqual(MorePresenceStatus(mapped), status)
+            XCTAssertEqual(mapped.morePresenceStatus, status)
+            XCTAssertEqual(mapped.label, status.label)
+        }
+    }
 }
