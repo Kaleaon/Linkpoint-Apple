@@ -399,6 +399,8 @@
 		A1B2C3D4E5F60252 /* DockedLayoutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */; };
 		A1B2C3D4E5F6024E /* GamepadVisualMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */; };
 		A1B2C3D4E5F60254 /* AnimSlerp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60253 /* AnimSlerp.swift */; };
+		A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */; };
+		A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */; };
 		A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D8 /* WebRTC.xcframework */; };
 		A1B2C3D4E5F603DA /* WebRTC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603D8 /* WebRTC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DC /* AvAudioSessionCoordinator.swift */; };
@@ -842,6 +844,8 @@
 		A1B2C3D4E5F60251 /* DockedLayoutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedLayoutSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6024D /* GamepadVisualMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadVisualMappingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60253 /* AnimSlerp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimSlerp.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSessionCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEngineIntegrationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603D8 /* WebRTC.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/WebRTC.xcframework; sourceTree = "<group>"; };
 		A1B2C3D4E5F603DC /* AvAudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvAudioSessionCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603DE /* IosWebRtcVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWebRtcVoiceEngine.swift; sourceTree = "<group>"; };
@@ -1051,6 +1055,7 @@
 				A1B2C3D4E5F60132 /* XrRuntimeProbe.swift */,
 				A1B2C3D4E5F60134 /* XrSessionController.swift */,
 				A1B2C3D4E5F60136 /* WebRtcVoiceAdapter.swift */,
+				A1B2C3D4E5F67006 /* VoiceSessionCoordinator.swift */,
 				A1B2C3D4E5F60138 /* AutoBugReporter.swift */,
 				A1B2C3D4E5F6013A /* SlurlParser.swift */,
 				A1B2C3D4E5F6013C /* StreamingCache.swift */,
@@ -1226,6 +1231,7 @@
 				A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */,
 				A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */,
 				A1B2C3D4E5F60343 /* VoiceParityPolicyTests.swift */,
+				A1B2C3D4E5F67008 /* VoiceEngineIntegrationTests.swift */,
 				A1B2C3D4E5F60347 /* WearableResolutionPolicyTests.swift */,
 				A1B2C3D4E5F6034B /* AgentWearablesCofSyncPolicyTests.swift */,
 				A1B2C3D4E5F6034F /* AgentWearablesFoundationPolicyTests.swift */,
@@ -1589,6 +1595,7 @@
 				A1B2C3D4E5F60131 /* XrRuntimeProbe.swift in Sources */,
 				A1B2C3D4E5F60133 /* XrSessionController.swift in Sources */,
 				A1B2C3D4E5F60135 /* WebRtcVoiceAdapter.swift in Sources */,
+				A1B2C3D4E5F67005 /* VoiceSessionCoordinator.swift in Sources */,
 				A1B2C3D4E5F60137 /* AutoBugReporter.swift in Sources */,
 				A1B2C3D4E5F60139 /* SlurlParser.swift in Sources */,
 				A1B2C3D4E5F6013B /* StreamingCache.swift in Sources */,
@@ -1835,6 +1842,7 @@
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
+				A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */,
 				A1B2C3D4E5F60410 /* WrappingFlowLayoutTests.swift in Sources */,
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				A1B2C3D4E5F60408 /* AccountFileStoreTests.swift in Sources */,

@@ -2016,6 +2016,16 @@ struct ConnectedView: View {
         Text(bridge.voiceAvailability.statusText)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
+        Text(bridge.voiceSessionState.statusText)
+            .linkpointFont(13)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("voice_session_status")
+        if let failure = bridge.voiceFailureMessage, !failure.isEmpty {
+            Text(failure)
+                .linkpointFont(13)
+                .foregroundStyle(.red)
+                .accessibilityIdentifier("voice_failure_message")
+        }
         if let notice = bridge.selfModeratorMutedNotice {
             Text(notice)
                 .linkpointFont(13)
@@ -2060,50 +2070,69 @@ struct ConnectedView: View {
     @ViewBuilder
     private var voiceCallControlsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(voiceCallStatusLine)
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("voice_call_status_text")
+            if bridge.voiceListenOnly && bridge.voiceSessionState.isActive {
+                Text("Listen-only — microphone access denied.")
+                    .linkpointFont(12)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("voice_listen_only_text")
+            }
             if bridge.voiceAudioInterrupted {
                 Text("Voice audio interrupted by system audio session.")
                     .linkpointFont(12)
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
-                if bridge.voiceCallState.isActive {
+                if bridge.voiceSessionState.isActive {
                     Button("Leave voice") {
                         bridge.leaveVoice()
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .frame(minHeight: 44)
                     .accessibilityIdentifier("voice_leave_button")
-
-                    Button(bridge.voiceMicrophoneMuted ? "Unmute mic" : "Mute mic") {
-                        bridge.toggleVoiceMicrophoneMute()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(bridge.voiceListenOnly)
-                    .accessibilityIdentifier("voice_mute_button")
                 } else {
-                    Button("Join voice") {
-                        bridge.joinLocalVoice()
+                    Button("Join spatial voice") {
+                        bridge.joinSpatialVoice()
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(bridge.voiceAvailability != .webRTC || bridge.voiceCallState == .connecting)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!bridge.voiceAvailability.permitsJoin)
+                    .frame(minHeight: 44)
                     .accessibilityIdentifier("voice_join_button")
                 }
+                Button(bridge.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                    bridge.toggleMicrophoneMute()
+                }
+                .buttonStyle(.bordered)
+                .disabled(bridge.voiceListenOnly)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("voice_mute_button")
             }
+            Text(bridge.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                .linkpointFont(16, weight: .medium)
+                .padding(.horizontal, 16)
+                .frame(minWidth: 140, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(bridge.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                )
+                .foregroundStyle(bridge.isPushToTalkActive ? Color.white : Color.primary)
+                .opacity(bridge.voiceListenOnly ? 0.5 : 1.0)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in
+                            if !bridge.voiceListenOnly && !bridge.isPushToTalkActive {
+                                bridge.setPushToTalk(true)
+                            }
+                        }
+                        .onEnded { _ in
+                            bridge.setPushToTalk(false)
+                        }
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Push to talk")
+                .accessibilityValue(bridge.isPushToTalkActive ? "Active" : "Inactive")
+                .accessibilityIdentifier("voice_ptt_button")
         }
-    }
-
-    private var voiceCallStatusLine: String {
-        let base = bridge.voiceCallState.statusText
-        if bridge.voiceListenOnly && bridge.voiceCallState.isActive {
-            return "\(base) (Listen-only — microphone access denied)"
-        }
-        return base
     }
 
     // MARK: - Secondary Tool Sheet Content
