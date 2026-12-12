@@ -223,38 +223,39 @@ struct CameraView: View {
     private var presetsSection: some View {
         Section {
             ForEach(shownPresets) { preset in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(preset.name)
-                            .font(.body)
-                        Text(presetSummary(preset))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                AccessibleActionRow(
+                    accessibilityLabel: accessibilityLabel(for: preset),
+                    action: { selectPreset(preset) },
+                    secondaryActionName: "Apply",
+                    secondaryAccessibilityLabel: "Apply preset \(preset.name)",
+                    secondaryUsesBorderedStyle: true,
+                    secondaryAction: { apply(preset) }
+                ) {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(preset.name)
+                                .font(.body)
+                            Text(presetSummary(preset))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if preset.name == bridge.cameraPresetSettings.activeName {
+                            Text(L10n.Shell.Common.active.key)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        if preset.name == selectedPreset.name {
+                            Text(L10n.Shell.Camera.editing.key)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
                     }
-                    Spacer()
-                    if preset.name == bridge.cameraPresetSettings.activeName {
-                        Text(L10n.Shell.Common.active.key)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("\(preset.name), active preset")
-                    }
-                    if preset.name == selectedPreset.name {
-                        Text(L10n.Shell.Camera.editing.key)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("\(preset.name), selected for editing")
-                    }
-                    Button(L10n.Shell.Common.apply.key) {
-                        apply(preset)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Apply preset \(preset.name)")
+                } secondaryLabel: {
+                    Text(L10n.Shell.Common.apply.key)
                 }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selectPreset(preset)
-                }
-                .accessibilityLabel(accessibilityLabel(for: preset))
             }
         } header: {
             Text(L10n.Shell.Camera.cameraPresets.key)

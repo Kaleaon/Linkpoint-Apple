@@ -312,50 +312,55 @@ struct LoginView: View {
                 // grid + start; REMOVE deletes the selected
                 // profile. All three controls are disabled while
                 // a login is in flight, like the rest of the form.
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.Login.savedProfile.key)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
-                        Menu {
-                            Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
-                            ForEach(profiles, id: \.label) { profile in
-                                Button(profile.label) { applyProfile(profile) }
-                            }
-                        } label: {
-                            HStack {
-                                Text(selectedProfile?.label ?? L10n.Shell.Login.customProfile.localized(in: locale))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                Spacer()
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    Menu {
+                        Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
+                        ForEach(profiles, id: \.label) { profile in
+                            Button(profile.label) { applyProfile(profile) }
                         }
-                        .layoutPriority(1)
-                        .disabled(working)
-                        .accessibilityIdentifier("login_profile_picker")
-                        Button { saveProfileFromForm() } label: {
+                    } label: {
+                        HStack {
+                            Text(selectedProfile?.label ?? L10n.Shell.Login.customProfile.localized(in: locale))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    }
+                    .disabled(working)
+                    .accessibilityIdentifier("login_profile_picker")
+                    HStack(spacing: 8) {
+                        Button {
+                            saveProfileFromForm()
+                        } label: {
                             Text(L10n.Common.save.key)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                                .minimumScaleFactor(0.85)
+                                .frame(maxWidth: .infinity)
                         }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                            .accessibilityIdentifier("login_save_profile")
-                        Button { removeSelectedProfile() } label: {
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("login_save_profile")
+                        Button {
+                            removeSelectedProfile()
+                        } label: {
                             Text(L10n.Login.removeProfile.key)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                                .minimumScaleFactor(0.85)
+                                .frame(maxWidth: .infinity)
                         }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(working || selectedProfile == nil)
-                            .accessibilityIdentifier("login_remove_profile")
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(working || selectedProfile == nil)
+                        .accessibilityIdentifier("login_remove_profile")
                     }
                 }
 
@@ -514,7 +519,7 @@ struct LoginView: View {
                                 }
                             }
                         if customStartInput.isEmpty {
-                            Text(LocalizedStringKey("shell_login_ahern_128_128_30_or"))
+                            Text(LocalizedStringKey("shell.login.custom_start_hint"))
                                 .linkpointFont(13)
                                 .foregroundStyle(.secondary)
                         } else if let dest = selectedDest {

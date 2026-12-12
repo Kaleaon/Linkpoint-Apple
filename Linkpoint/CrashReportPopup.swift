@@ -481,6 +481,7 @@ struct CrashDetectedDialog: View {
     @State private var sendNotice: String?
     @EnvironmentObject private var bridge: SessionBridge
     @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
 
     init(report: BugReport, onClose: @escaping () -> Void = {}) {
         self.report = report
@@ -535,15 +536,14 @@ struct CrashDetectedDialog: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     if previewPayload?.isTruncated == true {
-                        Text(L10n.Shell.Crash.longStackTraceWillBe.key)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("crash_dialog_truncation_notice")
+                        AccessibleStatusBanner(
+                            L10n.Shell.Crash.longStackTraceWillBe.localized(in: locale),
+                            role: .status
+                        )
+                        .accessibilityIdentifier("crash_dialog_truncation_notice")
                     }
                     if let sendNotice {
-                        Text(sendNotice)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(sendNotice, role: .status)
                     }
                     Button {
                         sendToGitHub()
@@ -596,9 +596,10 @@ struct CrashDetectedDialog: View {
                         .accessibilityIdentifier("crash_dialog_dismiss")
                     }
                     if launchFailed {
-                        Text(L10n.Shell.Crash.couldnTOpenGithubThe.key)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleStatusBanner(
+                            L10n.Shell.Crash.couldnTOpenGithubThe.localized(in: locale),
+                            role: .error
+                        )
                     }
                 }
                 .padding(16)

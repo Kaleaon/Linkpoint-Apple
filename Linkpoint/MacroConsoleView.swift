@@ -51,6 +51,9 @@ struct MacroConsoleView: View {
     @State private var isRunning = false
     @State private var scriptLoaded = false
     @State private var saveNote: String = ""
+    @State private var saveFailed = false
+    @State private var lastRunStatus: String?
+    @State private var lastRunError: String?
     @State private var settings: MacroPreferences = .default
 
     var body: some View {
@@ -70,10 +73,13 @@ struct MacroConsoleView: View {
                         .buttonStyle(.bordered)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         Spacer()
-                        Text(saveNote)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(saveNote)
+                        if !saveNote.isEmpty {
+                            AccessibleStatusBanner(
+                                saveNote,
+                                role: saveFailed ? .error : .status,
+                                font: .caption
+                            )
+                        }
                     }
                     Button {
                         runScript()
@@ -85,6 +91,9 @@ struct MacroConsoleView: View {
                     .controlSize(.large)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if isRunning {
+                        AccessibleLoadingRow("Running script…", font: .caption)
+                    }
                     Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -131,6 +140,8 @@ struct MacroConsoleView: View {
                     if !outputLines.isEmpty {
                         Button(L10n.Shell.Macro.clearOutput.key, role: .destructive) {
                             outputLines = []
+                            lastRunStatus = nil
+                            lastRunError = nil
                         }
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
@@ -138,7 +149,8 @@ struct MacroConsoleView: View {
                     Text("Output")
                         .accessibilityAddTraits(.isHeader)
                 }
-                .linkpointPoliteStatus(outputLines.last)
+                .linkpointPoliteStatus(lastRunStatus)
+                .linkpointAssertiveAlert(lastRunError)
 
                 Section {
                     if callbacks.isEmpty {
@@ -246,14 +258,17 @@ struct MacroConsoleView: View {
             scriptText = saved
         } else {
             scriptText = MacroScriptStore.starterScript
+            saveFailed = false
             saveNote = "No saved script yet — showing the starter."
         }
     }
 
     private func saveScript() {
         if bridge.saveAutomationScriptText(scriptText) {
+            saveFailed = false
             saveNote = "Saved."
         } else {
+            saveFailed = true
             saveNote = "Save failed — not logged in, or storage unavailable."
         }
     }
@@ -295,6 +310,11 @@ struct MacroConsoleView: View {
         outputLines.append("— \(summary.outcomeText) (\(summary.stepsUsed) steps) —")
         if let error = summary.errorText {
             outputLines.append("Error: \(error)")
+            lastRunError = "Error: \(error)"
+            lastRunStatus = nil
+        } else {
+            lastRunStatus = "\(summary.outcomeText) (\(summary.stepsUsed) steps)"
+            lastRunError = nil
         }
     }
 

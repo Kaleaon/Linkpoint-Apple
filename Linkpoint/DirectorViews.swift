@@ -95,11 +95,11 @@ struct DirectorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if !bridge.directorValidationErrors.isEmpty {
-                    ForEach(bridge.directorValidationErrors, id: \.self) { error in
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
+                    AccessibleStatusBanner(
+                        bridge.directorValidationErrors.joined(separator: "\n"),
+                        role: .error,
+                        font: .caption
+                    )
                 }
                 Picker(L10n.Shell.Director.savedTracks.key, selection: Binding(
                     get: { bridge.directorTrack?.name ?? "" },
@@ -220,10 +220,11 @@ struct DirectorView: View {
     private var playbackSection: some View {
         Section(L10n.Shell.Director.playback.key) {
             if let denial = bridge.directorDenial {
-                Text("Director stopped: \(denial)")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Director stopped: \(denial)")
+                AccessibleStatusBanner(
+                    "Director stopped: \(denial)",
+                    role: .error,
+                    font: .caption
+                )
                 Button(L10n.Common.dismiss.key) {
                     bridge.directorClearDenial()
                 }

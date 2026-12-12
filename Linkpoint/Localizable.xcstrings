@@ -18498,6 +18498,29 @@
         }
       }
     },
+    "shell.login.appearance": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観"
+          }
+        }
+      }
+    },
     "shell.login.authenticator_code": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -18586,6 +18609,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "カスタムリージョンまたは SLurl…"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_destination": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination: %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination : %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目的地：%1$@"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_error": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid region name, Region/x/y/z, or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un nom de région valide, Région/x/y/z ou une SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効なリージョン名、リージョン/x/y/z、または SLurl を入力してください"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_hint": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 or secondlife://…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 ou secondlife://…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahern/128/128/30 または secondlife://…"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_placeholder": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region, Region/x/y/z, or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région, Région/x/y/z ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン、リージョン/x/y/z、または SLurl"
           }
         }
       }
@@ -18797,6 +18912,29 @@
         }
       }
     },
+    "shell.login.password_notice": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords are sent only to the grid's login service and are never stored."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont jamais enregistrés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードはグリッドのログインサービスにのみ送信され、保存されることはありません。"
+          }
+        }
+      }
+    },
     "shell.login.passwords_are_sent_only_to": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -18912,6 +19050,29 @@
         }
       }
     },
+    "shell.login.remember_name": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember my name on this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoriser mon nom sur cet appareil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスに名前を記憶する"
+          }
+        }
+      }
+    },
     "shell.login.saved_accounts": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -18931,6 +19092,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存済みアカウント"
+          }
+        }
+      }
+    },
+    "shell.login.send_bug_report": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信"
+          }
+        }
+      }
+    },
+    "shell.login.send_bug_report_count": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report (%1$lld saved)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue (%1$lld enregistré(s))"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信（%1$lld 件保存済み）"
           }
         }
       }
@@ -18977,6 +19184,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始場所"
+          }
+        }
+      }
+    },
+    "shell.login.start_custom": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたは SLurl"
+          }
+        }
+      }
+    },
+    "shell.login.start_custom_ellipsis": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたは SLurl…"
+          }
+        }
+      }
+    },
+    "shell.login.start_home": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domicile"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホーム"
+          }
+        }
+      }
+    },
+    "shell.login.start_last_location": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier emplacement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の場所"
+          }
+        }
+      }
+    },
+    "shell.login.start_region": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région : %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン：%1$@"
+          }
+        }
+      }
+    },
+    "shell.login.toggle_off": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        }
+      }
+    },
+    "shell.login.toggle_on": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オン"
+          }
+        }
+      }
+    },
+    "shell.login.tos_agree": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree to the Terms of Service of the grid I'm logging into"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J'accepte les conditions d'utilisation de la grille à laquelle je me connecte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインするグリッドの利用規約に同意します"
+          }
+        }
+      }
+    },
+    "shell.login.tos_read": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the %1$@ Terms of Service"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire les conditions d'utilisation de %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ の利用規約を読む"
+          }
+        }
+      }
+    },
+    "shell.login.tos_website_notice": {
+      "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before logging in, read the Terms of Service published by %1$@ on its website."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avant de vous connecter, lisez les conditions d'utilisation publiées par %1$@ sur son site web."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインする前に、%1$@ のウェブサイトに掲載されている利用規約をお読みください。"
           }
         }
       }
@@ -19493,19 +19930,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No waypoint — promote a ping from chat to set one."
+            "value": "No waypoint — tap the minimap, choose a marker action, or enter coordinates below to set one."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun repère — promouvez un ping du chat pour en définir un."
+            "value": "Aucun point de repère — touchez la minicarte, choisissez une action de marqueur ou saisissez des coordonnées ci-dessous pour en définir un."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ウェイポイントがありません。チャットからピンを昇格して設定してください。"
+            "value": "ウェイポイントがありません — ミニマップをタップするか、マーカー操作を選ぶか、下の座標を入力して設定してください。"
           }
         }
       }
@@ -25744,6 +26181,28 @@
         }
       }
     },
+    "shell_login_agree_to_tos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I agree to the Terms of Service of the grid I'm logging into"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J'accepte les conditions d'utilisation de la grille à laquelle je me connecte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン先のグリッドの利用規約に同意します"
+          }
+        }
+      }
+    },
     "shell_login_ahern_128_128_30_or": {
       "localizations": {
         "en": {
@@ -25762,6 +26221,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ahern/128/128/30 または secondlife://…"
+          }
+        }
+      }
+    },
+    "shell_login_appearance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観"
+          }
+        }
+      }
+    },
+    "shell_login_authenticator_code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticator code"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code d'authentification"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証コード"
           }
         }
       }
@@ -25828,6 +26331,50 @@
         }
       }
     },
+    "shell_login_create_account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CREATE ACCOUNT"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CRÉER UN COMPTE"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを作成"
+          }
+        }
+      }
+    },
+    "shell_login_custom_profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- Custom profile --"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- Profil personnalisé --"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-- カスタムプロフィール --"
+          }
+        }
+      }
+    },
     "shell_login_custom_region_or_slurl": {
       "localizations": {
         "en": {
@@ -25846,6 +26393,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "カスタムリージョンまたはSLurl…"
+          }
+        }
+      }
+    },
+    "shell_login_custom_region_or_slurl_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom region or SLurl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région personnalisée ou SLurl"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタムリージョンまたはSLurl"
           }
         }
       }
@@ -25922,6 +26491,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "エクスプレッシブビューア"
+          }
+        }
+      }
+    },
+    "shell_login_forgot_password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FORGOT PASSWORD?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MOT DE PASSE OUBLIÉ ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをお忘れですか？"
           }
         }
       }
@@ -26096,6 +26687,50 @@
         }
       }
     },
+    "shell_login_log_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン"
+          }
+        }
+      }
+    },
+    "shell_login_logging_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logging in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion en cours"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン中"
+          }
+        }
+      }
+    },
     "shell_login_login_uri": {
       "localizations": {
         "en": {
@@ -26126,6 +26761,28 @@
         }
       }
     },
+    "shell_login_privacy_footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords are sent only to the grid's login service and are never stored."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont jamais stockés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードはグリッドのログインサービスにのみ送信され、保存されることはありません。"
+          }
+        }
+      }
+    },
     "shell_login_read_the_terms_of_service": {
       "localizations": {
         "en": {
@@ -26144,6 +26801,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ の利用規約を読む"
+          }
+        }
+      }
+    },
+    "shell_login_region_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région : %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン：%1$@"
           }
         }
       }
@@ -26170,6 +26849,28 @@
         }
       }
     },
+    "shell_login_remember_name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember my name on this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoriser mon nom sur cet appareil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスに名前を記憶する"
+          }
+        }
+      }
+    },
     "shell_login_saved_accounts": {
       "localizations": {
         "en": {
@@ -26188,6 +26889,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存済みアカウント"
+          }
+        }
+      }
+    },
+    "shell_login_send_bug_report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信"
+          }
+        }
+      }
+    },
+    "shell_login_send_bug_report_saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send bug report (%1$lld saved)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un rapport de bogue (%1$lld enregistrés)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告を送信（%1$lld件保存済み）"
           }
         }
       }
@@ -26246,334 +26991,6 @@
         }
       }
     },
-    "shell_login_winamp_linkpoint_deck": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WINAMP // LINKPOINT DECK"
-          }
-        }
-      }
-    },
-    "shell_login_xmb_cross_media_grid_access": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "XMB™ Cross Media · Grid Access"
-          }
-        }
-      }
-    },
-    "shell_login_agree_to_tos": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I agree to the Terms of Service of the grid I'm logging into"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "J'accepte les conditions d'utilisation de la grille à laquelle je me connecte"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログイン先のグリッドの利用規約に同意します"
-          }
-        }
-      }
-    },
-    "shell_login_appearance": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appearance"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apparence"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観"
-          }
-        }
-      }
-    },
-    "shell_login_authenticator_code": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Authenticator code"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code d'authentification"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "認証コード"
-          }
-        }
-      }
-    },
-    "shell_login_create_account": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CREATE ACCOUNT"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CRÉER UN COMPTE"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アカウントを作成"
-          }
-        }
-      }
-    },
-    "shell_login_custom_profile": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "-- Custom profile --"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "-- Profil personnalisé --"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "-- カスタムプロフィール --"
-          }
-        }
-      }
-    },
-    "shell_login_custom_region_or_slurl_label": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom region or SLurl"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région personnalisée ou SLurl"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタムリージョンまたはSLurl"
-          }
-        }
-      }
-    },
-    "shell_login_forgot_password": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FORGOT PASSWORD?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MOT DE PASSE OUBLIÉ ?"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パスワードをお忘れですか？"
-          }
-        }
-      }
-    },
-    "shell_login_log_in": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log in"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se connecter"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログイン"
-          }
-        }
-      }
-    },
-    "shell_login_logging_in": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logging in"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connexion en cours"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログイン中"
-          }
-        }
-      }
-    },
-    "shell_login_privacy_footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passwords are sent only to the grid's login service and are never stored."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont jamais stockés."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パスワードはグリッドのログインサービスにのみ送信され、保存されることはありません。"
-          }
-        }
-      }
-    },
-    "shell_login_region_label": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Region: %1$@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Région : %1$@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リージョン：%1$@"
-          }
-        }
-      }
-    },
-    "shell_login_remember_name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remember my name on this device"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mémoriser mon nom sur cet appareil"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このデバイスに名前を記憶する"
-          }
-        }
-      }
-    },
-    "shell_login_send_bug_report": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send bug report"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyer un rapport de bogue"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バグ報告を送信"
-          }
-        }
-      }
-    },
-    "shell_login_send_bug_report_saved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send bug report (%1$lld saved)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyer un rapport de bogue (%1$lld enregistrés)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バグ報告を送信（%1$lld件保存済み）"
-          }
-        }
-      }
-    },
     "shell_login_viewer_version": {
       "localizations": {
         "en": {
@@ -26592,6 +27009,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Linkpoint Viewer %1$@"
+          }
+        }
+      }
+    },
+    "shell_login_winamp_linkpoint_deck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WINAMP // LINKPOINT DECK"
+          }
+        }
+      }
+    },
+    "shell_login_xmb_cross_media_grid_access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XMB™ Cross Media · Grid Access"
           }
         }
       }
