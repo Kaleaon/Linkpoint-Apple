@@ -59,8 +59,9 @@ final class WearableResolutionPolicyTests: XCTestCase {
 
     func testEffectiveAssetType() {
         let inv = P.Inventory()
+        // PR #144: shape code 0 -> body part 13, not clothing.
         XCTAssertEqual(inv.effectiveAssetType(
-            item(id1, 24, inv: 18, flags: 0, assetId: id9)), 5)
+            item(id1, 24, inv: 18, flags: 0, assetId: id9)), 13)
         XCTAssertEqual(inv.effectiveAssetType(
             item(id1, 24, inv: 18, flags: 1, assetId: id9)), 13)
         XCTAssertEqual(inv.effectiveAssetType(
@@ -96,11 +97,12 @@ final class WearableResolutionPolicyTests: XCTestCase {
             item(id1, 24, inv: 18, flags: 0, assetId: id9),
             inventory: inv,
             worn: [P.Worn(slot: .shape, itemId: id9)]), .shape)
-        XCTAssertNil(P.sessionResolveWearableType(
+        // PR #144: link code 0 resolves SHAPE without worn help.
+        XCTAssertEqual(P.sessionResolveWearableType(
             item(id1, 24, inv: 18, flags: 0, assetId: id9),
-            inventory: inv))
-        // State-resolved body slot counts as body part.
-        XCTAssertTrue(P.isBodyPartItem(
+            inventory: inv), .shape)
+        // PR #144 guarded: clothing with skin code is Shirt.
+        XCTAssertFalse(P.isBodyPartItem(
             item(id1, 5, flags: 1), inventory: inv, worn: []))
         XCTAssertFalse(P.isBodyPartItem(
             item(id1, 5, flags: 4), inventory: inv, worn: []))
