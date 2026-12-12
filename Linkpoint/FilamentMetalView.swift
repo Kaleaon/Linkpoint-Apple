@@ -32,7 +32,7 @@ final class FilamentMetalHostView: UIView {
     private var deferredDrainWorkItem: DispatchWorkItem?
     private var memoryWarningObserver: NSObjectProtocol?
 
-    private weak var sessionBridge: SessionBridge?
+    private weak var renderingStore: RenderingSettingsStore?
     private var configuredBackend: RenderBackend = .metal
     private var isActivePhase: Bool = true
     private var isTornDown: Bool = false
@@ -67,11 +67,11 @@ final class FilamentMetalHostView: UIView {
     /// handling on initialization failure.
     @MainActor
     func configure(
-        sessionBridge: SessionBridge,
+        renderingStore: RenderingSettingsStore,
         requestedBackend: RenderBackend,
         isAppActive: Bool
     ) {
-        self.sessionBridge = sessionBridge
+        self.renderingStore = renderingStore
         self.isActivePhase = isAppActive
 
         guard metalBridge == nil, !isTornDown else {
@@ -114,7 +114,7 @@ final class FilamentMetalHostView: UIView {
         }
 
         configuredBackend = resolvedBackend
-        sessionBridge.updateRenderBackendStatus(resolvedStatus)
+        renderingStore.updateRenderBackendStatus(resolvedStatus)
 
         guard let engineBridge = createdBridge else {
             return
@@ -154,7 +154,7 @@ final class FilamentMetalHostView: UIView {
         textureFetchSource = fetchSource
 
         let worldPipeline = FilamentWorldPipeline(
-            sceneStore: sessionBridge.sceneStore,
+            sceneStore: renderingStore.sceneStore,
             backend: resolvedBackend
         )
         pipeline = worldPipeline
@@ -188,7 +188,7 @@ final class FilamentMetalHostView: UIView {
         if pixelSize != lastDrawableSize {
             lastDrawableSize = pixelSize
             metalLayer.drawableSize = pixelSize
-            let farPlane = Double(max(sessionBridge?.drawDistance ?? 128, 32))
+            let farPlane = Double(max(renderingStore?.drawDistance ?? 128, 32))
             metalBridge?.resizeViewportWidth(
                 UInt32(pixelSize.width),
                 height: UInt32(pixelSize.height),
@@ -328,14 +328,14 @@ final class FilamentMetalHostView: UIView {
               let policy = swapChainPolicy,
               let swapChain = policy.windowSwapChain,
               let pipeline = pipeline,
-              let bridge = sessionBridge else {
+              let store = renderingStore else {
             return
         }
 
         let dt = lastFrameTimestamp > 0 ? max(min(timestamp - lastFrameTimestamp, 0.25), 1.0 / 120.0) : (1.0 / 60.0)
         lastFrameTimestamp = timestamp
 
-        // Resolve camera pose from SessionBridge or sensible region default.
+        // Resolve camera pose from RenderingSettingsStore or sensible region default.
         let eye = SIMD3<Float>(128.0, 128.0, 26.0)
         let center = SIMD3<Float>(128.0, 138.0, 25.0)
         let lookDir = simd_normalize(center - eye)
@@ -344,11 +344,11 @@ final class FilamentMetalHostView: UIView {
                                    centerX: Double(center.x), centerY: Double(center.y), centerZ: Double(center.z),
                                    upX: 0.0, upY: 0.0, upZ: 1.0)
 
-        // Sync punctual lights via SessionBridge.syncFilamentLights and execute actions.
-        let lightActions = bridge.syncFilamentLights(
+        // Sync punctual lights via RenderingSettingsStore.syncFilamentLights and execute actions.
+        let lightActions = store.syncFilamentLights(
             cameraPosition: [Double(eye.x), Double(eye.y), Double(eye.z)],
             cameraAt: [Double(lookDir.x), Double(lookDir.y), Double(lookDir.z)],
-            farClip: Double(max(bridge.drawDistance, 32)),
+            farClip: Double(max(store.drawDistance, 32)),
             frameInterval: dt
         )
         applyLightActions(lightActions, to: engineBridge)
@@ -357,8 +357,8 @@ final class FilamentMetalHostView: UIView {
         let step = pipeline.stepFrame(
             timestampSec: timestamp,
             camera: eye,
-            drawDistanceMeters: Float(max(bridge.drawDistance, 32)),
-            lodFactor: bridge.lodFactor,
+            drawDistanceMeters: Float(max(store.drawDistance, 32)),
+            lodFactor: store.lodFactor,
             culler: nil,
             uploadTextureToGpu: { [weak self] req, entry in
                 self?.textureUploader?.upload2D(id: req.id, entry: entry) ?? false
@@ -369,7 +369,7 @@ final class FilamentMetalHostView: UIView {
         let vsyncNs = UInt64(max(timestamp, 0) * 1_000_000_000.0)
         _ = engineBridge.renderFrame(with: swapChain, vsyncTimeNs: vsyncNs)
 
-        // Push live LOD & diagnostics snapshots to SessionBridge at ~1 Hz (D1 rule).
+        // Push live LOD & diagnostics snapshots to RenderingSettingsStore at ~1 Hz (D1 rule).
         if timestamp - lastUiStatsPushTime >= 1.0 || lastUiStatsPushTime == 0 {
             lastUiStatsPushTime = timestamp
             let lodSnapshot = LodDebugSnapshot(
@@ -381,8 +381,8 @@ final class FilamentMetalHostView: UIView {
                 ),
                 selected: nil
             )
-            bridge.noteLodDebugSnapshot(lodSnapshot)
-            bridge.noteSceneDiagnostics(step.diagnostics)
+            store.noteLodDebugSnapshot(lodSnapshot)
+            store.noteSceneDiagnostics(step.diagnostics)
         }
     }
 
@@ -448,21 +448,22 @@ final class FilamentMetalHostView: UIView {
 
 /// SwiftUI `UIViewRepresentable` mounting `FilamentMetalHostView`.
 struct FilamentMetalViewportRepresentable: UIViewRepresentable {
-    var bridge: SessionBridge
+    var renderingStore: RenderingSettingsStore
     let requestedBackend: RenderBackend
+    let isAppActive: Bool
 
     func makeUIView(context: Context) -> FilamentMetalHostView {
         let view = FilamentMetalHostView(frame: .zero)
         view.configure(
-            sessionBridge: bridge,
+            renderingStore: renderingStore,
             requestedBackend: requestedBackend,
-            isAppActive: bridge.isAppActive
+            isAppActive: isAppActive
         )
         return view
     }
 
     func updateUIView(_ uiView: FilamentMetalHostView, context: Context) {
-        uiView.updateActiveState(bridge.isAppActive)
+        uiView.updateActiveState(isAppActive)
     }
 
     static func dismantleUIView(_ uiView: FilamentMetalHostView, coordinator: ()) {
@@ -471,25 +472,28 @@ struct FilamentMetalViewportRepresentable: UIViewRepresentable {
 }
 
 /// Complete Filament 1.81 Metal world viewport with safe-area HUD stats strip
-/// and Reduced Metal fallback banner. Keyed by `bridge.renderBackend` so backend
-/// switches tear down the old Filament swapchain/engine and mount the requested tier.
+/// and Reduced Metal fallback banner. Keyed by `renderingSettingsStore.renderBackend`
+/// so backend switches tear down the old Filament swapchain/engine and mount
+/// the requested tier.
 struct FilamentWorldViewportView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
     var onOpenGraphicsSettings: (() -> Void)?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             FilamentMetalViewportRepresentable(
-                bridge: bridge,
-                requestedBackend: bridge.renderBackend
+                renderingStore: renderingSettingsStore,
+                requestedBackend: renderingSettingsStore.renderBackend,
+                isAppActive: lifecycleStore.isAppActive
             )
-            .id(bridge.renderBackend)
+            .id(renderingSettingsStore.renderBackend)
             .accessibilityIdentifier("filament_metal_world_viewport")
-            .accessibilityLabel("3D World Viewport (\(bridge.renderBackendStatus.activeBackend.label))")
+            .accessibilityLabel("3D World Viewport (\(renderingSettingsStore.renderBackendStatus.activeBackend.label))")
 
             VStack(alignment: .leading, spacing: 8) {
-                if let stats = bridge.sceneDiagnostics {
+                if let stats = renderingSettingsStore.sceneDiagnostics {
                     Text(stats.statsStrip)
                         .linkpointFont(.caption, monospacedDigit: true)
                         .padding(.horizontal, 10)
@@ -498,19 +502,19 @@ struct FilamentWorldViewportView: View {
                         .accessibilityIdentifier("world_stats_strip")
                 }
 
-                if bridge.renderBackendStatus.showFallbackBanner {
+                if renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                        Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
                             .linkpointFont(13)
                             .foregroundStyle(.primary)
                         HStack(spacing: 12) {
-                            Button(AppLocalization.string(.commonDismiss, locale: locale)) { bridge.dismissRenderFallbackNotice() }
+                            Button(AppLocalization.string(.commonDismiss, locale: locale)) { renderingSettingsStore.dismissRenderFallbackNotice() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .accessibilityIdentifier("render_fallback_dismiss_button")
                             if let openSettings = onOpenGraphicsSettings {
                                 Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
-                                    bridge.dismissRenderFallbackNotice()
+                                    renderingSettingsStore.dismissRenderFallbackNotice()
                                     openSettings()
                                 }
                                 .buttonStyle(.bordered)

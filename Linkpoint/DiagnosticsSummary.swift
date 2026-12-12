@@ -66,26 +66,27 @@ func diagnosticsSummaryLines(
 /// from the presenting ConnectedView (the session's region);
 /// every other value is read from the bridge at open time.
 struct DiagnosticsSummaryView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     let regionName: String
     var embeddedInNavigationStack: Bool = false
 
     private var lines: [String] {
         diagnosticsSummaryLines(
             version: installedAppVersion(),
-            gridKey: bridge.lastGridKey,
+            gridKey: lifecycleStore.lastGridKey,
             regionName: regionName,
-            pendingReports: bridge.diagnosticsPendingCount,
-            pendingCrashes: bridge.diagnosticsCrashCount,
-            cacheLimitMb: bridge.cachePreferences.totalLimitMb,
+            pendingReports: lifecycleStore.diagnosticsPendingCount,
+            pendingCrashes: lifecycleStore.diagnosticsCrashCount,
+            cacheLimitMb: renderingSettingsStore.cachePreferences.totalLimitMb,
             logLineCount: DiagnosticsLog.buffer.size,
             logCapacity: DiagnosticsLogBuffer.capacity
         )
         // Mirror cycle 177 (trunk `24c0ee3d`): the active render
         // backend + detected GPU, from the live probe status —
         // the trunk's stats strip shows `[engineLabel]` first.
-        + ["3D render engine: \(bridge.renderBackendStatus.statusLine)"]
-        + (bridge.sceneDiagnostics.map { snap in
+        + ["3D render engine: \(renderingSettingsStore.renderBackendStatus.statusLine)"]
+        + (renderingSettingsStore.sceneDiagnostics.map { snap in
             [
                 "Live scene stats: \(snap.statsStrip)",
                 "Scene objects: \(snap.drawn) drawn / \(snap.objectsInRegion) in region (\(snap.culled) culled, \(snap.avatars) avatars)",
@@ -109,7 +110,7 @@ struct DiagnosticsSummaryView: View {
         .linkpointFont(.body)
         .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
         .onAppear {
-            bridge.refreshDiagnosticsState()
+            lifecycleStore.refreshDiagnosticsState()
         }
         .linkpointSheetChrome(
             title: "Diagnostics",

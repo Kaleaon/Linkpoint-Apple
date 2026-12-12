@@ -798,7 +798,7 @@ final class IosWebRtcVoiceEngine: NSObject, VoiceEngineAdapter, VoiceEngineFacto
         ))
     }
 
-    func release() {
+    func releaseFactory() {
         closeActivePeerConnections()
         clearCachedIceServers()
         factoryHolder.release()

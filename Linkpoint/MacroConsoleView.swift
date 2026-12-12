@@ -40,7 +40,7 @@ import UIKit
 /// before one exists (the console can edit while disconnected — it
 /// just cannot run until login).
 struct MacroConsoleView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var scriptText: String = ""
@@ -207,8 +207,8 @@ struct MacroConsoleView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("LSL command prefix")
                     Button("Save settings") {
-                        bridge.updateMacroPreferences(settings.clamped())
-                        settings = bridge.macroPreferences
+                        socialChatStore.updateMacroPreferences(settings.clamped())
+                        settings = socialChatStore.macroPreferences
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -239,13 +239,13 @@ struct MacroConsoleView: View {
         }
         .presentationDetents([.medium, .large])
         .onAppear {
-            settings = bridge.macroPreferences
+            settings = socialChatStore.macroPreferences
             loadScript()
             refreshCallbacks()
             // A script that ran at login leaves its result in the
             // bridge; show it once, then it is consumed (a second
             // opening never shows the same run twice).
-            if let loginRun = bridge.consumeAutomationScriptResult() {
+            if let loginRun = socialChatStore.consumeAutomationScriptResult() {
                 outputLines.append("— automation script ran at login —")
                 appendSummary(loginRun)
             }
@@ -257,7 +257,7 @@ struct MacroConsoleView: View {
     private func loadScript() {
         guard !scriptLoaded else { return }
         scriptLoaded = true
-        if let saved = bridge.loadAutomationScriptText() {
+        if let saved = socialChatStore.loadAutomationScriptText() {
             scriptText = saved
         } else {
             scriptText = MacroScriptStore.starterScript
@@ -267,7 +267,7 @@ struct MacroConsoleView: View {
     }
 
     private func saveScript() {
-        if bridge.saveAutomationScriptText(scriptText) {
+        if socialChatStore.saveAutomationScriptText(scriptText) {
             saveFailed = false
             saveNote = "Saved."
         } else {
@@ -282,7 +282,7 @@ struct MacroConsoleView: View {
         guard !isRunning else { return }
         isRunning = true
         outputLines.append("— running automation script (\(settings.automationScriptName)) —")
-        bridge.runAutomationScriptText(scriptText) { summary in
+        socialChatStore.runAutomationScriptText(scriptText) { summary in
             appendSummary(summary)
             refreshCallbacks()
             isRunning = false
@@ -294,7 +294,7 @@ struct MacroConsoleView: View {
         isRunning = true
         let line = commandLine
         outputLines.append("› \(line)")
-        bridge.runConsoleCommand(line: line) { summary in
+        socialChatStore.runConsoleCommand(line: line) { summary in
             appendSummary(summary)
             refreshCallbacks()
             isRunning = false
@@ -322,7 +322,7 @@ struct MacroConsoleView: View {
     }
 
     private func refreshCallbacks() {
-        callbacks = bridge.registeredMacroCallbacks()
+        callbacks = socialChatStore.registeredMacroCallbacks()
     }
 
     private func dismissKeyboard() {
