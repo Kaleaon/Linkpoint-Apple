@@ -151,6 +151,9 @@
 		A1B2C3D4E5F60412 /* NavigationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60413 /* NavigationCoordinator.swift */; };
 		A1B2C3D4E5F60414 /* WorldMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60415 /* WorldMapView.swift */; };
 		A1B2C3D4E5F60420 /* AppLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60421 /* AppLocalization.swift */; };
+		A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */; };
+		A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */; };
+		A1B2C3D4E5F6B204 /* WorldViewportHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */; };
 		A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60309 /* RadarScopeStyle.swift */; };
 		A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60305 /* AppearancePreview.swift */; };
 		A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */; };
@@ -306,6 +309,7 @@
 		A1B2C3D4E5F60418 /* UiFontScaleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60419 /* UiFontScaleTests.swift */; };
 		A1B2C3D4E5F6A101 /* AccessibleHeadingAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A102 /* AccessibleHeadingAuditTests.swift */; };
 		A1B2C3D4E5F60422 /* AppLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60423 /* AppLocalizationTests.swift */; };
+		A1B2C3D4E5F6B206 /* WorldRenderEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B207 /* WorldRenderEngineTests.swift */; };
 		A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */; };
 		A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60323 /* ThemeData370Tests.swift */; };
 		C47747747747747747747760 /* EntityStatusAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47747747747747747747761 /* EntityStatusAccessibilityTests.swift */; };
@@ -603,6 +607,9 @@
 		A1B2C3D4E5F60413 /* NavigationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60415 /* WorldMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMapView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60421 /* AppLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalization.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalWorldRenderer.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportHostView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60309 /* RadarScopeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyle.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60305 /* AppearancePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreview.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyle.swift; sourceTree = "<group>"; };
@@ -758,6 +765,7 @@
 		A1B2C3D4E5F60419 /* UiFontScaleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiFontScaleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6A102 /* AccessibleHeadingAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleHeadingAuditTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60423 /* AppLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalizationTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6B207 /* WorldRenderEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngineTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshParserHardeningTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60323 /* ThemeData370Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeData370Tests.swift; sourceTree = "<group>"; };
 		C47747747747747747747761 /* EntityStatusAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityStatusAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -1055,6 +1063,9 @@
 				A1B2C3D4E5F60413 /* NavigationCoordinator.swift */,
 				A1B2C3D4E5F60415 /* WorldMapView.swift */,
 				A1B2C3D4E5F60421 /* AppLocalization.swift */,
+				A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */,
+				A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */,
+				A1B2C3D4E5F6B205 /* WorldViewportHostView.swift */,
 				A1B2C3D4E5F60309 /* RadarScopeStyle.swift */,
 				A1B2C3D4E5F60305 /* AppearancePreview.swift */,
 				A1B2C3D4E5F60301 /* SettingsThemeStyle.swift */,
@@ -1328,6 +1339,7 @@
 				A1B2C3D4E5F60419 /* UiFontScaleTests.swift */,
 				A1B2C3D4E5F6A102 /* AccessibleHeadingAuditTests.swift */,
 				A1B2C3D4E5F60423 /* AppLocalizationTests.swift */,
+				A1B2C3D4E5F6B207 /* WorldRenderEngineTests.swift */,
 				A1B2C3D4E5F6D721 /* MeshParserHardeningTests.swift */,
 				A1B2C3D4E5F60323 /* ThemeData370Tests.swift */,
 				C47747747747747747747761 /* EntityStatusAccessibilityTests.swift */,
@@ -1605,6 +1617,9 @@
 				A1B2C3D4E5F60412 /* NavigationCoordinator.swift in Sources */,
 				A1B2C3D4E5F60414 /* WorldMapView.swift in Sources */,
 				A1B2C3D4E5F60420 /* AppLocalization.swift in Sources */,
+				A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */,
+				A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */,
+				A1B2C3D4E5F6B204 /* WorldViewportHostView.swift in Sources */,
 				A1B2C3D4E5F60308 /* RadarScopeStyle.swift in Sources */,
 				A1B2C3D4E5F60304 /* AppearancePreview.swift in Sources */,
 				A1B2C3D4E5F60300 /* SettingsThemeStyle.swift in Sources */,
@@ -1864,6 +1879,7 @@
 				A1B2C3D4E5F60418 /* UiFontScaleTests.swift in Sources */,
 				A1B2C3D4E5F6A101 /* AccessibleHeadingAuditTests.swift in Sources */,
 				A1B2C3D4E5F60422 /* AppLocalizationTests.swift in Sources */,
+				A1B2C3D4E5F6B206 /* WorldRenderEngineTests.swift in Sources */,
 				A1B2C3D4E5F6D720 /* MeshParserHardeningTests.swift in Sources */,
 				A1B2C3D4E5F60322 /* ThemeData370Tests.swift in Sources */,
 				C47747747747747747747760 /* EntityStatusAccessibilityTests.swift in Sources */,
