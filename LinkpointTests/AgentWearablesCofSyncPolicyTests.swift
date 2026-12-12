@@ -1,6 +1,10 @@
 // Cycle 422 staged XCTest cases — UNVERIFIED-ON-APPLE (no Xcode).
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class AgentWearablesCofSyncPolicyTests: XCTestCase {
     typealias P = AgentWearablesCofSyncPolicy

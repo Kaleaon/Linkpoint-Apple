@@ -201,7 +201,7 @@ struct ActionErrorBanner: View {
     @ViewBuilder
     private var messageText: some View {
         let base = Text(message)
-            .font(.callout)
+            .linkpointFont(.callout)
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
