@@ -79,14 +79,14 @@ struct LinkpointApp: App {
                 .onChange(of: bridge.teleportSession) { _, session in
                     navigationCoordinator.observeTeleportUpdate(session)
                 }
-                // U-63 live switch (D-LANG-4, mirror cycle 27):
-                // the app renders catalogue strings
-                // (`Text` with a Localizable key,
-                // `String(localized:)`) in the resolved
-                // language — no restart. The Language sheet is
-                // the first catalogue-rendered surface; the
-                // rest of the chrome is still hardcoded
-                // English literals (O-U63-5).
+                // U-63 live switch (D-LANG-4): the root injects
+                // `.environment(\.locale, bridge.appLocale)` so
+                // SwiftUI controls using `LocalizedStringKey`
+                // (`L10n.*.key`) and computed strings using
+                // `LocalizedStrings.resolve(_:locale:)` (via
+                // `LocalizedStringResource`) re-render live with
+                // no app restart. Bare `String(localized:)` does
+                // NOT follow `.environment(\.locale)`.
                 .environment(\.locale, bridge.appLocale)
                 // Layout packs + theme (mirror cycle 35): the
                 // resolved theme for the bridge's current keys —
@@ -712,9 +712,9 @@ struct DockedSessionHost: View {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(
-                    Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+                    Text(L10n.Shell.Connected.the3dWorldViewLands.key)
                         .linkpointFont(.body)
-                        .accessibilityLabel("3D world view not available yet")
+                        .accessibilityLabel(L10n.Shell.Connected.worldPlaceholderA11y.key)
                         .linkpointScreenSurface())
             },
             "chat": DockedPanelBuilder(ownsNavigationStack: false) {
@@ -1978,14 +1978,37 @@ struct ConnectedView: View {
 
     @ViewBuilder
     private var sessionHeaderSection: some View {
-        Text("Logged in as \(session.displayName)")
+        // Mirror cycle 144 (be19cf5b slice 6): the session
+        // header reads the shell text scale through the
+        // token — the same base sizes its semantic fonts
+        // carried (title2 22, body 17, caption 12,
+        // footnote 13), so SYSTEM renders exactly as
+        // before and Large / Extra Large scale the whole
+        // header. The buttons below keep their default
+        // fonts until the K19 token pass (O-U74-IOS-1).
+        Text(
+            L10n.Shell.Connected.loggedInAs.formatted(
+                in: locale,
+                ["name": session.displayName]
+            )
+        )
             .linkpointFont(22)
         if let region = session.regionName {
-            Text("Region: \(region)")
+            Text(
+                L10n.Shell.Connected.regionValue.formatted(
+                    in: locale,
+                    ["region": region]
+                )
+            )
                 .linkpointFont(17)
                 .foregroundStyle(.secondary)
         }
-        Text("Session \(session.sessionId.prefix(8))…")
+        Text(
+            L10n.Shell.Connected.sessionValue.formatted(
+                in: locale,
+                ["id": String(session.sessionId.prefix(8))]
+            )
+        )
             .linkpointFont(12)
             .foregroundStyle(.secondary)
         Text(bridge.voiceAvailability.statusText)
@@ -2022,20 +2045,23 @@ struct ConnectedView: View {
         // world view lands, the same key tears the old engine down
         // and mounts the new one on a backend change.
         Group {
-            Text("The 3D world view lands in a later milestone — this cycle is the login milestone.")
+            Text(L10n.Shell.Connected.the3dWorldViewLands.key)
                 .linkpointFont(13)
                 .foregroundStyle(.secondary)
             if bridge.renderBackendStatus.showFallbackBanner {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(bridge.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
+                    Text(
+                        bridge.renderBackendStatus.fallbackReason
+                            ?? L10n.Shell.Connected.reducedMetalFallback.localized(in: locale)
+                    )
                         .linkpointFont(13)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 12) {
-                        Button(AppLocalization.string(.commonDismiss, locale: locale)) { bridge.dismissRenderFallbackNotice() }
+                        Button(L10n.Common.dismiss.key) { bridge.dismissRenderFallbackNotice() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .accessibilityIdentifier("render_fallback_dismiss_button")
-                        Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
+                        Button(L10n.Shell.Connected.openGraphicsSettings.key) {
                             bridge.dismissRenderFallbackNotice()
                             settingsPath = [.graphicsQuality]
                             selectedTab = .settings
@@ -2127,11 +2153,11 @@ struct ConnectedView: View {
         case .radar:
             NavigationStack {
                 RadarScreenView()
-                    .navigationTitle("Radar")
+                    .navigationTitle(L10n.Screen.radar.key)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(AppLocalization.string(.commonDone, locale: locale)) { activeToolSheet = nil }
+                            Button(L10n.Shell.Common.done.key) { activeToolSheet = nil }
                         }
                     }
             }
@@ -2218,51 +2244,50 @@ struct ConnectedSettingsHubView: View {
                         Label(AppLocalization.string(.shellLanguageTitle, locale: locale), systemImage: "globe")
                     }
                 }
-
                 Section("Audio & Privacy") {
                     NavigationLink(value: SettingsDestination.soundSettings) {
                         Label("Sound & Voice", systemImage: "speaker.wave.2")
                     }
                     .accessibilityIdentifier("session_sound_settings_button")
                     NavigationLink(value: SettingsDestination.voiceModeration) {
-                        Label(AppLocalization.string(.shellActionVoiceModeration, locale: locale), systemImage: "mic")
+                        Label(L10n.Shell.Connected.voiceModeration.key, systemImage: "mic")
                     }
                     NavigationLink(value: SettingsDestination.privacy) {
-                        Label(AppLocalization.string(.shellActionPrivacy, locale: locale), systemImage: "hand.raised")
+                        Label(L10n.Shell.Connected.privacy.key, systemImage: "hand.raised")
                     }
                     NavigationLink(value: SettingsDestination.omnifilter) {
-                        Label(AppLocalization.string(.shellActionMessageRules, locale: locale), systemImage: "line.3.horizontal.decrease.circle")
+                        Label(L10n.Shell.Connected.messageRules.key, systemImage: "line.3.horizontal.decrease.circle")
                     }
                 }
 
                 Section("Diagnostics & System") {
                     NavigationLink(value: SettingsDestination.diagnostics) {
-                        Label(AppLocalization.string(.screenDiagnostics, locale: locale), systemImage: "stethoscope")
+                        Label(L10n.Screen.diagnostics.key, systemImage: "stethoscope")
                     }
                     .accessibilityIdentifier("session_diagnostics_button")
                     NavigationLink(value: SettingsDestination.bugReports) {
-                        Label(AppLocalization.string(.shellActionBugReports, locale: locale), systemImage: "ladybug")
+                        Label(L10n.Shell.Connected.bugReports.key, systemImage: "ladybug")
                     }
                     NavigationLink(value: SettingsDestination.updates) {
-                        Label(AppLocalization.string(.shellActionUpdates, locale: locale), systemImage: "arrow.triangle.2.circlepath")
+                        Label(L10n.Shell.Connected.updates.key, systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
 
                 Section("Account & Layout") {
                     NavigationLink(value: SettingsDestination.appearance) {
-                        Label(AppLocalization.string(.shellAppearanceTitle, locale: locale), systemImage: "paintbrush")
+                        Label(L10n.Shell.Connected.appearance.key, systemImage: "paintbrush")
                     }
                     NavigationLink(value: SettingsDestination.dockedLayout) {
-                        Label(AppLocalization.string(.shellActionDockedLayout, locale: locale), systemImage: "rectangle.split.2x2")
+                        Label(L10n.Shell.Connected.dockedLayout.key, systemImage: "rectangle.split.2x2")
                     }
                     NavigationLink(value: SettingsDestination.backgroundSession) {
                         Label("Background & Notifications", systemImage: "bell.badge")
                     }
                     .accessibilityIdentifier("session_background_settings_button")
                     NavigationLink(value: SettingsDestination.savedAccounts) {
-                        Label(AppLocalization.string(.shellActionSavedAccounts, locale: locale), systemImage: "person.2")
+                        Label(L10n.Shell.Connected.savedAccounts.key, systemImage: "person.2")
                     }
-                    Button(AppLocalization.string(.shellActionLogOut, locale: locale), role: .destructive) {
+                    Button(L10n.Shell.Connected.logOut.key, role: .destructive) {
                         bridge.logout()
                     }
                     .accessibilityIdentifier("settings_logout_button")
@@ -2270,7 +2295,7 @@ struct ConnectedSettingsHubView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Settings")
+            .navigationTitle(L10n.Screen.settings.key)
             .navigationDestination(for: SettingsDestination.self) { destination in
                 destinationView(for: destination)
             }

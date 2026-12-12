@@ -159,8 +159,14 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             encoding: .utf8
         )
 
-        let loginKeys = Self.extractLocalizationKeys(from: loginViewSource)
-        let packKeys = Self.extractLocalizationKeys(from: packChromeSource)
+        let localizedStringsSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LocalizedStrings.swift"),
+            encoding: .utf8
+        )
+        let typedKeyMap = Self.extractTypedKeyMap(from: localizedStringsSource)
+
+        let loginKeys = Self.extractLocalizationKeys(from: loginViewSource, typedKeyMap: typedKeyMap)
+        let packKeys = Self.extractLocalizationKeys(from: packChromeSource, typedKeyMap: typedKeyMap)
         XCTAssertGreaterThanOrEqual(loginKeys.count, 25, "Expected LoginView.swift to reference login catalog keys")
         XCTAssertEqual(packKeys.count, 4, "Expected LoginPackChrome.swift to reference all 4 pack header keys")
 
@@ -184,7 +190,55 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
         }
     }
 
-    private static func extractLocalizationKeys(from source: String) -> Set<String> {
+    private static func extractTypedKeyMap(from source: String) -> [String: String] {
+        var map: [String: String] = [:]
+        var stack: [String] = []
+        var enumDepths: [Int] = []
+        var depth = 0
+        for rawLine in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let opens = line.filter { $0 == "{" }.count
+            let closes = line.filter { $0 == "}" }.count
+            if let enumRange = trimmed.range(of: "enum "),
+               trimmed.contains("{"),
+               (trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ")) {
+                let after = trimmed[enumRange.upperBound...]
+                let name = String(after.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                depth += opens - closes
+                if !name.isEmpty {
+                    stack.append(name)
+                    enumDepths.append(depth)
+                }
+                continue
+            }
+            if let letRange = trimmed.range(of: "public static let "),
+               let rawRange = trimmed.range(of: "L10nKey(rawValue: \""),
+               stack.first == "LocalizedStrings" {
+                let propAfter = trimmed[letRange.upperBound...]
+                let propName = String(propAfter.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                let valAfter = trimmed[rawRange.upperBound...]
+                if let endQuote = valAfter.firstIndex(of: "\"") {
+                    let rawKey = String(valAfter[..<endQuote])
+                    if !propName.isEmpty && !rawKey.isEmpty {
+                        let path = (stack.dropFirst() + [propName]).joined(separator: ".")
+                        map[path] = rawKey
+                    }
+                }
+            }
+            depth += opens - closes
+            while let top = enumDepths.last, depth < top {
+                enumDepths.removeLast()
+                stack.removeLast()
+            }
+        }
+        return map
+    }
+
+    private static func extractLocalizationKeys(
+        from source: String,
+        typedKeyMap: [String: String] = [:]
+    ) -> Set<String> {
         var keys: Set<String> = []
         let patterns = ["LocalizedStringKey(\"", "String(localized: \""]
         let chars = Array(source)
@@ -208,6 +262,34 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
                         keys.insert(key)
                     }
                     i = j + 1
+                } else {
+                    i += 1
+                }
+            }
+        }
+        for prefix in ["L10n.", "LocalizedStrings."] {
+            let marker = Array(prefix)
+            var i = 0
+            while i + marker.count <= chars.count {
+                if Array(chars[i..<(i + marker.count)]) == marker {
+                    var j = i + marker.count
+                    var path = ""
+                    while j < chars.count,
+                          chars[j].isLetter || chars[j].isNumber || chars[j] == "_" || chars[j] == "." {
+                        path.append(chars[j])
+                        j += 1
+                    }
+                    let segments = path.split(separator: ".").map(String.init)
+                    if segments.count >= 2 {
+                        for count in stride(from: segments.count, through: 2, by: -1) {
+                            let candidate = segments.prefix(count).joined(separator: ".")
+                            if let rawKey = typedKeyMap[candidate] {
+                                keys.insert(rawKey)
+                                break
+                            }
+                        }
+                    }
+                    i = j
                 } else {
                     i += 1
                 }

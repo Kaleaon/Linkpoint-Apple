@@ -1,0 +1,194 @@
+import Foundation
+import SwiftUI
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class LocalizedStringsTests: XCTestCase {
+    private static let supportedLocales = ["en", "fr", "ja"]
+    private static let samplePlaceholders: [String: String] = [
+        "amount": "250",
+        "destination": "Ahern",
+        "name": "Resident One",
+        "reason": "Region offline",
+        "state": "enabled",
+        "status": "connected",
+        "target": "Parcel Alpha",
+    ]
+
+    private func loadCatalogStrings() throws -> [String: Any]? {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let catalogURL = repoRoot.appendingPathComponent("Linkpoint/Localizable.xcstrings")
+        guard FileManager.default.fileExists(atPath: catalogURL.path) else {
+            return nil
+        }
+        let data = try Data(contentsOf: catalogURL)
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return root?["strings"] as? [String: Any]
+    }
+
+    private func catalogValue(
+        strings: [String: Any],
+        key: String,
+        locale: String
+    ) -> String? {
+        guard
+            let entry = strings[key] as? [String: Any],
+            let localizations = entry["localizations"] as? [String: Any],
+            let locEntry = localizations[locale] as? [String: Any],
+            let unit = locEntry["stringUnit"] as? [String: Any],
+            let value = unit["value"] as? String
+        else {
+            return nil
+        }
+        return value
+    }
+
+    private func extractPlaceholders(from text: String) -> Set<String> {
+        guard let regex = try? NSRegularExpression(pattern: #"\{([a-zA-Z_][a-zA-Z0-9_]*)\}"#) else {
+            return []
+        }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        var found: Set<String> = []
+        for match in regex.matches(in: text, range: range) {
+            if let r = Range(match.range(at: 1), in: text) {
+                found.insert(String(text[r]))
+            }
+        }
+        return found
+    }
+
+    func testTypedKeyInventoryCountsAndUniqueness() {
+        XCTAssertEqual(LocalizedStrings.coreKeys.count, 346)
+        XCTAssertFalse(LocalizedStrings.shellKeys.isEmpty)
+        XCTAssertEqual(
+            LocalizedStrings.allKeys.count,
+            LocalizedStrings.coreKeys.count + LocalizedStrings.shellKeys.count
+        )
+        let uniqueRawValues = Set(LocalizedStrings.allKeys.map(\.rawValue))
+        XCTAssertEqual(uniqueRawValues.count, LocalizedStrings.allKeys.count)
+        XCTAssertEqual(LocalizedStrings.placeholderKeys.count, 18)
+    }
+
+    func testAllTypedKeysExistInCatalogWithEnFrJaParity() throws {
+        guard let strings = try loadCatalogStrings() else {
+            throw XCTSkip("Localizable.xcstrings not accessible via #filePath in this test environment")
+        }
+
+        for typedKey in LocalizedStrings.allKeys {
+            let key = typedKey.rawValue
+            XCTAssertNotNil(strings[key], "Typed key '\(key)' missing from Localizable.xcstrings")
+
+            var placeholdersByLocale: [String: Set<String>] = [:]
+            for loc in Self.supportedLocales {
+                let value = catalogValue(strings: strings, key: key, locale: loc)
+                XCTAssertNotNil(value, "Missing '\(loc)' localization for '\(key)'")
+                if let value {
+                    XCTAssertFalse(
+                        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        "Empty '\(loc)' localization for '\(key)'"
+                    )
+                    placeholdersByLocale[loc] = extractPlaceholders(from: value)
+                }
+            }
+            if let enPH = placeholdersByLocale["en"] {
+                XCTAssertEqual(placeholdersByLocale["fr"], enPH, "French placeholder mismatch for '\(key)'")
+                XCTAssertEqual(placeholdersByLocale["ja"], enPH, "Japanese placeholder mismatch for '\(key)'")
+            }
+        }
+    }
+
+    func testPlaceholderSubstitutionCoversAll18CoreKeysAcrossLocales() throws {
+        guard let strings = try loadCatalogStrings() else {
+            throw XCTSkip("Localizable.xcstrings not accessible via #filePath in this test environment")
+        }
+
+        for typedKey in LocalizedStrings.placeholderKeys {
+            let key = typedKey.rawValue
+            for loc in Self.supportedLocales {
+                let template = try XCTUnwrap(
+                    catalogValue(strings: strings, key: key, locale: loc),
+                    "Missing '\(loc)' template for placeholder key '\(key)'"
+                )
+                let expectedVars = extractPlaceholders(from: template)
+                XCTAssertFalse(expectedVars.isEmpty, "Expected placeholders in '\(key)' (\(loc))")
+
+                let rendered = template.substitutingPlaceholders(Self.samplePlaceholders)
+                for variable in expectedVars {
+                    XCTAssertFalse(
+                        rendered.contains("{\(variable)}"),
+                        "Unsubstituted '{\(variable)}' remaining in '\(key)' (\(loc)): \(rendered)"
+                    )
+                    if let expectedValue = Self.samplePlaceholders[variable] {
+                        XCTAssertTrue(
+                            rendered.contains(expectedValue),
+                            "Substituted value '\(expectedValue)' missing in '\(key)' (\(loc)): \(rendered)"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    func testPlaceholderSubstitutionKeepsUnknownVariablesLiteralAndSinglePass() {
+        let template = "Transfer {amount} to {target} ({unknown})"
+        let rendered = template.substitutingPlaceholders(["amount": "L$50", "target": "Alice"])
+        XCTAssertEqual(rendered, "Transfer L$50 to Alice ({unknown})")
+
+        // Replacement values containing placeholder syntax must not be re-expanded.
+        let nested = "{name} -> {target}"
+        let singlePass = nested.substitutingPlaceholders(["name": "{target}", "target": "Bob"])
+        XCTAssertEqual(singlePass, "{target} -> Bob")
+
+        // Empty map leaves template untouched.
+        XCTAssertEqual(template.substitutingPlaceholders([:]), template)
+
+        // Legacy substitutingName(_:) delegates cleanly.
+        XCTAssertEqual("Welcome, {name}".substitutingName("Aoi"), "Welcome, Aoi")
+        XCTAssertEqual("Bienvenue, {name}".substitutingName("Aoi"), "Bienvenue, Aoi")
+        XCTAssertEqual("ようこそ、{name}".substitutingName("Aoi"), "ようこそ、Aoi")
+    }
+
+    func testExplicitLocaleResolutionAndFormatting() {
+        let en = Locale(identifier: "en")
+        let fr = Locale(identifier: "fr")
+        let ja = Locale(identifier: "ja")
+
+        let enSystem = L10n.Shell.Language.systemDefault.localized(in: en)
+        let frSystem = L10n.Shell.Language.systemDefault.localized(in: fr)
+        let jaSystem = L10n.Shell.Language.systemDefault.localized(in: ja)
+
+        XCTAssertFalse(enSystem.isEmpty)
+        XCTAssertFalse(frSystem.isEmpty)
+        XCTAssertFalse(jaSystem.isEmpty)
+
+        #if !canImport(LinkpointCore) && canImport(UIKit)
+        XCTAssertEqual(enSystem, "System language")
+        XCTAssertEqual(frSystem, "Langue du système")
+        XCTAssertEqual(jaSystem, "システム言語")
+
+        XCTAssertEqual(L10n.Common.cancel.localized(in: en), "Cancel")
+        XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
+        XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
+
+        let frTeleport = L10n.Session.teleportFailed.formatted(
+            in: fr,
+            values: ["reason": "Délai dépassé"]
+        )
+        XCTAssertTrue(frTeleport.contains("Délai dépassé"))
+        XCTAssertFalse(frTeleport.contains("{reason}"))
+
+        let jaTeleport = L10n.Session.teleportFailed.formatted(
+            in: ja,
+            values: ["reason": "タイムアウト"]
+        )
+        XCTAssertTrue(jaTeleport.contains("タイムアウト"))
+        XCTAssertFalse(jaTeleport.contains("{reason}"))
+        #endif
+    }
+}

@@ -37,8 +37,13 @@ extension EnvironmentValues {
 /// `NavigationStack`, applies an inline title, and adds a dismiss button when
 /// presented as a modal sheet.
 struct SheetChromeModifier: ViewModifier {
-    let title: String
-    let dismissLabel: String
+    private enum LabelText {
+        case localized(LocalizedStringKey)
+        case verbatim(String)
+    }
+
+    private let title: LabelText
+    private let dismissLabel: LabelText
     let dismissPlacement: ToolbarItemPlacement
     let presentationContext: SheetPresentationContext?
     let embeddedInNavigationStack: Bool
@@ -53,8 +58,22 @@ struct SheetChromeModifier: ViewModifier {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false
     ) {
-        self.title = title
-        self.dismissLabel = dismissLabel
+        self.title = .verbatim(title)
+        self.dismissLabel = .verbatim(dismissLabel)
+        self.dismissPlacement = dismissPlacement
+        self.presentationContext = presentationContext
+        self.embeddedInNavigationStack = embeddedInNavigationStack
+    }
+
+    init(
+        title: L10nKey,
+        dismissLabel: L10nKey = L10n.Shell.Common.done,
+        dismissPlacement: ToolbarItemPlacement = .confirmationAction,
+        presentationContext: SheetPresentationContext? = nil,
+        embeddedInNavigationStack: Bool = false
+    ) {
+        self.title = .localized(title.key)
+        self.dismissLabel = .localized(dismissLabel.key)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
@@ -79,24 +98,44 @@ struct SheetChromeModifier: ViewModifier {
     }
 
     @ViewBuilder
+    private func titled<V: View>(_ view: V) -> some View {
+        switch title {
+        case .localized(let key):
+            view.navigationTitle(key)
+        case .verbatim(let text):
+            view.navigationTitle(text)
+        }
+    }
+
+    @ViewBuilder
+    private var dismissButtonLabel: some View {
+        switch dismissLabel {
+        case .localized(let key):
+            Text(key)
+        case .verbatim(let text):
+            Text(text)
+        }
+    }
+
+    @ViewBuilder
     func body(content: Content) -> some View {
         if embeddedInNavigationStack {
-            content
-                .navigationTitle(title)
+            titled(content)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
         } else {
             NavigationStack {
-                content
-                    .navigationTitle(title)
+                titled(content)
                     #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
                     #endif
                     .toolbar {
                         if showsDismissButton {
                             ToolbarItem(placement: dismissPlacement) {
-                                Button(dismissLabel) { dismiss() }
+                                Button(action: { dismiss() }) {
+                                    dismissButtonLabel
+                                }
                             }
                         }
                     }
@@ -111,6 +150,26 @@ extension View {
     func linkpointSheetChrome(
         title: String,
         dismissLabel: String = "Done",
+        dismissPlacement: ToolbarItemPlacement = .confirmationAction,
+        presentationContext: SheetPresentationContext? = nil,
+        embeddedInNavigationStack: Bool = false
+    ) -> some View {
+        modifier(
+            SheetChromeModifier(
+                title: title,
+                dismissLabel: dismissLabel,
+                dismissPlacement: dismissPlacement,
+                presentationContext: presentationContext,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
+        )
+    }
+
+    /// Typed `L10nKey` overload of `linkpointSheetChrome` so sheet titles and
+    /// dismiss labels follow `.environment(\.locale, ...)`.
+    func linkpointSheetChrome(
+        title: L10nKey,
+        dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false

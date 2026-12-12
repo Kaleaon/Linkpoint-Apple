@@ -46,15 +46,14 @@ struct RecordingConsentView: View {
 
     private var content: some View {
             Form {
-                Section("Privacy") {
-                    Toggle(
-                        "Don't include me in other people's recordings",
+                Section(L10n.Shell.Connected.privacy.key) {
+                    Toggle(L10n.Shell.Recording.donTIncludeMeIn.key,
                         isOn: Binding(
                             get: { bridge.recordingConsentOptOut },
                             set: { bridge.setRecordingConsentOptOut($0) }
                         )
                     )
-                    .accessibilityLabel("Don't include me in other people's recordings")
+                    .accessibilityLabel(L10n.Shell.Recording.donTIncludeMeIn.key)
                     Text(RecordingConsent.scopeLine)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -68,11 +67,11 @@ struct RecordingConsentView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .navigationTitle("Privacy")
+            .navigationTitle(L10n.Shell.Connected.privacy.key)
             .toolbar {
                 if !embeddedInNavigationStack {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
                     }
                 }
             }

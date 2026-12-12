@@ -208,10 +208,10 @@ struct ChatComposerView: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Chat message")
+                    .accessibilityLabel(L10n.Chat.messagePlaceholder.key)
                     .accessibilityHint("Type a message, /me, /whisper, /shout, /channel, a /lua macro line, or a channel-0 chat command.")
                     .accessibilityIdentifier("local_chat_input_field")
-                Button("Send") { submit() }
+                Button(L10n.Common.send.key) { submit() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 44)

@@ -943,17 +943,17 @@ final class SessionBridge {
     var hasLiveSession: Bool {
         session != nil
     }
-    /// The app's UI locale (D-LANG-4, mirror cycle 27): the
-    /// resolved language, so catalogue strings (`Text` with a
-    /// Localizable key, `String(localized:)`) render in the
-    /// language the preference names — live, no restart. The
-    /// root view sets `.environment(\.locale, appLocale)`.
-    /// Pre-login this is the system language (the preference
-    /// is `.default` until an account is chosen — D-LANG-5);
-    /// in-session it is the core's resolved language. The
-    /// Language sheet is the first catalogue-rendered
-    /// surface; the rest of the app's chrome is still
-    /// hardcoded English literals (O-U63-5).
+    /// The app's UI locale (D-LANG-4): the resolved language,
+    /// injected at the root via `.environment(\.locale, appLocale)`.
+    /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
+    /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
+    /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
+    /// or `appLocale`) update live with no app restart. Bare
+    /// `String(localized:)` reads the process locale and does NOT
+    /// follow `.environment(\.locale)`, so views must not call it.
+    /// Pre-login this is the system language (the preference is
+    /// `.default` until an account is chosen — D-LANG-5); in-session
+    /// it is the core's resolved language.
     var appLocale: Locale {
         Locale(identifier: resolvedLanguageDisplay)
     }

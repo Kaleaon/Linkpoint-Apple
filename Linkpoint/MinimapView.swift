@@ -64,6 +64,7 @@ struct MinimapView: View {
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
     /// When true, show the standalone NavigationStack + Done toolbar
     /// (sheet presentation). When false, embed cleanly inside `MapTabView`.
@@ -144,10 +145,10 @@ struct MinimapView: View {
                     markerList(snapshot: snapshot)
                     mutedLine
                 } else {
-                    Text("Not connected")
+                    Text(L10n.Shell.Minimap.notConnected.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
-                    Text("The minimap is live only while a session is connected.")
+                    Text(L10n.Shell.Minimap.theMinimapIsLiveOnly.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -176,11 +177,11 @@ struct MinimapView: View {
         if isStandaloneSheet {
             NavigationStack {
                 content
-                    .navigationTitle("Minimap")
+                    .navigationTitle(L10n.Shell.Connected.minimap.key)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { dismiss() }
+                            Button(L10n.Shell.Common.done.key) { dismiss() }
                         }
                     }
             }
@@ -232,14 +233,14 @@ struct MinimapView: View {
     private func zoomRow(snapshot: MinimapSnapshot) -> some View {
         let hasHeading = snapshot.cameraYawRadians != nil
         return VStack(alignment: .leading, spacing: 8) {
-            Picker("Zoom", selection: $zoom) {
+            Picker(L10n.Shell.Camera.zoom.key, selection: $zoom) {
                 ForEach(MinimapZoom.allCases, id: \.self) { level in
                     Text(level.label).tag(level)
                 }
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
-            Toggle("Rotate", isOn: $rotateMap)
+            Toggle(L10n.Shell.Minimap.rotate.key, isOn: $rotateMap)
                 .disabled(!hasHeading)
                 .frame(minHeight: 44)
                 .accessibilityLabel(
@@ -255,7 +256,7 @@ struct MinimapView: View {
             // RINGS (mirror cycle 141, pc pass 2): the
             // Whisper/Chat/Shout rings, on by default like the pc's
             // `showRangeRings` (its `JToggleButton("RINGS")`).
-            Toggle("Range rings", isOn: $showRangeRings)
+            Toggle(L10n.Shell.Minimap.rangeRings.key, isOn: $showRangeRings)
                 .frame(minHeight: 44)
                 .accessibilityLabel("Range rings — whisper, chat and shout ranges around your position")
         }
@@ -345,7 +346,7 @@ struct MinimapView: View {
                         .frame(width: 14, height: 14)
                         .overlay(Circle().stroke(Color.white, lineWidth: 2))
                         .position(x: size / 2, y: size / 2)
-                    Text("YOU")
+                    Text(L10n.Shell.Minimap.you.key)
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
@@ -761,13 +762,13 @@ struct MinimapView: View {
                     .linkpointFont(.body)
                     .accessibilityLabel("Waypoint: \(row)")
                 HStack(spacing: 12) {
-                    Button("Clear waypoint") {
+                    Button(L10n.Shell.Minimap.clearWaypoint.key) {
                         bridge.clearWaypoint()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
-                    .accessibilityLabel("Clear waypoint")
-                    Button("Teleport to waypoint") {
+                    .accessibilityLabel(L10n.Shell.Minimap.clearWaypoint.key)
+                    Button(L10n.Shell.Minimap.teleportToWaypoint.key) {
                         navigation.teleportToWaypoint(waypoint)
                     }
                     .buttonStyle(.borderedProminent)
@@ -785,7 +786,7 @@ struct MinimapView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("No waypoint — tap the minimap, choose a marker action, or enter coordinates below to set one.")
+                Text(L10n.Shell.Minimap.noWaypointPromoteAPing.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("No waypoint set")
@@ -861,16 +862,16 @@ struct MinimapView: View {
     /// button that teleports to the parsed destination.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Go to region or SLurl")
+            AccessibleSectionHeader(L10n.Shell.Minimap.goToRegionOrSlurl.localized(in: locale))
             HStack(spacing: 12) {
-                TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
+                TextField(L10n.Shell.Minimap.region12812830Or.key, text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityIdentifier("map_destination_input")
-                Button("Go") {
+                Button(L10n.Shell.Common.go.key) {
                     if let dest = parsedSlurlDestination {
                         navigation.teleportToSlurl(dest)
                     }
@@ -889,7 +890,7 @@ struct MinimapView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                    Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.red)
                 }
@@ -912,9 +913,9 @@ struct MinimapView: View {
     /// the row still lists the avatar).
     private func markerList(snapshot: MinimapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Markers")
+            AccessibleSectionHeader(L10n.Shell.Minimap.markers.localized(in: locale))
             if snapshot.markers.isEmpty {
-                Text("No other avatars in this region.")
+                Text(L10n.Shell.Minimap.noOtherAvatarsInThis.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -928,7 +929,7 @@ struct MinimapView: View {
                                 .linkpointFont(.body)
                             Spacer()
                             if selectedMarkerId == marker.id {
-                                Text("Selected")
+                                Text(L10n.Shell.Minimap.selected.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -966,7 +967,7 @@ struct MinimapView: View {
     /// hide/dim, default DIM. Until the claim decides, muted
     /// avatars render normally and this row shows the honest line.
     private var mutedLine: some View {
-        Text("Muted-avatar dots arrive with the U-79 core.")
+        Text(L10n.Shell.Minimap.mutedAvatarDotsArriveWith.key)
             .linkpointFont(.footnote)
             .foregroundStyle(.secondary)
     }

@@ -289,11 +289,11 @@ struct InventoryView: View {
                 },
                 onCancel: { moveRequest = nil })
         }
-        .alert("New Folder", isPresented: Binding(
+        .alert(L10n.Shell.Inventory.newFolder.key, isPresented: Binding(
             get: { createFolderParentId != nil },
             set: { if !$0 { createFolderParentId = nil } })) {
-            TextField("Folder name", text: $newFolderName)
-            Button("Create") {
+            TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)
+            Button(L10n.Shell.Common.create.key) {
                 guard let parentId = createFolderParentId else { return }
                 let name = newFolderName
                 createFolderParentId = nil
@@ -302,7 +302,7 @@ struct InventoryView: View {
                 }
             }
             .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) { createFolderParentId = nil }
+            Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
         } message: {
             if let parentId = createFolderParentId {
                 Text("Inside: \(snapshot.folders[parentId]?.name ?? "Inventory")")
@@ -314,8 +314,8 @@ struct InventoryView: View {
                 get: { renamingTarget != nil },
                 set: { if !$0 { renamingTarget = nil } })
         ) {
-            TextField("New name", text: $renameText)
-            Button("Save") {
+            TextField(L10n.Shell.Inventory.newName.key, text: $renameText)
+            Button(L10n.Common.save.key) {
                 guard let target = renamingTarget else { return }
                 let name = renameText
                 renamingTarget = nil
@@ -329,12 +329,12 @@ struct InventoryView: View {
                 }
             }
             .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) { renamingTarget = nil }
+            Button(L10n.Common.cancel.key, role: .cancel) { renamingTarget = nil }
         }
         .alert("Delete Permanently?", isPresented: Binding(
             get: { confirmPermanentDelete != nil },
             set: { if !$0 { confirmPermanentDelete = nil } })) {
-            Button("Delete Permanently", role: .destructive) {
+            Button(L10n.Shell.Inventory.deletePermanently.key, role: .destructive) {
                 guard let target = confirmPermanentDelete else { return }
                 confirmPermanentDelete = nil
                 runMutation("delete") { done in
@@ -346,7 +346,7 @@ struct InventoryView: View {
                     }
                 }
             }
-            Button("Cancel", role: .cancel) { confirmPermanentDelete = nil }
+            Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
         } message: {
             if let target = confirmPermanentDelete {
                 Text("Permanently delete \"\(target.name)\"? This cannot be undone.")
@@ -388,21 +388,21 @@ struct InventoryView: View {
         .alert("Teleport to Landmark?", isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
             set: { if !$0 { confirmLandmarkTeleport = nil } })) {
-            Button("Teleport") {
+            Button(L10n.Screen.teleport.key) {
                 guard let landmark = confirmLandmarkTeleport else { return }
                 confirmLandmarkTeleport = nil
                 bridge.teleportToLandmark(id: landmark.id.uuidString)
             }
             .disabled(confirmLandmarkTeleport?.assetId == nil)
-            Button("Cancel", role: .cancel) { confirmLandmarkTeleport = nil }
+            Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
         } message: {
             if let landmark = confirmLandmarkTeleport {
                 if landmark.assetId == nil {
-                    Text("This landmark has no destination asset ID.")
+                    Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
                 } else if !landmark.description.isEmpty {
                     Text(landmark.description)
                 } else {
-                    Text("Confirm to start teleporting to this landmark.")
+                    Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
                 }
             }
         }
@@ -464,7 +464,7 @@ struct InventoryView: View {
                     AccessibleStatusBanner(error, role: .error, font: .caption)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if canRetryInventoryLoad {
-                        Button("Retry") { inventoryLoadAttempt += 1 }
+                        Button(L10n.Common.retry.key) { inventoryLoadAttempt += 1 }
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("inventory_retry_load")
@@ -499,7 +499,7 @@ struct InventoryView: View {
                     Image(systemName: "chevron.backward")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .accessibilityLabel("Up")
+                .accessibilityLabel(L10n.Shell.Common.up.key)
             }
             if loading || mutationBusy {
                 ProgressView()
@@ -540,7 +540,7 @@ struct InventoryView: View {
                     Image(systemName: "folder.badge.plus")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .accessibilityLabel("New Folder")
+                .accessibilityLabel(L10n.Shell.Inventory.newFolder.key)
                 .accessibilityIdentifier("inventory_new_folder")
             }
             Button {
@@ -566,7 +566,7 @@ struct InventoryView: View {
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Search loaded folders & items…", text: $filterQuery)
+                TextField(L10n.Shell.Inventory.searchLoadedFoldersItems.key, text: $filterQuery)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 if !filterQuery.isEmpty {
@@ -578,7 +578,7 @@ struct InventoryView: View {
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Clear search")
+                    .accessibilityLabel(L10n.Inventory.clearSearch.key)
                 }
             }
             .padding(.horizontal, 12)
@@ -1310,18 +1310,18 @@ private struct InventoryActionSheetView: View {
                             Button {
                                 onPrimaryLandmarkTeleport(item)
                             } label: {
-                                Label("Teleport to Landmark…", systemImage: "mappin")
+                                Label(L10n.Shell.Inventory.teleportToLandmark.key, systemImage: "mappin")
                             }
                         case InventoryActionLogic.assetNotecard:
                             Button {
                                 onPrimaryReadNotecard(item)
                             } label: {
-                                Label("Read Notecard", systemImage: "doc.text")
+                                Label(L10n.Shell.Inventory.readNotecard.key, systemImage: "doc.text")
                             }
                             Button {
                                 onEditNotecard(item)
                             } label: {
-                                Label("Edit Notecard", systemImage: "square.and.pencil")
+                                Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
                             }
                             .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
@@ -1329,7 +1329,7 @@ private struct InventoryActionSheetView: View {
                                 dismiss()
                                 _ = bridge.playGesture(itemId: item.id.uuidString)
                             } label: {
-                                Label("Play Gesture", systemImage: "play")
+                                Label(L10n.Shell.Inventory.playGesture.key, systemImage: "play")
                             }
                             if caps.canToggleGestureActive {
                                 let isActive = bridge.isGestureActive(itemId: item.id)
@@ -1376,7 +1376,7 @@ private struct InventoryActionSheetView: View {
                                 onUnpackBox(item)
                             } label: {
                                 Label {
-                                    Text("Unpack Box (Rez & Copy Contents)")
+                                    Text(L10n.Shell.Inventory.unpackBoxRezCopyContents.key)
                                     Text(InventoryRefreshPolicy.unpackSubtitle)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
@@ -1406,28 +1406,28 @@ private struct InventoryActionSheetView: View {
                             }
                             onCreateSubfolder(parentId)
                         } label: {
-                            Label("New Folder", systemImage: "folder.badge.plus")
+                            Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
                         }
                     }
                     if caps.canRename {
                         Button {
                             onRename(target)
                         } label: {
-                            Label("Rename", systemImage: "pencil")
+                            Label(L10n.Shell.Inventory.rename.key, systemImage: "pencil")
                         }
                     }
                     if caps.canMove {
                         Button {
                             onMove(target)
                         } label: {
-                            Label("Move to Folder…", systemImage: "folder")
+                            Label(L10n.Shell.Inventory.moveToFolder.key, systemImage: "folder")
                         }
                     }
                     if caps.canMoveToTrash {
                         Button {
                             onMoveToTrash(target)
                         } label: {
-                            Label("Move to Trash", systemImage: "trash")
+                            Label(L10n.Shell.Inventory.moveToTrash.key, systemImage: "trash")
                         }
                     }
                     if caps.canEmptyTrashWithConfirm && bridge.supportsPurgeInventoryFolder,
@@ -1445,13 +1445,13 @@ private struct InventoryActionSheetView: View {
                         Button(role: .destructive) {
                             onDeletePermanentlyRequest(target)
                         } label: {
-                            Label("Delete Permanently…", systemImage: "trash.fill")
+                            Label(L10n.Shell.Inventory.deletePermanently2.key, systemImage: "trash.fill")
                         }
                     }
                 }
                 if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
                     Section {
-                        Text("Protected system folders cannot be renamed, moved, or deleted.")
+                        Text(L10n.Shell.Inventory.protectedSystemFoldersCannotBe.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1479,7 +1479,7 @@ private struct InventoryActionSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
             }
         }
@@ -1565,7 +1565,7 @@ private struct InventoryMovePickerView: View {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("Filter destination folders…", text: $searchQuery)
+                    TextField(L10n.Shell.Inventory.filterDestinationFolders.key, text: $searchQuery)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
@@ -1575,7 +1575,7 @@ private struct InventoryMovePickerView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 if destinations.isEmpty {
-                    Text("No matching destination folders.")
+                    Text(L10n.Shell.Inventory.noMatchingDestinationFolders.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                         .padding()
@@ -1624,7 +1624,7 @@ private struct InventoryMovePickerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel() }
+                    Button(L10n.Common.cancel.key) { onCancel() }
                 }
             }
         }
@@ -1639,6 +1639,7 @@ private struct InventoryMovePickerView: View {
 /// `host.pendingTeleportPrompt = dest` spelled as the bridge's
 /// queueTeleportPrompt (the ConnectedView alert presents it).
 private struct InventoryNotecardReaderView: View {
+    @Environment(\.locale) private var locale
     let notecard: InventoryItemInfo
     let bodyText: String?
     let loading: Bool
@@ -1661,7 +1662,7 @@ private struct InventoryNotecardReaderView: View {
                             .padding(.vertical, 24)
                     } else if let error {
                         AccessibleStatusBanner(error, role: .error, font: .body)
-                        Button("Retry") { onRetry() }
+                        Button(L10n.Common.retry.key) { onRetry() }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                     } else {
@@ -1671,7 +1672,7 @@ private struct InventoryNotecardReaderView: View {
                             .textSelection(.enabled)
                         if !slurls.isEmpty {
                             Divider()
-                            AccessibleSectionHeader("Embedded SLurl Destinations")
+                            AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
                             ForEach(slurls, id: \.self) { dest in
                                 Button {
                                     onOpenSlurl(dest)
@@ -1693,11 +1694,11 @@ private struct InventoryNotecardReaderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { onClose() }
+                    Button(L10n.Common.close.key) { onClose() }
                 }
                 if !loading {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Edit") { onEdit() }
+                        Button(L10n.Shell.Common.edit.key) { onEdit() }
                             .accessibilityIdentifier("inventory_notecard_edit_button")
                     }
                 }

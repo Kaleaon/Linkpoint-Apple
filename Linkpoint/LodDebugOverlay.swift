@@ -145,13 +145,13 @@ struct LodDebugOverlayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("MESH LOD")
+            Text(L10n.Shell.Lod.meshLod.key)
                 .linkpointFont(.headline)
                 .accessibilityLabel("Mesh L O D debug overlay")
                 .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {
-                Text("Drawn by detail:")
+                Text(L10n.Shell.Lod.drawnByDetail.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(LodDebugFormat.histogramStrip(bridge.lodDebugSnapshot?.histogram))
@@ -169,11 +169,11 @@ struct LodDebugOverlayView: View {
                     LodDebugRow(label: "lodFactor", value: LodDebugFormat.lodFactorText(selected.lodFactor))
                 }
             } else {
-                Text("No selection")
+                Text(L10n.Shell.Lod.noSelection.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             }
-            Text("Not attached to a live 3D view yet — there is no Filament world view in the iOS shell, so this overlay shows the renderer's snapshot only when one exists.")
+            Text(L10n.Shell.Lod.notAttachedToALive.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }

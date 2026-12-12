@@ -105,7 +105,7 @@ struct DiagnosticsSummaryView: View {
             bridge.refreshDiagnosticsState()
         }
         .linkpointSheetChrome(
-            title: "Diagnostics",
+            title: L10n.Screen.diagnostics,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
     }

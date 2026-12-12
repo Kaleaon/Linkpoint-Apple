@@ -881,7 +881,7 @@ struct MoreHubView: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
-                    Text("My profile · Bio, picks, classifieds & notes")
+                    Text(L10n.Shell.More.myProfileBioPicksClassifieds.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)

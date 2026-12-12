@@ -77,6 +77,10 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Lint localization catalogue and SwiftUI views
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/lint_localization.py
+
       # Cycle 466 (Android PR #120): structural material freshness
       # gate — every canonical materials/*.mat has a Metal bundle
       # in Linkpoint/Materials, no orphan bundles, no duplicate

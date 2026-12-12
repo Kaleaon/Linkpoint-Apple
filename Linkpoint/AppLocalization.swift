@@ -373,13 +373,9 @@ enum AppLocalization {
 /// Render-time placeholder substitution helpers for all catalog
 /// tokens (`{name}`, `{reason}`, `{status}`, `{destination}`,
 /// `{state}`, `{amount}`, `{target}`).
+/// Note: `String.substitutingPlaceholders(_:)` is defined as `public` in
+/// `Linkpoint/LocalizedStrings.swift`.
 extension String {
-
-    /// Substitutes any provided `{key}` placeholders in a single
-    /// pass. Unknown tokens stay literal.
-    func substitutingPlaceholders(_ values: [String: String]) -> String {
-        AppLocalization.substitutePlaceholders(self, values: values)
-    }
 
     /// Typed convenience for substituting one or more standard
     /// catalog placeholders safely at render time.

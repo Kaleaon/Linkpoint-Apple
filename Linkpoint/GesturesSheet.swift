@@ -53,12 +53,12 @@ struct GesturesView: View {
     var body: some View {
         List {
                 if bridge.textModePreferences.noAssetFetch {
-                    Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
+                    Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if gestures.isEmpty {
-                    Text("No gestures in the loaded inventory yet.")
+                    Text(L10n.Shell.Gestures.noGesturesInTheLoaded.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -66,7 +66,7 @@ struct GesturesView: View {
                     HStack {
                         Text(gesture.name)
                         Spacer()
-                        Button("Play") {
+                        Button(L10n.Shell.Common.play.key) {
                             let played = bridge.playGesture(itemId: gesture.id)
                             status = played
                                 ? "Playing gesture “\(gesture.name)”."
@@ -87,11 +87,11 @@ struct GesturesView: View {
             .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Refresh") { gestures = bridge.gestures() }
+                    Button(L10n.Shell.Common.refresh.key) { gestures = bridge.gestures() }
                         .accessibilityLabel("Refresh gestures")
                 }
             }
             .onAppear { gestures = bridge.gestures() }
-            .linkpointSheetChrome(title: "Gestures")
+            .linkpointSheetChrome(title: L10n.Shell.Connected.gestures)
     }
 }

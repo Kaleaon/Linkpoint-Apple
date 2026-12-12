@@ -41,6 +41,7 @@
 		A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009A /* MotionInterpolation.swift */; };
 		A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009C /* MotionInterpolationView.swift */; };
 		A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6009E /* LanguagePreference.swift */; };
+		A1B2C3D4E5F6E001 /* LocalizedStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E002 /* LocalizedStrings.swift */; };
 		A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */; };
 		A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */; };
 		A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600A6 /* SpotShadow.swift */; };
@@ -277,6 +278,7 @@
 		A1B2C3D4E5F603DE /* InventoryStreamingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603DF /* InventoryStreamingPolicyTests.swift */; };
 		A1B2C3D4E5F603E4 /* ShoppingSheetsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */; };
 		A1B2C3D4E5F603EA /* SearchActionsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EB /* SearchActionsPolicyTests.swift */; };
+		A1B2C3D4E5F6E003 /* LocalizedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */; };
 		A1B2C3D4E5F603EE /* AgentPositionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603EF /* AgentPositionPolicyTests.swift */; };
 		C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C466466466466463 /* MaterialBundlePolicyTests.swift */; };
 		C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467463 /* GltfPbrShadowPolicyTests.swift */; };
@@ -491,6 +493,7 @@
 		A1B2C3D4E5F6009A /* MotionInterpolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6009C /* MotionInterpolationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInterpolationView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6009E /* LanguagePreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreference.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6E002 /* LocalizedStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStrings.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePreferenceStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600A6 /* SpotShadow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotShadow.swift; sourceTree = "<group>"; };
@@ -727,6 +730,7 @@
 		A1B2C3D4E5F603DF /* InventoryStreamingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryStreamingPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingSheetsPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603EB /* SearchActionsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchActionsPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStringsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603EF /* AgentPositionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPositionPolicyTests.swift; sourceTree = "<group>"; };
 		C466466466466463 /* MaterialBundlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialBundlePolicyTests.swift; sourceTree = "<group>"; };
 		C467467467467463 /* GltfPbrShadowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicyTests.swift; sourceTree = "<group>"; };
@@ -941,6 +945,7 @@
 				A1B2C3D4E5F6009A /* MotionInterpolation.swift */,
 				A1B2C3D4E5F6009C /* MotionInterpolationView.swift */,
 				A1B2C3D4E5F6009E /* LanguagePreference.swift */,
+				A1B2C3D4E5F6E002 /* LocalizedStrings.swift */,
 				A1B2C3D4E5F600A0 /* LanguagePreferenceStore.swift */,
 				A1B2C3D4E5F600A2 /* LanguageSettingsView.swift */,
 				A1B2C3D4E5F600A6 /* SpotShadow.swift */,
@@ -1295,6 +1300,7 @@
 				A1B2C3D4E5F603DF /* InventoryStreamingPolicyTests.swift */,
 				A1B2C3D4E5F603E5 /* ShoppingSheetsPolicyTests.swift */,
 				A1B2C3D4E5F603EB /* SearchActionsPolicyTests.swift */,
+				A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */,
 				A1B2C3D4E5F603EF /* AgentPositionPolicyTests.swift */,
 				C466466466466463 /* MaterialBundlePolicyTests.swift */,
 				C467467467467463 /* GltfPbrShadowPolicyTests.swift */,
@@ -1490,6 +1496,7 @@
 				A1B2C3D4E5F60099 /* MotionInterpolation.swift in Sources */,
 				A1B2C3D4E5F6009B /* MotionInterpolationView.swift in Sources */,
 				A1B2C3D4E5F6009D /* LanguagePreference.swift in Sources */,
+				A1B2C3D4E5F6E001 /* LocalizedStrings.swift in Sources */,
 				A1B2C3D4E5F6009F /* LanguagePreferenceStore.swift in Sources */,
 				A1B2C3D4E5F600A1 /* LanguageSettingsView.swift in Sources */,
 				A1B2C3D4E5F600A5 /* SpotShadow.swift in Sources */,
@@ -1829,6 +1836,7 @@
 				A1B2C3D4E5F603DE /* InventoryStreamingPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603E4 /* ShoppingSheetsPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603EA /* SearchActionsPolicyTests.swift in Sources */,
+				A1B2C3D4E5F6E003 /* LocalizedStringsTests.swift in Sources */,
 				A1B2C3D4E5F603EE /* AgentPositionPolicyTests.swift in Sources */,
 				C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */,
 				C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */,

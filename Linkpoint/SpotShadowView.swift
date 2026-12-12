@@ -52,7 +52,7 @@ struct SpotShadowView: View {
                     // The three levels under their viewer labels,
                     // in viewer order — the rows are verbatim from
                     // `shadowDetailLevels`, never paraphrased here.
-                    Picker("Shadow detail", selection: Binding(
+                    Picker(L10n.Shell.Connected.shadowDetail.key, selection: Binding(
                         get: { bridge.shadowDetail },
                         set: { bridge.setShadowDetail($0) }
                     )) {
@@ -67,31 +67,31 @@ struct SpotShadowView: View {
                         }
                     }
                     .pickerStyle(.inline)
-                    .accessibilityLabel("Shadow detail")
+                    .accessibilityLabel(L10n.Shell.Connected.shadowDetail.key)
                 } header: {
-                    Text("SHADOW DETAIL")
+                    Text(L10n.Shell.SpotShadow.shadowDetail.key)
                 } footer: {
-                    Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Spot shadows run at 2; level 1 enables the sun's 4-split shadow map. Takes effect on the next environment sync, no restart.")
+                    Text(L10n.Shell.SpotShadow.theViewerSRendershadowdetail0.key)
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Spot shadow maps in use")
+                        Text(L10n.Shell.SpotShadow.spotShadowMapsInUse.key)
                             .linkpointFont(.headline)
                             .linkpointHeading(.h3)
                         Text("\(bridge.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
+                        Text(L10n.Shell.SpotShadow.slotChangesSnapTheViewer.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("SHADOW MAPS")
+                    Text(L10n.Shell.SpotShadow.shadowMaps.key)
                 } footer: {
                     if let options = bridge.sunShadowOptions {
                         Text("Sun shadows \(bridge.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
                     } else {
-                        Text("Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                        Text(L10n.Shell.SpotShadow.sunShadowsApplyAtThe.key)
                     }
                 }
             }

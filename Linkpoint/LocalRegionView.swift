@@ -26,6 +26,7 @@ import UIKit
 ///   hosting starts (the engine picks the private Wi-Fi
 ///   address then).
 struct LocalRegionView: View {
+    @Environment(\.locale) private var locale
     @StateObject private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
@@ -36,15 +37,15 @@ struct LocalRegionView: View {
     var body: some View {
         Form {
                 Section {
-                    Text("A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.")
+                    Text(L10n.Shell.LocalRegion.aCompactSingleRegionOpensim.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Your Local Region")
+                    Text(L10n.Shell.LocalRegion.yourLocalRegion.key)
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
                     if runtime.status == .stopped {
-                        Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
+                        Text(L10n.Shell.LocalRegion.onDeviceHostingArrivesIn.key)
                     }
                 }
 
@@ -54,7 +55,7 @@ struct LocalRegionView: View {
                         // Read-only status notice until BF-180-2
                         // (the embedded server engine) lands.
                         UnavailableCapabilityRow(
-                            title: "Run local region",
+                            title: L10n.Shell.LocalRegion.runLocalRegion.localized(in: locale),
                             detail: "On-device hosting is not available in this build yet. Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.",
                             systemImage: "server.rack"
                         )
@@ -80,14 +81,14 @@ struct LocalRegionView: View {
                         .accessibilityIdentifier("settings_local_region_toggle")
                     }
                 } header: {
-                    Text("Hosting")
+                    Text(L10n.Shell.LocalRegion.hosting.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Picker("Access", selection: $shareable) {
-                        Text("Device only").tag(false)
-                        Text("Share on Wi-Fi/LAN").tag(true)
+                    Picker(L10n.Shell.LocalRegion.access.key, selection: $shareable) {
+                        Text(L10n.Shell.LocalRegion.deviceOnly.key).tag(false)
+                        Text(L10n.Shell.LocalRegion.shareOnWiFiLan.key).tag(true)
                     }
                     .pickerStyle(.segmented)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -102,7 +103,7 @@ struct LocalRegionView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Access")
+                    Text(L10n.Shell.LocalRegion.access.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
@@ -151,6 +152,6 @@ struct LocalRegionView: View {
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .linkpointSheetChrome(title: "Local Region")
+            .linkpointSheetChrome(title: L10n.Shell.Connected.localRegion)
     }
 }

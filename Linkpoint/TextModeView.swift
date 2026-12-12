@@ -71,14 +71,14 @@ struct TextModeView: View {
             .linkpointFormSurface()
             .linkpointFont(.body)
             .linkpointPoliteStatus(status)
-            .navigationTitle("Text mode")
+            .navigationTitle(L10n.Shell.Connected.textMode.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Refresh") { refresh() }
+                    Button(L10n.Shell.Common.refresh.key) { refresh() }
                         .accessibilityLabel("Refresh nearby objects, landmarks, gestures and animations")
                 }
             }
@@ -108,7 +108,7 @@ struct TextModeView: View {
     /// section says so rather than hiding it.
     private var settingsSection: some View {
         Section {
-            Toggle("Skip scene-asset downloads", isOn: Binding(
+            Toggle(L10n.Shell.TextMode.skipSceneAssetDownloads.key, isOn: Binding(
                 get: { bridge.textModePreferences.noAssetFetch },
                 set: { newValue in
                     bridge.updateTextModePreferences(
@@ -119,15 +119,15 @@ struct TextModeView: View {
                         : "Text mode off: scene assets download normally."
                 }
             ))
-            .accessibilityLabel("Skip scene-asset downloads")
+            .accessibilityLabel(L10n.Shell.TextMode.skipSceneAssetDownloads.key)
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
-            Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
+            Text(L10n.Shell.TextMode.takesEffectAtOnceNo.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
-            Text("Text mode")
+            Text(L10n.Shell.Connected.textMode.key)
         } footer: {
-            Text("Radegast-style text client: everything except the 3D view. VoiceOver reads this whole screen from the native controls.")
+            Text(L10n.Shell.TextMode.radegastStyleTextClientEverything.key)
                 .linkpointFont(.footnote)
         }
     }
@@ -137,7 +137,7 @@ struct TextModeView: View {
     private var objectsSection: some View {
         Section {
             if objects.isEmpty {
-                Text("No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty.")
+                Text(L10n.Shell.TextMode.noObjectsInTheRegion.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -149,12 +149,12 @@ struct TextModeView: View {
                                 .linkpointFont(.body)
                             Spacer()
                             if object.isAvatar {
-                                Text("avatar")
+                                Text(L10n.Shell.TextMode.avatar.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             if object.isAnimeshRoot {
-                                Text("animesh")
+                                Text(L10n.Shell.TextMode.animesh.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -163,19 +163,19 @@ struct TextModeView: View {
                         .accessibilityLabel(accessibilityLabel(object))
 
                         WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                            Button("Touch") {
+                            Button(L10n.Shell.TextMode.touch.key) {
                                 touchObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
 
-                            Button("Grab") {
+                            Button(L10n.Shell.TextMode.grab.key) {
                                 grabObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
 
-                            Button("Release") {
+                            Button(L10n.Shell.TextMode.release.key) {
                                 releaseObject(object)
                             }
                             .buttonStyle(.bordered)
@@ -198,7 +198,7 @@ struct TextModeView: View {
                             // in-world objects; the name is "" until
                             // the grid sends one — the sheet shows "—".
                             if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
-                                Button("Pay") {
+                                Button(L10n.Shell.TextMode.pay.key) {
                                     payObject(object, uuid: uuid)
                                 }
                                 .buttonStyle(.bordered)
@@ -213,7 +213,7 @@ struct TextModeView: View {
         } header: {
             Text("Nearby objects")
         } footer: {
-            Text("Objects have no names here — the grid sends names separately, and this shell does not fetch them yet. Touch is a tap (grab + release); Grab holds until Release.")
+            Text(L10n.Shell.TextMode.objectsHaveNoNamesHere.key)
                 .linkpointFont(.footnote)
         }
     }
@@ -290,13 +290,13 @@ struct TextModeView: View {
     /// while connected; while disconnected it shows the honest
     /// `Not connected` line.
     private var markersSection: some View {
-        Section("Markers") {
+        Section(L10n.Shell.Minimap.markers.key) {
             if let snapshot = bridge.minimapSnapshot {
                 if let row = snapshot.waypointRowText() {
                     Text(row)
                         .accessibilityLabel("Waypoint: \(row)")
                 } else {
-                    Text("No waypoint — promote a ping from chat to set one.")
+                    Text(L10n.Shell.Minimap.noWaypointPromoteAPing.key)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.markers) { marker in
@@ -306,7 +306,7 @@ struct TextModeView: View {
                     }
                 }
             } else {
-                Text("Not connected")
+                Text(L10n.Shell.Minimap.notConnected.key)
                     .foregroundStyle(.secondary)
             }
         }
@@ -338,12 +338,12 @@ struct TextModeView: View {
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
             } else {
-                Text("Select an object above (after grabbing it) to move it.")
+                Text(L10n.Shell.TextMode.selectAnObjectAboveAfter.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Move grabbed object")
+            Text(L10n.Shell.TextMode.moveGrabbedObject.key)
         }
     }
 
@@ -351,12 +351,12 @@ struct TextModeView: View {
 
     private var landmarksSection: some View {
         Section {
-            TextField("Landmark name", text: $landmarkName)
+            TextField(L10n.Shell.TextMode.landmarkName.key, text: $landmarkName)
                 .textInputAutocapitalization(.words)
                 .accessibilityLabel("New landmark name")
-            TextField("Description (optional)", text: $landmarkDescription)
+            TextField(L10n.Shell.TextMode.descriptionOptional.key, text: $landmarkDescription)
                 .accessibilityLabel("New landmark description, optional")
-            Button("Create landmark here") {
+            Button(L10n.Shell.TextMode.createLandmarkHere.key) {
                 let name = landmarkName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else {
                     status = "Give the landmark a name first."
@@ -373,7 +373,7 @@ struct TextModeView: View {
             }
             .buttonStyle(.bordered)
             if landmarks.isEmpty {
-                Text("No landmarks in the Landmarks folder yet — they appear after the folder is fetched.")
+                Text(L10n.Shell.TextMode.noLandmarksInTheLandmarks.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -381,7 +381,7 @@ struct TextModeView: View {
                 HStack {
                     Text(landmark.name)
                     Spacer()
-                    Button("Teleport") {
+                    Button(L10n.Screen.teleport.key) {
                         bridge.teleportToLandmark(id: landmark.id)
                         status = "Teleporting to “\(landmark.name)”."
                     }
@@ -391,7 +391,7 @@ struct TextModeView: View {
                 }
             }
         } header: {
-            Text("Landmarks")
+            Text(L10n.Shell.TextMode.landmarks.key)
         }
     }
 
@@ -400,12 +400,12 @@ struct TextModeView: View {
     private var gesturesSection: some View {
         Section {
             if bridge.textModePreferences.noAssetFetch {
-                Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
+                Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if gestures.isEmpty {
-                Text("No gestures in the loaded inventory yet.")
+                Text(L10n.Shell.Gestures.noGesturesInTheLoaded.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -413,7 +413,7 @@ struct TextModeView: View {
                 HStack {
                     Text(gesture.name)
                     Spacer()
-                    Button("Play") {
+                    Button(L10n.Shell.Common.play.key) {
                         let played = bridge.playGesture(itemId: gesture.id)
                         status = played
                             ? "Playing gesture “\(gesture.name)”."
@@ -425,14 +425,14 @@ struct TextModeView: View {
                 }
             }
         } header: {
-            Text("Gestures")
+            Text(L10n.Shell.Connected.gestures.key)
         }
     }
 
     private var animationsSection: some View {
         Section {
             if animations.isEmpty {
-                Text("No animations in the loaded inventory yet.")
+                Text(L10n.Shell.TextMode.noAnimationsInTheLoaded.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -447,7 +447,7 @@ struct TextModeView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityLabel("Start animation \(animation.name)")
-                    Button("Stop") {
+                    Button(L10n.Shell.Common.stop.key) {
                         bridge.stopAnimation(id: animation.id)
                         status = "Stopped animation “\(animation.name)”."
                     }
@@ -456,13 +456,13 @@ struct TextModeView: View {
                     .accessibilityLabel("Stop animation \(animation.name)")
                 }
             }
-            Button("Stop all animations", role: .destructive) {
+            Button(L10n.Shell.TextMode.stopAllAnimations.key, role: .destructive) {
                 bridge.stopAllAnimations()
                 status = "Stopped all animations."
             }
             .buttonStyle(.bordered)
         } header: {
-            Text("Animations")
+            Text(L10n.Shell.TextMode.animations.key)
         }
     }
 
@@ -471,26 +471,26 @@ struct TextModeView: View {
     private var worldSection: some View {
         Section {
             HStack(spacing: 12) {
-                Button("Sit on ground") {
+                Button(L10n.Shell.TextMode.sitOnGround.key) {
                     bridge.sitOnGround()
                     status = "Sitting on the ground."
                 }
                 .buttonStyle(.bordered)
-                Button("Stand up") {
+                Button(L10n.Shell.TextMode.standUp.key) {
                     bridge.standUp()
                     status = "Standing up."
                 }
                 .buttonStyle(.bordered)
-                Button("Teleport home") {
+                Button(L10n.Teleport.teleportHome.key) {
                     bridge.teleportHome()
                     status = "Teleporting home."
                 }
                 .buttonStyle(.bordered)
             }
         } header: {
-            Text("World")
+            Text(L10n.Shell.TextMode.world.key)
         } footer: {
-            Text("Radegast's World-menu verbs, in iOS form. Fly, always-run and the rest of the menu arrive with the full text shell.")
+            Text(L10n.Shell.TextMode.radegastSWorldMenuVerbs.key)
                 .linkpointFont(.footnote)
         }
     }

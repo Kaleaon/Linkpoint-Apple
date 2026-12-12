@@ -590,6 +590,7 @@ private extension Array {
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
     @Environment(SessionBridge.self) private var bridge
+    @Environment(\.locale) private var locale
     let target: PaymentTarget
     let onDismiss: () -> Void
 
@@ -667,7 +668,7 @@ struct LindenPaymentView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("Your Balance")
+                                Text(L10n.Shell.Payment.yourBalance.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
@@ -677,7 +678,7 @@ struct LindenPaymentView: View {
                                     )
                                     .accessibilityIdentifier("payment_current_balance")
                             }
-                            Button("Refresh") {
+                            Button(L10n.Shell.Common.refresh.key) {
                                 bridge.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
@@ -689,7 +690,7 @@ struct LindenPaymentView: View {
                         if target.isResident == false {
                             Divider()
                             HStack {
-                                Text("Owner")
+                                Text(L10n.Shell.Payment.owner.key)
                                     .linkpointFont(.subheadline)
                                     .foregroundStyle(.secondary)
                                 Spacer()
@@ -706,21 +707,21 @@ struct LindenPaymentView: View {
                     if target.isResident == false && loadingPayPrice {
                         // Before PayPriceReply arrives, object presets
                         // + custom input stay HIDDEN (loading state).
-                        AccessibleLoadingRow("Loading pay prices…")
+                        AccessibleLoadingRow(L10n.Shell.Payment.loadingPayPrices.localized(in: locale))
                             .accessibilityIdentifier("payment_pay_price_loading")
                     } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
                         AccessibleStatusBanner(
-                            "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.",
+                            L10n.Shell.Payment.theCoreHasNoPay.localized(in: locale),
                             role: .error,
                             font: .body
                         )
                         HStack {
                             Spacer()
-                            Button("Close", action: onDismiss)
+                            Button(L10n.Common.close.key, action: onDismiss)
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            Button("Retry") {
+                            Button(L10n.Common.retry.key) {
                                 retryToken += 1
                             }
                             .buttonStyle(.bordered)
@@ -730,7 +731,7 @@ struct LindenPaymentView: View {
                         }
                     } else if target.isResident == false && payPrice?.isPayable == false {
                         AccessibleStatusBanner(
-                            "This object has hidden all L$ payment buttons and custom input.",
+                            L10n.Shell.Payment.thisObjectHasHiddenAll.localized(in: locale),
                             role: .status,
                             font: .body,
                             announcement: "This object has hidden all Linden dollar payment buttons and custom input."
@@ -738,7 +739,7 @@ struct LindenPaymentView: View {
                         .accessibilityIdentifier("payment_not_payable_message")
                         HStack {
                             Spacer()
-                            Button("Close", action: onDismiss)
+                            Button(L10n.Common.close.key, action: onDismiss)
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -757,7 +758,7 @@ struct LindenPaymentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
+                    Button(L10n.Common.close.key, action: onDismiss)
                 }
             }
         }
@@ -798,7 +799,7 @@ struct LindenPaymentView: View {
                 }
             }
             if customVisible {
-                TextField("Custom L$ Amount", text: $customInput)
+                TextField(L10n.Shell.Payment.customLAmount.key, text: $customInput)
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
@@ -817,7 +818,7 @@ struct LindenPaymentView: View {
                     }
             }
             if target.isResident {
-                TextField("Payment note (optional)", text: $paymentNote)
+                TextField(L10n.Shell.Payment.paymentNoteOptional.key, text: $paymentNote)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .note)
@@ -835,7 +836,7 @@ struct LindenPaymentView: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", action: onDismiss)
+                Button(L10n.Common.cancel.key, action: onDismiss)
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 44)
@@ -866,7 +867,7 @@ struct LindenPaymentView: View {
             let confirmedAmount = evaluation.effectiveAmount ?? 0
             let cleanNote = PaymentValidator.sanitizeDescription(paymentNote)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Please confirm exact payment details")
+                Text(L10n.Shell.Payment.pleaseConfirmExactPaymentDetails.key)
                     .linkpointFont(.subheadline)
                     .bold()
                     .linkpointHeading(.h2)
@@ -908,7 +909,7 @@ struct LindenPaymentView: View {
             }
             HStack {
                 Spacer()
-                Button("Back") {
+                Button(L10n.Common.back.key) {
                     submitError = nil
                     step = .entry
                 }
@@ -1034,7 +1035,7 @@ struct BalanceAndPaymentsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(AppLocalization.string(.paymentBalanceCurrent, locale: locale))
+                                Text(L10n.Shell.Payment.currentBalance.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
@@ -1043,7 +1044,7 @@ struct BalanceAndPaymentsView: View {
                                     .accessibilityIdentifier("balance_dialog_amount")
                             }
                             Spacer()
-                            Button(AppLocalization.string(.paymentBalanceRefresh, locale: locale)) {
+                            Button(L10n.Shell.Common.refresh.key) {
                                 bridge.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
@@ -1076,7 +1077,7 @@ struct BalanceAndPaymentsView: View {
                         .linkpointHeading(.h2)
 
                     if bridge.paymentNotices.isEmpty {
-                        Text(AppLocalization.string(.paymentBalanceNoPayments, locale: locale))
+                        Text(L10n.Shell.Payment.noPaymentsYetThisSession.key)
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
@@ -1093,7 +1094,7 @@ struct BalanceAndPaymentsView: View {
                     if !embeddedInNavigationStack {
                         HStack {
                             Spacer()
-                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                            Button(L10n.Common.close.key) { dismiss() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                                 .frame(minHeight: 44)
@@ -1107,7 +1108,7 @@ struct BalanceAndPaymentsView: View {
             .toolbar {
                 if !embeddedInNavigationStack {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                     }
                 }
             }

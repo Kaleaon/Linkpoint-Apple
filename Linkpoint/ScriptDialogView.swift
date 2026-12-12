@@ -64,14 +64,14 @@ struct ScriptDialogView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if dialog.isTextBox {
-                            TextField("Your reply", text: $text)
+                            TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel("Your reply")
+                                .accessibilityLabel(L10n.Shell.ScriptDialog.yourReply.key)
                                 .accessibilityHint(noticeIsError ? (notice ?? "") : "")
-                            Button("Submit") {
+                            Button(L10n.Shell.Common.submit.key) {
                                 submitText(dialog: dialog)
                             }
                             .buttonStyle(.borderedProminent)
@@ -107,7 +107,7 @@ struct ScriptDialogView: View {
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 0) {
                         Divider()
-                        Button("Ignore", role: .cancel) {
+                        Button(L10n.Shell.Common.ignore.key, role: .cancel) {
                             bridge.dismissScriptDialog(dialog)
                             reset()
                         }

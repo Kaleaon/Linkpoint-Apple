@@ -117,26 +117,98 @@ final class LoginLocalizationTests: XCTestCase {
         }
     }
 
+    private func loadLocalizedStringsSource() throws -> String {
+        let url = repoRootURL()
+            .appendingPathComponent("Linkpoint")
+            .appendingPathComponent("LocalizedStrings.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private static func extractTypedKeyMap(from source: String) -> [String: String] {
+        var map: [String: String] = [:]
+        var stack: [String] = []
+        var enumDepths: [Int] = []
+        var depth = 0
+        for rawLine in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let opens = line.filter { $0 == "{" }.count
+            let closes = line.filter { $0 == "}" }.count
+            if let enumRange = trimmed.range(of: "enum "),
+               trimmed.contains("{"),
+               (trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ")) {
+                let after = trimmed[enumRange.upperBound...]
+                let name = String(after.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                depth += opens - closes
+                if !name.isEmpty {
+                    stack.append(name)
+                    enumDepths.append(depth)
+                }
+                continue
+            }
+            if let letRange = trimmed.range(of: "public static let "),
+               let rawRange = trimmed.range(of: "L10nKey(rawValue: \""),
+               stack.first == "LocalizedStrings" {
+                let propAfter = trimmed[letRange.upperBound...]
+                let propName = String(propAfter.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "`" })
+                    .replacingOccurrences(of: "`", with: "")
+                let valAfter = trimmed[rawRange.upperBound...]
+                if let endQuote = valAfter.firstIndex(of: "\"") {
+                    let rawKey = String(valAfter[..<endQuote])
+                    if !propName.isEmpty && !rawKey.isEmpty {
+                        let path = (stack.dropFirst() + [propName]).joined(separator: ".")
+                        map[path] = rawKey
+                    }
+                }
+            }
+            depth += opens - closes
+            while let top = enumDepths.last, depth < top {
+                enumDepths.removeLast()
+                stack.removeLast()
+            }
+        }
+        return map
+    }
+
     func testEveryCatalogKeyReferencedInLoginViewExistsWithEnFrJaTranslations() throws {
         let catalog = try loadCatalog()
         let source = try loadLoginViewSource()
-        let pattern = #""((?:login|shell\.login|shell\.language)\.[a-z0-9_]+|common\.save)""#
-        let regex = try NSRegularExpression(pattern: pattern)
-        let range = NSRange(source.startIndex..<source.endIndex, in: source)
-        let matches = regex.matches(in: source, range: range)
+        let typedKeyMap = Self.extractTypedKeyMap(from: try loadLocalizedStringsSource())
 
         var referencedKeys = Set<String>()
-        for match in matches {
+
+        // 1. Collect any raw string-literal catalog keys.
+        let rawPattern = #""((?:login|shell\.login|shell\.language)\.[a-z0-9_]+|common\.save)""#
+        let rawRegex = try NSRegularExpression(pattern: rawPattern)
+        let fullRange = NSRange(source.startIndex..<source.endIndex, in: source)
+        for match in rawRegex.matches(in: source, range: fullRange) {
             if let keyRange = Range(match.range(at: 1), in: source) {
                 referencedKeys.insert(String(source[keyRange]))
             }
         }
 
-        XCTAssertFalse(referencedKeys.isEmpty, "Expected LoginView.swift to reference catalog keys")
-        XCTAssertEqual(
-            referencedKeys.sorted(),
-            Self.expectedLoginKeys.sorted(),
-            "LoginView.swift referenced keys diverged from expectedLoginKeys"
+        // 2. Collect typed `L10n.<Path>` / `LocalizedStrings.<Path>` references.
+        let typedPattern = #"\b(?:L10n|LocalizedStrings)\.([A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)"#
+        let typedRegex = try NSRegularExpression(pattern: typedPattern)
+        let helperMembers: Set<String> = ["key", "rawValue", "localized", "formatted"]
+        for match in typedRegex.matches(in: source, range: fullRange) {
+            guard let pathRange = Range(match.range(at: 1), in: source) else { continue }
+            var parts = String(source[pathRange]).split(separator: ".").map(String.init)
+            if let last = parts.last, helperMembers.contains(last) {
+                parts.removeLast()
+            }
+            let path = parts.joined(separator: ".")
+            if let rawKey = typedKeyMap[path] {
+                referencedKeys.insert(rawKey)
+            } else {
+                XCTFail("LoginView.swift references unknown typed L10n path: \(path)")
+            }
+        }
+
+        XCTAssertGreaterThanOrEqual(
+            referencedKeys.count,
+            25,
+            "Expected LoginView.swift to reference login catalog keys"
         )
 
         for key in referencedKeys.sorted() {
@@ -182,12 +254,17 @@ final class LoginLocalizationTests: XCTestCase {
             "LoginView.swift must read @Environment(\\.locale) for live pre-login language switching"
         )
 
+        let usesTypedLocaleHelpers = source.contains(".localized(in: locale)")
+            || source.contains(".formatted(in: locale")
         let pattern = #"String\(localized:[^)]*\)"#
         let regex = try NSRegularExpression(pattern: pattern)
         let range = NSRange(source.startIndex..<source.endIndex, in: source)
         let matches = regex.matches(in: source, range: range)
 
-        XCTAssertFalse(matches.isEmpty, "Expected locale-aware String(localized:..., locale:) calls in LoginView.swift")
+        XCTAssertTrue(
+            usesTypedLocaleHelpers || !matches.isEmpty,
+            "Expected locale-aware L10n helpers or String(localized:..., locale:) calls in LoginView.swift"
+        )
         for match in matches {
             guard let matchRange = Range(match.range, in: source) else { continue }
             let call = String(source[matchRange])

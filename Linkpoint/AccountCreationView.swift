@@ -197,14 +197,14 @@ struct ManagedWebSheetView: View {
                     VStack(spacing: 16) {
                         AccessibleErrorBanner(message: failureMessage)
                             .multilineTextAlignment(.center)
-                        Button("Retry") {
+                        Button(L10n.Common.retry.key) {
                             state.retry()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("web_sheet_retry_button")
-                        Button("Close", action: onClose)
+                        Button(L10n.Common.close.key, action: onClose)
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -256,6 +256,7 @@ struct AccountCreationSheetView: View {
     /// button, swipe-down).
     let onClose: () -> Void
 
+    @Environment(\.locale) private var locale
     @State private var document: AccountCreationDocument?
     @State private var webState = ManagedWebSheetState()
 
@@ -267,10 +268,10 @@ struct AccountCreationSheetView: View {
     var body: some View {
         NavigationStack {
             ManagedWebSheetView(
-                title: "CREATE ACCOUNT",
+                title: L10n.Shell.Login.createAccount.localized(in: locale),
                 url: AccountCreationURLs.join,
                 interceptBridge: true,
-                failureMessage: "Account creation couldn't load the sign-up page.",
+                failureMessage: L10n.Shell.Account.accountCreationCouldnTLoad.localized(in: locale),
                 loadingStatus: "Loading account sign-up page",
                 onBridgeAction: handleBridgeAction,
                 onBlockedNavigation: {
@@ -321,6 +322,7 @@ struct AccountCreationDocumentView: View {
     let document: AccountCreationDocument
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var webState = ManagedWebSheetState()
 
     var body: some View {
@@ -329,7 +331,7 @@ struct AccountCreationDocumentView: View {
                 title: document.title,
                 url: document.url,
                 interceptBridge: false,
-                failureMessage: "This page couldn't load.",
+                failureMessage: L10n.Shell.Account.thisPageCouldnTLoad.localized(in: locale),
                 onBridgeAction: { _ in },
                 onBlockedNavigation: {},
                 onClose: { dismiss() },

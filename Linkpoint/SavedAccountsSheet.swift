@@ -67,10 +67,10 @@ struct SavedAccountsSheet: View {
                 Group {
                 if bridge.savedProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Sign in with Remember checked to add accounts here for quick switching.")
+                        Text(L10n.Shell.SavedAccounts.signInWithRememberChecked.key)
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
-                        Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
+                        Text(L10n.Shell.SavedAccounts.switchingOpensTheLoginForm.key)
                             .linkpointFont(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -103,7 +103,7 @@ struct SavedAccountsSheet: View {
             .toolbar {
                 if !embeddedInNavigationStack {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                     }
                 }
             }
@@ -140,18 +140,18 @@ private struct SavedAccountRow: View {
                 Text("\(profile.name) · \(gridLabel)")
                     .linkpointFont(.body)
                 if isActive {
-                    Text("Active")
+                    Text(L10n.Shell.Common.active.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            Button("Switch", action: onSwitch)
+            Button(L10n.Shell.Common.`switch`.key, action: onSwitch)
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(isActive)
                 .accessibilityIdentifier("saved_account_switch_\(profile.gridKey)_\(profile.name)")
-            Button("Remove", role: .destructive, action: onRemove)
+            Button(L10n.Shell.Common.remove.key, role: .destructive, action: onRemove)
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .accessibilityIdentifier("saved_account_remove_\(profile.gridKey)_\(profile.name)")

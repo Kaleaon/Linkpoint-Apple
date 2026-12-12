@@ -103,13 +103,13 @@ struct GamepadMappingDiagramView: View {
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 12) {
-                    Button("Restore SL Standard") {
+                    Button(L10n.Shell.Gamepad.restoreSlStandard.key) {
                         showingRestoreConfirm = true
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
                     .accessibilityHint("Restores the SL Standard preset: A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move.")
-                    Button("Clear Pad") {
+                    Button(L10n.Shell.Gamepad.clearPad.key) {
                         clearAllGamepad()
                     }
                     .buttonStyle(.bordered)
@@ -117,19 +117,19 @@ struct GamepadMappingDiagramView: View {
                     .accessibilityHint("Unbinds every controller button.")
                 }
             } header: {
-                Text("Controller preset")
+                Text(L10n.Shell.Gamepad.controllerPreset.key)
             } footer: {
                 Text(connectedSummary)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("Controller diagram") {
+            Section(L10n.Shell.Gamepad.controllerDiagram.key) {
                 shouldersRow
                 deck
             }
 
-            Section("Left Stick Horizontal Axis") {
+            Section(L10n.Shell.Gamepad.leftStickHorizontalAxis.key) {
                 ForEach(GamepadLeftStickMode.allCases, id: \.self) { mode in
                     leftStickModeRow(mode)
                 }
@@ -140,7 +140,7 @@ struct GamepadMappingDiagramView: View {
                     Text(liveStatusLine)
                         .linkpointFont(.callout)
                 } header: {
-                    Text("Live controller")
+                    Text(L10n.Shell.Gamepad.liveController.key)
                 }
             }
 
@@ -163,12 +163,12 @@ struct GamepadMappingDiagramView: View {
             rebindSheet(button: button)
         }
         .alert("Restore SL Standard?", isPresented: $showingRestoreConfirm) {
-            Button("Restore", role: .destructive) {
+            Button(L10n.Shell.Gamepad.restore.key, role: .destructive) {
                 applyConfig(config.withGamepadPreset(.slStandard))
             }
-            Button("Cancel", role: .cancel) {}
+            Button(L10n.Common.cancel.key, role: .cancel) {}
         } message: {
-            Text("This replaces the current controller mapping with SL Standard (A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move).")
+            Text(L10n.Shell.Gamepad.thisReplacesTheCurrentController.key)
         }
     }
 
@@ -177,13 +177,13 @@ struct GamepadMappingDiagramView: View {
     /// The two presets as a segmented picker; a custom config shows
     /// no selection (the trunk's `activePreset == nil` state).
     private var presetPicker: some View {
-        Picker("Controller preset", selection: presetSelection) {
+        Picker(L10n.Shell.Gamepad.controllerPreset.key, selection: presetSelection) {
             Text(GamepadPreset.slStandard.label).tag(GamepadPreset.slStandard as GamepadPreset?)
             Text(GamepadPreset.slCameraOrbit.label).tag(GamepadPreset.slCameraOrbit as GamepadPreset?)
         }
         .pickerStyle(.segmented)
         .frame(minHeight: 48)
-        .accessibilityLabel("Controller preset")
+        .accessibilityLabel(L10n.Shell.Gamepad.controllerPreset.key)
         .accessibilityHint("SL Standard is twin-stick movement and camera rotation. SL Camera and Flycam puts camera orbit on the D-Pad.")
     }
 
@@ -465,8 +465,8 @@ struct GamepadMappingDiagramView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Section("Unbind") {
-                    Button("Unbound") {
+                Section(L10n.Shell.Gamepad.unbind.key) {
+                    Button(L10n.Shell.Gamepad.unbound.key) {
                         applyConfig(config.withGamepadButtonMapped(button, newAction: nil))
                         rebindButton = nil
                     }
@@ -492,7 +492,7 @@ struct GamepadMappingDiagramView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { rebindButton = nil }
+                    Button(L10n.Common.cancel.key) { rebindButton = nil }
                 }
             }
             .onAppear {
