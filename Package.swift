@@ -84,6 +84,7 @@ let package = Package(
                 "DirectorViews.swift",
                 "DockedLayoutSettingsView.swift",
                 "DockedSessionWindow.swift",
+                "DockedTierOnePanels.swift",
                 "FriendsView.swift",
                 "GameControllerInputBridge.swift",
                 "GamepadMappingView.swift",
