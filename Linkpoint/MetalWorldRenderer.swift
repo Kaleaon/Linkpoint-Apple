@@ -498,7 +498,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         // Reduced Metal tier uses a slightly lower drawable scale when requested for thermals/GPU budget.
-        let baseScale = MainActor.assumeIsolated { PlatformBridge.displayScale }
+        let baseScale = Self.displayScale(for: view)
         let targetScale = backend == .metalReduced ? min(baseScale, 2.0) : baseScale
         #if canImport(UIKit)
         view.contentScaleFactor = targetScale
@@ -516,6 +516,39 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         if started && !destroyed {
             startDisplayLink()
         }
+    }
+
+    private static func displayScale(for view: MTKView) -> CGFloat {
+        #if os(iOS)
+        if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
+            return windowScale
+        }
+        let traitScale = view.traitCollection.displayScale
+        if traitScale > 0 {
+            return traitScale
+        }
+        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+            ?? windowScenes.first { $0.activationState == .foregroundInactive }
+            ?? windowScenes.first
+        if let sceneScale = activeScene?.screen.scale, sceneScale > 0 {
+            return sceneScale
+        }
+        return MainActor.assumeIsolated { PlatformBridge.displayScale }
+        #elseif os(visionOS)
+        let traitScale = view.traitCollection.displayScale
+        if traitScale > 0 {
+            return traitScale
+        }
+        return MainActor.assumeIsolated { PlatformBridge.displayScale }
+        #elseif canImport(AppKit)
+        if let backingScale = view.window?.backingScaleFactor, backingScale > 0 {
+            return backingScale
+        }
+        return MainActor.assumeIsolated { PlatformBridge.displayScale }
+        #else
+        return 2.0
+        #endif
     }
 
     func detachSurface() {
