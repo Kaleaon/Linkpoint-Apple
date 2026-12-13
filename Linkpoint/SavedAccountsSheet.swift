@@ -35,7 +35,8 @@ import SwiftUI
 /// Presented from the connected view's "Saved accounts" button.
 struct SavedAccountsSheet: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     /// The Presence settings sheet (mirror cycle 343, Android
@@ -65,7 +66,7 @@ struct SavedAccountsSheet: View {
                 AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
                 Divider()
                 Group {
-                if bridge.savedProfiles.isEmpty {
+                if lifecycleStore.savedProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Sign in with Remember checked to add accounts here for quick switching.")
                             .linkpointFont(.body)
@@ -76,17 +77,17 @@ struct SavedAccountsSheet: View {
                     }
                     .padding()
                 } else {
-                    List(bridge.savedProfiles, id: \.label) { profile in
+                    List(lifecycleStore.savedProfiles, id: \.label) { profile in
                         SavedAccountRow(
                             profile: profile,
                             gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
                             isActive: isActive(profile),
                             onSwitch: {
                                 dismiss()
-                                bridge.switchToSavedAccount(profile)
+                                lifecycleStore.switchToSavedAccount(profile)
                             },
                             onRemove: {
-                                bridge.removeSavedAccount(profile)
+                                lifecycleStore.removeSavedAccount(profile)
                             }
                         )
                     }
@@ -108,8 +109,7 @@ struct SavedAccountsSheet: View {
                 }
             }
             .sheet(isPresented: $showingPresenceSettings) {
-                PresenceSettingsView(config: bridge.presenceConfig)
-                    .environment(bridge)
+                PresenceSettingsView(config: socialChatStore.presenceConfig)
             }
     }
 
@@ -118,8 +118,8 @@ struct SavedAccountsSheet: View {
     /// bridge's `lastGridKey` is set at login; the display
     /// name is the connected session's full name.
     private func isActive(_ profile: LoginProfile) -> Bool {
-        profile.gridKey.lowercased() == bridge.lastGridKey.lowercased()
-            && profile.name.lowercased() == (bridge.signedInDisplayName ?? "").lowercased()
+        profile.gridKey.lowercased() == lifecycleStore.lastGridKey.lowercased()
+            && profile.name.lowercased() == (lifecycleStore.signedInDisplayName ?? "").lowercased()
     }
 }
 

@@ -34,6 +34,7 @@ struct GridSearchGroupModalView: View {
     let onActivateTag: () -> Void
     let onGroupChat: () -> Void
     let onDismiss: () -> Void
+    var statusMessage: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -43,6 +44,12 @@ struct GridSearchGroupModalView: View {
                 if SearchActionsPolicy.feeBannerVisible(
                     profile, isMember: isMember) {
                     feeBanner
+                }
+                if let statusMessage, !statusMessage.isEmpty {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Status: \(statusMessage)")
                 }
                 Spacer(minLength: 0)
                 actionRow

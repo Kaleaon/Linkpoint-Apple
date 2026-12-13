@@ -31,9 +31,9 @@ All four are fixed in the repo now (see the commit that added this file).
 
 Run the **Appetize package** workflow (`.github/workflows/appetize.yml`),
 which triggers on manual `workflow_dispatch`, on pushes to `main` touching
-`Linkpoint/**`, `LinkpointTests/**`, `Package.swift`, `scripts/**`,
-`materials/**`, or `.github/workflows/appetize.yml`, and on every pull
-request. On pull requests, a lightweight Linux `detect-changes` job inspects
+`Linkpoint/**`, `LinkpointTests/**`, `Package.swift`, `linkpoint-base.rev`,
+`scripts/**`, `materials/**`, or `.github/workflows/appetize.yml`, and on every
+pull request. On pull requests, a lightweight Linux `detect-changes` job inspects
 changed files and skips the macOS `package` job for documentation-only or
 other non-build edits, while the `ci-gate` (**CI gate**) job always runs to
 report a completed status check so branch protection does not stall. When the
