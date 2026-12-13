@@ -41,6 +41,9 @@ textureSlots derived list silently drops the hair kind from the
 head channel (its slot bakes hair) — pinned as landed semantics.
 
 Catch-up: G-540-1 live wiring (editor sheet rows from registry,
-legacy bake dispatch/composite/upload, face resolution);
-G-540-2 Xcode/Appetize verdict. Policy only,
-UNVERIFIED-ON-APPLE.
+legacy bake dispatch/composite/upload, face resolution).
+G-540-2 CLOSED: landed aa1904f75d07da412a42479790b47b0ef9fa0c42,
+Appetize run 49140656881 completed/SUCCESS (steps 1-16; step 8
+SwiftPM, step 12 zip, step 14 LinkpointTests, steps 15/16 upload)
+— cycle-540 iOS slice compile+simulator-test verified. Policy
+only, on-device proof still owed.
