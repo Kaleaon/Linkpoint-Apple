@@ -71,3 +71,9 @@ and LocalizationCatalogPolicyTests fr/ja coverage. Fixed by
 adding fr/ja localizations for both keys (catalog parity
 re-verified locally: every dotted key has non-empty en/fr/ja).
 Policy unchanged; G-543-2 re-verdict owed on the fix head.
+
+Appetize 49151819684 on 927feb8c completed/SUCCESS, steps 1-16
+(step 8 SwiftPM 19:15-19:17Z, step 12 zip 19:23-19:27Z,
+step 14 LinkpointTests 19:27-19:37Z, steps 15/16 upload) --
+cycle-543 iOS slice compile+simulator-test verified,
+G-543-2 closed. G-543-1 live wiring + on-device remain.
