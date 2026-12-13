@@ -426,24 +426,23 @@ struct QuickPrefsView: View {
                 isOn: Binding(
                     get: { renderingSettingsStore.quickPrefsAlwaysRun },
                     set: { renderingSettingsStore.setQuickPrefsAlwaysRun($0) }
-                )
+                ),
+                accessibilityIdentifier: "quick_prefs_always_run"
             )
-            .accessibilityIdentifier("quick_prefs_always_run")
             AccessibleSwitchRow(
                 title: "Flight Mode",
                 isOn: Binding(
                     get: { renderingSettingsStore.quickPrefsIsFlying },
                     set: { renderingSettingsStore.setQuickPrefsFlying($0) }
-                )
+                ),
+                accessibilityIdentifier: "quick_prefs_fly"
             )
-            .accessibilityIdentifier("quick_prefs_fly")
             // Hover Height (spec §3.4): slider + Reset.
             AccessibleLabeledSlider(
                 label: "Hover Height",
                 value: $hoverDraft,
                 range: QuickPrefsMath.hoverMin...QuickPrefsMath.hoverMax,
-                unit: .meters,
-                formattedValueOverride: String(format: "%+.2f m", locale: Locale(identifier: "en_US_POSIX"), hoverDraft),
+                accessibilityIdentifier: "quick_prefs_hover_slider",
                 onEditingChanged: { editing in
                     if !editing {
                         // Commit on edit end (the LodSettingsView
@@ -454,9 +453,9 @@ struct QuickPrefsView: View {
                         hoverDraft = snapped
                         renderingSettingsStore.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
                     }
-                }
+                },
+                formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0)) }
             )
-            .accessibilityIdentifier("quick_prefs_hover_slider")
             HStack {
                 Spacer()
                 Button("Reset 0.00m") {
@@ -555,8 +554,7 @@ struct QuickPrefsView: View {
                 label: "Draw Distance",
                 value: $drawDistanceDraft,
                 range: QuickPrefsMath.drawDistanceMin...QuickPrefsMath.drawDistanceMax,
-                unit: .meters,
-                formattedValueOverride: QuickPrefsMath.drawDistanceLabel(drawDistanceDraft),
+                accessibilityIdentifier: "quick_prefs_draw_distance",
                 onEditingChanged: { editing in
                     if !editing {
                         // T5: the drawer range (64–256) is narrower
@@ -565,15 +563,14 @@ struct QuickPrefsView: View {
                         // sits at its 256 max until moved.
                         renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft.rounded()))
                     }
-                }
+                },
+                formatValue: { QuickPrefsMath.drawDistanceLabel($0) }
             )
-            .accessibilityIdentifier("quick_prefs_draw_distance")
             AccessibleLabeledSlider(
                 label: "Max Avatar Complexity",
                 value: $complexityDraft,
                 range: Float(QuickPrefsMath.complexityMin)...Float(QuickPrefsMath.complexityMax),
-                unit: .integer,
-                formattedValueOverride: QuickPrefsMath.complexityLabel(Int(complexityDraft)),
+                accessibilityIdentifier: "quick_prefs_max_complexity",
                 onEditingChanged: { editing in
                     if !editing {
                         // T17: writes multiples of 5,000 only.
@@ -581,25 +578,25 @@ struct QuickPrefsView: View {
                         complexityDraft = Float(quantised)
                         renderingSettingsStore.setQuickPrefsMaxAvatarComplexity(quantised)
                     }
-                }
+                },
+                formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
             )
-            .accessibilityIdentifier("quick_prefs_max_complexity")
             AccessibleSwitchRow(
                 title: "Glow / Bloom",
                 isOn: Binding(
                     get: { renderingSettingsStore.glowOn },
                     set: { renderingSettingsStore.setGlowOn($0) }
-                )
+                ),
+                accessibilityIdentifier: "quick_prefs_glow"
             )
-            .accessibilityIdentifier("quick_prefs_glow")
             AccessibleSwitchRow(
                 title: "Battery Saver (30 FPS)",
                 isOn: Binding(
                     get: { renderingSettingsStore.graphicsRenderPreferences.batterySaverEnabled },
                     set: { renderingSettingsStore.setQuickPrefsBatterySaver($0) }
-                )
+                ),
+                accessibilityIdentifier: "quick_prefs_battery_saver"
             )
-            .accessibilityIdentifier("quick_prefs_battery_saver")
             // T13: the effect (50%–72% scale + 30 FPS cap) is
             // host-side; this switch only flips the boolean.
         }

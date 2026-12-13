@@ -247,18 +247,18 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("Enable \(rule.displayName)", isOn: Binding(
-                            get: { rule.enabled },
-                            set: { newValue in
-                                var copy = draft
-                                copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
-                                self.draft = copy
-                                socialChatStore.updateOmnifilterPreferences(copy)
-                            }
-                        ))
-                        .labelsHidden()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Enable rule \(rule.displayName)")
+                        AccessibleInlineToggle(
+                            isOn: Binding(
+                                get: { rule.enabled },
+                                set: { newValue in
+                                    var copy = draft
+                                    copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
+                                    self.draft = copy
+                                    socialChatStore.updateOmnifilterPreferences(copy)
+                                }
+                            ),
+                            accessibilityLabel: "Enable rule \(rule.displayName)"
+                        )
                         Button {
                             selectedRuleName = rule.name
                             ruleDraft = rule
@@ -426,11 +426,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
                     set: { ruleDraft?.senderCaseInsensitive = !$0 }
                 ),
-                summary: "Sender match case sensitivity"
+                summary: "Regex matches the whole sender name.",
+                accessibilityLabelOverride: "Sender case sensitive"
             )
-            Text("Regex matches the whole sender name.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
             TextField("Content", text: Binding(
                 get: { ruleDraft?.content ?? "" },
@@ -450,11 +448,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
                     set: { ruleDraft?.contentCaseInsensitive = !$0 }
                 ),
-                summary: "Content match case sensitivity"
+                summary: "Regex matches anywhere in the message. Empty content matches anything.",
+                accessibilityLabelOverride: "Content case sensitive"
             )
-            Text("Regex matches anywhere in the message. Empty content matches anything.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             TextField("Region (exact, empty = any)", text: Binding(
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
@@ -536,17 +532,12 @@ struct OmnifilterSettingsView: View {
             if ruleAction != .chatReplace {
                 AccessibleLabeledSlider(
                     label: "Reply delay",
-                    value: Binding(
-                        get: { Float(delaySeconds) },
-                        set: { delaySeconds = Double($0) }
-                    ),
+                    value: $delaySeconds,
                     range: 0...3,
+                    step: 0.1,
                     unit: .seconds,
-                    step: 0.1
+                    summary: "A Chat Replace has no delay — the rewrite is synchronous with delivery."
                 )
-                Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
                 AccessibleErrorBanner(message: "This rule matches everything.")
