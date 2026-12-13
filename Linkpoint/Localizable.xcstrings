@@ -3851,6 +3851,26 @@
         }
       }
     },
+    "login.password_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password (optional)"
+          }
+        }
+      }
+    },
+    "login.password_optional_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave blank to start the on-device local region, or enter an invite code."
+          }
+        }
+      }
+    },
     "login.password": {
       "localizations": {
         "en": {
