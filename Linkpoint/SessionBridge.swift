@@ -2139,6 +2139,7 @@ final class SessionBridge {
                groupIds.contains(groupId) {
                 let gid = groupId.uuidString
                 groupedInputs[gid, default: []].append(BackgroundSessionGroupInput(
+                    id: entry.id,
                     groupID: gid,
                     outgoing: entry.outgoing,
                     fromName: entry.fromName,
