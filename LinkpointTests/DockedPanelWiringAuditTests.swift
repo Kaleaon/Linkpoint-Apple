@@ -1,0 +1,187 @@
+// DockedPanelWiringAuditTests.swift — Static coverage tests verifying that
+// every panel in `LpLayoutModel.registry` plus `"chat.im"` has a live builder
+// in `DockedSessionHost.panelBuilders(session:)`, that previously unmounted
+// SwiftUI views have live mount sites, and that duplicate/dead chat and shell
+// views stay removed.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class DockedPanelWiringAuditTests: XCTestCase {
+    private func repoRoot() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private func readLinkpointFile(_ name: String) throws -> String {
+        let url = repoRoot().appendingPathComponent("Linkpoint/\(name)")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// Extracts every dictionary key (`"panel_id": DockedPanelBuilder`) inside
+    /// `DockedSessionHost.panelBuilders(session:)`.
+    private func extractPanelBuilderIds(from source: String) throws -> Set<String> {
+        guard let startRange = source.range(of: "static func panelBuilders(session: ConnectedSession)") else {
+            XCTFail("Could not find DockedSessionHost.panelBuilders(session:) in LinkpointApp.swift")
+            return []
+        }
+        let tail = String(source[startRange.lowerBound...])
+        // Stop at the end of DockedSessionHost (next top-level `private struct` or `struct`).
+        let section: String
+        if let endRange = tail.range(of: "private struct KeyedWorldViewportHost") {
+            section = String(tail[..<endRange.lowerBound])
+        } else {
+            section = tail
+        }
+
+        let pattern = #""([a-z0-9_.]+)"\s*:\s*DockedPanelBuilder"#
+        let regex = try NSRegularExpression(pattern: pattern)
+        let nsSection = section as NSString
+        let matches = regex.matches(in: section, range: NSRange(location: 0, length: nsSection.length))
+        var ids = Set<String>()
+        for match in matches where match.numberOfRanges >= 2 {
+            ids.insert(nsSection.substring(with: match.range(at: 1)))
+        }
+        return ids
+    }
+
+    /// Extracts every string literal inside `DockedSessionWindow.migratedIds`.
+    private func extractMigratedIds(from source: String) throws -> Set<String> {
+        guard let startRange = source.range(of: "public static let migratedIds: Set<String> = [") else {
+            XCTFail("Could not find DockedSessionWindow.migratedIds in DockedSessionWindow.swift")
+            return []
+        }
+        let tail = String(source[startRange.upperBound...])
+        guard let endRange = tail.range(of: "]") else {
+            XCTFail("Unterminated migratedIds array in DockedSessionWindow.swift")
+            return []
+        }
+        let arrayBody = String(tail[..<endRange.lowerBound])
+        let pattern = #""([a-z0-9_.]+)""#
+        let regex = try NSRegularExpression(pattern: pattern)
+        let nsBody = arrayBody as NSString
+        let matches = regex.matches(in: arrayBody, range: NSRange(location: 0, length: nsBody.length))
+        var ids = Set<String>()
+        for match in matches where match.numberOfRanges >= 2 {
+            ids.insert(nsBody.substring(with: match.range(at: 1)))
+        }
+        return ids
+    }
+
+    func testAllRegistryPanelsAndChatImHaveBuilders() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let wiredIds = try extractPanelBuilderIds(from: appSource)
+
+        let registryIds = Set(LpLayoutModel.registry.map(\.id))
+        let requiredIds = registryIds.union(["chat.im"])
+        let missingIds = requiredIds.subtracting(wiredIds).sorted()
+
+        XCTAssertEqual(LpLayoutModel.registry.count, 33, "Expected 33 panels in LpLayoutModel.registry")
+        XCTAssertTrue(
+            missingIds.isEmpty,
+            "DockedSessionHost.panelBuilders(session:) is missing builders for registered panels: \(missingIds)"
+        )
+    }
+
+    func testAllMigratedAndLegacyPanelsAreWired() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let windowSource = try readLinkpointFile("DockedSessionWindow.swift")
+        let wiredIds = try extractPanelBuilderIds(from: appSource)
+        let migratedIds = try extractMigratedIds(from: windowSource)
+
+        let unwiredMigrated = migratedIds.subtracting(wiredIds).sorted()
+        XCTAssertTrue(
+            unwiredMigrated.isEmpty,
+            "DockedSessionWindow.panelLauncherEntries() would drop unwired migrated panels: \(unwiredMigrated)"
+        )
+
+        let unmigratedRegistry = Set(LpLayoutModel.registry.map(\.id)).subtracting(migratedIds)
+        let unwiredLegacy = unmigratedRegistry.subtracting(wiredIds).sorted()
+        XCTAssertTrue(
+            unwiredLegacy.isEmpty,
+            "DockedSessionView.legacyListView() would show 'Not wired' rows for: \(unwiredLegacy)"
+        )
+    }
+
+    func testGridSearchMountsGroupModalActionButtonAndSegmentedBar() throws {
+        let source = try readLinkpointFile("GridSearchView.swift")
+        XCTAssertTrue(
+            source.contains("GridSearchGroupModalView("),
+            "GridSearchView.swift must mount GridSearchGroupModalView"
+        )
+        XCTAssertTrue(
+            source.contains("SearchResultActionButton("),
+            "GridSearchView.swift must mount SearchResultActionButton"
+        )
+        XCTAssertTrue(
+            source.contains("ThemedSegmentedSubViewBar("),
+            "GridSearchView.swift must mount ThemedSegmentedSubViewBar"
+        )
+    }
+
+    func testShoppingAndContentsViewsAreMountedInLiveFlows() throws {
+        let hostSource = try readLinkpointFile("DockedPanelHostViews.swift")
+        let textModeSource = try readLinkpointFile("TextModeView.swift")
+
+        XCTAssertTrue(
+            hostSource.contains("ObjectBuySheetView("),
+            "DockedPanelHostViews.swift must mount ObjectBuySheetView"
+        )
+        XCTAssertTrue(
+            hostSource.contains("ContentsActionsView("),
+            "DockedPanelHostViews.swift must mount ContentsActionsView"
+        )
+        XCTAssertTrue(
+            textModeSource.contains("ObjectInteractionSheetView("),
+            "TextModeView.swift must present ObjectInteractionSheetView"
+        )
+    }
+
+    func testLocalChatCoalescerMergedAndDuplicatePanelsRemoved() throws {
+        let localChatSource = try readLinkpointFile("LocalChatView.swift")
+        XCTAssertTrue(
+            localChatSource.contains("ChatAnnouncementCoalescer()"),
+            "LocalChatView.swift must announce new messages through ChatAnnouncementCoalescer"
+        )
+
+        let fm = FileManager.default
+        let root = repoRoot()
+        XCTAssertFalse(
+            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/LocalChatPanelView.swift").path),
+            "Duplicate LocalChatPanelView.swift must be removed"
+        )
+        XCTAssertFalse(
+            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/MessagesPanelView.swift").path),
+            "Duplicate MessagesPanelView.swift must be removed"
+        )
+
+        let pbxproj = try String(
+            contentsOf: root.appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(pbxproj.contains("LocalChatPanelView.swift"), "project.pbxproj must not reference LocalChatPanelView.swift")
+        XCTAssertFalse(pbxproj.contains("MessagesPanelView.swift"), "project.pbxproj must not reference MessagesPanelView.swift")
+    }
+
+    func testDeadConnectedViewRemovedAndRoutingPreserved() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        XCTAssertFalse(
+            appSource.contains("struct ConnectedView:"),
+            "Dead ConnectedView must be removed from LinkpointApp.swift"
+        )
+        XCTAssertTrue(
+            appSource.contains("DockedSessionHost("),
+            "ContentView.connectedShell(for:) must preserve DockedSessionHost routing"
+        )
+        XCTAssertTrue(
+            appSource.contains("SessionShellHost("),
+            "ContentView.connectedShell(for:) must preserve SessionShellHost routing"
+        )
+    }
+}

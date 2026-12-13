@@ -46,6 +46,7 @@ struct TextModeView: View {
     @State private var gestures: [TextModeGesture] = []
     @State private var animations: [TextModeAnimation] = []
     @State private var selectedLocalId: Int64?
+    @State private var inspectedObject: TextModeObject?
     @State private var paymentTarget: PaymentTarget?
     @State private var moveX: Double = 0
     @State private var moveY: Double = 0
@@ -117,6 +118,9 @@ struct TextModeView: View {
             // (People/profile when it lands).
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+            }
+            .sheet(item: $inspectedObject) { object in
+                ObjectInteractionSheetView(object: object)
             }
         }
         .teleportProgressOverlay()
@@ -222,6 +226,13 @@ struct TextModeView: View {
                             // Avatars pay as residents, objects as
                             // in-world objects; the name is "" until
                             // the grid sends one — the sheet shows "—".
+                            Button("Inspect") {
+                                inspectedObject = object
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityLabel("Inspect, buy, or view contents of object \(object.localId)")
+
                             if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                                 Button("Pay") {
                                     payObject(object, uuid: uuid)

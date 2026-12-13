@@ -349,10 +349,7 @@ public enum LpLayoutModel {
         // prevSlot ?: defaultSlot), so the panel could never be
         // raised from the launcher. FLOATING is in its allowed set.
         // Carried from PcLayoutModel.kt:184 (be19cf5b slice 7).
-        sideDef(
-            "mute_list", "2050", "MUTE LIST", .floating, false,
-            availability: .unavailable(reason: "Pending linkpoint_base mute-list API")
-        ),
+        sideDef("mute_list", "2050", "MUTE LIST", .floating, false),
         sideDef("inventory", "3010", "INVENTORY", .right, false),
         sideDef("outfits", "3020", "OUTFITS", .right, false),
         sideDef("profile", "3030", "PROFILE", .floating, false),
@@ -364,32 +361,14 @@ public enum LpLayoutModel {
         sideDef("offline_grid", "5030", "OFFLINE GRID", .floating, false),
         // Default FLOATING (matching mute_list above) so opening never
         // resolves to a HIDDEN no-op once a grid console host lands.
-        sideDef(
-            "grid_console", "5040", "GRID CONSOLE", .floating, false,
-            availability: .unavailable(reason: "Grid console host not landed on iOS")
-        ),
+        sideDef("grid_console", "5040", "GRID CONSOLE", .floating, false),
         // Bridge extras (spec §4.3): no design screen, code stays nil.
-        extraDef(
-            "area_search", "AREA SEARCH",
-            availability: .unavailable(reason: "Standalone area search not landed on iOS")
-        ),
-        extraDef(
-            "blacklist", "BLACKLIST",
-            availability: .unavailable(reason: "Asset blacklist not landed on iOS")
-        ),
+        extraDef("area_search", "AREA SEARCH"),
+        extraDef("blacklist", "BLACKLIST"),
         extraDef("animation_override", "ANIMATION OVERRIDE"),
-        extraDef(
-            "poser", "POSER",
-            availability: .unavailable(reason: "Avatar poser not landed on iOS")
-        ),
-        extraDef(
-            "photo_tools", "PHOTO TOOLS",
-            availability: .unavailable(reason: "Photo tools not landed on iOS")
-        ),
-        extraDef(
-            "material_editor", "MATERIAL EDITOR",
-            availability: .unavailable(reason: "Material editor not landed on iOS")
-        ),
+        extraDef("poser", "POSER"),
+        extraDef("photo_tools", "PHOTO TOOLS"),
+        extraDef("material_editor", "MATERIAL EDITOR"),
         extraDef("automation", "AUTOMATION"),
         extraDef("text_mode", "TEXT MODE"),
         extraDef("camera", "CAMERA"),

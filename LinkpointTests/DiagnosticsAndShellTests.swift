@@ -1704,29 +1704,18 @@ final class DiagnosticsAndShellTests: XCTestCase {
 
         let wiredDefs = LpLayoutModel.registry.filter { $0.availability.isWired }
         let unavailableDefs = LpLayoutModel.registry.filter { !$0.availability.isWired }
-        XCTAssertEqual(wiredDefs.count, 26)
-        XCTAssertEqual(unavailableDefs.count, 7)
+        XCTAssertEqual(wiredDefs.count, 33)
+        XCTAssertEqual(unavailableDefs.count, 0)
 
         let expectedTier1Wired = [
             "animation_override", "profile", "notices", "teleport", "objects", "parcel",
+            "mute_list", "grid_console", "area_search", "blacklist",
+            "poser", "photo_tools", "material_editor",
         ]
         for id in expectedTier1Wired {
             let def = LpLayoutModel.def(id)
             XCTAssertNotNil(def, "\(id) must exist in LpLayoutModel.registry")
             XCTAssertEqual(def?.availability, .wired, "\(id) must be marked .wired")
-        }
-
-        let expectedUnavailable: Set<String> = [
-            "mute_list", "grid_console", "area_search", "blacklist",
-            "poser", "photo_tools", "material_editor",
-        ]
-        XCTAssertEqual(Set(unavailableDefs.map(\.id)), expectedUnavailable)
-        for def in unavailableDefs {
-            let reason = def.availability.unavailableReason ?? ""
-            XCTAssertFalse(
-                reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                "Unavailable panel \(def.id) must carry a non-empty reason"
-            )
         }
 
         // grid_console defaults to .floating (matching mute_list) so opening never no-ops.

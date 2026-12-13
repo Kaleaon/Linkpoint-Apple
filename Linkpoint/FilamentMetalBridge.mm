@@ -233,6 +233,10 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     return self;
 }
 
+- (nullable instancetype)init {
+    return [self initWithError:nil];
+}
+
 - (void)dealloc {
     [self destroyEngine];
 }
