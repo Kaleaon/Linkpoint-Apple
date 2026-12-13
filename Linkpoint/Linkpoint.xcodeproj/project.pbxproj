@@ -262,8 +262,8 @@
 		A1B2C3D4E5F602EE /* WorldMovementPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602EF /* WorldMovementPad.swift */; };
 		A1B2C3D4E5F602F0 /* WorldBottomEndCluster.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */; };
 		A1B2C3D4E5F602F2 /* WorldDrawerMounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */; };
-		A1B2C3D4E5F6F312 /* EepEnvironmentStudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F313 /* EepEnvironmentStudioModel.swift */; };
-		A1B2C3D4E5F6F314 /* EepEditorDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F315 /* EepEditorDrawerView.swift */; };
+		A1B2C3D4E5F6F210 /* EepEnvironmentStudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F211 /* EepEnvironmentStudioModel.swift */; };
+		A1B2C3D4E5F6F212 /* EepEditorDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F213 /* EepEditorDrawerView.swift */; };
 		A1B2C3D4E5F602E4 /* MovementDispatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E5 /* MovementDispatch.swift */; };
 		A1B2C3D4E5F602E6 /* DirectionalPadHoldGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E7 /* DirectionalPadHoldGate.swift */; };
 		A1B2C3D4E5F602E0 /* QuickPrefsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E1 /* QuickPrefsViews.swift */; };
@@ -409,7 +409,7 @@
 		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
 		A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */; };
 		A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */; };
-		A1B2C3D4E5F6F316 /* EepDraftStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F317 /* EepDraftStateTests.swift */; };
+		A1B2C3D4E5F6F214 /* EepDraftStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F215 /* EepDraftStateTests.swift */; };
 		A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */; };
 		A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */; };
 		A1B2C3D4E5F602DE /* PresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602DF /* PresenceTests.swift */; };
@@ -549,7 +549,7 @@
 		A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21D /* ParcelInfoView.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
-		A1B2C3D4E5F6F310 /* PlatformBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F311 /* PlatformBridge.swift */; };
+		A1B2C3D4E5F6F320 /* PlatformBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F321 /* PlatformBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -832,8 +832,8 @@
 		A1B2C3D4E5F602EF /* WorldMovementPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMovementPad.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldBottomEndCluster.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldDrawerMounts.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F313 /* EepEnvironmentStudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEnvironmentStudioModel.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F315 /* EepEditorDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEditorDrawerView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F211 /* EepEnvironmentStudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEnvironmentStudioModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F213 /* EepEditorDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEditorDrawerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E5 /* MovementDispatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementDispatch.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E7 /* DirectionalPadHoldGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectionalPadHoldGate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E1 /* QuickPrefsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPrefsViews.swift; sourceTree = "<group>"; };
@@ -979,7 +979,7 @@
 		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedToolChromeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldCockpitTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F317 /* EepDraftStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepDraftStateTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F215 /* EepDraftStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepDraftStateTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementDispatchTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPrefsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602DF /* PresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceTests.swift; sourceTree = "<group>"; };
@@ -1121,7 +1121,7 @@
 		A1B2C3D4E5F6F21D /* ParcelInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F311 /* PlatformBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformBridge.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F321 /* PlatformBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1465,8 +1465,8 @@
 				A1B2C3D4E5F602EF /* WorldMovementPad.swift */,
 				A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */,
 				A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */,
-				A1B2C3D4E5F6F313 /* EepEnvironmentStudioModel.swift */,
-				A1B2C3D4E5F6F315 /* EepEditorDrawerView.swift */,
+				A1B2C3D4E5F6F211 /* EepEnvironmentStudioModel.swift */,
+				A1B2C3D4E5F6F213 /* EepEditorDrawerView.swift */,
 				A1B2C3D4E5F602E5 /* MovementDispatch.swift */,
 				A1B2C3D4E5F602E7 /* DirectionalPadHoldGate.swift */,
 				A1B2C3D4E5F602E1 /* QuickPrefsViews.swift */,
@@ -1519,7 +1519,7 @@
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
 				A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */,
 				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
-				A1B2C3D4E5F6F311 /* PlatformBridge.swift */,
+				A1B2C3D4E5F6F321 /* PlatformBridge.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1687,7 +1687,7 @@
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
 				A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */,
-				A1B2C3D4E5F6F317 /* EepDraftStateTests.swift */,
+				A1B2C3D4E5F6F215 /* EepDraftStateTests.swift */,
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
 				A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */,
@@ -2133,8 +2133,8 @@
 				A1B2C3D4E5F602EE /* WorldMovementPad.swift in Sources */,
 				A1B2C3D4E5F602F0 /* WorldBottomEndCluster.swift in Sources */,
 				A1B2C3D4E5F602F2 /* WorldDrawerMounts.swift in Sources */,
-				A1B2C3D4E5F6F312 /* EepEnvironmentStudioModel.swift in Sources */,
-				A1B2C3D4E5F6F314 /* EepEditorDrawerView.swift in Sources */,
+				A1B2C3D4E5F6F210 /* EepEnvironmentStudioModel.swift in Sources */,
+				A1B2C3D4E5F6F212 /* EepEditorDrawerView.swift in Sources */,
 				A1B2C3D4E5F602E4 /* MovementDispatch.swift in Sources */,
 				A1B2C3D4E5F602E6 /* DirectionalPadHoldGate.swift in Sources */,
 				A1B2C3D4E5F602E0 /* QuickPrefsViews.swift in Sources */,
@@ -2183,7 +2183,7 @@
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
 				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
 				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
-				A1B2C3D4E5F6F310 /* PlatformBridge.swift in Sources */,
+				A1B2C3D4E5F6F320 /* PlatformBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2341,7 +2341,7 @@
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
 				A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */,
-				A1B2C3D4E5F6F316 /* EepDraftStateTests.swift in Sources */,
+				A1B2C3D4E5F6F214 /* EepDraftStateTests.swift in Sources */,
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,
 				A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */,
