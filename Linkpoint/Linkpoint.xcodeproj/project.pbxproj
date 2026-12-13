@@ -160,6 +160,7 @@
 		C480480480480460 /* AisBatchCofSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C480480480480461 /* AisBatchCofSyncPolicy.swift */; };
 		C495495495495460 /* InventoryFetchFallbackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C495495495495461 /* InventoryFetchFallbackPolicy.swift */; };
 		C496496496496460 /* HoverHeightSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C496496496496461 /* HoverHeightSyncPolicy.swift */; };
+		C505505505505460 /* DnsRebindingPinPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C505505505505461 /* DnsRebindingPinPolicy.swift */; };
 		CB49449449449460 /* CameraBookmarkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB49449449449461 /* CameraBookmarkPolicy.swift */; };
 		C497497497497460 /* LiveRegionsPanelFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */; };
 		C498498498498460 /* ReflowOverflowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C498498498498461 /* ReflowOverflowPolicy.swift */; };
@@ -346,6 +347,7 @@
 		C480480480480462 /* AisBatchCofSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C480480480480463 /* AisBatchCofSyncPolicyTests.swift */; };
 		C495495495495462 /* InventoryFetchFallbackPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C495495495495463 /* InventoryFetchFallbackPolicyTests.swift */; };
 		C496496496496462 /* HoverHeightSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C496496496496463 /* HoverHeightSyncPolicyTests.swift */; };
+		C505505505505462 /* DnsRebindingPinPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C505505505505463 /* DnsRebindingPinPolicyTests.swift */; };
 		CB49449449449462 /* CameraBookmarkPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB49449449449463 /* CameraBookmarkPolicyTests.swift */; };
 		C497497497497462 /* LiveRegionsPanelFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */; };
 		C498498498498462 /* ReflowOverflowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C498498498498463 /* ReflowOverflowPolicyTests.swift */; };
@@ -702,6 +704,7 @@
 		C480480480480461 /* AisBatchCofSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AisBatchCofSyncPolicy.swift; sourceTree = "<group>"; };
 		C495495495495461 /* InventoryFetchFallbackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFetchFallbackPolicy.swift; sourceTree = "<group>"; };
 		C496496496496461 /* HoverHeightSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverHeightSyncPolicy.swift; sourceTree = "<group>"; };
+		C505505505505461 /* DnsRebindingPinPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DnsRebindingPinPolicy.swift; sourceTree = "<group>"; };
 		CB49449449449461 /* CameraBookmarkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraBookmarkPolicy.swift; sourceTree = "<group>"; };
 		C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionsPanelFocusPolicy.swift; sourceTree = "<group>"; };
 		C498498498498461 /* ReflowOverflowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowOverflowPolicy.swift; sourceTree = "<group>"; };
@@ -888,6 +891,7 @@
 		C480480480480463 /* AisBatchCofSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AisBatchCofSyncPolicyTests.swift; sourceTree = "<group>"; };
 		C495495495495463 /* InventoryFetchFallbackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFetchFallbackPolicyTests.swift; sourceTree = "<group>"; };
 		C496496496496463 /* HoverHeightSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverHeightSyncPolicyTests.swift; sourceTree = "<group>"; };
+		C505505505505463 /* DnsRebindingPinPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DnsRebindingPinPolicyTests.swift; sourceTree = "<group>"; };
 		CB49449449449463 /* CameraBookmarkPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraBookmarkPolicyTests.swift; sourceTree = "<group>"; };
 		C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionsPanelFocusPolicyTests.swift; sourceTree = "<group>"; };
 		C498498498498463 /* ReflowOverflowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowOverflowPolicyTests.swift; sourceTree = "<group>"; };
@@ -1244,6 +1248,7 @@
 				C480480480480461 /* AisBatchCofSyncPolicy.swift */,
 				C495495495495461 /* InventoryFetchFallbackPolicy.swift */,
 				C496496496496461 /* HoverHeightSyncPolicy.swift */,
+				C505505505505461 /* DnsRebindingPinPolicy.swift */,
 				CB49449449449461 /* CameraBookmarkPolicy.swift */,
 				C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */,
 				C498498498498461 /* ReflowOverflowPolicy.swift */,
@@ -1560,6 +1565,7 @@
 				C480480480480463 /* AisBatchCofSyncPolicyTests.swift */,
 				C495495495495463 /* InventoryFetchFallbackPolicyTests.swift */,
 				C496496496496463 /* HoverHeightSyncPolicyTests.swift */,
+				C505505505505463 /* DnsRebindingPinPolicyTests.swift */,
 				CB49449449449463 /* CameraBookmarkPolicyTests.swift */,
 				C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */,
 				C498498498498463 /* ReflowOverflowPolicyTests.swift */,
@@ -1885,6 +1891,7 @@
 				C480480480480460 /* AisBatchCofSyncPolicy.swift in Sources */,
 				C495495495495460 /* InventoryFetchFallbackPolicy.swift in Sources */,
 				C496496496496460 /* HoverHeightSyncPolicy.swift in Sources */,
+				C505505505505460 /* DnsRebindingPinPolicy.swift in Sources */,
 				CB49449449449460 /* CameraBookmarkPolicy.swift in Sources */,
 				C497497497497460 /* LiveRegionsPanelFocusPolicy.swift in Sources */,
 				C498498498498460 /* ReflowOverflowPolicy.swift in Sources */,
@@ -2186,6 +2193,7 @@
 				C480480480480462 /* AisBatchCofSyncPolicyTests.swift in Sources */,
 				C495495495495462 /* InventoryFetchFallbackPolicyTests.swift in Sources */,
 				C496496496496462 /* HoverHeightSyncPolicyTests.swift in Sources */,
+				C505505505505462 /* DnsRebindingPinPolicyTests.swift in Sources */,
 				CB49449449449462 /* CameraBookmarkPolicyTests.swift in Sources */,
 				C497497497497462 /* LiveRegionsPanelFocusPolicyTests.swift in Sources */,
 				C498498498498462 /* ReflowOverflowPolicyTests.swift in Sources */,
