@@ -409,6 +409,7 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
         )
+        .notificationPresentationOverlay()
     }
 
     private func refreshSessionStateOnAppear() {

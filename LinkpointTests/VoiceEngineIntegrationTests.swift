@@ -8,10 +8,10 @@ import XCTest
 
 final class VoiceEngineIntegrationTests: XCTestCase {
 
-    // MARK: - Resolved contract pins & foreground-only decision
+    // MARK: - Resolved contract pins & active-call background audio decision
 
     func testVoiceEngineAndAdapterPinsAreResolved() {
-        XCTAssertEqual(VoiceEngineContract.backgroundAudioDecision, "foreground-only")
+        XCTAssertEqual(VoiceEngineContract.backgroundAudioDecision, "active-call-audio")
         XCTAssertNotEqual(VoiceEngineContract.factoryInitTodo, "first-engine-build")
         XCTAssertNotEqual(VoiceEngineContract.audioDeviceModuleTodo, "first-engine-build")
         XCTAssertNotEqual(VoiceEngineContract.apmHookTodo, "first-engine-build")
@@ -139,6 +139,76 @@ final class VoiceEngineIntegrationTests: XCTestCase {
         // Explicit user leave clears spatial rejoin intent.
         coordinator.onUserLeave()
         XCTAssertFalse(coordinator.spatialJoinDesired)
+    }
+
+    func testCoordinatorGroupAndSpatialBackgroundCallDropAutoRejoin() {
+        let coordinator = VoiceParityCoordinator()
+        let groupTarget = VoiceParityCoordinator.GroupCallTarget(
+            groupId: "11111111-1111-1111-1111-111111111111",
+            groupName: "Builders Group"
+        )
+        _ = coordinator.beginJoin(
+            spec: .multiagent,
+            gridKey: "agni",
+            groupTarget: groupTarget
+        )
+        coordinator.noteConnected(channelUri: "sip:group-1")
+        XCTAssertEqual(coordinator.activeGroupTarget, groupTarget)
+
+        // If an interruption or network drop ends a backgrounded group call,
+        // rejoin intent is preserved for foreground recovery.
+        let droppedGroup = coordinator.onBackgroundCallDropped()
+        XCTAssertEqual(droppedGroup, .group(groupTarget))
+        XCTAssertNil(coordinator.activeSpec)
+        XCTAssertTrue(coordinator.suspendedForBackground)
+
+        // Returning to foreground consumes the group rejoin target once.
+        XCTAssertEqual(coordinator.consumeForegroundRejoinTarget(), .group(groupTarget))
+        XCTAssertNil(coordinator.consumeForegroundRejoinTarget())
+
+        // Rejoining group and explicitly leaving clears group rejoin intent.
+        _ = coordinator.beginJoin(
+            spec: .multiagent,
+            gridKey: "agni",
+            groupTarget: groupTarget
+        )
+        coordinator.onUserLeave()
+        XCTAssertNil(coordinator.activeGroupTarget)
+        XCTAssertNil(coordinator.onBackgroundCallDropped())
+        XCTAssertNil(coordinator.consumeForegroundRejoinTarget())
+
+        // Spatial call drop while backgrounded preserves the parcel rejoin target.
+        _ = coordinator.beginJoin(spec: .local(parcelLocalId: 42), gridKey: "agni")
+        coordinator.noteConnected(channelUri: "sip:parcel-42")
+        XCTAssertEqual(coordinator.onBackgroundCallDropped(), .spatial(parcelLocalId: 42))
+        XCTAssertEqual(coordinator.consumeForegroundRejoinTarget(), .spatial(parcelLocalId: 42))
+        XCTAssertNil(coordinator.consumeForegroundRejoinTarget())
+
+        // Disconnect clears all spatial and group rejoin intent.
+        _ = coordinator.beginJoin(
+            spec: .multiagent,
+            gridKey: "agni",
+            groupTarget: groupTarget
+        )
+        coordinator.onDisconnect()
+        XCTAssertNil(coordinator.activeGroupTarget)
+        XCTAssertNil(coordinator.pendingBackgroundRejoin)
+        XCTAssertFalse(coordinator.spatialJoinDesired)
+    }
+
+    func testCoordinatorExplicitSetMutedForCallKit() {
+        let coordinator = VoiceParityCoordinator()
+        XCTAssertFalse(coordinator.setPushToTalk(true))
+        XCTAssertTrue(coordinator.pushToTalkActive)
+
+        XCTAssertTrue(coordinator.setMuted(true))
+        XCTAssertTrue(coordinator.microphoneMuted)
+        XCTAssertFalse(coordinator.microphoneEnabled)
+        XCTAssertFalse(coordinator.pushToTalkActive)
+
+        XCTAssertFalse(coordinator.setMuted(false))
+        XCTAssertFalse(coordinator.microphoneMuted)
+        XCTAssertTrue(coordinator.microphoneEnabled)
     }
 
     // MARK: - Reactive mute, listen-only, moderator mute & push-to-talk
