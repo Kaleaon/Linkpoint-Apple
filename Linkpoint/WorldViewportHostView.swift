@@ -32,6 +32,13 @@ final class WorldViewportHostController: ObservableObject {
     private weak var boundLifecycleStore: SessionLifecycleStore?
     private weak var boundCommerceStore: CommerceInventoryStore?
     private var sceneSyncTimer: Timer?
+    private(set) var isSnapshotPreviewPresented: Bool = false
+
+    var isBlockingOverlayOpen: Bool {
+        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+            || selectedPick != nil
+            || isSnapshotPreviewPresented
+    }
 
     func attachIfNeeded(
         renderingStore: RenderingSettingsStore,
@@ -124,6 +131,7 @@ final class WorldViewportHostController: ObservableObject {
 
     func detach() {
         stopSceneSyncTimer()
+        isSnapshotPreviewPresented = false
         focusController?.worldActive = false
         focusController?.overlayOpen = false
         focusController = nil
@@ -183,8 +191,16 @@ final class WorldViewportHostController: ObservableObject {
         focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
-    var isBlockingOverlayOpen: Bool {
-        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor) || selectedPick != nil
+    func setSnapshotPreviewPresented(_ presented: Bool) {
+        isSnapshotPreviewPresented = presented
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !presented {
+            focusController?.textInputFocused = false
+            if !blocking {
+                focusController?.noteOverlayClosed()
+            }
+        }
     }
 
     func syncLiveScene(
@@ -280,6 +296,11 @@ struct WorldViewportHostView: View {
     @State private var showingCameraSheet = false
     @State private var showingDiagnosticsSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
+    @State private var showingSnapshotPreviewSheet = false
+    @State private var capturedSnapshotImage: UIImage?
+    @State private var hideHudBeforeSnapshotCapture = false
+    @State private var suppressHudForSnapshotCapture = false
+    @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
 
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: (() -> Void)? = nil
@@ -290,8 +311,10 @@ struct WorldViewportHostView: View {
             // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
             viewportLayer
 
-            // 2. HUD overlays inside safe-area bounds
-            hudOverlayLayer
+            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
+            if !suppressHudForSnapshotCapture {
+                hudOverlayLayer
+            }
         }
         .accessibilityIdentifier("world_viewport_host")
         .onAppear {
@@ -354,10 +377,18 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            let blocking = (nextTool != .none && nextTool != .eepEditor) || controller.selectedPick != nil
+            let blocking = (nextTool != .none && nextTool != .eepEditor)
+                || controller.selectedPick != nil
+                || controller.isSnapshotPreviewPresented
             controller.focusController?.overlayOpen = blocking
             if !blocking {
                 controller.focusController?.noteOverlayClosed()
+            }
+        }
+        .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
+            controller.setSnapshotPreviewPresented(isPresented)
+            if !isPresented {
+                capturedSnapshotImage = nil
             }
         }
         .sheet(isPresented: $showingGesturesSheet) {
@@ -372,6 +403,25 @@ struct WorldViewportHostView: View {
         .sheet(item: $buildStudioTarget) { target in
             BuildStudioSheetView(target: target)
         }
+        .sheet(isPresented: $showingSnapshotPreviewSheet) {
+            SnapshotPreviewSheetView(
+                capturedImage: $capturedSnapshotImage,
+                hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                isConnected: isSessionConnected,
+                uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                onRetake: { hideHud in
+                    await captureFrozenViewportFrame(hideHud: hideHud)
+                },
+                onTextInputFocusChanged: { focused in
+                    controller.focusController?.textInputFocused = focused
+                }
+            )
+        }
+    }
+
+    private var isSessionConnected: Bool {
+        if case .connected = lifecycleStore.state { return true }
+        return false
     }
 
     private var activeRegionName: String {
@@ -419,6 +469,7 @@ struct WorldViewportHostView: View {
                 }
             )
             .ignoresSafeArea()
+            .background(SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor))
         } else {
             ZStack {
                 Color.black
@@ -620,6 +671,13 @@ struct WorldViewportHostView: View {
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
         controller.cockpit.closeTool()
         switch item {
+        case .photo:
+            Task { @MainActor in
+                capturedSnapshotImage = await captureFrozenViewportFrame(
+                    hideHud: hideHudBeforeSnapshotCapture
+                )
+                showingSnapshotPreviewSheet = true
+            }
         case .eepEditor:
             if controller.cockpit.canOpenEepEditor {
                 controller.cockpit.activeTool = .eepEditor
@@ -644,9 +702,23 @@ struct WorldViewportHostView: View {
                     initialFaceIndex: -1
                 )
             }
-        case .photo, .search, .quickTouch, .rlva:
+        case .search, .quickTouch, .rlva:
             break
         }
+    }
+
+    @MainActor
+    private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+        if hideHud {
+            suppressHudForSnapshotCapture = true
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        defer {
+            if hideHud {
+                suppressHudForSnapshotCapture = false
+            }
+        }
+        return viewportCaptureAnchor.captureImage()
     }
 
     private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
@@ -757,6 +829,71 @@ struct WorldViewportHostView: View {
         .padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("world_pick_card")
+    }
+}
+
+// MARK: - Viewport Frame Capture Anchor
+
+/// Holds a weak reference to the viewport anchor `UIView` so Phototools can
+/// freeze the hosting `UIViewController`'s viewport bounds without capturing
+/// presented modal sheets or surrounding docked chrome, and without modifying
+/// `MetalWorldRenderer`.
+@MainActor
+private final class SnapshotViewportCaptureBox {
+    weak var anchorView: UIView?
+
+    func captureImage() -> UIImage? {
+        guard let anchor = anchorView else {
+            return nil
+        }
+        let targetView = hostingViewControllerView(from: anchor) ?? anchor.superview ?? anchor
+        guard targetView.bounds.width > 0,
+              targetView.bounds.height > 0 else {
+            return nil
+        }
+
+        let cropRect = anchor.convert(anchor.bounds, to: targetView)
+        guard cropRect.width > 0, cropRect.height > 0 else {
+            return nil
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = targetView.traitCollection.displayScale > 0
+            ? targetView.traitCollection.displayScale
+            : UIScreen.main.scale
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
+        return renderer.image { ctx in
+            ctx.cgContext.translateBy(x: -cropRect.origin.x, y: -cropRect.origin.y)
+            targetView.drawHierarchy(in: targetView.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    private func hostingViewControllerView(from view: UIView) -> UIView? {
+        var responder: UIResponder? = view.next
+        while let current = responder {
+            if let vc = current as? UIViewController {
+                return vc.view
+            }
+            responder = current.next
+        }
+        return nil
+    }
+}
+
+private struct SnapshotViewportCaptureAnchor: UIViewRepresentable {
+    let box: SnapshotViewportCaptureBox
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        box.anchorView = view
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        box.anchorView = uiView
     }
 }
 #endif
