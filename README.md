@@ -323,18 +323,27 @@ swift test
 
 ### 2. Full iOS Simulator & Device App Builds (Xcode 16+)
 
-Building the full `Linkpoint.app` requires Xcode 16+, JDK 17 (for Gradle / Kotlin/Native), and `Kaleaon/linkpoint-base` pinned to the exact 40-character Git commit SHA recorded in `linkpoint-base.pin`. If no sibling checkout (`../linkpoint-base`) is present, `scripts/build-linkpoint-base-xcframework.sh` clones the pinned commit automatically into `build-appetize/linkpoint-base`.
+Building the full `Linkpoint.app` requires Xcode 16+, JDK 17 (for Gradle / Kotlin/Native), and `Kaleaon/linkpoint-base` at the exact 40-character commit SHA pinned in [`linkpoint-base.rev`](linkpoint-base.rev):
 
 ```bash
-# 1. Build linkpoint_base.xcframework
-#    Default: simulator-only (ios-arm64-simulator) for fast local Appetize builds
-sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+# 1. Build linkpoint_base.xcframework at the pinned linkpoint-base.rev commit.
+#    Default: simulator-only (ios-arm64-simulator) for fast local Appetize builds.
+#    With no sibling checkout, this shallow-fetches the pinned commit into build-appetize/linkpoint-base.
+sh scripts/build-linkpoint-base-xcframework.sh
 
 #    Dual-slice (ios-arm64 + ios-arm64-simulator) for physical iOS devices & Release builds:
+sh scripts/build-linkpoint-base-xcframework.sh --with-device
+
+# Or point at an existing sibling checkout (verified against linkpoint-base.rev):
+sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 sh scripts/build-linkpoint-base-xcframework.sh --with-device ../linkpoint-base
 
-# 2. Build and package simulator Linkpoint.app into build-appetize/Linkpoint.appetize.zip
-sh scripts/package-appetize.sh ../linkpoint-base
+# For local cross-repo development against an unpinned ../linkpoint-base commit:
+LINKPOINT_BASE_ALLOW_UNPINNED=1 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+# (You can also test a specific upstream commit or ref with LINKPOINT_BASE_REF=<sha-or-ref>.)
+
+# 2. Build and package simulator Linkpoint.app into build-appetize/Linkpoint.appetize.zip and verify it
+sh scripts/package-appetize.sh
 sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
 
 # 3. Run app-hosted iOS Simulator unit & integration tests (LinkpointTests)
@@ -360,7 +369,7 @@ sh scripts/verify-device-app.sh build-device/DerivedData/Build/Products/Release-
 
 ### 3. Tagged Releases (TestFlight & GitHub Releases)
 
-Pushing a version tag matching `v*` (or running `.github/workflows/release.yml` via `workflow_dispatch`) builds the dual-slice `linkpoint_base.xcframework` from `linkpoint-base.pin`, imports signing credentials into a temporary keychain (removed in an `always()` cleanup step), runs `xcodebuild archive` and `xcodebuild -exportArchive`, verifies the `.ipa` with `scripts/verify-device-app.sh`, uploads to TestFlight via App Store Connect API keys, and publishes a GitHub Release. Configure the following GitHub Actions secrets before tagging a release: `APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, and `APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64`.
+Pushing a version tag matching `v*` (or running `.github/workflows/release.yml` via `workflow_dispatch`) builds the dual-slice `linkpoint_base.xcframework` from `linkpoint-base.rev`, imports signing credentials into a temporary keychain (removed in an `always()` cleanup step), runs `xcodebuild archive` and `xcodebuild -exportArchive`, verifies the `.ipa` with `scripts/verify-device-app.sh`, uploads to TestFlight via App Store Connect API keys, and publishes a GitHub Release. Configure the following GitHub Actions secrets before tagging a release: `APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, and `APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64`.
 
 ## Stack — settled Nov 28, 2026
 

@@ -1,0 +1,169 @@
+// XCTest goldens for
+// NotificationsConnectionSettingsPolicy.swift (mirror
+// cycle 545, Android PR #383 split Notifications and
+// Connection panels with drawer shortcut).
+// UNVERIFIED-ON-APPLE: no Xcode on this VM; goldens
+// cross-checked by python replica.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
+    private typealias P = NotificationsConnectionSettingsPolicy
+
+    func testSectionRolesOrderAndNewRoles() {
+        XCTAssertEqual(SettingsSectionRole.allCases, [
+            .overview, .appearance, .notifications,
+            .connectivity, .graphics, .controls, .advanced,
+        ])
+    }
+
+    func testAccentTableNewRolesPerFamily() {
+        XCTAssertEqual(P.sectionAccent(role: .notifications,
+                                       family: .terminalNeon), .info)
+        XCTAssertEqual(P.sectionAccent(role: .connectivity,
+                                       family: .terminalNeon), .secondary)
+        XCTAssertEqual(P.sectionAccent(role: .notifications,
+                                       family: .consoleAmber), .info)
+        XCTAssertEqual(P.sectionAccent(role: .connectivity,
+                                       family: .consoleAmber), .ok)
+        XCTAssertEqual(P.sectionAccent(role: .notifications,
+                                       family: .metalJewel), .info)
+        XCTAssertEqual(P.sectionAccent(role: .connectivity,
+                                       family: .metalJewel), .secondary)
+        XCTAssertEqual(P.sectionAccent(role: .notifications,
+                                       family: .daylight), .tertiary)
+        XCTAssertEqual(P.sectionAccent(role: .connectivity,
+                                       family: .daylight), .info)
+        // DAYLIGHT and ALL share a branch on Android.
+        for role in SettingsSectionRole.allCases {
+            XCTAssertEqual(P.sectionAccent(role: role, family: .all),
+                           P.sectionAccent(role: role, family: .daylight))
+        }
+    }
+
+    func testPanelKeysPreservedAndOrdered() {
+        XCTAssertEqual(SettingsPanelKey.notifications.rawValue,
+                       "settings_notifications_panel")
+        XCTAssertEqual(SettingsPanelKey.connection.rawValue,
+                       "settings_connection_panel")
+        XCTAssertEqual(SettingsPanelKey.graphics.rawValue,
+                       "settings_graphics_panel")
+        XCTAssertEqual(P.orderedPanels,
+                       [.notifications, .connection, .graphics])
+        // Index derived by key identity, never hardcoded.
+        XCTAssertEqual(P.panelIndex(for: .notifications), 0)
+        XCTAssertEqual(P.panelIndex(for: .connection), 1)
+        XCTAssertEqual(P.panelIndex(for: .graphics), 2)
+        XCTAssertEqual(SettingsPanelKey.notifications.role, .notifications)
+        XCTAssertEqual(SettingsPanelKey.connection.role, .connectivity)
+    }
+
+    func testControlPanelMembershipAndGraphicsIsolation() {
+        XCTAssertEqual(SettingsControl.notifyWorldAlerts.panel,
+                       .notifications)
+        XCTAssertEqual(SettingsControl.autoReconnect.panel, .connection)
+        XCTAssertEqual(SettingsControl.keepWifiOn.panel, .connection)
+        XCTAssertEqual(SettingsControl.batteryOptimization.panel,
+                       .connection)
+        // Keep 3D World Ready deliberately stays in Graphics.
+        XCTAssertEqual(SettingsControl.keepWorldBackground.panel,
+                       .graphics)
+        XCTAssertTrue(P.graphicsPanelIsIsolated([.keepWorldBackground]))
+        XCTAssertFalse(P.graphicsPanelIsIsolated(
+            [.keepWorldBackground, .notifyPrivateIM]))
+        XCTAssertFalse(P.graphicsPanelIsIsolated([.autoReconnect]))
+    }
+
+    func testIdentifiersPreserved() {
+        XCTAssertEqual(SettingsControl.autoReconnect.identifier,
+                       "settings_auto_reconnect_toggle")
+        XCTAssertEqual(SettingsControl.keepWifiOn.identifier,
+                       "settings_keep_wifi_on_toggle")
+        XCTAssertEqual(SettingsControl.batteryOptimization.identifier,
+                       "settings_battery_optimization_row")
+        XCTAssertEqual(SettingsControl.keepWorldBackground.identifier,
+                       "settings_keep_world_background_toggle")
+        XCTAssertEqual(NotificationCategorySetting.allCases.count, 4)
+        XCTAssertEqual(
+            NotificationCategorySetting.worldAlerts.toggleIdentifier,
+            "settings_notify_world_alerts_toggle")
+        XCTAssertEqual(
+            NotificationCategorySetting.privateIM.androidChannelButtonTag,
+            "settings_notify_private_im_channel_button")
+    }
+
+    func testActiveCountAndSubtitlePluralKeysOnActive() {
+        XCTAssertEqual(P.activeCategoryCount([:]), 0)
+        XCTAssertEqual(P.activeCategoryCount(
+            [.privateIM: true, .worldAlerts: true,
+             .localChat: false]), 2)
+        XCTAssertEqual(P.notificationsSubtitle(active: 0),
+                       "0 of 4 channels active")
+        // Singular keys on active count (Android defect
+        // passed TOTAL as quantity; not copied).
+        XCTAssertEqual(P.notificationsSubtitle(active: 1),
+                       "1 of 4 channel active")
+        XCTAssertEqual(P.notificationsSubtitle(active: 4),
+                       "4 of 4 channels active")
+        XCTAssertEqual(P.notificationsSubtitle(active: 9),
+                       "4 of 4 channels active")
+    }
+
+    func testConnectionSubtitleAndPowerResolution() {
+        XCTAssertEqual(IOSBackgroundPowerStatus.resolve(
+            lowPowerMode: false, backgroundRefreshEnabled: true),
+            .unrestricted)
+        XCTAssertEqual(IOSBackgroundPowerStatus.resolve(
+            lowPowerMode: true, backgroundRefreshEnabled: true),
+            .lowPowerMode)
+        XCTAssertEqual(IOSBackgroundPowerStatus.resolve(
+            lowPowerMode: false, backgroundRefreshEnabled: false),
+            .backgroundRefreshOff)
+        XCTAssertEqual(P.connectionSubtitle(autoReconnect: true,
+                                            power: .unrestricted),
+                       "Auto-reconnect on · Background Unrestricted")
+        XCTAssertEqual(P.connectionSubtitle(autoReconnect: false,
+                                            power: .lowPowerMode),
+                       "Auto-reconnect off · Low Power Mode")
+    }
+
+    func testDrawerGearGateTargetAndEffects() {
+        XCTAssertTrue(P.drawerGearVisible(hasHandler: true))
+        XCTAssertFalse(P.drawerGearVisible(hasHandler: false))
+        XCTAssertEqual(P.drawerGearTargetPt, 48)
+        XCTAssertEqual(P.drawerGearIdentifier,
+                       "notification_drawer_settings")
+        XCTAssertEqual(P.drawerCloseIdentifier,
+                       "notification_drawer_close")
+        XCTAssertEqual(P.drawerGearLabel, "Notification settings")
+        XCTAssertEqual(P.drawerGearEffects(), [
+            .closeDrawer, .armScrollTarget, .requestSettings,
+            .switchToMoreDestination,
+        ])
+    }
+
+    func testScrollTargetOneShotAndUnknownKey() {
+        var request = P.ScrollTargetRequest(
+            key: "settings_notifications_panel")
+        XCTAssertEqual(request.consume(), .notifications)
+        XCTAssertNil(request.consume())
+        var unknown = P.ScrollTargetRequest(key: "settings_nope")
+        XCTAssertNil(unknown.consume())
+        XCTAssertNil(unknown.pendingKey)
+        var empty = P.ScrollTargetRequest(key: nil)
+        XCTAssertNil(empty.consume())
+    }
+
+    func testPowerRefreshOnlyOnSceneActive() {
+        XCTAssertTrue(P.shouldRefreshPowerStatus(
+            sceneBecameActive: true))
+        XCTAssertFalse(P.shouldRefreshPowerStatus(
+            sceneBecameActive: false))
+    }
+}

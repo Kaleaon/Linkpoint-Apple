@@ -3851,6 +3851,50 @@
         }
       }
     },
+    "login.password_optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password (optional)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe (facultatif)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード（任意）"
+          }
+        }
+      }
+    },
+    "login.password_optional_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave blank to start the on-device local region, or enter an invite code."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laissez vide pour démarrer la région locale sur l'appareil, ou saisissez un code d'invitation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空欄のままにするとデバイス上のローカルリージョンが起動します。招待コードを入力することもできます。"
+          }
+        }
+      }
+    },
     "login.password": {
       "localizations": {
         "en": {

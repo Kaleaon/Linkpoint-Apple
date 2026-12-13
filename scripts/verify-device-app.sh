@@ -28,6 +28,25 @@ trap cleanup EXIT INT TERM
 
 echo "== iOS device artifact check: $ARTIFACT"
 
+find_single_app() {
+  _dir="$1"
+  _matches="$(find "$_dir" -maxdepth 1 -name '*.app' -type d)"
+  _app=""
+  _count=0
+  while IFS= read -r _cand; do
+    [ -n "$_cand" ] || continue
+    _count=$((_count + 1))
+    _app="$_cand"
+  done <<EOF
+$_matches
+EOF
+  if [ "$_count" -ne 1 ]; then
+    echo "FAIL: expected exactly 1 .app in $_dir, found $_count" >&2
+    return 1
+  fi
+  printf '%s\n' "$_app"
+}
+
 APP=""
 case "$ARTIFACT" in
   *.app|*.app/)
@@ -36,18 +55,14 @@ case "$ARTIFACT" in
     ;;
   *.xcarchive|*.xcarchive/)
     [ -d "$ARTIFACT/Products/Applications" ] || { echo "FAIL: $ARTIFACT has no Products/Applications directory" >&2; exit 1; }
-    APP_COUNT="$(find "$ARTIFACT/Products/Applications" -maxdepth 1 -name '*.app' -type d | wc -l | tr -d ' ')"
-    [ "$APP_COUNT" = "1" ] || { echo "FAIL: expected exactly 1 .app in $ARTIFACT/Products/Applications, found $APP_COUNT" >&2; exit 1; }
-    APP="$(find "$ARTIFACT/Products/Applications" -maxdepth 1 -name '*.app' -type d | head -1)"
+    APP="$(find_single_app "$ARTIFACT/Products/Applications")"
     ;;
   *.ipa)
     [ -f "$ARTIFACT" ] || { echo "FAIL: $ARTIFACT is not a file" >&2; exit 1; }
     WORK="$(mktemp -d)"
     unzip -q "$ARTIFACT" -d "$WORK/unzipped"
     [ -d "$WORK/unzipped/Payload" ] || { echo "FAIL: $ARTIFACT has no Payload/ directory" >&2; exit 1; }
-    APP_COUNT="$(find "$WORK/unzipped/Payload" -maxdepth 1 -name '*.app' -type d | wc -l | tr -d ' ')"
-    [ "$APP_COUNT" = "1" ] || { echo "FAIL: expected exactly 1 .app in Payload/, found $APP_COUNT" >&2; exit 1; }
-    APP="$(find "$WORK/unzipped/Payload" -maxdepth 1 -name '*.app' -type d | head -1)"
+    APP="$(find_single_app "$WORK/unzipped/Payload")"
     ;;
   *)
     if [ -d "$ARTIFACT" ] && [ -f "$ARTIFACT/Info.plist" ]; then

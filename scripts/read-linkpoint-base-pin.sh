@@ -7,28 +7,28 @@
 set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PIN_FILE="${1:-$REPO_ROOT/linkpoint-base.pin}"
+PIN_FILE="${1:-$REPO_ROOT/linkpoint-base.rev}"
 
 if [ ! -f "$PIN_FILE" ]; then
   echo "FAIL: linkpoint-base pin file not found: $PIN_FILE" >&2
   exit 1
 fi
 
-PIN="$(sed 's/\r$//;s/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' "$PIN_FILE")"
+PIN="$(tr -d '\r' < "$PIN_FILE" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')"
 
 if [ -z "$PIN" ]; then
-  echo "FAIL: $PIN_FILE is empty — expected a 40-character Git commit SHA" >&2
+  echo "FAIL: $PIN_FILE is empty — expected a 40-character lowercase hex Git commit SHA" >&2
   exit 1
 fi
 
 LINE_COUNT="$(printf '%s\n' "$PIN" | wc -l | tr -d ' ')"
 if [ "$LINE_COUNT" != "1" ]; then
-  echo "FAIL: $PIN_FILE must contain a single 40-character Git commit SHA (found $LINE_COUNT lines)" >&2
+  echo "FAIL: $PIN_FILE must contain a single 40-character lowercase hex Git commit SHA (found $LINE_COUNT lines)" >&2
   exit 1
 fi
 
-if ! printf '%s\n' "$PIN" | grep -Eq '^[0-9a-fA-F]{40}$'; then
-  echo "FAIL: $PIN_FILE must contain a 40-character hex Git commit SHA (got: '$PIN')" >&2
+if ! printf '%s\n' "$PIN" | grep -Eq '^[0-9a-f]{40}$'; then
+  echo "FAIL: $PIN_FILE must contain a 40-character lowercase hex Git commit SHA (got: '$PIN')" >&2
   exit 1
 fi
 
