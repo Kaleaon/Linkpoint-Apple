@@ -31,6 +31,41 @@ final class CommerceInventoryStore {
     /// `WearablesTransport` so there is no retain cycle.
     @ObservationIgnored lazy var wearablesController: WearablesController = WearablesController(transport: self)
 
+    /// Opt-in RLVa restriction state (defaults to `enabled = false`, allow-all).
+    /// Mirrored into `rlvaOutfitGateBox` for thread-safe reads by `ViewerSession.outfitRlvaGate`.
+    private(set) var rlvaRestrictions = RlvaRestrictionStore()
+    @ObservationIgnored let rlvaOutfitGateBox = RlvaOutfitGateBox()
+
+    /// Live Server-Side Appearance (SSA) upload / bake banner state for
+    /// `OutfitsView` and `ShapeStudioSheet`.
+    private(set) var appearanceSyncState: SsaAppearanceSyncState = .idle
+
+    private enum LastAppearanceSyncRetry {
+        case rebake
+        case save(
+            editedParams: [Int: Float],
+            saveAsNew: Bool,
+            newShapeName: String?,
+            newShapeDescription: String?,
+            existingAsset: SsaParsedWearableAsset?,
+            existingFetchFailed: Bool
+        )
+    }
+
+    @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
+    @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+
+    @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
+        transport: shapeSyncTransportOverride,
+        onStateChanged: { [weak self] nextState in
+            self?.appearanceSyncState = nextState
+        }
+    )
+
+    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+        self.shapeSyncTransportOverride = shapeSyncTransport
+    }
+
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
     /// `ViewerAsset` capability URLs and private notecard payloads stay
     /// out of `URLCache.shared` and persistent cookie storage. Reused
@@ -89,6 +124,28 @@ final class CommerceInventoryStore {
         return url
     }
 
+    /// The `UpdateAgentInventory` capability URL for in-place shape updates.
+    var updateAgentInventoryCapUrl: String? {
+        guard let url = capabilities[BodyShapeEditorPolicy.updateAgentInventoryCap], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// The `UpdateAvatarAppearance` capability URL for SSA bakes.
+    var updateAvatarAppearanceCapUrl: String? {
+        guard let url = capabilities[SsaShapeSaveBakePolicy.ssaCap], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// True when connected and the region advertises `UpdateAvatarAppearance`.
+    var hasSsaBakeCapability: Bool {
+        guard hasActiveSession else { return false }
+        return updateAvatarAppearanceCapUrl != nil
+    }
+
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
@@ -133,6 +190,15 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onQueueTeleportPrompt: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onTeleportToLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onTeleportHome: (() -> Bool)?
+    @ObservationIgnored var onHasLiveWearableCircuit: (() -> Bool)?
+    @ObservationIgnored var onSendAgentWearablesRequest: (() -> Bool)?
+    @ObservationIgnored var onWearInventoryItem: ((UUID) -> Bool)?
+    @ObservationIgnored var onTakeOffWearable: ((Int) -> Bool)?
+    @ObservationIgnored var onDetachInventoryItem: ((UUID) -> Bool)?
+    @ObservationIgnored var onAttachInventoryItemLive: ((UUID, Int) -> Bool)?
+    @ObservationIgnored var onWearOutfitFolder: ((UUID, Bool) -> Int)?
+    @ObservationIgnored var onSendAgentIsNowWearing: (([WearableResolutionPolicy.Worn]) -> Bool)?
+    @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
 
@@ -143,8 +209,28 @@ final class CommerceInventoryStore {
         selfId = agentId
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        rlvaRestrictions.clearAll()
+        rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForLogin()
+        cancelAppearanceSyncForLifecycleBoundary()
         activeGestureIds = []
+    }
+
+    /// Mutates RLVa restriction state and syncs the thread-safe snapshot
+    /// read by `ViewerSession.outfitRlvaGate`.
+    func updateRlvaRestrictions(_ mutate: (inout RlvaRestrictionStore) -> Void) {
+        mutate(&rlvaRestrictions)
+        rlvaOutfitGateBox.update(rlvaRestrictions)
+    }
+
+    /// Streams `ViewerSession.wornWearables` emissions into `WearablesController`.
+    func applyWornWearables(_ entries: [InboundWearableEntry], serial: Int64) {
+        wearablesController.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: max(0, serial - 1),
+            entries: entries,
+            inventory: inventorySnapshot
+        )
     }
 
     // MARK: - Reactive StateFlow Intake
@@ -721,6 +807,206 @@ final class CommerceInventoryStore {
         )
     }
 
+    // MARK: - SSA Shape Studio & Manual Rebake
+
+    /// Returns the currently worn Shape entry (`slot == .shape`), falling
+    /// back to any shape link inside the Current Outfit Folder if
+    /// `wornBySlot` has not yet been populated from UDP.
+    func wornShapeEntry() -> WearableResolutionPolicy.Worn? {
+        if let direct = wearablesController.wornBySlot[.shape] {
+            return direct
+        }
+        guard let cofId = inventorySnapshot.currentOutfitFolderId(),
+              let cofItems = inventorySnapshot.items[cofId] else {
+            return nil
+        }
+        let policyInv = inventorySnapshot.toWearablePolicyInventory()
+        for entry in cofItems {
+            let resolved = inventorySnapshot.resolveLinkedItem(entry)
+            let slot = WearableResolutionPolicy.resolveWearableSlot(
+                entry.toWearablePolicyItem(),
+                inventory: policyInv,
+                worn: wearablesController.wornSorted
+            )
+            if slot == .shape {
+                return WearableResolutionPolicy.Worn(
+                    slot: .shape,
+                    itemId: resolved.id,
+                    assetId: resolved.assetId ?? WearablesController.nullUUID,
+                    name: WearableResolutionPolicy.isBlank(resolved.name) ? entry.name : resolved.name
+                )
+            }
+        }
+        return nil
+    }
+
+    /// Resolves the `InventoryItemInfo` for the currently worn Shape, if loaded.
+    func wornShapeInventoryItem() -> InventoryItemInfo? {
+        guard let worn = wornShapeEntry() else { return nil }
+        return inventorySnapshot.findItem(id: worn.itemId)
+    }
+
+    /// True when the worn shape item is loaded in inventory and its
+    /// effective permissions (`ownerMask & baseMask`) allow modification.
+    var canModifyWornShape: Bool {
+        guard let item = wornShapeInventoryItem() else { return false }
+        return SsaShapeSaveBakePolicy.canModify(
+            ownerMask: item.ownerMask,
+            baseMask: item.baseMask
+        )
+    }
+
+    /// Evaluates the RLVa triple gate for shape editing.
+    var rlvaBlocksShapeEdit: Bool {
+        let canAddGlobal = canAddOutfit(layer: nil)
+        let canRemoveGlobal = canRemoveOutfit(layer: nil)
+        let canModifyOutfit = AgentWearablesFoundationPolicy.canModifyOutfit(
+            canAdd: canAddGlobal,
+            canRemove: canRemoveGlobal
+        )
+        let shapeLayer = WearableResolutionPolicy.Slot.shape.rlvaLayerName
+        return BodyShapeEditorPolicy.rlvaBlocksShape(
+            canModifyOutfit: canModifyOutfit,
+            canAddShape: canAddOutfit(layer: shapeLayer),
+            canRemoveShape: canRemoveOutfit(layer: shapeLayer)
+        )
+    }
+
+    /// Current COF folder version (used by `UpdateAvatarAppearance`).
+    var currentOutfitFolderVersion: Int {
+        guard let cofId = inventorySnapshot.currentOutfitFolderId(),
+              let folder = inventorySnapshot.folders[cofId] else {
+            return 0
+        }
+        return folder.version
+    }
+
+    /// Fetches and parses the currently worn shape asset via `ViewerAsset`
+    /// (`bodypart_id=<assetId>`).
+    func fetchWornShapeAsset(assetId: UUID) async -> SsaParsedWearableAsset? {
+        guard hasActiveSession else { return nil }
+        return await shapeSyncCoordinator.fetchWornShapeAsset(
+            viewerAssetCapUrl: viewerAssetCapUrl,
+            assetId: assetId
+        )
+    }
+
+    /// Saves edited shape parameters in-place (`UpdateAgentInventory`) or
+    /// as a new wearable (`NewFileAgentInventory` + COF link), then bakes
+    /// appearance via `UpdateAvatarAppearance`.
+    @discardableResult
+    func saveEditedShape(
+        editedParams: [Int: Float],
+        saveAsNew: Bool,
+        newShapeName: String? = nil,
+        newShapeDescription: String? = nil,
+        existingAsset: SsaParsedWearableAsset? = nil,
+        existingFetchFailed: Bool = false
+    ) async -> SsaShapeSaveOutcome {
+        lastAppearanceSyncRetry = .save(
+            editedParams: editedParams,
+            saveAsNew: saveAsNew,
+            newShapeName: newShapeName,
+            newShapeDescription: newShapeDescription,
+            existingAsset: existingAsset,
+            existingFetchFailed: existingFetchFailed
+        )
+
+        let worn = wornShapeEntry()
+        let invItem = wornShapeInventoryItem()
+        let ownerIdString = (selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let creatorIdString = (invItem?.creatorId ?? selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let bodyPartsFolderId = inventorySnapshot.bodyPartsFolderId() ?? inventorySnapshot.rootId
+
+        let request = SsaShapeSaveRequest(
+            editedParams: editedParams,
+            saveAsNew: saveAsNew,
+            newShapeName: newShapeName,
+            newShapeDescription: newShapeDescription,
+            existingAsset: existingAsset,
+            existingFetchFailed: existingFetchFailed,
+            wornItemId: worn?.itemId,
+            wornItemName: invItem?.name ?? worn?.name,
+            wornItemKnown: invItem != nil,
+            wornItemCanModify: invItem.map {
+                SsaShapeSaveBakePolicy.canModify(ownerMask: $0.ownerMask, baseMask: $0.baseMask)
+            } ?? false,
+            bodyPartsFolderId: bodyPartsFolderId,
+            cofVersion: currentOutfitFolderVersion,
+            ownerId: ownerIdString,
+            creatorId: creatorIdString,
+            rlvaBlocked: rlvaBlocksShapeEdit
+        )
+
+        let outcome = await shapeSyncCoordinator.saveShape(
+            request: request,
+            connected: hasActiveSession,
+            capabilities: capabilities,
+            supportsLiveWearablePackets: supportsLiveWearablePackets,
+            onLinkNewShapeToCof: { [weak self] itemId, assetId, name, desc in
+                await self?.wearablesController.linkAndWearSavedShape(
+                    itemId: itemId,
+                    assetId: assetId,
+                    name: name,
+                    description: desc
+                )
+            }
+        )
+
+        if outcome.state == SsaShapeSaveBakePolicy.bakeAfterUploadFailed {
+            // Upload succeeded; tapping Retry should only re-request the bake.
+            lastAppearanceSyncRetry = .rebake
+        }
+        return outcome
+    }
+
+    /// Triggers a manual Server-Side Appearance rebake via `UpdateAvatarAppearance`.
+    @discardableResult
+    func requestManualRebake() async -> SsaAppearanceSyncState {
+        lastAppearanceSyncRetry = .rebake
+        return await shapeSyncCoordinator.requestManualRebake(
+            connected: hasActiveSession,
+            capabilities: capabilities,
+            cofVersion: currentOutfitFolderVersion
+        )
+    }
+
+    /// Retries the most recent failed save or manual rebake.
+    func retryLastAppearanceSync() async {
+        switch lastAppearanceSyncRetry {
+        case .rebake, .none:
+            _ = await requestManualRebake()
+        case .save(
+            let editedParams,
+            let saveAsNew,
+            let newShapeName,
+            let newShapeDescription,
+            let existingAsset,
+            let existingFetchFailed
+        ):
+            _ = await saveEditedShape(
+                editedParams: editedParams,
+                saveAsNew: saveAsNew,
+                newShapeName: newShapeName,
+                newShapeDescription: newShapeDescription,
+                existingAsset: existingAsset,
+                existingFetchFailed: existingFetchFailed
+            )
+        }
+    }
+
+    /// Clears non-active appearance sync banners (`idle`/`succeeded`/`failed`).
+    func clearAppearanceSyncStatus() {
+        shapeSyncCoordinator.clearStatus()
+    }
+
+    /// Cancels any active upload/bake task and resets `appearanceSyncState`
+    /// to `.idle` on disconnect, logout, or app backgrounding.
+    func cancelAppearanceSyncForLifecycleBoundary() {
+        lastAppearanceSyncRetry = nil
+        shapeSyncCoordinator.cancelForLifecycleBoundary()
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -730,7 +1016,10 @@ final class CommerceInventoryStore {
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
         activeGestureIds = []
+        rlvaRestrictions.clearAll()
+        rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForDisconnect()
+        cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
         unpackProgress = .idle
@@ -746,61 +1035,62 @@ extension CommerceInventoryStore: WearablesTransport {
     }
 
     var hasCircuit: Bool {
-        hasActiveSession
+        hasActiveSession && (onHasLiveWearableCircuit?() ?? true)
     }
 
-    /// `linkpoint-base` does not yet export live wearable packet verbs
-    /// (`AgentWearablesRequest`, `AgentWearablesUpdate`,
-    /// `AgentIsNowWearing`, `AgentSetAppearance`,
-    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). Keep this false
-    /// so live packet-backed actions gate cleanly while COF inspection
-    /// and save-outfit creation run against existing inventory verbs.
-    var supportsLiveWearablePackets: Bool { false }
+    /// True when connected with an active `ViewerSession` circuit wired to
+    /// `linkpoint-base` wearable verbs (`requestAgentWearables`,
+    /// `wearInventoryItem`, `takeOffWearable`, `detachInventoryItem`,
+    /// `attachInventoryItem`, `wearOutfitFolder`).
+    var supportsLiveWearablePackets: Bool {
+        hasActiveSession && (onHasLiveWearableCircuit?() ?? (onSendAgentWearablesRequest != nil))
+    }
+
+    var delegatesMutationsToSession: Bool {
+        supportsLiveWearablePackets && onWearInventoryItem != nil
+    }
 
     var currentInventorySnapshot: InventorySnapshot {
         inventorySnapshot
     }
 
     func canAddOutfit(layer: String?) -> Bool {
-        _ = layer
-        return true
+        rlvaRestrictions.canAddOutfit(layer: layer)
     }
 
     func canRemoveOutfit(layer: String?) -> Bool {
-        _ = layer
-        return true
+        rlvaRestrictions.canRemoveOutfit(layer: layer)
     }
 
     func canDetach(itemId: UUID) -> Bool {
-        _ = itemId
-        return true
+        rlvaRestrictions.canDetach(itemId: itemId)
     }
 
     func sendAgentWearablesRequest() async -> Bool {
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onSendAgentWearablesRequest?() ?? false
     }
 
+    /// Client must NEVER send `AgentWearablesUpdate` on the wire (Trusted
+    /// server-to-client message per `AppearanceWire148Policy`).
     func sendAgentWearablesUpdate(
         serial: Int64,
         wearables: [WearableResolutionPolicy.Worn]
     ) async -> Bool {
         _ = (serial, wearables)
-        guard supportsLiveWearablePackets, hasCircuit else { return false }
         return false
     }
 
     func sendAgentIsNowWearing(
         wearables: [WearableResolutionPolicy.Worn]
     ) async -> Bool {
-        _ = wearables
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onSendAgentIsNowWearing?(wearables) ?? false
     }
 
     func sendAgentSetAppearance() async -> Bool {
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onSendAgentSetAppearance?() ?? false
     }
 
     func rezSingleAttachmentFromInv(
@@ -809,15 +1099,39 @@ extension CommerceInventoryStore: WearablesTransport {
         description: String,
         attachPoint: Int
     ) async -> Bool {
-        _ = (itemId, name, description, attachPoint)
+        _ = (name, description)
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onAttachInventoryItemLive?(itemId, attachPoint) ?? false
     }
 
     func detachObject(itemId: UUID) async -> Bool {
-        _ = itemId
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onDetachInventoryItem?(itemId) ?? false
+    }
+
+    func sessionWearInventoryItem(itemId: UUID) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onWearInventoryItem?(itemId) ?? false
+    }
+
+    func sessionTakeOffWearable(slotCode: Int) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onTakeOffWearable?(slotCode) ?? false
+    }
+
+    func sessionDetachInventoryItem(itemId: UUID) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onDetachInventoryItem?(itemId) ?? false
+    }
+
+    func sessionAttachInventoryItem(itemId: UUID, attachPoint: Int) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onAttachInventoryItemLive?(itemId, attachPoint) ?? false
+    }
+
+    func sessionWearOutfitFolder(folderId: UUID, replace: Bool) async -> Int {
+        guard supportsLiveWearablePackets, hasCircuit else { return 0 }
+        return onWearOutfitFolder?(folderId, replace) ?? 0
     }
 
     func fetchInventoryFolder(id: UUID) async throws {

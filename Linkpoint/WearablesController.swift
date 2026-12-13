@@ -76,6 +76,28 @@ protocol WearablesTransport: AnyObject {
     ) async -> UUID
     func deleteInventoryItem(itemId: UUID) async -> Bool
     func refreshInventorySnapshot() async -> InventorySnapshot
+
+    // Optional ViewerSession single-source-of-truth delegation hooks.
+    // When `delegatesMutationsToSession` is true, `WearablesController`
+    // delegates live wear/take-off/attach/detach/outfit mutations directly
+    // to `ViewerSession` (which owns `wornWearables`, `wearableSerial`,
+    // and `cofMutex`-serialized COF sync) and receives authoritative worn
+    // updates via `handleInboundAgentWearablesUpdate`.
+    var delegatesMutationsToSession: Bool { get }
+    func sessionWearInventoryItem(itemId: UUID) async -> Bool
+    func sessionTakeOffWearable(slotCode: Int) async -> Bool
+    func sessionDetachInventoryItem(itemId: UUID) async -> Bool
+    func sessionAttachInventoryItem(itemId: UUID, attachPoint: Int) async -> Bool
+    func sessionWearOutfitFolder(folderId: UUID, replace: Bool) async -> Int
+}
+
+extension WearablesTransport {
+    var delegatesMutationsToSession: Bool { false }
+    func sessionWearInventoryItem(itemId: UUID) async -> Bool { false }
+    func sessionTakeOffWearable(slotCode: Int) async -> Bool { false }
+    func sessionDetachInventoryItem(itemId: UUID) async -> Bool { false }
+    func sessionAttachInventoryItem(itemId: UUID, attachPoint: Int) async -> Bool { false }
+    func sessionWearOutfitFolder(folderId: UUID, replace: Bool) async -> Int { 0 }
 }
 
 // MARK: - Inbound update payload (decoded by base / test fixture)
@@ -434,6 +456,8 @@ final class WearablesController: ObservableObject {
     @Published private(set) var wearableSerial: Int64 = AgentWearablesCofSyncPolicy.serialResetValue
     @Published private(set) var wearablesSyncedFromServer: Bool = false
     @Published private(set) var lastNotice: String? = nil
+    @Published private(set) var lastActionResult: OutfitActionResult? = nil
+    @Published private(set) var lastFolderResult: OutfitActionPolicy.FolderWearResult? = nil
     @Published private(set) var isBusy: Bool = false
 
     private weak var transport: (any WearablesTransport)?
@@ -461,6 +485,25 @@ final class WearablesController: ObservableObject {
         lastNotice = nil
     }
 
+    func recordNotice(_ message: String) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        lastNotice = trimmed.isEmpty ? nil : trimmed
+    }
+
+    private func resolvePending(
+        _ pending: inout PendingOutfitAction,
+        with outcome: OutfitActionResult,
+        publishNoticeOnSuccess: Bool = false
+    ) {
+        guard pending.resolve(outcome) else { return }
+        lastActionResult = outcome
+        if publishNoticeOnSuccess || !outcome.isSuccess {
+            if let notice = pending.consumeNotice() {
+                lastNotice = notice
+            }
+        }
+    }
+
     // MARK: - Lifecycle resets (Constraint 4 / PR #69)
 
     func resetForLogin() {
@@ -468,6 +511,8 @@ final class WearablesController: ObservableObject {
         wornBySlot = [:]
         wearablesSyncedFromServer = false
         lastNotice = nil
+        lastActionResult = nil
+        lastFolderResult = nil
         isBusy = false
     }
 
@@ -476,6 +521,8 @@ final class WearablesController: ObservableObject {
         wornBySlot = [:]
         wearablesSyncedFromServer = false
         lastNotice = nil
+        lastActionResult = nil
+        lastFolderResult = nil
         isBusy = false
     }
 
@@ -612,7 +659,11 @@ final class WearablesController: ObservableObject {
 
     @discardableResult
     func wearItem(_ item: InventoryItemInfo) async -> Bool {
-        guard let transport else { return false }
+        var pending = PendingOutfitAction()
+        guard let transport, transport.isConnected else {
+            resolvePending(&pending, with: .notConnected)
+            return false
+        }
         let snap = transport.currentInventorySnapshot
         let policyInv = snap.toWearablePolicyInventory()
         let policyItem = item.toWearablePolicyItem()
@@ -635,25 +686,39 @@ final class WearablesController: ObservableObject {
         case .attach:
             return await attachItem(item, attachPoint: 0)
         case .refusedNotWearable:
-            lastNotice = "\(item.name) cannot be worn."
+            resolvePending(
+                &pending,
+                with: .unsupportedItem(assetType: eff, detail: "\(item.name) cannot be worn."))
             return false
         case .refusedRlva:
+            let reason: String
             if let slot {
-                lastNotice = !canRemove && occupied
+                reason = !canRemove && occupied
                     ? WearableResolutionPolicy.rlvaRemovalNotice(slot: slot)
                     : "Wearing \(slot.label) is restricted by RLVa"
             } else {
-                lastNotice = "Modifying outfit is restricted by RLVa"
+                reason = "Modifying outfit is restricted by RLVa"
             }
+            resolvePending(&pending, with: .blockedByRlva(reason: reason))
             return false
         case .wear:
             guard let slot else { return false }
             guard transport.supportsLiveWearablePackets else {
-                lastNotice = Self.liveWearablesUnavailableNotice
+                resolvePending(&pending, with: .failed(reason: Self.liveWearablesUnavailableNotice))
                 return false
             }
             isBusy = true
             defer { isBusy = false }
+
+            if transport.delegatesMutationsToSession {
+                let ok = await transport.sessionWearInventoryItem(itemId: item.id)
+                if ok {
+                    resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+                } else {
+                    resolvePending(&pending, with: .failed(reason: "Could not wear \(item.name)."))
+                }
+                return ok
+            }
 
             let applied = WearableResolutionPolicy.appliedWorn(
                 slot: slot, item: policyItem, inventory: policyInv)
@@ -689,13 +754,18 @@ final class WearablesController: ObservableObject {
             }
             await syncAppearanceIfReady(transport: transport)
             _ = await transport.refreshInventorySnapshot()
+            resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
             return true
         }
     }
 
     @discardableResult
     func takeOffWearable(slot: WearableResolutionPolicy.Slot) async -> Bool {
-        guard let transport else { return false }
+        var pending = PendingOutfitAction()
+        guard let transport, transport.isConnected else {
+            resolvePending(&pending, with: .notConnected)
+            return false
+        }
         let canRemove = transport.canRemoveOutfit(layer: slot.rlvaLayerName)
         let occupied = wornBySlot[slot] != nil
         let route = AgentWearablesFoundationPolicy.takeOffRoute(
@@ -703,19 +773,35 @@ final class WearablesController: ObservableObject {
 
         switch route {
         case .refusedMandatory:
-            lastNotice = WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot)
+            let notice = WearableResolutionPolicy.bodyPartRemovalNotice(slot: slot)
+            resolvePending(&pending, with: .mandatoryBodyPart(slotCode: slot.code, slotLabel: slot.label))
+            lastNotice = notice
             return false
         case .refusedRlva:
-            lastNotice = WearableResolutionPolicy.rlvaRemovalNotice(slot: slot)
+            let notice = WearableResolutionPolicy.rlvaRemovalNotice(slot: slot)
+            resolvePending(&pending, with: .blockedByRlva(reason: notice))
             return false
         case .absent:
+            resolvePending(&pending, with: .notWorn(detail: nil))
             return false
         case .takeOff:
             guard transport.supportsLiveWearablePackets else {
-                lastNotice = Self.liveWearablesUnavailableNotice
+                resolvePending(&pending, with: .failed(reason: Self.liveWearablesUnavailableNotice))
                 return false
             }
+            if transport.delegatesMutationsToSession {
+                isBusy = true
+                defer { isBusy = false }
+                let ok = await transport.sessionTakeOffWearable(slotCode: slot.code)
+                if ok {
+                    resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+                } else {
+                    resolvePending(&pending, with: .failed(reason: "Could not take off \(slot.label)."))
+                }
+                return ok
+            }
             guard let removed = wornBySlot.removeValue(forKey: slot) else {
+                resolvePending(&pending, with: .notWorn(detail: nil))
                 return false
             }
             isBusy = true
@@ -734,13 +820,18 @@ final class WearablesController: ObservableObject {
             }
             await syncAppearanceIfReady(transport: transport)
             _ = await transport.refreshInventorySnapshot()
+            resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
             return true
         }
     }
 
     @discardableResult
     func takeOffOrDetachItem(_ item: InventoryItemInfo) async -> Bool {
-        guard let transport else { return false }
+        var pending = PendingOutfitAction()
+        guard let transport, transport.isConnected else {
+            resolvePending(&pending, with: .notConnected)
+            return false
+        }
         let snap = transport.currentInventorySnapshot
         let policyInv = snap.toWearablePolicyInventory()
         let policyItem = item.toWearablePolicyItem()
@@ -751,6 +842,9 @@ final class WearablesController: ObservableObject {
 
         switch route {
         case .refuseBodyPart(let notice):
+            let slot = WearableResolutionPolicy.resolveWearableSlot(
+                policyItem, inventory: policyInv, worn: worn)
+            resolvePending(&pending, with: .mandatoryBodyPart(slotCode: slot?.code, slotLabel: slot?.label))
             lastNotice = notice
             return false
 
@@ -781,15 +875,26 @@ final class WearablesController: ObservableObject {
                 }
                 return false
             case .rlvaRefused:
-                lastNotice = "Detaching \(item.name) is restricted by RLVa"
+                resolvePending(
+                    &pending,
+                    with: .blockedByRlva(reason: "Detaching \(item.name) is restricted by RLVa"))
                 return false
             case .detachTarget:
                 guard transport.supportsLiveWearablePackets else {
-                    lastNotice = Self.liveWearablesUnavailableNotice
+                    resolvePending(&pending, with: .failed(reason: Self.liveWearablesUnavailableNotice))
                     return false
                 }
                 isBusy = true
                 defer { isBusy = false }
+                if transport.delegatesMutationsToSession {
+                    let ok = await transport.sessionDetachInventoryItem(itemId: item.id)
+                    if ok {
+                        resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+                    } else {
+                        resolvePending(&pending, with: .failed(reason: "Could not detach \(item.name)."))
+                    }
+                    return ok
+                }
                 let ok = await transport.detachObject(itemId: targetId)
                 if let cofId = snap.currentOutfitFolderId() {
                     let cofItems = snap.items[cofId] ?? []
@@ -802,6 +907,11 @@ final class WearablesController: ObservableObject {
                         })
                 }
                 _ = await transport.refreshInventorySnapshot()
+                if ok {
+                    resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+                } else {
+                    resolvePending(&pending, with: .failed(reason: "Could not detach \(item.name)."))
+                }
                 return ok
             }
         }
@@ -866,9 +976,34 @@ final class WearablesController: ObservableObject {
         }
     }
 
+    /// Attach an inventory item at `pointId` (`0...127`) with `add` (`point | 0x80`)
+    /// or Replace (`point`). Rejects out-of-range point IDs outside `0...127`
+    /// without bit truncation.
+    @discardableResult
+    func attachItem(_ item: InventoryItemInfo, pointId: Int, add: Bool) async -> Bool {
+        var pending = PendingOutfitAction()
+        guard let encoded = OutfitActionPolicy.encodeAttachmentPoint(pointId, add: add) else {
+            resolvePending(
+                &pending,
+                with: .failed(reason: "Invalid attachment point (\(pointId)). Choose a point between 0 and 127."))
+            return false
+        }
+        return await attachItem(item, attachPoint: encoded)
+    }
+
     @discardableResult
     func attachItem(_ item: InventoryItemInfo, attachPoint: Int = 0) async -> Bool {
-        guard let transport else { return false }
+        var pending = PendingOutfitAction()
+        guard let transport, transport.isConnected else {
+            resolvePending(&pending, with: .notConnected)
+            return false
+        }
+        guard (0...255).contains(attachPoint) else {
+            resolvePending(
+                &pending,
+                with: .failed(reason: "Invalid attachment point (\(attachPoint)). Choose a point between 0 and 127."))
+            return false
+        }
         let snap = transport.currentInventorySnapshot
         let policyInv = snap.toWearablePolicyInventory()
         let policyItem = item.toWearablePolicyItem()
@@ -888,15 +1023,28 @@ final class WearablesController: ObservableObject {
             case .wear:
                 return await wearItem(snap.resolveLinkedItem(item))
             case .refusedRlva:
-                lastNotice = "Attaching \(item.name) is restricted by RLVa"
+                resolvePending(
+                    &pending,
+                    with: .blockedByRlva(reason: "Attaching \(item.name) is restricted by RLVa"))
                 return false
             case .attach:
                 guard transport.supportsLiveWearablePackets else {
-                    lastNotice = Self.liveWearablesUnavailableNotice
+                    resolvePending(&pending, with: .failed(reason: Self.liveWearablesUnavailableNotice))
                     return false
                 }
                 isBusy = true
                 defer { isBusy = false }
+                if transport.delegatesMutationsToSession {
+                    let ok = await transport.sessionAttachInventoryItem(
+                        itemId: item.id,
+                        attachPoint: attachPoint)
+                    if ok {
+                        resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+                    } else {
+                        resolvePending(&pending, with: .failed(reason: "Could not attach \(item.name)."))
+                    }
+                    return ok
+                }
                 let targetId = policyInv.linkTargetId(policyItem)
                 let ok = await transport.rezSingleAttachmentFromInv(
                     itemId: targetId,
@@ -926,6 +1074,11 @@ final class WearablesController: ObservableObject {
                         })
                 }
                 _ = await transport.refreshInventorySnapshot()
+                if ok {
+                    resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+                } else {
+                    resolvePending(&pending, with: .failed(reason: "Could not attach \(item.name)."))
+                }
                 return ok
             }
         }
@@ -935,7 +1088,12 @@ final class WearablesController: ObservableObject {
 
     @discardableResult
     func wearOutfitFolder(_ folder: InventoryFolderInfo, replace: Bool) async -> Bool {
-        guard let transport else { return false }
+        let mode: OutfitActionPolicy.FolderWearMode = replace ? .replace : .add
+        guard let transport, transport.isConnected else {
+            lastFolderResult = .notConnected
+            lastNotice = OutfitActionPolicy.format(.notConnected)
+            return false
+        }
         let canAddGlobal = transport.canAddOutfit(layer: nil)
         let canRemoveGlobal = transport.canRemoveOutfit(layer: nil)
         let canModify = AgentWearablesFoundationPolicy.canModifyOutfit(
@@ -943,12 +1101,15 @@ final class WearablesController: ObservableObject {
 
         guard AgentWearablesFoundationPolicy.outfitGate(
             replace: replace, canModify: canModify, canAdd: canAddGlobal) else {
-            lastNotice = replace
+            let reason = replace
                 ? "Replacing outfit is restricted by RLVa"
                 : "Adding outfit items is restricted by RLVa"
+            lastFolderResult = .blockedByRlva(reason: reason)
+            lastNotice = reason
             return false
         }
         guard transport.supportsLiveWearablePackets else {
+            lastFolderResult = .failed(reason: Self.liveWearablesUnavailableNotice)
             lastNotice = Self.liveWearablesUnavailableNotice
             return false
         }
@@ -960,6 +1121,23 @@ final class WearablesController: ObservableObject {
         if !snap.loaded.contains(folder.id) {
             try? await transport.fetchInventoryFolder(id: folder.id)
             snap = await transport.refreshInventorySnapshot()
+        }
+
+        if transport.delegatesMutationsToSession {
+            let count = await transport.sessionWearOutfitFolder(folderId: folder.id, replace: replace)
+            if count > 0 {
+                lastFolderResult = .applied(itemCount: count, folderName: folder.name, mode: mode)
+                return true
+            }
+            let folderItems = snap.items[folder.id] ?? []
+            if folderItems.isEmpty {
+                lastFolderResult = .empty(folderName: folder.name)
+                lastNotice = "Outfit \"\(folder.name)\" has no wearable items or attachments."
+            } else {
+                lastFolderResult = .failed(reason: "Could not apply outfit \"\(folder.name)\".")
+                lastNotice = "Could not apply outfit \"\(folder.name)\"."
+            }
+            return false
         }
 
         let folderItems = snap.items[folder.id] ?? []
@@ -1074,6 +1252,10 @@ final class WearablesController: ObservableObject {
             await syncAppearanceIfReady(transport: transport)
         }
         _ = await transport.refreshInventorySnapshot()
+        lastFolderResult = .applied(
+            itemCount: appliedItems.count + incomingAttachments.count,
+            folderName: folder.name,
+            mode: mode)
         return true
     }
 
@@ -1187,6 +1369,76 @@ final class WearablesController: ObservableObject {
                 succeeded: false, folderId: nil, sentLinkCount: 0,
                 supplementedLinkCount: 0, message: msg)
         }
+    }
+
+    // MARK: - SSA Shape Save-As COF link
+
+    /// Replaces the currently worn Shape entry (`slot == .shape`) and
+    /// links the newly created bodypart wearable into the Current Outfit
+    /// Folder via AIS3 (`InventoryAPIv3`) so `UpdateAvatarAppearance`
+    /// bakes the new shape even when legacy UDP wearable packets are
+    /// unavailable (`supportsLiveWearablePackets == false`).
+    func linkAndWearSavedShape(
+        itemId: UUID,
+        assetId: UUID,
+        name: String,
+        description: String
+    ) async {
+        let previous = wornBySlot[.shape]
+        var replacedIds = Set<UUID>()
+        if let prev = previous, prev.itemId != itemId {
+            replacedIds.insert(prev.itemId)
+        }
+
+        wornBySlot[.shape] = WearableResolutionPolicy.Worn(
+            slot: .shape,
+            itemId: itemId,
+            assetId: assetId,
+            name: name
+        )
+
+        guard let transport, transport.isConnected else { return }
+
+        if transport.supportsLiveWearablePackets && transport.hasCircuit {
+            await transmitCurrentWearables(transport: transport)
+        }
+
+        let snap = transport.currentInventorySnapshot
+        if let cofId = snap.currentOutfitFolderId() {
+            let cofItems = snap.items[cofId] ?? []
+            let policyInv = snap.toWearablePolicyInventory()
+            let newItem = WearableResolutionPolicy.Item(
+                id: itemId,
+                name: name,
+                assetType: SsaShapeSaveBakePolicy.newAssetTypeCode,
+                invType: SsaShapeSaveBakePolicy.newInventoryTypeCode,
+                description: description,
+                assetId: assetId,
+                flags: SsaShapeSaveBakePolicy.shapeTypeCode
+            )
+            _ = await cofCoordinator.syncCofAddItems(
+                cofFolderId: cofId,
+                existingCofItems: cofItems,
+                itemsToLink: [newItem],
+                replacedItemIds: replacedIds,
+                baseOutfitFolder: nil,
+                inventory: policyInv,
+                deleteItem: { [weak transport] id in
+                    await transport?.deleteInventoryItem(itemId: id) ?? false
+                },
+                createLink: { [weak transport] folderId, targetId, assetType, invType, linkName, linkDesc in
+                    await transport?.createInventoryLink(
+                        folderId: folderId,
+                        targetId: targetId,
+                        assetType: assetType,
+                        invType: invType,
+                        name: linkName,
+                        description: linkDesc
+                    ) ?? UUID()
+                }
+            )
+        }
+        _ = await transport.refreshInventorySnapshot()
     }
 
     // MARK: - Private transmit & appearance helpers
