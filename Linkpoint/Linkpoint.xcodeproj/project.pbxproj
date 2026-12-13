@@ -369,6 +369,7 @@
 		C510510510510462 /* FocusRingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C510510510510463 /* FocusRingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
 		C513513513513462 /* PictureInPicturePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C513513513513463 /* PictureInPicturePolicyTests.swift */; };
+		C514514514514462 /* SsaoGraphicsSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C514514514514463 /* SsaoGraphicsSettingsTests.swift */; };
 		C481481481481462 /* MonotonicCircuitPingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C481481481481463 /* MonotonicCircuitPingPolicyTests.swift */; };
 		C482482482482462 /* IncomingVoiceCallPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482482482482463 /* IncomingVoiceCallPolicyTests.swift */; };
 		C483483483483462 /* InventoryParentBatchSortPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */; };
@@ -936,6 +937,7 @@
 		C510510510510463 /* FocusRingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusRingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
 		C513513513513463 /* PictureInPicturePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicturePolicyTests.swift; sourceTree = "<group>"; };
+		C514514514514463 /* SsaoGraphicsSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaoGraphicsSettingsTests.swift; sourceTree = "<group>"; };
 		C481481481481463 /* MonotonicCircuitPingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonotonicCircuitPingPolicyTests.swift; sourceTree = "<group>"; };
 		C482482482482463 /* IncomingVoiceCallPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingVoiceCallPolicyTests.swift; sourceTree = "<group>"; };
 		C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryParentBatchSortPolicyTests.swift; sourceTree = "<group>"; };
@@ -1640,6 +1642,7 @@
 				C510510510510463 /* FocusRingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
 				C513513513513463 /* PictureInPicturePolicyTests.swift */,
+				C514514514514463 /* SsaoGraphicsSettingsTests.swift */,
 				C481481481481463 /* MonotonicCircuitPingPolicyTests.swift */,
 				C482482482482463 /* IncomingVoiceCallPolicyTests.swift */,
 				C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */,
@@ -2291,6 +2294,7 @@
 				C510510510510462 /* FocusRingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
 				C513513513513462 /* PictureInPicturePolicyTests.swift in Sources */,
+				C514514514514462 /* SsaoGraphicsSettingsTests.swift in Sources */,
 				C481481481481462 /* MonotonicCircuitPingPolicyTests.swift in Sources */,
 				C482482482482462 /* IncomingVoiceCallPolicyTests.swift in Sources */,
 				C483483483483462 /* InventoryParentBatchSortPolicyTests.swift in Sources */,

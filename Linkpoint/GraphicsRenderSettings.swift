@@ -83,6 +83,57 @@ import Foundation
 import UIKit
 #endif
 
+// MARK: - SSAO quality (mirror cycle 514, Android PR #386)
+
+/// Screen-space ambient occlusion quality for Filament's
+/// `View.ambientOcclusionOptions` (Metal on iOS). Keys, labels,
+/// default, and the preset ladder below are verbatim from Android
+/// PR #386 (`SsaoQuality` in `WorldRenderOptimization.kt`, merge
+/// dbda1e28); AA (FXAA/TAA/MSAA) and SSR from the same PR are the
+/// recorded remainder of this slice, not silently dropped.
+enum SsaoQuality: String, CaseIterable, Codable, Equatable {
+    case off
+    case low
+    case medium
+    case high
+
+    var key: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .low: return "Low"
+        case .medium: return "Medium"
+        case .high: return "High"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .medium: return "Med"
+        default: return label
+        }
+    }
+
+    /// Ladder rank for nearest-preset scoring (Android `ordinal`).
+    var ordinal: Int {
+        switch self {
+        case .off: return 0
+        case .low: return 1
+        case .medium: return 2
+        case .high: return 3
+        }
+    }
+
+    static let `default`: SsaoQuality = .medium
+
+    /// Trunk `byKey`: case-insensitive, unknown/nil -> default.
+    static func byKey(_ key: String?) -> SsaoQuality {
+        guard let key else { return .default }
+        return SsaoQuality.allCases.first { $0.key.lowercased() == key.lowercased() } ?? .default
+    }
+}
+
 // MARK: - Graphics presets (trunk `GraphicsPreset`, verbatim)
 
 /// Second Life–standard 7-step Quality & Speed graphics presets
@@ -234,6 +285,17 @@ enum GraphicsPreset: Int, CaseIterable, Codable, Equatable {
 
     var gpuSkinningEnabled: Bool { true }
 
+    /// SSAO rung of the ladder (Android PR #386): Low off,
+    /// Low-Mid low, Mid/Mid-High medium, High and up high.
+    var ssaoQuality: SsaoQuality {
+        switch self {
+        case .low: return .off
+        case .lowMid: return .low
+        case .mid, .midHigh: return .medium
+        case .high, .highUltra, .ultra: return .high
+        }
+    }
+
     var vramBudgetMb: Int {
         switch self {
         case .low: return 128
@@ -270,7 +332,8 @@ enum GraphicsPreset: Int, CaseIterable, Codable, Equatable {
             dynamicSkyIbl: dynamicSkyIbl,
             gpuSkinningEnabled: gpuSkinningEnabled,
             vramBudgetMb: vramBudgetMb,
-            maxAvatarComplexity: maxAvatarComplexity
+            maxAvatarComplexity: maxAvatarComplexity,
+            ssaoQuality: ssaoQuality
         )
     }
 
@@ -309,6 +372,11 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
     var gpuSkinningEnabled: Bool
     var vramBudgetMb: Int
     var maxAvatarComplexity: Int
+    /// SSAO quality (Android PR #386). Defaulted so existing
+    /// memberwise constructions keep compiling; the saved-preset
+    /// codec defaults a legacy blob without `ssao` to `.medium`,
+    /// exactly like Android's `optString` fallback.
+    var ssaoQuality: SsaoQuality = .medium
 
     func clamped() -> GraphicsQualitySnapshot {
         GraphicsQualitySnapshot(
@@ -322,7 +390,8 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
             dynamicSkyIbl: dynamicSkyIbl,
             gpuSkinningEnabled: gpuSkinningEnabled,
             vramBudgetMb: min(max(vramBudgetMb, 64), 1024),
-            maxAvatarComplexity: min(max(maxAvatarComplexity, 20_000), 350_000)
+            maxAvatarComplexity: min(max(maxAvatarComplexity, 20_000), 350_000),
+            ssaoQuality: ssaoQuality
         )
     }
 
@@ -340,6 +409,7 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
             && gpuSkinningEnabled == other.gpuSkinningEnabled
             && vramBudgetMb == other.vramBudgetMb
             && maxAvatarComplexity == other.maxAvatarComplexity
+            && ssaoQuality == other.ssaoQuality
     }
 }
 
@@ -397,6 +467,7 @@ enum SavedGraphicsPresetCodec {
                 "gpuSkin": s.gpuSkinningEnabled,
                 "vram": s.vramBudgetMb,
                 "arc": s.maxAvatarComplexity,
+                "ssao": s.ssaoQuality.key,
             ]
         }
         guard
@@ -435,7 +506,8 @@ enum SavedGraphicsPresetCodec {
                 dynamicSkyIbl: (obj["skyIbl"] as? Bool) ?? true,
                 gpuSkinningEnabled: (obj["gpuSkin"] as? Bool) ?? true,
                 vramBudgetMb: (obj["vram"] as? Int) ?? 256,
-                maxAvatarComplexity: (obj["arc"] as? Int) ?? 120_000
+                maxAvatarComplexity: (obj["arc"] as? Int) ?? 120_000,
+                ssaoQuality: SsaoQuality.byKey(obj["ssao"] as? String)
             ).clamped()
             out.append(SavedGraphicsPreset(name: clean, snapshot: snap))
         }
@@ -555,6 +627,108 @@ enum WorldRenderOptimization {
         return elapsedNs >= (batterySaverFrameIntervalNs - batterySaverFrameToleranceNs)
     }
 
+    /// Why the effective SSAO quality differs from the requested
+    /// one (or `.none`). Ordered by the resolver's priority.
+    enum SsaoGateReason: Equatable {
+        case none
+        case userOff
+        case sceneInactive
+        case batterySaver
+        case lowPowerMode
+        case thermalThrottled
+        case thermalPreThrottleCap
+        case drawableCap
+    }
+
+    /// Resolved Filament SSAO options for one frame configuration.
+    /// Numeric fields are Android PR #386's exact
+    /// `resolveQualityPostOptions` SSAO arm; the gates around them
+    /// are the iOS translation (see `resolveSsao`).
+    struct SsaoProfile: Equatable {
+        var requestedQuality: SsaoQuality
+        var effectiveQuality: SsaoQuality
+        var enabled: Bool
+        var resolution: Float
+        var radius: Float
+        var intensity: Float
+        var bilateralThreshold: Float
+        var reason: SsaoGateReason
+        /// SSAO shades the whole Metal drawable, including under
+        /// the notch/Dynamic Island and home indicator — safe-area
+        /// insets never shrink it (they inset SwiftUI chrome only).
+        var coversFullDrawable: Bool
+    }
+
+    /// Long-edge drawable cap above which High SSAO drops to
+    /// half resolution on iOS. Android runs High at 1.0x; an
+    /// iPhone/iPad drawable at native scale is far larger than
+    /// the Android viewports PR #386 tuned for, so the iOS
+    /// parameter caps the SSAO buffer instead of the quality
+    /// label (radius/intensity stay High). Labelled iOS choice.
+    static let ssaoFullResolutionMaxLongEdgePixels = 2048
+
+    /// Resolve SSAO for the iOS shell. Android gates (exact):
+    /// Battery Saver or thermal throttling force SSAO off.
+    /// iOS translations, never copies: OS Low Power Mode
+    /// (`ProcessInfo.isLowPowerModeEnabled`) is a second,
+    /// system-owned battery gate beside the in-app toggle;
+    /// `ThermalHeadroomTier.preThrottle` (thermalState `.fair`,
+    /// cycle 509) caps High to Medium before throttling forces
+    /// off; an inactive/background scene renders nothing, so
+    /// SSAO resolves off rather than holding GPU buffers through
+    /// suspension; the drawable cap above bounds buffer size on
+    /// large native-scale drawables. Single-window touch shell:
+    /// no per-window or pointer parameter exists to honour.
+    static func resolveSsao(
+        quality: SsaoQuality,
+        batterySaverEnabled: Bool = false,
+        lowPowerModeEnabled: Bool = false,
+        thermalTier: ThermalHeadroomTier = .normal,
+        isSceneActive: Bool = true,
+        drawableLongEdgePixels: Int = 0
+    ) -> SsaoProfile {
+        var effective = quality
+        var reason: SsaoGateReason = quality == .off ? .userOff : .none
+        if quality != .off {
+            if !isSceneActive {
+                effective = .off; reason = .sceneInactive
+            } else if batterySaverEnabled {
+                effective = .off; reason = .batterySaver
+            } else if lowPowerModeEnabled {
+                effective = .off; reason = .lowPowerMode
+            } else if thermalTier == .throttled {
+                effective = .off; reason = .thermalThrottled
+            } else if thermalTier == .preThrottle && effective == .high {
+                effective = .medium; reason = .thermalPreThrottleCap
+            }
+        }
+        var resolution: Float = effective == .high ? 1.0 : 0.5
+        if effective == .high && drawableLongEdgePixels > ssaoFullResolutionMaxLongEdgePixels {
+            resolution = 0.5
+            if reason == .none { reason = .drawableCap }
+        }
+        let radius: Float
+        let intensity: Float
+        let bilateral: Float
+        switch effective {
+        case .off: radius = 0.30; intensity = 0; bilateral = 0.05
+        case .low: radius = 0.30; intensity = 0.85; bilateral = 0.08
+        case .medium: radius = 0.35; intensity = 1.0; bilateral = 0.05
+        case .high: radius = 0.40; intensity = 1.15; bilateral = 0.04
+        }
+        return SsaoProfile(
+            requestedQuality: quality,
+            effectiveQuality: effective,
+            enabled: effective != .off,
+            resolution: resolution,
+            radius: radius,
+            intensity: intensity,
+            bilateralThreshold: bilateral,
+            reason: reason,
+            coversFullDrawable: true
+        )
+    }
+
     /// Detect which SL `GraphicsPreset` matches the current
     /// settings, or `nil` if customized.
     static func matchingPreset(_ snapshot: GraphicsQualitySnapshot) -> GraphicsPreset? {
@@ -566,6 +740,7 @@ enum WorldRenderOptimization {
                 && preset.shadowDetail == snapshot.shadowDetail
                 && preset.glowOn == snapshot.glowOn
                 && preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
+                && preset.ssaoQuality == snapshot.ssaoQuality
         }
     }
 
@@ -587,6 +762,7 @@ enum WorldRenderOptimization {
                 + (preset.dynamicSkyIbl == snapshot.dynamicSkyIbl ? 0 : 1.2)
                 + (preset.glowOn == snapshot.glowOn ? 0 : 0.8)
                 + (preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled ? 0 : 0.6)
+                + Float(abs(preset.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal)) * 0.4
             if score < bestScore {
                 bestScore = score
                 best = preset
@@ -1193,6 +1369,18 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     /// default true. Trunk key
     /// `aurora_progressive_avatar_streaming`.
     var auroraProgressiveAvatarStreaming: Bool
+    /// SSAO quality key (`off`/`low`/`medium`/`high`, default
+    /// `medium`). Trunk key `ssao_quality` (Android PR #386
+    /// `Prefs.ssaoQuality`). Optional on purpose: a stored
+    /// per-account blob from before cycle 514 has no such key,
+    /// and a non-optional field would fail the whole decode and
+    /// reset every graphics preference to defaults — the iOS
+    /// store must not copy that failure mode. Nil/unknown reads
+    /// as `.medium` via `SsaoQuality.byKey`. This IS a preset
+    /// field: applying a preset/snapshot rewrites it.
+    var ssaoQualityKey: String? = nil
+
+    var ssaoQuality: SsaoQuality { SsaoQuality.byKey(ssaoQualityKey) }
     /// NOTE (cycle 181): `skyAuroraForcePreview` is NOT stored
     /// here — on Android `ViewerHost.setAuroraSkyForcePreview`
     /// writes the flow only, never the prefs, and it resets on
@@ -1221,7 +1409,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         auroraSkyIntensity: 0.55,
         auroraFogDensityMultiplier: 1.0,
         auroraBloomStrength: 0.55,
-        auroraProgressiveAvatarStreaming: true
+        auroraProgressiveAvatarStreaming: true,
+        ssaoQualityKey: SsaoQuality.default.key
     )
 
     /// Clamp every ranged field into its trunk range. A stored
@@ -1249,7 +1438,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
             auroraSkyIntensity: min(max(auroraSkyIntensity, 0), 1),
             auroraFogDensityMultiplier: min(max(auroraFogDensityMultiplier, 0), 2),
             auroraBloomStrength: min(max(auroraBloomStrength, 0), 1.5),
-            auroraProgressiveAvatarStreaming: auroraProgressiveAvatarStreaming
+            auroraProgressiveAvatarStreaming: auroraProgressiveAvatarStreaming,
+            ssaoQualityKey: ssaoQuality.key
         )
     }
 
@@ -1281,7 +1471,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
             dynamicSkyIbl: dynamicSkyIbl,
             gpuSkinningEnabled: gpuSkinningEnabled,
             vramBudgetMb: vramBudgetMb,
-            maxAvatarComplexity: maxAvatarComplexity
+            maxAvatarComplexity: maxAvatarComplexity,
+            ssaoQuality: ssaoQuality
         )
     }
 
@@ -1296,6 +1487,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         next.maxDrawnObjects = snap.maxDrawnObjects
         next.lodFactor = snap.lodFactor
         next.dynamicResolutionEnabled = snap.dynamicResolutionEnabled
+        next.ssaoQualityKey = snap.ssaoQuality.key
         return next
     }
 
@@ -1308,6 +1500,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         next.maxDrawnObjects = snap.maxDrawnObjects
         next.lodFactor = snap.lodFactor
         next.dynamicResolutionEnabled = snap.dynamicResolutionEnabled
+        next.ssaoQualityKey = snap.ssaoQuality.key
         return next
     }
 
