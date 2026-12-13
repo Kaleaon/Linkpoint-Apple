@@ -2,9 +2,9 @@
 // UNVERIFIED-ON-APPLE: no Xcode here, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class PictureInPicturePolicyTests: XCTestCase {

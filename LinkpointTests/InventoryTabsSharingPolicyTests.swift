@@ -5,9 +5,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryTabsSharingPolicyTests: XCTestCase {
@@ -29,7 +29,8 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
         InventoryItemInfo(
             id: UUID(), parentId: parent, name: name, assetType: assetType,
             description: "", assetId: nil, baseMask: base, ownerMask: owner,
-            creationDate: created)
+            creationDate: created
+        )
     }
 
     private func snapshot(items: [UUID: [InventoryItemInfo]]) -> InventorySnapshot {
@@ -41,7 +42,8 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
                       cof: folder(cof, "Current Outfit", type: 46),
                       userFolder: folder(userFolder, "Stuff")],
             items: items,
-            loaded: [root, trash, inbox, cof, userFolder])
+            loaded: [root, trash, inbox, cof, userFolder]
+        )
     }
 
     func testEffectiveAllowedMaskIsOwnerAndBaseNeverWidened() {
@@ -66,17 +68,23 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
         XCTAssertTrue(gift.requiresNoCopyTransferConfirm)
         XCTAssertTrue(gift.canViewProperties)
         XCTAssertFalse(InventorySharingPolicy.capabilities(
-            state: state, target: .item(noTransfer)).canShare)
+            state: state, target: .item(noTransfer)
+        ).canShare)
         XCTAssertFalse(InventorySharingPolicy.capabilities(
-            state: state, target: .item(trashed)).canShare)
+            state: state, target: .item(trashed)
+        ).canShare)
         XCTAssertFalse(InventorySharingPolicy.capabilities(
-            state: state, target: .item(link)).canShare)
+            state: state, target: .item(link)
+        ).canShare)
         XCTAssertTrue(InventorySharingPolicy.capabilities(
-            state: state, target: .folder(folder(userFolder, "Stuff"))).canShare)
+            state: state, target: .folder(folder(userFolder, "Stuff"))
+        ).canShare)
         XCTAssertFalse(InventorySharingPolicy.capabilities(
-            state: state, target: .folder(folder(inbox, "Received Items", type: 50))).canShare)
+            state: state, target: .folder(folder(inbox, "Received Items", type: 50))
+        ).canShare)
         XCTAssertFalse(InventorySharingPolicy.capabilities(
-            state: state, target: .folder(folder(trash, "Trash", type: 14))).canShare)
+            state: state, target: .folder(folder(trash, "Trash", type: 14))
+        ).canShare)
     }
 
     func testRecentWornInboxTabsAndFilters() {
@@ -89,23 +97,28 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
                                      inbox: [received]])
         let recent = InventoryTabsPolicy.resolveVisibleEntries(
             state: state, currentFolderId: root, query: "",
-            filter: InventoryFilterState(tab: .recent))
+            filter: InventoryFilterState(tab: .recent)
+        )
         XCTAssertEqual(recent.items.map(\.name),
                        ["Gift", "New Box", "Old Box", "Shirt"])
         let transferable = InventoryTabsPolicy.resolveVisibleEntries(
             state: state, currentFolderId: root, query: "",
             filter: InventoryFilterState(
                 tab: .all, assetFilter: .objects,
-                permissionFilters: [.transferable]))
+                permissionFilters: [.transferable]
+            )
+        )
         XCTAssertEqual(transferable.items.map(\.name), ["Gift", "Old Box"])
         let worn = InventoryTabsPolicy.resolveVisibleEntries(
             state: state, currentFolderId: root, query: "",
             filter: InventoryFilterState(tab: .worn),
-            wornItemIds: [wornItem.id, wornItem.id])
+            wornItemIds: [wornItem.id, wornItem.id]
+        )
         XCTAssertEqual(worn.items.map(\.name), ["Shirt"])
         let inboxTab = InventoryTabsPolicy.resolveVisibleEntries(
             state: state, currentFolderId: root, query: "",
-            filter: InventoryFilterState(tab: .inbox))
+            filter: InventoryFilterState(tab: .inbox)
+        )
         XCTAssertEqual(inboxTab.items.map(\.name), ["Gift"])
     }
 
@@ -120,30 +133,39 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
             update: InventoryItemPropertiesUpdate(
                 nextOwnerMask: InventoryPermissions.permCopy
                     | InventoryPermissions.permTransfer,
-                groupMask: InventoryPermissions.permTransfer))
+                groupMask: InventoryPermissions.permTransfer
+            )
+        )
         XCTAssertEqual(sanitized?.nextOwnerMask,
                        InventoryPermissions.permCopy | InventoryPermissions.permMove)
         XCTAssertEqual(sanitized?.groupMask, 0)
         XCTAssertNil(InventoryPropertiesPolicy.sanitized(
-            item: target, update: InventoryItemPropertiesUpdate(saleType: 9)))
+            item: target, update: InventoryItemPropertiesUpdate(saleType: 9)
+        ))
         XCTAssertNil(InventoryPropertiesPolicy.sanitized(
-            item: target, update: InventoryItemPropertiesUpdate(salePrice: -1)))
+            item: target, update: InventoryItemPropertiesUpdate(salePrice: -1)
+        ))
     }
 
     func testCrawlerBoundsAndLifecycle() {
         let bounds = InventoryCrawlerPolicy.clampedBounds(
-            batchSize: 99, maxConcurrentBatches: 99)
+            batchSize: 99, maxConcurrentBatches: 99
+        )
         XCTAssertEqual(bounds.batch, 8)
         XCTAssertEqual(bounds.concurrency, 2)
         XCTAssertEqual(InventoryCrawlerPolicy.clampedBounds(
-            batchSize: 0, maxConcurrentBatches: 0).batch, 1)
+            batchSize: 0, maxConcurrentBatches: 0
+        ).batch, 1)
         XCTAssertTrue(InventoryCrawlerPolicy.shouldStart(
             isConnected: true, hasFetchDescendentsCapability: true,
-            alreadyCrawling: false))
+            alreadyCrawling: false
+        ))
         XCTAssertFalse(InventoryCrawlerPolicy.shouldStart(
             isConnected: true, hasFetchDescendentsCapability: true,
-            alreadyCrawling: true))
+            alreadyCrawling: true
+        ))
         XCTAssertFalse(InventoryCrawlerPolicy.stoppedProgress(
-            InventoryCrawlProgress(isCrawling: true)).isCrawling)
+            InventoryCrawlProgress(isCrawling: true)
+        ).isCrawling)
     }
 }

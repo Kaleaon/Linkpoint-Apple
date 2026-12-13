@@ -157,14 +157,17 @@ extension HttpResponseCapError {
         case .declaredLengthExceeds(let declared, let limit):
             return HttpResponseTooLarge(
                 kind: .declaredLength, maxBytes: limit,
-                declaredLength: declared)
+                declaredLength: declared
+            )
         case .bodyExceeds(let limit):
             return HttpResponseTooLarge(
-                kind: .streaming, maxBytes: limit)
+                kind: .streaming, maxBytes: limit
+            )
         case .cachedBodyExceeds(let size, let limit):
             return HttpResponseTooLarge(
                 kind: .cached, maxBytes: limit,
-                declaredLength: Int64(size))
+                declaredLength: Int64(size)
+            )
         case .negativeCap, .invalidAccumulation:
             return nil
         }
@@ -287,7 +290,8 @@ enum HttpResponseCapPolicy {
         try validate(maxResponseBytes: limit)
         if declaredLength > Int64(limit) {
             throw HttpResponseCapError.declaredLengthExceeds(
-                declared: declaredLength, limit: limit)
+                declared: declaredLength, limit: limit
+            )
         }
     }
 
@@ -308,7 +312,8 @@ enum HttpResponseCapPolicy {
         try validate(maxResponseBytes: limit)
         if total < 0 || chunkCount < 0 {
             throw HttpResponseCapError.invalidAccumulation(
-                total: total, chunkCount: chunkCount)
+                total: total, chunkCount: chunkCount
+            )
         }
         // Compare before adding so a hostile chunk count
         // cannot overflow-trap instead of throwing.
@@ -324,7 +329,8 @@ enum HttpResponseCapPolicy {
         try validate(maxResponseBytes: maxResponseBytes)
         if size > maxResponseBytes {
             throw HttpResponseCapError.cachedBodyExceeds(
-                size: size, limit: maxResponseBytes)
+                size: size, limit: maxResponseBytes
+            )
         }
     }
 
@@ -365,11 +371,13 @@ enum HttpResponseCapPolicy {
         try validate(maxResponseBytes: limit)
         if total < 0 || chunkSize < 0 {
             throw HttpResponseCapError.invalidAccumulation(
-                total: total, chunkCount: chunkSize)
+                total: total, chunkCount: chunkSize
+            )
         }
         if total > limit || chunkSize > limit - total {
             throw HttpResponseTooLarge(
-                kind: .chunked, maxBytes: limit)
+                kind: .chunked, maxBytes: limit
+            )
         }
     }
 
@@ -408,6 +416,7 @@ enum HttpResponseCapPolicy {
             mfaRequired: false,
             message: "The login server's response exceeded the maximum supported size (\(formatByteLimit(error.maxBytes))).",
             maxBytes: error.maxBytes,
-            declaredLength: error.declaredLength)
+            declaredLength: error.declaredLength
+        )
     }
 }

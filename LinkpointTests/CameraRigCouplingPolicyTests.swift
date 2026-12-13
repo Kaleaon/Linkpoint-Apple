@@ -6,13 +6,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CameraRigCouplingPolicyTests: XCTestCase {
-
     func testFollowTurnsAvatarOnDragThenSettlesThenIdle() {
         var rig = CameraRigCouplingState()
         rig.enterMovementFollow(avatarYaw: 0)
@@ -28,7 +27,8 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
             lockedYawOffset: rig.lockedYawOffset, currentAvatarYaw: 0,
             lastDispatchedAvatarYaw: 0, hasMovementInput: false,
             explicitTurn: 0, stateChanged: false, moveRefreshDue: false,
-            autoPilotIdle: true, cameraTurnPulseActive: false)
+            autoPilotIdle: true, cameraTurnPulseActive: false
+        )
         XCTAssertTrue(turn.shouldDispatch)
         XCTAssertEqual(turn.avatarYaw, rig.yaw, accuracy: 1e-4)
         XCTAssertEqual(turn.effectiveTurn, 1)
@@ -40,7 +40,8 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
             lastDispatchedAvatarYaw: turn.avatarYaw,
             hasMovementInput: false, explicitTurn: 0,
             stateChanged: false, moveRefreshDue: false,
-            autoPilotIdle: true, cameraTurnPulseActive: true)
+            autoPilotIdle: true, cameraTurnPulseActive: true
+        )
         XCTAssertTrue(settle.shouldDispatch)
         XCTAssertEqual(settle.effectiveTurn, 0)
 
@@ -51,7 +52,8 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
             lastDispatchedAvatarYaw: turn.avatarYaw,
             hasMovementInput: false, explicitTurn: 0,
             stateChanged: false, moveRefreshDue: false,
-            autoPilotIdle: true, cameraTurnPulseActive: false)
+            autoPilotIdle: true, cameraTurnPulseActive: false
+        )
         XCTAssertFalse(idle.shouldDispatch)
         XCTAssertEqual(idle.effectiveTurn, 0)
     }
@@ -75,7 +77,8 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
             currentAvatarYaw: avatarYaw,
             lastDispatchedAvatarYaw: avatarYaw, hasMovementInput: false,
             explicitTurn: 0, stateChanged: false, moveRefreshDue: false,
-            autoPilotIdle: true, cameraTurnPulseActive: false)
+            autoPilotIdle: true, cameraTurnPulseActive: false
+        )
         XCTAssertFalse(panStep.shouldDispatch)
         XCTAssertEqual(panStep.effectiveTurn, 0)
         XCTAssertEqual(panStep.avatarYaw, avatarYaw, accuracy: 1e-5)
@@ -84,7 +87,8 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
         XCTAssertEqual(rig.mode, .freeOrbit)
         rig.handleTouchDrag(deltaX: -200, deltaY: 40)
         XCTAssertGreaterThan(
-            abs(CameraRigCouplingPolicy.wrapAngle(rig.yaw - avatarYaw)), 0.5)
+            abs(CameraRigCouplingPolicy.wrapAngle(rig.yaw - avatarYaw)), 0.5
+        )
         XCTAssertEqual(rig.avatarHeadingForMovement(currentAvatarYaw: avatarYaw),
                        avatarYaw, accuracy: 1e-5)
     }
@@ -154,6 +158,7 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
                        CameraRigCouplingPolicy.maxDistance, accuracy: 1e-4)
         XCTAssertEqual(clamped?.decouplesAvatar, false)
     }
+
     // Mirror cycle 504 — Android PR #324 pitch normalization.
     func testOrbitDeltaPitchTiltsUpInEveryMode() {
         for target in CameraRigMode.allCases {
@@ -284,5 +289,4 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
         rig.mode = .mouselook
         XCTAssertEqual(rig.pitch, 0, accuracy: 1e-5)
     }
-
 }

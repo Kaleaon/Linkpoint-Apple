@@ -46,7 +46,6 @@ import Foundation
 /// once-only wearables request. The live controller owns
 /// timers/tasks and applies the returned effects.
 enum AppearanceBakeCasPolicy {
-
     struct State: Equatable {
         /// Debounced bake waiting out its debounce window.
         var pendingRebake: Bool = false
@@ -66,7 +65,8 @@ enum AppearanceBakeCasPolicy {
     enum Effect: Equatable {
         case cancelDebouncedBake
         case dispatchLegacyBake(
-            generation: Int, isRebake: Bool, forcedIndices: Set<Int>)
+            generation: Int, isRebake: Bool, forcedIndices: Set<Int>
+        )
         case holdForSceneActivation
         case sendWearablesRequest
         case none
@@ -119,7 +119,8 @@ enum AppearanceBakeCasPolicy {
             return effects
         }
         effects.append(takePendingAsDispatch(
-            &state, extraRebake: isRebake, extraIndices: forcedIndices))
+            &state, extraRebake: isRebake, extraIndices: forcedIndices
+        ))
         return effects
     }
 
@@ -139,7 +140,8 @@ enum AppearanceBakeCasPolicy {
         state.runningGeneration = generation
         return .dispatchLegacyBake(
             generation: generation, isRebake: rebake,
-            forcedIndices: indices)
+            forcedIndices: indices
+        )
     }
 
     // MARK: - Bake completion (mutex ensureActive twin)
@@ -183,7 +185,8 @@ enum AppearanceBakeCasPolicy {
     static func claimWearablesRequest(_ state: inout State) -> Effect {
         guard AppearanceWire148Policy.shouldSendWearablesRequest(
             syncedFromServer: state.wearablesSyncedFromServer,
-            alreadySent: state.wearablesRequestSent)
+            alreadySent: state.wearablesRequestSent
+        )
         else { return .none }
         state.wearablesRequestSent = true
         return .sendWearablesRequest

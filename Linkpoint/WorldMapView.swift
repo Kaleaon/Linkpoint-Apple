@@ -8,7 +8,7 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Mode switch for the `.map` tab: World Map, Minimap, Landmarks,
@@ -243,14 +243,14 @@ struct WorldMapView: View {
     }
 
     private var mapCanvas: some View {
-        GeometryReader { proxy in
+        _ = navigation.tileLoader.revision
+        return GeometryReader { proxy in
             let width = Float(max(proxy.size.width, 1))
             let height = Float(max(proxy.size.height, 1))
             let viewport = navigation.worldMapViewport
             let visible = viewport.visibleGridBounds(width: width, height: height)
             let render = viewport.renderGridBounds(visible: visible)
             let tileSize = CGFloat(viewport.tileSize)
-            let _ = navigation.tileLoader.revision
 
             ZStack {
                 Self.waterColor
@@ -315,8 +315,8 @@ struct WorldMapView: View {
     @ViewBuilder
     private func tileGrid(viewport: WorldMapViewport, render: GridBounds,
                           tileSize: CGFloat, width: Float, height: Float) -> some View {
-        ForEach(render.minX...render.maxX, id: \.self) { gx in
-            ForEach(render.minY...render.maxY, id: \.self) { gy in
+        ForEach(render.minX ... render.maxX, id: \.self) { gx in
+            ForEach(render.minY ... render.maxY, id: \.self) { gy in
                 tileCell(gx: gx, gy: gy, viewport: viewport,
                          tileSize: tileSize, width: width, height: height)
             }
@@ -332,21 +332,21 @@ struct WorldMapView: View {
         let block = navigation.mapBlocks["\(gx),\(gy)"]
         ZStack(alignment: .bottomLeading) {
             #if canImport(UIKit)
-            if let server = navigation.mapServerURL,
-               let uiImage = navigation.tileLoader.cachedImage(
-                   x: gx, y: gy, mapServerURL: server, zoomLevel: 1
-               ) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .interpolation(.medium)
-                    .frame(width: tileSize, height: tileSize)
-            } else if block != nil {
-                Color.teal.opacity(0.35)
-            } else {
-                Self.waterColor
-            }
+                if let server = navigation.mapServerURL,
+                   let uiImage = navigation.tileLoader.cachedImage(
+                       x: gx, y: gy, mapServerURL: server, zoomLevel: 1
+                   ) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .interpolation(.medium)
+                        .frame(width: tileSize, height: tileSize)
+                } else if block != nil {
+                    Color.teal.opacity(0.35)
+                } else {
+                    Self.waterColor
+                }
             #else
-            Self.waterColor
+                Self.waterColor
             #endif
 
             if let block, !block.name.isEmpty {
@@ -443,9 +443,11 @@ struct WorldMapView: View {
             teleportTarget = name.isEmpty
                 ? TeleportTarget.regionHandle(
                     handle: handle, x: localX, y: localY, z: 25,
-                    label: "Grid (\(gx), \(gy))")
+                    label: "Grid (\(gx), \(gy))"
+                )
                 : TeleportTarget.namedRegion(
-                    regionName: name, x: localX, y: localY, z: 25, gridHost: nil)
+                    regionName: name, x: localX, y: localY, z: 25, gridHost: nil
+                )
         case .offlineWater(let gx, let gy):
             regionName = "Grid (\(gx), \(gy))"
             coordsText = "Offline / water"

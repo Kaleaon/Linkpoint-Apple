@@ -130,7 +130,7 @@ enum FilamentMaterialCatalog {
             guard size >= 0, payloadStart + size <= bytes.count else {
                 return nil
             }
-            if Array(bytes[offset..<(offset + 8)]) == matVersChunkTag && size >= 4 {
+            if Array(bytes[offset ..< (offset + 8)]) == matVersChunkTag && size >= 4 {
                 let version = Int(UInt32(bytes[payloadStart])
                     | (UInt32(bytes[payloadStart + 1]) << 8)
                     | (UInt32(bytes[payloadStart + 2]) << 16)
@@ -196,7 +196,7 @@ enum FilamentMaterialCatalog {
         // Scan the leading metadata chunks (all three live in the first ~128 bytes).
         var chunksScanned = 0
         while offset + 12 <= count && chunksScanned < 16 {
-            let tag = data.subdata(in: offset..<(offset + 8))
+            let tag = data.subdata(in: offset ..< (offset + 8))
             let size = Int(readUInt32LE(data, at: offset + 8))
             let payloadStart = offset + 12
             let payloadEnd = payloadStart + size
@@ -207,7 +207,7 @@ enum FilamentMaterialCatalog {
             } else if tag == tagMatFeatureLevel && size >= 1 {
                 featureLevel = Int(data[payloadStart])
             } else if tag == tagMatName && size > 0 {
-                let raw = data.subdata(in: payloadStart..<payloadEnd)
+                let raw = data.subdata(in: payloadStart ..< payloadEnd)
                 let trimmed = raw.prefix(while: { $0 != 0 })
                 name = String(decoding: trimmed, as: UTF8.self)
             }
@@ -518,7 +518,7 @@ final class FilamentFramePipelineCoordinator {
             let pelvis = MeshSkinner.translation(0, 0, 0)
             var palette: [[Float]] = []
             palette.reserveCapacity(Self.defaultAvatarSkin.inverseBind.count)
-            for j in 0..<Self.defaultAvatarSkin.inverseBind.count {
+            for j in 0 ..< Self.defaultAvatarSkin.inverseBind.count {
                 let jointMat = MeshSkinner.unknownJointPaletteMatrix(
                     skin: Self.defaultAvatarSkin,
                     pelvisMatrix: pelvis,

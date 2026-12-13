@@ -49,7 +49,7 @@ import Foundation
 // against the linkpoint-base XCFramework produced from
 // iosArm64 / iosSimulatorArm64 (see SessionBridge.swift).
 #if canImport(linkpoint_base)
-import linkpoint_base
+    import linkpoint_base
 #endif
 
 // MARK: - Operands (VoiceModeration.Operand, :55-59)
@@ -376,18 +376,18 @@ struct VoiceProcessingSettingsValue: Equatable {
     }
 
     #if canImport(linkpoint_base)
-    /// Convert to the core model for `updateVoiceProcessingSettings`.
-    /// All three values are passed explicitly — Kotlin data-class
-    /// default arguments do not cross into Swift.
-    /// TODO(first-Xcode-build): pin the generated constructor
-    /// parameter labels against the built framework.
-    func toBase() -> VoiceProcessingSettings {
-        VoiceProcessingSettings(
-            echoCancellation: echoCancellation,
-            automaticGainControl: automaticGainControl,
-            noiseSuppressionLevel: Int32(noiseSuppressionLevel)
-        )
-    }
+        /// Convert to the core model for `updateVoiceProcessingSettings`.
+        /// All three values are passed explicitly — Kotlin data-class
+        /// default arguments do not cross into Swift.
+        /// TODO(first-Xcode-build): pin the generated constructor
+        /// parameter labels against the built framework.
+        func toBase() -> VoiceProcessingSettings {
+            VoiceProcessingSettings(
+                echoCancellation: echoCancellation,
+                automaticGainControl: automaticGainControl,
+                noiseSuppressionLevel: Int32(noiseSuppressionLevel)
+            )
+        }
     #endif
 
     /// Serializes to the shell's per-account file format — the
@@ -396,9 +396,9 @@ struct VoiceProcessingSettingsValue: Equatable {
     /// construction (verified by the round-trip vectors).
     func serialize() -> String {
         "# linkpoint-voice-processing-settings v1\n" +
-        "echo_cancellation=\(echoCancellation)\n" +
-        "automatic_gain_control=\(automaticGainControl)\n" +
-        "noise_suppression_level=\(noiseSuppressionLevel)\n"
+            "echo_cancellation=\(echoCancellation)\n" +
+            "automatic_gain_control=\(automaticGainControl)\n" +
+            "noise_suppression_level=\(noiseSuppressionLevel)\n"
     }
 
     /// Parses the per-account file format (`VoiceProcessingSettings.parse()`).
@@ -430,7 +430,8 @@ struct VoiceProcessingSettingsValue: Equatable {
             }
         }
         return VoiceProcessingSettingsValue(
-            echoCancellation: echo, automaticGainControl: agc, noiseSuppressionLevel: ns)
+            echoCancellation: echo, automaticGainControl: agc, noiseSuppressionLevel: ns
+        )
     }
 
     /// "true"/"1" → true, "false"/"0" → false, anything else → nil

@@ -34,7 +34,6 @@ import Foundation
 /// load and save before any login (the apply itself needs a
 /// session).
 enum LanguagePreferenceStore: AccountTextFileStore {
-
     /// Subdirectory under `Application Support/linkpoint/`.
     static let category = "language"
 

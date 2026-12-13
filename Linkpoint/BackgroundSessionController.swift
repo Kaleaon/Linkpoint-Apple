@@ -337,7 +337,8 @@ final class BackgroundSessionLifecycleController {
         // scene / toggle gates so suppressed mail never
         // re-notifies).
         let freshByGroup = groupFreshness.freshIDs(
-            byGroup: groupEntriesByGroup.mapValues { $0.map(\.id) })
+            byGroup: groupEntriesByGroup.mapValues { $0.map(\.id) }
+        )
         for groupID in freshByGroup.keys.sorted() {
             let freshIDs = Set(freshByGroup[groupID] ?? [])
             let messages = (groupEntriesByGroup[groupID] ?? [])
@@ -423,7 +424,7 @@ final class BackgroundSessionLifecycleController {
             autoReloginTask = nil
         }
 
-        for attempt in 0...BackgroundSessionPolicy.maxAutoReloginAttempts {
+        for attempt in 0 ... BackgroundSessionPolicy.maxAutoReloginAttempts {
             if Task.isCancelled {
                 setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
                 return

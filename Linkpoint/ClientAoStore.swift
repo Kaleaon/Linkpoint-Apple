@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Client-side AO store (D261) — iOS shell side
+
 //
 // Persistence for the D261 client-side AO profile, per
 // account, in the app's Application Support container:

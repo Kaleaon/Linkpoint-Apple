@@ -21,7 +21,6 @@ import Foundation
 
 /// The 56 Ktheme colour packs (Android Palettes.kt @ 853f4c00).
 enum Palettes {
-
     static let all: [PaletteDef] = [
         PaletteDef(key: "ink", name: "Ink Terminal", light: false, note: "ink-terminal-modern, phosphor green on near-black", tokens: [
             "bg": 0xFF0A1112,

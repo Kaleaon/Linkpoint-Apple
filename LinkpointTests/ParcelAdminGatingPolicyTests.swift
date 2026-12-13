@@ -6,9 +6,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ParcelAdminGatingPolicyTests: XCTestCase {
@@ -55,11 +55,14 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         let groupParcel = parcel(5, owner: groupId, group: groupId, groupOwned: true)
         let member = ParcelAdminGroup(id: groupId, powers: 0)
         let identity = ParcelAdminGroup(
-            id: groupId, powers: ParcelGroupPowers.landChangeIdentity.rawValue)
+            id: groupId, powers: ParcelGroupPowers.landChangeIdentity.rawValue
+        )
         let returns = ParcelAdminGroup(
-            id: groupId, powers: ParcelGroupPowers.landReturnGroupOwned.rawValue)
+            id: groupId, powers: ParcelGroupPowers.landReturnGroupOwned.rawValue
+        )
         let unrelated = ParcelAdminGroup(
-            id: otherId, powers: ParcelGroupPowers.manageParcelMask.rawValue)
+            id: otherId, powers: ParcelGroupPowers.manageParcelMask.rawValue
+        )
         XCTAssertFalse(P.canManageParcel(parcel: groupParcel, selfId: selfId, groups: []))
         XCTAssertFalse(P.canManageParcel(parcel: groupParcel, selfId: selfId, groups: [member]))
         XCTAssertFalse(P.canManageParcel(parcel: groupParcel, selfId: selfId, groups: [unrelated]))
@@ -67,7 +70,8 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         XCTAssertTrue(P.canManageParcel(parcel: groupParcel, selfId: selfId, groups: [returns]))
         // Session moderator alone never manages a parcel.
         let moderator = ParcelAdminGroup(
-            id: groupId, powers: ParcelGroupPowers.sessionModerator.rawValue)
+            id: groupId, powers: ParcelGroupPowers.sessionModerator.rawValue
+        )
         XCTAssertFalse(P.canManageParcel(parcel: groupParcel, selfId: selfId, groups: [moderator]))
     }
 
@@ -75,7 +79,8 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         // Owner record stale, groupId names the owning group.
         let deeded = parcel(6, owner: otherId, group: groupId, groupOwned: true)
         let officer = ParcelAdminGroup(
-            id: groupId, powers: ParcelGroupPowers.landChangeIdentity.rawValue)
+            id: groupId, powers: ParcelGroupPowers.landChangeIdentity.rawValue
+        )
         XCTAssertTrue(P.canManageParcel(parcel: deeded, selfId: selfId, groups: [officer]))
         // Group-set but individually owned: no group authority.
         let groupSet = parcel(7, owner: otherId, group: groupId, groupOwned: false)
@@ -100,7 +105,8 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
     func testPerActionGatingFixesAnyBitGrantsAll() {
         let groupParcel = parcel(9, owner: groupId, group: groupId, groupOwned: true)
         let identityOnly = [ParcelAdminGroup(
-            id: groupId, powers: ParcelGroupPowers.landChangeIdentity.rawValue)]
+            id: groupId, powers: ParcelGroupPowers.landChangeIdentity.rawValue
+        )]
         XCTAssertTrue(P.canPerform(.editIdentity, parcel: groupParcel,
                                    selfId: selfId, groups: identityOnly))
         XCTAssertFalse(P.canPerform(.returnNonGroup, parcel: groupParcel,
@@ -110,7 +116,8 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         XCTAssertFalse(P.canPerform(.terraform, parcel: groupParcel,
                                     selfId: selfId, groups: identityOnly))
         let adminOnly = [ParcelAdminGroup(
-            id: groupId, powers: ParcelGroupPowers.landAdmin.rawValue)]
+            id: groupId, powers: ParcelGroupPowers.landAdmin.rawValue
+        )]
         XCTAssertTrue(P.canPerform(.editIdentity, parcel: groupParcel,
                                    selfId: selfId, groups: adminOnly))
         XCTAssertFalse(P.canPerform(.returnGroupOwned, parcel: groupParcel,
@@ -153,12 +160,15 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         XCTAssertEqual(wait.outcome(revision: 8, parcelLocalId: 42, nowMonotonic: 105),
                        .timedOut)
         XCTAssertEqual(ParcelSaveSyncWait.message(
-            for: .confirmed, confirmedMessage: P.savedMessage), P.savedMessage)
+            for: .confirmed, confirmedMessage: P.savedMessage
+        ), P.savedMessage)
         XCTAssertEqual(ParcelSaveSyncWait.message(
-            for: .timedOut, confirmedMessage: P.savedMessage), P.saveTimeoutMessage)
+            for: .timedOut, confirmedMessage: P.savedMessage
+        ), P.saveTimeoutMessage)
         XCTAssertEqual(ParcelSaveSyncWait.message(
-            for: .notAuthorized, confirmedMessage: P.savedMessage),
-            P.notAuthorizedMessage)
+            for: .notAuthorized, confirmedMessage: P.savedMessage
+        ),
+        P.notAuthorizedMessage)
         XCTAssertEqual(ParcelSaveSyncWait.timeoutSeconds, 5.0)
     }
 }

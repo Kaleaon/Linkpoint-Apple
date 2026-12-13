@@ -3,13 +3,12 @@
 // UNVERIFIED-ON-APPLE: no Xcode here, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SsaoGraphicsSettingsTests: XCTestCase {
-
     func testKeysLabelsAndByKeyFallback() {
         XCTAssertEqual(SsaoQuality.allCases.map(\.key), ["off", "low", "medium", "high"])
         XCTAssertEqual(SsaoQuality.medium.shortLabel, "Med")
@@ -84,7 +83,8 @@ final class SsaoGraphicsSettingsTests: XCTestCase {
         XCTAssertEqual(throttled.reason, .thermalThrottled)
         let userOff = WorldRenderOptimization.resolveSsao(
             quality: .off, batterySaverEnabled: true, lowPowerModeEnabled: true,
-            thermalTier: .throttled, isSceneActive: false)
+            thermalTier: .throttled, isSceneActive: false
+        )
         XCTAssertEqual(userOff.reason, .userOff)
     }
 
@@ -109,7 +109,8 @@ final class SsaoGraphicsSettingsTests: XCTestCase {
         XCTAssertEqual(capped.reason, .drawableCap)
         let atCap = WorldRenderOptimization.resolveSsao(
             quality: .high,
-            drawableLongEdgePixels: WorldRenderOptimization.ssaoFullResolutionMaxLongEdgePixels)
+            drawableLongEdgePixels: WorldRenderOptimization.ssaoFullResolutionMaxLongEdgePixels
+        )
         XCTAssertEqual(atCap.resolution, 1.0, accuracy: 0.001)
     }
 

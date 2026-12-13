@@ -3,9 +3,9 @@
 // Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class FireTriggerZoomPolicyTests: XCTestCase {
@@ -22,7 +22,8 @@ final class FireTriggerZoomPolicyTests: XCTestCase {
             leftTrigger: lt, rightTrigger: rt,
             zoomInButton: zoomIn, zoomOutButton: zoomOut,
             heldZoomIn: heldIn, heldZoomOut: heldOut,
-            keyboardZoomInHeld: keyboardIn)
+            keyboardZoomInHeld: keyboardIn
+        )
     }
 
     func testPartialRightTriggerZoomsButIsSuppressedWithoutIt() {
@@ -79,42 +80,52 @@ final class FireTriggerZoomPolicyTests: XCTestCase {
     func testResolveActiveZoomRateSuppressesOnlyWhenTriggerIsFire() {
         XCTAssertEqual(P.resolveActiveZoomRate(
             zoomDelta: 0.85, zoomDeltaWithoutRightTrigger: 0,
-            uiZoom: 0, isMouselook: false, scriptButtonCapture: false),
-            0.85, accuracy: 0.0001)
+            uiZoom: 0, isMouselook: false, scriptButtonCapture: false
+        ),
+        0.85, accuracy: 0.0001)
         XCTAssertEqual(P.resolveActiveZoomRate(
             zoomDelta: 0.85, zoomDeltaWithoutRightTrigger: 0,
-            uiZoom: 0, isMouselook: true, scriptButtonCapture: false),
-            0, accuracy: 0.0001)
+            uiZoom: 0, isMouselook: true, scriptButtonCapture: false
+        ),
+        0, accuracy: 0.0001)
         XCTAssertEqual(P.resolveActiveZoomRate(
             zoomDelta: 0.85, zoomDeltaWithoutRightTrigger: 0,
-            uiZoom: -1, isMouselook: false, scriptButtonCapture: true),
-            -1, accuracy: 0.0001)
+            uiZoom: -1, isMouselook: false, scriptButtonCapture: true
+        ),
+        -1, accuracy: 0.0001)
         XCTAssertEqual(P.resolveActiveZoomRate(
             zoomDelta: 0.1, zoomDeltaWithoutRightTrigger: -0.75,
-            uiZoom: 0, isMouselook: true, scriptButtonCapture: false),
-            -0.75, accuracy: 0.0001)
+            uiZoom: 0, isMouselook: true, scriptButtonCapture: false
+        ),
+        -0.75, accuracy: 0.0001)
         XCTAssertEqual(P.resolveActiveZoomRate(
             zoomDelta: 1, zoomDeltaWithoutRightTrigger: 1,
-            uiZoom: 0, isMouselook: false, scriptButtonCapture: true),
-            1, accuracy: 0.0001)
+            uiZoom: 0, isMouselook: false, scriptButtonCapture: true
+        ),
+        1, accuracy: 0.0001)
     }
 
     func testPrimaryFireGating() {
         XCTAssertTrue(P.primaryFireActive(
             hardwarePrimaryFire: true, isMouselook: false,
-            scriptButtonCapture: false, rightTriggerPressed: false))
+            scriptButtonCapture: false, rightTriggerPressed: false
+        ))
         XCTAssertFalse(P.primaryFireActive(
             hardwarePrimaryFire: false, isMouselook: false,
-            scriptButtonCapture: false, rightTriggerPressed: true))
+            scriptButtonCapture: false, rightTriggerPressed: true
+        ))
         XCTAssertTrue(P.primaryFireActive(
             hardwarePrimaryFire: false, isMouselook: true,
-            scriptButtonCapture: false, rightTriggerPressed: true))
+            scriptButtonCapture: false, rightTriggerPressed: true
+        ))
         XCTAssertTrue(P.primaryFireActive(
             hardwarePrimaryFire: false, isMouselook: false,
-            scriptButtonCapture: true, rightTriggerPressed: true))
+            scriptButtonCapture: true, rightTriggerPressed: true
+        ))
         XCTAssertFalse(P.primaryFireActive(
             hardwarePrimaryFire: false, isMouselook: true,
-            scriptButtonCapture: false, rightTriggerPressed: false))
+            scriptButtonCapture: false, rightTriggerPressed: false
+        ))
     }
 
     func testFireTouchConsumedForWholeLifetime() {

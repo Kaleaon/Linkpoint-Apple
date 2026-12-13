@@ -44,7 +44,6 @@ import Foundation
 /// libwebrtc `webrtc::AudioProcessing::Config`.
 /// (`VoiceApmConfig.kt:52-113`.)
 struct VoiceApmConfig: Equatable {
-
     /// `echo_canceller.enabled` — the viewer's `VoiceEchoCancellation`.
     var echoCancellerEnabled: Bool
     /// `echo_canceller.mobile_mode` — always false (the viewer never enables it).

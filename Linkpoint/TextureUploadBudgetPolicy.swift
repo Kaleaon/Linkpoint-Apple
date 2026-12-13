@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Texture upload budget, monotonic nanoClock (cycle 525)
+
 //
 // Android PR #359 nanoClock slice f043f78e (shipped
 // v2.0.0.433): TextureUploadBudget gained an injectable
@@ -69,7 +70,6 @@ import Foundation
 // UNVERIFIED-ON-APPLE (no Xcode on this VM; Appetize owed).
 
 final class TextureUploadBudget {
-
     static let defaultMaxUploadsPerFrame = 8
     static let defaultMaxPreloadUploadsPerFrame = 4
     static let defaultMaxBytesPerFrame: Int64 = 4 * 1024 * 1024
@@ -132,7 +132,8 @@ final class TextureUploadBudget {
             maxUploads: configuredMaxUploads,
             maxPreloadUploads: configuredMaxPreloadUploads,
             maxBytes: configuredMaxBytes,
-            timeBudgetNs: configuredTimeBudgetNs)
+            timeBudgetNs: configuredTimeBudgetNs
+        )
     }
 
     func configure(
@@ -155,7 +156,8 @@ final class TextureUploadBudget {
             maxUploads: activeMaxUploads,
             maxPreloadUploads: activeMaxPreloadUploads,
             maxBytes: activeMaxBytes,
-            nowNanos: nanoClock())
+            nowNanos: nanoClock()
+        )
     }
 
     func beginFrame(
@@ -169,7 +171,8 @@ final class TextureUploadBudget {
             maxUploads: maxUploads,
             maxPreloadUploads: maxPreloadUploads,
             maxBytes: maxBytes,
-            timeBudgetNs: timeBudgetNs)
+            timeBudgetNs: timeBudgetNs
+        )
         frameStartNs = nowNanos
         uploadsThisFrame = 0
         bytesUploadedThisFrame = 0
@@ -224,8 +227,8 @@ final class TextureUploadBudget {
         // Saturating add: a hostile estimate must not trap.
         bytesUploadedThisFrame =
             add > Int64.max - bytesUploadedThisFrame
-            ? Int64.max
-            : bytesUploadedThisFrame + add
+                ? Int64.max
+                : bytesUploadedThisFrame + add
     }
 
     func markDeferred() {
@@ -250,7 +253,6 @@ final class TextureUploadBudget {
 /// can never read different clocks). MetalWorldRenderer
 /// owns the live instance (G-525-1).
 final class TextureUploadFrameCoordinator {
-
     let nanoClock: TextureUploadBudget.NanoClock
     let budget: TextureUploadBudget
 

@@ -206,10 +206,12 @@ enum InventoryFetchFallbackPolicy {
             UdpInventoryFetchBatch(
                 ownerId: request.ownerId,
                 sortOrder: request.sortOrder,
-                folderIds: Array(folders[start..<min(
-                    start + maxFoldersPerUdpBatch, folders.count)]),
+                folderIds: Array(folders[start ..< min(
+                    start + maxFoldersPerUdpBatch, folders.count
+                )]),
                 fetchFolders: request.fetchFolders,
-                fetchItems: request.fetchItems)
+                fetchItems: request.fetchItems
+            )
         }
     }
 }
@@ -253,7 +255,8 @@ struct InventoryFetchCoordinator: Equatable {
         case .denied:
             fallbackIssued.insert(key)
             return (.udpFallback(
-                InventoryFetchFallbackPolicy.udpBatches(request)), ticket)
+                InventoryFetchFallbackPolicy.udpBatches(request)
+            ), ticket)
         }
     }
 

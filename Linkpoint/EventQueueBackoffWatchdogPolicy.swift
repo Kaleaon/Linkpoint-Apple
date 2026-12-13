@@ -116,13 +116,14 @@ enum EventQueueBackoffWatchdogPolicy {
                 && max(activeElapsedMs, 0) >= minHeldPollMs {
                 return .heldPollContinue
             }
-            if (200..<300).contains(status) { return .deliverAndContinue }
+            if (200 ..< 300).contains(status) { return .deliverAndContinue }
         }
         let failures = max(failuresBefore, 0) + 1
         if failures >= maxTransientFailures { return .maxFailures }
         return .transientFailure(
             failures: failures,
-            backoffMs: transientBackoffMs(failures: failures, baseBackoffMs: base))
+            backoffMs: transientBackoffMs(failures: failures, baseBackoffMs: base)
+        )
     }
 
     // MARK: - Seed-capability fetch retry (startCaps loop)
@@ -174,7 +175,8 @@ enum EventQueueBackoffWatchdogPolicy {
         return .retry(
             attempt: attempt,
             backoffMs: seedBackoffMs(failures: attempt, baseBackoffMs: base),
-            shouldLogRetry: attempt == 1 || attempt % 5 == 0)
+            shouldLogRetry: attempt == 1 || attempt % 5 == 0
+        )
     }
 
     // MARK: - Watchdog liveness (checkEventQueueLiveness)

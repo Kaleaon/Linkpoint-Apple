@@ -55,7 +55,6 @@ import Foundation
 /// step (c)+(d)) — the Swift mirror of the trunk
 /// `WaterRenderLayers`.
 enum WaterRenderLayers {
-
     /// Bit index of the water layer.
     static let waterLayer = 1
 

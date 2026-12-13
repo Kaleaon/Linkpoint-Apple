@@ -29,15 +29,21 @@ All four are fixed in the repo now (see the commit that added this file).
 
 ### Option A — GitHub Actions (no Mac needed)
 
-Run the **Appetize package** workflow (`.github/workflows/appetize.yml`,
-also runs on pushes to `main` that touch `Linkpoint/` or `scripts/`).
-It runs on a macOS runner, caches SwiftPM (`.build`), Gradle/Kotlin-Native,
+Run the **Appetize package** workflow (`.github/workflows/appetize.yml`),
+which triggers on manual `workflow_dispatch`, on pushes to `main` touching
+`Linkpoint/**`, `LinkpointTests/**`, `Package.swift`, `linkpoint-base.rev`,
+`scripts/**`, `materials/**`, or `.github/workflows/appetize.yml`, and on every
+pull request. On pull requests, a lightweight Linux `detect-changes` job inspects
+changed files and skips the macOS `package` job for documentation-only or
+other non-build edits, while the `ci-gate` (**CI gate**) job always runs to
+report a completed status check so branch protection does not stall. When the
+macOS `package` job runs, it caches SwiftPM (`.build`), Gradle/Kotlin-Native,
 and Xcode `DerivedData`, builds the `linkpoint_base` XCFramework from
 `Kaleaon/linkpoint-base`, builds the simulator app unsigned into a shared
-`DerivedData` directory, zips and verifies it, runs `LinkpointTests`
-against that same build without recompiling `Linkpoint.app`, and uploads
-**`Linkpoint.appetize.zip`** as the `linkpoint-appetize` artifact.
-Download the artifact, then upload it at https://appetize.io/upload
+`DerivedData` directory, zips and verifies it, runs `LinkpointTests` against
+that same build without recompiling `Linkpoint.app`, and uploads
+**`Linkpoint.appetize.zip`** as the `linkpoint-appetize` artifact. Download the
+artifact, then upload it at https://appetize.io/upload
 
 If the repository secret `APPETIZE_API_TOKEN` is set, the workflow also
 uploads the zip to Appetize directly (creating a new app, or updating

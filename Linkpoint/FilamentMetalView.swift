@@ -8,19 +8,22 @@
 // `LodDebugSnapshot` and `SceneDiagnosticsSnapshot` back to `SessionBridge`.
 
 import QuartzCore
+import simd
 import SwiftUI
 import UIKit
-import simd
 
 /// Native UIKit view whose backing layer is `CAMetalLayer` for Filament 1.81 Metal.
 final class FilamentMetalHostView: UIView {
-    override class var layerClass: AnyClass {
+    override static var layerClass: AnyClass {
         CAMetalLayer.self
     }
 
     var metalLayer: CAMetalLayer {
-        // Safe because `layerClass` returns `CAMetalLayer.self`.
-        layer as! CAMetalLayer
+        // Guaranteed because `layerClass` returns `CAMetalLayer.self`.
+        guard let metal = layer as? CAMetalLayer else {
+            preconditionFailure("FilamentMetalHostView requires a CAMetalLayer backing layer")
+        }
+        return metal
     }
 
     private var metalBridge: LPFilamentMetalHostBridge?

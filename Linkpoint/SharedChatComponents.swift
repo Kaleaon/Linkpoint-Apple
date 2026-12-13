@@ -26,8 +26,8 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 
     let lines: [Entry]
     let emptyMessage: String
-    var transcriptAccessibilityIdentifier: String? = nil
-    var onOpenProfile: ((Entry) -> Void)? = nil
+    var transcriptAccessibilityIdentifier: String?
+    var onOpenProfile: ((Entry) -> Void)?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -159,9 +159,9 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 struct ChatMessageComposerView: View {
     let hint: String
     var failureMessage: String = "Could not send message. Check your connection and try again."
-    var mentionCandidatesProvider: ((String) -> [String])? = nil
-    var textFieldAccessibilityIdentifier: String? = nil
-    var sendButtonAccessibilityIdentifier: String? = nil
+    var mentionCandidatesProvider: ((String) -> [String])?
+    var textFieldAccessibilityIdentifier: String?
+    var sendButtonAccessibilityIdentifier: String?
     let onSend: (String) -> Bool
 
     @State private var text = ""

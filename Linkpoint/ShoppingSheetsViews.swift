@@ -119,7 +119,8 @@ struct ObjectBuySheetView: View {
         .padding(.vertical, 10)
         .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         .linkpointPoliteStatus(
-            "Remaining: \(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))")
+            "Remaining: \(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))"
+        )
         .accessibilityIdentifier("object_buy_balance_strip")
     }
 
@@ -178,9 +179,10 @@ struct ObjectBuySheetView: View {
             Image(systemName: "archivebox")
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.deliverySummary(
-                saleType: saleType, objectName: objectName))
-                .linkpointFont(.subheadline)
-                .foregroundStyle(.secondary)
+                saleType: saleType, objectName: objectName
+            ))
+            .linkpointFont(.subheadline)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -193,7 +195,8 @@ struct ObjectBuySheetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             .linkpointPoliteStatus(
-                ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance))
+                ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
+            )
             .accessibilityIdentifier("object_buy_insufficient_balance")
     }
 
@@ -206,7 +209,8 @@ struct ObjectBuySheetView: View {
                 .accessibilityIdentifier("object_buy_cancel")
             Button {
                 guard ObjectBuySheetLogic.confirmEnabled(
-                    submitting: submitting, balance: balance, price: price)
+                    submitting: submitting, balance: balance, price: price
+                )
                 else { return }
                 submitting = true
                 feedbackError = nil
@@ -217,7 +221,8 @@ struct ObjectBuySheetView: View {
                         feedbackError = error
                     } else {
                         onPurchased(ObjectBuySheetLogic.purchasedMessage(
-                            name: objectName, price: price))
+                            name: objectName, price: price
+                        ))
                         onDismiss()
                     }
                 }
@@ -227,7 +232,8 @@ struct ObjectBuySheetView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(!ObjectBuySheetLogic.confirmEnabled(
-                submitting: submitting, balance: balance, price: price))
+                submitting: submitting, balance: balance, price: price
+            ))
             .accessibilityIdentifier("object_buy_confirm")
         }
     }
@@ -302,7 +308,8 @@ struct ContentsActionsView: View {
             ContentsActionsPolicy.deleteConfirmTitle,
             isPresented: Binding(
                 get: { confirmRemoveItem != nil },
-                set: { if !$0 { confirmRemoveItem = nil } })
+                set: { if !$0 { confirmRemoveItem = nil } }
+            )
         ) {
             Button("Remove", role: .destructive) {
                 if let item = confirmRemoveItem { onRemoveItem(item) }
@@ -313,7 +320,8 @@ struct ContentsActionsView: View {
                 .accessibilityIdentifier("contents_delete_cancel")
         } message: {
             Text(ContentsActionsPolicy.deleteConfirmText(
-                name: confirmRemoveItem?.name ?? ""))
+                name: confirmRemoveItem?.name ?? ""
+            ))
         }
     }
 }

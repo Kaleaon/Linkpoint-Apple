@@ -158,7 +158,8 @@ enum FilamentRendererSafetyPolicy {
             keptRetired: kept,
             purgedZeroHandle: purged,
             toDestroy: destroy,
-            batchCallbackFires: !destroy.isEmpty || !purged.isEmpty)
+            batchCallbackFires: !destroy.isEmpty || !purged.isEmpty
+        )
     }
 
     /// Batch destroy re-checks each handle: only still-live
@@ -223,7 +224,8 @@ enum FilamentRendererSafetyPolicy {
             targetIsWhitePlaceholder: !valid,
             clearUseFlag: !valid,
             trackReplacement: valid && !replacementIsWhite
-                && !replacementIsWhiteCubemap)
+                && !replacementIsWhiteCubemap
+        )
     }
 
     /// Texture slots validated before keying/binding per factory.

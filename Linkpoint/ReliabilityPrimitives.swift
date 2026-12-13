@@ -158,11 +158,11 @@ final class ActionErrorFeedbackState: ObservableObject {
 struct ActionErrorBanner: View {
     let message: String
     var retryLabel: String = "Retry"
-    var onRetry: (() -> Void)? = nil
-    var onDismiss: (() -> Void)? = nil
-    var messageAccessibilityIdentifier: String? = nil
-    var retryAccessibilityIdentifier: String? = nil
-    var dismissAccessibilityIdentifier: String? = nil
+    var onRetry: (() -> Void)?
+    var onDismiss: (() -> Void)?
+    var messageAccessibilityIdentifier: String?
+    var retryAccessibilityIdentifier: String?
+    var dismissAccessibilityIdentifier: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

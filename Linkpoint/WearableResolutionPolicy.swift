@@ -27,11 +27,11 @@ enum WearableResolutionPolicy {
     static let assetClothing = 5
     static let assetObject = 6
     static let assetBodyPart = 13
-    static let assetLink = 24        // AT_LINK
-    static let assetLinkFolder = 25  // AT_LINK_FOLDER
+    static let assetLink = 24 // AT_LINK
+    static let assetLinkFolder = 25 // AT_LINK_FOLDER
     static let assetMesh = 49
     static let invTypeWearable = 18
-    static let outfitAttachPoint = 0x80  // wearOutfit; was 0
+    static let outfitAttachPoint = 0x80 // wearOutfit; was 0
 
     enum Slot: Int, CaseIterable, Equatable {
         case shape = 0, skin, hair, eyes, shirt, pants, shoes
@@ -60,14 +60,17 @@ enum WearableResolutionPolicy {
             case .universal: return "Universal BoM"
             }
         }
+
         // SHAPE/SKIN/HAIR/EYES only (codes 0...3).
         var isBodyPart: Bool { code <= 3 }
         var isBomLayer: Bool {
             self == .alpha || self == .tattoo || self == .universal
         }
+
         static func fromCode(_ code: Int) -> Slot? {
             Slot(rawValue: code)
         }
+
         // Kotlin name.lowercase() for RLVa layer names.
         var rlvaLayerName: String {
             String(describing: self).lowercased()
@@ -80,7 +83,7 @@ enum WearableResolutionPolicy {
         var assetType: Int
         var invType: Int
         var description: String = ""
-        var assetId: UUID? = nil
+        var assetId: UUID?
         var flags: Int = 0
 
         var isLink: Bool { assetType == 24 || assetType == 25 }
@@ -94,7 +97,7 @@ enum WearableResolutionPolicy {
     struct Worn: Equatable {
         var slot: Slot
         var itemId: UUID
-        var assetId: UUID = UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0))
+        var assetId: UUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         var name: String = ""
         var isMandatoryBodyPart: Bool { slot.isBodyPart }
     }
@@ -160,7 +163,7 @@ enum WearableResolutionPolicy {
             case 22: return 49
             case 25: return 56
             case 26: return 57
-            default: return resolved.assetType  // 24
+            default: return resolved.assetType // 24
             }
         }
 
@@ -184,7 +187,7 @@ enum WearableResolutionPolicy {
             case 24:
                 guard resolved.invType == 18 else { return nil }
                 let code = resolved.flags & 0xFF
-                return (0...16).contains(code)
+                return (0 ... 16).contains(code)
                     ? Slot.fromCode(code) : nil
             default:
                 return nil
@@ -257,7 +260,7 @@ enum WearableResolutionPolicy {
 
     enum OutfitClass: Equatable {
         case wearable(Slot)
-        case attachment  // effective 6 or 49, attach pt 0x80
+        case attachment // effective 6 or 49, attach pt 0x80
         case ignored
     }
 
@@ -266,7 +269,8 @@ enum WearableResolutionPolicy {
         _ item: Item, inventory: Inventory, worn: [Worn]
     ) -> OutfitClass {
         if let slot = resolveWearableSlot(
-            item, inventory: inventory, worn: worn) {
+            item, inventory: inventory, worn: worn
+        ) {
             return .wearable(slot)
         }
         let eff = inventory.effectiveAssetType(item)
@@ -274,9 +278,9 @@ enum WearableResolutionPolicy {
     }
 
     enum CofStaleDecision: Equatable {
-        case staleLink          // remove COF link only
-        case keep               // body part / carried over / other
-        case detachAndStale     // detach target, remove link
+        case staleLink // remove COF link only
+        case keep // body part / carried over / other
+        case detachAndStale // detach target, remove link
     }
 
     // wearOutfit(replace) COF sweep, exact branch order
@@ -297,7 +301,8 @@ enum WearableResolutionPolicy {
         let targetId = inventory.linkTargetId(entry)
         if incomingTargetIds.contains(targetId) { return .keep }
         let slot = resolveWearableSlot(
-            entry, inventory: inventory, worn: worn)
+            entry, inventory: inventory, worn: worn
+        )
         let eff = inventory.effectiveAssetType(entry)
         if slot != nil || eff == 5 { return .staleLink }
         if eff == 6 || eff == 49 { return .detachAndStale }
@@ -314,13 +319,14 @@ enum WearableResolutionPolicy {
         let resolved = inventory.resolveItem(item)
         // d5c1e82b: a still-unresolved AT_LINK records the null
         // UUID, never the link's own assetId (its target id).
-        let nullId = UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0))
+        let nullId = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         return Worn(
             slot: slot,
             itemId: inventory.linkTargetId(item),
             assetId: resolved.assetType == assetLink
                 ? nullId : (resolved.assetId ?? nullId),
-            name: isBlank(resolved.name) ? slot.label : resolved.name)
+            name: isBlank(resolved.name) ? slot.label : resolved.name
+        )
     }
 
     enum TakeOffRoute: Equatable {
@@ -342,12 +348,15 @@ enum WearableResolutionPolicy {
     ) -> TakeOffRoute {
         if isBodyPartItem(item, inventory: inventory, worn: worn) {
             let slot = resolveWearableSlot(
-                item, inventory: inventory, worn: worn)
+                item, inventory: inventory, worn: worn
+            )
             return .refuseBodyPart(
-                notice: bodyPartRemovalNotice(slot: slot))
+                notice: bodyPartRemovalNotice(slot: slot)
+            )
         }
         guard isWearableItem(
-            item, inventory: inventory, worn: worn) else {
+            item, inventory: inventory, worn: worn
+        ) else {
             return .detachTarget
         }
         return item.id == inventory.linkTargetId(item)
@@ -360,6 +369,7 @@ enum WearableResolutionPolicy {
         "Cannot remove required body part "
             + "(\(slot?.label ?? "Body part")) without a replacement"
     }
+
     static func rlvaRemovalNotice(slot: Slot) -> String {
         "Removing \(slot.label) is restricted by RLVa"
     }
@@ -370,6 +380,7 @@ enum WearableResolutionPolicy {
         case wearResolved
         case rezTarget
     }
+
     static func attachRoute(
         _ item: Item, inventory: Inventory
     ) -> AttachRoute {
@@ -410,9 +421,10 @@ enum WearableResolutionPolicy {
                 targetId: targetId,
                 invType: linkInvType(item, inventory: inventory),
                 name: isBlank(resolved.name) ? item.name : resolved.name,
-                description: resolved.description))
+                description: resolved.description
+            ))
         }
-        let nullId = UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0))
+        let nullId = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         for entry in worn {
             if entry.itemId == nullId { continue }
             if !seen.insert(entry.itemId).inserted { continue }
@@ -421,7 +433,8 @@ enum WearableResolutionPolicy {
                 ? entry.name : (resolved?.name ?? entry.slot.label)
             links.append(SavedOutfitLink(
                 targetId: entry.itemId, invType: 18, name: label,
-                description: resolved?.description ?? ""))
+                description: resolved?.description ?? ""
+            ))
         }
         return links
     }

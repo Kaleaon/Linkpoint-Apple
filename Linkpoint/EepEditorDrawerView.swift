@@ -9,7 +9,7 @@ import SwiftUI
 /// confirmation alerts, and clean Revert back to region environment.
 struct EepEditorDrawerView: View {
     @Binding var sessionState: EepEditorSessionState
-    var worldInput: WorldInputController? = nil
+    var worldInput: WorldInputController?
     var onPreviewLocal: (EepLocalPreviewPayload) -> Void = { _ in }
     var onRevert: () -> Void = {}
     var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
@@ -18,7 +18,7 @@ struct EepEditorDrawerView: View {
 
     @Environment(\.linkpointTheme) private var theme
     @FocusState private var isAssetNameFocused: Bool
-    @State private var activeConfirmation: EepGridApplyConfirmation? = nil
+    @State private var activeConfirmation: EepGridApplyConfirmation?
 
     var body: some View {
         let radii = ThemedToolChromeGeometry.panelCornerRadii(
@@ -39,14 +39,15 @@ struct EepEditorDrawerView: View {
             showBody: !sessionState.isCollapsed,
             headerActions: {
                 peekToggleButton
+            },
+            content: {
+                tabBar
+                scrollableControls
+                statusFeedback
+                Divider()
+                actionFooter
             }
-        ) {
-            tabBar
-            scrollableControls
-            statusFeedback
-            Divider()
-            actionFooter
-        }
+        )
         .background(.ultraThinMaterial, in: shape)
         .accessibilityIdentifier("eep_editor_drawer")
         .onChange(of: isAssetNameFocused) { _, focused in

@@ -58,12 +58,15 @@ enum HudMeasuredSlot {
     static func isCompactPhone(viewportWidth: Double) -> Bool {
         clean(viewportWidth) < compactPhoneMaxWidth
     }
+
     static func usesNarrowActionRows(viewportWidth: Double) -> Bool {
         clean(viewportWidth) < narrowActionStackMaxWidth
     }
+
     static func usesCompactMinimap(viewportWidth: Double) -> Bool {
         clean(viewportWidth) < compactMinimapMaxWidth
     }
+
     static func usesCompactChatBar(viewportWidth: Double) -> Bool {
         clean(viewportWidth) < compactChatBarMaxWidth
     }
@@ -164,6 +167,7 @@ struct HudSlotRect: Equatable {
         left < other.right && right > other.left
             && top < other.bottom && bottom > other.top
     }
+
     func verticalGap(to below: HudSlotRect) -> Double { below.top - bottom }
     func horizontalGap(to rightward: HudSlotRect) -> Double { rightward.left - right }
 
@@ -236,17 +240,20 @@ enum HudMeasuredSlotLayout {
             .clamped(minX: usableLeft, minY: topInset, maxX: usableRight, maxY: max(h, topInset))
 
         let endPadding = HudMeasuredSlot.topStartEndPadding(
-            measuredTopEndWidth: topEndWidth + edge + trail)
+            measuredTopEndWidth: topEndWidth + edge + trail
+        )
         let contentHeight = HudMeasuredSlot.clean(topStartContentHeight)
         let topStart: HudSlotRect? = zenMode ? nil : HudSlotRect(
             left: usableLeft + edge, top: topInset + edge,
             right: w - endPadding,
-            bottom: topInset + edge + contentHeight)
-            .clamped(minX: usableLeft, minY: topInset, maxX: usableRight, maxY: max(h, topInset))
+            bottom: topInset + edge + contentHeight
+        )
+        .clamped(minX: usableLeft, minY: topInset, maxX: usableRight, maxY: max(h, topInset))
 
         let measuredTop = zenMode ? 0 : edge + contentHeight
         let clearance = HudSlotGeometry.topClearance(
-            measuredTopHudHeight: measuredTop, safeAreaTop: topInset)
+            measuredTopHudHeight: measuredTop, safeAreaTop: topInset
+        )
 
         let banner: HudSlotRect? = bannerActive ? {
             let bannerW = min(max(w - 24, 0), HudMeasuredSlot.bannerMaxWidth)
@@ -264,7 +271,8 @@ enum HudMeasuredSlotLayout {
                 hudTopClearance: clearance,
                 measuredBannerHeight: bannerActive ? bannerHeight : 0,
                 isCompactPhone: HudMeasuredSlot.isCompactPhone(viewportWidth: w),
-                bannerActive: bannerActive)
+                bannerActive: bannerActive
+            )
             let right = usableRight - 10
             return HudSlotRect(left: right - size.width, top: top,
                                right: right, bottom: top + size.height)
@@ -333,10 +341,15 @@ enum HudMeasuredSlotLayout {
                 if hudAdjustActive { rows += 2 }
             }
             let rowWidth: Double
-            if hasWornHud && hudAdjustActive { rowWidth = 166 }
-            else if !isSeated { rowWidth = 158 }
-            else if hasWornHud { rowWidth = 162 }
-            else { rowWidth = 156 }
+            if hasWornHud && hudAdjustActive {
+                rowWidth = 166
+            } else if !isSeated {
+                rowWidth = 158
+            } else if hasWornHud {
+                rowWidth = 162
+            } else {
+                rowWidth = 156
+            }
             action = (rowWidth, Double(rows) * 48 + Double(max(rows - 1, 0)) * 6)
         } else {
             var rows = 1
@@ -362,7 +375,8 @@ enum HudMeasuredSlotLayout {
             hudBottomClearance: bottomClearance,
             measuredMovementPadHeight: pad.1,
             measuredActionClusterHeight: action.1,
-            isCompactPhone: compact, bottomClustersVisible: true)
+            isCompactPhone: compact, bottomClustersVisible: true
+        )
         let stand: HudSlotRect? = isSeated ? {
             let standW = 128.0, standH = 48.0
             let left = (w - standW) / 2

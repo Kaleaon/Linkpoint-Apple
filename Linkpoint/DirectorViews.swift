@@ -216,7 +216,7 @@ struct DirectorView: View {
                         get: { cameraDirectorStore.directorPlayheadSeconds },
                         set: { cameraDirectorStore.directorScrub(to: $0) }
                     ),
-                    range: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
+                    range: 0 ... (track.totalDuration() > 0 ? track.totalDuration() : 1),
                     step: 0.1,
                     formatValue: { "\(formatTime($0)) / \(formatTime(track.totalDuration()))" }
                 )
@@ -343,7 +343,7 @@ struct DirectorView: View {
                             get: { kf.timeSeconds },
                             set: { cameraDirectorStore.directorMoveKeyframe(id: kf.id, to: $0) }
                         ),
-                        range: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
+                        range: (prevTime ?? 0) + 0.001 ... (nextTime ?? kf.timeSeconds + 60),
                         step: 0.1,
                         formatValue: { formatTime($0) }
                     )
@@ -357,7 +357,7 @@ struct DirectorView: View {
                             get: { kf.durationSeconds },
                             set: { cameraDirectorStore.directorSetSegmentDuration(index: index, seconds: $0) }
                         ),
-                        in: 0.5...60,
+                        in: 0.5 ... 60,
                         step: 0.5
                     )
                     .accessibilityLabel("Segment duration, \(formatTime(kf.durationSeconds))")
@@ -375,7 +375,7 @@ struct DirectorView: View {
                         get: { Double(kf.fovRadians) * 180.0 / Double.pi },
                         set: { cameraDirectorStore.directorSetKeyframeFov(id: kf.id, degrees: $0) }
                     ),
-                    range: 30...120,
+                    range: 30 ... 120,
                     step: 1,
                     unit: .degrees
                 )
@@ -461,7 +461,7 @@ struct DirectorView: View {
                             get: { track.totalDuration() },
                             set: { cameraDirectorStore.directorSetTotalDuration($0) }
                         ),
-                        in: 1...600,
+                        in: 1 ... 600,
                         step: 1
                     )
                     .accessibilityLabel("Total duration, \(formatTime(track.totalDuration()))")
@@ -473,10 +473,10 @@ struct DirectorView: View {
                         get: { track.lens.focusDistance.map { Double($0) } },
                         set: { cameraDirectorStore.directorSetFocusDistance($0.map { Float($0) }) }
                     ), format: .number)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 90)
-                    .accessibilityLabel("Focus distance in metres, blank for lock target")
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                        .accessibilityLabel("Focus distance in metres, blank for lock target")
                 }
                 // Blank focus distance follows lock target (D66.13); overlays need 3D view.
                 Text(LocalizedStringKey("director.track.focus_note"))

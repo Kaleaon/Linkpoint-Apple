@@ -100,11 +100,11 @@ enum InlineChatLinkParser {
                 while end < chars.count && !chars[end].isWhitespace {
                     end += 1
                 }
-                let candidate = String(chars[i..<end])
+                let candidate = String(chars[i ..< end])
                 let trimmed = trimTrailingPunctuation(candidate)
                 if !trimmed.isEmpty, let span = classify(
                     trimmed: trimmed,
-                    utf16Start: String(chars[0..<i]).utf16.count
+                    utf16Start: String(chars[0 ..< i]).utf16.count
                 ) {
                     spans.append(span)
                 }
@@ -122,7 +122,7 @@ enum InlineChatLinkParser {
         for prefix in schemePrefixes + bareHostPrefixes {
             let length = prefix.count
             if start + length <= chars.count,
-               String(chars[start..<(start + length)]).lowercased() == prefix {
+               String(chars[start ..< (start + length)]).lowercased() == prefix {
                 return length
             }
         }
@@ -139,16 +139,18 @@ enum InlineChatLinkParser {
             return InlineChatLinkSpan(
                 utf16Start: utf16Start, utf16EndExclusive: end,
                 rawText: trimmed, url: normalized,
-                kind: .slurl, slurl: dest)
+                kind: .slurl, slurl: dest
+            )
         }
         let lower = trimmed.lowercased()
         if lower.hasPrefix("http://") || lower.hasPrefix("https://"),
            case .valid(let url, _, _) =
-               NotificationCenterPolicy.validateLoadURL(trimmed) {
+           NotificationCenterPolicy.validateLoadURL(trimmed) {
             return InlineChatLinkSpan(
                 utf16Start: utf16Start, utf16EndExclusive: end,
                 rawText: trimmed, url: url,
-                kind: .web, slurl: nil)
+                kind: .web, slurl: nil
+            )
         }
         return nil
     }
@@ -196,7 +198,7 @@ enum InlineChatLinkParser {
             return .slurlConfirmation(url: span.url)
         case .web:
             guard case .valid(let url, _, let host) =
-                    NotificationCenterPolicy.validateLoadURL(span.url)
+                NotificationCenterPolicy.validateLoadURL(span.url)
             else { return nil }
             return .webCaution(url: url, host: host)
         }
@@ -230,7 +232,7 @@ enum InlineChatLinkParser {
     ) -> NotificationRecord? {
         guard span.kind == .web,
               case .valid(let url, _, let host) =
-                  NotificationCenterPolicy.validateLoadURL(span.url)
+              NotificationCenterPolicy.validateLoadURL(span.url)
         else { return nil }
         let sender = (senderName ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -240,7 +242,8 @@ enum InlineChatLinkParser {
             title: "Web link in chat", subtitle: sender,
             body: body, timestampMs: nowMs, status: .unread,
             requiresCaution: true, url: url, host: host,
-            senderName: sender.isEmpty ? nil : sender)
+            senderName: sender.isEmpty ? nil : sender
+        )
     }
 }
 
@@ -299,7 +302,8 @@ struct ChatReadCursorState: Equatable {
     private(set) var nonUnreadLocalIds: Set<Int64> = []
 
     static let nullUUID = UUID(
-        uuidString: "00000000-0000-0000-0000-000000000000")!
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
 
     mutating func reset() {
         localCursorId = 0
@@ -347,14 +351,14 @@ struct ChatReadCursorState: Equatable {
 
     mutating func markImRead(sessionId: UUID, entries: [ChatUnreadEntry]) {
         for entry in entries
-        where entry.channel == .im(sessionId: sessionId) {
+            where entry.channel == .im(sessionId: sessionId) {
             advanceIm(sessionId: sessionId, to: entry.id)
         }
     }
 
     mutating func markGroupRead(groupId: UUID, entries: [ChatUnreadEntry]) {
         for entry in entries
-        where entry.channel == .group(groupId: groupId) {
+            where entry.channel == .group(groupId: groupId) {
             advanceGroup(groupId: groupId, to: entry.id)
         }
     }
