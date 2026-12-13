@@ -1,6 +1,6 @@
 #!/bin/sh
-# Build linkpoint_base.xcframework (iOS Simulator, arm64) from linkpoint-base
-# and install it where the Linkpoint Xcode project links it:
+# Build linkpoint_base.xcframework from linkpoint-base and install it where
+# the Linkpoint Xcode project links it:
 #   Linkpoint/Frameworks/linkpoint_base.xcframework
 #
 # Why this exists: 8 Swift files in this repo `import linkpoint_base`, but
@@ -8,14 +8,15 @@
 # not compile at all. linkpoint-base is a Kotlin Multiplatform project whose
 # iOS targets (iosArm64, iosSimulatorArm64) emit plain .framework bundles —
 # there is no XCFramework Gradle task in base — so this script builds the
-# simulator framework with Gradle and wraps it with xcodebuild.
+# required framework(s) with Gradle and wraps them with xcodebuild.
 #
-# Appetize only needs the simulator slice, and Appetize recommends ARM
-# simulator builds, so this wraps ONLY the iosSimulatorArm64 slice.
-# Add the device slice later for real-device / TestFlight builds.
+# By default this script builds ONLY the iosSimulatorArm64 slice so local
+# Appetize builds stay fast. Pass --with-device to build both iosSimulatorArm64
+# and iosArm64 slices for physical iOS devices, unsigned iphoneos CI, and
+# TestFlight / Release archives.
 #
 # Usage:
-#   scripts/build-linkpoint-base-xcframework.sh [path-to-linkpoint-base]
+#   scripts/build-linkpoint-base-xcframework.sh [--with-device] [path-to-linkpoint-base]
 # Default base location: ../linkpoint-base, then ./linkpoint-base, then a
 # managed shallow checkout of https://github.com/Kaleaon/linkpoint-base at the
 # commit SHA pinned in linkpoint-base.rev into ./build-appetize/linkpoint-base.
@@ -59,19 +60,48 @@ else
   PIN_SOURCE="$PIN_FILE"
 fi
 
-BASE="${1:-}"
+WITH_DEVICE=0
+BASE=""
 MANAGED_CLONE=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --with-device)
+      WITH_DEVICE=1
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--with-device] [path-to-linkpoint-base]"
+      exit 0
+      ;;
+    --*)
+      echo "FAIL: unknown option: $1" >&2
+      echo "Usage: $0 [--with-device] [path-to-linkpoint-base]" >&2
+      exit 1
+      ;;
+    *)
+      if [ -n "$BASE" ]; then
+        echo "FAIL: unexpected extra argument: $1" >&2
+        echo "Usage: $0 [--with-device] [path-to-linkpoint-base]" >&2
+        exit 1
+      fi
+      BASE="$1"
+      ;;
+  esac
+  shift
+done
 if [ -z "$BASE" ]; then
   for cand in "$REPO_ROOT/../linkpoint-base" "$REPO_ROOT/linkpoint-base"; do
     if [ -f "$cand/build.gradle.kts" ]; then BASE="$cand"; break; fi
   done
 fi
+
 if [ -z "$BASE" ]; then
   MANAGED_CLONE=1
   mkdir -p "$WORK"
   BASE="$WORK/linkpoint-base"
-  if [ ! -d "$BASE/.git" ]; then
+  if [ ! -d "$BASE/.git" ] || [ ! -f "$BASE/build.gradle.kts" ]; then
     echo "Fetching pinned linkpoint-base ($PINNED_REF) into $BASE"
+    rm -rf "$BASE"
     mkdir -p "$BASE"
     git -C "$BASE" init -q
     if git -C "$BASE" remote get-url origin >/dev/null 2>&1; then
@@ -120,8 +150,34 @@ if [ "$MANAGED_CLONE" -eq 0 ]; then
   fi
 fi
 echo "Using linkpoint-base at: $BASE (commit $(git -C "$BASE" rev-parse HEAD 2>/dev/null || echo unknown))"
-
 command -v xcodebuild >/dev/null 2>&1 || { echo "FAIL: xcodebuild not found — this step needs macOS + Xcode." >&2; exit 1; }
+
+find_framework() {
+  _target_dir="$1"
+  if [ -d "$_target_dir/releaseFramework/linkpoint_base.framework" ]; then
+    printf '%s\n' "$_target_dir/releaseFramework/linkpoint_base.framework"
+    return 0
+  fi
+  _matches="$(find "$_target_dir" -name '*.framework' -type d)"
+  _fw=""
+  _count=0
+  while IFS= read -r _cand; do
+    [ -n "$_cand" ] || continue
+    _count=$((_count + 1))
+    _fw="$_cand"
+  done <<EOF
+$_matches
+EOF
+  if [ "$_count" -eq 0 ]; then
+    echo "FAIL: Gradle produced no .framework under $_target_dir" >&2
+    return 1
+  elif [ "$_count" -gt 1 ]; then
+    echo "FAIL: expected exactly 1 .framework under $_target_dir, found $_count:" >&2
+    printf '%s\n' "$_matches" >&2
+    return 1
+  fi
+  printf '%s\n' "$_fw"
+}
 
 # Apply staged wearable verbs & inventory mutations patch if upstream
 # linkpoint-base has not landed it yet (idempotent).
@@ -135,33 +191,36 @@ if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Kotlin/Native framework tasks for the iosSimulatorArm64 target.
-# Release is used so the Appetize build is not a -Onone debug core.
+# Kotlin/Native framework tasks. Release is used so neither Appetize nor device
+# builds link a -Onone debug core.
 cd "$BASE"
-./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64
+if [ "$WITH_DEVICE" = "1" ]; then
+  echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
+  ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64
 
-FW_MATCHES="$(find "$BASE/build/bin/iosSimulatorArm64" -name '*.framework' -type d)"
-FW=""
-FW_COUNT=0
-while IFS= read -r cand; do
-  [ -n "$cand" ] || continue
-  FW_COUNT=$((FW_COUNT + 1))
-  FW="$cand"
-done <<EOF
-$FW_MATCHES
-EOF
-if [ "$FW_COUNT" -eq 0 ]; then
-  echo "FAIL: Gradle produced no .framework under $BASE/build/bin/iosSimulatorArm64" >&2
-  exit 1
-elif [ "$FW_COUNT" -gt 1 ]; then
-  echo "FAIL: expected exactly 1 .framework under $BASE/build/bin/iosSimulatorArm64, found $FW_COUNT:" >&2
-  printf '%s\n' "$FW_MATCHES" >&2
-  exit 1
+  SIM_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
+  echo "Built simulator framework: $SIM_FW"
+
+  DEV_FW="$(find_framework "$BASE/build/bin/iosArm64")"
+  echo "Built device framework: $DEV_FW"
+
+  rm -rf "$OUT"
+  mkdir -p "$(dirname "$OUT")"
+  xcodebuild -create-xcframework -framework "$SIM_FW" -framework "$DEV_FW" -output "$OUT"
+
+  [ -d "$OUT/ios-arm64" ] || { echo "FAIL: XCFramework is missing ios-arm64 slice" >&2; ls -la "$OUT" >&2; exit 1; }
+  [ -d "$OUT/ios-arm64-simulator" ] || { echo "FAIL: XCFramework is missing ios-arm64-simulator slice" >&2; ls -la "$OUT" >&2; exit 1; }
+else
+  echo "Building simulator-only linkpoint_base (iosSimulatorArm64)"
+  ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64
+
+  SIM_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
+  echo "Built simulator framework: $SIM_FW"
+
+  rm -rf "$OUT"
+  mkdir -p "$(dirname "$OUT")"
+  xcodebuild -create-xcframework -framework "$SIM_FW" -output "$OUT"
 fi
-echo "Built framework: $FW"
 
-rm -rf "$OUT"
-mkdir -p "$(dirname "$OUT")"
-xcodebuild -create-xcframework -framework "$FW" -output "$OUT"
 echo "Installed XCFramework: $OUT"
 ls "$OUT"
