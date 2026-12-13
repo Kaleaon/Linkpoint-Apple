@@ -7,7 +7,9 @@ derender with Asset Blacklist manager" (merge
 `Linkpoint/AssetBlacklistPolicy.swift` +
 `LinkpointTests/AssetBlacklistPolicyTests.swift` (14 tests).
 
-Landed: (filled at close)
+Landed: beeed38aec054bd9e3e59bedff2e6310260b854e on a4261ee3.
+Appetize 49107454981 completed/SUCCESS, all steps 1-16
+(G-529-2 closed; compile+simulator-test verified).
 
 Contract: temporary (session) vs permanent (persisted)
 entries; types Object/Avatar/Texture/Sound; self-avatar
