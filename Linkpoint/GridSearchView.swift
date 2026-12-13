@@ -38,15 +38,7 @@ struct GridSearchView: View {
                 }
             }
             .sheet(item: $activeInspector) { selection in
-                switch selection {
-                case .group(let group):
-                    GridSearchGroupModalHost(
-                        group: group,
-                        onDismiss: { activeInspector = nil }
-                    )
-                case .place, .person, .event:
-                    GridSearchInspectorSheet(selection: selection)
-                }
+                GridSearchInspectorSheet(selection: selection)
             }
             .onAppear {
                 teleportStore.performGridSearch(tab: selectedTab, query: queryText)
@@ -256,67 +248,54 @@ struct GridSearchView: View {
 /// Detail inspector sheet for a Place, Person, Event, or Group search result.
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
     let selection: GridSearchInspectorSelection
 
     @State private var feedbackMessage: String?
-    @State private var confirmFeeGroup: GridSearchGroupResult?
+    @State private var needsFeeConfirmation = false
+    @State private var joinedGroupIds: Set<UUID> = []
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    switch selection {
-                    case .place(let place):
-                        placeInspector(place)
-                    case .person(let person):
-                        personInspector(person)
-                    case .event(let event):
-                        eventInspector(event)
-                    case .group(let group):
-                        groupInspector(group)
-                    }
+        switch selection {
+        case .group(let group):
+            groupModalView(group)
+        case .place, .person, .event:
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        switch selection {
+                        case .place(let place):
+                            placeInspector(place)
+                        case .person(let person):
+                            personInspector(person)
+                        case .event(let event):
+                            eventInspector(event)
+                        case .group:
+                            EmptyView()
+                        }
 
-                    if let feedbackMessage {
-                        Text(feedbackMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Status: \(feedbackMessage)")
+                        if let feedbackMessage {
+                            Text(feedbackMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Status: \(feedbackMessage)")
+                        }
+                    }
+                    .padding()
+                }
+                .navigationTitle(inspectorTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Close") { dismiss() }
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                 }
-                .padding()
             }
-            .navigationTitle(inspectorTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Close") { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-            }
-            .alert(
-                "Confirm Group Enrollment Fee",
-                isPresented: Binding(
-                    get: { confirmFeeGroup != nil },
-                    set: { if !$0 { confirmFeeGroup = nil } }
-                ),
-                presenting: confirmFeeGroup
-            ) { group in
-                Button("Cancel", role: .cancel) {
-                    confirmFeeGroup = nil
-                }
-                Button("Pay L$ \(group.membershipFee) & Join") {
-                    confirmFeeGroup = nil
-                    performJoinGroup(group)
-                }
-            } message: { group in
-                Text(GridSearchGroupJoinPolicy.joinFeePrompt(
-                    groupName: group.name,
-                    membershipFee: group.membershipFee
-                ))
-            }
+            .accessibilityIdentifier(inspectorDialogTag)
         }
     }
 
@@ -329,11 +308,24 @@ struct GridSearchInspectorSheet: View {
         }
     }
 
+    private var inspectorDialogTag: String {
+        switch selection {
+        case .place: return SearchActionsPolicy.placeDialogTag
+        case .event: return SearchActionsPolicy.eventDialogTag
+        case .group: return SearchActionsPolicy.groupDialogTag
+        case .person: return "grid_search_person_dialog"
+        }
+    }
+
     // MARK: - Place inspector
 
     private func placeInspector(_ place: GridSearchPlaceResult) -> some View {
         let coords = place.directoryCoords
-        let teleport = place.inspectorTeleport
+        let route = SearchActionsPolicy.dialogTeleportRoute(
+            name: place.name,
+            simName: place.simName,
+            coords: coords
+        )
         return VStack(alignment: .leading, spacing: 12) {
             Text(place.name)
                 .linkpointFont(.title2, weight: .semibold)
@@ -362,8 +354,9 @@ struct GridSearchInspectorSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(teleport == .unavailable || !teleportStore.isSessionConnected)
+            .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            .disabled(route == .none || !teleportStore.isSessionConnected)
+            .accessibilityIdentifier(SearchActionsPolicy.placeTeleportTag)
             .accessibilityLabel("Teleport to \(place.name) in \(place.simName)")
         }
     }
@@ -384,6 +377,15 @@ struct GridSearchInspectorSheet: View {
                 Text(person.about)
                     .linkpointFont(.body)
             }
+            if let uuid = UUID(uuidString: person.id) {
+                Button("View Profile") {
+                    socialChatStore.openProfile(id: uuid, name: person.displayName)
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+                .accessibilityLabel("View profile for \(person.displayName)")
+            }
         }
     }
 
@@ -391,7 +393,11 @@ struct GridSearchInspectorSheet: View {
 
     private func eventInspector(_ event: GridSearchEventResult) -> some View {
         let coords = event.directoryCoords
-        let teleport = event.inspectorTeleport
+        let route = SearchActionsPolicy.dialogTeleportRoute(
+            name: event.name,
+            simName: event.simName,
+            coords: coords
+        )
         return VStack(alignment: .leading, spacing: 12) {
             Text(event.name)
                 .linkpointFont(.title2, weight: .semibold)
@@ -421,149 +427,74 @@ struct GridSearchInspectorSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(teleport == .unavailable || !teleportStore.isSessionConnected)
+            .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            .disabled(route == .none || !teleportStore.isSessionConnected)
+            .accessibilityIdentifier(SearchActionsPolicy.eventTeleportTag)
             .accessibilityLabel("Teleport to event \(event.name) in \(event.simName)")
         }
     }
 
-    // MARK: - Group inspector
+    // MARK: - Group inspector (`GridSearchGroupModalView`)
 
-    private func groupInspector(_ group: GridSearchGroupResult) -> some View {
-        let canJoin = GridSearchGroupJoinPolicy.canJoin(
-            openEnrollment: group.openEnrollment,
-            isMember: group.isMember
-        )
-        return VStack(alignment: .leading, spacing: 12) {
-            Text(group.name)
-                .linkpointFont(.title2, weight: .semibold)
-                .linkpointHeading(.h2)
-            if !group.charter.isEmpty {
-                Text(group.charter)
-                    .linkpointFont(.body)
-            }
-            LabeledContent("Members", value: "\(group.memberCount)")
-            LabeledContent("Enrollment", value: group.openEnrollment ? "Open" : "Invite only")
-            LabeledContent("Join Fee", value: group.membershipFee > 0 ? "L$ \(group.membershipFee)" : "Free")
-
-            Button(group.isMember ? "Already a Member" : "Join Group") {
+    private func groupModalView(_ group: GridSearchGroupResult) -> some View {
+        let profile = group.toModalProfile()
+        let isMember = group.isMember
+            || joinedGroupIds.contains(group.id)
+            || socialChatStore.groupMemberships.contains(where: { $0.id == group.id })
+        return GridSearchGroupModalView(
+            profile: profile,
+            isMember: isMember,
+            needsFeeConfirmation: needsFeeConfirmation,
+            founderKnownName: group.founderName,
+            onFounderProfile: { founderId, founderName in
+                socialChatStore.openProfile(id: founderId, name: founderName)
+                dismiss()
+            },
+            onJoin: {
                 if GridSearchGroupJoinPolicy.requiresFeeConfirmation(
                     openEnrollment: group.openEnrollment,
                     membershipFee: group.membershipFee,
-                    isMember: group.isMember
+                    isMember: isMember
                 ) {
-                    confirmFeeGroup = group
+                    needsFeeConfirmation = true
                 } else {
-                    performJoinGroup(group)
+                    performJoinGroup(group, profile: profile)
                 }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(!canJoin || !teleportStore.isSessionConnected)
-            .accessibilityLabel(
-                group.isMember
-                    ? "Already a member of \(group.name)"
-                    : "Join group \(group.name)\(group.membershipFee > 0 ? ", fee L$ \(group.membershipFee)" : "")"
-            )
-        }
-    }
-
-    private func performJoinGroup(_ group: GridSearchGroupResult) {
-        teleportStore.joinDirectoryGroup(groupId: group.id, name: group.name) { success, message in
-            feedbackMessage = message ?? (success ? "Joined \(group.name)" : "Could not join group")
-        }
-    }
-}
-
-// MARK: - Group modal host (`GridSearchGroupModalView`)
-
-/// Bridges a live `GridSearchGroupResult` to `GridSearchGroupModalView`,
-/// wiring fee confirmation, founder profile routing, group chat, and
-/// join callbacks without faking unavailable bridge verbs.
-private struct GridSearchGroupModalHost: View {
-    let group: GridSearchGroupResult
-    let onDismiss: () -> Void
-
-    @Environment(TeleportStore.self) private var teleportStore
-    @Environment(SocialChatStore.self) private var socialChatStore
-
-    @State private var needsFeeConfirmation = false
-    @State private var statusFeedback: String?
-
-    private var isMember: Bool {
-        group.isMember || socialChatStore.groupMemberships.contains(where: { $0.id == group.id })
-    }
-
-    private var modalProfile: SearchActionsPolicy.GroupModalProfile {
-        SearchActionsPolicy.GroupModalProfile(
-            name: group.name,
-            memberCount: group.memberCount,
-            roleCount: 0,
-            openEnrollment: group.openEnrollment,
-            membershipFee: group.membershipFee,
-            charter: group.charter,
-            memberTitle: "",
-            insigniaId: nil,
-            founderId: nil
+            },
+            onConfirmJoin: {
+                needsFeeConfirmation = false
+                performJoinGroup(group, profile: profile)
+            },
+            onCancelFeeConfirmation: {
+                needsFeeConfirmation = false
+            },
+            onActivateTag: {
+                teleportStore.activateGroupTag(groupId: group.id, name: group.name) { ok, message in
+                    feedbackMessage = ok
+                        ? SearchActionsPolicy.activatedTagMessage(profile)
+                        : message
+                }
+            },
+            onGroupChat: {
+                socialChatStore.openGroupChat(groupId: group.id)
+                feedbackMessage = SearchActionsPolicy.groupChatStartedMessage(profile)
+            },
+            onDismiss: {
+                dismiss()
+            },
+            statusMessage: feedbackMessage
         )
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            GridSearchGroupModalView(
-                profile: modalProfile,
-                isMember: isMember,
-                needsFeeConfirmation: needsFeeConfirmation,
-                founderKnownName: nil,
-                onFounderProfile: { founderId, name in
-                    onDismiss()
-                    socialChatStore.openProfile(id: founderId, name: name)
-                },
-                onJoin: {
-                    if GridSearchGroupJoinPolicy.requiresFeeConfirmation(
-                        openEnrollment: group.openEnrollment,
-                        membershipFee: group.membershipFee,
-                        isMember: isMember
-                    ) {
-                        needsFeeConfirmation = true
-                    } else {
-                        performJoin()
-                    }
-                },
-                onConfirmJoin: {
-                    needsFeeConfirmation = false
-                    performJoin()
-                },
-                onCancelFeeConfirmation: {
-                    needsFeeConfirmation = false
-                },
-                onActivateTag: {
-                    statusFeedback = "Activating group title tags requires pending linkpoint_base group-tag support in this build."
-                },
-                onGroupChat: {
-                    socialChatStore.openGroupChat(groupId: group.id)
-                    onDismiss()
-                },
-                onDismiss: onDismiss
-            )
-
-            if let statusFeedback {
-                Text(statusFeedback)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .linkpointPoliteStatus(statusFeedback)
-            }
-        }
-        .linkpointScreenSurface()
-    }
-
-    private func performJoin() {
+    private func performJoinGroup(
+        _ group: GridSearchGroupResult,
+        profile: SearchActionsPolicy.GroupModalProfile
+    ) {
         teleportStore.joinDirectoryGroup(groupId: group.id, name: group.name) { success, message in
-            statusFeedback = message ?? SearchActionsPolicy.joinResultMessage(modalProfile, ok: success)
+            if success {
+                joinedGroupIds.insert(group.id)
+            }
+            feedbackMessage = message ?? SearchActionsPolicy.joinResultMessage(profile, ok: success)
         }
     }
 }

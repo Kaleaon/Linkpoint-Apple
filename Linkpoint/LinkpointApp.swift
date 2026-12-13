@@ -1140,7 +1140,8 @@ struct SessionShellHost: View {
         case .groups:
             selectedTab = .people
         case .gridSearch:
-            // Presented directly by AppContentDispatcherView (`showingGridSearch`).
+            // Presented directly by AppContentDispatcherView (`showingGridSearch`) when
+            // AppContentDispatcher.moreDestination(for: .gridSearch) == .gridSearch.
             break
         case .gestures:
             presentedSheet = .tool(.gestures)
