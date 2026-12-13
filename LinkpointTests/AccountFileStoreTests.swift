@@ -305,5 +305,13 @@ final class AccountFileStoreTests: XCTestCase {
             store.loadString(fileName: "ao_profile.txt", account: "Legacy Resident"),
             "v=1\n"
         )
+        // The save migrates the legacy folders to the canonical
+        // spelling, so the canonical path itself resolves.
+        let canonical = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("client-ao", isDirectory: true)
+            .appendingPathComponent("Legacy_Resident", isDirectory: true)
+            .appendingPathComponent("ao_profile.txt", isDirectory: false)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: canonical.path))
     }
 }
