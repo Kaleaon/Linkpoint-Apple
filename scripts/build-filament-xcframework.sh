@@ -14,6 +14,7 @@
 #   FILAMENT_VERSION   (default: 1.81.0)
 #   LLVM_AR            (optional path to llvm-ar on Linux)
 set -eu
+# shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
 fi
