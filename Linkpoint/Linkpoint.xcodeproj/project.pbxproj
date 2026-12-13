@@ -371,6 +371,8 @@
 		C517517517517462 /* EventQueueBackoffWatchdogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C517517517517463 /* EventQueueBackoffWatchdogPolicyTests.swift */; };
 		C518518518518460 /* PresenceWidgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518461 /* PresenceWidgetPolicy.swift */; };
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
+		C488488488488460 /* AppearanceWire148Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C488488488488461 /* AppearanceWire148Policy.swift */; };
+		C488488488488462 /* AppearanceWire148PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C488488488488463 /* AppearanceWire148PolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
 		C513513513513462 /* PictureInPicturePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C513513513513463 /* PictureInPicturePolicyTests.swift */; };
 		C514514514514462 /* SsaoGraphicsSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C514514514514463 /* SsaoGraphicsSettingsTests.swift */; };
@@ -945,6 +947,8 @@
 		C517517517517463 /* EventQueueBackoffWatchdogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventQueueBackoffWatchdogPolicyTests.swift; sourceTree = "<group>"; };
 		C518518518518461 /* PresenceWidgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicy.swift; sourceTree = "<group>"; };
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
+		C488488488488461 /* AppearanceWire148Policy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceWire148Policy.swift; sourceTree = "<group>"; };
+		C488488488488463 /* AppearanceWire148PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceWire148PolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
 		C513513513513463 /* PictureInPicturePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicturePolicyTests.swift; sourceTree = "<group>"; };
 		C514514514514463 /* SsaoGraphicsSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaoGraphicsSettingsTests.swift; sourceTree = "<group>"; };
@@ -1321,6 +1325,7 @@
 				C510510510510461 /* FocusRingPolicy.swift */,
 				C517517517517461 /* EventQueueBackoffWatchdogPolicy.swift */,
 				C518518518518461 /* PresenceWidgetPolicy.swift */,
+				C488488488488461 /* AppearanceWire148Policy.swift */,
 				C511511511511461 /* HoldJoystickAccessibility.swift */,
 				C513513513513461 /* PictureInPicturePolicy.swift */,
 				C481481481481461 /* MonotonicCircuitPingPolicy.swift */,
@@ -1656,6 +1661,7 @@
 				C510510510510463 /* FocusRingPolicyTests.swift */,
 				C517517517517463 /* EventQueueBackoffWatchdogPolicyTests.swift */,
 				C518518518518463 /* PresenceWidgetPolicyTests.swift */,
+				C488488488488463 /* AppearanceWire148PolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
 				C513513513513463 /* PictureInPicturePolicyTests.swift */,
 				C514514514514463 /* SsaoGraphicsSettingsTests.swift */,
@@ -1994,6 +2000,7 @@
 				C510510510510460 /* FocusRingPolicy.swift in Sources */,
 				C517517517517460 /* EventQueueBackoffWatchdogPolicy.swift in Sources */,
 				C518518518518460 /* PresenceWidgetPolicy.swift in Sources */,
+				C488488488488460 /* AppearanceWire148Policy.swift in Sources */,
 				C511511511511460 /* HoldJoystickAccessibility.swift in Sources */,
 				C513513513513460 /* PictureInPicturePolicy.swift in Sources */,
 				C481481481481460 /* MonotonicCircuitPingPolicy.swift in Sources */,
@@ -2314,6 +2321,7 @@
 				C510510510510462 /* FocusRingPolicyTests.swift in Sources */,
 				C517517517517462 /* EventQueueBackoffWatchdogPolicyTests.swift in Sources */,
 				C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */,
+				C488488488488462 /* AppearanceWire148PolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
 				C513513513513462 /* PictureInPicturePolicyTests.swift in Sources */,
 				C514514514514462 /* SsaoGraphicsSettingsTests.swift in Sources */,
