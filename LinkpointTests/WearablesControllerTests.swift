@@ -538,4 +538,157 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertEqual(transport.createdLinks.last?.name, "Pants") // blank worn name falls back to slot label
         XCTAssertEqual(transport.createdLinks.last?.invType, 18)
     }
+
+    func testAttachItemPointIdEncodesAddReplaceAndRejectsOutOfRange() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let sword = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Mesh Sword",
+            assetType: 49, description: "", assetId: UUID(), invType: 22, flags: 0
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            items: [rootId: [sword]]
+        )
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+
+        // Add mode sets 0x80 bit (Right Hand = 6 -> 0x86)
+        let addOk = await controller.attachItem(sword, pointId: 6, add: true)
+        XCTAssertTrue(addOk)
+        XCTAssertEqual(transport.rezzedAttachments.last?.attachPoint, 6 | 0x80)
+        XCTAssertEqual(controller.lastActionResult, .success(itemCount: 1, detail: nil))
+
+        // Replace mode clears 0x80 bit (Right Hand = 6 -> 6)
+        let replaceOk = await controller.attachItem(sword, pointId: 6, add: false)
+        XCTAssertTrue(replaceOk)
+        XCTAssertEqual(transport.rezzedAttachments.last?.attachPoint, 6)
+
+        // Out-of-range point (> 127 or < 0) is rejected cleanly without bit truncation
+        let badHigh = await controller.attachItem(sword, pointId: 128, add: true)
+        XCTAssertFalse(badHigh)
+        if case .failed = controller.lastActionResult {
+            // expected
+        } else {
+            XCTFail("Expected .failed for out-of-range attachment point 128")
+        }
+        let badNeg = await controller.attachItem(sword, pointId: -1, add: true)
+        XCTAssertFalse(badNeg)
+        XCTAssertEqual(transport.rezzedAttachments.count, 2)
+    }
+
+    func testCommerceInventoryStoreWiresLiveWearablesRlvaAndNeverSendsClientWearablesUpdate() async {
+        let store = CommerceInventoryStore()
+        // Disconnected store reports live wearable packets unavailable.
+        XCTAssertFalse(store.supportsLiveWearablePackets)
+
+        var wearRequests = 0
+        var wornItemIds: [UUID] = []
+        var takenOffSlots: [Int] = []
+        var attachedCalls: [(UUID, Int)] = []
+        var detachedIds: [UUID] = []
+        var outfitCalls: [(UUID, Bool)] = []
+
+        store.onHasLiveWearableCircuit = { true }
+        store.onSendAgentWearablesRequest = { wearRequests += 1; return true }
+        store.onWearInventoryItem = { wornItemIds.append($0); return true }
+        store.onTakeOffWearable = { takenOffSlots.append($0); return true }
+        store.onAttachInventoryItemLive = { attachedCalls.append(($0, $1)); return true }
+        store.onDetachInventoryItem = { detachedIds.append($0); return true }
+        store.onWearOutfitFolder = { outfitCalls.append(($0, $1)); return 2 }
+
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+        XCTAssertTrue(store.supportsLiveWearablePackets)
+        XCTAssertTrue(store.delegatesMutationsToSession)
+
+        // Client must NEVER send AgentWearablesUpdate on the wire.
+        let sentUpdate = await store.sendAgentWearablesUpdate(serial: 1, wearables: [])
+        XCTAssertFalse(sentUpdate)
+
+        // One-shot wearables request succeeds when connected.
+        let reqOk = await store.wearablesController.requestWearablesIfNeeded()
+        XCTAssertTrue(reqOk)
+        XCTAssertEqual(wearRequests, 1)
+
+        // Streaming session.wornWearables updates WearablesController.
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let outfitFolderId = UUID()
+        let shirtId = UUID()
+        let swordId = UUID()
+        let shirt = InventoryItemInfo(
+            id: shirtId, parentId: rootId, name: "Blue Shirt",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4
+        )
+        let sword = InventoryItemInfo(
+            id: swordId, parentId: rootId, name: "Sword",
+            assetType: 49, description: "", assetId: UUID(), invType: 22, flags: 0
+        )
+        let outfitFolder = InventoryFolderInfo(
+            id: outfitFolderId, parentId: myOutfitsId, name: "Casual", typeDefault: -1, version: 0
+        )
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: UUID(), name: "My Inventory", typeDefault: 8, version: 0),
+                cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 0),
+                myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 0),
+                outfitFolderId: outfitFolder,
+            ],
+            items: [rootId: [shirt, sword], outfitFolderId: [shirt, sword]],
+            loaded: [rootId, cofId, myOutfitsId, outfitFolderId]
+        )
+        store.applyInventorySnapshot(snap)
+        store.applyWornWearables(
+            [InboundWearableEntry(slotCode: 4, itemId: shirtId, assetId: shirt.assetId!, name: "Blue Shirt")],
+            serial: 5
+        )
+        XCTAssertEqual(store.wearablesController.wornSorted.count, 1)
+        XCTAssertEqual(store.wearablesController.wornBySlot[.shirt]?.name, "Blue Shirt")
+        XCTAssertEqual(store.wearablesController.wearableSerial, 5)
+
+        // Mutations delegate directly to ViewerSession hooks.
+        let wornOk = await store.wearablesController.wearItem(shirt)
+        XCTAssertTrue(wornOk)
+        XCTAssertEqual(wornItemIds, [shirtId])
+
+        let attachOk = await store.wearablesController.attachItem(sword, pointId: 6, add: true)
+        XCTAssertTrue(attachOk)
+        XCTAssertEqual(attachedCalls.first?.0, swordId)
+        XCTAssertEqual(attachedCalls.first?.1, 6 | 0x80)
+
+        let outfitOk = await store.wearablesController.wearOutfitFolder(outfitFolder, replace: true)
+        XCTAssertTrue(outfitOk)
+        XCTAssertEqual(outfitCalls.first?.0, outfitFolderId)
+        XCTAssertEqual(outfitCalls.first?.1, true)
+
+        // Enabling RLVa @remoutfit:shirt blocks takeOffWearable with denial notice.
+        let lockObj = UUID()
+        store.updateRlvaRestrictions { rlva in
+            rlva.enabled = true
+            _ = rlva.handle(object: lockObj, behaviour: "remoutfit", option: "shirt", param: "n")
+        }
+        XCTAssertFalse(store.canRemoveOutfit(layer: "shirt"))
+        XCTAssertFalse(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
+        let takeOffBlocked = await store.wearablesController.takeOffWearable(slot: .shirt)
+        XCTAssertFalse(takeOffBlocked)
+        XCTAssertTrue(takenOffSlots.isEmpty)
+        if case .blockedByRlva = store.wearablesController.lastActionResult {
+            // expected
+        } else {
+            XCTFail("Expected .blockedByRlva when @remoutfit:shirt is active")
+        }
+
+        // Logout resets wornBySlot, wearableSerial, wearablesSyncedFromServer, and RLVa restrictions.
+        store.resetForLogout()
+        XCTAssertTrue(store.wearablesController.wornBySlot.isEmpty)
+        XCTAssertEqual(store.wearablesController.wearableSerial, 1)
+        XCTAssertFalse(store.wearablesController.wearablesSyncedFromServer)
+        XCTAssertTrue(store.canRemoveOutfit(layer: "shirt"))
+        XCTAssertFalse(store.supportsLiveWearablePackets)
+    }
 }

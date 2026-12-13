@@ -69,6 +69,8 @@ import Foundation
 #if canImport(SwiftUI) && canImport(UIKit)
     import SwiftUI
     import UIKit
+#elseif canImport(SwiftUI)
+    import SwiftUI
 #endif
 
 /// The announcement priority a call site expresses.

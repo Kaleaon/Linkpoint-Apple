@@ -91,6 +91,8 @@ struct InventoryView: View {
     // texture item) and the create/edit notecard editor.
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
+    @State private var attachmentPickerItem: InventoryItemInfo?
+    @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
 
     private var isDeepSearching: Bool { deepSearchTask != nil }
 
@@ -259,13 +261,43 @@ struct InventoryView: View {
                 },
                 onAttach: { item in
                     activeSheetTarget = nil
-                    Task { _ = await commerceInventoryStore.wearablesController.attachItem(item) }
+                    if OutfitActionPolicy.isAttachableObject(snapshot: snapshot, item: item) {
+                        attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
+                            itemName: item.name,
+                            addMode: true
+                        )
+                        attachmentPickerItem = item
+                    } else {
+                        Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
+                    }
                 },
                 onDetach: { item in
                     activeSheetTarget = nil
                     Task { _ = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item) }
                 }
             )
+        }
+        .sheet(item: $attachmentPickerItem) { item in
+            InventoryAttachmentPickerSheet(
+                item: item,
+                picker: $attachmentPickerModel,
+                onSelectPoint: { pointId in
+                    let addMode = attachmentPickerModel.addMode
+                    attachmentPickerItem = nil
+                    Task {
+                        _ = await commerceInventoryStore.wearablesController.attachItem(
+                            item,
+                            pointId: pointId,
+                            add: addMode
+                        )
+                    }
+                },
+                onCancel: {
+                    attachmentPickerItem = nil
+                }
+            )
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $moveRequest) { request in
             InventoryMovePickerView(
@@ -1773,6 +1805,97 @@ private struct InventoryNotecardReaderView: View {
                         Button("Edit") { onEdit() }
                             .accessibilityIdentifier("inventory_notecard_edit_button")
                     }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Attachment point picker sheet
+
+private struct InventoryAttachmentPickerSheet: View {
+    let item: InventoryItemInfo
+    @Binding var picker: OutfitActionPolicy.AttachmentPicker
+    let onSelectPoint: (Int) -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Attach Mode", selection: $picker.addMode) {
+                        Text("Add").tag(true)
+                        Text("Replace").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("inventory_attach_mode_picker")
+
+                    Text(picker.helperFallback)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("inventory_attach_mode_helper")
+                } header: {
+                    Text("Mode")
+                }
+
+                Section("Body Points") {
+                    ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
+                        Button {
+                            onSelectPoint(point.id)
+                        } label: {
+                            HStack {
+                                Text(point.label)
+                                    .linkpointFont(.body)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if let encoded = picker.encoded(pointId: point.id) {
+                                    Text(picker.addMode ? "Add" : "Replace")
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                        .accessibilityValue("\(encoded)")
+                                }
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("inventory_attach_point_\(point.id)")
+                    }
+                }
+
+                Section("HUD Points") {
+                    ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
+                        Button {
+                            onSelectPoint(point.id)
+                        } label: {
+                            HStack {
+                                Text(point.label)
+                                    .linkpointFont(.body)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Text(picker.addMode ? "Add" : "Replace")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("inventory_attach_point_\(point.id)")
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Attach \(picker.itemName)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { onCancel() }
+                        .frame(minWidth: 44, minHeight: 44)
                 }
             }
         }

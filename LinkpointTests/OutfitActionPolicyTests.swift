@@ -203,4 +203,14 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertEqual(pending.consumeNotice(), "Wearing Hat")
         XCTAssertNil(pending.consumeNotice())
     }
+
+    func testAttachmentPointCatalogCoversDefaultBodyAndHudPoints() {
+        XCTAssertEqual(P.attachmentPoints.count, 56) // 0...55
+        XCTAssertEqual(Set(P.attachmentPoints.map(\.id)).count, 56)
+        XCTAssertEqual(P.attachmentPoints.first?.id, 0)
+        XCTAssertEqual(P.hudAttachmentPoints.map(\.id), Array(31 ... 38))
+        XCTAssertEqual(P.bodyAttachmentPoints.count, 48)
+        let picker = P.AttachmentPicker(itemName: "Sword")
+        XCTAssertEqual(picker.encoded(pointId: 6), 6 | 0x80)
+    }
 }

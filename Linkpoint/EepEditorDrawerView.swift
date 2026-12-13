@@ -1,0 +1,584 @@
+// EepEditorDrawerView.swift — Native SwiftUI non-blocking translucent
+// EEP Environment Studio side drawer anchored over the 3D viewport.
+
+import SwiftUI
+
+/// Non-blocking EEP Environment Studio side drawer supporting live Sky, Water,
+/// and Day Cycle tuning over the 3D viewport, compact header peek collapse,
+/// safe text-input focus isolation, guarded Parcel/Region grid apply with
+/// confirmation alerts, and clean Revert back to region environment.
+struct EepEditorDrawerView: View {
+    @Binding var sessionState: EepEditorSessionState
+    var worldInput: WorldInputController?
+    var onPreviewLocal: (EepLocalPreviewPayload) -> Void = { _ in }
+    var onRevert: () -> Void = {}
+    var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
+    var onSaveAsset: (EepDraftState) -> Void = { _ in }
+    var onClose: () -> Void = {}
+
+    @Environment(\.linkpointTheme) private var theme
+    @FocusState private var isAssetNameFocused: Bool
+    @State private var activeConfirmation: EepGridApplyConfirmation?
+
+    var body: some View {
+        let radii = ThemedToolChromeGeometry.panelCornerRadii(
+            navChrome: theme.layout.navChrome,
+            pack: theme.layout
+        )
+        let shape = radii.shape()
+
+        ThemedToolPanel(
+            title: "EEP Environment Studio",
+            subtitle: sessionState.subtitle,
+            accentSlot: .primary,
+            onClose: {
+                clearAssetFocus()
+                onClose()
+            },
+            closeTestTag: "eep_close_button",
+            showBody: !sessionState.isCollapsed,
+            headerActions: {
+                peekToggleButton
+            },
+            content: {
+                tabBar
+                scrollableControls
+                statusFeedback
+                Divider()
+                actionFooter
+            }
+        )
+        .background(.ultraThinMaterial, in: shape)
+        .accessibilityIdentifier("eep_editor_drawer")
+        .onChange(of: isAssetNameFocused) { _, focused in
+            worldInput?.textInputFocused = focused
+        }
+        .onDisappear {
+            clearAssetFocus()
+        }
+        .alert(
+            activeConfirmation?.title ?? "Apply EEP Environment?",
+            isPresented: Binding(
+                get: { activeConfirmation != nil },
+                set: { presented in
+                    if !presented {
+                        activeConfirmation = nil
+                        sessionState.cancelPendingGridApply()
+                    }
+                }
+            ),
+            presenting: activeConfirmation
+        ) { confirmation in
+            Button("Cancel", role: .cancel) {
+                activeConfirmation = nil
+                sessionState.cancelPendingGridApply()
+            }
+            .accessibilityIdentifier("eep_confirm_cancel")
+
+            Button("Apply", role: .destructive) {
+                let scope = confirmation.scope
+                let snapshot = sessionState.draft
+                activeConfirmation = nil
+                onApplyToGrid(scope, snapshot)
+            }
+            .accessibilityIdentifier("eep_confirm_apply")
+        } message: { confirmation in
+            Text(confirmation.message)
+        }
+    }
+
+    // MARK: - Header Peek / Collapse Toggle
+
+    private var headerForegroundColor: Color {
+        ThemedToolChromeGeometry.panelHeaderColors(
+            navChrome: theme.layout.navChrome,
+            accent: theme.accentRGB(for: .primary),
+            accentSlot: .primary,
+            scheme: theme.scheme,
+            extra: theme.extra
+        ).foreground.color
+    }
+
+    private var peekToggleButton: some View {
+        Button {
+            clearAssetFocus()
+            sessionState.togglePeek()
+        } label: {
+            Image(systemName: sessionState.isCollapsed ? "eye.slash" : "eye")
+                .linkpointFont(17)
+                .foregroundStyle(headerForegroundColor)
+        }
+        .frame(minWidth: 48, minHeight: 48)
+        .accessibilityLabel(
+            sessionState.isCollapsed
+                ? "Expand EEP Environment Studio"
+                : "Collapse EEP Environment Studio to peek at viewport"
+        )
+        .accessibilityIdentifier("eep_peek_toggle")
+    }
+
+    // MARK: - Tab Picker
+
+    private var tabBar: some View {
+        HStack(spacing: 6) {
+            ForEach(EepEditorTab.allCases, id: \.self) { tab in
+                ThemedHudChip(
+                    label: tab.label,
+                    systemImage: tab.systemImage,
+                    active: sessionState.activeTab == tab,
+                    selected: sessionState.activeTab == tab,
+                    accessibilityId: tab.accessibilityIdentifier,
+                    onTap: {
+                        clearAssetFocus()
+                        sessionState.activeTab = tab
+                    }
+                )
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    // MARK: - Scrollable Body
+
+    private var scrollableControls: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 10) {
+                switch sessionState.activeTab {
+                case .sky:
+                    skyTabContent
+                case .water:
+                    waterTabContent
+                case .dayCycle:
+                    dayCycleTabContent
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .frame(maxHeight: 420)
+    }
+
+    // MARK: - Sky Tab (17 Sliders)
+
+    @ViewBuilder
+    private var skyTabContent: some View {
+        ThemedSectionTitle(title: "Sun & Moon Geometry")
+        eepSlider(
+            label: "Sun Azimuth",
+            value: \.sunAzimuth,
+            range: EepRanges.sunAzimuth,
+            formatted: { "\(Int($0.rounded()))°" },
+            accessibilityId: "eep_sun_az"
+        )
+        eepSlider(
+            label: "Sun Elevation",
+            value: \.sunElevation,
+            range: EepRanges.sunElevation,
+            formatted: { "\(Int($0.rounded()))°" },
+            accessibilityId: "eep_sun_el"
+        )
+        eepSlider(
+            label: "Moon Brightness",
+            value: \.moonBrightness,
+            range: EepRanges.moonBrightness,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_moon_bright"
+        )
+        eepSlider(
+            label: "Star Brightness",
+            value: \.starBrightness,
+            range: EepRanges.starBrightness,
+            formatted: { "\(Int($0.rounded()))" },
+            accessibilityId: "eep_star_bright"
+        )
+
+        Divider()
+        ThemedSectionTitle(title: "Sunlight & Horizon Colors")
+        eepSlider(
+            label: "Sunlight Red",
+            value: \.sunlightR,
+            range: EepRanges.sunlightChannel,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_sun_r"
+        )
+        eepSlider(
+            label: "Sunlight Green",
+            value: \.sunlightG,
+            range: EepRanges.sunlightChannel,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_sun_g"
+        )
+        eepSlider(
+            label: "Sunlight Blue",
+            value: \.sunlightB,
+            range: EepRanges.sunlightChannel,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_sun_b"
+        )
+        eepSlider(
+            label: "Ambient Light",
+            value: \.ambientLevel,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_ambient"
+        )
+        eepSlider(
+            label: "Horizon Red",
+            value: \.blueHorizonR,
+            range: EepRanges.horizonChannel,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_hor_r"
+        )
+        eepSlider(
+            label: "Horizon Green",
+            value: \.blueHorizonG,
+            range: EepRanges.horizonChannel,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_hor_g"
+        )
+        eepSlider(
+            label: "Horizon Blue",
+            value: \.blueHorizonB,
+            range: EepRanges.horizonChannel,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_hor_b"
+        )
+
+        Divider()
+        ThemedSectionTitle(title: "Atmosphere, Clouds & IBL")
+        eepSlider(
+            label: "Haze Horizon",
+            value: \.hazeHorizon,
+            range: EepRanges.hazeHorizon,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_haze_hor"
+        )
+        eepSlider(
+            label: "Haze Density",
+            value: \.hazeDensity,
+            range: EepRanges.hazeDensity,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_haze_den"
+        )
+        eepSlider(
+            label: "Cloud Coverage",
+            value: \.cloudShadow,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_cloud_cov"
+        )
+        eepSlider(
+            label: "Cloud Scale",
+            value: \.cloudScale,
+            range: EepRanges.cloudScale,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_cloud_scale"
+        )
+        eepSlider(
+            label: "Sky Gamma",
+            value: \.gamma,
+            range: EepRanges.gamma,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_gamma"
+        )
+        eepSlider(
+            label: "Probe Ambiance",
+            value: \.probeAmbiance,
+            range: EepRanges.probeAmbiance,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_probe_amb"
+        )
+    }
+
+    // MARK: - Water Tab (9 Sliders)
+
+    @ViewBuilder
+    private var waterTabContent: some View {
+        ThemedSectionTitle(title: "Water Absorption & Fog")
+        eepSlider(
+            label: "Water Fog Red",
+            value: \.fogR,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_water_r"
+        )
+        eepSlider(
+            label: "Water Fog Green",
+            value: \.fogG,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_water_g"
+        )
+        eepSlider(
+            label: "Water Fog Blue",
+            value: \.fogB,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_water_b"
+        )
+        eepSlider(
+            label: "Fog Density",
+            value: \.waterFogDensity,
+            range: EepRanges.waterFogDensity,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_water_den"
+        )
+        eepSlider(
+            label: "Underwater Fog Mod",
+            value: \.underwaterFogMod,
+            range: EepRanges.underwaterFogMod,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_underwater_mod"
+        )
+
+        Divider()
+        ThemedSectionTitle(title: "Surface Reflections & Waves")
+        eepSlider(
+            label: "Fresnel Scale",
+            value: \.fresnelScale,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_fresnel_scale"
+        )
+        eepSlider(
+            label: "Fresnel Offset",
+            value: \.fresnelOffset,
+            range: EepRanges.unit,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_fresnel_off"
+        )
+        eepSlider(
+            label: "Blur Multiplier",
+            value: \.blurMultiplier,
+            range: EepRanges.blurMultiplier,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_blur_mult"
+        )
+        eepSlider(
+            label: "Wave Speed",
+            value: \.waveSpeed,
+            range: EepRanges.waveSpeed,
+            formatted: Self.formatTwoDecimals,
+            accessibilityId: "eep_wave_speed"
+        )
+    }
+
+    // MARK: - Day Cycle Tab
+
+    @ViewBuilder
+    private var dayCycleTabContent: some View {
+        ThemedSectionTitle(title: "Day Cycle Mode & Scrubber")
+        HStack(spacing: 8) {
+            ThemedHudChip(
+                label: "Fixed Sky/Water",
+                active: !sessionState.draft.useFourPhaseCycle,
+                selected: !sessionState.draft.useFourPhaseCycle,
+                accessibilityId: "eep_mode_fixed",
+                onTap: {
+                    let payload = sessionState.updateDraftAndPreview { $0.useFourPhaseCycle = false }
+                    onPreviewLocal(payload)
+                }
+            )
+            .frame(maxWidth: .infinity, minHeight: 44)
+
+            ThemedHudChip(
+                label: "4-Phase Day Cycle",
+                active: sessionState.draft.useFourPhaseCycle,
+                selected: sessionState.draft.useFourPhaseCycle,
+                accessibilityId: "eep_mode_daycycle",
+                onTap: {
+                    let payload = sessionState.updateDraftAndPreview { $0.useFourPhaseCycle = true }
+                    onPreviewLocal(payload)
+                }
+            )
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+
+        AccessibleLabeledSlider(
+            label: "Time of Day Scrub",
+            value: Binding(
+                get: { sessionState.draft.timeOfDayFraction },
+                set: { next in
+                    let payload = sessionState.updateDraftAndPreview { $0.updateTimeOfDayFraction(next) }
+                    onPreviewLocal(payload)
+                }
+            ),
+            range: EepRanges.unit,
+            unit: .multiplier,
+            formattedValueOverride: EepDraftState.formatCycleHour(sessionState.draft.timeOfDayFraction)
+        )
+        .accessibilityIdentifier("eep_day_scrub")
+
+        AccessibleLabeledSlider(
+            label: "Day Length",
+            value: Binding(
+                get: { sessionState.draft.dayLengthHours },
+                set: { next in
+                    if let payload = sessionState.updateDayLengthHours(next) {
+                        onPreviewLocal(payload)
+                    }
+                }
+            ),
+            range: EepRanges.dayLengthHours,
+            unit: .integer,
+            formattedValueOverride: "\(Int(sessionState.draft.dayLengthHours.rounded())) hrs"
+        )
+        .accessibilityIdentifier("eep_day_length")
+
+        Divider()
+        ThemedSectionTitle(title: "Save Settings Asset to Inventory")
+
+        TextField(
+            "Settings Asset Name",
+            text: Binding(
+                get: { sessionState.draft.assetName },
+                set: { sessionState.draft.setAssetName($0) }
+            )
+        )
+        .textFieldStyle(.roundedBorder)
+        .linkpointFont(.body)
+        .focused($isAssetNameFocused)
+        .accessibilityLabel("Settings asset name")
+        .accessibilityIdentifier("eep_asset_name_input")
+
+        HStack(spacing: 6) {
+            ForEach(EepSaveAssetTarget.allCases, id: \.self) { target in
+                ThemedHudChip(
+                    label: target.label,
+                    active: sessionState.draft.saveTarget == target,
+                    selected: sessionState.draft.saveTarget == target,
+                    accessibilityId: "eep_save_target_\(target.rawValue)",
+                    onTap: {
+                        sessionState.draft.saveTarget = target
+                    }
+                )
+                .frame(maxWidth: .infinity, minHeight: 40)
+            }
+        }
+
+        Button {
+            clearAssetFocus()
+            onSaveAsset(sessionState.draft)
+        } label: {
+            Label("Save to Inventory (Settings Folder)", systemImage: "square.and.arrow.down")
+                .linkpointFont(.callout)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(sessionState.isWorking)
+        .accessibilityIdentifier("eep_save_inventory_button")
+    }
+
+    // MARK: - Status & Action Footer
+
+    @ViewBuilder
+    private var statusFeedback: some View {
+        if sessionState.isWorking {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Syncing EEP environment with grid…")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        if let error = sessionState.errorMessage {
+            Text(error)
+                .linkpointFont(.footnote)
+                .foregroundStyle(theme.scheme.error.color)
+                .accessibilityIdentifier("eep_error_message")
+        }
+        if let status = sessionState.statusMessage {
+            Text(status)
+                .linkpointFont(.footnote)
+                .foregroundStyle(theme.scheme.primary.color)
+                .accessibilityIdentifier("eep_status_message")
+        }
+    }
+
+    private var actionFooter: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button {
+                    clearAssetFocus()
+                    if let confirmation = sessionState.requestGridApply(.parcel) {
+                        activeConfirmation = confirmation
+                    }
+                } label: {
+                    Label("Apply to Parcel", systemImage: "mappin.and.ellipse")
+                        .linkpointFont(.callout)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!sessionState.canApplyToParcel)
+                .accessibilityIdentifier("eep_apply_parcel")
+
+                Button {
+                    clearAssetFocus()
+                    if let confirmation = sessionState.requestGridApply(.region) {
+                        activeConfirmation = confirmation
+                    }
+                } label: {
+                    Label("Apply to Region", systemImage: "globe")
+                        .linkpointFont(.callout)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!sessionState.canApplyToRegion)
+                .accessibilityIdentifier("eep_apply_region")
+            }
+
+            Button {
+                clearAssetFocus()
+                onRevert()
+            } label: {
+                Label("Revert", systemImage: "arrow.counterclockwise")
+                    .linkpointFont(.callout)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!sessionState.canRevert)
+            .accessibilityIdentifier("eep_revert_local")
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func eepSlider(
+        label: String,
+        value keyPath: WritableKeyPath<EepDraftState, Float>,
+        range: ClosedRange<Float>,
+        formatted: (Float) -> String,
+        accessibilityId: String
+    ) -> some View {
+        let currentValue = sessionState.draft[keyPath: keyPath]
+        return AccessibleLabeledSlider(
+            label: label,
+            value: Binding(
+                get: { sessionState.draft[keyPath: keyPath] },
+                set: { next in
+                    let payload = sessionState.updateDraftAndPreview { draft in
+                        draft[keyPath: keyPath] = EepRanges.clamp(next, to: range)
+                    }
+                    onPreviewLocal(payload)
+                }
+            ),
+            range: range,
+            unit: .multiplier,
+            formattedValueOverride: formatted(currentValue)
+        )
+        .accessibilityIdentifier(accessibilityId)
+    }
+
+    private func clearAssetFocus() {
+        isAssetNameFocused = false
+        worldInput?.textInputFocused = false
+    }
+
+    private static func formatTwoDecimals(_ value: Float) -> String {
+        String(format: "%.2f", value)
+    }
+}

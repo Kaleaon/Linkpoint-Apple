@@ -334,6 +334,52 @@ struct RlvaRestrictionStore: Equatable {
         !isRestricted("tploc") && !isRestricted("tplm")
     }
 
+    // MARK: Outfit & Attachment Gates (`@addoutfit`, `@remoutfit`, `@detach`)
+
+    /// True when adding an outfit layer (or any outfit item if `layer` is nil/blank)
+    /// is permitted. Defaults to allow-all when RLVa is disabled.
+    func canAddOutfit(layer: String? = nil) -> Bool {
+        guard enabled else { return true }
+        if isRestricted("addoutfit") { return false }
+        if let layer {
+            let norm = Self.normalizeOption(layer)
+            if !norm.isEmpty && isRestricted("addoutfit", option: norm) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// True when removing an outfit layer (or any outfit item if `layer` is nil/blank)
+    /// is permitted. Defaults to allow-all when RLVa is disabled.
+    func canRemoveOutfit(layer: String? = nil) -> Bool {
+        guard enabled else { return true }
+        if isRestricted("remoutfit") { return false }
+        if let layer {
+            let norm = Self.normalizeOption(layer)
+            if !norm.isEmpty && isRestricted("remoutfit", option: norm) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// True when detaching an attachment (optionally matching `itemId`) is permitted.
+    /// Defaults to allow-all when RLVa is disabled.
+    func canDetach(itemId: UUID? = nil) -> Bool {
+        guard enabled else { return true }
+        if isRestricted("detach") { return false }
+        if let itemId, isRestricted("detach", option: itemId.uuidString) {
+            return false
+        }
+        return true
+    }
+
+    /// True when both adding and removing outfit layers globally are permitted.
+    func canModifyOutfit() -> Bool {
+        canAddOutfit(layer: nil) && canRemoveOutfit(layer: nil)
+    }
+
     private func folderPathPrefixes(_ folderPath: String) -> [String] {
         let segments = Self.normalizeOption(folderPath)
             .split(separator: "/").filter { !$0.isEmpty }
@@ -679,5 +725,49 @@ struct RlvaUiGateDecision: Equatable {
     /// Rez attachment point: replace = 0, add-over = 0x80.
     static func attachmentPoint(replaceExisting: Bool) -> Int {
         replaceExisting ? 0 : 0x80
+    }
+}
+
+/// Thread-safe snapshot box for `RlvaRestrictionStore` outfit/detach gates,
+/// safe to read synchronously from `ViewerSession.outfitRlvaGate` on any
+/// Kotlin coroutine thread without hopping to `@MainActor`.
+final class RlvaOutfitGateBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var store = RlvaRestrictionStore()
+
+    func update(_ newStore: RlvaRestrictionStore) {
+        lock.lock()
+        store = newStore
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        store.clearAll()
+        lock.unlock()
+    }
+
+    func canAddOutfit(layer: String? = nil) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return store.canAddOutfit(layer: layer)
+    }
+
+    func canRemoveOutfit(layer: String? = nil) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return store.canRemoveOutfit(layer: layer)
+    }
+
+    func canDetach(itemId: UUID? = nil) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return store.canDetach(itemId: itemId)
+    }
+
+    func canModifyOutfit() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return store.canModifyOutfit()
     }
 }

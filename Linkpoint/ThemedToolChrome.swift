@@ -542,12 +542,35 @@ extension LinkpointTheme {
 /// `headerActions` (Android's optional header slot) is NOT
 /// ported: no call site in scope passes one (D348-11).
 /// The panel is unmounted by its host — it owns no session.
-struct ThemedToolPanel<Content: View>: View {
+struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     var title: String
     var subtitle: String?
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     var onClose: (() -> Void)?
+    var closeTestTag: String?
+    var showBody: Bool = true
+    @ViewBuilder var headerActions: HeaderActions
     @ViewBuilder var content: Content
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        accentSlot: LinkpointTheme.LinkpointAccent = .primary,
+        onClose: (() -> Void)? = nil,
+        closeTestTag: String? = nil,
+        showBody: Bool = true,
+        @ViewBuilder headerActions: () -> HeaderActions,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.accentSlot = accentSlot
+        self.onClose = onClose
+        self.closeTestTag = closeTestTag
+        self.showBody = showBody
+        self.headerActions = headerActions()
+        self.content = content()
+    }
 
     @Environment(\.linkpointTheme) private var theme
 
@@ -623,7 +646,7 @@ struct ThemedToolPanel<Content: View>: View {
                         .foregroundStyle(tint)
                 }
                 .frame(minWidth: 48, minHeight: 48)
-                .accessibilityIdentifier("tool_panel_close")
+                .accessibilityIdentifier(closeTestTag ?? "tool_panel_close")
                 .accessibilityLabel("Close \(title)")
             }
         }
@@ -688,18 +711,21 @@ struct ThemedToolPanel<Content: View>: View {
                     // conflated.
                     titleText(title.uppercased(), style: .callout, weight: .bold, tracking: 1.6)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    headerActions
                     closeButton(tint: header.foreground.color)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(accent.color)
-                if let subtitle {
-                    subtitleText(subtitle.uppercased(), style: .caption, color: scheme.secondary.color)
-                        .tracking(1.2)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
+                if showBody {
+                    if let subtitle {
+                        subtitleText(subtitle.uppercased(), style: .caption, color: scheme.secondary.color)
+                            .tracking(1.2)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                    }
+                    contentColumn(horizontal: 12, vertical: 12, spacing: 8)
                 }
-                contentColumn(horizontal: 12, vertical: 12, spacing: 8)
             }
         }
     }
@@ -720,19 +746,22 @@ struct ThemedToolPanel<Content: View>: View {
                 // (`"[ ${title.uppercase()} ]"`), not via the pack flag.
                 titleText("[ \(title.uppercased()) ]", style: .callout, tracking: 1.1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: header.foreground.color)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(accent.color.opacity(0.14))
-            Divider()
-                .background(accent.color.opacity(0.5))
-            if let subtitle {
-                subtitleText("// \(subtitle)")
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
+            if showBody {
+                Divider()
+                    .background(accent.color.opacity(0.5))
+                if let subtitle {
+                    subtitleText("// \(subtitle)")
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                }
+                contentColumn(horizontal: 10, vertical: 10, spacing: 8)
             }
-            contentColumn(horizontal: 10, vertical: 10, spacing: 8)
         }
     }
 
@@ -755,13 +784,16 @@ struct ThemedToolPanel<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: header.foreground.color)
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
             .padding(.top, 10)
             .padding(.bottom, 4)
-            contentColumn(horizontal: 14, vertical: 10, spacing: 10)
+            if showBody {
+                contentColumn(horizontal: 14, vertical: 10, spacing: 10)
+            }
         }
     }
 
@@ -783,15 +815,18 @@ struct ThemedToolPanel<Content: View>: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    headerActions
                     closeButton(tint: scheme.onSurfaceVariant.color)
                 }
                 .padding(.leading, 12)
                 .padding(.trailing, 6)
                 .padding(.top, 8)
                 .padding(.bottom, 6)
-                Divider()
-                    .background(scheme.outlineVariant.color)
-                contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+                if showBody {
+                    Divider()
+                        .background(scheme.outlineVariant.color)
+                    contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+                }
             }
         }
     }
@@ -811,21 +846,24 @@ struct ThemedToolPanel<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: header.foreground.color)
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            Divider()
-                .background(scheme.onSurface.color.opacity(0.7))
-                .frame(height: 1.5)
-            Spacer()
-                .frame(height: 2)
-            Divider()
-                .background(scheme.outlineVariant.color)
-                .frame(height: 0.5)
-            contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+            if showBody {
+                Divider()
+                    .background(scheme.onSurface.color.opacity(0.7))
+                    .frame(height: 1.5)
+                Spacer()
+                    .frame(height: 2)
+                Divider()
+                    .background(scheme.outlineVariant.color)
+                    .frame(height: 0.5)
+                contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+            }
         }
     }
 
@@ -848,6 +886,7 @@ struct ThemedToolPanel<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: orbitalAccentFg.color)
             }
             .padding(.leading, 14)
@@ -855,9 +894,11 @@ struct ThemedToolPanel<Content: View>: View {
             .padding(.top, 10)
             .padding(.bottom, 8)
             .background(accent.color.opacity(0.10))
-            Divider()
-                .background(accent.color.opacity(0.35))
-            contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+            if showBody {
+                Divider()
+                    .background(accent.color.opacity(0.35))
+                contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+            }
         }
     }
 
@@ -873,15 +914,18 @@ struct ThemedToolPanel<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: scheme.onSurfaceVariant.color)
             }
             .padding(.leading, 12)
             .padding(.trailing, 6)
             .padding(.top, 8)
             .padding(.bottom, 6)
-            Divider()
-                .background(scheme.outlineVariant.color.opacity(0.45))
-            contentColumn(horizontal: 10, vertical: 10, spacing: 8)
+            if showBody {
+                Divider()
+                    .background(scheme.outlineVariant.color.opacity(0.45))
+                contentColumn(horizontal: 10, vertical: 10, spacing: 8)
+            }
         }
     }
 
@@ -904,6 +948,7 @@ struct ThemedToolPanel<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: header.foreground.color)
             }
             .padding(.leading, 12)
@@ -911,10 +956,12 @@ struct ThemedToolPanel<Content: View>: View {
             .padding(.top, 8)
             .padding(.bottom, 6)
             .background(accent.color.opacity(0.14))
-            Divider()
-                .background(accent.color.opacity(0.55))
-                .frame(height: 1.25)
-            contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+            if showBody {
+                Divider()
+                    .background(accent.color.opacity(0.55))
+                    .frame(height: 1.25)
+                contentColumn(horizontal: 12, vertical: 12, spacing: 8)
+            }
         }
     }
 
@@ -943,16 +990,40 @@ struct ThemedToolPanel<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                headerActions
                 closeButton(tint: scheme.onSurfaceVariant.color)
             }
             .padding(.leading, 16)
             .padding(.trailing, 8)
             .padding(.top, 12)
             .padding(.bottom, 8)
-            Divider()
-                .background(scheme.outlineVariant.color.opacity(0.45))
-            contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+            if showBody {
+                Divider()
+                    .background(scheme.outlineVariant.color.opacity(0.45))
+                contentColumn(horizontal: 14, vertical: 14, spacing: 10)
+            }
         }
+    }
+}
+
+extension ThemedToolPanel where HeaderActions == EmptyView {
+    init(
+        title: String,
+        subtitle: String? = nil,
+        accentSlot: LinkpointTheme.LinkpointAccent = .primary,
+        onClose: (() -> Void)? = nil,
+        closeTestTag: String? = nil,
+        showBody: Bool = true,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.accentSlot = accentSlot
+        self.onClose = onClose
+        self.closeTestTag = closeTestTag
+        self.showBody = showBody
+        self.headerActions = EmptyView()
+        self.content = content()
     }
 }
 

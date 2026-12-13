@@ -47,6 +47,9 @@ final class TeleportStore {
     /// and `friends` `StateFlow` emissions.
     private(set) var minimapSnapshot: MinimapSnapshot?
 
+    /// Live parcel metadata fed reactively from `session.parcel`.
+    private(set) var currentParcel: ParcelSnapshot?
+
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
     /// on OpenSim or local grids).
     private(set) var mapServerURL: String?
@@ -987,6 +990,10 @@ final class TeleportStore {
         }
     }
 
+    func applyParcelInfo(_ parcel: ParcelSnapshot?) {
+        currentParcel = parcel
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -994,6 +1001,7 @@ final class TeleportStore {
         teleportSessionStore.cancelTeleportSession()
         teleportSession = nil
         pendingTeleportPrompt = nil
+        currentParcel = nil
         mapServerURL = nil
         minimapAccount = nil
         waypoint = nil

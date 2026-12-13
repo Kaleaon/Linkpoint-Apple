@@ -646,21 +646,84 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            completion(InventoryBridgeError.unsupportedVerb)
+            let encoded = OutfitActionPolicy.encodeAttachmentPoint(attachPoint, add: !replace) ?? attachPoint
+            _ = session.attachInventoryItem(itemId: item, attachmentPoint: Int32(encoded))
+            completion(nil)
         }
         commerceInventoryStore.onRezInventoryItem = { [weak self] itemId, _, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            completion(InventoryBridgeError.unsupportedVerb)
+            _ = session.rezInventoryItem(itemId: item, position: nil)
+            completion(nil)
         }
         commerceInventoryStore.onSetGestureActive = { [weak self] itemId, _, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            completion(InventoryBridgeError.unsupportedVerb)
+            _ = session.activateGesture(itemId: item, active: active)
+            completion(nil)
+        }
+        commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
+            self?.session != nil
+        }
+        commerceInventoryStore.onSendAgentWearablesRequest = { [weak self] in
+            guard let session = self?.session else { return false }
+            session.requestAgentWearables()
+            return true
+        }
+        commerceInventoryStore.onWearInventoryItem = { [weak self] itemId in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.wearInventoryItem(itemId: id)
+        }
+        commerceInventoryStore.onTakeOffWearable = { [weak self] slotCode in
+            guard let session = self?.session,
+                  let wearableType = linkpoint_base.WearableType.companion.fromCode(code: Int32(slotCode)) else {
+                return false
+            }
+            return session.takeOffWearable(slot: wearableType)
+        }
+        commerceInventoryStore.onDetachInventoryItem = { [weak self] itemId in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.detachInventoryItem(itemId: id)
+        }
+        commerceInventoryStore.onAttachInventoryItemLive = { [weak self] itemId, attachPoint in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                return false
+            }
+            return session.attachInventoryItem(itemId: id, attachmentPoint: Int32(attachPoint))
+        }
+        commerceInventoryStore.onWearOutfitFolder = { [weak self] folderId, replace in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: folderId.uuidString) else {
+                return 0
+            }
+            return Int(session.wearOutfitFolder(folderId: id, replace: replace))
+        }
+        commerceInventoryStore.onSendAgentIsNowWearing = { [weak self] wearables in
+            guard let session = self?.session else { return false }
+            let entries: [linkpoint_base.WearableEntry] = wearables.compactMap { worn in
+                guard let itemId = Uuid.companion.parse(text: worn.itemId.uuidString),
+                      let assetId = Uuid.companion.parse(text: worn.assetId.uuidString) else {
+                    return nil
+                }
+                return linkpoint_base.WearableEntry(
+                    itemId: itemId,
+                    assetId: assetId,
+                    wearableType: Int32(worn.slot.code)
+                )
+            }
+            session.ownAppearance.setWearables(items: entries)
+            return true
+        }
+        commerceInventoryStore.onSendAgentSetAppearance = { [weak self] in
+            guard let session = self?.session else { return false }
+            return session.ownAppearance.sendAppearance()
         }
         commerceInventoryStore.onCreateInventoryFolderReturningId = { [weak self] parentId, name, completion in
             guard let session = self?.session, let parent = Uuid.companion.parse(text: parentId.uuidString) else {
@@ -1243,6 +1306,9 @@ final class SessionBridge {
             watchdogIntervalMs: 5_000
         )
         self.session = session
+        session.outfitRlvaGate = SessionOutfitRlvaGateAdapter(
+            gateBox: commerceInventoryStore.rlvaOutfitGateBox
+        )
 
         // U-32: install the concrete iOS WebRTC voice engine once per session
         // creation, immediately after `self.session` is assigned.
@@ -2497,8 +2563,13 @@ final class SessionBridge {
             session.parcel,
             as: linkpoint_base.ParcelInfo.self,
             in: flowSubscriptions
-        ) { [weak self] parcel in
-            guard let self, self.session === session, let parcel else { return }
+        ) { [weak self, weak teleportStore] parcel in
+            guard let self, self.session === session else { return }
+            guard let parcel else {
+                teleportStore?.applyParcelInfo(nil)
+                return
+            }
+            teleportStore?.applyParcelInfo(Self.mapParcelSnapshot(parcel))
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -2573,7 +2644,7 @@ final class SessionBridge {
                 return FriendEntry(
                     id: id,
                     name: friend.name ?? "",
-                    isOnline: friend.online
+                    isOnline: friend.online?.boolValue ?? false
                 )
             }
             socialChatStore?.applyFriendsList(mappedFriends)
@@ -2584,7 +2655,7 @@ final class SessionBridge {
                 return FriendRow(
                     id: id,
                     name: resolvedName,
-                    online: friend.online,
+                    online: friend.online?.boolValue ?? false,
                     rightsGiven: friend.rightsGiven,
                     rightsHas: friend.rightsHas
                 )
@@ -2888,14 +2959,12 @@ final class SessionBridge {
             as: [linkpoint_base.FilterLogEntry].self,
             in: flowSubscriptions
         ) { [weak socialChatStore] entries in
-            let rows = (entries ?? []).map { entry in
+            let logEntries: [linkpoint_base.FilterLogEntry] = entries ?? []
+            let rows = logEntries.map { entry in
                 FilterLogEntryRow(
-                    id: "\(entry.timestampMs)-\(entry.ruleName)",
                     timestampMs: entry.timestampMs,
                     ruleName: entry.ruleName,
-                    action: entry.action.name.lowercased(),
-                    senderName: entry.senderName,
-                    snippet: entry.snippet
+                    action: entry.action
                 )
             }
             socialChatStore?.applyFilterLog(rows)
@@ -2926,6 +2995,33 @@ final class SessionBridge {
             if let inv {
                 commerceInventoryStore?.applyInventorySnapshot(InventorySnapshot(inv))
             }
+        }
+
+        FlowBridge.collectStateFlow(
+            session.wornWearables,
+            as: [AnyHashable: Any].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore, weak session] rawWorn in
+            guard let rawWorn else { return }
+            var entries: [InboundWearableEntry] = []
+            entries.reserveCapacity(rawWorn.count)
+            for (_, value) in rawWorn {
+                guard let worn = value as? linkpoint_base.WornWearable,
+                      let itemId = UUID(uuidString: "\(worn.itemId)") else {
+                    continue
+                }
+                let assetId = UUID(uuidString: "\(worn.assetId)") ?? WearablesController.nullUUID
+                entries.append(InboundWearableEntry(
+                    slotCode: Int(worn.slot.id),
+                    itemId: itemId,
+                    assetId: assetId,
+                    name: worn.name
+                ))
+            }
+            commerceInventoryStore?.applyWornWearables(
+                entries,
+                serial: session?.currentWearableSerial ?? 1
+            )
         }
 
         // Base ViewerSession exposes no activeGestureIds flow
@@ -3017,10 +3113,69 @@ final class SessionBridge {
         )
     }
 
+    private static func mapParcelSnapshot(_ parcel: linkpoint_base.ParcelInfo) -> ParcelSnapshot {
+        let obj = parcel as NSObject
+
+        func stringProperty(_ keys: [String]) -> String? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let value = obj.value(forKey: key) as? String {
+                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { return trimmed }
+                }
+            }
+            return nil
+        }
+
+        func intProperty(_ keys: [String]) -> Int? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.intValue
+                }
+            }
+            return nil
+        }
+
+        func boolProperty(_ keys: [String]) -> Bool {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.boolValue
+                }
+            }
+            return false
+        }
+
+        func uuidProperty(_ keys: [String]) -> UUID? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                guard let raw = obj.value(forKey: key) else { continue }
+                let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
+                if let parsed = UUID(uuidString: text) {
+                    return parsed
+                }
+            }
+            return nil
+        }
+
+        return ParcelSnapshot(
+            localId: Int(parcel.localId),
+            name: stringProperty(["name"]) ?? "",
+            descriptionText: stringProperty(["description_", "desc"]) ?? "",
+            ownerId: uuidProperty(["ownerId", "ownerID"]),
+            groupId: uuidProperty(["groupId", "groupID"]),
+            isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
+            area: intProperty(["area"]),
+            flags: intProperty(["flags", "parcelFlags"]),
+            musicUrl: stringProperty(["musicUrl", "musicURL"]),
+            mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
+            maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
+            totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
+            salePrice: intProperty(["salePrice"])
+        )
+    }
+
     private static func mapCameraState(_ core: linkpoint_base.CameraState) -> CameraStateValue {
         let mode: CameraModeValue
         switch core.mode {
-        case .thirdPerson: mode = .thirdPerson
+        case .thirdperson: mode = .thirdPerson
         case .mouselook: mode = .mouselook
         case .flycam: mode = .flycam
         case .orbit: mode = .orbit
@@ -3041,10 +3196,27 @@ final class SessionBridge {
 
     private static func coreCameraMode(from mode: CameraModeValue) -> linkpoint_base.CameraMode {
         switch mode {
-        case .thirdPerson: return .thirdPerson
+        case .thirdPerson: return .thirdperson
         case .mouselook: return .mouselook
         case .flycam: return .flycam
         case .orbit: return .orbit
+        }
+    }
+
+    private static func macroErrorText(_ error: linkpoint_base.MacroError) -> String {
+        switch error {
+        case let e as linkpoint_base.MacroErrorParseError:
+            return "Line \(e.line): \(e.message)"
+        case let e as linkpoint_base.MacroErrorUnknownCommand:
+            return "Line \(e.line): unknown command \(e.command)"
+        case is linkpoint_base.MacroErrorBudgetExceeded:
+            return "Step budget exceeded"
+        case let e as linkpoint_base.MacroErrorDenied:
+            return "\(e.action) denied: \(e.reason)"
+        case let e as linkpoint_base.MacroErrorActionFailed:
+            return "\(e.action) failed: \(e.cause)"
+        default:
+            return String(describing: error)
         }
     }
 
@@ -3053,7 +3225,7 @@ final class SessionBridge {
             outcomeText: result.outcome.name.lowercased(),
             stepsUsed: Int(result.stepsUsed),
             logLines: result.log,
-            errorText: result.error?.message
+            errorText: result.error.map { macroErrorText($0) }
         )
     }
 
@@ -3240,9 +3412,9 @@ final class SessionBridge {
                         fullId: fullId,
                         waterHeight: cmd.uniforms.waterHeight,
                         positions: cmd.geometry.positions,
-                        indices: cmd.geometry.indices.map { UInt32($0) },
+                        indices: (0 ..< Int(cmd.geometry.indexCount)).map { UInt32($0) },
                         wallPositions: wall?.walls.positions ?? [],
-                        wallIndices: (wall?.walls.indices ?? []).map { UInt32($0) },
+                        wallIndices: wall.map { (0 ..< Int($0.walls.indexCount)).map { UInt32($0) } } ?? [],
                         tintColor: tint,
                         fresnelScale: cmd.uniforms.fresnelScale,
                         fresnelOffset: cmd.uniforms.fresnelOffset
@@ -3279,8 +3451,8 @@ final class SessionBridge {
             if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isWaterMarker {
                 displayName = text
             } else if obj.isAvatar {
-                displayName = isSelfAvatar ? connected.name : "Avatar \(localId)"
-            } else if obj.isAnimesh || animeshRootIds.contains(localId) {
+                displayName = isSelfAvatar ? connected.displayName : "Avatar \(localId)"
+            } else if obj.isAnimeshRoot || animeshRootIds.contains(localId) {
                 displayName = "Animesh \(localId)"
             } else {
                 displayName = "Object \(localId)"
@@ -3314,11 +3486,11 @@ final class SessionBridge {
                 sculptKind: sculptKind,
                 defaultTextureId: defaultTextureId,
                 faceAppearances: faceAppearances,
-                isAnimesh: obj.isAnimesh || animeshRootIds.contains(localId),
+                isAnimesh: obj.isAnimeshRoot || animeshRootIds.contains(localId),
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: attachmentPoint,
-                hasSkin: obj.isAnimesh || animeshRootIds.contains(localId)
+                hasSkin: obj.isAnimeshRoot || animeshRootIds.contains(localId)
             ))
         }
 
@@ -3415,5 +3587,32 @@ final class SessionBridge {
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
         KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+    }
+}
+
+/// Thread-safe adapter bridging `RlvaOutfitGateBox` (backed by
+/// `RlvaSharedFolderPolicy` / `RlvaRestrictionStore`) into
+/// `linkpoint_base.ViewerSession.outfitRlvaGate`.
+private final class SessionOutfitRlvaGateAdapter: NSObject, ViewerSessionOutfitRlvaGate {
+    private let gateBox: RlvaOutfitGateBox
+
+    init(gateBox: RlvaOutfitGateBox) {
+        self.gateBox = gateBox
+    }
+
+    func canAddOutfit(layer: String?) -> Bool {
+        gateBox.canAddOutfit(layer: layer)
+    }
+
+    func canRemoveOutfit(layer: String?) -> Bool {
+        gateBox.canRemoveOutfit(layer: layer)
+    }
+
+    func canDetach() -> Bool {
+        gateBox.canDetach()
+    }
+
+    func canModifyOutfit() -> Bool {
+        gateBox.canModifyOutfit()
     }
 }
