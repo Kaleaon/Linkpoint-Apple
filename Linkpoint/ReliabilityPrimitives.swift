@@ -240,18 +240,29 @@ struct ActionErrorBanner: View {
 }
 
 #if canImport(SwiftUI) && !canImport(UIKit)
-// s1128: linkpointAssertiveAlert is defined in
-// AccessibleControls.swift inside
-// #if canImport(SwiftUI) && canImport(UIKit), so it does not
-// exist in the SwiftPM macOS build that also compiles this
-// file. Non-UIKit fallback with the same signature: one
-// combined accessibility element labelled with the
-// announcement (there is no UIAccessibility announcement
-// post off UIKit; the iOS build keeps the assertive live
-// region from AccessibleControls).
+// s1128: linkpointAssertiveAlert and linkpointPoliteStatus are defined
+// in AccessibleControls.swift inside
+// #if canImport(SwiftUI) && canImport(UIKit), so they do not
+// exist in the SwiftPM macOS build that also compiles
+// ReliabilityPrimitives.swift and SharedChatComponents.swift.
+// Non-UIKit fallbacks with the same signatures: one combined
+// accessibility element labelled with the announcement (there is
+// no UIAccessibility announcement post off UIKit; the iOS build
+// keeps the live regions from AccessibleControls).
 extension View {
     @ViewBuilder
     func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
+        if let announcement, !announcement.isEmpty {
+            self
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(announcement)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
         if let announcement, !announcement.isEmpty {
             self
                 .accessibilityElement(children: .combine)
