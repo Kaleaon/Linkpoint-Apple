@@ -7,9 +7,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DnsRebindingPinPolicyTests: XCTestCase {
@@ -31,7 +31,8 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
                 : [self.addr([127, 0, 0, 1])]
         }
         let plan = try policy.plan(
-            url: "http://rebind.example.invalid:8080/probe", method: "GET")
+            url: "http://rebind.example.invalid:8080/probe", method: "GET"
+        )
         XCTAssertEqual(lookups, 1)
         XCTAssertEqual(plan.addresses, [addr([192, 0, 2, 1])])
         XCTAssertEqual(plan.peerHost, "rebind.example.invalid")
@@ -70,12 +71,14 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         }
         XCTAssertEqual(
             try dup.resolveAndValidate(host: "local.example"),
-            [addr([127, 0, 0, 1]), addr([192, 168, 1, 2])])
+            [addr([127, 0, 0, 1]), addr([192, 168, 1, 2])]
+        )
     }
 
     func testFallbackOnlyOnConnectFailure() {
         var attempts = PinnedConnectAttempts(addresses: [
-            addr([192, 0, 2, 1]), addr([127, 0, 0, 1])])
+            addr([192, 0, 2, 1]), addr([127, 0, 0, 1]),
+        ])
         XCTAssertEqual(attempts.current, addr([192, 0, 2, 1]))
         XCTAssertEqual(attempts.recordConnectFailure(), addr([127, 0, 0, 1]))
         attempts.recordConnected()
@@ -86,9 +89,11 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         XCTAssertTrue(empty.exhausted)
         XCTAssertNil(empty.recordConnectFailure())
         XCTAssertEqual(
-            PinnedConnectAttempts.attemptTimeoutMs(budgetMs: 400, elapsedMs: 450), 0)
+            PinnedConnectAttempts.attemptTimeoutMs(budgetMs: 400, elapsedMs: 450), 0
+        )
         XCTAssertEqual(
-            PinnedConnectAttempts.attemptTimeoutMs(budgetMs: 400, elapsedMs: 150), 250)
+            PinnedConnectAttempts.attemptTimeoutMs(budgetMs: 400, elapsedMs: 150), 250
+        )
     }
 
     func testHostHeaderVectors() {
@@ -112,7 +117,8 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
             url: "https://caps.example/path?q=1", method: "POST",
             headers: [("Host", "evil.example"), ("Content-Length", "999"),
                       ("Authorization", "Bearer x")],
-            hasBody: true)
+            hasBody: true
+        )
         XCTAssertEqual(named.tlsServerName, "caps.example")
         XCTAssertEqual(named.verificationHost, "caps.example")
         XCTAssertEqual(named.pathAndQuery, "/path?q=1")
@@ -130,9 +136,11 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         let policy = P(endpointPolicy: .allowLocal) { _ in [self.addr([127, 0, 0, 1])] }
         XCTAssertThrowsError(try policy.plan(
             url: "http://127.0.0.1/", method: "GET",
-            headers: [("X-Test", "ok\r\nInjected: 1")]))
+            headers: [("X-Test", "ok\r\nInjected: 1")]
+        ))
         XCTAssertThrowsError(try policy.plan(
-            url: "http://127.0.0.1/", method: "GET\r\nInjected"))
+            url: "http://127.0.0.1/", method: "GET\r\nInjected"
+        ))
     }
 
     func testRedirectOncePerHopStripsSecretsConvertsPost() throws {
@@ -146,7 +154,8 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
             status: 302, method: "GET", current: current,
             location: "http://hop2.example:9000/final", redirectsSoFar: 0,
             headers: [("Authorization", "Bearer x"), ("Cookie", "sid=abc"),
-                      ("X-Keep", "1")])
+                      ("X-Keep", "1")]
+        )
         XCTAssertEqual(counts["hop2.example"], 1)
         XCTAssertEqual(hop?.stripSensitiveHeaders, true)
         XCTAssertEqual(hop?.plan.headers.map(\.name), ["X-Keep"])
@@ -155,7 +164,8 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         // Same-host 302 POST -> GET, body dropped.
         let post = try policy.redirectPlan(
             status: 302, method: "POST", current: current,
-            location: "/final", redirectsSoFar: 0, hasBody: true)
+            location: "/final", redirectsSoFar: 0, hasBody: true
+        )
         XCTAssertEqual(post?.plan.method, "GET")
         XCTAssertEqual(post?.dropBody, true)
         XCTAssertEqual(post?.plan.sendContentLength, false)
@@ -163,7 +173,8 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         // 303 keeps HEAD (Android defect not copied).
         let head = try policy.redirectPlan(
             status: 303, method: "HEAD", current: current,
-            location: "/final", redirectsSoFar: 0)
+            location: "/final", redirectsSoFar: 0
+        )
         XCTAssertEqual(head?.plan.method, "HEAD")
     }
 
@@ -172,13 +183,16 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         let current = URL(string: "http://hop.example/loop")!
         XCTAssertNil(try policy.redirectPlan(
             status: 200, method: "GET", current: current,
-            location: "/x", redirectsSoFar: 0))
+            location: "/x", redirectsSoFar: 0
+        ))
         XCTAssertNil(try policy.redirectPlan(
             status: 302, method: "GET", current: current,
-            location: "  ", redirectsSoFar: 0))
+            location: "  ", redirectsSoFar: 0
+        ))
         XCTAssertThrowsError(try policy.redirectPlan(
             status: 302, method: "GET", current: current,
-            location: "/loop", redirectsSoFar: P.maxRedirects))
+            location: "/loop", redirectsSoFar: P.maxRedirects
+        ))
     }
 
     func testInformationalAndBodyKind() throws {
@@ -188,18 +202,22 @@ final class DnsRebindingPinPolicyTests: XCTestCase {
         XCTAssertFalse(P.isInformational(status: 200))
         XCTAssertEqual(
             try P.bodyKind(method: "HEAD", status: 200,
-                           headers: ["Content-Length": "12345"]), .empty)
+                           headers: ["Content-Length": "12345"]), .empty
+        )
         XCTAssertEqual(try P.bodyKind(method: "GET", status: 204, headers: [:]), .empty)
         XCTAssertEqual(try P.bodyKind(method: "GET", status: 304, headers: [:]), .empty)
         XCTAssertEqual(
             try P.bodyKind(method: "GET", status: 200,
-                           headers: ["Transfer-Encoding": "chunked"]), .chunked)
+                           headers: ["Transfer-Encoding": "chunked"]), .chunked
+        )
         XCTAssertEqual(
             try P.bodyKind(method: "GET", status: 200,
-                           headers: ["content-length": "42"]), .fixedLength(42))
+                           headers: ["content-length": "42"]), .fixedLength(42)
+        )
         XCTAssertEqual(try P.bodyKind(method: "GET", status: 200, headers: [:]),
                        .untilClose)
         XCTAssertThrowsError(try P.bodyKind(
-            method: "GET", status: 200, headers: ["Content-Length": "-1"]))
+            method: "GET", status: 200, headers: ["Content-Length": "-1"]
+        ))
     }
 }

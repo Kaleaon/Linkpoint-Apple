@@ -392,7 +392,8 @@ struct VirtualTouchJoystick: View {
         func circlePath(radius: CGFloat, at point: CGPoint) -> Path {
             Path(ellipseIn: CGRect(
                 x: point.x - radius, y: point.y - radius,
-                width: radius * 2, height: radius * 2))
+                width: radius * 2, height: radius * 2
+            ))
         }
 
         // Translucent themed base ring.

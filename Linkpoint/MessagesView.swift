@@ -69,28 +69,32 @@ struct MessagesView: View {
                 socialChatStore.refreshGroupChat()
             }
         }
-        .sheet(item: $detachedSheetTarget, onDismiss: {
-            if let partnerId = openPartnerId, socialChatStore.detachedImPartners.contains(partnerId) {
-                socialChatStore.reattachImConversation(partnerId: partnerId)
-            }
-        }) { target in
-            DetachedConversationSheet(
-                partnerId: target.id,
-                partnerName: target.name,
-                onOpenProfile: { id, name in
-                    detachedSheetTarget = nil
-                    socialChatStore.reattachImConversation(partnerId: target.id)
-                    socialChatStore.openResidentProfile(id: id, fallbackName: name)
+        .sheet(
+            item: $detachedSheetTarget,
+            onDismiss: {
+                if let partnerId = openPartnerId, socialChatStore.detachedImPartners.contains(partnerId) {
+                    socialChatStore.reattachImConversation(partnerId: partnerId)
                 }
-            )
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .onDisappear {
-                if socialChatStore.detachedImPartners.contains(target.id) {
-                    socialChatStore.reattachImConversation(partnerId: target.id)
+            },
+            content: { target in
+                DetachedConversationSheet(
+                    partnerId: target.id,
+                    partnerName: target.name,
+                    onOpenProfile: { id, name in
+                        detachedSheetTarget = nil
+                        socialChatStore.reattachImConversation(partnerId: target.id)
+                        socialChatStore.openResidentProfile(id: id, fallbackName: name)
+                    }
+                )
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .onDisappear {
+                    if socialChatStore.detachedImPartners.contains(target.id) {
+                        socialChatStore.reattachImConversation(partnerId: target.id)
+                    }
                 }
             }
-        }
+        )
     }
 
     @ViewBuilder

@@ -17,7 +17,7 @@ struct LocalChatView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    var onMessageSent: (() -> Void)? = nil
+    var onMessageSent: (() -> Void)?
 
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?

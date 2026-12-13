@@ -19,6 +19,8 @@
 
 import AudioToolbox
 import Foundation
+import linkpoint_base
+import simd
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -26,8 +28,6 @@ import UIKit
 import AppKit
 #endif
 import UserNotifications
-import linkpoint_base
-import simd
 
 @MainActor
 final class SessionBridge {
@@ -141,9 +141,9 @@ final class SessionBridge {
             linkpoint_base.Grid(key: "kitely", label: "Kitely (OpenSim)", loginUrl: "https://login.kitely.com/"),
             linkpoint_base.Grid(key: LocalRegion.gridKey, label: LocalRegion.gridLabel, loginUrl: LocalRegion.localLoginURL),
         ]
-#if DEBUG
-        all.append(linkpoint_base.Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
-#endif
+        #if DEBUG
+            all.append(linkpoint_base.Grid(key: "opensim-local", label: "Local OpenSim (development)", loginUrl: "http://127.0.0.1:9000/"))
+        #endif
         return all
     }
 
@@ -167,6 +167,7 @@ final class SessionBridge {
     var notecardSessionConfiguration: URLSessionConfiguration {
         commerceInventoryStore.notecardSessionConfiguration
     }
+
     var worldInputFocusController: WorldInputFocusController { renderingSettingsStore.worldInputFocusController }
     var pendingLoginDestination: SlurlDestination? { lifecycleStore.pendingLoginDestination }
     var startLocation: String { lifecycleStore.startLocation }
@@ -174,6 +175,7 @@ final class SessionBridge {
         get { teleportStore.directorySearchHandler }
         set { teleportStore.directorySearchHandler = newValue }
     }
+
     var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)? {
         get { teleportStore.joinGroupHandler }
         set { teleportStore.joinGroupHandler = newValue }
@@ -201,6 +203,7 @@ final class SessionBridge {
         get { renderingSettingsStore.projectionTextureWidthProvider }
         set { renderingSettingsStore.projectionTextureWidthProvider = newValue }
     }
+
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by the Filament Metal renderer.
     var sceneStore: SceneStore { renderingSettingsStore.sceneStore }
@@ -813,7 +816,7 @@ final class SessionBridge {
             }
             completion(InventoryBridgeError.unsupportedVerb)
         }
-        commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
+        commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, _, _, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
@@ -830,7 +833,7 @@ final class SessionBridge {
             _ = session.rezInventoryItem(itemId: item, position: nil)
             completion(nil)
         }
-        commerceInventoryStore.onSetGestureActive = { [weak self] itemId, active, completion in
+        commerceInventoryStore.onSetGestureActive = { [weak self] itemId, _, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
@@ -924,7 +927,7 @@ final class SessionBridge {
                 do {
                     let (data, response) = try await notecardSession.data(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200..<300).contains(status) else {
+                    guard (200 ..< 300).contains(status) else {
                         await MainActor.run { completion(nil, InventoryBridgeError.notecardFetchFailed(status)) }
                         return
                     }
@@ -985,7 +988,7 @@ final class SessionBridge {
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
-        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
+        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, _, _, _ in
             // Base touchObject takes an optional GrabSurfaceInfo; building one
             // from face/uv/st is owed (KotlinFloatArray bridging) — nil surface
             // is the no-pick click until then.
@@ -994,7 +997,7 @@ final class SessionBridge {
         commerceInventoryStore.onGrabObject = { [weak self] localId in
             self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
         }
-        commerceInventoryStore.onMoveGrabbedObject = { [weak self] localId, offset, position, timeSinceLastMs in
+        commerceInventoryStore.onMoveGrabbedObject = { [weak self] _, offset, position, _ in
             guard let session = self?.session, offset.count >= 3, position.count >= 3 else { return false }
             // Base moveGrabbedObject keys on the object UUID + FloatArrays,
             // which this closure does not carry — report unsupported honestly.
@@ -2206,8 +2209,8 @@ final class SessionBridge {
             }
             let hasActiveVoiceCall =
                 voiceStore.voiceSessionState.isActive
-                || voiceCallKitCoordinator.hasActiveOrRingingCall
-                || voiceCoordinator.activeSpec != nil
+                    || voiceCallKitCoordinator.hasActiveOrRingingCall
+                    || voiceCoordinator.activeSpec != nil
             renderingSettingsStore.backgroundCacheEngine?.pause()
             commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
             renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
@@ -3606,9 +3609,9 @@ final class SessionBridge {
                         fullId: fullId,
                         waterHeight: cmd.uniforms.waterHeight,
                         positions: cmd.geometry.positions,
-                        indices: (0..<Int(cmd.geometry.indexCount)).map { UInt32($0) },
+                        indices: (0 ..< Int(cmd.geometry.indexCount)).map { UInt32($0) },
                         wallPositions: wall?.walls.positions ?? [],
-                        wallIndices: wall.map { (0..<Int($0.walls.indexCount)).map { UInt32($0) } } ?? [],
+                        wallIndices: wall.map { (0 ..< Int($0.walls.indexCount)).map { UInt32($0) } } ?? [],
                         tintColor: tint,
                         fresnelScale: cmd.uniforms.fresnelScale,
                         fresnelOffset: cmd.uniforms.fresnelOffset

@@ -6,9 +6,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SimulatorConnectionGatePolicyTests: XCTestCase {
@@ -24,14 +24,15 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
         for state in allStates {
             XCTAssertEqual(P.isConnected(state), state == .connected)
             var ran = false
-            let outcome = P.run(state: { state }, scene: .active) {
+            let outcome = P.run(state: { state }, scene: .active, action: {
                 ran = true
-            }
+            })
             XCTAssertEqual(ran, state == .connected, "\(state)")
             XCTAssertEqual(outcome.didDispatch, state == .connected)
             if state != .connected {
                 XCTAssertEqual(
-                    outcome, .skippedNotConnected(state: state))
+                    outcome, .skippedNotConnected(state: state)
+                )
             }
         }
     }
@@ -42,45 +43,48 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
         var refusals: [P.Outcome] = []
         _ = P.run(
             state: { .reconnecting }, scene: .active,
-            onRefused: { refusals.append($0) }
-        ) { XCTFail("must not run") }
+            onRefused: { refusals.append($0) },
+            action: { XCTFail("must not run") }
+        )
         XCTAssertEqual(
-            refusals, [.skippedNotConnected(state: .reconnecting)])
+            refusals, [.skippedNotConnected(state: .reconnecting)]
+        )
     }
 
     func testRaceDisconnectBecomesRefusalNotCrash() throws {
         var refusals: [P.Outcome] = []
         let outcome = try P.run(
             state: { .connected }, scene: .active,
-            onRefused: { refusals.append($0) }
-        ) { throw P.SessionError.notConnected }
+            onRefused: { refusals.append($0) },
+            action: { throw P.SessionError.notConnected }
+        )
         XCTAssertEqual(outcome, .raceDisconnected)
         XCTAssertEqual(refusals, [.raceDisconnected])
     }
 
     func testCancellationPropagates() {
         XCTAssertThrowsError(
-            try P.run(state: { .connected }, scene: .active) {
+            try P.run(state: { .connected }, scene: .active, action: {
                 throw CancellationError()
-            }
+            })
         ) { XCTAssertTrue($0 is CancellationError) }
     }
 
     func testOtherErrorsPropagate() {
         struct Boom: Error {}
         XCTAssertThrowsError(
-            try P.run(state: { .connected }, scene: .active) {
+            try P.run(state: { .connected }, scene: .active, action: {
                 throw Boom()
-            }
+            })
         ) { XCTAssertTrue($0 is Boom) }
     }
 
     func testBackgroundSceneDefersEvenWhenConnected() {
         for scene in [P.SceneActivity.inactive, .background] {
             var ran = false
-            let outcome = P.run(state: { .connected }, scene: scene) {
+            let outcome = P.run(state: { .connected }, scene: scene, action: {
                 ran = true
-            }
+            })
             XCTAssertFalse(ran)
             XCTAssertEqual(outcome, .deferredNotForeground(scene: scene))
         }
@@ -91,15 +95,18 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
             for state in allStates {
                 let enabled = P.isEnabled(
                     surface: surface, kind: .simulatorMutating,
-                    state: state, scene: .active)
+                    state: state, scene: .active
+                )
                 XCTAssertEqual(
                     enabled, state == .connected,
-                    "\(surface) \(state)")
+                    "\(surface) \(state)"
+                )
             }
             // Connected but backgrounded: still gated.
             XCTAssertFalse(P.isEnabled(
                 surface: surface, kind: .simulatorMutating,
-                state: .connected, scene: .background))
+                state: .connected, scene: .background
+            ))
         }
     }
 
@@ -115,7 +122,8 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
                 for state in allStates {
                     XCTAssertTrue(P.isEnabled(
                         surface: surface, kind: kind,
-                        state: state, scene: .background))
+                        state: state, scene: .background
+                    ))
                 }
             }
         }
@@ -124,46 +132,58 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
     func testBannerNamesActualState() {
         XCTAssertNil(P.banner(state: .connected, scene: .active))
         let reconnecting = P.banner(
-            state: .reconnecting, scene: .active)
+            state: .reconnecting, scene: .active
+        )
         XCTAssertEqual(reconnecting?.kind, .reconnecting)
         XCTAssertEqual(
             reconnecting?.localizationKey,
-            "shell_reconnecting_simulator_notice")
+            "shell_reconnecting_simulator_notice"
+        )
         XCTAssertEqual(
             reconnecting?.fallbackText,
             "Reconnecting to simulator. Simulator actions "
-                + "pause until connected.")
+                + "pause until connected."
+        )
         XCTAssertEqual(reconnecting?.announcesPolitely, true)
         // Android shows "Reconnecting…" here; iOS must not.
         XCTAssertEqual(
             P.banner(state: .disconnected, scene: .active)?.kind,
-            .disconnected)
+            .disconnected
+        )
         XCTAssertEqual(
             P.banner(state: .connecting, scene: .active)?.kind,
-            .connecting)
+            .connecting
+        )
         XCTAssertEqual(
             P.banner(state: .loggingOut, scene: .active)?.kind,
-            .loggingOut)
+            .loggingOut
+        )
         XCTAssertEqual(
             P.banner(state: .connected, scene: .inactive)?.kind,
-            .pausedNotForeground)
+            .pausedNotForeground
+        )
     }
 
     func testDisabledHintOnlyForGatedMutating() {
         XCTAssertNil(P.disabledHint(
             kind: .simulatorMutating,
-            state: .connected, scene: .active))
+            state: .connected, scene: .active
+        ))
         XCTAssertNil(P.disabledHint(
-            kind: .localInput, state: .reconnecting, scene: .active))
+            kind: .localInput, state: .reconnecting, scene: .active
+        ))
         XCTAssertEqual(
             P.disabledHint(
                 kind: .simulatorMutating,
-                state: .reconnecting, scene: .active),
+                state: .reconnecting, scene: .active
+            ),
             "Reconnecting to simulator. Simulator actions "
-                + "pause until connected.")
+                + "pause until connected."
+        )
         XCTAssertNotNil(P.disabledHint(
             kind: .simulatorMutating,
-            state: .connected, scene: .background))
+            state: .connected, scene: .background
+        ))
     }
 
     func testLocalMutationOnlyAfterDispatch() throws {
@@ -173,16 +193,19 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
         _ = P.runApplyingLocalMutation(
             state: { .reconnecting }, scene: .active,
             action: { XCTFail("must not run") },
-            applyLocal: { local = true })
+            applyLocal: { local = true }
+        )
         XCTAssertFalse(local)
         _ = try P.runApplyingLocalMutation(
             state: { .connected }, scene: .active,
             action: { throw P.SessionError.notConnected },
-            applyLocal: { local = true })
+            applyLocal: { local = true }
+        )
         XCTAssertFalse(local)
         let outcome = P.runApplyingLocalMutation(
             state: { .connected }, scene: .active,
-            action: {}, applyLocal: { local = true })
+            action: {}, applyLocal: { local = true }
+        )
         XCTAssertEqual(outcome, .dispatched)
         XCTAssertTrue(local)
     }
@@ -190,23 +213,30 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
     func testRefreshOncePerEpochPerSurface() {
         var tracker = P.RefreshEpochTracker()
         XCTAssertFalse(tracker.shouldRefresh(
-            surface: .balance, state: .reconnecting, epoch: 3))
+            surface: .balance, state: .reconnecting, epoch: 3
+        ))
         XCTAssertTrue(tracker.shouldRefresh(
-            surface: .balance, state: .connected, epoch: 3))
+            surface: .balance, state: .connected, epoch: 3
+        ))
         // Same epoch again (recomposition edge): no duplicate.
         XCTAssertFalse(tracker.shouldRefresh(
-            surface: .balance, state: .connected, epoch: 3))
+            surface: .balance, state: .connected, epoch: 3
+        ))
         // Other surface, same epoch: independent.
         XCTAssertTrue(tracker.shouldRefresh(
-            surface: .estateTools, state: .connected, epoch: 3))
+            surface: .estateTools, state: .connected, epoch: 3
+        ))
         // Next connection epoch refreshes again.
         XCTAssertTrue(tracker.shouldRefresh(
-            surface: .balance, state: .connected, epoch: 4))
+            surface: .balance, state: .connected, epoch: 4
+        ))
         // Stale epoch never refreshes.
         XCTAssertFalse(tracker.shouldRefresh(
-            surface: .balance, state: .connected, epoch: 2))
+            surface: .balance, state: .connected, epoch: 2
+        ))
         XCTAssertFalse(tracker.shouldRefresh(
-            surface: .lslEditor, state: .connected, epoch: -1))
+            surface: .lslEditor, state: .connected, epoch: -1
+        ))
         XCTAssertEqual(tracker.lastEpoch(for: .balance), 4)
         XCTAssertNil(tracker.lastEpoch(for: .worldLink))
     }

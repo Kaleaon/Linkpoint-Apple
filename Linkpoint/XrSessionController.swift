@@ -66,7 +66,6 @@ enum XrSessionState {
 /// throws is latched as `error` (with `lastError`) instead of
 /// propagating.
 final class XrSessionController {
-
     private let probe: XrRuntimeProbe
 
     private(set) var state: XrSessionState = .idle
@@ -134,9 +133,10 @@ final class XrSessionController {
     func reset() {
         precondition(
             state == .noRuntime || state == .sessionStopped || state == .error,
-            "reset() requires noRuntime, sessionStopped or error, was \(state)")
+            "reset() requires noRuntime, sessionStopped or error, was \(state)"
+        )
         #if os(visionOS) && canImport(ARKit)
-        stopVisionOsSpatialTracking()
+            stopVisionOsSpatialTracking()
         #endif
         state = .idle
         runtimeName = nil

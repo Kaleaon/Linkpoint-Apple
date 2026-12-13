@@ -69,7 +69,6 @@
 import Foundation
 
 public enum BuyLandCovenantPurchaseErrorPolicy {
-
     // MARK: - Constants (Android-exact where shared)
 
     /// Android COVENANT_REPLY_TIMEOUT_MS.
@@ -150,7 +149,8 @@ public enum BuyLandCovenantPurchaseErrorPolicy {
         -> String? {
         guard let detail else { return nil }
         let trimmed = detail.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty else { return nil }
         return String(trimmed.prefix(maxErrorDetailCharacters))
     }
@@ -181,17 +181,20 @@ public enum BuyLandCovenantPurchaseErrorPolicy {
         case .sent:
             return BannerDecision(
                 bannerMessageKey: nil, detail: nil,
-                forwardsToStatus: true, announcesPolitely: false)
+                forwardsToStatus: true, announcesPolitely: false
+            )
         case .rejected(let reasonSummary):
             return BannerDecision(
                 bannerMessageKey: rejectedMessageKey,
                 detail: sanitizedDetail(reasonSummary),
-                forwardsToStatus: true, announcesPolitely: true)
+                forwardsToStatus: true, announcesPolitely: true
+            )
         case .disconnected:
             return BannerDecision(
                 bannerMessageKey: rejectedMessageKey,
                 detail: disconnectedMessageKey,
-                forwardsToStatus: true, announcesPolitely: true)
+                forwardsToStatus: true, announcesPolitely: true
+            )
         }
     }
 

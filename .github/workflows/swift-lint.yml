@@ -1,0 +1,66 @@
+name: Swift Lint & Format
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".swiftlint.yml"
+      - ".swiftformat"
+      - ".pre-commit-config.yaml"
+      - ".github/workflows/swift-lint.yml"
+      - "Linkpoint/**"
+      - "LinkpointTests/**"
+      - "Package.swift"
+  pull_request:
+    paths:
+      - ".swiftlint.yml"
+      - ".swiftformat"
+      - ".pre-commit-config.yaml"
+      - ".github/workflows/swift-lint.yml"
+      - "Linkpoint/**"
+      - "LinkpointTests/**"
+      - "Package.swift"
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  SWIFTLINT_VERSION: "0.65.1"
+  SWIFTFORMAT_VERSION: "0.64.8"
+
+jobs:
+  lint-and-format:
+    name: SwiftFormat & SwiftLint (strict)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@v4
+
+      - name: Install pinned SwiftLint and SwiftFormat
+        run: |
+          set -euo pipefail
+          TOOLS_DIR="${RUNNER_TEMP}/swift-tools"
+          mkdir -p "${TOOLS_DIR}"
+
+          curl --fail --silent --show-error --location \
+            "https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/portable_swiftlint.zip" \
+            -o "${TOOLS_DIR}/portable_swiftlint.zip"
+          unzip -q -o "${TOOLS_DIR}/portable_swiftlint.zip" swiftlint -d "${TOOLS_DIR}"
+          chmod +x "${TOOLS_DIR}/swiftlint"
+
+          curl --fail --silent --show-error --location \
+            "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip" \
+            -o "${TOOLS_DIR}/swiftformat.zip"
+          unzip -q -o "${TOOLS_DIR}/swiftformat.zip" swiftformat -d "${TOOLS_DIR}"
+          chmod +x "${TOOLS_DIR}/swiftformat"
+
+          echo "${TOOLS_DIR}" >> "${GITHUB_PATH}"
+          "${TOOLS_DIR}/swiftlint" version
+          "${TOOLS_DIR}/swiftformat" --version
+
+      - name: Check Swift formatting (SwiftFormat)
+        run: swiftformat --lint .
+
+      - name: Lint Swift sources (SwiftLint strict)
+        run: swiftlint lint --strict

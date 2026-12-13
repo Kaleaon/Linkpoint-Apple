@@ -96,7 +96,7 @@ public final class TeleportHistoryStore {
         }
 
         if currentIndex >= 0 && currentIndex + 1 < entries.count {
-            entries.removeSubrange((currentIndex + 1)..<entries.count)
+            entries.removeSubrange((currentIndex + 1) ..< entries.count)
         }
 
         entries.append(entry)

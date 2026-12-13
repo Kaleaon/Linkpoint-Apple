@@ -395,6 +395,8 @@
 		C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544461 /* SemanticLookPrimitivesPolicy.swift */; };
 		C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */; };
 		C546546546546460 /* IceRestartReconnectPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546461 /* IceRestartReconnectPolicy.swift */; };
+		C547547547547460 /* InventoryMultiSelectBulkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */; };
+		C548548548548460 /* SplitCockpitHeaderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C548548548548461 /* SplitCockpitHeaderPolicy.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
 		C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521461 /* RebindDialogInputForwardingPolicy.swift */; };
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
@@ -420,6 +422,8 @@
 		C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */; };
 		C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */; };
 		C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546463 /* IceRestartReconnectPolicyTests.swift */; };
+		C547547547547462 /* InventoryMultiSelectBulkPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */; };
+		C548548548548462 /* SplitCockpitHeaderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
 		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
@@ -1035,6 +1039,8 @@
 		C544544544544461 /* SemanticLookPrimitivesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicy.swift; sourceTree = "<group>"; };
 		C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicy.swift; sourceTree = "<group>"; };
 		C546546546546461 /* IceRestartReconnectPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicy.swift; sourceTree = "<group>"; };
+		C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryMultiSelectBulkPolicy.swift; sourceTree = "<group>"; };
+		C548548548548461 /* SplitCockpitHeaderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitCockpitHeaderPolicy.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
 		C521521521521461 /* RebindDialogInputForwardingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicy.swift; sourceTree = "<group>"; };
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
@@ -1060,6 +1066,8 @@
 		C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicyTests.swift; sourceTree = "<group>"; };
 		C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicyTests.swift; sourceTree = "<group>"; };
 		C546546546546463 /* IceRestartReconnectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicyTests.swift; sourceTree = "<group>"; };
+		C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryMultiSelectBulkPolicyTests.swift; sourceTree = "<group>"; };
+		C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitCockpitHeaderPolicyTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -1481,6 +1489,8 @@
 				C544544544544461 /* SemanticLookPrimitivesPolicy.swift */,
 				C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */,
 				C546546546546461 /* IceRestartReconnectPolicy.swift */,
+				C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */,
+				C548548548548461 /* SplitCockpitHeaderPolicy.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
 				C521521521521461 /* RebindDialogInputForwardingPolicy.swift */,
 				C511511511511461 /* HoldJoystickAccessibility.swift */,
@@ -1854,6 +1864,8 @@
 				C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */,
 				C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */,
 				C546546546546463 /* IceRestartReconnectPolicyTests.swift */,
+				C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */,
+				C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
 				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
@@ -2222,6 +2234,8 @@
 				C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */,
 				C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */,
 				C546546546546460 /* IceRestartReconnectPolicy.swift in Sources */,
+				C547547547547460 /* InventoryMultiSelectBulkPolicy.swift in Sources */,
+				C548548548548460 /* SplitCockpitHeaderPolicy.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
 				C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */,
 				C511511511511460 /* HoldJoystickAccessibility.swift in Sources */,
@@ -2575,6 +2589,8 @@
 				C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */,
 				C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */,
 				C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */,
+				C547547547547462 /* InventoryMultiSelectBulkPolicyTests.swift in Sources */,
+				C548548548548462 /* SplitCockpitHeaderPolicyTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
 				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,

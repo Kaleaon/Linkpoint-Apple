@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - WebRTC ICE-restart renegotiation + grid-aware voice
+
 // reconnect (mirror cycle 546, Android PR #371)
 //
 // Origin: Linkpoint-Android PR #371 (merge
@@ -165,13 +166,15 @@ enum IceRestartReconnectPolicy {
                 preserveRejoinIntent: true,
                 preserveChannelLabel: true,
                 preserveMultiagentCall: true,
-                clearPendingOutgoing: true)
+                clearPendingOutgoing: true
+            )
         case .explicitLogout, .manualLeaveVoice, .crossGridSwitch:
             return IntentOutcome(
                 preserveRejoinIntent: false,
                 preserveChannelLabel: false,
                 preserveMultiagentCall: false,
-                clearPendingOutgoing: true)
+                clearPendingOutgoing: true
+            )
         }
     }
 
@@ -362,7 +365,8 @@ enum IceRestartReconnectPolicy {
             viewerSession: session,
             voiceServerType: voiceServerType,
             jsepType: "offer",
-            jsepSdp: mungedOfferSdp)
+            jsepSdp: mungedOfferSdp
+        )
     }
 
     static func validateAnswer(type: String?, sdp: String?) -> Failure? {
@@ -465,6 +469,7 @@ enum IceRestartReconnectPolicy {
             respectsSafeArea: true,
             statusText: status,
             announceOncePerEpisode: restartInFlight
-                && scene == .active)
+                && scene == .active
+        )
     }
 }

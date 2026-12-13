@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 518 vectors for Android PR #393 (presence
@@ -68,15 +68,19 @@ final class PresenceWidgetPolicyTests: XCTestCase {
     func testStalePersistedSnapshotPresentsOffline() {
         let live = snap()
         XCTAssertEqual(P.presentableSnapshot(
-            live, publishedAtMs: 1_000, nowMs: 2_000),
-            live.normalized())
+            live, publishedAtMs: 1_000, nowMs: 2_000
+        ),
+        live.normalized())
         XCTAssertEqual(P.presentableSnapshot(
             live, publishedAtMs: 0,
-            nowMs: P.maxSnapshotAgeMs + 1), .offline)
+            nowMs: P.maxSnapshotAgeMs + 1
+        ), .offline)
         XCTAssertEqual(P.presentableSnapshot(
-            live, publishedAtMs: nil, nowMs: 0), .offline)
+            live, publishedAtMs: nil, nowMs: 0
+        ), .offline)
         XCTAssertEqual(P.presentableSnapshot(
-            .offline, publishedAtMs: nil, nowMs: 0), .offline)
+            .offline, publishedAtMs: nil, nowMs: 0
+        ), .offline)
     }
 
     func testWidgetModel() {
@@ -101,7 +105,8 @@ final class PresenceWidgetPolicyTests: XCTestCase {
                        ["World", "Chat", "People"])
         for destination in P.Destination.allCases {
             XCTAssertEqual(P.Destination.parse(
-                deepLink: destination.deepLink), destination)
+                deepLink: destination.deepLink
+            ), destination)
         }
         XCTAssertNil(P.Destination.parse(deepLink: "linkpoint://widget/nope"))
         XCTAssertNil(P.Destination.parse(deepLink: "https://example.com"))

@@ -2,13 +2,12 @@ import Foundation
 import Security
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class KeychainStoreTests: XCTestCase {
-
     // MARK: - Deterministic unit tests (mock backend)
 
     func testWriteNewItemSetsDeviceOnlyAccessibilityAndOmitsSharingOrSync() {
@@ -273,58 +272,58 @@ final class KeychainStoreTests: XCTestCase {
     // MARK: - Live iOS Simulator Keychain integration tests
 
     #if os(iOS)
-    func testSimulatorKeychainWriteReadUpdateAndMigrateDeviceOnlyAccessibility() throws {
-        let service = "linkpoint.test.keychain.\(UUID().uuidString)"
-        let account = "integration-account"
-        let store = KeychainStore.shared
-        defer { _ = store.delete(service: service, account: account) }
+        func testSimulatorKeychainWriteReadUpdateAndMigrateDeviceOnlyAccessibility() throws {
+            let service = "linkpoint.test.keychain.\(UUID().uuidString)"
+            let account = "integration-account"
+            let store = KeychainStore.shared
+            defer { _ = store.delete(service: service, account: account) }
 
-        let writeStatus = store.write("initial-secret", service: service, account: account)
-        if writeStatus == errSecMissingEntitlement {
-            throw XCTSkip("Live simulator Keychain unavailable without code signing (errSecMissingEntitlement)")
+            let writeStatus = store.write("initial-secret", service: service, account: account)
+            if writeStatus == errSecMissingEntitlement {
+                throw XCTSkip("Live simulator Keychain unavailable without code signing (errSecMissingEntitlement)")
+            }
+            XCTAssertEqual(writeStatus, errSecSuccess)
+            XCTAssertEqual(store.read(service: service, account: account), "initial-secret")
+
+            let initialAttrs = store.attributes(service: service, account: account)
+            XCTAssertEqual(
+                initialAttrs?[kSecAttrAccessible as String] as? String,
+                kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+            )
+
+            XCTAssertEqual(store.write("updated-secret", service: service, account: account), errSecSuccess)
+            XCTAssertEqual(store.read(service: service, account: account), "updated-secret")
+
+            let updatedAttrs = store.attributes(service: service, account: account)
+            XCTAssertEqual(
+                updatedAttrs?[kSecAttrAccessible as String] as? String,
+                kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+            )
+
+            // Seed a legacy item with a non-device-only accessibility and verify migration on update.
+            XCTAssertEqual(store.delete(service: service, account: account), errSecSuccess)
+            let legacyAttributes: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+                kSecValueData as String: Data("legacy-secret".utf8),
+            ]
+            XCTAssertEqual(SystemKeychainBackend().add(legacyAttributes as CFDictionary, nil), errSecSuccess)
+            XCTAssertEqual(store.read(service: service, account: account), "legacy-secret")
+
+            XCTAssertEqual(store.write("migrated-secret", service: service, account: account), errSecSuccess)
+            XCTAssertEqual(store.read(service: service, account: account), "migrated-secret")
+
+            let migratedAttrs = store.attributes(service: service, account: account)
+            XCTAssertEqual(
+                migratedAttrs?[kSecAttrAccessible as String] as? String,
+                kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+            )
+
+            XCTAssertEqual(store.delete(service: service, account: account), errSecSuccess)
+            XCTAssertEqual(store.readResult(service: service, account: account), .notFound)
         }
-        XCTAssertEqual(writeStatus, errSecSuccess)
-        XCTAssertEqual(store.read(service: service, account: account), "initial-secret")
-
-        let initialAttrs = store.attributes(service: service, account: account)
-        XCTAssertEqual(
-            initialAttrs?[kSecAttrAccessible as String] as? String,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
-        )
-
-        XCTAssertEqual(store.write("updated-secret", service: service, account: account), errSecSuccess)
-        XCTAssertEqual(store.read(service: service, account: account), "updated-secret")
-
-        let updatedAttrs = store.attributes(service: service, account: account)
-        XCTAssertEqual(
-            updatedAttrs?[kSecAttrAccessible as String] as? String,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
-        )
-
-        // Seed a legacy item with a non-device-only accessibility and verify migration on update.
-        XCTAssertEqual(store.delete(service: service, account: account), errSecSuccess)
-        let legacyAttributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-            kSecValueData as String: Data("legacy-secret".utf8),
-        ]
-        XCTAssertEqual(SystemKeychainBackend().add(legacyAttributes as CFDictionary, nil), errSecSuccess)
-        XCTAssertEqual(store.read(service: service, account: account), "legacy-secret")
-
-        XCTAssertEqual(store.write("migrated-secret", service: service, account: account), errSecSuccess)
-        XCTAssertEqual(store.read(service: service, account: account), "migrated-secret")
-
-        let migratedAttrs = store.attributes(service: service, account: account)
-        XCTAssertEqual(
-            migratedAttrs?[kSecAttrAccessible as String] as? String,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
-        )
-
-        XCTAssertEqual(store.delete(service: service, account: account), errSecSuccess)
-        XCTAssertEqual(store.readResult(service: service, account: account), .notFound)
-    }
     #endif
 }
 

@@ -3,9 +3,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AppearanceBakeCasPolicyTests: XCTestCase {
@@ -15,13 +15,16 @@ final class AppearanceBakeCasPolicyTests: XCTestCase {
         var s = P.State()
         P.scheduleDebounced(&s, isRebake: true, forcedIndices: [1, 2])
         let fx = P.immediateLegacySync(
-            &s, isRebake: false, forcedIndices: [0], ssaEnabled: false)
+            &s, isRebake: false, forcedIndices: [0], ssaEnabled: false
+        )
         XCTAssertEqual(fx.count, 2)
         XCTAssertEqual(fx[0], .cancelDebouncedBake)
         XCTAssertEqual(
             fx[1],
             .dispatchLegacyBake(
-                generation: 1, isRebake: true, forcedIndices: [0, 1, 2]))
+                generation: 1, isRebake: true, forcedIndices: [0, 1, 2]
+            )
+        )
         XCTAssertFalse(s.hasPendingDebounced)
         XCTAssertEqual(P.debounceElapsed(&s), .none)
     }
@@ -29,18 +32,22 @@ final class AppearanceBakeCasPolicyTests: XCTestCase {
     func testImmediateWithoutPendingDispatchesAlone() {
         var s = P.State()
         let fx = P.immediateLegacySync(
-            &s, isRebake: false, forcedIndices: [0], ssaEnabled: false)
+            &s, isRebake: false, forcedIndices: [0], ssaEnabled: false
+        )
         XCTAssertEqual(
             fx,
             [.dispatchLegacyBake(
-                generation: 1, isRebake: false, forcedIndices: [0])])
+                generation: 1, isRebake: false, forcedIndices: [0]
+            )]
+        )
     }
 
     func testImmediateWithSsaLeavesLegacyPendingUntouched() {
         var s = P.State()
         P.scheduleDebounced(&s, isRebake: false, forcedIndices: [3])
         let fx = P.immediateLegacySync(
-            &s, isRebake: true, forcedIndices: [0], ssaEnabled: true)
+            &s, isRebake: true, forcedIndices: [0], ssaEnabled: true
+        )
         XCTAssertEqual(fx, [.none])
         XCTAssertTrue(s.hasPendingDebounced)
         XCTAssertEqual(s.pendingForcedIndices, [3])
@@ -53,17 +60,21 @@ final class AppearanceBakeCasPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.debounceElapsed(&s),
             .dispatchLegacyBake(
-                generation: 1, isRebake: true, forcedIndices: [1, 2]))
+                generation: 1, isRebake: true, forcedIndices: [1, 2]
+            )
+        )
         XCTAssertEqual(P.debounceElapsed(&s), .none)
     }
 
     func testSupersededGenerationCannotPublish() {
         var s = P.State()
         _ = P.immediateLegacySync(
-            &s, isRebake: false, forcedIndices: [], ssaEnabled: false)
+            &s, isRebake: false, forcedIndices: [], ssaEnabled: false
+        )
         XCTAssertTrue(P.mayPublishBakeState(s, generation: 1))
         _ = P.immediateLegacySync(
-            &s, isRebake: true, forcedIndices: [], ssaEnabled: false)
+            &s, isRebake: true, forcedIndices: [], ssaEnabled: false
+        )
         XCTAssertFalse(P.mayPublishBakeState(s, generation: 1))
         XCTAssertTrue(P.mayPublishBakeState(s, generation: 2))
         P.bakeFinished(&s, generation: 1)
@@ -79,12 +90,15 @@ final class AppearanceBakeCasPolicyTests: XCTestCase {
         P.scheduleDebounced(&s, isRebake: false, forcedIndices: [1])
         XCTAssertEqual(P.debounceElapsed(&s), .holdForSceneActivation)
         let fx = P.immediateLegacySync(
-            &s, isRebake: true, forcedIndices: [0], ssaEnabled: false)
+            &s, isRebake: true, forcedIndices: [0], ssaEnabled: false
+        )
         XCTAssertEqual(fx, [.cancelDebouncedBake, .holdForSceneActivation])
         XCTAssertEqual(
             P.sceneActiveChanged(&s, active: true),
             .dispatchLegacyBake(
-                generation: 1, isRebake: true, forcedIndices: [0, 1]))
+                generation: 1, isRebake: true, forcedIndices: [0, 1]
+            )
+        )
     }
 
     func testWearablesRequestOnceOnlyUntilReset() {
@@ -103,7 +117,8 @@ final class AppearanceBakeCasPolicyTests: XCTestCase {
         var s = P.State()
         P.scheduleDebounced(&s, isRebake: true, forcedIndices: [1])
         _ = P.immediateLegacySync(
-            &s, isRebake: false, forcedIndices: [], ssaEnabled: false)
+            &s, isRebake: false, forcedIndices: [], ssaEnabled: false
+        )
         P.scheduleDebounced(&s, isRebake: false, forcedIndices: [2])
         P.resetForNewSession(&s)
         XCTAssertFalse(s.hasPendingDebounced)

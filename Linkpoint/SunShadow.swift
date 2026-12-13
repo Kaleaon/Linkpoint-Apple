@@ -210,11 +210,11 @@ func resolveSunShadowSplits(
     let range = far - near
     let da = min(max(1 - max(abs(lightDir.dot(up)), abs(lightDir.dot(leftAxis))), 0), 1)
     let sxp = splitExponent.y + (splitExponent.x - splitExponent.y) * pow(da, splitExponent.z)
-    var planes = (0..<sunCascades).map { i in
+    var planes = (0 ..< sunCascades).map { i in
         near + range * pow(Float(i + 1) / Float(sunCascades), sxp)
     }
     planes[0] *= sunFirstSplitPadding
-    let fractions = (0..<(sunCascades - 1)).map { i in (planes[i] - near) / range }
+    let fractions = (0 ..< (sunCascades - 1)).map { i in (planes[i] - near) / range }
     return SunSplits(clipPlanes: planes, fractions: fractions, near: near, far: far)
 }
 
@@ -279,7 +279,8 @@ func resolveSunShadowOptions(
 ) -> SunShadowOptions {
     let splits = resolveSunShadowSplits(
         nearClip: nearClip, farClip: farClip, cameraFar: cameraFar,
-        splitExponent: splitExponent, lightDir: lightDir, up: up, leftAxis: leftAxis)
+        splitExponent: splitExponent, lightDir: lightDir, up: up, leftAxis: leftAxis
+    )
     let mapSize = max(
         blurHappySize(viewportWidth, scale: resolutionScale),
         blurHappySize(viewportHeight, scale: resolutionScale)
@@ -295,5 +296,5 @@ func resolveSunShadowOptions(
 /// this function is only called with a previous options value.
 func sunShadowNeedsReapply(old: SunShadowOptions, new: SunShadowOptions) -> Bool {
     old.mapSize != new.mapSize ||
-    zip(old.splitFractions, new.splitFractions).contains { abs($0 - $1) > sunSplitApplyEpsilon }
+        zip(old.splitFractions, new.splitFractions).contains { abs($0 - $1) > sunSplitApplyEpsilon }
 }

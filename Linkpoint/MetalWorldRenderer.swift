@@ -13,13 +13,13 @@ import Foundation
 import Metal
 import MetalKit
 import QuartzCore
+import simd
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #elseif canImport(AppKit)
-import AppKit
+    import AppKit
 #endif
-import simd
 
 // MARK: - SwapChain Token (bound to SwapChainLifecyclePolicy)
 
@@ -1704,6 +1704,7 @@ final class MetalWorldViewportContainerView: UIView {
         addSubview(surfaceView)
     }
 
+    @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -1846,6 +1847,7 @@ final class MetalWorldViewportContainerView: NSView {
         addSubview(surfaceView)
     }
 
+    @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

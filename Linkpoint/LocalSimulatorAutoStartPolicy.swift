@@ -34,7 +34,6 @@
 import Foundation
 
 enum LocalSimulatorAutoStartPolicy {
-
     /// Whether the selected grid is the built-in on-device
     /// local region. Android trusts the key string alone
     /// (`gridKey == Grid.LOCAL.key`); iOS also requires the
@@ -120,7 +119,8 @@ enum LocalSimulatorAutoStartPolicy {
         submitBlocker(
             isWorking: isWorking, avatarName: avatarName,
             password: password, tosAccepted: tosAccepted,
-            gridKey: gridKey, origin: origin) == nil
+            gridKey: gridKey, origin: origin
+        ) == nil
     }
 
     /// Disconnect-banner reconnect (Android's canReconnect):
@@ -138,7 +138,8 @@ enum LocalSimulatorAutoStartPolicy {
         canSubmit(
             isWorking: isWorking, avatarName: avatarName,
             password: password, tosAccepted: tosAccepted,
-            gridKey: gridKey, origin: origin)
+            gridKey: gridKey, origin: origin
+        )
     }
 
     // MARK: - Auto-start plan (iOS lifecycle translation)
@@ -248,7 +249,8 @@ enum LocalSimulatorAutoStartPolicy {
         guard isLocalGrid(gridKey: gridKey, origin: origin) else {
             return .resolved(ResolvedTarget(
                 loginURL: presetLoginURL, password: enteredPassword,
-                usedActiveSecret: false))
+                usedActiveSecret: false
+            ))
         }
         guard let status = readyStatus,
               case .hosting(let loginURL, _, _) = status else {
@@ -260,11 +262,13 @@ enum LocalSimulatorAutoStartPolicy {
         if let secret = activeSecret, !secret.isEmpty {
             return .resolved(ResolvedTarget(
                 loginURL: loginURL, password: secret,
-                usedActiveSecret: true))
+                usedActiveSecret: true
+            ))
         }
         return .resolved(ResolvedTarget(
             loginURL: loginURL, password: enteredPassword,
-            usedActiveSecret: false))
+            usedActiveSecret: false
+        ))
     }
 
     /// http only, host loopback or private LAN with valid
@@ -282,8 +286,8 @@ enum LocalSimulatorAutoStartPolicy {
         guard parts.count == 4,
               parts.allSatisfy({ part in
                   !part.isEmpty
-                      && part.allSatisfy({ $0.isNumber })
-                      && Int(part).map({ (0...255).contains($0) }) == true
+                      && part.allSatisfy { $0.isNumber }
+                      && Int(part).map { (0 ... 255).contains($0) } == true
               }) else {
             return false
         }
@@ -327,13 +331,15 @@ enum LocalSimulatorAutoStartPolicy {
             return CredentialPlan(
                 retainedSecret: "",
                 persistence: .leaveSavedPasswordUntouched,
-                savePasswordToggleEnabled: false)
+                savePasswordToggleEnabled: false
+            )
         }
         return CredentialPlan(
             retainedSecret: enteredPassword,
             persistence: (savePassword && remember)
                 ? .saveEnteredPassword : .clearSavedPassword,
-            savePasswordToggleEnabled: true)
+            savePasswordToggleEnabled: true
+        )
     }
 
     // MARK: - Field presentation contract

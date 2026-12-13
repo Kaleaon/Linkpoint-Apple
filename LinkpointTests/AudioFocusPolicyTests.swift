@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AudioFocusPolicyTests: XCTestCase {
@@ -98,7 +98,8 @@ final class AudioFocusPolicyTests: XCTestCase {
                 suspended: suspended, listenOnly: false,
                 moderatorMuted: moderator, hasMicrophoneCapture: true,
                 connected: true, pttEnabled: pttEnabled,
-                pttActive: pttActive, openMicMuted: openMicMuted)
+                pttActive: pttActive, openMicMuted: openMicMuted
+            )
         }
         XCTAssertTrue(muted(suspended: true))
         XCTAssertFalse(muted(suspended: false))

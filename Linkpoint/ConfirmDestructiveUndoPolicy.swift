@@ -156,79 +156,92 @@ enum ConfirmDestructiveUndoPolicy {
                 title: "Log Out?",
                 message: "Disconnect from the current Second Life / OpenSim session and return to the login screen?",
                 confirmLabel: "Log Out",
-                confirmAccessibilityId: "topbar_logout_confirm")
+                confirmAccessibilityId: "topbar_logout_confirm"
+            )
         case .deleteWorldObject:
             return ConfirmDestructiveSpec(
                 title: "Delete In-World Object?",
                 message: "Deletes \"\(name)\" from the region and sends it to Trash if you have permission. This action runs on the simulator.",
                 confirmLabel: "Delete",
-                confirmAccessibilityId: "world_action_delete_confirm")
+                confirmAccessibilityId: "world_action_delete_confirm"
+            )
         case .returnParcelOthers:
             return ConfirmDestructiveSpec(
                 title: "Return Non-Owner Objects?",
                 message: "Returns all objects on this parcel owned by other residents back to their owners' inventories. This cannot be undone.",
                 confirmLabel: "Return",
-                confirmAccessibilityId: "parcel_confirm_return_others")
+                confirmAccessibilityId: "parcel_confirm_return_others"
+            )
         case .returnParcelGroup:
             return ConfirmDestructiveSpec(
                 title: "Return Group Objects?",
                 message: "Returns all group-owned or group-set objects on this parcel back to their owners' inventories. This cannot be undone.",
                 confirmLabel: "Return",
-                confirmAccessibilityId: "parcel_confirm_return_group")
+                confirmAccessibilityId: "parcel_confirm_return_group"
+            )
         case .switchCacheRootWipe:
             return ConfirmDestructiveSpec(
                 title: "Switch Cache Location & Wipe Old Root?",
                 message: "Moving caches to \(name) clears active streaming buffers and deletes the previous cache root directory.",
                 confirmLabel: "Switch & Wipe",
-                confirmAccessibilityId: "settings_cache_switch_root_confirm")
+                confirmAccessibilityId: "settings_cache_switch_root_confirm"
+            )
         case .clearCurrentGridCache:
             return ConfirmDestructiveSpec(
                 title: "Clear Current Grid Cache?",
                 message: "Deletes all cached files for the current grid. Assets will be re-downloaded as needed.",
                 confirmLabel: "Clear",
-                confirmAccessibilityId: "settings_cache_clear_current_grid_confirm")
+                confirmAccessibilityId: "settings_cache_clear_current_grid_confirm"
+            )
         case .clearAllGridCaches:
             return ConfirmDestructiveSpec(
                 title: "Clear All Caches?",
                 message: "Deletes all cached files for every grid. Assets will be re-downloaded as needed.",
                 confirmLabel: "Clear All",
-                confirmAccessibilityId: "settings_cache_clear_all_grids_confirm")
+                confirmAccessibilityId: "settings_cache_clear_all_grids_confirm"
+            )
         case .clearCacheBucket:
             return ConfirmDestructiveSpec(
                 title: "Clear \(name) Cache?",
                 message: "Deletes all cached files in \(name). Assets will be re-downloaded as needed.",
                 confirmLabel: "Clear",
-                confirmAccessibilityId: "settings_cache_clear_bucket_confirm")
+                confirmAccessibilityId: "settings_cache_clear_bucket_confirm"
+            )
         case .clearSoundCacheBucket:
             return ConfirmDestructiveSpec(
                 title: "Clear \(name) Cache?",
                 message: "Deletes all cached files in \(name). Assets will be re-downloaded as needed.",
                 confirmLabel: "Clear",
-                confirmAccessibilityId: "sound_clear_cache_confirm")
+                confirmAccessibilityId: "sound_clear_cache_confirm"
+            )
         case .clearSavedPasswords:
             return ConfirmDestructiveSpec(
                 title: "Remove Saved Passwords?",
                 message: "Removes every saved account password stored on this device.",
                 confirmLabel: "Remove Passwords",
-                confirmAccessibilityId: "settings_clear_saved_passwords_confirm")
+                confirmAccessibilityId: "settings_clear_saved_passwords_confirm"
+            )
         case .clearShaderCache:
             return ConfirmDestructiveSpec(
                 title: "Clear Shader Cache?",
                 message: "Deletes all compiled mobile .filamat shader cache files. They will be recompiled on the next 3D view load.",
                 confirmLabel: "Clear Cache",
-                confirmAccessibilityId: "filamat_clear_cache_confirm")
+                confirmAccessibilityId: "filamat_clear_cache_confirm"
+            )
         case .deleteAoSet:
             return ConfirmDestructiveSpec(
                 title: "Delete AO Set?",
                 message: "Permanently deletes the \"\(name)\" Animation Overrider set and its slot assignments.",
                 confirmLabel: "Delete",
-                confirmAccessibilityId: "ao_delete_set_confirm")
+                confirmAccessibilityId: "ao_delete_set_confirm"
+            )
         case .rotateMcpToken:
             return ConfirmDestructiveSpec(
                 title: "Rotate MCP Bearer Token?",
                 message: "Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.",
                 confirmLabel: "Rotate Token",
-                confirmAccessibilityId: "mcp_rotate_token_confirm")
+                confirmAccessibilityId: "mcp_rotate_token_confirm"
+            )
         case .clearMcpAuditLog:
             return ConfirmDestructiveSpec(
                 title: "Clear MCP Audit Log?",
@@ -236,19 +249,22 @@ enum ConfirmDestructiveUndoPolicy {
                     ? "Permanently removes 1 recorded MCP tool-call audit entry."
                     : "Permanently removes all \(count) recorded MCP tool-call audit entries.",
                 confirmLabel: "Clear",
-                confirmAccessibilityId: "mcp_clear_audit_confirm")
+                confirmAccessibilityId: "mcp_clear_audit_confirm"
+            )
         case .removeSavedAccount:
             return ConfirmDestructiveSpec(
                 title: "Remove Saved Account?",
                 message: "Removes \"\(name)\" (\(secondary)) and any Keystore-encrypted password stored on this device.",
                 confirmLabel: "Remove Account",
-                confirmAccessibilityId: "alt_remove_confirm")
+                confirmAccessibilityId: "alt_remove_confirm"
+            )
         case .deletePosePreset:
             return ConfirmDestructiveSpec(
                 title: "Delete Pose Preset?",
                 message: "Permanently removes the saved custom pose preset \"\(name)\".",
                 confirmLabel: "Delete",
-                confirmAccessibilityId: "poser_delete_preset_confirm")
+                confirmAccessibilityId: "poser_delete_preset_confirm"
+            )
         }
     }
 
@@ -349,7 +365,8 @@ struct UndoWindow: Equatable {
         self.action = action
         self.message = message
         deadline = now + ConfirmDestructiveUndoPolicy.undoTimeout(
-            voiceOverRunning: voiceOverRunning)
+            voiceOverRunning: voiceOverRunning
+        )
     }
 
     func isVisible(now: Double) -> Bool {

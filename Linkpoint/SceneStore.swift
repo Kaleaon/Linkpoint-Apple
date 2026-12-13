@@ -12,7 +12,6 @@ import simd
 /// Conforms to `SceneCullIndex` (`SharedSceneCuller.swift`) so both the
 /// synchronous culler and `BackgroundFramePrepWorker` query it directly.
 final class SceneStore: SceneCullIndex {
-
     private let lock = NSLock()
     private var objects: [Int64: SceneCullObject] = [:]
     private var avatarIds: Set<Int64> = []
@@ -229,7 +228,7 @@ final class SceneStore: SceneCullIndex {
         var worldRot = root.rotation
         for idx in stride(from: chain.count - 2, through: 0, by: -1) {
             let child = chain[idx]
-            worldPos = worldPos + worldRot.act(child.position)
+            worldPos += worldRot.act(child.position)
             worldRot = simd_normalize(worldRot * child.rotation)
         }
         return (worldPos, worldRot)

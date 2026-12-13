@@ -15,7 +15,7 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 // MARK: - Floating Alert Toast Host
@@ -82,14 +82,14 @@ struct AlertToastHostView: View {
 
     private func announceToastForVoiceOver(_ item: NotificationRecord) {
         #if canImport(UIKit)
-        var parts = [item.title]
-        if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append(item.subtitle)
-        }
-        if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append(item.body)
-        }
-        UIAccessibility.post(notification: .announcement, argument: parts.joined(separator: ". "))
+            var parts = [item.title]
+            if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parts.append(item.subtitle)
+            }
+            if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parts.append(item.body)
+            }
+            UIAccessibility.post(notification: .announcement, argument: parts.joined(separator: ". "))
         #endif
     }
 }
@@ -465,7 +465,7 @@ struct LoadUrlCautionModalView: View {
 
     private func copyToClipboard(_ text: String) {
         #if canImport(UIKit)
-        UIPasteboard.general.string = text
+            UIPasteboard.general.string = text
         #endif
     }
 }

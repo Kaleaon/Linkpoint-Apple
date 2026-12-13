@@ -3,9 +3,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class OutfitActionPolicyTests: XCTestCase {
@@ -15,7 +15,8 @@ final class OutfitActionPolicyTests: XCTestCase {
                       invType: Int = 0) -> InventoryItemInfo {
         InventoryItemInfo(
             id: id, parentId: UUID(), name: "Item", assetType: type,
-            description: "", assetId: assetId, invType: invType)
+            description: "", assetId: assetId, invType: invType
+        )
     }
 
     private func snapshot(_ items: [InventoryItemInfo]) -> InventorySnapshot {
@@ -63,17 +64,22 @@ final class OutfitActionPolicyTests: XCTestCase {
             WornWearableInfo(
                 slotCode: slot, slotLabel: "S\(slot)", itemId: id,
                 assetId: nil, name: "W", isBodyPart: false,
-                isMandatoryBodyPart: slot <= 3)
+                isMandatoryBodyPart: slot <= 3
+            )
         }
         let shuffled = [worn(9, target.id), worn(4, target.id), worn(7, UUID())]
         XCTAssertEqual(
-            P.findWornWearable(snapshot: snap, item: link, worn: shuffled)?.slotCode, 4)
+            P.findWornWearable(snapshot: snap, item: link, worn: shuffled)?.slotCode, 4
+        )
         XCTAssertEqual(
             P.findWornWearable(
                 snapshot: snap, item: link,
-                worn: Array(shuffled.reversed()))?.slotCode, 4)
+                worn: Array(shuffled.reversed())
+            )?.slotCode, 4
+        )
         XCTAssertNil(
-            P.findWornWearable(snapshot: snap, item: link, worn: [worn(7, UUID())]))
+            P.findWornWearable(snapshot: snap, item: link, worn: [worn(7, UUID())])
+        )
     }
 
     func testWearGatePrecedenceNotConnectedFirst() {
@@ -82,53 +88,65 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.wearGate(connected: false, rlvaReason: "locked",
                        snapshot: snap, item: notecard),
-            .notConnected)
+            .notConnected
+        )
         XCTAssertEqual(
             P.wearGate(connected: true, rlvaReason: "locked",
                        snapshot: snap, item: notecard),
-            .unsupportedItem(assetType: 7, detail: nil))
+            .unsupportedItem(assetType: 7, detail: nil)
+        )
         let mesh = item(UUID(), type: 49)
         let snap2 = snapshot([mesh])
         XCTAssertEqual(
             P.wearGate(connected: true, rlvaReason: "locked",
                        snapshot: snap2, item: mesh),
-            .blockedByRlva(reason: "locked"))
+            .blockedByRlva(reason: "locked")
+        )
         XCTAssertNil(
             P.wearGate(connected: true, rlvaReason: nil,
-                       snapshot: snap2, item: mesh))
+                       snapshot: snap2, item: mesh)
+        )
     }
 
     func testTakeOffGateMandatoryBeforeRlva() {
         let skin = WornWearableInfo(
             slotCode: 1, slotLabel: "Skin", itemId: UUID(),
             assetId: nil, name: "Skin", isBodyPart: true,
-            isMandatoryBodyPart: true)
+            isMandatoryBodyPart: true
+        )
         XCTAssertEqual(
             P.takeOffGate(connected: true, rlvaReason: "locked", worn: skin),
-            .mandatoryBodyPart(slotCode: 1, slotLabel: "Skin"))
+            .mandatoryBodyPart(slotCode: 1, slotLabel: "Skin")
+        )
         XCTAssertEqual(
             P.takeOffGate(connected: false, rlvaReason: nil, worn: skin),
-            .notConnected)
+            .notConnected
+        )
         XCTAssertEqual(
             P.takeOffGate(connected: true, rlvaReason: nil, worn: nil),
-            .notWorn(detail: nil))
+            .notWorn(detail: nil)
+        )
     }
 
     func testFormatLocalizedKeysAndBlankFallback() {
         let localize: (String, String) -> String = { key, _ in "[\(key)]" }
         XCTAssertEqual(
             P.format(.notConnected, localize: localize),
-            "[outfit_action.not_connected]")
+            "[outfit_action.not_connected]"
+        )
         XCTAssertEqual(
             P.format(.blockedByRlva(reason: "  "), localize: localize),
-            "[outfit_action.blocked_rlva]")
+            "[outfit_action.blocked_rlva]"
+        )
         XCTAssertEqual(
             P.format(.blockedByRlva(reason: "No detach"), localize: localize),
-            "No detach")
+            "No detach"
+        )
         XCTAssertTrue(P.format(.notConnected).contains("Not connected"))
         XCTAssertFalse(OutfitActionResult.notConnected.isSuccess)
         XCTAssertTrue(
-            OutfitActionResult.success(itemCount: 2, detail: nil).isSuccess)
+            OutfitActionResult.success(itemCount: 2, detail: nil).isSuccess
+        )
     }
 
     func testFolderModesAndOwnResultType() {
@@ -139,17 +157,22 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.folderGate(connected: true, rlvaReason: nil,
                          itemCount: 0, folderName: "Look"),
-            .empty(folderName: "Look"))
+            .empty(folderName: "Look")
+        )
         XCTAssertEqual(
             P.folderGate(connected: false, rlvaReason: nil,
                          itemCount: 3, folderName: "Look"),
-            .notConnected)
+            .notConnected
+        )
         XCTAssertNil(
             P.folderGate(connected: true, rlvaReason: nil,
-                         itemCount: 3, folderName: "Look"))
+                         itemCount: 3, folderName: "Look")
+        )
         XCTAssertTrue(
             P.FolderWearResult.applied(
-                itemCount: 3, folderName: "Look", mode: .add).isSuccess)
+                itemCount: 3, folderName: "Look", mode: .add
+            ).isSuccess
+        )
     }
 
     func testPickerDefaultsAddAndBomChips() {
@@ -171,10 +194,12 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertNil(pending.result)
         XCTAssertNil(pending.consumeNotice())
         XCTAssertTrue(
-            pending.resolve(.success(itemCount: 1, detail: "Wearing Hat")))
+            pending.resolve(.success(itemCount: 1, detail: "Wearing Hat"))
+        )
         XCTAssertFalse(pending.resolve(.failed(reason: "late")))
         XCTAssertEqual(
-            pending.result, .success(itemCount: 1, detail: "Wearing Hat"))
+            pending.result, .success(itemCount: 1, detail: "Wearing Hat")
+        )
         XCTAssertEqual(pending.consumeNotice(), "Wearing Hat")
         XCTAssertNil(pending.consumeNotice())
     }
@@ -183,7 +208,7 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertEqual(P.attachmentPoints.count, 56) // 0...55
         XCTAssertEqual(Set(P.attachmentPoints.map(\.id)).count, 56)
         XCTAssertEqual(P.attachmentPoints.first?.id, 0)
-        XCTAssertEqual(P.hudAttachmentPoints.map(\.id), Array(31...38))
+        XCTAssertEqual(P.hudAttachmentPoints.map(\.id), Array(31 ... 38))
         XCTAssertEqual(P.bodyAttachmentPoints.count, 48)
         let picker = P.AttachmentPicker(itemName: "Sword")
         XCTAssertEqual(picker.encoded(pointId: 6), 6 | 0x80)

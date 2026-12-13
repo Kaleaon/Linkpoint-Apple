@@ -26,8 +26,8 @@
 // `upload_error_text`, `upload_submit_btn`, `asset_upload_screen`,
 // `upload_copy_uuid_<uuid>`.
 
-import SwiftUI
 import PhotosUI
+import SwiftUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
@@ -201,8 +201,8 @@ struct AssetUploadView: View {
                 .foregroundStyle(commerceInventoryStore.hasUploadCapability ? .green : .orange)
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
-                 ? "Grid upload capability available"
-                 : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                ? "Grid upload capability available"
+                : "This region does not advertise NewFileAgentInventory — uploads are disabled")
                 .linkpointFont(.callout)
         }
         .accessibilityElement(children: .combine)
@@ -274,20 +274,32 @@ struct AssetUploadView: View {
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader("Next-owner permissions")
-            AccessibleSwitchRow(title: "Modify", isOn: $permModify)
-                .accessibilityIdentifier("upload_perm_modify")
-            AccessibleSwitchRow(title: "Copy", isOn: $permCopy)
-                .accessibilityIdentifier("upload_perm_copy")
-            AccessibleSwitchRow(title: "Transfer", isOn: $permTransfer)
-                .accessibilityIdentifier("upload_perm_transfer")
+            AccessibleSwitchRow(
+                title: "Modify",
+                isOn: $permModify,
+                accessibilityIdentifier: "upload_perm_modify"
+            )
+            AccessibleSwitchRow(
+                title: "Copy",
+                isOn: $permCopy,
+                accessibilityIdentifier: "upload_perm_copy"
+            )
+            AccessibleSwitchRow(
+                title: "Transfer",
+                isOn: $permTransfer,
+                accessibilityIdentifier: "upload_perm_transfer"
+            )
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader("Destination folder")
-            AccessibleSwitchRow(title: "Use current folder", isOn: $useCurrentFolder)
-                .accessibilityIdentifier("upload_folder_current")
+            AccessibleSwitchRow(
+                title: "Use current folder",
+                isOn: $useCurrentFolder,
+                accessibilityIdentifier: "upload_folder_current"
+            )
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
                     .linkpointFont(.callout)

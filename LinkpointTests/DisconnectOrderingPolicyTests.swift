@@ -2,9 +2,9 @@
 // No sockets/timers. UNVERIFIED-ON-APPLE until Appetize/Xcode.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DisconnectOrderingPolicyTests: XCTestCase {
@@ -17,7 +17,7 @@ final class DisconnectOrderingPolicyTests: XCTestCase {
             .disconnectedState,
         ])
         XCTAssertEqual(P.kickEventSequence(reason: "  ").first,
-            .kickNotice(reason: "You were disconnected by the simulator", kicked: true))
+                       .kickNotice(reason: "You were disconnected by the simulator", kicked: true))
     }
 
     func testKickStopsReconnectExactlyOnceStaleIgnored() {

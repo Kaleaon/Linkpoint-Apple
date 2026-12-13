@@ -187,7 +187,7 @@ public struct HoverSyncGate {
         }
         guard let capURL, !capURL.isEmpty,
               let payload = HoverHeightSyncPolicy
-                .agentPreferencesPayload(hoverMetres: clamped)
+                  .agentPreferencesPayload(hoverMetres: clamped)
         else { return .localOnly(reason: .capUnavailable) }
         inFlightTicket = generation
         return .post(capURL: capURL, payload: payload,

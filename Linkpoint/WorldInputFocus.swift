@@ -255,7 +255,8 @@ enum WorldKeyCommandSpecs {
                 let spec = WorldKeyCommandSpec(
                     input: input,
                     shift: chord.shift, ctrl: chord.ctrl, alt: chord.alt,
-                    action: action)
+                    action: action
+                )
                 if !out.contains(spec) {
                     out.append(spec)
                 }
@@ -317,7 +318,8 @@ enum WorldKeyCommandSpecs {
             key: key,
             shift: shift,
             ctrl: ctrl,
-            alt: alt)
+            alt: alt
+        )
         if chord.isTraversalChord { return nil }
         for chords in config.keyBindings.values where chords.contains(chord) {
             return chord

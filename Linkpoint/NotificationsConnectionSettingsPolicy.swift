@@ -251,7 +251,8 @@ enum NotificationsConnectionSettingsPolicy {
     }
 
     static func activeCategoryCount(
-        _ enabled: [NotificationCategorySetting: Bool]) -> Int {
+        _ enabled: [NotificationCategorySetting: Bool]
+    ) -> Int {
         NotificationCategorySetting.allCases
             .filter { enabled[$0] == true }.count
     }
@@ -279,7 +280,8 @@ enum NotificationsConnectionSettingsPolicy {
     /// Graphics must hold no notification/connection
     /// control after the split (PR #383 contract test).
     static func graphicsPanelIsIsolated(
-        _ controls: [SettingsControl]) -> Bool {
+        _ controls: [SettingsControl]
+    ) -> Bool {
         controls.allSatisfy { $0.panel == .graphics }
     }
 
@@ -315,7 +317,8 @@ enum NotificationsConnectionSettingsPolicy {
     /// becomes active (returning from iOS Settings),
     /// never on background/inactive transitions.
     static func shouldRefreshPowerStatus(
-        sceneBecameActive: Bool) -> Bool {
+        sceneBecameActive: Bool
+    ) -> Bool {
         sceneBecameActive
     }
 }

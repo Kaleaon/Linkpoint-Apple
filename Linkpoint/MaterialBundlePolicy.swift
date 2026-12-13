@@ -89,6 +89,7 @@ public enum MaterialBundlePolicy {
     public enum LoadSource: Equatable {
         case precompiledBundle
     }
+
     public static let loadOrder: [LoadSource] = [.precompiledBundle]
 
     /// Expected matc --version for a Filament pin: the minor
@@ -135,7 +136,8 @@ public enum MaterialBundlePolicy {
         var issues: [FreshnessIssue] = []
         if matcVersion != matcMaterialVersion {
             issues.append(.matcVersionMismatch(
-                expected: matcMaterialVersion, actual: matcVersion))
+                expected: matcMaterialVersion, actual: matcVersion
+            ))
         }
         let sources = Set(sourceNames)
         let bundles = Set(bundleNames)

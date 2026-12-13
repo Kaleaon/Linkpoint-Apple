@@ -45,37 +45,34 @@ struct RecordingConsentView: View {
     }
 
     private var content: some View {
-            Form {
-                Section("Privacy") {
-                    Toggle(
-                        "Don't include me in other people's recordings",
-                        isOn: Binding(
-                            get: { voiceStore.recordingConsentOptOut },
-                            set: { voiceStore.setRecordingConsentOptOut($0) }
-                        )
-                    )
-                    .accessibilityLabel("Don't include me in other people's recordings")
-                    Text(RecordingConsent.scopeLine)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+        Form {
+            Section("Privacy") {
+                AccessibleSwitchRow(
+                    title: "Don't include me in other people's recordings",
+                    isOn: Binding(
+                        get: { voiceStore.recordingConsentOptOut },
+                        set: { voiceStore.setRecordingConsentOptOut($0) }
+                    ),
+                    summary: RecordingConsent.scopeLine
+                )
+            }
 
-                Section {
-                    Text(pushStateText)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+            Section {
+                Text(pushStateText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle("Privacy")
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Privacy")
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-            }
+        }
     }
 
     /// The push-state line: what happened to the stored value.

@@ -105,12 +105,6 @@ struct LodPreferences: Codable, Equatable, AccountJSONPreferences {
         )
     }
 
-    init(lodFactor: Float, drawDistance: Int, showLodDebug: Bool) {
-        self.lodFactor = lodFactor
-        self.drawDistance = drawDistance
-        self.showLodDebug = showLodDebug
-    }
-
     // MARK: - Per-account persistence (UserDefaults)
 
     static let prefsDomain = "lod"

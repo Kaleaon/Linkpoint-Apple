@@ -8,9 +8,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
@@ -76,7 +76,8 @@ final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
                        .graphics)
         XCTAssertTrue(P.graphicsPanelIsIsolated([.keepWorldBackground]))
         XCTAssertFalse(P.graphicsPanelIsIsolated(
-            [.keepWorldBackground, .notifyPrivateIM]))
+            [.keepWorldBackground, .notifyPrivateIM]
+        ))
         XCTAssertFalse(P.graphicsPanelIsIsolated([.autoReconnect]))
     }
 
@@ -92,17 +93,20 @@ final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
         XCTAssertEqual(NotificationCategorySetting.allCases.count, 4)
         XCTAssertEqual(
             NotificationCategorySetting.worldAlerts.toggleIdentifier,
-            "settings_notify_world_alerts_toggle")
+            "settings_notify_world_alerts_toggle"
+        )
         XCTAssertEqual(
             NotificationCategorySetting.privateIM.androidChannelButtonTag,
-            "settings_notify_private_im_channel_button")
+            "settings_notify_private_im_channel_button"
+        )
     }
 
     func testActiveCountAndSubtitlePluralKeysOnActive() {
         XCTAssertEqual(P.activeCategoryCount([:]), 0)
         XCTAssertEqual(P.activeCategoryCount(
             [.privateIM: true, .worldAlerts: true,
-             .localChat: false]), 2)
+             .localChat: false]
+        ), 2)
         XCTAssertEqual(P.notificationsSubtitle(active: 0),
                        "0 of 4 channels active")
         // Singular keys on active count (Android defect
@@ -117,14 +121,17 @@ final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
 
     func testConnectionSubtitleAndPowerResolution() {
         XCTAssertEqual(IOSBackgroundPowerStatus.resolve(
-            lowPowerMode: false, backgroundRefreshEnabled: true),
-            .unrestricted)
+            lowPowerMode: false, backgroundRefreshEnabled: true
+        ),
+        .unrestricted)
         XCTAssertEqual(IOSBackgroundPowerStatus.resolve(
-            lowPowerMode: true, backgroundRefreshEnabled: true),
-            .lowPowerMode)
+            lowPowerMode: true, backgroundRefreshEnabled: true
+        ),
+        .lowPowerMode)
         XCTAssertEqual(IOSBackgroundPowerStatus.resolve(
-            lowPowerMode: false, backgroundRefreshEnabled: false),
-            .backgroundRefreshOff)
+            lowPowerMode: false, backgroundRefreshEnabled: false
+        ),
+        .backgroundRefreshOff)
         XCTAssertEqual(P.connectionSubtitle(autoReconnect: true,
                                             power: .unrestricted),
                        "Auto-reconnect on · Background Unrestricted")
@@ -150,7 +157,8 @@ final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
 
     func testScrollTargetOneShotAndUnknownKey() {
         var request = P.ScrollTargetRequest(
-            key: "settings_notifications_panel")
+            key: "settings_notifications_panel"
+        )
         XCTAssertEqual(request.consume(), .notifications)
         XCTAssertNil(request.consume())
         var unknown = P.ScrollTargetRequest(key: "settings_nope")
@@ -162,8 +170,10 @@ final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
 
     func testPowerRefreshOnlyOnSceneActive() {
         XCTAssertTrue(P.shouldRefreshPowerStatus(
-            sceneBecameActive: true))
+            sceneBecameActive: true
+        ))
         XCTAssertFalse(P.shouldRefreshPowerStatus(
-            sceneBecameActive: false))
+            sceneBecameActive: false
+        ))
     }
 }

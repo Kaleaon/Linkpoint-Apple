@@ -25,13 +25,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ThemeData370Tests: XCTestCase {
-
     // MARK: - Palettes: 51 → 56
 
     func testPaletteCountIsFiftySix() {
@@ -208,7 +207,8 @@ final class ThemeData370Tests: XCTestCase {
     func testLiquidGlassSubtitleChanged() {
         XCTAssertEqual(
             LayoutPacks.liquidGlass.subtitle,
-            "Frosted refractive AGSL glass capsules, specular rims & HUD lenses")
+            "Frosted refractive AGSL glass capsules, specular rims & HUD lenses"
+        )
     }
 
     // MARK: - NavChrome + supportsGlassEffects
@@ -232,7 +232,8 @@ final class ThemeData370Tests: XCTestCase {
             ["liquid_glass_light", "pipboy_3000", "mojave_amber",
              "metro_zune_hd", "winamp_classic_combo", "win95_desktop",
              "frutiger_aero_glass", "psp_xmb_wave", "mac_aqua_gel",
-             "stargate_atlantis", "m3_expressive_dark", "lcars_tng"])
+             "stargate_atlantis", "m3_expressive_dark", "lcars_tng"]
+        )
         let layoutKeys = Set(LayoutPacks.all.map(\.key))
         let paletteKeys = Set(Palettes.all.map(\.key))
         for combo in FeaturedDesignCombos.all {

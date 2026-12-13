@@ -121,7 +121,7 @@ enum SceneDirtyMotionPolicy {
 
     enum MotionConsumer: CaseIterable {
         case filament // iOS: drained by the future Metal renderer
-        case gles     // contract name only; no iOS GLES surface
+        case gles // contract name only; no iOS GLES surface
     }
 
     struct MotionDirtyBatch: Equatable {
@@ -140,6 +140,7 @@ enum SceneDirtyMotionPolicy {
         init(maxIds: Int = SceneDirtyMotionPolicy.maxDirtyMotionIds) {
             self.maxIds = maxIds
         }
+
         func addAll(_ movedIds: [Int64]) {
             if movedIds.isEmpty { return }
             lock.lock(); defer { lock.unlock() }
@@ -153,6 +154,7 @@ enum SceneDirtyMotionPolicy {
                 }
             }
         }
+
         func drain() -> MotionDirtyBatch {
             lock.lock(); defer { lock.unlock() }
             if overflowed {
@@ -165,6 +167,7 @@ enum SceneDirtyMotionPolicy {
             ids.removeAll()
             return MotionDirtyBatch(localIds: out, overflowed: false)
         }
+
         func clear() {
             lock.lock(); defer { lock.unlock() }
             ids.removeAll()
@@ -182,6 +185,7 @@ enum SceneDirtyMotionPolicy {
             if structuralChanged { structuralVersion += 1 }
             version += 1
         }
+
         /// Direct mutator (owner/replace/clear/putForTest/avatar/
         /// media/override): both +1. Callers gate no-change cases.
         mutating func applyStructuralMutator() {
@@ -231,7 +235,7 @@ enum SceneDirtyMotionPolicy {
     }
 
     static func recordDirty(prev: ObjectFacts?, next: ObjectFacts) -> DirtyRecord {
-        var killed: UUID? = nil
+        var killed: UUID?
         if let p = prev?.fullId, p != next.fullId { killed = p }
         let mediaDirty: Bool
         if let prev {
@@ -332,6 +336,7 @@ enum SceneDirtyMotionPolicy {
     enum FrameAction: Equatable {
         case structuralSync, patchMotion, idle
     }
+
     /// Filament/Metal frame gate. Overflow forces sync (caller sets
     /// forceSync); posesUpdated is true iff structuralSync ran, so
     /// the per-frame avatar pass must skip its second pose update.
@@ -361,6 +366,7 @@ enum SceneDirtyMotionPolicy {
     enum PatchKind: Equatable {
         case avatarUnitScale, attachment, animatedSkip, plainAbsScale
     }
+
     static func filamentPatchKind(isAvatar: Bool, isAnimesh: Bool,
                                   hasRiggedDecoded: Bool,
                                   hasOwnerAvatar: Bool,

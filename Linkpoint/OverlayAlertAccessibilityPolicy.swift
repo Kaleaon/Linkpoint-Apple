@@ -34,8 +34,8 @@
 
 import Foundation
 #if canImport(SwiftUI) && canImport(UIKit)
-import SwiftUI
-import UIKit
+    import SwiftUI
+    import UIKit
 #endif
 
 // MARK: - Overlay panes (Android accessibleOverlayPane)
@@ -194,7 +194,8 @@ enum OverlayAlertAccessibilityPolicy {
         kind: OverlayPaneKind, localizedTitle: String? = nil
     ) -> OverlayPaneSemantics {
         OverlayPaneSemantics(
-            title: paneTitle(kind: kind, localizedTitle: localizedTitle))
+            title: paneTitle(kind: kind, localizedTitle: localizedTitle)
+        )
     }
 
     /// Android `AlertToastAccessibility.isCriticalOrErrorAlert`,
@@ -243,56 +244,58 @@ enum OverlayAlertAccessibilityPolicy {
             recordId: record.id,
             text: text,
             priority: critical ? .assertive : .polite,
-            isCriticalOrError: critical)
+            isCriticalOrError: critical
+        )
     }
 }
 
 #if canImport(SwiftUI) && canImport(UIKit)
-extension View {
-    /// Marks a modal drawer/sheet surface as a named VoiceOver
-    /// overlay pane (WCAG 2.2 SC 2.4.3, 4.1.2): `.contain` keeps
-    /// nested controls individually focusable (Android traversal
-    /// group without clearing descendants), the label names the
-    /// pane, and opening announces the title politely through the
-    /// credited live-region path without moving VoiceOver focus.
-    /// Attach inside the safe area on the pane surface itself —
-    /// never on the scrim, which stays accessibility-hidden by
-    /// the caller's existing wiring.
-    func linkpointOverlayPane(
-        _ kind: OverlayPaneKind, localizedTitle: String? = nil
-    ) -> some View {
-        let semantics = OverlayAlertAccessibilityPolicy.paneSemantics(
-            kind: kind, localizedTitle: localizedTitle)
-        return self
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(semantics.title)
-            .accessibilitySortPriority(semantics.sortPriority)
-            .linkpointPoliteStatus(semantics.title)
-    }
+    extension View {
+        /// Marks a modal drawer/sheet surface as a named VoiceOver
+        /// overlay pane (WCAG 2.2 SC 2.4.3, 4.1.2): `.contain` keeps
+        /// nested controls individually focusable (Android traversal
+        /// group without clearing descendants), the label names the
+        /// pane, and opening announces the title politely through the
+        /// credited live-region path without moving VoiceOver focus.
+        /// Attach inside the safe area on the pane surface itself —
+        /// never on the scrim, which stays accessibility-hidden by
+        /// the caller's existing wiring.
+        func linkpointOverlayPane(
+            _ kind: OverlayPaneKind, localizedTitle: String? = nil
+        ) -> some View {
+            let semantics = OverlayAlertAccessibilityPolicy.paneSemantics(
+                kind: kind, localizedTitle: localizedTitle
+            )
+            return self
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(semantics.title)
+                .accessibilitySortPriority(semantics.sortPriority)
+                .linkpointPoliteStatus(semantics.title)
+        }
 
-    /// Alert-toast live region (WCAG 2.2 SC 4.1.3): critical/error
-    /// toasts announce assertively (interrupt), routine simulator
-    /// toasts politely (queue), via the credited modifiers. The
-    /// composed text is the announcement; a blank record attaches
-    /// no live region at all.
-    @ViewBuilder
-    func linkpointAlertToastLiveRegion(
-        _ record: NotificationRecord
-    ) -> some View {
-        if let announcement = OverlayAlertAccessibilityPolicy
-            .toastAnnouncement(for: record) {
-            if announcement.isCriticalOrError {
-                self
-                    .accessibilitySortPriority(announcement.sortPriority)
-                    .linkpointAssertiveAlert(announcement.text)
+        /// Alert-toast live region (WCAG 2.2 SC 4.1.3): critical/error
+        /// toasts announce assertively (interrupt), routine simulator
+        /// toasts politely (queue), via the credited modifiers. The
+        /// composed text is the announcement; a blank record attaches
+        /// no live region at all.
+        @ViewBuilder
+        func linkpointAlertToastLiveRegion(
+            _ record: NotificationRecord
+        ) -> some View {
+            if let announcement = OverlayAlertAccessibilityPolicy
+                .toastAnnouncement(for: record) {
+                if announcement.isCriticalOrError {
+                    self
+                        .accessibilitySortPriority(announcement.sortPriority)
+                        .linkpointAssertiveAlert(announcement.text)
+                } else {
+                    self
+                        .accessibilitySortPriority(announcement.sortPriority)
+                        .linkpointPoliteStatus(announcement.text)
+                }
             } else {
                 self
-                    .accessibilitySortPriority(announcement.sortPriority)
-                    .linkpointPoliteStatus(announcement.text)
             }
-        } else {
-            self
         }
     }
-}
 #endif

@@ -295,7 +295,7 @@ enum WaterGlint {
         let vDotH = min(max(dot(v, h), 0.0), 1.0)
         // Schlick Fresnel (pow 5 on 1 - VdotH).
         let fresnelPow = pow(1.0 - vDotH, 5.0)
-        let f = (0..<3).map { specularColor[$0] + (reflectance90 - specularColor[$0]) * fresnelPow }
+        let f = (0 ..< 3).map { specularColor[$0] + (reflectance90 - specularColor[$0]) * fresnelPow }
         // Smith-Schlick-GGX geometric occlusion.
         let r = alphaRoughness
         let attL = 2.0 * nDotL / (nDotL + sqrt(r * r + (1.0 - r * r) * (nDotL * nDotL)))
@@ -306,7 +306,7 @@ enum WaterGlint {
         let ff = (nDotH * roughnessSq - nDotH) * nDotH + 1.0
         let d = roughnessSq / (Double.pi * ff * ff)
         let denom = 4.0 * nDotL * nDotV
-        return Punctual(spec: (0..<3).map { f[$0] * g * d / denom }, nl: nDotL)
+        return Punctual(spec: (0 ..< 3).map { f[$0] * g * d / denom }, nl: nDotL)
     }
 
     private static func dot(_ a: [Double], _ b: [Double]) -> Double {

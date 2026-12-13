@@ -56,7 +56,6 @@ import Foundation
 /// no session needed to load or save, so the bridge can load the
 /// waypoint at login and save it on set/clear.
 enum WaypointStore: AccountSingleFileStore {
-
     /// Subdirectory under `Application Support/linkpoint/`.
     static let category = "map"
 
@@ -176,7 +175,7 @@ enum WaypointStore: AccountSingleFileStore {
         // outside that range is a corrupt file, not a waypoint.
         // (A cross-region waypoint still carries ITS region's
         // local coords — same range.)
-        guard (0...256).contains(x), (0...256).contains(y) else {
+        guard (0 ... 256).contains(x), (0 ... 256).contains(y) else {
             return nil
         }
         return MinimapWaypoint(

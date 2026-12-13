@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 // MARK: - Client-side AO session adapter (D261) — iOS shell side
+
 //
 // The adapter owns the live half of the D261 client-side
 // AO: it holds the `ClientAoController`, evaluates the
@@ -182,8 +183,10 @@ final class ClientAoSessionAdapter: ObservableObject {
                 isFlying: lastLocomotion.isFlying,
                 isRunning: lastLocomotion.isRunning,
                 isSeated: lastLocomotion.isSeated,
-                isGroundSitting: lastLocomotion.isGroundSitting),
-            runDetent: axes.runDetent)
+                isGroundSitting: lastLocomotion.isGroundSitting
+            ),
+            runDetent: axes.runDetent
+        )
     }
 
     /// Record standing up: call alongside
@@ -211,12 +214,13 @@ final class ClientAoSessionAdapter: ObservableObject {
     ) -> [(UUID, Bool)] {
         lastLocomotion = locomotion
         let (updates, newRuntime) = controller.evaluate(
-            profile: profile, locomotion: locomotion, nowMs: nowMs, forceNextStand: forceNextStand)
+            profile: profile, locomotion: locomotion, nowMs: nowMs, forceNextStand: forceNextStand
+        )
         runtime = newRuntime
-#if canImport(UIKit)
-        guard isConnected, let inventoryStore else { return updates }
-        apply(updates, via: inventoryStore)
-#endif
+        #if canImport(UIKit)
+            guard isConnected, let inventoryStore else { return updates }
+            apply(updates, via: inventoryStore)
+        #endif
         return updates
     }
 
@@ -247,15 +251,15 @@ final class ClientAoSessionAdapter: ObservableObject {
     /// is at most two toggles, applied stop-then-start.
     /// The store is itself a no-op while disconnected,
     /// so this is double-guarded with `isConnected`.
-#if canImport(UIKit)
-    private func apply(_ updates: [(UUID, Bool)], via store: CommerceInventoryStore) {
-        for (assetId, start) in updates {
-            if start {
-                store.startAnimation(id: assetId.uuidString.lowercased())
-            } else {
-                store.stopAnimation(id: assetId.uuidString.lowercased())
+    #if canImport(UIKit)
+        private func apply(_ updates: [(UUID, Bool)], via store: CommerceInventoryStore) {
+            for (assetId, start) in updates {
+                if start {
+                    store.startAnimation(id: assetId.uuidString.lowercased())
+                } else {
+                    store.stopAnimation(id: assetId.uuidString.lowercased())
+                }
             }
         }
-    }
-#endif
+    #endif
 }

@@ -10,7 +10,7 @@
 
 import Foundation
 #if canImport(linkpoint_base)
-import linkpoint_base
+    import linkpoint_base
 #endif
 
 /// An active, cancellable flow collection handle.
@@ -154,104 +154,103 @@ final class CancellationFlag: @unchecked Sendable {
 }
 
 #if canImport(linkpoint_base)
-/// Objective-C / Kotlin/Native `FlowCollector` adapter that bridges emissions
-/// from `kotlinx.coroutines.flow.Flow` (`StateFlow` / `SharedFlow`) onto
-/// `@MainActor` and terminates collection immediately upon cancellation.
-private final class KotlinFlowCollectorAdapter: NSObject, Kotlinx_coroutines_coreFlowCollector {
-    private let flag: CancellationFlag
-    private let onEmit: @MainActor (Any?) -> Void
+    /// Objective-C / Kotlin/Native `FlowCollector` adapter that bridges emissions
+    /// from `kotlinx.coroutines.flow.Flow` (`StateFlow` / `SharedFlow`) onto
+    /// `@MainActor` and terminates collection immediately upon cancellation.
+    private final class KotlinFlowCollectorAdapter: NSObject, Kotlinx_coroutines_coreFlowCollector {
+        private let flag: CancellationFlag
+        private let onEmit: @MainActor (Any?) -> Void
 
-    init(flag: CancellationFlag, onEmit: @MainActor @escaping (Any?) -> Void) {
-        self.flag = flag
-        self.onEmit = onEmit
-    }
-
-    func emit(value: Any?, completionHandler: @escaping (Error?) -> Void) {
-        if flag.isCancelled {
-            completionHandler(CancellationError())
-            return
+        init(flag: CancellationFlag, onEmit: @MainActor @escaping (Any?) -> Void) {
+            self.flag = flag
+            self.onEmit = onEmit
         }
-        Task { @MainActor [flag, onEmit] in
-            guard !flag.isCancelled else {
+
+        func emit(value: Any?, completionHandler: @escaping (Error?) -> Void) {
+            if flag.isCancelled {
                 completionHandler(CancellationError())
                 return
             }
-            onEmit(value)
-            completionHandler(nil)
-        }
-    }
-}
-
-extension FlowBridge {
-    /// Subscribes to a Kotlin `StateFlow` and delivers each typed emission
-    /// (including the initial replay value and subsequent state changes) on
-    /// `@MainActor`.
-    @MainActor
-    @discardableResult
-    static func collectStateFlow<T>(
-        _ flow: Kotlinx_coroutines_coreStateFlow,
-        as type: T.Type = T.self,
-        in bag: FlowSubscriptionBag,
-        onValue: @MainActor @escaping (T?) -> Void
-    ) -> FlowSubscription {
-        let flag = CancellationFlag()
-        let collector = KotlinFlowCollectorAdapter(flag: flag) { raw in
-            onValue(raw as? T)
-        }
-        let task = Task {
-            await withTaskCancellationHandler {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    flow.collect(collector: collector) { _ in
-                        continuation.resume()
-                    }
+            Task { @MainActor [flag, onEmit] in
+                guard !flag.isCancelled else {
+                    completionHandler(CancellationError())
+                    return
                 }
-            } onCancel: {
-                flag.cancel()
+                onEmit(value)
+                completionHandler(nil)
             }
         }
-        let subscription = FlowSubscription {
-            flag.cancel()
-            task.cancel()
-        }
-        bag.store(subscription)
-        return subscription
     }
 
-    /// Subscribes to a Kotlin `SharedFlow` (such as `VoiceController.events`
-    /// with `replay = 0`) and delivers each non-nil typed emission on
-    /// `@MainActor`. Call before `ViewerSession.connect` so zero early
-    /// emissions are missed.
     @MainActor
-    @discardableResult
-    static func collectSharedFlow<T>(
-        _ flow: Kotlinx_coroutines_coreSharedFlow,
-        as type: T.Type = T.self,
-        in bag: FlowSubscriptionBag,
-        onEvent: @MainActor @escaping (T) -> Void
-    ) -> FlowSubscription {
-        let flag = CancellationFlag()
-        let collector = KotlinFlowCollectorAdapter(flag: flag) { raw in
-            if let typed = raw as? T {
-                onEvent(typed)
+    extension FlowBridge {
+        /// Subscribes to a Kotlin `StateFlow` and delivers each typed emission
+        /// (including the initial replay value and subsequent state changes) on
+        /// `@MainActor`.
+        @discardableResult
+        static func collectStateFlow<T>(
+            _ flow: Kotlinx_coroutines_coreStateFlow,
+            as type: T.Type = T.self,
+            in bag: FlowSubscriptionBag,
+            onValue: @MainActor @escaping (T?) -> Void
+        ) -> FlowSubscription {
+            let flag = CancellationFlag()
+            let collector = KotlinFlowCollectorAdapter(flag: flag) { raw in
+                onValue(raw as? T)
             }
-        }
-        let task = Task {
-            await withTaskCancellationHandler {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    flow.collect(collector: collector) { _ in
-                        continuation.resume()
+            let task = Task {
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                        flow.collect(collector: collector) { _ in
+                            continuation.resume()
+                        }
                     }
+                } onCancel: {
+                    flag.cancel()
                 }
-            } onCancel: {
-                flag.cancel()
             }
+            let subscription = FlowSubscription {
+                flag.cancel()
+                task.cancel()
+            }
+            bag.store(subscription)
+            return subscription
         }
-        let subscription = FlowSubscription {
-            flag.cancel()
-            task.cancel()
+
+        /// Subscribes to a Kotlin `SharedFlow` (such as `VoiceController.events`
+        /// with `replay = 0`) and delivers each non-nil typed emission on
+        /// `@MainActor`. Call before `ViewerSession.connect` so zero early
+        /// emissions are missed.
+        @discardableResult
+        static func collectSharedFlow<T>(
+            _ flow: Kotlinx_coroutines_coreSharedFlow,
+            as type: T.Type = T.self,
+            in bag: FlowSubscriptionBag,
+            onEvent: @MainActor @escaping (T) -> Void
+        ) -> FlowSubscription {
+            let flag = CancellationFlag()
+            let collector = KotlinFlowCollectorAdapter(flag: flag) { raw in
+                if let typed = raw as? T {
+                    onEvent(typed)
+                }
+            }
+            let task = Task {
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                        flow.collect(collector: collector) { _ in
+                            continuation.resume()
+                        }
+                    }
+                } onCancel: {
+                    flag.cancel()
+                }
+            }
+            let subscription = FlowSubscription {
+                flag.cancel()
+                task.cancel()
+            }
+            bag.store(subscription)
+            return subscription
         }
-        bag.store(subscription)
-        return subscription
     }
-}
 #endif

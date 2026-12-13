@@ -210,18 +210,16 @@ struct DirectorView: View {
                         }
                     }
                 }
-                Slider(
+                AccessibleLabeledSlider(
+                    label: "Playhead",
                     value: Binding(
                         get: { cameraDirectorStore.directorPlayheadSeconds },
                         set: { cameraDirectorStore.directorScrub(to: $0) }
                     ),
-                    in: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
-                    step: 0.1
+                    range: 0 ... (track.totalDuration() > 0 ? track.totalDuration() : 1),
+                    step: 0.1,
+                    formatValue: { "\(formatTime($0)) / \(formatTime(track.totalDuration()))" }
                 )
-                .accessibilityLabel("Playhead, \(formatTime(cameraDirectorStore.directorPlayheadSeconds)) of \(formatTime(track.totalDuration()))")
-                Text("\(formatTime(cameraDirectorStore.directorPlayheadSeconds)) / \(formatTime(track.totalDuration()))")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
             } else {
                 Text("No keyframes yet — capture the first one from the live camera.")
                     .linkpointFont(.caption)
@@ -339,15 +337,16 @@ struct DirectorView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Slider(
+                    AccessibleLabeledSlider(
+                        label: "Keyframe time",
                         value: Binding(
                             get: { kf.timeSeconds },
                             set: { cameraDirectorStore.directorMoveKeyframe(id: kf.id, to: $0) }
                         ),
-                        in: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
-                        step: 0.1
+                        range: (prevTime ?? 0) + 0.001 ... (nextTime ?? kf.timeSeconds + 60),
+                        step: 0.1,
+                        formatValue: { formatTime($0) }
                     )
-                    .accessibilityLabel("Keyframe time, \(formatTime(kf.timeSeconds))")
                 }
                 HStack {
                     Text("Segment duration")
@@ -358,32 +357,28 @@ struct DirectorView: View {
                             get: { kf.durationSeconds },
                             set: { cameraDirectorStore.directorSetSegmentDuration(index: index, seconds: $0) }
                         ),
-                        in: 0.5...60,
+                        in: 0.5 ... 60,
                         step: 0.5
                     )
                     .accessibilityLabel("Segment duration, \(formatTime(kf.durationSeconds))")
                 }
-                Toggle("Hold here until resume", isOn: Binding(
-                    get: { kf.stop },
-                    set: { cameraDirectorStore.directorSetKeyframeStop(id: kf.id, stop: $0) }
-                ))
-                .accessibilityLabel("Hold here until resume")
-                HStack {
-                    Text("View angle")
-                    Spacer()
-                    Slider(
-                        value: Binding(
-                            get: { Double(kf.fovRadians) * 180.0 / Double.pi },
-                            set: { cameraDirectorStore.directorSetKeyframeFov(id: kf.id, degrees: $0) }
-                        ),
-                        in: 30...120,
-                        step: 1
+                AccessibleSwitchRow(
+                    title: "Hold here until resume",
+                    isOn: Binding(
+                        get: { kf.stop },
+                        set: { cameraDirectorStore.directorSetKeyframeStop(id: kf.id, stop: $0) }
                     )
-                    .frame(width: 160)
-                    .accessibilityLabel("View angle, \(Int(Double(kf.fovRadians) * 180.0 / Double.pi)) degrees")
-                    Text("\(Int(Double(kf.fovRadians) * 180.0 / Double.pi))°")
-                        .linkpointFont(.caption)
-                }
+                )
+                AccessibleLabeledSlider(
+                    label: "View angle",
+                    value: Binding(
+                        get: { Double(kf.fovRadians) * 180.0 / Double.pi },
+                        set: { cameraDirectorStore.directorSetKeyframeFov(id: kf.id, degrees: $0) }
+                    ),
+                    range: 30 ... 120,
+                    step: 1,
+                    unit: .degrees
+                )
                 if let lock = kf.lock {
                     HStack {
                         Text("Locked: \(lock.kind.rawValue) · \(lock.joint?.rawValue ?? "—")")
@@ -442,16 +437,21 @@ struct DirectorView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityLabel("Picture format")
-                Toggle("Even speed", isOn: Binding(
-                    get: { track.evenSpeed },
-                    set: { cameraDirectorStore.directorSetEvenSpeed($0) }
-                ))
-                .accessibilityLabel("Even speed")
-                Toggle("Ease first/last segment", isOn: Binding(
-                    get: { track.smoothStartEnd },
-                    set: { cameraDirectorStore.directorSetSmoothStartEnd($0) }
-                ))
-                .accessibilityLabel("Ease first and last segment")
+                AccessibleSwitchRow(
+                    title: "Even speed",
+                    isOn: Binding(
+                        get: { track.evenSpeed },
+                        set: { cameraDirectorStore.directorSetEvenSpeed($0) }
+                    )
+                )
+                AccessibleSwitchRow(
+                    title: "Ease first/last segment",
+                    isOn: Binding(
+                        get: { track.smoothStartEnd },
+                        set: { cameraDirectorStore.directorSetSmoothStartEnd($0) }
+                    ),
+                    accessibilityLabelOverride: "Ease first and last segment"
+                )
                 HStack {
                     Text("Total duration")
                     Spacer()
@@ -461,7 +461,7 @@ struct DirectorView: View {
                             get: { track.totalDuration() },
                             set: { cameraDirectorStore.directorSetTotalDuration($0) }
                         ),
-                        in: 1...600,
+                        in: 1 ... 600,
                         step: 1
                     )
                     .accessibilityLabel("Total duration, \(formatTime(track.totalDuration()))")
@@ -473,10 +473,10 @@ struct DirectorView: View {
                         get: { track.lens.focusDistance.map { Double($0) } },
                         set: { cameraDirectorStore.directorSetFocusDistance($0.map { Float($0) }) }
                     ), format: .number)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 90)
-                    .accessibilityLabel("Focus distance in metres, blank for lock target")
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                        .accessibilityLabel("Focus distance in metres, blank for lock target")
                 }
                 // Blank focus distance follows lock target (D66.13); overlays need 3D view.
                 Text(LocalizedStringKey("director.track.focus_note"))
