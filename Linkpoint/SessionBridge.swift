@@ -90,7 +90,7 @@ final class SessionBridge {
     private var bridgeLifecycleCoordinator = BridgeLifecycleCoordinator()
     /// Wave 3: seed-capability gone supervisor and monotonic circuit ping tracker.
     private var seedGoneSupervisor = SeedGoneSupervisor()
-    private var circuitPingTracker = MonotonicCircuitPingPolicy.PingTracker(now: 0)
+    private var circuitPingTracker = MonotonicCircuitPingPolicy.PingScheduler(now: 0)
     /// Tracks the finite iOS background task grace window and
     /// foreground health checks (no UIBackgroundModes required).
     private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
