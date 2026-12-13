@@ -268,7 +268,12 @@ typedef NS_ENUM(NSInteger, LPFilamentSamplerMode) {
 /// Creates a Filament v1.81.0 Engine with Backend::METAL and its Renderer.
 /// Returns nil and populates `error` if Metal initialization fails.
 - (nullable instancetype)initWithError:(NSError * _Nullable * _Nullable)error NS_DESIGNATED_INITIALIZER;
-- (instancetype)init NS_UNAVAILABLE;
+/// Plain `init` is implemented as `initWithError:nil` (returns nil on
+/// Metal failure). It must stay declared/available: with `init`
+/// NS_UNAVAILABLE, Swift imports no usable initializer at all and
+/// `try LPFilamentMetalBridge()` fails with "'init()' is unavailable"
+/// (Appetize step 12, 5c289c87) instead of the throwing designated init.
+- (nullable instancetype)init;
 
 // MARK: Lifecycle & SwapChain (bounded 1.2 s teardown per SwapChainLifecyclePolicy)
 
