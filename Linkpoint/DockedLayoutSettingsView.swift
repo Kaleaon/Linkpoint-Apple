@@ -34,9 +34,11 @@ struct DockedLayoutSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(
-                    "Docked layout (experimental) — takes effect at next login",
-                    isOn: $dockedEnabled
+                AccessibleSwitchRow(
+                    title: "Docked layout (experimental) — takes effect at next login",
+                    isOn: $dockedEnabled,
+                    summary: "Replaces the session window's tab strip with docked panels around the 3D view — Chat at the bottom, Friends left, Nearby right, minimap corner, floating dialogs for Offers, Settings, Camera and Voice. Panels that have not migrated yet stay in a MORE · LEGACY strip. Off by default.",
+                    accessibilityLabelOverride: "Docked layout (experimental)"
                 )
                 .onChange(of: dockedEnabled) { _, next in
                     DockedLayoutFlag.setEnabled(next)
@@ -44,10 +46,6 @@ struct DockedLayoutSettingsView: View {
                         ? "Docked layout on — the docked layout applies at your next login."
                         : "Docked layout off — the tabbed window returns at your next login."
                 }
-                .accessibilityLabel("Docked layout (experimental)")
-                Text("Replaces the session window's tab strip with docked panels around the 3D view — Chat at the bottom, Friends left, Nearby right, minimap corner, floating dialogs for Offers, Settings, Camera and Voice. Panels that have not migrated yet stay in a MORE · LEGACY strip. Off by default.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
                 if let statusText {
                     Text(statusText)
                         .linkpointFont(.footnote)

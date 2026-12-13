@@ -1,0 +1,253 @@
+// XCTest goldens for ParentFramePolicy.swift (mirror cycle
+// 541, Android PR #341 parent-frame handling).
+// UNVERIFIED-ON-APPLE: no Xcode on this VM; goldens
+// cross-checked by python replica.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class ParentFramePolicyTests: XCTestCase {
+    private typealias P = ParentFramePolicy
+    private typealias V = ParentFramePolicy.Vec3
+
+    private func kin(
+        parent: UInt32, avatar: Bool,
+        vel: V = .zero, acc: V = .zero, ang: V = .zero
+    ) -> P.Kinematics {
+        P.Kinematics(parentId: parent, isAvatar: avatar,
+                     velocity: vel, acceleration: acc,
+                     angularVelocity: ang)
+    }
+
+    func testSeatedAvatarEchoedVehicleKinematicsIgnored() {
+        // Vehicle vel (12,0,0) acc (4,0,0) ang (0,0,1.5) echoed
+        // onto the seated avatar: no local extrapolation at all.
+        let k = kin(parent: 200, avatar: true,
+                    vel: V(x: 12, y: 0, z: 0),
+                    acc: V(x: 4, y: 0, z: 0),
+                    ang: V(x: 0, y: 0, z: 1.5))
+        XCTAssertFalse(P.hasActiveLocalLinear(k))
+        XCTAssertFalse(P.hasActiveLocalAngular(k))
+        XCTAssertFalse(P.hasActiveLocalKinematics(k))
+        let e = P.extrapolation(k, dtSeconds: 0.25)
+        XCTAssertFalse(e.linear)
+        XCTAssertFalse(e.angular)
+    }
+
+    func testChildPrimKeepsLocalSpinNotLinear() {
+        // Spinning wheel child: linear echo ignored, spin kept.
+        let k = kin(parent: 300, avatar: false,
+                    vel: V(x: 8, y: 0, z: 0),
+                    ang: V(x: 0, y: 0, z: Float.pi / 2))
+        XCTAssertFalse(P.hasActiveLocalLinear(k))
+        XCTAssertTrue(P.hasActiveLocalAngular(k))
+        XCTAssertTrue(P.hasActiveLocalKinematics(k))
+    }
+
+    func testRootAvatarAndPrimUseAllChannels() {
+        let vel = V(x: 3, y: 0, z: 0)
+        let ang = V(x: 0, y: 0, z: 1)
+        for avatar in [true, false] {
+            let k = kin(parent: 0, avatar: avatar, vel: vel, ang: ang)
+            XCTAssertTrue(P.hasActiveLocalLinear(k))
+            XCTAssertTrue(P.hasActiveLocalAngular(k))
+        }
+        // Acceleration alone activates linear for a root.
+        let accOnly = kin(parent: 0, avatar: false,
+                          acc: V(x: 0, y: 2, z: 0))
+        XCTAssertTrue(P.hasActiveLocalLinear(accOnly))
+    }
+
+    func testEpsilonBoundaryAndNonFinite() {
+        // Below eps^2 1e-6: inactive. (Float(0.001)^2 is
+        // 1.0000001e-6 in Float32, strictly over eps, so the
+        // decimal boundary itself counts as active.)
+        let under = kin(parent: 0, avatar: false,
+                        vel: V(x: 0.0009, y: 0, z: 0))
+        XCTAssertFalse(P.hasActiveLocalLinear(under))
+        let at = kin(parent: 0, avatar: false,
+                     vel: V(x: 0.001, y: 0, z: 0))
+        XCTAssertTrue(P.hasActiveLocalLinear(at))
+        let over = kin(parent: 0, avatar: false,
+                       vel: V(x: 0.002, y: 0, z: 0))
+        XCTAssertTrue(P.hasActiveLocalLinear(over))
+        let nan = kin(parent: 0, avatar: false,
+                      vel: V(x: .nan, y: 0, z: 0),
+                      ang: V(x: 0, y: 0, z: .infinity))
+        XCTAssertFalse(P.hasActiveLocalKinematics(nan))
+        let e = P.extrapolation(over, dtSeconds: 0)
+        XCTAssertFalse(e.linear)
+        XCTAssertFalse(P.extrapolation(over, dtSeconds: .nan).linear)
+    }
+
+    func testResolvePrefersSceneComposedPosition() {
+        // Seat (180,90,25) + local (0,0,0.5) composed upstream.
+        let r = P.resolveAvatarWorldPosition(
+            sceneWorld: V(x: 180, y: 90, z: 25.5),
+            coarse: V(x: 176, y: 88, z: 24)
+        )
+        XCTAssertEqual(r?.position, V(x: 180, y: 90, z: 25.5))
+        XCTAssertEqual(r?.source, .scene)
+    }
+
+    func testResolveFallsBackToCoarseThenNil() {
+        // Missing parent prim: coarse (210,120,40), never the
+        // raw local offset.
+        let r = P.resolveAvatarWorldPosition(
+            sceneWorld: nil, coarse: V(x: 210, y: 120, z: 40)
+        )
+        XCTAssertEqual(r?.position, V(x: 210, y: 120, z: 40))
+        XCTAssertEqual(r?.source, .coarse)
+        XCTAssertNil(P.resolveAvatarWorldPosition(
+            sceneWorld: nil, coarse: nil
+        ))
+        // Corrupt scene transform falls back, not NaN steering.
+        let f = P.resolveAvatarWorldPosition(
+            sceneWorld: V(x: .nan, y: 0, z: 0),
+            coarse: V(x: 210, y: 120, z: 40)
+        )
+        XCTAssertEqual(f?.source, .coarse)
+    }
+
+    func testSeatedTargetDistanceIsWorldDistance() {
+        let target = V(x: 180, y: 90, z: 25.5)
+        let me = V(x: 170, y: 90, z: 25.5)
+        XCTAssertEqual(P.distance(from: me, to: target) ?? -1,
+                       10, accuracy: 1e-4)
+        XCTAssertNil(P.distance(
+            from: me, to: V(x: .infinity, y: 0, z: 0)
+        ))
+    }
+
+    func testTeleportZClampIsCoarseOnly() {
+        let coarse = P.ResolvedPosition(
+            position: V(x: 210, y: 120, z: 40), source: .coarse
+        )
+        XCTAssertEqual(P.teleportTargetZ(coarse, agentZ: 55), 55)
+        XCTAssertEqual(P.teleportTargetZ(coarse, agentZ: nil), 40)
+        let low = P.ResolvedPosition(
+            position: V(x: 10, y: 10, z: 8), source: .coarse
+        )
+        XCTAssertEqual(P.teleportTargetZ(low, agentZ: nil), 25)
+        let scene = P.ResolvedPosition(
+            position: V(x: 180, y: 90, z: 25.5), source: .scene
+        )
+        XCTAssertEqual(P.teleportTargetZ(scene, agentZ: 55), 25.5)
+    }
+
+    private var seatRotZ90: P.Quat {
+        // +90 degrees about Z: local +X -> world +Y.
+        P.Quat(x: 0, y: 0, z: sin(Float.pi / 4), w: cos(Float.pi / 4))
+    }
+
+    func testSitPoseRotatesOffsetsBySeatFrame() {
+        var s = P.SitCameraState()
+        XCTAssertFalse(s.applySitCamera(
+            eye: V(x: -3, y: 0, z: 1.5),
+            at: V(x: 1, y: 0, z: 0.8), forceMouselook: false
+        ))
+        XCTAssertTrue(s.updateFrame(P.seatFrame(
+            ownParentId: 700,
+            parentOrigin: V(x: 180, y: 90, z: 25),
+            parentRotation: seatRotZ90
+        )))
+        let pose = s.pose(avatarPosition: V(x: 180, y: 90, z: 25.5),
+                          head: V(x: 180, y: 90, z: 27.12))
+        XCTAssertEqual(pose?.eye.x ?? -1, 180, accuracy: 1e-4)
+        XCTAssertEqual(pose?.eye.y ?? -1, 87, accuracy: 1e-4)
+        XCTAssertEqual(pose?.eye.z ?? -1, 26.5, accuracy: 1e-4)
+        XCTAssertEqual(pose?.center.x ?? -1, 180, accuracy: 1e-4)
+        XCTAssertEqual(pose?.center.y ?? -1, 91, accuracy: 1e-4)
+        XCTAssertEqual(pose?.center.z ?? -1, 25.8, accuracy: 1e-4)
+    }
+
+    func testSitPoseFallbackAndClear() {
+        var s = P.SitCameraState()
+        let avatar = V(x: 180, y: 90, z: 25.5)
+        let head = V(x: 180, y: 90, z: 27.12)
+        XCTAssertNil(s.pose(avatarPosition: avatar, head: head))
+        s.applySitCamera(eye: V(x: -3, y: 0, z: 1.5),
+                         at: V(x: 1, y: 0, z: 0.8),
+                         forceMouselook: false)
+        s.updateFrame(P.SitFrame(
+            origin: V(x: 180, y: 90, z: 25), rotation: seatRotZ90
+        ))
+        s.updateFrame(nil)
+        let pose = s.pose(avatarPosition: avatar, head: head)
+        XCTAssertEqual(pose?.eye, V(x: 177, y: 90, z: 27))
+        XCTAssertEqual(pose?.center.x ?? -1, 181, accuracy: 1e-4)
+        XCTAssertEqual(pose?.center.y ?? -1, 90, accuracy: 1e-4)
+        XCTAssertEqual(pose?.center.z ?? -1, 26.3, accuracy: 1e-4)
+        s.clear()
+        XCTAssertNil(s.eyeOffset)
+        XCTAssertNil(s.atOffset)
+        XCTAssertNil(s.frame)
+        XCTAssertNil(s.pose(avatarPosition: avatar, head: head))
+    }
+
+    func testForceMouselookAndDegenerateFrameRefused() {
+        var s = P.SitCameraState()
+        s.applySitCamera(eye: V(x: -3, y: 0, z: 1.5),
+                         at: V(x: 1, y: 0, z: 0.8),
+                         forceMouselook: false)
+        s.updateFrame(P.SitFrame(
+            origin: V(x: 180, y: 90, z: 25), rotation: seatRotZ90
+        ))
+        // Zero quaternion refused, previous frame kept.
+        XCTAssertFalse(s.updateFrame(P.SitFrame(
+            origin: .zero, rotation: P.Quat(x: 0, y: 0, z: 0, w: 0)
+        )))
+        XCTAssertEqual(s.frame?.origin, V(x: 180, y: 90, z: 25))
+        // Non-unit quaternion normalised on accept.
+        XCTAssertTrue(s.updateFrame(P.SitFrame(
+            origin: V(x: 1, y: 2, z: 3),
+            rotation: P.Quat(x: 0, y: 0, z: 0, w: 2)
+        )))
+        XCTAssertEqual(s.frame?.rotation, .identity)
+        // Forced mouselook clears offsets and frame.
+        XCTAssertTrue(s.applySitCamera(
+            eye: .zero, at: .zero, forceMouselook: true
+        ))
+        XCTAssertNil(s.eyeOffset)
+        XCTAssertNil(s.frame)
+        // Non-finite offsets refused, state unchanged.
+        XCTAssertFalse(s.applySitCamera(
+            eye: V(x: .nan, y: 0, z: 0), at: .zero,
+            forceMouselook: false
+        ))
+        XCTAssertNil(s.eyeOffset)
+    }
+
+    func testZeroAtLooksAtHeadAndBackgroundDropsFrame() {
+        var s = P.SitCameraState()
+        s.applySitCamera(eye: V(x: -3, y: 0, z: 1.5), at: .zero,
+                         forceMouselook: false)
+        s.updateFrame(P.SitFrame(
+            origin: V(x: 180, y: 90, z: 25), rotation: seatRotZ90
+        ))
+        let head = V(x: 180, y: 90, z: 27.12)
+        XCTAssertEqual(
+            s.pose(avatarPosition: V(x: 180, y: 90, z: 25.5),
+                   head: head)?.center, head
+        )
+        s.noteBackgrounded()
+        XCTAssertNil(s.frame)
+        XCTAssertNotNil(s.eyeOffset)
+        // Both offsets zero: no sit pose, host orbits.
+        var z = P.SitCameraState()
+        z.applySitCamera(eye: .zero, at: .zero, forceMouselook: false)
+        XCTAssertNil(z.pose(avatarPosition: .zero, head: head))
+        // seatFrame gating: unseated or missing parent -> nil.
+        XCTAssertNil(P.seatFrame(ownParentId: 0,
+                                 parentOrigin: .zero,
+                                 parentRotation: .identity))
+        XCTAssertNil(P.seatFrame(ownParentId: 700,
+                                 parentOrigin: nil,
+                                 parentRotation: .identity))
+    }
+}

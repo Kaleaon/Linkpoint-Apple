@@ -1,0 +1,297 @@
+// Mirror cycle 540 (iOS): Android PR #329 (merge 7041e78b, head
+// f06b32f0, base 9173f6b6, 6f +639/-85) "Unify avatar texture slot
+// registry with on-demand BoM legacy baking", translated to iOS
+// parameters: touch, single-window phone/tablet, safe areas, iOS
+// scene lifecycle/entitlements. Never a copy of Android/macOS.
+//
+// Android delta: one canonical registry of all 34 wearable
+// ETextureIndex slots (teIndex, wearable type, baked index,
+// alpha-mask flag, label) covering, with the 11 baked slots, all
+// 45 official indices 0...44 with no gaps/collisions; VisualParams
+// editor slots derived from that registry (fixing its stale
+// hand-written indices, e.g. socks 13 / universal 33...43);
+// BakedTextureLayer grows 6 -> 11 channels (leftArm/leftLeg/
+// aux1/aux2/aux3, isBomOnly, universal-only, transparent base),
+// universal joins eyes/skirt/hair contributors, per-slot (not
+// per-wearable-type) alpha-mask flags, hasSkirt via a valid
+// universal skirt texture, BoM-only channels resolve to
+// IMG_INVISIBLE on demand when no valid universal texture / no
+// collected inputs instead of baking/uploading, and the legacy
+// bake cache hash prefix bumps v1 -> v2.
+//
+// Credited prior iOS work, not duplicated: AvatarTextureSlots +
+// AvatarAppearanceResolver (PredictiveTexturePreloader: baked TE
+// slots, BoM sentinels, IMG_INVISIBLE/IMG_DEFAULT_AVATAR,
+// isUnsetTexture), AppearanceBakeCasPolicy (cycle 536 bake
+// serialisation/CAS), UnifiedShapeEditorPolicy (cycle 531 editor
+// state + BoM resolver precedence), AppearanceWire148Policy
+// (cycle 488). Cycle 538 closed #379 against c531. This file adds
+// only the PR #329 delta: the wearable-slot registry, the
+// 11-channel layer table, and the on-demand BoM bake decision.
+// UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed (G-540-2).
+
+import Foundation
+
+/// The 15 textured wearable kinds that own registry slots.
+/// Raw values are stable keys for the touch editor sheet grouping.
+enum TextureWearableKind: String, CaseIterable, Equatable {
+    case skin, hair, eyes, shirt, pants, shoes, socks, jacket
+    case gloves, undershirt, underpants, skirt, tattoo, alpha
+    case universal
+}
+
+/// One canonical wearable texture slot (LLAvatarAppearanceDefines
+/// ETextureIndex): which wearable kind edits it, which baked
+/// channel it composites onto, and whether it is an alpha mask.
+/// The mask flag lives on the slot, not the wearable kind, so a
+/// future non-mask alpha-kind slot cannot inherit masking.
+struct WearableTextureSlotEntry: Equatable {
+    let teIndex: Int
+    let kind: TextureWearableKind
+    let bakedIndex: Int
+    let isAlphaMask: Bool
+    let label: String
+
+    init(_ teIndex: Int, _ kind: TextureWearableKind,
+         _ bakedIndex: Int, isAlphaMask: Bool = false,
+         _ label: String) {
+        self.teIndex = teIndex
+        self.kind = kind
+        self.bakedIndex = bakedIndex
+        self.isAlphaMask = isAlphaMask
+        self.label = label
+    }
+}
+
+/// The 11 EBakedTextureIndex channels (0...10) in wire order.
+enum BakedTextureChannel: Int, CaseIterable, Equatable {
+    case head = 0, upper, lower, eyes, skirt, hair
+    case leftArm, leftLeg, aux1, aux2, aux3
+
+    /// TextureEntry face slot this channel bakes onto.
+    var teSlot: Int {
+        AvatarTextureSlotRegistryPolicy.bakedIndexToSlot[rawValue]
+    }
+
+    /// Left-arm/left-leg/aux channels exist only for BoM universal
+    /// wearables; with no valid universal texture they resolve to
+    /// IMG_INVISIBLE instead of baking a transparent upload.
+    var isBomOnly: Bool { rawValue >= 6 }
+
+    /// Composite order: contributors in this order, registry order
+    /// within a kind. Alpha always last where present.
+    var contributingKinds: [TextureWearableKind] {
+        switch self {
+        case .head: return [.skin, .hair, .tattoo, .universal, .alpha]
+        case .upper:
+            return [.skin, .tattoo, .universal, .undershirt,
+                    .gloves, .shirt, .jacket, .alpha]
+        case .lower:
+            return [.skin, .tattoo, .universal, .underpants,
+                    .socks, .shoes, .pants, .jacket, .alpha]
+        case .eyes: return [.eyes, .universal, .alpha]
+        case .skirt: return [.skirt, .universal]
+        case .hair: return [.hair, .universal, .alpha]
+        case .leftArm, .leftLeg, .aux1, .aux2, .aux3:
+            return [.universal]
+        }
+    }
+
+    /// Base RGBA the composite starts from (transparent for
+    /// skirt and the BoM-only channels).
+    var baseRGBA: [UInt8] {
+        switch self {
+        case .head, .upper, .lower: return [224, 184, 152, 255]
+        case .eyes: return [120, 150, 180, 255]
+        case .hair: return [96, 72, 52, 255]
+        case .skirt, .leftArm, .leftLeg, .aux1, .aux2, .aux3:
+            return [0, 0, 0, 0]
+        }
+    }
+
+    /// Ordered registry entries compositing onto this channel.
+    var orderedSlots: [WearableTextureSlotEntry] {
+        contributingKinds.flatMap {
+            AvatarTextureSlotRegistryPolicy.slots(
+                bakedIndex: rawValue, kind: $0
+            )
+        }
+    }
+}
+
+/// What the legacy baker should do with one channel this pass.
+enum BomBakeDecision: Equatable {
+    /// Composite the collected inputs and upload.
+    case bake
+    /// BoM-only channel with no valid universal texture:
+    /// resolve IMG_INVISIBLE, bake nothing, upload nothing.
+    case invisibleNoValidUniversal
+    /// BoM-only channel whose inputs all fell away (unset,
+    /// invisible, or undecodable): same invisible resolution.
+    case invisibleNoInputs
+}
+
+enum AvatarTextureSlotRegistryPolicy {
+    /// EBakedTextureIndex (0...10) -> TextureEntry face slot.
+    static let bakedIndexToSlot: [Int] =
+        [8, 9, 10, 11, 19, 20, 40, 41, 42, 43, 44]
+
+    static let numTextureIndices = 45
+
+    /// Legacy bake cache-hash version. Bumped with the registry
+    /// so hashes minted against the 6-channel/stale-slot tables
+    /// can never alias an 11-channel bake.
+    static let bakeHashVersionPrefix = "linkpoint-legacy-bake-v2"
+
+    /// All 34 wearable slots. Together with bakedIndexToSlot this
+    /// covers 0...44 exactly once (pinned by XCTest).
+    static let wearableSlots: [WearableTextureSlotEntry] = [
+        .init(0, .skin, 0, "Head Texture"),
+        .init(5, .skin, 1, "Upper Body Texture"),
+        .init(6, .skin, 2, "Lower Body Texture"),
+        .init(4, .hair, 5, "Hair Texture"),
+        .init(3, .eyes, 3, "Iris Texture"),
+        .init(1, .shirt, 1, "Shirt Fabric"),
+        .init(2, .pants, 2, "Pants Fabric"),
+        .init(7, .shoes, 2, "Shoes Fabric"),
+        .init(12, .socks, 2, "Socks Fabric"),
+        .init(13, .jacket, 1, "Upper Jacket Fabric"),
+        .init(14, .jacket, 2, "Lower Jacket Fabric"),
+        .init(15, .gloves, 1, "Gloves Fabric"),
+        .init(16, .undershirt, 1, "Undershirt Fabric"),
+        .init(17, .underpants, 2, "Underpants Fabric"),
+        .init(18, .skirt, 4, "Skirt Fabric"),
+        .init(26, .tattoo, 0, "Head Tattoo"),
+        .init(27, .tattoo, 1, "Upper Body Tattoo"),
+        .init(28, .tattoo, 2, "Lower Body Tattoo"),
+        .init(23, .alpha, 0, isAlphaMask: true, "Head Alpha"),
+        .init(22, .alpha, 1, isAlphaMask: true, "Upper Body Alpha"),
+        .init(21, .alpha, 2, isAlphaMask: true, "Lower Body Alpha"),
+        .init(24, .alpha, 3, isAlphaMask: true, "Eye Alpha"),
+        .init(25, .alpha, 5, isAlphaMask: true, "Hair Alpha"),
+        .init(29, .universal, 0, "Head Universal"),
+        .init(30, .universal, 1, "Upper Body Universal"),
+        .init(31, .universal, 2, "Lower Body Universal"),
+        .init(32, .universal, 4, "Skirt Universal"),
+        .init(33, .universal, 5, "Hair Universal"),
+        .init(34, .universal, 3, "Eyes Universal"),
+        .init(35, .universal, 6, "Left Arm Universal"),
+        .init(36, .universal, 7, "Left Leg Universal"),
+        .init(37, .universal, 8, "Aux 1 Universal"),
+        .init(38, .universal, 9, "Aux 2 Universal"),
+        .init(39, .universal, 10, "Aux 3 Universal"),
+    ]
+
+    /// Every official index, wearable + baked (0...44).
+    static var allTextureIndices: Set<Int> {
+        Set(wearableSlots.map(\.teIndex) + bakedIndexToSlot)
+    }
+
+    static func bakedChannel(_ bakedIndex: Int) -> BakedTextureChannel? {
+        BakedTextureChannel(rawValue: bakedIndex)
+    }
+
+    static func slot(teIndex: Int) -> WearableTextureSlotEntry? {
+        wearableSlots.first { $0.teIndex == teIndex }
+    }
+
+    /// Editor-sheet grouping for one wearable kind (touch UI
+    /// derives its rows from here, never a hand-written table).
+    static func slots(kind: TextureWearableKind)
+        -> [WearableTextureSlotEntry] {
+        wearableSlots.filter { $0.kind == kind }
+    }
+
+    static func slots(bakedIndex: Int) -> [WearableTextureSlotEntry] {
+        wearableSlots.filter { $0.bakedIndex == bakedIndex }
+    }
+
+    static func slots(bakedIndex: Int, kind: TextureWearableKind)
+        -> [WearableTextureSlotEntry] {
+        wearableSlots.filter {
+            $0.bakedIndex == bakedIndex && $0.kind == kind
+        }
+    }
+
+    /// A texture counts toward a bake only when it is a real
+    /// image: unset (null / default avatar) and IMG_INVISIBLE
+    /// never composite. Origin collected invisible inputs when
+    /// another slot was valid; that is not copied.
+    static func isValidBakeTexture(_ id: UUID) -> Bool {
+        !AvatarTextureSlots.isUnsetTexture(id)
+            && id != AvatarTextureSlots.imgInvisible
+    }
+
+    /// True when any worn universal wearable carries a valid
+    /// texture on one of this channel's universal slots.
+    /// `universalTextures` is the merged teIndex -> id map across
+    /// worn universal wearables (host fetches/parses; policy only
+    /// judges). Unknown teIndices are ignored, never trusted.
+    static func hasValidUniversalTexture(
+        channel: BakedTextureChannel,
+        universalTextures: [Int: UUID]
+    ) -> Bool {
+        slots(bakedIndex: channel.rawValue, kind: .universal)
+            .contains { entry in
+                guard let id = universalTextures[entry.teIndex]
+                else { return false }
+                return isValidBakeTexture(id)
+            }
+    }
+
+    /// Skirt geometry shows for a worn skirt wearable OR a valid
+    /// universal skirt texture (BoM skirt without a skirt item).
+    static func hasSkirt(
+        skirtWearableWorn: Bool,
+        universalTextures: [Int: UUID]
+    ) -> Bool {
+        skirtWearableWorn || hasValidUniversalTexture(
+            channel: .skirt, universalTextures: universalTextures
+        )
+    }
+
+    /// On-demand BoM decision. Classic channels always bake
+    /// (their base is opaque); BoM-only channels bake only with
+    /// a valid universal texture and at least one collected
+    /// input, else they resolve IMG_INVISIBLE with no upload.
+    static func bakeDecision(
+        channel: BakedTextureChannel,
+        universalTextures: [Int: UUID],
+        collectedInputCount: Int
+    ) -> BomBakeDecision {
+        guard channel.isBomOnly else { return .bake }
+        guard hasValidUniversalTexture(
+            channel: channel, universalTextures: universalTextures
+        )
+        else { return .invisibleNoValidUniversal }
+        guard collectedInputCount > 0 else {
+            return .invisibleNoInputs
+        }
+        return .bake
+    }
+
+    /// iOS lifecycle gate composing cycle 536: a bake dispatch
+    /// (or invisible resolution publish) only runs while the
+    /// single scene is active; backgrounding holds it for the
+    /// activation flush instead of stranding it in suspension.
+    /// The host owns scenePhase, the safe-area editor sheet, and
+    /// entitlements; this policy owns only the decision.
+    static func shouldDispatch(
+        decision: BomBakeDecision, sceneActive: Bool
+    ) -> Bool {
+        sceneActive
+    }
+
+    /// Face resolution when no baked id landed: skirt without a
+    /// skirt and every BoM-only channel hide via IMG_INVISIBLE;
+    /// classic channels stay unresolved (nil) for fallback.
+    static func unresolvedFaceTexture(
+        channel: BakedTextureChannel, hasSkirt: Bool
+    ) -> UUID? {
+        if channel.isBomOnly { return AvatarTextureSlots.imgInvisible }
+        if channel == .skirt && !hasSkirt {
+            return AvatarTextureSlots.imgInvisible
+        }
+        return nil
+    }
+}

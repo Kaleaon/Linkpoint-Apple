@@ -276,7 +276,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(names.count, Set(names).count, "D220: duplicate display names")
 
         // Family partition per the design FAMILIES table (s500),
-        // as extended by mirror cycle 337 (10 new palettes).
+        // as extended by mirror cycle 337 (+10) and cycle 370 (+5).
         var counts: [PaletteFamily: Int] = [:]
         for palette in Palettes.all {
             counts[palette.family, default: 0] += 1
@@ -1055,6 +1055,24 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.5, unit: .seconds), "1.5 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(0.0), "0.0 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(1.26), "1.3 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(2.7), "2.7 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(0.5, places: 3), "0.500")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(1.2346, places: 3), "1.235")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDegreesDecimal(60.0), "60.0°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDegreesDecimal(45.3), "45.3°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(128.4), "128 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(128.6), "129 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.0), "+0.00 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.25), "+0.25 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(-0.15), "-0.15 m")
+        XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: nil), "Reduce motion")
+        XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: ""), "Reduce motion")
+        XCTAssertEqual(
+            AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: "Crossfades only"),
+            "Reduce motion, Crossfades only"
+        )
         XCTAssertEqual(AccessibleControlsDefaults.copyButtonLabel(subject: "login URL"), "Copy login URL")
         XCTAssertEqual(AccessibleControlsDefaults.copyButtonAnnouncement(subject: "login URL"), "Copied login URL")
         XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Network unavailable"), "Error: Network unavailable")
@@ -1236,7 +1254,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
             XCTAssertNotNil(info["UILaunchScreen"])
 
-            // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
+            // Mirror Cycle 80/337/370 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
             XCTAssertEqual(LayoutPacks.all.count, 17)
             XCTAssertEqual(Palettes.all.count, 56)
             let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")

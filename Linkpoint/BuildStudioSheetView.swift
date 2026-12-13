@@ -388,9 +388,11 @@ struct BuildStudioSheetView: View {
             sliderRow(title: "Rotation", value: $rotationDegrees, range: 0 ... 360, format: "%.0f°")
             sliderRow(title: "Glow", value: $glow, range: 0 ... 1, format: "%.2f")
 
-            Toggle("Fullbright", isOn: $fullbright)
-                .frame(minHeight: minTouchTarget)
-                .accessibilityIdentifier("build_legacy_fullbright")
+            AccessibleSwitchRow(
+                title: "Fullbright",
+                isOn: $fullbright,
+                accessibilityIdentifier: "build_legacy_fullbright"
+            )
 
             Button {
                 applyLegacyTexture()
@@ -894,19 +896,12 @@ struct BuildStudioSheetView: View {
         range: ClosedRange<Float>,
         format: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Text(String(format: format, value.wrappedValue))
-                    .linkpointFont(.caption, design: .monospaced)
-                    .foregroundStyle(.primary)
-            }
-            Slider(value: value, in: range)
-                .frame(minHeight: 44)
-        }
+        AccessibleLabeledSlider(
+            label: title,
+            value: value,
+            range: range,
+            formatValue: { String(format: format, $0) }
+        )
     }
 
     private func pbrSliderRow(
@@ -915,29 +910,18 @@ struct BuildStudioSheetView: View {
         onCommit: @escaping () -> Void,
         identifier: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Text(String(format: "%.2f", value.wrappedValue))
-                    .linkpointFont(.caption, design: .monospaced)
-                    .foregroundStyle(.primary)
-            }
-            Slider(
-                value: value,
-                in: 0 ... 1,
-                onEditingChanged: { editing in
-                    if !editing {
-                        onCommit()
-                    }
+        AccessibleLabeledSlider(
+            label: title,
+            value: value,
+            range: 0 ... 1,
+            accessibilityIdentifier: identifier,
+            onEditingChanged: { editing in
+                if !editing {
+                    onCommit()
                 }
-            )
-            .frame(minHeight: 44)
-            .accessibilityLabel(title)
-            .accessibilityIdentifier(identifier)
-        }
+            },
+            formatValue: { AccessibleControlsDefaults.formatDecimal(Double($0), places: 2) }
+        )
     }
 
     private func syncFieldsForSelectedFace(_ faceIndex: Int) {

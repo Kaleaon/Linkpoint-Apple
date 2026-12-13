@@ -1,13 +1,13 @@
-// Linkpoint for iOS — Pre-compiled Filament v81 material catalog & frame pipeline coordinator.
+// Linkpoint for iOS — Pre-compiled Filament v81 Metal material catalog & frame pipeline coordinator.
 //
 // Pure Swift (`Foundation` + `simd`): compiles in both SwiftPM (`LinkpointCore`)
 // and Xcode (`Linkpoint`).
 //
-// 1. `FilamentMaterialCatalog` loads and validates all 20 pre-compiled v81 Metal
-//    `.filamat` bundles cataloged in `MaterialBundlePolicy.catalog` strictly per
-//    `MaterialBundlePolicy.loadOrder` (`.precompiledBundle` only — never embeds
-//    an on-device shader compiler) and validates each package header against
-//    `FilamentVersion.canLoad(materialVersion:)`.
+// 1. `FilamentMaterialCatalog` loads and validates pre-compiled v81 Metal
+//    `.filamat` bundles (both the 13 core shared materials via `FilamentMaterialName`
+//    and the full 20-material `MaterialBundlePolicy.catalog` strictly per
+//    `MaterialBundlePolicy.loadOrder == [.precompiledBundle]`) and validates each
+//    package header against `FilamentVersion.canLoad(materialVersion:)`.
 // 2. `FilamentFramePipelineCoordinator` wires the nine rendering subsystems
 //    (`WaterMaterialDriverPolicy`, `ReflectionsManager`, `RefractionPass`,
 //    `MeshSkinner`, `SpatialOctree`, `SharedSceneCuller`, `SpotShadow`,
@@ -18,7 +18,54 @@
 import Foundation
 import simd
 
-// MARK: - .filamat Binary Header & Pre-Compiled Catalog
+// MARK: - Core 13 Material Names & Validated Package
+
+/// Canonical set of 13 shared Filament 1.81.0 material packages bundled in the iOS app.
+enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
+    case clouds
+    case flat
+    case particle
+    case particleAdd = "particle_add"
+    case prim
+    case primBlend = "prim_blend"
+    case primLit = "prim_lit"
+    case primLitMask = "prim_lit_mask"
+    case sky
+    case stars
+    case terrain
+    case underwater
+    case water
+
+    var resourceName: String { rawValue }
+    var fileName: String { "\(rawValue).filamat" }
+}
+
+/// A loaded and version-validated `.filamat` binary package ready for `LPFilamentMetalHostBridge`.
+struct ValidatedFilamentMaterial: Equatable {
+    let name: FilamentMaterialName
+    let version: Int
+    let data: Data
+}
+
+/// Errors emitted while locating or validating bundled `.filamat` material packages.
+enum FilamentMaterialCatalogError: Error, Equatable, LocalizedError {
+    case missingResource(String)
+    case unreadableHeader(String)
+    case unsupportedVersion(name: String, found: Int, expected: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingResource(let name):
+            return "Missing bundled Filament material '\(name).filamat'."
+        case .unreadableHeader(let name):
+            return "Material '\(name).filamat' has an invalid or truncated Filament header."
+        case .unsupportedVersion(let name, let found, let expected):
+            return "Material '\(name).filamat' has version \(found); Filament \(FilamentVersion.target) requires version \(expected)."
+        }
+    }
+}
+
+// MARK: - .filamat Binary Header & Pre-Compiled 20-Material Catalog
 
 /// Parsed header metadata from a Filament compiled `.filamat` chunk container.
 struct FilamentMaterialHeader: Equatable {
@@ -55,12 +102,88 @@ enum FilamentMaterialLoadError: Error, Equatable, LocalizedError {
     }
 }
 
-/// Loader and v81 header validator for the 20 pre-compiled Metal `.filamat` bundles.
+/// Loader and v81 header validator for pre-compiled Metal `.filamat` bundles.
 enum FilamentMaterialCatalog {
+    /// All 13 core shared material packages.
+    static let requiredMaterials: [FilamentMaterialName] = FilamentMaterialName.allCases
+
+    /// Little-endian 8-byte chunk tag for `MAT_VERS` in Filament `filaflat` packages.
+    private static let matVersChunkTag: [UInt8] = Array("SREV_TAM".utf8)
+
     /// Chunk tags inside Filament's `ChunkContainer` (little-endian 8-byte ASCII).
     private static let tagMatVersion = Data("SREV_TAM".utf8)
     private static let tagMatFeatureLevel = Data("TAEF_TAM".utf8)
     private static let tagMatName = Data("EMAN_TAM".utf8)
+
+    /// Parses the material version from a `.filamat` binary package by scanning
+    /// Filament `filaflat` chunk headers (`8-byte tag + uint32 size + payload`)
+    /// for the `MAT_VERS` chunk.
+    static func parseMaterialVersion(from data: Data) -> Int? {
+        let bytes = [UInt8](data)
+        var offset = 0
+        while offset + 12 <= bytes.count {
+            let size = Int(UInt32(bytes[offset + 8])
+                | (UInt32(bytes[offset + 9]) << 8)
+                | (UInt32(bytes[offset + 10]) << 16)
+                | (UInt32(bytes[offset + 11]) << 24))
+            let payloadStart = offset + 12
+            guard size >= 0, payloadStart + size <= bytes.count else {
+                return nil
+            }
+            if Array(bytes[offset ..< (offset + 8)]) == matVersChunkTag && size >= 4 {
+                let version = Int(UInt32(bytes[payloadStart])
+                    | (UInt32(bytes[payloadStart + 1]) << 8)
+                    | (UInt32(bytes[payloadStart + 2]) << 16)
+                    | (UInt32(bytes[payloadStart + 3]) << 24))
+                return version
+            }
+            offset = payloadStart + size
+        }
+        return nil
+    }
+
+    /// Validates raw `.filamat` bytes for `name` through `FilamentVersion.canLoad(materialVersion:)`.
+    static func validate(
+        name: FilamentMaterialName,
+        data: Data
+    ) throws -> ValidatedFilamentMaterial {
+        guard let version = parseMaterialVersion(from: data) else {
+            throw FilamentMaterialCatalogError.unreadableHeader(name.resourceName)
+        }
+        guard FilamentVersion.canLoad(materialVersion: version) else {
+            throw FilamentMaterialCatalogError.unsupportedVersion(
+                name: name.resourceName,
+                found: version,
+                expected: FilamentVersion.targetMaterialVersion
+            )
+        }
+        return ValidatedFilamentMaterial(name: name, version: version, data: data)
+    }
+
+    /// Loads and validates all 13 bundled `.filamat` material packages from `bundle`.
+    /// Searches both `Materials/` subdirectory and top-level bundle resources so both
+    /// folder-referenced and flattened Xcode resource layouts work seamlessly.
+    static func loadBundledMaterials(
+        from bundle: Bundle = .main
+    ) throws -> [ValidatedFilamentMaterial] {
+        var loaded: [ValidatedFilamentMaterial] = []
+        loaded.reserveCapacity(requiredMaterials.count)
+        for material in requiredMaterials {
+            let url = bundle.url(
+                forResource: material.resourceName,
+                withExtension: "filamat",
+                subdirectory: "Materials"
+            ) ?? bundle.url(
+                forResource: material.resourceName,
+                withExtension: "filamat"
+            )
+            guard let resourceURL = url, let data = try? Data(contentsOf: resourceURL) else {
+                throw FilamentMaterialCatalogError.missingResource(material.resourceName)
+            }
+            loaded.append(try validate(name: material, data: data))
+        }
+        return loaded
+    }
 
     /// Parses the version, feature level, and embedded name from a `.filamat` blob.
     static func parseMaterialHeader(data: Data) -> FilamentMaterialHeader? {

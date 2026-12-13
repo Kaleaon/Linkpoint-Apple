@@ -141,7 +141,8 @@ struct AccessibilitySettingsView: View {
                     title: "High contrast",
                     isOn: .constant(false),
                     summary: "High-contrast theme arrives with the Ktheme mint.",
-                    enabled: false
+                    enabled: false,
+                    accessibilityLabelOverride: "High contrast (unavailable)"
                 )
             } header: {
                 Text("High contrast")
@@ -180,7 +181,8 @@ struct AccessibilitySettingsView: View {
                     title: "Reset to Standard (60°) on Apply",
                     isOn: $stagedResetFovToStandard,
                     summary: "Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.",
-                    enabled: !fovAlreadyStandard
+                    enabled: !fovAlreadyStandard,
+                    accessibilityLabelOverride: "Reset field of view to Standard on Apply"
                 )
             } header: {
                 Text("Comfort field of view")

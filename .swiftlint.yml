@@ -35,14 +35,17 @@ type_name:
 
 # Disable only non-core size/complexity metrics, intentional tracking TODOs,
 # trailing_comma (owned by SwiftFormat --commas always to prevent conflicts),
-# and optional_data_string_conversion (lossy String(decoding:as:UTF8.self) is
-# intentionally used for binary asset sniffing and notecard payloads).
+# optional_data_string_conversion (lossy String(decoding:as:UTF8.self) is
+# intentionally used for binary asset sniffing and notecard payloads),
+# and inclusive_language (Second Life / Firestorm protocol domain terminology
+# such as AssetBlacklist).
 # All core static-warning, unused-code, safety, and idiomatic rules stay enabled.
 disabled_rules:
   - cyclomatic_complexity
   - file_length
   - function_body_length
   - function_parameter_count
+  - inclusive_language
   - large_tuple
   - line_length
   - optional_data_string_conversion

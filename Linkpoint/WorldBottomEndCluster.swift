@@ -243,20 +243,16 @@ struct WorldBottomEndCluster: View {
 
     private var hudScaleRow: some View {
         HStack(spacing: 6) {
-            Button {
-                actions.onHudScaleBy(-WorldCameraConstants.hudScaleStep)
-            } label: {
+            Button(action: { actions.onHudScaleBy(-WorldCameraConstants.hudScaleStep) }, label: {
                 Image(systemName: "minus")
-            }
+            })
             .buttonStyle(.bordered)
             .frame(minWidth: 48, minHeight: 48)
             .accessibilityLabel("Decrease HUD scale")
             .accessibilityIdentifier("world_hud_scale_down")
-            Button {
-                actions.onHudScaleBy(WorldCameraConstants.hudScaleStep)
-            } label: {
+            Button(action: { actions.onHudScaleBy(WorldCameraConstants.hudScaleStep) }, label: {
                 Image(systemName: "plus")
-            }
+            })
             .buttonStyle(.bordered)
             .frame(minWidth: 48, minHeight: 48)
             .accessibilityLabel("Increase HUD scale")
@@ -276,30 +272,24 @@ struct WorldBottomEndCluster: View {
     private var camExpandedArea: some View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 6) {
-                Button {
-                    state.toggleHoverPopover()
-                } label: {
+                Button(action: { state.toggleHoverPopover() }, label: {
                     Text(state.hoverChipLabel)
-                }
+                })
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .tint(state.hoverChipSelected ? .accentColor : nil)
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("world_hover_chip")
-                Button {
-                    actions.onZoomBy(WorldCameraConstants.zoomStepMeters)
-                } label: {
+                Button(action: { actions.onZoomBy(WorldCameraConstants.zoomStepMeters) }, label: {
                     Image(systemName: "magnifyingglass")
-                }
+                })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityLabel("Zoom out")
                 .accessibilityIdentifier("world_zoom_out")
-                Button {
-                    actions.onZoomBy(-WorldCameraConstants.zoomStepMeters)
-                } label: {
+                Button(action: { actions.onZoomBy(-WorldCameraConstants.zoomStepMeters) }, label: {
                     Image(systemName: "magnifyingglass.circle")
-                }
+                })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityLabel("Zoom in")
@@ -325,55 +315,55 @@ struct WorldBottomEndCluster: View {
                         .accessibilityHeading(.h2)
                 #endif
                 Spacer()
-                Button {
-                    state.closeHoverPopover()
-                } label: {
+                Button(action: { state.closeHoverPopover() }, label: {
                     Image(systemName: "xmark")
-                }
+                })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityLabel("Close hover height")
                 .accessibilityIdentifier("world_hover_close")
             }
-            Slider(
+            AccessibleLabeledSlider(
+                label: "Hover Height",
                 value: Binding(
                     get: { hoverDraft },
                     set: { hoverDraft = $0 }
                 ),
-                in: Double(WorldCameraConstants.hoverMinMeters) ... Double(WorldCameraConstants.hoverMaxMeters),
+                range: Double(WorldCameraConstants.hoverMinMeters) ... Double(WorldCameraConstants.hoverMaxMeters),
+                accessibilityIdentifier: "world_hover_slider",
                 onEditingChanged: { editing in
                     if !editing {
                         commitHoverDraft()
                     }
-                }
+                },
+                formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
             )
-            .accessibilityIdentifier("world_hover_slider")
             .onAppear { hoverDraft = Double(state.localHoverHeight) }
             HStack {
-                Button {
+                Button(action: {
                     actions.onSetHoverHeight(state.localHoverHeight - WorldCameraConstants.hoverStepMeters, true)
-                } label: {
+                }, label: {
                     Image(systemName: "minus")
-                }
+                })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityLabel("Decrease hover height")
                 .accessibilityIdentifier("world_hover_minus")
                 Spacer()
-                Button {
+                Button(action: {
                     actions.onSetHoverHeight(0, true)
-                } label: {
+                }, label: {
                     Text("Reset")
-                }
+                })
                 .buttonStyle(.bordered)
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("world_hover_reset")
                 Spacer()
-                Button {
+                Button(action: {
                     actions.onSetHoverHeight(state.localHoverHeight + WorldCameraConstants.hoverStepMeters, true)
-                } label: {
+                }, label: {
                     Image(systemName: "plus")
-                }
+                })
                 .buttonStyle(.bordered)
                 .frame(minWidth: 48, minHeight: 48)
                 .accessibilityLabel("Increase hover height")
@@ -420,21 +410,17 @@ struct WorldBottomEndCluster: View {
 
     private var bottomRow: some View {
         HStack(spacing: 6) {
-            Button {
-                state.toggleCam()
-            } label: {
+            Button(action: { state.toggleCam() }, label: {
                 Label("Cam", systemImage: "video.fill")
-            }
+            })
             .buttonStyle(.bordered)
             .controlSize(.small)
             .tint(state.camChipSelected ? .accentColor : nil)
             .frame(minHeight: 48)
             .accessibilityIdentifier("world_cam_controls_toggle")
-            Button {
-                actions.onToggleFly(!state.isFlying)
-            } label: {
+            Button(action: { actions.onToggleFly(!state.isFlying) }, label: {
                 Text("Fly")
-            }
+            })
             .buttonStyle(.bordered)
             .controlSize(.small)
             .tint(state.isFlying ? .accentColor : nil)
@@ -449,17 +435,13 @@ struct WorldBottomEndCluster: View {
     private var hudChip: some View {
         Menu {
             ForEach(state.wornHuds) { hud in
-                Button {
-                    actions.onSelectHud(hud.localId)
-                } label: {
+                Button(action: { actions.onSelectHud(hud.localId) }, label: {
                     Text(state.displayedHudId == hud.localId ? "\(hud.label) · shown" : hud.label)
-                }
+                })
             }
-            Button {
-                actions.onSelectHud(nil)
-            } label: {
+            Button(action: { actions.onSelectHud(nil) }, label: {
                 Text("None")
-            }
+            })
         } label: {
             Text("HUD")
                 .frame(minHeight: 48)
