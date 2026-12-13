@@ -69,6 +69,8 @@ import Foundation
 #if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 import UIKit
+#elseif canImport(SwiftUI)
+import SwiftUI
 #endif
 
 /// The announcement priority a call site expresses.
@@ -1950,4 +1952,77 @@ struct UnavailableCapabilityRow: View {
     }
 }
 
+#endif
+
+#if canImport(SwiftUI) && !canImport(UIKit)
+import SwiftUI
+
+// MARK: - Live-region announcements (non-UIKit fallback)
+//
+// The UIKit section above defines linkpointPoliteStatus /
+// linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
+// files (e.g. SharedChatComponents) call those helpers, so the
+// macOS SwiftPM build (no UIKit) needs the same surface. This
+// fallback posts through SwiftUI's cross-platform
+// AccessibilityNotification.Announcement (macOS 14+ / iOS 17+),
+// reusing the same pure payload/dedupe resolution as UIKit.
+// Assertive announcements carry .high speech priority; polite
+// announcements post at default priority.
+
+private struct LinkpointLiveRegionModifier: ViewModifier {
+    let announcement: String?
+    let priority: LinkpointAnnouncementPriority
+    @State private var lastAnnounced: String?
+
+    private func emitIfNeeded(_ raw: String?) {
+        let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            raw,
+            priority: priority,
+            lastAnnounced: lastAnnounced
+        )
+        lastAnnounced = resolution.nextLastAnnounced
+        guard let payload = resolution.payload else { return }
+        switch payload.priority {
+        case .polite:
+            AccessibilityNotification.Announcement(payload.text).post()
+        case .assertive:
+            var attributed = AttributedString(payload.text)
+            attributed.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(attributed).post()
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                emitIfNeeded(announcement)
+            }
+            .onChange(of: announcement ?? "") { _, newValue in
+                emitIfNeeded(newValue)
+            }
+    }
+}
+
+extension View {
+    func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
+        modifier(LinkpointLiveRegionModifier(
+            announcement: announcement, priority: .polite))
+    }
+
+    func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
+        modifier(LinkpointLiveRegionModifier(
+            announcement: announcement, priority: .assertive))
+    }
+
+    /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+    /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
+    /// files (FocusRingPolicy) call it on macOS, where the UIKit section
+    /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
+    /// with `.accessibilityHeading(level)`.
+    func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+        self
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHeading(level)
+    }
+}
 #endif

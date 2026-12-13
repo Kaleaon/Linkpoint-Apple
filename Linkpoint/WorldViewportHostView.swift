@@ -21,16 +21,24 @@ import SwiftUI
 final class WorldViewportHostController: ObservableObject {
     @Published var cockpit = WorldCockpitState()
     @Published var bottomEnd = WorldBottomEndState()
+    @Published var eepSession = EepEditorSessionState()
     @Published var selectedPick: WorldPickResult?
     @Published var initErrorMessage: String?
 
-    private(set) var engine: MetalWorldRenderEngine?
+    private(set) var engine: (any WorldRenderEngine)?
     private(set) var focusController: WorldInputFocusController?
     private weak var boundRenderingStore: RenderingSettingsStore?
     private weak var boundTeleportStore: TeleportStore?
     private weak var boundLifecycleStore: SessionLifecycleStore?
     private weak var boundCommerceStore: CommerceInventoryStore?
     private var sceneSyncTimer: Timer?
+    private(set) var isSnapshotPreviewPresented: Bool = false
+
+    var isBlockingOverlayOpen: Bool {
+        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+            || selectedPick != nil
+            || isSnapshotPreviewPresented
+    }
 
     func attachIfNeeded(
         renderingStore: RenderingSettingsStore,
@@ -66,63 +74,95 @@ final class WorldViewportHostController: ObservableObject {
         self.focusController = focus
 
         let capability = RenderBackendProbe.detectMetalCapability()
-        let selection = WorldRenderBackendResolver.resolveForMetalKit(
+        let selection = WorldRenderBackendResolver.resolve(
             requested: renderingStore.renderBackend,
             capability: capability
         )
 
-        do {
-            let metalEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
-            metalEngine.avatarYaw = renderingStore.movementBodyYaw
-            metalEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
-            metalEngine.isFlying = renderingStore.quickPrefsIsFlying
-            metalEngine.textureFetchSource = commerceStore.textureFetchSource
-            metalEngine.meshSupply = renderingStore.waterPrimMeshSupply
-            metalEngine.locomotionProvider = { [weak renderingStore] in
+        let createdEngine: any WorldRenderEngine
+        let resolvedStatus: RenderBackendStatus
+
+        if selection.backend == .metal {
+            do {
+                createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                resolvedStatus = selection.status
+            } catch let filamentError {
+                // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
+                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                    requested: renderingStore.renderBackend,
+                    capability: capability,
+                    error: filamentError
+                )
+                do {
+                    createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                    resolvedStatus = fallbackStatus
+                } catch {
+                    renderingStore.updateRenderBackendStatus(fallbackStatus)
+                    self.engine = nil
+                    self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                    return
+                }
+            }
+        } else {
+            do {
+                createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                resolvedStatus = selection.status
+            } catch {
+                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                    requested: renderingStore.renderBackend,
+                    capability: capability,
+                    error: error
+                )
+                renderingStore.updateRenderBackendStatus(fallbackStatus)
+                self.engine = nil
+                self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                return
+            }
+        }
+
+        createdEngine.avatarYaw = renderingStore.movementBodyYaw
+        createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
+        createdEngine.isFlying = renderingStore.quickPrefsIsFlying
+        createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
+        if let baseEngine = createdEngine as? BaseWorldRenderEngine {
+            baseEngine.locomotionProvider = { [weak renderingStore] in
                 renderingStore?.movementLocomotion ?? .neutral
             }
-            metalEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
+            baseEngine.onCoupledAvatarYawChanged = { [weak renderingStore] yaw in
                 DispatchQueue.main.async {
                     renderingStore?.noteCameraCoupledAvatarYaw(yaw)
                 }
             }
-            metalEngine.onFpsSample = { [weak renderingStore] fps in
+            baseEngine.onFpsSample = { [weak renderingStore] fps in
                 DispatchQueue.main.async {
                     renderingStore?.feedAdaptiveFpsSample(fps)
                 }
             }
-
-            self.engine = metalEngine
-            self.initErrorMessage = nil
-
-            renderingStore.updateRenderBackendStatus(selection.status)
-            renderingStore.onMovementOrbitYaw = { [weak metalEngine] radians in
-                metalEngine?.orbitByYaw(radians)
-            }
-            renderingStore.startMovementDispatch()
-            metalEngine.start()
-            syncFromStore(
-                renderingStore: renderingStore,
-                teleportStore: teleportStore,
-                lifecycleStore: lifecycleStore,
-                aoStore: aoStore,
-                aoAdapter: aoAdapter
-            )
-            startSceneSyncTimer()
-        } catch {
-            let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                requested: renderingStore.renderBackend,
-                capability: capability,
-                error: error
-            )
-            renderingStore.updateRenderBackendStatus(fallbackStatus)
-            self.engine = nil
-            self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
         }
+
+        self.engine = createdEngine
+        self.initErrorMessage = nil
+
+        renderingStore.updateRenderBackendStatus(resolvedStatus)
+        renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
+            createdEngine?.orbitByYaw(radians)
+        }
+        renderingStore.startMovementDispatch()
+        createdEngine.start()
+        syncFromStore(
+            renderingStore: renderingStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            aoStore: aoStore,
+            aoAdapter: aoAdapter
+        )
+        startSceneSyncTimer()
     }
 
     func detach() {
         stopSceneSyncTimer()
+        isSnapshotPreviewPresented = false
         focusController?.worldActive = false
         focusController?.overlayOpen = false
         focusController = nil
@@ -179,7 +219,19 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = true
-        focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+        focusController?.overlayOpen = isBlockingOverlayOpen
+    }
+
+    func setSnapshotPreviewPresented(_ presented: Bool) {
+        isSnapshotPreviewPresented = presented
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !presented {
+            focusController?.textInputFocused = false
+            if !blocking {
+                focusController?.noteOverlayClosed()
+            }
+        }
     }
 
     func syncLiveScene(
@@ -242,13 +294,14 @@ final class WorldViewportHostController: ObservableObject {
         if pick != nil {
             cockpit.closeTool()
         }
-        focusController?.overlayOpen = cockpit.activeTool != .none || selectedPick != nil
+        focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
     func dismissPick() {
         selectedPick = nil
-        focusController?.overlayOpen = cockpit.activeTool != .none
-        if cockpit.activeTool == .none {
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !blocking {
             focusController?.noteOverlayClosed()
         }
     }
@@ -274,6 +327,11 @@ struct WorldViewportHostView: View {
     @State private var showingCameraSheet = false
     @State private var showingDiagnosticsSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
+    @State private var showingSnapshotPreviewSheet = false
+    @State private var capturedSnapshotImage: UIImage?
+    @State private var hideHudBeforeSnapshotCapture = false
+    @State private var suppressHudForSnapshotCapture = false
+    @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
 
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: (() -> Void)? = nil
@@ -284,8 +342,10 @@ struct WorldViewportHostView: View {
             // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
             viewportLayer
 
-            // 2. HUD overlays inside safe-area bounds
-            hudOverlayLayer
+            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
+            if !suppressHudForSnapshotCapture {
+                hudOverlayLayer
+            }
         }
         .accessibilityIdentifier("world_viewport_host")
         .onAppear {
@@ -297,9 +357,13 @@ struct WorldViewportHostView: View {
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
+            syncEepConnectionState()
         }
         .onDisappear {
             controller.detach()
+        }
+        .onChange(of: lifecycleStore.state) { _, _ in
+            syncEepConnectionState()
         }
         .onChange(of: scenePhase) { _, phase in
             controller.handleScenePhase(phase)
@@ -344,9 +408,18 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            controller.focusController?.overlayOpen = nextTool != .none || controller.selectedPick != nil
-            if nextTool == .none && controller.selectedPick == nil {
+            let blocking = (nextTool != .none && nextTool != .eepEditor)
+                || controller.selectedPick != nil
+                || controller.isSnapshotPreviewPresented
+            controller.focusController?.overlayOpen = blocking
+            if !blocking {
                 controller.focusController?.noteOverlayClosed()
+            }
+        }
+        .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
+            controller.setSnapshotPreviewPresented(isPresented)
+            if !isPresented {
+                capturedSnapshotImage = nil
             }
         }
         .sheet(isPresented: $showingGesturesSheet) {
@@ -361,6 +434,25 @@ struct WorldViewportHostView: View {
         .sheet(item: $buildStudioTarget) { target in
             BuildStudioSheetView(target: target)
         }
+        .sheet(isPresented: $showingSnapshotPreviewSheet) {
+            SnapshotPreviewSheetView(
+                capturedImage: $capturedSnapshotImage,
+                hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                isConnected: isSessionConnected,
+                uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                onRetake: { hideHud in
+                    await captureFrozenViewportFrame(hideHud: hideHud)
+                },
+                onTextInputFocusChanged: { focused in
+                    controller.focusController?.textInputFocused = focused
+                }
+            )
+        }
+    }
+
+    private var isSessionConnected: Bool {
+        if case .connected = lifecycleStore.state { return true }
+        return false
     }
 
     private var activeRegionName: String {
@@ -408,6 +500,7 @@ struct WorldViewportHostView: View {
                 }
             )
             .ignoresSafeArea()
+            .background(SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor))
         } else {
             ZStack {
                 Color.black
@@ -486,6 +579,43 @@ struct WorldViewportHostView: View {
                             }
                         )
                         Spacer(minLength: 0)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                // Trailing-edge EEP Environment Studio side drawer — hidden in Zen or while pick is open
+                VStack {
+                    HStack {
+                        Spacer(minLength: 0)
+                        WorldTrailingDrawerMount(
+                            cockpit: $controller.cockpit,
+                            eepSession: $controller.eepSession,
+                            worldInput: renderingSettingsStore.worldInputController,
+                            isPickOpen: controller.selectedPick != nil,
+                            bottomClearance: bottomClearance,
+                            onPreviewLocal: { payload in
+                                renderingSettingsStore.applyEepLocalPreview(payload)
+                            },
+                            onRevert: {
+                                renderingSettingsStore.clearEepLocalPreview()
+                                controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
+                            },
+                            onApplyToGrid: { scope, _ in
+                                let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
+                                controller.eepSession.failGridApply(
+                                    scope: scope,
+                                    message: "\(scopeLabel) grid write is not yet connected in the session bridge; your local preview remains active."
+                                )
+                            },
+                            onSaveAsset: { draftSnapshot in
+                                let resolvedName = draftSnapshot.assetName.isEmpty
+                                    ? "Linkpoint EEP"
+                                    : draftSnapshot.assetName
+                                controller.eepSession.errorMessage = nil
+                                controller.eepSession.statusMessage =
+                                    "Prepared \(draftSnapshot.saveTarget.label) asset \"\(resolvedName)\""
+                            }
+                        )
                     }
                     Spacer(minLength: 0)
                 }
@@ -572,6 +702,17 @@ struct WorldViewportHostView: View {
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
         controller.cockpit.closeTool()
         switch item {
+        case .photo:
+            Task { @MainActor in
+                capturedSnapshotImage = await captureFrozenViewportFrame(
+                    hideHud: hideHudBeforeSnapshotCapture
+                )
+                showingSnapshotPreviewSheet = true
+            }
+        case .eepEditor:
+            if controller.cockpit.canOpenEepEditor {
+                controller.cockpit.activeTool = .eepEditor
+            }
         case .gestures:
             showingGesturesSheet = true
         case .camera:
@@ -592,8 +733,54 @@ struct WorldViewportHostView: View {
                     initialFaceIndex: -1
                 )
             }
-        case .photo, .search, .quickTouch, .rlva:
+        case .search, .quickTouch, .rlva:
             break
+        }
+    }
+
+    @MainActor
+    private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+        if hideHud {
+            suppressHudForSnapshotCapture = true
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        defer {
+            if hideHud {
+                suppressHudForSnapshotCapture = false
+            }
+        }
+        return viewportCaptureAnchor.captureImage()
+    }
+
+    private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
+        var snapshot = controller.eepSession.draft.baseline
+        snapshot.regionName = activeRegionName.isEmpty ? nil : activeRegionName
+        snapshot.parcelLocalId = controller.eepSession.parcelLocalId
+        snapshot.parcelName = controller.eepSession.parcelName
+        return snapshot
+    }
+
+    private func syncEepConnectionState() {
+        let connected: Bool
+        let region: String?
+        if case .connected(let session) = lifecycleStore.state {
+            connected = true
+            region = session.regionName
+        } else {
+            connected = false
+            region = nil
+        }
+        controller.cockpit.isConnected = connected
+        if connected {
+            controller.eepSession.isConnected = true
+            controller.eepSession.regionName = region
+            controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
+            controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
+            controller.cockpit.closeEepEditorIfRestricted()
+        } else {
+            controller.cockpit.closeEepEditorIfRestricted()
+            renderingSettingsStore.clearEepLocalPreview()
+            controller.eepSession.resetForDisconnectOrLogout()
         }
     }
 
@@ -673,6 +860,71 @@ struct WorldViewportHostView: View {
         .padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("world_pick_card")
+    }
+}
+
+// MARK: - Viewport Frame Capture Anchor
+
+/// Holds a weak reference to the viewport anchor `UIView` so Phototools can
+/// freeze the hosting `UIViewController`'s viewport bounds without capturing
+/// presented modal sheets or surrounding docked chrome, and without modifying
+/// `MetalWorldRenderer`.
+@MainActor
+private final class SnapshotViewportCaptureBox {
+    weak var anchorView: UIView?
+
+    func captureImage() -> UIImage? {
+        guard let anchor = anchorView else {
+            return nil
+        }
+        let targetView = hostingViewControllerView(from: anchor) ?? anchor.superview ?? anchor
+        guard targetView.bounds.width > 0,
+              targetView.bounds.height > 0 else {
+            return nil
+        }
+
+        let cropRect = anchor.convert(anchor.bounds, to: targetView)
+        guard cropRect.width > 0, cropRect.height > 0 else {
+            return nil
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = targetView.traitCollection.displayScale > 0
+            ? targetView.traitCollection.displayScale
+            : UIScreen.main.scale
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
+        return renderer.image { ctx in
+            ctx.cgContext.translateBy(x: -cropRect.origin.x, y: -cropRect.origin.y)
+            targetView.drawHierarchy(in: targetView.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    private func hostingViewControllerView(from view: UIView) -> UIView? {
+        var responder: UIResponder? = view.next
+        while let current = responder {
+            if let vc = current as? UIViewController {
+                return vc.view
+            }
+            responder = current.next
+        }
+        return nil
+    }
+}
+
+private struct SnapshotViewportCaptureAnchor: UIViewRepresentable {
+    let box: SnapshotViewportCaptureBox
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        box.anchorView = view
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        box.anchorView = uiView
     }
 }
 #endif

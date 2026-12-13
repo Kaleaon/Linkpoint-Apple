@@ -245,6 +245,136 @@ struct LoginView: View {
         NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                loginHeaderSection
+
+                LoginPackFormContainerView(navChrome: theme.layout.navChrome) {
+                loginGridSection
+
+                loginProfilesSection
+
+                loginCredentialsSection
+
+                loginMfaAccountSection
+
+                loginStartSection
+
+                loginRememberTosSection
+
+                loginStatusActionsSection
+                }
+            }
+            // O3 §7 fullscreen-capable (mirror cycle 137): the
+            // login IS fullscreen on iOS by form factor — a
+            // single scrolling column — so the form column caps
+            // at 480pt on wide screens (iPad) instead of
+            // stretching; the 24pt outer padding is the
+            // safe-area margin, not form width. On a phone the
+            // cap never binds and the layout is unchanged.
+            .frame(maxWidth: CGFloat(loginFormColumnMaxWidth))
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            loginToolbarContent
+        }
+        // CRT overlay (mirror cycle 358, Android
+        // LoginScreen.kt:1082): Pip-Boy only, per the cycle-353
+        // CRT reconciliation (one rule, default TRUE at every
+        // layer, Pip-Boy only).
+        .overlay {
+            LoginCrtOverlayMountView(
+                navChrome: theme.layout.navChrome,
+                crtEnabled: CrtEffectsPreference.shared.isEnabled
+            )
+        }
+        // External SLurl while disconnected (mirror cycle 74):
+        // a pending login destination from the bridge applies
+        // here and is consumed — the grid + start switch to it.
+        .onChange(of: lifecycleStore.pendingLoginDestination) { _, dest in
+            if let dest { applyPendingLoginDestination(dest) }
+        }
+        // TPV compliance (mirror cycle 110): switching grids
+        // reloads THAT grid's stored ToS acceptance — accepting
+        // on one grid never accepts on another. Keyed on
+        // grid.key (String, Equatable) rather than the Grid
+        // itself: a Kotlin data class carries no Swift
+        // Equatable conformance to hang onChange on.
+        .onChange(of: grid.key) { _, newGridKey in
+            tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
+        }
+        // Mirror cycle 341: the login list follows the bridge's
+        // published saved profiles (a login-time record lands
+        // here), and the Remember toggle flows into the bridge
+        // so the login-time record + MFA-hash save gate on the
+        // user's choice (O-341-1).
+        .onChange(of: lifecycleStore.savedProfiles) { _, next in
+            profiles = next
+        }
+        .onChange(of: remember) { _, next in
+            lifecycleStore.setRememberName(next)
+        }
+        // Layout packs + theme (mirror cycle 35): the login screen
+        // wears the current theme — background from the scheme,
+        // field corners from the layout pack.
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
+        }
+        // Single instance: the sheet is driven by one Bool, so a
+        // second CREATE ACCOUNT tap while it is open does nothing.
+        .sheet(isPresented: $joinSheetOpen) {
+            AccountCreationSheetView(
+                onJoin: applyJoinPrefill,
+                onClose: { joinSheetOpen = false }
+            )
+            .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $languageSheetOpen) {
+            LanguageSettingsView()
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $appearanceSheetOpen) {
+            AppearanceView()
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $bugReportsSheetOpen) {
+            BugReportsView()
+                .linkpointScreenSurface()
+        }
+        // Post-crash popup (mirror cycle 84, Android PR #20):
+        // the dialog appears on login-screen appearance when an
+        // unacknowledged crash awaits review — never while a
+        // login is in flight, never over another open sheet,
+        // and serialized with root update alerts via launchModals.
+        .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
+            CrashDetectedDialog(report: report) { crashDialogReport = nil }
+                .linkpointScreenSurface()
+        }
+        .onAppear {
+            lifecycleStore.refreshDiagnosticsState()
+            refreshCrashDialog()
+        }
+        .onChange(of: lifecycleStore.diagnosticsPendingCrashPrompt) { _, _ in
+            refreshCrashDialog()
+        }
+        .onChange(of: launchModals.activeModal) { _, _ in
+            presentActiveCrashModalIfReady()
+        }
+        .onChange(of: isAnySecondarySheetOpen) { _, open in
+            if !open {
+                refreshCrashDialog()
+                presentActiveCrashModalIfReady()
+            }
+        }
+    }
+
+    // Body sections split verbatim (Appetize step 12: the compiler
+    // could not type-check the single ~740-line body expression in
+    // reasonable time). Content is unchanged; only scaffolding added.
+
+    @ViewBuilder
+    private var loginHeaderSection: some View {
                 // Pack header (mirror cycle 358, Android
                 // LoginScreen.kt:327): the four new packs carry
                 // their own header above the logo lockup; the
@@ -295,8 +425,10 @@ struct LoginView: View {
                     // the internal screen code (LOGIN · 4010) is not rendered.
                 }
                 .padding(.top, 8)
+    }
 
-                LoginPackFormContainerView(navChrome: theme.layout.navChrome) {
+    @ViewBuilder
+    private var loginGridSection: some View {
                 // Grid picker — Menu is the iOS-native picker for a
                 // short list; no custom dropdown is invented.
                 VStack(alignment: .leading, spacing: 4) {
@@ -378,7 +510,10 @@ struct LoginView: View {
                         .padding(.top, 4)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var loginProfilesSection: some View {
                 // Saved profiles stay hidden on first run when no
                 // profiles exist. When at least one profile is saved,
                 // present selection in a compact disclosure group
@@ -406,7 +541,7 @@ struct LoginView: View {
                                             .padding(.horizontal, 12)
                                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                                             .background(
-                                                selected ? theme.scheme.primary.color : .quaternary,
+                                                selected ? theme.scheme.primary.color : theme.scheme.surfaceVariant.color,
                                                 in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                                             .foregroundStyle(
                                                 selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color)
@@ -466,7 +601,10 @@ struct LoginView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityIdentifier("login_saved_profiles_disclosure")
                 }
+    }
 
+    @ViewBuilder
+    private var loginCredentialsSection: some View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.Login.avatarName.key)
                         .linkpointFont(12)
@@ -518,7 +656,10 @@ struct LoginView: View {
                             attemptLogin()
                         }
                     }
+    }
 
+    @ViewBuilder
+    private var loginMfaAccountSection: some View {
                 if let mfaMessage {
                     Text(mfaMessage)
                         .linkpointFont(15)
@@ -577,7 +718,10 @@ struct LoginView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var loginStartSection: some View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.Shell.Login.startAt.key)
                         .linkpointFont(12)
@@ -672,7 +816,10 @@ struct LoginView: View {
                         }
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var loginRememberTosSection: some View {
                 // Mirror cycle 90 (PR #12): the trunk's Remember
                 // checkbox is a ThemedCheckboxRow — one merged
                 // Role.Checkbox stop, >= 48dp. The iOS translation
@@ -731,7 +878,10 @@ struct LoginView: View {
                     .accessibilityIdentifier("login_tos_checkbox")
                 }
                 .linkpointPoliteStatus(tosStatusAnnouncement)
+    }
 
+    @ViewBuilder
+    private var loginStatusActionsSection: some View {
                 if let disconnectNotice = lifecycleStore.sessionDisconnectNotice {
                     ActionErrorBanner(
                         message: disconnectNotice,
@@ -793,22 +943,10 @@ struct LoginView: View {
                     .linkpointFont(13)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("login_linden_disclosure")
-                }
-            }
-            // O3 §7 fullscreen-capable (mirror cycle 137): the
-            // login IS fullscreen on iOS by form factor — a
-            // single scrolling column — so the form column caps
-            // at 480pt on wide screens (iPad) instead of
-            // stretching; the 24pt outer padding is the
-            // safe-area margin, not form width. On a phone the
-            // cap never binds and the layout is unchanged.
-            .frame(maxWidth: CGFloat(loginFormColumnMaxWidth))
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
+    }
+
+    @ToolbarContentBuilder
+    private var loginToolbarContent: some ToolbarContent {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -872,95 +1010,6 @@ struct LoginView: View {
                 )
                 .accessibilityIdentifier("login_options_menu")
             }
-        }
-        // CRT overlay (mirror cycle 358, Android
-        // LoginScreen.kt:1082): Pip-Boy only, per the cycle-353
-        // CRT reconciliation (one rule, default TRUE at every
-        // layer, Pip-Boy only).
-        .overlay {
-            LoginCrtOverlayMountView(
-                navChrome: theme.layout.navChrome,
-                crtEnabled: CrtEffectsPreference.shared.isEnabled
-            )
-        }
-        // External SLurl while disconnected (mirror cycle 74):
-        // a pending login destination from the bridge applies
-        // here and is consumed — the grid + start switch to it.
-        .onChange(of: lifecycleStore.pendingLoginDestination) { _, dest in
-            if let dest { applyPendingLoginDestination(dest) }
-        }
-        // TPV compliance (mirror cycle 110): switching grids
-        // reloads THAT grid's stored ToS acceptance — accepting
-        // on one grid never accepts on another. Keyed on
-        // grid.key (String, Equatable) rather than the Grid
-        // itself: a Kotlin data class carries no Swift
-        // Equatable conformance to hang onChange on.
-        .onChange(of: grid.key) { _, newGridKey in
-            tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
-        }
-        // Mirror cycle 341: the login list follows the bridge's
-        // published saved profiles (a login-time record lands
-        // here), and the Remember toggle flows into the bridge
-        // so the login-time record + MFA-hash save gate on the
-        // user's choice (O-341-1).
-        .onChange(of: lifecycleStore.savedProfiles) { _, next in
-            profiles = next
-        }
-        .onChange(of: remember) { _, next in
-            lifecycleStore.setRememberName(next)
-        }
-        // Layout packs + theme (mirror cycle 35): the login screen
-        // wears the current theme — background from the scheme,
-        // field corners from the layout pack.
-        .linkpointScreenSurface()
-        .linkpointFont(.body)
-        }
-        // Single instance: the sheet is driven by one Bool, so a
-        // second CREATE ACCOUNT tap while it is open does nothing.
-        .sheet(isPresented: $joinSheetOpen) {
-            AccountCreationSheetView(
-                onJoin: applyJoinPrefill,
-                onClose: { joinSheetOpen = false }
-            )
-            .linkpointScreenSurface()
-        }
-        .sheet(isPresented: $languageSheetOpen) {
-            LanguageSettingsView()
-                .linkpointScreenSurface()
-        }
-        .sheet(isPresented: $appearanceSheetOpen) {
-            AppearanceView()
-                .linkpointScreenSurface()
-        }
-        .sheet(isPresented: $bugReportsSheetOpen) {
-            BugReportsView()
-                .linkpointScreenSurface()
-        }
-        // Post-crash popup (mirror cycle 84, Android PR #20):
-        // the dialog appears on login-screen appearance when an
-        // unacknowledged crash awaits review — never while a
-        // login is in flight, never over another open sheet,
-        // and serialized with root update alerts via launchModals.
-        .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
-            CrashDetectedDialog(report: report) { crashDialogReport = nil }
-                .linkpointScreenSurface()
-        }
-        .onAppear {
-            lifecycleStore.refreshDiagnosticsState()
-            refreshCrashDialog()
-        }
-        .onChange(of: lifecycleStore.diagnosticsPendingCrashPrompt) { _, _ in
-            refreshCrashDialog()
-        }
-        .onChange(of: launchModals.activeModal) { _, _ in
-            presentActiveCrashModalIfReady()
-        }
-        .onChange(of: isAnySecondarySheetOpen) { _, open in
-            if !open {
-                refreshCrashDialog()
-                presentActiveCrashModalIfReady()
-            }
-        }
     }
 
     /// Enqueue the post-crash dialog with `launchModals` when the

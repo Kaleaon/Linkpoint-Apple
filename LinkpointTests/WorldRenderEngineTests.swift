@@ -218,6 +218,11 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertTrue(resolved.status.showFallbackBanner)
 
         let metal3 = MetalCapability(deviceAvailable: true, deviceName: "Apple A17 Pro", supportsMetal3Features: true)
+        let filamentResolved = WorldRenderBackendResolver.resolveForMetalKit(requested: .metal, capability: metal3)
+        XCTAssertEqual(filamentResolved.backend, .metal)
+        XCTAssertFalse(filamentResolved.status.fallbackOccurred)
+        XCTAssertFalse(filamentResolved.status.showFallbackBanner)
+
         let reduced = WorldRenderBackendResolver.resolveForMetalKit(requested: .metalReduced, capability: metal3)
         XCTAssertEqual(reduced.backend, .metalReduced)
         XCTAssertFalse(reduced.status.fallbackOccurred)

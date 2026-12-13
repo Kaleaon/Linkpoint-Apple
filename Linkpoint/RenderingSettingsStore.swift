@@ -46,6 +46,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
     @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
+    @ObservationIgnored private var preEepPreviewWaterFogSettings: WaterFogSettings? = nil
     /// Read-only view of the region's current water fog & height settings for the Metal water pass.
     var currentWaterFogSettings: WaterFogSettings { waterFogSettings }
     /// Cached per-session mesh/sculpt geometry supply shared by `WaterPrimRenderer` and `MetalWorldRenderEngine`.
@@ -183,6 +184,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsHoverHeight: Float = 0
     var quickPrefsIsFlying: Bool = false
     var quickPrefsSkyPreset: QuickSkyPreset = .region
+    private(set) var eepLocalPreview: EepLocalPreviewPayload? = nil
     var quickPrefsCameraPreset: QuickCameraPreset = .rear
     var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
@@ -705,6 +707,48 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Filament Light & Water Fog Sync (E-3 / E-4)
 
+    /// Feed one scene light into the registry `syncFilamentLights`
+    /// resolves from (the `SessionBridge.updateLight` feed point;
+    /// rotation carried from the base `worldTransform`).
+    func updateLight(
+        localId: Int64,
+        position: [Double],
+        params: LightParams,
+        image: LightImageParams? = nil,
+        scale: [Double]? = nil,
+        rotation: CameraQuat = .identity,
+        isMoving: Bool = false,
+        isSelected: Bool = false
+    ) {
+        lightRegistry[localId] = LightCandidate(
+            localId: localId,
+            position: position,
+            params: params,
+            image: image,
+            isMoving: isMoving,
+            isSelected: isSelected,
+            rotation: rotation,
+            scale: scale
+        )
+    }
+
+    /// Drop every registered light and the synced-light state
+    /// derived from them (logout reset does the same, plus water).
+    func clearLights() {
+        lightRegistry.removeAll()
+        filamentLightSync.reset()
+        residentProjectorTextureWidths.removeAll()
+        filamentLightCount = 0
+        spotShadowWinners = []
+        projectorMaterialBinding = .unbound
+    }
+
+    /// Replace the region water fog/height settings the next
+    /// `syncFilamentLights` binds (water fog/glint/underwater).
+    func updateWaterSettings(_ settings: WaterFogSettings) {
+        waterFogSettings = settings
+    }
+
     func nearbyLightsFaded(
         cameraPosition: [Double],
         farClip: Double,
@@ -930,6 +974,29 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func applyQuickSkyPreset(_ preset: QuickSkyPreset) {
         quickPrefsSkyPreset = preset
+    }
+
+    func applyEepLocalPreview(_ payload: EepLocalPreviewPayload) {
+        if preEepPreviewWaterFogSettings == nil {
+            preEepPreviewWaterFogSettings = waterFogSettings
+        }
+        eepLocalPreview = payload
+        let water = payload.water
+        waterFogSettings = WaterFogSettings(
+            fogColor: [Double(water.fogR), Double(water.fogG), Double(water.fogB)],
+            fogDensity: Double(water.waterFogDensity),
+            fogMod: Double(water.underwaterFogMod),
+            waterHeight: waterFogSettings.waterHeight,
+            blurMultiplier: Double(water.blurMultiplier)
+        )
+    }
+
+    func clearEepLocalPreview() {
+        eepLocalPreview = nil
+        if let saved = preEepPreviewWaterFogSettings {
+            waterFogSettings = saved
+            preEepPreviewWaterFogSettings = nil
+        }
     }
 
     @discardableResult
@@ -1212,6 +1279,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterUnderwater = false
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
+        clearEepLocalPreview()
+        preEepPreviewWaterFogSettings = nil
+        waterFogSettings = .default
         waterPrimMeshSupply.clear()
         waterPrimRenderer.destroy()
         textureStore.clear()
