@@ -383,7 +383,6 @@ enum AppLocalization {
 /// Note: `String.substitutingPlaceholders(_:)` is defined as `public` in
 /// `Linkpoint/LocalizedStrings.swift`.
 extension String {
-
     /// Typed convenience for substituting one or more standard
     /// catalog placeholders safely at render time.
     func substituting(

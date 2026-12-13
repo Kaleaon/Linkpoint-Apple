@@ -54,7 +54,7 @@ struct GesturesView: View {
     var body: some View {
         List {
             if socialChatStore.textModePreferences.noAssetFetch {
-            Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
+                Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }

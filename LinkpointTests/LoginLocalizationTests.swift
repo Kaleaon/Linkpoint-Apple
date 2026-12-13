@@ -149,7 +149,7 @@ final class LoginLocalizationTests: XCTestCase {
             let closes = line.filter { $0 == "}" }.count
             if let enumRange = trimmed.range(of: "enum "),
                trimmed.contains("{"),
-               (trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ")) {
+               trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ") {
                 let after = trimmed[enumRange.upperBound...]
                 let name = String(after.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
                 depth += opens - closes

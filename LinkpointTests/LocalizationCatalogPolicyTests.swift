@@ -451,7 +451,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             let closes = line.filter { $0 == "}" }.count
             if let enumRange = trimmed.range(of: "enum "),
                trimmed.contains("{"),
-               (trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ")) {
+               trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ") {
                 let after = trimmed[enumRange.upperBound...]
                 let name = String(after.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
                 depth += opens - closes
@@ -520,7 +520,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             let marker = Array(prefix)
             var i = 0
             while i + marker.count <= chars.count {
-                if Array(chars[i..<(i + marker.count)]) == marker {
+                if Array(chars[i ..< (i + marker.count)]) == marker {
                     var j = i + marker.count
                     var path = ""
                     while j < chars.count,

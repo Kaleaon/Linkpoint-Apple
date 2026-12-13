@@ -2,9 +2,9 @@ import Foundation
 import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalizedStringsTests: XCTestCase {
@@ -53,7 +53,7 @@ final class LocalizedStringsTests: XCTestCase {
         guard let regex = try? NSRegularExpression(pattern: #"\{([a-zA-Z_][a-zA-Z0-9_]*)\}"#) else {
             return []
         }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
         var found: Set<String> = []
         for match in regex.matches(in: text, range: range) {
             if let r = Range(match.range(at: 1), in: text) {
@@ -168,27 +168,27 @@ final class LocalizedStringsTests: XCTestCase {
         XCTAssertFalse(jaSystem.isEmpty)
 
         #if !canImport(LinkpointCore) && canImport(UIKit)
-        XCTAssertEqual(enSystem, "System language")
-        XCTAssertEqual(frSystem, "Langue du système")
-        XCTAssertEqual(jaSystem, "システム言語")
+            XCTAssertEqual(enSystem, "System language")
+            XCTAssertEqual(frSystem, "Langue du système")
+            XCTAssertEqual(jaSystem, "システム言語")
 
-        XCTAssertEqual(L10n.Common.cancel.localized(in: en), "Cancel")
-        XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
-        XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
+            XCTAssertEqual(L10n.Common.cancel.localized(in: en), "Cancel")
+            XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
+            XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 
-        let frTeleport = L10n.Session.teleportFailed.formatted(
-            in: fr,
-            values: ["reason": "Délai dépassé"]
-        )
-        XCTAssertTrue(frTeleport.contains("Délai dépassé"))
-        XCTAssertFalse(frTeleport.contains("{reason}"))
+            let frTeleport = L10n.Session.teleportFailed.formatted(
+                in: fr,
+                values: ["reason": "Délai dépassé"]
+            )
+            XCTAssertTrue(frTeleport.contains("Délai dépassé"))
+            XCTAssertFalse(frTeleport.contains("{reason}"))
 
-        let jaTeleport = L10n.Session.teleportFailed.formatted(
-            in: ja,
-            values: ["reason": "タイムアウト"]
-        )
-        XCTAssertTrue(jaTeleport.contains("タイムアウト"))
-        XCTAssertFalse(jaTeleport.contains("{reason}"))
+            let jaTeleport = L10n.Session.teleportFailed.formatted(
+                in: ja,
+                values: ["reason": "タイムアウト"]
+            )
+            XCTAssertTrue(jaTeleport.contains("タイムアウト"))
+            XCTAssertFalse(jaTeleport.contains("{reason}"))
         #endif
     }
 }

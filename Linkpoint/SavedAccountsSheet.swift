@@ -146,7 +146,7 @@ private struct SavedAccountRow: View {
                 }
             }
             Spacer()
-            Button(L10n.Shell.Common.`switch`.key, action: onSwitch)
+            Button(L10n.Shell.Common.switch.key, action: onSwitch)
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(isActive)

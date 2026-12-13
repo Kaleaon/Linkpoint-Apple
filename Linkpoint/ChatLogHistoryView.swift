@@ -214,14 +214,13 @@ struct ChatLogHistoryView: View {
                 .accessibilityIdentifier("chat_logs_save_button")
                 .accessibilityLabel("Save logs as text file")
             ShareLink(L10n.Shell.Common.share.key,
-                item: exportText,
-                subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)")
-            )
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(filteredChronological.isEmpty)
-            .accessibilityIdentifier("chat_logs_share_button")
-            .accessibilityLabel("Share chat logs")
+                      item: exportText,
+                      subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)"))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(filteredChronological.isEmpty)
+                .accessibilityIdentifier("chat_logs_share_button")
+                .accessibilityLabel("Share chat logs")
             Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -237,11 +236,10 @@ struct ChatLogHistoryView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             TextField(L10n.Shell.Chat.filterByResidentChannelOr.key,
-                text: $searchQuery
-            )
-            .textFieldStyle(.plain)
-            .accessibilityIdentifier("chat_logs_search_input")
-            .accessibilityLabel("Search transcripts")
+                      text: $searchQuery)
+                .textFieldStyle(.plain)
+                .accessibilityIdentifier("chat_logs_search_input")
+                .accessibilityLabel("Search transcripts")
             if !searchQuery.isEmpty {
                 Button(L10n.Inventory.clearSearch.key) { searchQuery = "" }
                     .buttonStyle(.plain)

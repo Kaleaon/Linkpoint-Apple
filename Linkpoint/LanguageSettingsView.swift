@@ -250,8 +250,7 @@ struct LanguageSettingsView: View {
             let resolved = renderingSettingsStore.resolvedLanguageLabel
             let gridLine = (lifecycleStore.hasLiveSession
                 ? L10n.Shell.Language.gridToldNow
-                : L10n.Shell.Language.gridToldOnConnect
-            ).localized(in: locale)
+                : L10n.Shell.Language.gridToldOnConnect).localized(in: locale)
             return L10n.Shell.Language.applySaved.formatted(
                 in: locale,
                 [

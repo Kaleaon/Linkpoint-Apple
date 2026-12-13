@@ -35,9 +35,6 @@ on:
       - ".github/workflows/appetize.yml"
   pull_request:
 
-permissions:
-  contents: read
-
 permissions: {}
 
 concurrency:
@@ -52,6 +49,8 @@ jobs:
     name: Detect relevant changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       should_build: ${{ steps.filter.outputs.should_build }}
     steps:

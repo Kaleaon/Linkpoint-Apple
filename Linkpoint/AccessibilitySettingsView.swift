@@ -347,20 +347,20 @@ struct AccessibilityRemapView: View {
                         "“\(first.key)” is bound to \(first.labels.joined(separator: "” and “")) — the first action keeps the key and the other is unbound. Nothing is saved while a conflict stands.",
                         role: .warning
                     )
-                Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
-                    replaceConflict(first)
+                    Button("Replace — unbind \(first.labels.dropFirst().joined(separator: " and "))") {
+                        replaceConflict(first)
+                    }
+                    .accessibilityLabel("Replace — unbind the other action")
+                    Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text(L10n.Shell.Accessibility.conflict.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
-                .accessibilityLabel("Replace — unbind the other action")
-                Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text(L10n.Shell.Accessibility.conflict.key)
-                    .accessibilityAddTraits(.isHeader)
             }
-        }
 
-        Section {
+            Section {
                 Text("Live hardware keyboard and game controller rebinding is available in Settings → Controls. This legacy Accessibility remap table still saves hold/toggle choices per account.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)

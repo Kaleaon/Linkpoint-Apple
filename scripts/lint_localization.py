@@ -134,16 +134,18 @@ def parse_defined_l10n_paths(localized_strings_source: str) -> tuple[set[str], l
 
     cleaned = strip_comments_preserving_lines(localized_strings_source)
     enum_decl_re = re.compile(r"\b(?:public\s+)?enum\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+    ext_decl_re = re.compile(r"\b(?:public\s+)?extension\s+(?:LocalizedStrings|L10n)\.([A-Za-z_][A-Za-z0-9_.]*)\b")
     let_decl_re = re.compile(
         r'\b(?:public\s+)?static\s+let\s+(`?[A-Za-z_][A-Za-z0-9_]*`?)\s*=\s*L10nKey\s*\(\s*rawValue\s*:\s*"([^"]+)"\s*\)'
     )
 
     for line in cleaned.splitlines():
         enum_match = enum_decl_re.search(line)
+        ext_match = ext_decl_re.search(line)
         let_match = let_decl_re.search(line)
 
         if let_match:
-            prop_name, raw_key = let_match.group(1), let_match.group(2)
+            prop_name, raw_key = let_match.group(1).strip("`"), let_match.group(2)
             raw_keys.append(raw_key)
             # Drop the outer `LocalizedStrings` enum from the path prefix.
             ns_parts = [name for name, _ in enum_stack if name != "LocalizedStrings"]
@@ -154,6 +156,9 @@ def parse_defined_l10n_paths(localized_strings_source: str) -> tuple[set[str], l
         closes = line.count("}")
         if enum_match and opens > 0:
             enum_stack.append((enum_match.group(1), brace_depth + 1))
+        elif ext_match and opens > 0:
+            for part in ext_match.group(1).split("."):
+                enum_stack.append((part, brace_depth + 1))
         brace_depth += opens - closes
         while enum_stack and brace_depth < enum_stack[-1][1]:
             enum_stack.pop()
@@ -305,7 +310,7 @@ def lint(repo_root: Path) -> list[str]:
 
         # Check every L10n.<Path> / LocalizedStrings.<Path> reference is defined.
         for match in L10N_REF_RE.finditer(code_only):
-            parts = match.group(1).split(".")
+            parts = [p.strip("`") for p in match.group(1).split(".")]
             if len(parts) > 2 and parts[-1] in HELPER_MEMBERS:
                 parts.pop()
             if len(parts) < 2:

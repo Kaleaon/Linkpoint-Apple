@@ -805,8 +805,8 @@ struct LoginView: View {
                         .foregroundStyle(.secondary)
                 } else if let dest = selectedDest {
                     Text(L10n.Shell.Login.destinationValue.formatted(in: locale, values: ["destination": dest.toDisplayLabel()]))
-                    .linkpointFont(13)
-                    .foregroundStyle(.secondary)
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
                 } else {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(13)
@@ -867,8 +867,8 @@ struct LoginView: View {
                 .accessibilityIdentifier("login_tos_link")
             } else {
                 Text(L10n.Shell.Login.readTosWebsite.formatted(in: locale, values: ["grid": grid.label]))
-                .linkpointFont(13)
-                .foregroundStyle(.secondary)
+                    .linkpointFont(13)
+                    .foregroundStyle(.secondary)
             }
             AccessibleSwitchRow(
                 title: L10n.Shell.Login.iAgreeToTheTerms.localized(in: locale),
