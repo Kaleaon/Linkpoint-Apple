@@ -66,6 +66,11 @@ Catch-up: G-534-1 live wiring (WorldToolsMenu/tool state
 -> host resolution, docked overlay + modal .sheet hosts,
 embedded chrome in ThemedToolChrome, collapse toggles,
 keyboard/safe-area insets on all five surfaces);
-G-534-2 Xcode/Appetize verdict.
-UNVERIFIED-ON-APPLE. Base untouched (U-67; tool
+G-534-2 CLOSED: landed c7a0aa0148ac74c0aded0a066e4714220579c484
+(tree bea010516301d3ab4cbb7e58b2ccb84f652e46f3, parent 4e015409);
+Appetize run 49121859259 completed/SUCCESS, steps 1-16
+(step 8 SwiftPM, step 12 zip, step 14 LinkpointTests
+14:42-14:50Z, steps 15/16 upload) — compile+simulator-test
+verified. Live wiring G-534-1 and on-device proof remain.
+UNVERIFIED-ON-APPLE (device). Base untouched (U-67; tool
 classification/host geometry are shared-core candidates).
