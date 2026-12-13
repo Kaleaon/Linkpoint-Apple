@@ -219,7 +219,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         )
         store.applyInventorySnapshot(snapshot)
         store.wearablesController.handleInboundAgentWearablesUpdate(
-            agentMatch: .matches,
+            agentMatch: .selfAgent,
             serial: 1,
             entries: [InboundWearableEntry(slotCode: 0, itemId: shapeItemId, assetId: oldAssetId, name: "Classic Tall")],
             inventory: snapshot
@@ -300,7 +300,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         )
         store.applyInventorySnapshot(snapshot)
         store.wearablesController.handleInboundAgentWearablesUpdate(
-            agentMatch: .matches,
+            agentMatch: .selfAgent,
             serial: 1,
             entries: [InboundWearableEntry(slotCode: 0, itemId: shapeItemId, assetId: oldAssetId, name: "Protected Shape")],
             inventory: snapshot
@@ -383,7 +383,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         )
         store.applyInventorySnapshot(snapshot)
         store.wearablesController.handleInboundAgentWearablesUpdate(
-            agentMatch: .matches,
+            agentMatch: .selfAgent,
             serial: 1,
             entries: [InboundWearableEntry(slotCode: 0, itemId: oldShapeItemId, assetId: oldAssetId, name: "NoMod Shape")],
             inventory: snapshot

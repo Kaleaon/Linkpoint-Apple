@@ -161,12 +161,14 @@
 		C495495495495460 /* InventoryFetchFallbackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C495495495495461 /* InventoryFetchFallbackPolicy.swift */; };
 		C496496496496460 /* HoverHeightSyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C496496496496461 /* HoverHeightSyncPolicy.swift */; };
 		C505505505505460 /* DnsRebindingPinPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C505505505505461 /* DnsRebindingPinPolicy.swift */; };
+		C507507507507460 /* DisconnectOrderingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C507507507507461 /* DisconnectOrderingPolicy.swift */; };
 		CB49449449449460 /* CameraBookmarkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB49449449449461 /* CameraBookmarkPolicy.swift */; };
 		C497497497497460 /* LiveRegionsPanelFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */; };
 		C498498498498460 /* ReflowOverflowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C498498498498461 /* ReflowOverflowPolicy.swift */; };
 		C499499499499460 /* InventoryRecentGivePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C499499499499461 /* InventoryRecentGivePolicy.swift */; };
 		C500500500500460 /* InventoryBatchFetchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C500500500500461 /* InventoryBatchFetchPolicy.swift */; };
 		C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502461 /* FireTriggerZoomPolicy.swift */; };
+		C508508508508460 /* TextureCompressionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C508508508508461 /* TextureCompressionPolicy.swift */; };
 		C481481481481460 /* MonotonicCircuitPingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C481481481481461 /* MonotonicCircuitPingPolicy.swift */; };
 		C482482482482460 /* IncomingVoiceCallPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482482482482461 /* IncomingVoiceCallPolicy.swift */; };
 		C483483483483460 /* InventoryParentBatchSortPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C483483483483461 /* InventoryParentBatchSortPolicy.swift */; };
@@ -184,7 +186,7 @@
 		D113100000000016 /* JoinWebViewNavigationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000017 /* JoinWebViewNavigationPolicy.swift */; };
 		D113100000000018 /* AccountUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001C /* AccountUserDefaults.swift */; };
 		A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */; };
-		A1B2C3D4E5F6F20C /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* SharedChatComponents.swift */; };
+		A1B2C3D4E5F6F30C /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F30D /* SharedChatComponents.swift */; };
 		A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */; };
 		A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60411 /* MapTileLoader.swift */; };
@@ -348,12 +350,14 @@
 		C495495495495462 /* InventoryFetchFallbackPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C495495495495463 /* InventoryFetchFallbackPolicyTests.swift */; };
 		C496496496496462 /* HoverHeightSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C496496496496463 /* HoverHeightSyncPolicyTests.swift */; };
 		C505505505505462 /* DnsRebindingPinPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C505505505505463 /* DnsRebindingPinPolicyTests.swift */; };
+		C507507507507462 /* DisconnectOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C507507507507463 /* DisconnectOrderingPolicyTests.swift */; };
 		CB49449449449462 /* CameraBookmarkPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB49449449449463 /* CameraBookmarkPolicyTests.swift */; };
 		C497497497497462 /* LiveRegionsPanelFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */; };
 		C498498498498462 /* ReflowOverflowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C498498498498463 /* ReflowOverflowPolicyTests.swift */; };
 		C499499499499462 /* InventoryRecentGivePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C499499499499463 /* InventoryRecentGivePolicyTests.swift */; };
 		C500500500500462 /* InventoryBatchFetchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C500500500500463 /* InventoryBatchFetchPolicyTests.swift */; };
 		C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502463 /* FireTriggerZoomPolicyTests.swift */; };
+		C508508508508462 /* TextureCompressionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C508508508508463 /* TextureCompressionPolicyTests.swift */; };
 		C481481481481462 /* MonotonicCircuitPingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C481481481481463 /* MonotonicCircuitPingPolicyTests.swift */; };
 		C482482482482462 /* IncomingVoiceCallPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C482482482482463 /* IncomingVoiceCallPolicyTests.swift */; };
 		C483483483483462 /* InventoryParentBatchSortPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */; };
@@ -705,12 +709,14 @@
 		C495495495495461 /* InventoryFetchFallbackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFetchFallbackPolicy.swift; sourceTree = "<group>"; };
 		C496496496496461 /* HoverHeightSyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverHeightSyncPolicy.swift; sourceTree = "<group>"; };
 		C505505505505461 /* DnsRebindingPinPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DnsRebindingPinPolicy.swift; sourceTree = "<group>"; };
+		C507507507507461 /* DisconnectOrderingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisconnectOrderingPolicy.swift; sourceTree = "<group>"; };
 		CB49449449449461 /* CameraBookmarkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraBookmarkPolicy.swift; sourceTree = "<group>"; };
 		C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionsPanelFocusPolicy.swift; sourceTree = "<group>"; };
 		C498498498498461 /* ReflowOverflowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowOverflowPolicy.swift; sourceTree = "<group>"; };
 		C499499499499461 /* InventoryRecentGivePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryRecentGivePolicy.swift; sourceTree = "<group>"; };
 		C500500500500461 /* InventoryBatchFetchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryBatchFetchPolicy.swift; sourceTree = "<group>"; };
 		C502502502502461 /* FireTriggerZoomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicy.swift; sourceTree = "<group>"; };
+		C508508508508461 /* TextureCompressionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureCompressionPolicy.swift; sourceTree = "<group>"; };
 		C481481481481461 /* MonotonicCircuitPingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonotonicCircuitPingPolicy.swift; sourceTree = "<group>"; };
 		C482482482482461 /* IncomingVoiceCallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingVoiceCallPolicy.swift; sourceTree = "<group>"; };
 		C483483483483461 /* InventoryParentBatchSortPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryParentBatchSortPolicy.swift; sourceTree = "<group>"; };
@@ -728,7 +734,7 @@
 		D113100000000017 /* JoinWebViewNavigationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicy.swift; sourceTree = "<group>"; };
 		D11310000000001C /* AccountUserDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaults.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityPrimitives.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F20D /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F30D /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginTransportSecurity.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60411 /* MapTileLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapTileLoader.swift; sourceTree = "<group>"; };
@@ -892,12 +898,14 @@
 		C495495495495463 /* InventoryFetchFallbackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFetchFallbackPolicyTests.swift; sourceTree = "<group>"; };
 		C496496496496463 /* HoverHeightSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverHeightSyncPolicyTests.swift; sourceTree = "<group>"; };
 		C505505505505463 /* DnsRebindingPinPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DnsRebindingPinPolicyTests.swift; sourceTree = "<group>"; };
+		C507507507507463 /* DisconnectOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisconnectOrderingPolicyTests.swift; sourceTree = "<group>"; };
 		CB49449449449463 /* CameraBookmarkPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraBookmarkPolicyTests.swift; sourceTree = "<group>"; };
 		C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionsPanelFocusPolicyTests.swift; sourceTree = "<group>"; };
 		C498498498498463 /* ReflowOverflowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowOverflowPolicyTests.swift; sourceTree = "<group>"; };
 		C499499499499463 /* InventoryRecentGivePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryRecentGivePolicyTests.swift; sourceTree = "<group>"; };
 		C500500500500463 /* InventoryBatchFetchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryBatchFetchPolicyTests.swift; sourceTree = "<group>"; };
 		C502502502502463 /* FireTriggerZoomPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicyTests.swift; sourceTree = "<group>"; };
+		C508508508508463 /* TextureCompressionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureCompressionPolicyTests.swift; sourceTree = "<group>"; };
 		C481481481481463 /* MonotonicCircuitPingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonotonicCircuitPingPolicyTests.swift; sourceTree = "<group>"; };
 		C482482482482463 /* IncomingVoiceCallPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingVoiceCallPolicyTests.swift; sourceTree = "<group>"; };
 		C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryParentBatchSortPolicyTests.swift; sourceTree = "<group>"; };
@@ -1249,12 +1257,14 @@
 				C495495495495461 /* InventoryFetchFallbackPolicy.swift */,
 				C496496496496461 /* HoverHeightSyncPolicy.swift */,
 				C505505505505461 /* DnsRebindingPinPolicy.swift */,
+				C507507507507461 /* DisconnectOrderingPolicy.swift */,
 				CB49449449449461 /* CameraBookmarkPolicy.swift */,
 				C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */,
 				C498498498498461 /* ReflowOverflowPolicy.swift */,
 				C499499499499461 /* InventoryRecentGivePolicy.swift */,
 				C500500500500461 /* InventoryBatchFetchPolicy.swift */,
 				C502502502502461 /* FireTriggerZoomPolicy.swift */,
+				C508508508508461 /* TextureCompressionPolicy.swift */,
 				C481481481481461 /* MonotonicCircuitPingPolicy.swift */,
 				C482482482482461 /* IncomingVoiceCallPolicy.swift */,
 				C483483483483461 /* InventoryParentBatchSortPolicy.swift */,
@@ -1272,7 +1282,7 @@
 				D113100000000017 /* JoinWebViewNavigationPolicy.swift */,
 				D11310000000001C /* AccountUserDefaults.swift */,
 				A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */,
-				A1B2C3D4E5F6F20D /* SharedChatComponents.swift */,
+				A1B2C3D4E5F6F30D /* SharedChatComponents.swift */,
 				A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6040B /* LoginTransportSecurity.swift */,
 				A1B2C3D4E5F60411 /* MapTileLoader.swift */,
@@ -1566,12 +1576,14 @@
 				C495495495495463 /* InventoryFetchFallbackPolicyTests.swift */,
 				C496496496496463 /* HoverHeightSyncPolicyTests.swift */,
 				C505505505505463 /* DnsRebindingPinPolicyTests.swift */,
+				C507507507507463 /* DisconnectOrderingPolicyTests.swift */,
 				CB49449449449463 /* CameraBookmarkPolicyTests.swift */,
 				C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */,
 				C498498498498463 /* ReflowOverflowPolicyTests.swift */,
 				C499499499499463 /* InventoryRecentGivePolicyTests.swift */,
 				C500500500500463 /* InventoryBatchFetchPolicyTests.swift */,
 				C502502502502463 /* FireTriggerZoomPolicyTests.swift */,
+				C508508508508463 /* TextureCompressionPolicyTests.swift */,
 				C481481481481463 /* MonotonicCircuitPingPolicyTests.swift */,
 				C482482482482463 /* IncomingVoiceCallPolicyTests.swift */,
 				C483483483483463 /* InventoryParentBatchSortPolicyTests.swift */,
@@ -1892,12 +1904,14 @@
 				C495495495495460 /* InventoryFetchFallbackPolicy.swift in Sources */,
 				C496496496496460 /* HoverHeightSyncPolicy.swift in Sources */,
 				C505505505505460 /* DnsRebindingPinPolicy.swift in Sources */,
+				C507507507507460 /* DisconnectOrderingPolicy.swift in Sources */,
 				CB49449449449460 /* CameraBookmarkPolicy.swift in Sources */,
 				C497497497497460 /* LiveRegionsPanelFocusPolicy.swift in Sources */,
 				C498498498498460 /* ReflowOverflowPolicy.swift in Sources */,
 				C499499499499460 /* InventoryRecentGivePolicy.swift in Sources */,
 				C500500500500460 /* InventoryBatchFetchPolicy.swift in Sources */,
 				C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */,
+				C508508508508460 /* TextureCompressionPolicy.swift in Sources */,
 				C481481481481460 /* MonotonicCircuitPingPolicy.swift in Sources */,
 				C482482482482460 /* IncomingVoiceCallPolicy.swift in Sources */,
 				C483483483483460 /* InventoryParentBatchSortPolicy.swift in Sources */,
@@ -1914,7 +1928,7 @@
 				D113100000000016 /* JoinWebViewNavigationPolicy.swift in Sources */,
 				D113100000000018 /* AccountUserDefaults.swift in Sources */,
 				A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */,
-				A1B2C3D4E5F6F20C /* SharedChatComponents.swift in Sources */,
+				A1B2C3D4E5F6F30C /* SharedChatComponents.swift in Sources */,
 				A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6040A /* LoginTransportSecurity.swift in Sources */,
 				A1B2C3D4E5F60410 /* MapTileLoader.swift in Sources */,
@@ -2194,12 +2208,14 @@
 				C495495495495462 /* InventoryFetchFallbackPolicyTests.swift in Sources */,
 				C496496496496462 /* HoverHeightSyncPolicyTests.swift in Sources */,
 				C505505505505462 /* DnsRebindingPinPolicyTests.swift in Sources */,
+				C507507507507462 /* DisconnectOrderingPolicyTests.swift in Sources */,
 				CB49449449449462 /* CameraBookmarkPolicyTests.swift in Sources */,
 				C497497497497462 /* LiveRegionsPanelFocusPolicyTests.swift in Sources */,
 				C498498498498462 /* ReflowOverflowPolicyTests.swift in Sources */,
 				C499499499499462 /* InventoryRecentGivePolicyTests.swift in Sources */,
 				C500500500500462 /* InventoryBatchFetchPolicyTests.swift in Sources */,
 				C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */,
+				C508508508508462 /* TextureCompressionPolicyTests.swift in Sources */,
 				C481481481481462 /* MonotonicCircuitPingPolicyTests.swift in Sources */,
 				C482482482482462 /* IncomingVoiceCallPolicyTests.swift in Sources */,
 				C483483483483462 /* InventoryParentBatchSortPolicyTests.swift in Sources */,

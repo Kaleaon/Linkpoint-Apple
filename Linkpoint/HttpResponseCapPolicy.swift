@@ -68,6 +68,27 @@
 //   an unbounded body on a backgrounded/foregrounded app is
 //   a jetsam risk, so rejection is a thrown error the
 //   caller surfaces, never a silent truncation.
+// - Mirror cycle 506 (Android PR #376, merge 3b4a2710,
+//   head b90f15c1): oversized replies become a typed
+//   HttpResponseTooLargeException (maxBytes +
+//   declaredLength, -1 unknown) from readBoundedBytes,
+//   UrlConnectionHttp fixed/chunked reads and
+//   CachingHttp; LoginClient.login gains a
+//   maxResponseBytes parameter (default the 16 MiB
+//   cycle-503 cap, negative rejected) and maps the
+//   typed error to LoginFailure reason/code
+//   "response_too_large", mfaRequired false, message
+//   naming the formatted limit; Caps.fetchWithFeatures
+//   / fetch / EventQueue gain maxResponseBytes
+//   parameters defaulting to the cycle-503 8 MiB seed /
+//   event-queue caps. NOTE: the PR body claims caps
+//   rose 1 MiB -> 4 MiB, but the diff does not change
+//   any cap constant — 16/8/8 MiB from cycle 503 stand,
+//   grid-info/small caps stay 1 MiB. New-user replies
+//   (>1.5 MiB inventory-skeleton + inventory-skel-lib)
+//   succeed under the default; fixed-length and
+//   chunked over-cap replies both surface the
+//   structured failure, never a crash.
 // - The core Http seam itself is base-owned (commonMain
 //   Http.kt has no maxResponseBytes; appleMain
 //   HttpNSURLSession is unbounded — s1062 survey). This
@@ -85,6 +106,87 @@ enum HttpResponseCapError: Error, Equatable {
     case declaredLengthExceeds(declared: Int64, limit: Int)
     case bodyExceeds(limit: Int)
     case cachedBodyExceeds(size: Int, limit: Int)
+}
+
+/// Typed oversized-reply error (Android PR #376
+/// `HttpResponseTooLargeException`, an IOException
+/// subclass there so generic transport catchers keep
+/// working; a distinct Swift Error here, mapped from
+/// `HttpResponseCapError.tooLarge`). `declaredLength`
+/// is -1 when the length was not declared up front
+/// (streaming / chunked), matching Android's default.
+struct HttpResponseTooLarge: Error, Equatable {
+    enum Kind: Equatable {
+        case declaredLength
+        case streaming
+        case chunked
+        case cached
+    }
+
+    let kind: Kind
+    let maxBytes: Int
+    let declaredLength: Int64
+
+    init(kind: Kind, maxBytes: Int, declaredLength: Int64 = -1) {
+        self.kind = kind
+        self.maxBytes = maxBytes
+        self.declaredLength = declaredLength
+    }
+
+    /// Android's exact message shapes per throw site.
+    var message: String {
+        switch kind {
+        case .declaredLength:
+            return "HTTP response body length \(declaredLength) exceeds limit of \(maxBytes) bytes"
+        case .streaming:
+            return "HTTP response body exceeded limit of \(maxBytes) bytes"
+        case .chunked:
+            return "Chunked HTTP response exceeded limit of \(maxBytes) bytes"
+        case .cached:
+            return "Cached HTTP response body (\(declaredLength) bytes) exceeds limit of \(maxBytes) bytes"
+        }
+    }
+}
+
+extension HttpResponseCapError {
+    /// The PR #376 typed view of an oversized-body
+    /// error; nil for cap-validation errors, which are
+    /// caller bugs, not oversized replies.
+    var tooLarge: HttpResponseTooLarge? {
+        switch self {
+        case .declaredLengthExceeds(let declared, let limit):
+            return HttpResponseTooLarge(
+                kind: .declaredLength, maxBytes: limit,
+                declaredLength: declared
+            )
+        case .bodyExceeds(let limit):
+            return HttpResponseTooLarge(
+                kind: .streaming, maxBytes: limit
+            )
+        case .cachedBodyExceeds(let size, let limit):
+            return HttpResponseTooLarge(
+                kind: .cached, maxBytes: limit,
+                declaredLength: Int64(size)
+            )
+        case .negativeCap, .invalidAccumulation:
+            return nil
+        }
+    }
+}
+
+/// Structured login failure for an oversized login
+/// reply (Android PR #376: `LoginFailure(reason =
+/// "response_too_large", code = "response_too_large",
+/// mfaRequired = false, message = ...)`). Surfaced in
+/// the single login window as a normal login error —
+/// never a crash, never an MFA prompt.
+struct LoginResponseTooLargeFailure: Error, Equatable {
+    let reason: String
+    let code: String
+    let mfaRequired: Bool
+    let message: String
+    let maxBytes: Int
+    let declaredLength: Int64
 }
 
 /// Pure per-request HTTP response byte-cap policy
@@ -230,5 +332,91 @@ enum HttpResponseCapPolicy {
                 size: size, limit: maxResponseBytes
             )
         }
+    }
+
+    /// Parameterised cap (PR #376): an explicit
+    /// override wins, otherwise the domain default.
+    /// Android validates the login override but not
+    /// the Caps/EventQueue ones — not copied: every
+    /// override is validated here.
+    static func resolvedCap(
+        domain: Domain, override: Int? = nil
+    ) throws -> Int {
+        guard let override else { return cap(for: domain) }
+        try validate(maxResponseBytes: override)
+        return override
+    }
+
+    static func loginCap(override: Int? = nil) throws -> Int {
+        try resolvedCap(domain: .loginXmlRpc, override: override)
+    }
+
+    static func seedCap(override: Int? = nil) throws -> Int {
+        try resolvedCap(domain: .seedCapability, override: override)
+    }
+
+    static func eventQueueCap(override: Int? = nil) throws -> Int {
+        try resolvedCap(domain: .eventQueue, override: override)
+    }
+
+    /// Chunked-framing guard (Android UrlConnectionHttp
+    /// chunk parser): a chunk that would push the
+    /// streamed total over the limit throws the typed
+    /// chunked error before its bytes are read.
+    /// URLSession owns framing on iOS; this pins the
+    /// decision for any non-URLSession transport.
+    static func checkChunk(
+        chunkSize: Int, total: Int, limit: Int
+    ) throws {
+        try validate(maxResponseBytes: limit)
+        if total < 0 || chunkSize < 0 {
+            throw HttpResponseCapError.invalidAccumulation(
+                total: total, chunkCount: chunkSize
+            )
+        }
+        if total > limit || chunkSize > limit - total {
+            throw HttpResponseTooLarge(
+                kind: .chunked, maxBytes: limit
+            )
+        }
+    }
+
+    /// Human limit for the login message (Android
+    /// `formatByteLimit`): exact MiB/KiB without a
+    /// decimal, otherwise one decimal. Android falls
+    /// back to raw bytes for non-exact KiB (1536 ->
+    /// "1536 bytes") — not copied. Locale-independent
+    /// integer arithmetic, so the login window never
+    /// shows a locale decimal separator mismatch.
+    static func formatByteLimit(_ bytes: Int) -> String {
+        let mib = 1024 * 1024
+        if bytes >= mib {
+            if bytes % mib == 0 { return "\(bytes / mib) MiB" }
+            let tenths = (Int64(bytes) * 10 + Int64(mib / 2)) / Int64(mib)
+            return "\(tenths / 10).\(tenths % 10) MiB"
+        }
+        if bytes >= 1024 {
+            if bytes % 1024 == 0 { return "\(bytes / 1024) KiB" }
+            let tenths = (Int64(bytes) * 10 + 512) / 1024
+            return "\(tenths / 10).\(tenths % 10) KiB"
+        }
+        return bytes == 1 ? "1 byte" : "\(bytes) bytes"
+    }
+
+    /// Map a typed oversized reply onto the structured
+    /// login failure. Only the login domain maps this
+    /// way; seed/event-queue callers keep the typed
+    /// error itself.
+    static func loginFailure(
+        for error: HttpResponseTooLarge
+    ) -> LoginResponseTooLargeFailure {
+        LoginResponseTooLargeFailure(
+            reason: "response_too_large",
+            code: "response_too_large",
+            mfaRequired: false,
+            message: "The login server's response exceeded the maximum supported size (\(formatByteLimit(error.maxBytes))).",
+            maxBytes: error.maxBytes,
+            declaredLength: error.declaredLength
+        )
     }
 }

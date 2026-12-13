@@ -841,9 +841,9 @@ final class SessionBridge {
                 return
             }
             switch session.importOmnifilterRuleSet(name: name, body: body) {
-            case is OmnifilterImportResultImported:
+            case is linkpoint_base.OmnifilterImportResultImported:
                 completion(.imported)
-            case let rejected as OmnifilterImportResultRejected:
+            case let rejected as linkpoint_base.OmnifilterImportResultRejected:
                 completion(.rejected(reason: rejected.reason))
             default:
                 completion(.rejected(reason: "Import returned no result"))
@@ -933,7 +933,7 @@ final class SessionBridge {
         }
         socialChatStore.onRegisteredMacroCallbacks = { [weak self] in
             guard let session = self?.session else { return [] }
-            return session.macros.callbacks().map { cb in
+            return session.macros.registeredCallbacks.map { cb in
                 MacroCallbackSummary(
                     kind: cb.kind.name.lowercased(),
                     fromText: cb.fromId.map { "from \($0.description)" } ?? "from anyone",
@@ -972,7 +972,7 @@ final class SessionBridge {
             self?.lifecycleStore.rememberedAccount
         }
         renderingSettingsStore.onApplyQuickCameraPreset = { [weak self] preset in
-            self?.cameraDirectorStore.applyCameraPreset(preset.presetName) ?? false
+            self?.cameraDirectorStore.applyCameraPreset(preset.rawValue) ?? false
         }
         renderingSettingsStore.onApplyCoreAnimeshSettings = { [weak self] prefs in
             self?.session?.setAnimeshSettings(settings: prefs.toBase())
@@ -992,7 +992,7 @@ final class SessionBridge {
             // preference, then POST via updateAgentLanguage().
             session.updateLanguagePreference(preference: pref.toBase())
             session.updateAgentLanguage { ok, _ in
-                completion(ok?.boolValue == true ? .sent : .noCap)
+                completion(ok?.boolValue == true ? .pushed : .noCap)
             }
         }
     }
@@ -1247,7 +1247,7 @@ final class SessionBridge {
         // U-32: install the concrete iOS WebRTC voice engine once per session
         // creation, immediately after `self.session` is assigned.
         self.stopVoiceSpatialTick()
-        self.voiceEngine?.release()
+        self.voiceEngine?.releaseFactory()
         let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
         engine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         engine.onListenOnlyFallback = { [weak self] in
@@ -1297,7 +1297,7 @@ final class SessionBridge {
                     self.stopVoiceSpatialTick()
                     self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
                     self.session?.voice.engine = nil
-                    self.voiceEngine?.release()
+                    self.voiceEngine?.releaseFactory()
                     self.voiceEngine = nil
                     self.voiceGridKey = nil
                     self.voiceLastGroupTarget = nil
@@ -1408,7 +1408,7 @@ final class SessionBridge {
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
         clearCoreCaches()
         session?.voice.engine = nil
-        voiceEngine?.release()
+        voiceEngine?.releaseFactory()
         voiceEngine = nil
         voiceGridKey = nil
         voiceLastGroupTarget = nil
@@ -1588,7 +1588,7 @@ final class SessionBridge {
 
     /// Join a group (multi-agent) WebRTC voice channel.
     private func joinGroupVoice(groupId: String, groupName: String, isIceRetry: Bool = false) {
-        guard let session, let uuid = Uuid.companion.parse(text: groupId) else {
+        guard session != nil, Uuid.companion.parse(text: groupId) != nil else {
             voiceStore.applyVoiceStatusMessage("Invalid group for voice call.")
             return
         }
@@ -1600,64 +1600,16 @@ final class SessionBridge {
             return
         }
         voiceLastGroupTarget = (id: groupId, name: groupName)
-        voiceStore.applyVoiceStatusMessage(
-            isIceRetry ? "Retrying \(groupName) voice with TURN relay…" : "Joining \(groupName) voice…"
-        )
-        Task { @MainActor [weak self] in
-            guard let self, self.session === session else { return }
-            let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
-            self.voiceStore.applyVoiceMicrophonePermissionDenied(!micGranted)
-            self.voiceStore.applyVoiceListenOnly(!micGranted)
-            if !micGranted {
-                let muted = self.voiceCoordinator.applyListenOnlyMute()
-                self.voiceStore.applyVoiceMicrophoneMuted(muted)
-                self.voiceStore.applyPushToTalkActive(false)
-                session.voice.setMicrophoneMuted(muted: true)
-                self.voiceEngine?.setAllMicrophonesEnabled(false)
-            } else {
-                _ = self.voiceCoordinator.setListenOnly(false)
-                session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
-                self.voiceEngine?.setAllMicrophonesEnabled(
-                    VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
-                )
-            }
-            _ = self.voiceCoordinator.beginJoin(
-                spec: .multiagent,
-                gridKey: self.voiceGridKey,
-                isIceRetry: isIceRetry,
-                groupTarget: VoiceParityCoordinator.GroupCallTarget(
-                    groupId: groupId,
-                    groupName: groupName
-                )
-            )
-            self.voiceStore.applyVoiceActiveSpec(.multiagent)
-            self.voiceStore.applyVoiceChannelLabel(
-                self.voiceStore.voiceListenOnly ? "\(groupName) (Listen-Only)" : groupName
-            )
-            self.voiceStore.updateVoiceSessionState(.connecting)
-            self.stopVoiceSpatialTick()
-            self.voiceCallKitCoordinator.reportOutgoingCallStarted(
-                label: groupName,
-                persistencePlan: self.makeVoicePersistencePlan(label: groupName, connecting: true)
-            )
-            do {
-                try await session.voice.joinGroup(groupId: uuid)
-                guard self.session === session else { return }
-                self.voiceStore.applyVoiceStatusMessage(
-                    self.voiceStore.voiceListenOnly
-                        ? "Joined \(groupName) voice in listen-only mode."
-                        : "Connected to \(groupName) voice."
-                )
-            } catch {
-                guard self.session === session else { return }
-                self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
-                self.voiceStore.updateVoiceSessionState(
-                    .failed,
-                    failure: "Group voice join failed: \(error.localizedDescription)"
-                )
-                self.stopVoiceSpatialTick()
-            }
-        }
+        // Base VoiceController has no joinGroup(groupId:): a group
+        // channel + credentials come from ChatSessionRequest, which
+        // the base does not expose to the shell yet (U-67 surface
+        // owed). Fail honestly instead of faking a Connected state;
+        // an ICE retry cannot succeed either until that surface lands.
+        _ = isIceRetry
+        let failure = "Group voice join is not available yet — the core does not expose group channel credentials."
+        voiceStore.updateVoiceSessionState(.failed, failure: failure)
+        voiceStore.applyVoiceFailure(failure)
+        voiceStore.applyVoiceStatusMessage(failure)
     }
 
     /// Injectable bridge hook for incoming voice call invites (ChatterBoxInvitation
@@ -2101,7 +2053,7 @@ final class SessionBridge {
                 self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
                 self.clearCoreCaches()
                 self.session?.voice.engine = nil
-                self.voiceEngine?.release()
+                self.voiceEngine?.releaseFactory()
                 self.voiceEngine = nil
                 self.session = nil
                 self.lifecycleStore.updateState(.idle)
