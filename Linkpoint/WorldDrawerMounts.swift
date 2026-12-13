@@ -71,6 +71,10 @@ enum WorldDrawerGeometry {
     /// Movement-pad padding (Android: 16 dp → 12 dp in the
     /// rework, `WorldScreen.kt` :1300).
     static let movementPadPadding: CGFloat = 12
+    /// Top offset for trailing-edge EEP Environment Studio drawer (Android `top = 60.dp`).
+    static let eepDrawerTopOffset: CGFloat = 60
+    /// Max width for trailing-edge EEP Environment Studio drawer (Android `widthIn(max = 400.dp)`).
+    static let eepDrawerMaxWidth: CGFloat = 400
 }
 
 #if canImport(UIKit)
@@ -85,10 +89,10 @@ enum WorldDrawerGeometry {
 struct WorldDrawerMount: View {
     @Binding var cockpit: WorldCockpitState
 
-    /// The staged-339 AO host (required — the AO drawer takes
-    /// `@ObservedObject var host: AoHost`). The world view owns
-    /// it; this mount never constructs or fakes one.
-    var aoHost: AoHost
+    /// The app-level D261 client-side AO store + session adapter
+    /// (wired from `LinkpointApp`'s `@StateObject` instances).
+    var aoStore: ClientAoStore
+    var aoAdapter: ClientAoSessionAdapter
 
     /// An object pick is open (Android `pick != null`): drawers
     /// stay hidden while picking.
@@ -105,6 +109,9 @@ struct WorldDrawerMount: View {
     var onCycleCameraMode: () -> Void = {}
     /// Quick-Touch chip tapped. Host callback.
     var onToggleQuickTouch: () -> Void = {}
+    /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
+    /// taps fall through to `onSelectToolItem`.
+    var onOpenBuildStudio: (() -> Void)? = nil
 
     var body: some View {
         Group {
@@ -115,24 +122,66 @@ struct WorldDrawerMount: View {
                         .linkpointScreenSurface()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .ao:
-                    WorldAoDrawer(host: aoHost)
+                    ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
                         .linkpointScreenSurface()
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                 case .toolsMenu:
                     WorldToolsMenu(
                         cockpit: cockpit,
-                        onSelectItem: onSelectToolItem,
+                        onSelectItem: { item in
+                            if item == .buildStudio, let onOpenBuildStudio {
+                                cockpit.closeTool()
+                                onOpenBuildStudio()
+                            } else {
+                                onSelectToolItem(item)
+                            }
+                        },
                         onCycleCameraMode: onCycleCameraMode,
                         onToggleQuickTouch: onToggleQuickTouch,
                         onClose: { cockpit.closeTool() }
                     )
                     .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
-                case .none:
+                case .eepEditor, .none:
                     EmptyView()
                 }
             }
         }
         .padding(.top, WorldDrawerGeometry.drawerTopOffset)
+        .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
+        .padding(.bottom, bottomClearance)
+    }
+}
+
+/// Trailing-edge non-blocking drawer mount for the EEP Environment Studio
+/// (`Alignment.topTrailing`, bounded to `WorldDrawerGeometry.eepDrawerMaxWidth`).
+/// Renders nothing while an object pick is open or when `cockpit.canOpenEepEditor` is false.
+struct WorldTrailingDrawerMount: View {
+    @Binding var cockpit: WorldCockpitState
+    @Binding var eepSession: EepEditorSessionState
+    var worldInput: WorldInputController? = nil
+    var isPickOpen: Bool = false
+    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+    var onPreviewLocal: (EepLocalPreviewPayload) -> Void = { _ in }
+    var onRevert: () -> Void = {}
+    var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
+    var onSaveAsset: (EepDraftState) -> Void = { _ in }
+
+    var body: some View {
+        Group {
+            if !isPickOpen && cockpit.activeTool == .eepEditor && cockpit.canOpenEepEditor {
+                EepEditorDrawerView(
+                    sessionState: $eepSession,
+                    worldInput: worldInput,
+                    onPreviewLocal: onPreviewLocal,
+                    onRevert: onRevert,
+                    onApplyToGrid: onApplyToGrid,
+                    onSaveAsset: onSaveAsset,
+                    onClose: { cockpit.closeTool() }
+                )
+                .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)
+            }
+        }
+        .padding(.top, WorldDrawerGeometry.eepDrawerTopOffset)
         .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
         .padding(.bottom, bottomClearance)
     }

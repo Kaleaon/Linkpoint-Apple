@@ -241,4 +241,65 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertTrue(threads[1].isDetached)
         XCTAssertTrue(threads[1].hasMention)
     }
+
+    // MARK: - Shared Chat Transcript & Composer
+
+    func testChatTranscriptLineConformanceForImAndGroupEntries() {
+        let partnerId = UUID()
+        let groupId = UUID()
+        let senderId = UUID()
+
+        let imEntry = ImChatEntry(
+            id: 101,
+            partnerId: partnerId,
+            fromId: senderId,
+            fromName: "Alice Resident",
+            text: "Hey @You",
+            outgoing: false,
+            timestampMs: 1_700_000_000_000,
+            offline: false,
+            history: false,
+            isMention: true
+        )
+        let groupEntry = GroupChatEntry(
+            id: 202,
+            groupId: groupId,
+            fromId: nil,
+            fromName: "Me",
+            text: "Hello group",
+            outgoing: true,
+            timestampMs: 1_700_000_005_000,
+            offline: false,
+            history: false,
+            isMention: false
+        )
+
+        func project<Line: ChatTranscriptLine>(_ line: Line) -> (Int64, String, String, Bool, Int64, Bool) {
+            (line.id, line.fromName, line.text, line.outgoing, line.timestampMs, line.isMention)
+        }
+
+        let imProjected = project(imEntry)
+        XCTAssertEqual(imProjected.0, 101)
+        XCTAssertEqual(imProjected.1, "Alice Resident")
+        XCTAssertEqual(imProjected.2, "Hey @You")
+        XCTAssertFalse(imProjected.3)
+        XCTAssertEqual(imProjected.4, 1_700_000_000_000)
+        XCTAssertTrue(imProjected.5)
+
+        let groupProjected = project(groupEntry)
+        XCTAssertEqual(groupProjected.0, 202)
+        XCTAssertEqual(groupProjected.1, "Me")
+        XCTAssertEqual(groupProjected.2, "Hello group")
+        XCTAssertTrue(groupProjected.3)
+        XCTAssertEqual(groupProjected.4, 1_700_000_005_000)
+        XCTAssertFalse(groupProjected.5)
+    }
+
+    func testChatMessageComposerCanSendRejectsWhitespaceOnlyDrafts() {
+        XCTAssertFalse(ChatMessageComposerView.canSend(""))
+        XCTAssertFalse(ChatMessageComposerView.canSend("   "))
+        XCTAssertFalse(ChatMessageComposerView.canSend("\t\n  \r\n"))
+        XCTAssertTrue(ChatMessageComposerView.canSend("hi"))
+        XCTAssertTrue(ChatMessageComposerView.canSend("  hi  "))
+    }
 }

@@ -110,7 +110,7 @@ enum GroupChatBounds {
 /// (Models.kt) has the same fields; the id is the base chat row's
 /// id (a chat-row sequence number, NOT a UUID — the trunk's
 /// GroupChatEntry.id is a Long for the same reason).
-struct GroupChatEntry: Identifiable, Equatable {
+struct GroupChatEntry: Identifiable, Equatable, ChatTranscriptLine {
     let id: Int64
     let groupId: UUID
     let fromId: UUID?

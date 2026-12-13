@@ -96,6 +96,18 @@ find_framework() {
   fi
 }
 
+# Apply staged wearable verbs & inventory mutations patch if upstream
+# linkpoint-base has not landed it yet (idempotent).
+WEARABLES_PATCH="$REPO_ROOT/docs/linkpoint-base-wearables-and-verbs.patch"
+VIEWER_SESSION_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt"
+if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "interface OutfitRlvaGate" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged wearable verbs patch to $BASE"
+    git -C "$BASE" apply --check "$WEARABLES_PATCH"
+    git -C "$BASE" apply "$WEARABLES_PATCH"
+  fi
+fi
+
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
 cd "$BASE"

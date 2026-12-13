@@ -81,6 +81,18 @@ struct AccountFileStore {
         Self.sanitize(raw, policy: sanitizationPolicy)
     }
 
+    /// Errors thrown by throwing write operations on `AccountFileStore`.
+    enum StoreError: LocalizedError {
+        case rootDirectoryUnavailable
+
+        var errorDescription: String? {
+            switch self {
+            case .rootDirectoryUnavailable:
+                return "Application Support directory is unavailable."
+            }
+        }
+    }
+
     /// Resolve `<root>/linkpoint/<category>/<sanitizedGrid>_<sanitizedName>/`.
     func directory(gridKey: String, name: String) -> URL? {
         guard let root = resolvedRootDirectory() else {
@@ -93,9 +105,27 @@ struct AccountFileStore {
             .appendingPathComponent(account, isDirectory: true)
     }
 
+    /// Resolve `<root>/linkpoint/<category>/<sanitizedAccount>/` for stores
+    /// keyed by a single account segment rather than `<grid>_<name>`.
+    func directory(account: String) -> URL? {
+        guard let root = resolvedRootDirectory() else {
+            return nil
+        }
+        return root
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent(category, isDirectory: true)
+            .appendingPathComponent(sanitize(account), isDirectory: true)
+    }
+
     /// Resolve a file URL inside the account's directory.
     func fileURL(fileName: String, gridKey: String, name: String) -> URL? {
         directory(gridKey: gridKey, name: name)?
+            .appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    /// Resolve a file URL inside a single-segment account's directory.
+    func fileURL(fileName: String, account: String) -> URL? {
+        directory(account: account)?
             .appendingPathComponent(fileName, isDirectory: false)
     }
 
@@ -115,18 +145,48 @@ struct AccountFileStore {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
+    /// Load a UTF-8 text file from a single-segment account directory,
+    /// or `nil` when absent or undecodable as UTF-8.
+    func loadString(fileName: String, account: String) -> String? {
+        guard let url = fileURL(fileName: fileName, account: account) else {
+            return nil
+        }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// Atomically write a UTF-8 text file to an explicit URL, creating parent
+    /// directories as needed and throwing any filesystem error.
+    func writeString(_ text: String, to url: URL) throws {
+        try fileManager.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// Atomically write a UTF-8 text file for a `<grid>_<name>` account,
+    /// creating parent directories as needed and throwing on failure.
+    func saveStringThrowing(_ text: String, fileName: String, gridKey: String, name: String) throws {
+        guard let url = fileURL(fileName: fileName, gridKey: gridKey, name: name) else {
+            throw StoreError.rootDirectoryUnavailable
+        }
+        try writeString(text, to: url)
+    }
+
+    /// Atomically write a UTF-8 text file for a single-segment account,
+    /// creating parent directories as needed and throwing on failure.
+    func saveStringThrowing(_ text: String, fileName: String, account: String) throws {
+        guard let url = fileURL(fileName: fileName, account: account) else {
+            throw StoreError.rootDirectoryUnavailable
+        }
+        try writeString(text, to: url)
+    }
+
     /// Atomically write a UTF-8 text file, creating parent directories as needed.
     @discardableResult
     func saveString(_ text: String, fileName: String, gridKey: String, name: String) -> Bool {
-        guard let url = fileURL(fileName: fileName, gridKey: gridKey, name: name) else {
-            return false
-        }
         do {
-            try fileManager.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try text.write(to: url, atomically: true, encoding: .utf8)
+            try saveStringThrowing(text, fileName: fileName, gridKey: gridKey, name: name)
             return true
         } catch {
             return false
@@ -201,5 +261,66 @@ struct AccountFileStore {
         return fileManager.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
         ).first
+    }
+}
+
+/// Protocol for per-account stores that persist a single file inside
+/// `<root>/linkpoint/<category>/<sanitizedGrid>_<sanitizedName>/<fileName>`.
+protocol AccountSingleFileStore {
+    /// Subdirectory under `linkpoint/` (e.g. `"camera"`, `"privacy"`, `"map"`).
+    static var category: String { get }
+
+    /// File name inside the account directory (e.g. `"camera-presets.txt"`).
+    static var fileName: String { get }
+
+    /// Sanitization policy for path tokens. Defaults to `.preserveUnderscoreRuns`.
+    static var sanitizationPolicy: AccountFileStore.SanitizationPolicy { get }
+}
+
+extension AccountSingleFileStore {
+    static var sanitizationPolicy: AccountFileStore.SanitizationPolicy {
+        .preserveUnderscoreRuns
+    }
+
+    static var fileStore: AccountFileStore {
+        AccountFileStore(category: category, sanitizationPolicy: sanitizationPolicy)
+    }
+
+    /// Resolve the account's directory under Application Support.
+    static func settingsDirectory(gridKey: String, name: String) -> URL? {
+        fileStore.directory(gridKey: gridKey, name: name)
+    }
+
+    /// Resolve the account's settings file URL.
+    static func settingsURL(gridKey: String, name: String) -> URL? {
+        fileStore.fileURL(fileName: fileName, gridKey: gridKey, name: name)
+    }
+
+    /// True when the account has a settings file on disk.
+    static func exists(gridKey: String, name: String) -> Bool {
+        fileStore.exists(fileName: fileName, gridKey: gridKey, name: name)
+    }
+
+    /// Sanitize a path token using this store's configured policy.
+    static func sanitize(_ raw: String) -> String {
+        fileStore.sanitize(raw)
+    }
+}
+
+/// Protocol for per-account stores that persist a single raw UTF-8 text file.
+protocol AccountTextFileStore: AccountSingleFileStore {}
+
+extension AccountTextFileStore {
+    /// Load the account's settings file text, or `nil` when absent or
+    /// undecodable as UTF-8.
+    static func load(gridKey: String, name: String) -> String? {
+        fileStore.loadString(fileName: fileName, gridKey: gridKey, name: name)
+    }
+
+    /// Atomically save UTF-8 text as the account's settings file, creating
+    /// parent directories as needed.
+    @discardableResult
+    static func save(_ text: String, gridKey: String, name: String) -> Bool {
+        fileStore.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
     }
 }

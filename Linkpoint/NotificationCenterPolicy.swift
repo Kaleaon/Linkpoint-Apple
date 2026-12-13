@@ -8,13 +8,13 @@
 // UNVERIFIED-ON-APPLE (no Xcode).
 import Foundation
 
-public enum NotificationCategory: String, Codable, Equatable {
+public enum NotificationCategory: String, Codable, Equatable, Sendable {
     case actionable = "ACTIONABLE"
     case links = "LINKS"
     case alerts = "ALERTS"
 }
 
-public enum NotificationKind: String, Codable, Equatable {
+public enum NotificationKind: String, Codable, Equatable, Sendable {
     case scriptPermission = "SCRIPT_PERMISSION"
     case webLink = "WEB_LINK"
     case offer = "OFFER"
@@ -22,7 +22,7 @@ public enum NotificationKind: String, Codable, Equatable {
     case simulatorAlert = "SIMULATOR_ALERT"
 }
 
-public enum NotificationStatus: String, Codable, Equatable {
+public enum NotificationStatus: String, Codable, Equatable, Sendable {
     case unread = "UNREAD"
     case read = "READ"
     case resolved = "RESOLVED"
@@ -30,7 +30,7 @@ public enum NotificationStatus: String, Codable, Equatable {
     case expired = "EXPIRED"
 }
 
-public struct NotificationRecord: Codable, Equatable {
+public struct NotificationRecord: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var category: NotificationCategory
     public var kind: NotificationKind
