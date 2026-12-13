@@ -550,7 +550,7 @@ struct LoginView: View {
                                             .padding(.horizontal, 12)
                                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                                             .background(
-                                                selected ? theme.scheme.primary.color : .quaternary,
+                                                selected ? AnyShapeStyle(theme.scheme.primary.color) : AnyShapeStyle(.quaternary),
                                                 in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                                             .foregroundStyle(
                                                 selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color)
