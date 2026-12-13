@@ -182,9 +182,50 @@ final class SessionBridge {
     var waterUnderwater: Bool { renderingSettingsStore.waterUnderwater }
     var waterFogBinding: WaterFogBinding { renderingSettingsStore.waterFogBinding }
     var projectorMaterialBinding: ProjectorMaterialBinding { renderingSettingsStore.projectorMaterialBinding }
+    var spotShadowWinners: Set<Int64> { renderingSettingsStore.spotShadowWinners }
+    var waterGlintBinding: WaterGlintBinding? { renderingSettingsStore.waterGlintBinding }
+    var waterUnderwaterBinding: WaterUnderwaterBinding? { renderingSettingsStore.waterUnderwaterBinding }
+    var projectionTextureWidthProvider: ((UUID) -> Int?)? {
+        get { renderingSettingsStore.projectionTextureWidthProvider }
+        set { renderingSettingsStore.projectionTextureWidthProvider = newValue }
+    }
 
     func setPalette(_ key: String) {
         renderingSettingsStore.setPalette(key)
+    }
+
+    func setShadowDetail(_ level: Int) {
+        renderingSettingsStore.setShadowDetail(level)
+    }
+
+    func updateWaterSettings(_ settings: WaterFogSettings) {
+        renderingSettingsStore.updateWaterSettings(settings)
+    }
+
+    func updateLight(
+        localId: Int64,
+        position: [Double],
+        params: LightParams,
+        image: LightImageParams? = nil,
+        scale: [Double]? = nil,
+        rotation: CameraQuat = .identity,
+        isMoving: Bool = false,
+        isSelected: Bool = false
+    ) {
+        renderingSettingsStore.updateLight(
+            localId: localId,
+            position: position,
+            params: params,
+            image: image,
+            scale: scale,
+            rotation: rotation,
+            isMoving: isMoving,
+            isSelected: isSelected
+        )
+    }
+
+    func clearLights() {
+        renderingSettingsStore.clearLights()
     }
 
     @discardableResult
