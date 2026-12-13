@@ -166,7 +166,7 @@ final class BuildManifestIntegrityPolicyTests: XCTestCase {
         let nsText = text as NSString
         let range = NSRange(location: 0, length: nsText.length)
         return regex.matches(in: text, options: [], range: range).map { match in
-            (1..<match.numberOfRanges).map { idx in
+            (1 ..< match.numberOfRanges).map { idx in
                 let groupRange = match.range(at: idx)
                 return groupRange.location == NSNotFound ? "" : nsText.substring(with: groupRange)
             }

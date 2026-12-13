@@ -7,9 +7,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
@@ -17,7 +17,8 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
 
     private func uuid(_ n: Int) -> UUID {
         UUID(uuidString: String(
-            format: "00000000-0000-4000-8000-%012d", n))!
+            format: "00000000-0000-4000-8000-%012d", n
+        ))!
     }
 
     /// root(1) > Objects(2, user) > Sub(3); Trash(4, type
@@ -58,7 +59,8 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
                 uuid(2): [item(11, 2, 5), item(12, 2, 49), item(13, 2, 7)],
                 uuid(4): [item(14, 4, 5)],
             ],
-            loaded: [uuid(1), uuid(2)])
+            loaded: [uuid(1), uuid(2)]
+        )
     }
 
     func testExactConstantsAndStrings() {
@@ -116,15 +118,20 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
     func testProtectedForBulkGuards() {
         let snap = snapshot()
         XCTAssertTrue(P.isProtectedForBulk(
-            snapshot: snap, folder: snap.folders[uuid(1)]!))
+            snapshot: snap, folder: snap.folders[uuid(1)]!
+        ))
         XCTAssertTrue(P.isProtectedForBulk(
-            snapshot: snap, folder: snap.folders[uuid(4)]!))
+            snapshot: snap, folder: snap.folders[uuid(4)]!
+        ))
         XCTAssertTrue(P.isProtectedForBulk(
-            snapshot: snap, folder: snap.folders[uuid(5)]!))
+            snapshot: snap, folder: snap.folders[uuid(5)]!
+        ))
         XCTAssertTrue(P.isProtectedForBulk(
-            snapshot: snap, folder: snap.folders[uuid(6)]!))
+            snapshot: snap, folder: snap.folders[uuid(6)]!
+        ))
         XCTAssertFalse(P.isProtectedForBulk(
-            snapshot: snap, folder: snap.folders[uuid(2)]!))
+            snapshot: snap, folder: snap.folders[uuid(2)]!
+        ))
     }
 
     func testBulkCapabilitiesIntersection() {
@@ -134,12 +141,14 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
             target: .item(snap.items[uuid(2)]![0]),
             wornWearableIds: [uuid(11)],
             transferableItemIds: [uuid(11)],
-            noCopyItemIds: [uuid(11)])
+            noCopyItemIds: [uuid(11)]
+        )
         let mesh = P.facts(
             snapshot: snap,
             target: .item(snap.items[uuid(2)]![1]),
             attachedIds: [uuid(12)],
-            transferableItemIds: [uuid(12)])
+            transferableItemIds: [uuid(12)]
+        )
         var caps = P.bulkCapabilities(facts: [shirt, mesh])
         XCTAssertEqual(caps.selectedCount, 2)
         XCTAssertTrue(caps.canMove)
@@ -151,7 +160,8 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
         XCTAssertFalse(caps.hasProtectedSelection)
         // A notecard kills wear/detach/share, keeps move/trash.
         let note = P.facts(
-            snapshot: snap, target: .item(snap.items[uuid(2)]![2]))
+            snapshot: snap, target: .item(snap.items[uuid(2)]![2])
+        )
         caps = P.bulkCapabilities(facts: [shirt, note])
         XCTAssertTrue(caps.canMove)
         XCTAssertTrue(caps.canMoveToTrash)
@@ -165,17 +175,20 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
             snapshot: snap,
             target: .item(snap.items[uuid(2)]![0]),
             wornWearableIds: [uuid(11)],
-            mandatoryBodyPartIds: [uuid(11)])
+            mandatoryBodyPartIds: [uuid(11)]
+        )
         XCTAssertFalse(mandatory.canDetach)
         let trashed = P.facts(
             snapshot: snap, target: .item(snap.items[uuid(4)]![0]),
-            transferableItemIds: [uuid(14)])
+            transferableItemIds: [uuid(14)]
+        )
         XCTAssertFalse(trashed.canWearOrAdd)
         XCTAssertFalse(trashed.canMoveToTrash)
         XCTAssertFalse(trashed.canShare)
         // Protected folder poisons move/trash/share only.
         let trash = P.facts(
-            snapshot: snap, target: .folder(snap.folders[uuid(4)]!))
+            snapshot: snap, target: .folder(snap.folders[uuid(4)]!)
+        )
         caps = P.bulkCapabilities(facts: [shirt, trash])
         XCTAssertTrue(caps.hasProtectedSelection)
         XCTAssertFalse(caps.canMove)
@@ -194,33 +207,41 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
             .folder(snap.folders[uuid(2)]!),
         ]
         let eligible = P.eligibleBulkMoveTargets(
-            snapshot: snap, targets: targets).map(\.id)
+            snapshot: snap, targets: targets
+        ).map(\.id)
         XCTAssertFalse(eligible.contains(uuid(2)))
         XCTAssertFalse(eligible.contains(uuid(3)))
         XCTAssertFalse(eligible.contains(uuid(4)))
         XCTAssertTrue(eligible.contains(uuid(1)))
         XCTAssertTrue(P.isValidBulkMoveDestination(
-            snapshot: snap, targets: targets, destinationId: uuid(1)))
+            snapshot: snap, targets: targets, destinationId: uuid(1)
+        ))
         XCTAssertFalse(P.isValidBulkMoveDestination(
-            snapshot: snap, targets: targets, destinationId: uuid(3)))
+            snapshot: snap, targets: targets, destinationId: uuid(3)
+        ))
         XCTAssertFalse(P.isValidBulkMoveDestination(
-            snapshot: snap, targets: targets, destinationId: uuid(4)))
+            snapshot: snap, targets: targets, destinationId: uuid(4)
+        ))
     }
 
     func testExecutionPlanOrderDedupeThrottleAndProtectedBlock() {
         let snap = snapshot()
         let itemFact = P.facts(
-            snapshot: snap, target: .item(snap.items[uuid(2)]![0]))
+            snapshot: snap, target: .item(snap.items[uuid(2)]![0])
+        )
         let folderFact = P.facts(
-            snapshot: snap, target: .folder(snap.folders[uuid(2)]!))
+            snapshot: snap, target: .folder(snap.folders[uuid(2)]!)
+        )
         let protectedFact = P.facts(
-            snapshot: snap, target: .folder(snap.folders[uuid(5)]!))
+            snapshot: snap, target: .folder(snap.folders[uuid(5)]!)
+        )
         // Folders first, duplicate id once, UDP throttle
         // between steps only.
         let plan = P.executionPlan(
             action: .deleteToTrash,
             facts: [itemFact, folderFact, itemFact, protectedFact],
-            transport: .udpFallback)
+            transport: .udpFallback
+        )
         XCTAssertEqual(plan.steps.map(\.id), [uuid(2), uuid(5), uuid(11)])
         XCTAssertEqual(plan.steps.map(\.delayBeforeMs), [0, 50, 50])
         XCTAssertEqual(plan.steps.map(\.blockedProtected),
@@ -230,11 +251,13 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
         // AIS move: no pacing. Wear always paces.
         let ais = P.executionPlan(
             action: .move, facts: [folderFact, itemFact],
-            transport: .ais)
+            transport: .ais
+        )
         XCTAssertEqual(ais.steps.map(\.delayBeforeMs), [0, 0])
         let wear = P.executionPlan(
             action: .wearOrAdd, facts: [itemFact, itemFact],
-            transport: .ais)
+            transport: .ais
+        )
         XCTAssertEqual(wear.total, 1)
         // Fold: protected fails without dispatch, other
         // failures do not abort the rest.
@@ -251,24 +274,30 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
     func testSummaryShapesAndAfterResultSelection() {
         XCTAssertEqual(
             InventoryBulkResult(succeeded: 3).summary(action: .move),
-            "Moved 3 items.")
+            "Moved 3 items."
+        )
         XCTAssertEqual(
             InventoryBulkResult(succeeded: 1).summary(action: .share),
-            "Shared 1 item.")
+            "Shared 1 item."
+        )
         XCTAssertEqual(
             InventoryBulkResult(failed: 2).summary(action: .detach),
-            "Failed for 2 items.")
+            "Failed for 2 items."
+        )
         XCTAssertEqual(
             InventoryBulkResult().summary(action: .move),
-            "No items were changed.")
+            "No items were changed."
+        )
         let state = InventoryMultiSelectState()
             .entered().selectedAll(visibleIds: [uuid(11), uuid(12)])
         let partial = state.afterBulkResult(InventoryBulkResult(
-            succeeded: 1, failed: 1, failedIds: [uuid(12)]))
+            succeeded: 1, failed: 1, failedIds: [uuid(12)]
+        ))
         XCTAssertTrue(partial.isMultiSelectMode)
         XCTAssertEqual(partial.selectedIds, [uuid(12)])
         let done = state.afterBulkResult(
-            InventoryBulkResult(succeeded: 2))
+            InventoryBulkResult(succeeded: 2)
+        )
         XCTAssertFalse(done.isMultiSelectMode)
         XCTAssertEqual(done.selectedCount, 0)
     }
@@ -277,7 +306,8 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
         let snap = snapshot()
         let targets = P.resolveSelectedTargets(
             snapshot: snap,
-            selectedIds: [uuid(11), uuid(99), uuid(2), uuid(11)])
+            selectedIds: [uuid(11), uuid(99), uuid(2), uuid(11)]
+        )
         XCTAssertEqual(targets.map(\.id), [uuid(11), uuid(2)])
         // Protected folders never enter execution targets.
         let state = InventoryMultiSelectState().entered()
@@ -297,11 +327,13 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
         let snap = snapshot()
         let fact = P.facts(
             snapshot: snap, target: .item(snap.items[uuid(2)]![0]),
-            transferableItemIds: [uuid(11)])
+            transferableItemIds: [uuid(11)]
+        )
         let caps = P.bulkCapabilities(facts: [fact])
         let bar = P.bulkBarPlan(
             state: on, capabilities: caps,
-            visibleIds: [uuid(11), uuid(12)], isRunning: false)
+            visibleIds: [uuid(11), uuid(12)], isRunning: false
+        )
         XCTAssertTrue(bar.isVisible)
         XCTAssertEqual(bar.countText, "1 selected")
         XCTAssertEqual(bar.enabledActions,
@@ -312,16 +344,19 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
         XCTAssertTrue(bar.respectsSafeArea)
         let running = P.bulkBarPlan(
             state: on, capabilities: caps,
-            visibleIds: [uuid(11)], isRunning: true)
+            visibleIds: [uuid(11)], isRunning: true
+        )
         XCTAssertEqual(running.enabledActions, [])
         XCTAssertFalse(running.clearEnabled)
         XCTAssertEqual(
             P.rowAccessibilityLabel(name: "Shirt", isSelected: true,
                                     inMultiSelectMode: true),
-            "Shirt, selected")
+            "Shirt, selected"
+        )
         XCTAssertEqual(
             P.rowAccessibilityLabel(name: "Shirt", isSelected: false,
                                     inMultiSelectMode: false),
-            "Shirt")
+            "Shirt"
+        )
     }
 }

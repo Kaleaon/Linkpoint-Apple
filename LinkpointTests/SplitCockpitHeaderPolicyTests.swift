@@ -7,9 +7,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SplitCockpitHeaderPolicyTests: XCTestCase {
@@ -42,15 +42,18 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.areaSearchRoute(cockpitDocked: true,
                               hasPaneOpener: true),
-            .dockedPane(.objects))
+            .dockedPane(.objects)
+        )
         XCTAssertEqual(
             P.areaSearchRoute(cockpitDocked: false,
                               hasPaneOpener: true),
-            .moreDestination("AREA_SEARCH"))
+            .moreDestination("AREA_SEARCH")
+        )
         XCTAssertEqual(
             P.areaSearchRoute(cockpitDocked: true,
                               hasPaneOpener: false),
-            .moreDestination("AREA_SEARCH"))
+            .moreDestination("AREA_SEARCH")
+        )
     }
 
     func testBadgeCountOnlyChatAndPeople() {
@@ -128,43 +131,54 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertEqual(P.voiceLabel(.init(state: .connected)),
                        "Live")
         XCTAssertEqual(P.voiceLabel(.init(
-            state: .connected, microphoneMuted: true)), "Muted")
+            state: .connected, microphoneMuted: true
+        )), "Muted")
         XCTAssertEqual(P.voiceLabel(.init(
             state: .connected, speakingCount: 2,
-            microphoneMuted: true)), "Live (2)")
+            microphoneMuted: true
+        )), "Live (2)")
         XCTAssertEqual(P.voiceLabel(.init(
             state: .connected, speakingCount: 2,
-            pttEnabled: true)), "PTT")
+            pttEnabled: true
+        )), "PTT")
         XCTAssertEqual(P.voiceLabel(.init(
             state: .connected, listenOnly: true,
-            pttEnabled: true)), "Listen")
+            pttEnabled: true
+        )), "Listen")
         XCTAssertEqual(P.voiceLabel(.init(
             state: .connected, listenOnly: true,
-            moderatorMuted: true)), "Mod Muted")
+            moderatorMuted: true
+        )), "Mod Muted")
         XCTAssertEqual(P.voiceLabel(.init(
             state: .connected, moderatorMuted: true,
-            activeCallLabel: "  Call with Ann ")),
-                       "Call with Ann")
+            activeCallLabel: "  Call with Ann "
+        )),
+        "Call with Ann")
         XCTAssertEqual(P.voiceLabel(.init(
-            state: .connected, activeCallLabel: "   ")), "Live")
+            state: .connected, activeCallLabel: "   "
+        )), "Live")
     }
 
     func testVoiceIconAndTone() {
         XCTAssertEqual(P.voiceIcon(.init(state: .connected)), .mic)
         XCTAssertEqual(P.voiceIcon(.init(
-            state: .connected, microphoneMuted: true)), .micOff)
+            state: .connected, microphoneMuted: true
+        )), .micOff)
         XCTAssertEqual(P.voiceIcon(.init(
             state: .connected, activeCallLabel: "Ann",
-            microphoneMuted: true)), .call)
+            microphoneMuted: true
+        )), .call)
         XCTAssertEqual(P.voiceIcon(.init(state: .connecting)),
                        .connecting)
         XCTAssertEqual(P.voiceIcon(.init(state: .failed)), .idle)
         XCTAssertEqual(P.voiceTone(.init(state: .connected)), .live)
         XCTAssertEqual(P.voiceTone(.init(
             state: .connected, pttEnabled: true,
-            pttActive: true)), .live)
+            pttActive: true
+        )), .live)
         XCTAssertEqual(P.voiceTone(.init(
-            state: .connected, listenOnly: true)), .neutral)
+            state: .connected, listenOnly: true
+        )), .neutral)
         XCTAssertEqual(P.voiceTone(.init(state: .failed)), .failed)
         XCTAssertEqual(P.voiceTone(.init(state: .idle)), .neutral)
     }
@@ -173,13 +187,16 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         let inputs = P.VoiceInputs(state: .connected)
         XCTAssertEqual(P.voiceHeaderPlan(
             hostPresent: false, collapseSecondary: false,
-            inputs: inputs).placement, .none)
+            inputs: inputs
+        ).placement, .none)
         XCTAssertEqual(P.voiceHeaderPlan(
             hostPresent: false, collapseSecondary: true,
-            inputs: inputs).placement, .none)
+            inputs: inputs
+        ).placement, .none)
         let inline = P.voiceHeaderPlan(
             hostPresent: true, collapseSecondary: false,
-            inputs: inputs)
+            inputs: inputs
+        )
         XCTAssertEqual(inline.placement, .inlineButton)
         XCTAssertEqual(inline.buttonIdentifier,
                        "topbar_voice_status_button")
@@ -188,7 +205,8 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertEqual(inline.minTarget, 48)
         let menu = P.voiceHeaderPlan(
             hostPresent: true, collapseSecondary: true,
-            inputs: inputs)
+            inputs: inputs
+        )
         XCTAssertEqual(menu.placement, .overflowMenuItem)
         XCTAssertEqual(menu.menuItemLabel, "Voice (Live)")
         XCTAssertEqual(menu.menuItemIdentifier,
@@ -207,11 +225,14 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
 
     func testShellChromePlans() {
         XCTAssertTrue(P.pipBoyTelemetryVisible(
-            isWide: true, keyboardVisible: false))
+            isWide: true, keyboardVisible: false
+        ))
         XCTAssertTrue(P.pipBoyTelemetryVisible(
-            isWide: false, keyboardVisible: false))
+            isWide: false, keyboardVisible: false
+        ))
         XCTAssertFalse(P.pipBoyTelemetryVisible(
-            isWide: true, keyboardVisible: true))
+            isWide: true, keyboardVisible: true
+        ))
         XCTAssertEqual(P.pipBoyTelemetryIdentifier,
                        "shell_pipboy_telemetry_bar")
         let menu = P.win95MenuBarTextPlan
