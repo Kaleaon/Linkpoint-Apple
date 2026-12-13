@@ -52,14 +52,21 @@ struct GridSearchView: View {
     // MARK: - Tabs & search input
 
     private var tabPicker: some View {
-        Picker("Search Category", selection: $selectedTab) {
-            ForEach(GridSearchTab.allCases) { tab in
-                Text(tab.title).tag(tab)
-            }
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 44)
+        ThemedSegmentedSubViewBar(
+            entries: GridSearchTab.allCases.map {
+                SubViewEntry(id: $0.rawValue, label: $0.title)
+            },
+            selectedId: selectedTab.rawValue,
+            onSelect: { id in
+                if let next = GridSearchTab(rawValue: id) {
+                    selectedTab = next
+                }
+            },
+            hideOnLcars: true,
+            isLcarsPack: theme.layout.navChrome == .lcarsSplitFrame,
+            uppercaseHeaders: theme.layout.uppercaseHeaders
+        )
+        .padding(.horizontal, 12)
         .accessibilityLabel("Grid search category: Places, People, Events, or Groups")
     }
 
@@ -114,9 +121,7 @@ struct GridSearchView: View {
                         emptyStateRow("No places found. Try a region or parcel name.")
                     } else {
                         ForEach(teleportStore.gridSearchResults.places) { place in
-                            Button {
-                                activeInspector = .place(place)
-                            } label: {
+                            HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(place.name)
                                         .linkpointFont(.headline)
@@ -124,8 +129,14 @@ struct GridSearchView: View {
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                SearchResultActionButton(label: "Details") {
+                                    activeInspector = .place(place)
+                                }
                             }
+                            .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeInspector = .place(place) }
                             .accessibilityLabel(GridSearchAccessibility.placeLabel(place))
                         }
                     }
@@ -135,28 +146,29 @@ struct GridSearchView: View {
                         emptyStateRow("No residents found. Try another name.")
                     } else {
                         ForEach(teleportStore.gridSearchResults.people) { person in
-                            Button {
-                                activeInspector = .person(person)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(person.displayName)
-                                            .linkpointFont(.headline)
-                                        Text(person.isOnline ? "Online" : "Offline")
-                                            .linkpointFont(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if person.isFriend {
-                                        Text("Friend")
-                                            .linkpointFont(.caption)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(.quaternary, in: Capsule())
-                                    }
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(person.displayName)
+                                        .linkpointFont(.headline)
+                                    Text(person.isOnline ? "Online" : "Offline")
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .frame(minHeight: 44)
+                                Spacer()
+                                if person.isFriend {
+                                    Text("Friend")
+                                        .linkpointFont(.caption)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(.quaternary, in: Capsule())
+                                }
+                                SearchResultActionButton(label: "Details") {
+                                    activeInspector = .person(person)
+                                }
                             }
+                            .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeInspector = .person(person) }
                             .accessibilityLabel(GridSearchAccessibility.personLabel(person))
                         }
                     }
@@ -166,9 +178,7 @@ struct GridSearchView: View {
                         emptyStateRow("No events found. Try another topic or region.")
                     } else {
                         ForEach(teleportStore.gridSearchResults.events) { event in
-                            Button {
-                                activeInspector = .event(event)
-                            } label: {
+                            HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(event.name)
                                         .linkpointFont(.headline)
@@ -176,8 +186,14 @@ struct GridSearchView: View {
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                SearchResultActionButton(label: "Details") {
+                                    activeInspector = .event(event)
+                                }
                             }
+                            .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeInspector = .event(event) }
                             .accessibilityLabel(GridSearchAccessibility.eventLabel(event))
                         }
                     }
@@ -187,28 +203,29 @@ struct GridSearchView: View {
                         emptyStateRow("No groups found. Try another group name.")
                     } else {
                         ForEach(teleportStore.gridSearchResults.groups) { group in
-                            Button {
-                                activeInspector = .group(group)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(group.name)
-                                            .linkpointFont(.headline)
-                                        Text("\(group.memberCount) members · \(group.openEnrollment ? (group.membershipFee > 0 ? "L$ \(group.membershipFee) fee" : "Free to join") : "Invite only")")
-                                            .linkpointFont(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if group.isMember {
-                                        Text("Member")
-                                            .linkpointFont(.caption)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(.quaternary, in: Capsule())
-                                    }
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(group.name)
+                                        .linkpointFont(.headline)
+                                    Text("\(group.memberCount) members · \(group.openEnrollment ? (group.membershipFee > 0 ? "L$ \(group.membershipFee) fee" : "Free to join") : "Invite only")")
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .frame(minHeight: 44)
+                                Spacer()
+                                if group.isMember {
+                                    Text("Member")
+                                        .linkpointFont(.caption)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(.quaternary, in: Capsule())
+                                }
+                                SearchResultActionButton(label: "Inspect") {
+                                    activeInspector = .group(group)
+                                }
                             }
+                            .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeInspector = .group(group) }
                             .accessibilityLabel(GridSearchAccessibility.groupLabel(group))
                         }
                     }

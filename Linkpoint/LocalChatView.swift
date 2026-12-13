@@ -19,6 +19,9 @@ struct LocalChatView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     var onMessageSent: (() -> Void)? = nil
 
+    @State private var coalescer = ChatAnnouncementCoalescer()
+    @State private var announceTask: Task<Void, Never>?
+
     private var entries: [LocalChatEntry] {
         socialChatStore.localChatEntries
     }
@@ -71,12 +74,46 @@ struct LocalChatView: View {
         .accessibilityIdentifier("local_chat_view")
         .onAppear {
             socialChatStore.refreshGroupChat()
+            // Establish high-water mark so existing scrollback is never
+            // re-announced on mount.
+            _ = coalescer.ingest(entries.map(\.accessibleEntry))
+        }
+        .onDisappear {
+            announceTask?.cancel()
+            announceTask = nil
+        }
+        .onChange(of: entries.last?.id) { _, _ in
+            ingestAndScheduleAnnouncement()
+        }
+        .onChange(of: entries.count) { _, _ in
+            ingestAndScheduleAnnouncement()
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { break }
                 socialChatStore.refreshGroupChat()
+            }
+        }
+    }
+
+    private func ingestAndScheduleAnnouncement() {
+        let added = coalescer.ingest(entries.map(\.accessibleEntry))
+        guard added || coalescer.hasPending else { return }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
+            LinkpointAccessibilityAnnouncer.announcePolite(immediate)
+            return
+        }
+        let delayMs = coalescer.remainingDelayMs(nowMs: nowMs)
+        guard delayMs > 0 else { return }
+        announceTask?.cancel()
+        announceTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+            guard !Task.isCancelled else { return }
+            let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            if let text = coalescer.flush(nowMs: flushNowMs, force: true) {
+                LinkpointAccessibilityAnnouncer.announcePolite(text)
             }
         }
     }
