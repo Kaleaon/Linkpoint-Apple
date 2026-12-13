@@ -45,7 +45,6 @@
 import Foundation
 
 public enum LitBlendMaterialPolicy {
-
     public typealias AlphaMode = GpuSkinningPolicy.AlphaMode
 
     // MARK: - Lit variant (Materials.LitMaterial.litVariant)
@@ -203,7 +202,8 @@ public enum LitBlendMaterialPolicy {
         }
         if thermalThrottled {
             return AllowDecision(
-                allowed: false, reason: .thermalThrottled)
+                allowed: false, reason: .thermalThrottled
+            )
         }
         return AllowDecision(allowed: true, reason: .none)
     }
@@ -276,10 +276,12 @@ public enum LitBlendMaterialPolicy {
             return ParsedTransparency(mode: .default, recognized: true)
         case "twopassesoneside", "two_passes_one_side":
             return ParsedTransparency(
-                mode: .twoPassesOneSide, recognized: true)
+                mode: .twoPassesOneSide, recognized: true
+            )
         case "twopassestwosides", "two_passes_two_sides":
             return ParsedTransparency(
-                mode: .twoPassesTwoSides, recognized: true)
+                mode: .twoPassesTwoSides, recognized: true
+            )
         default:
             return ParsedTransparency(mode: .default, recognized: false)
         }
@@ -304,7 +306,8 @@ public enum LitBlendMaterialPolicy {
         blending: "transparent", depthWrite: false,
         transparency: .default, premultipliedAlpha: true,
         requires: ["uv0", "tangents"],
-        isCoreMaterial: true, maxCachedInstances: 256)
+        isCoreMaterial: true, maxCachedInstances: 256
+    )
 
     /// prim_lit_skinned_blend: optional material for rigged
     /// translucent hair/garments, smaller cache bound.
@@ -313,7 +316,8 @@ public enum LitBlendMaterialPolicy {
         blending: "transparent", depthWrite: false,
         transparency: .default, premultipliedAlpha: true,
         requires: ["uv0", "tangents", "boneIndices", "boneWeights"],
-        isCoreMaterial: false, maxCachedInstances: 128)
+        isCoreMaterial: false, maxCachedInstances: 128
+    )
 
     // MARK: - Alpha math (applyLitParams + premultiply)
 
@@ -366,7 +370,8 @@ public enum LitBlendMaterialPolicy {
                 colorR: colorR, colorG: colorG, colorB: colorB,
                 colorA: colorA, textureNative: textureNative,
                 roughness: roughness, metallic: metallic,
-                doubleSided: doubleSided)
+                doubleSided: doubleSided
+            )
         }
     }
 

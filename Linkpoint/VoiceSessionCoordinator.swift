@@ -55,7 +55,6 @@ enum VoiceSessionStateValue: String, Equatable {
 /// `"true"` whenever `noiseSuppressionLevel > nsNone` (0), paired with iOS
 /// `VoiceProcessingIO`.
 enum VoiceProcessingConstraintMapper {
-
     static func processing(from settings: VoiceProcessingSettingsValue) -> VoiceParityPolicy.Processing {
         let clamped = settings.clamped()
         return VoiceParityPolicy.Processing(
@@ -90,7 +89,6 @@ enum VoiceProcessingConstraintMapper {
 /// and region auto-rejoin, foreground-only background suspension/resume,
 /// spatial pose deduplication, and single-source reactive mute / push-to-talk.
 final class VoiceParityCoordinator {
-
     struct PendingParcel: Equatable {
         var parcelLocalId: Int
         var channelUri: String

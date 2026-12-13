@@ -6,17 +6,17 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class VoiceControllerMirrorPolicyTests: XCTestCase {
-
     func testNineChannels() {
         XCTAssertEqual(VoiceMirrorChannel.allCases.count, 9)
         XCTAssertTrue(
-            VoiceMirrorChannel.allCases.contains(.audioSessionSuspended))
+            VoiceMirrorChannel.allCases.contains(.audioSessionSuspended)
+        )
     }
 
     func testCommitAcceptsCurrentAndRejectsStaleSequence() {
@@ -90,13 +90,16 @@ final class VoiceControllerMirrorPolicyTests: XCTestCase {
         let gate = VoiceMirrorGate()
         let id = gate.beginSession(sessionId: "s1")!
         XCTAssertTrue(gate.commitParcelVoice(
-            id, sequence: 1, channelUri: "sip:parcel@example"))
+            id, sequence: 1, channelUri: "sip:parcel@example"
+        ))
         XCTAssertEqual(gate.currentChannelUri(), "sip:parcel@example")
         XCTAssertTrue(gate.commitParcelVoice(
-            id, sequence: 2, channelUri: nil))
+            id, sequence: 2, channelUri: nil
+        ))
         XCTAssertNil(gate.currentChannelUri())
         XCTAssertTrue(gate.commitParcelVoice(
-            id, sequence: 3, channelUri: ""))
+            id, sequence: 3, channelUri: ""
+        ))
         XCTAssertNil(gate.currentChannelUri())
     }
 

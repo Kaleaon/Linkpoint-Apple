@@ -64,33 +64,33 @@ struct GlowSettingsView: View {
 
     var body: some View {
         Form {
-                Section {
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Glow.glowBloom.localized(in: locale),
-                        isOn: Binding(
-                            get: { renderingSettingsStore.glowOn },
-                            set: { renderingSettingsStore.setGlowOn($0) }
-                        ),
-                        summary: renderingSettingsStore.glowOn
-                            ? "Glowing faces bloom — bright faces soften into the scene"
-                            : "Off — no bloom post-processing"
-                    )
-                } header: {
-                    Text(L10n.Shell.Glow.graphics.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    // The honest mismatch, in the user's face, not
-                    // in a doc: the bloom threshold fires on any
-                    // pixel over 1.0, not only glowing faces. The
-                    // materials stay at or below 1.0 without glow,
-                    // so in practice this blooms glowing faces —
-                    // on-device tuning is still owed.
-                    Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
-                        .linkpointFont(.footnote)
-                }
+            Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Glow.glowBloom.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.glowOn },
+                        set: { renderingSettingsStore.setGlowOn($0) }
+                    ),
+                    summary: renderingSettingsStore.glowOn
+                        ? "Glowing faces bloom — bright faces soften into the scene"
+                        : "Off — no bloom post-processing"
+                )
+            } header: {
+                Text(L10n.Shell.Glow.graphics.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                // The honest mismatch, in the user's face, not
+                // in a doc: the bloom threshold fires on any
+                // pixel over 1.0, not only glowing faces. The
+                // materials stay at or below 1.0 without glow,
+                // so in practice this blooms glowing faces —
+                // on-device tuning is still owed.
+                Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
+                    .linkpointFont(.footnote)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointSheetChrome(title: L10n.Shell.Glow.glowBloom)
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(title: L10n.Shell.Glow.glowBloom)
     }
 }

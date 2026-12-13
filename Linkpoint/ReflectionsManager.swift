@@ -149,7 +149,7 @@ struct ReflectionsEngine {
 final class ReflectionsManager {
     /// The cubemap texture feeding IndirectLight.reflections
     /// (and both water binds), or nil while unavailable.
-    private(set) var reflections: AnyObject? = nil
+    private(set) var reflections: AnyObject?
     /// The current skybox — the cubemap skybox once
     /// installed, the flat-colour skybox before that. The
     /// caller installs this on the scene after `update`
@@ -157,10 +157,10 @@ final class ReflectionsManager {
     private(set) var skybox: AnyObject?
     /// A replaced reflections cubemap, destroyed once all
     /// consumers have rebound (see `destroyRetired`).
-    private var retiredTexture: AnyObject? = nil
+    private var retiredTexture: AnyObject?
     /// The SH fingerprint of the installed cubemap, or nil
     /// before the first build / after teardown.
-    private(set) var lastFingerprint: Int64? = nil
+    private(set) var lastFingerprint: Int64?
     private var formatChecked = false
     private var formatSupportedCached = false
 

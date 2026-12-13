@@ -90,10 +90,8 @@ final class WorldKeyCommandResponderView: UIView {
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled = Set<UIPress>()
-        for press in presses {
-            if !forwardPress(press, action: .down) {
-                unhandled.insert(press)
-            }
+        for press in presses where !forwardPress(press, action: .down) {
+            unhandled.insert(press)
         }
         if !unhandled.isEmpty {
             super.pressesBegan(unhandled, with: event)
@@ -102,10 +100,8 @@ final class WorldKeyCommandResponderView: UIView {
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled = Set<UIPress>()
-        for press in presses {
-            if !forwardPress(press, action: .up) {
-                unhandled.insert(press)
-            }
+        for press in presses where !forwardPress(press, action: .up) {
+            unhandled.insert(press)
         }
         if !unhandled.isEmpty {
             super.pressesEnded(unhandled, with: event)
@@ -114,10 +110,8 @@ final class WorldKeyCommandResponderView: UIView {
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled = Set<UIPress>()
-        for press in presses {
-            if !forwardPress(press, action: .up) {
-                unhandled.insert(press)
-            }
+        for press in presses where !forwardPress(press, action: .up) {
+            unhandled.insert(press)
         }
         if !unhandled.isEmpty {
             super.pressesCancelled(unhandled, with: event)

@@ -168,7 +168,7 @@ struct ThermalPowerSnapshot: Equatable {
             || power.osPowerSaveMode
             || isThermalProtectionActive
             || (!power.isCharging
-                && (1...DevicePowerState.lowBatteryThresholdPercent).contains(power.batteryPercent))
+                && (1 ... DevicePowerState.lowBatteryThresholdPercent).contains(power.batteryPercent))
     }
 }
 

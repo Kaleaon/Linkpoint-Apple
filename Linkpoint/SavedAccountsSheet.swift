@@ -56,16 +56,16 @@ struct SavedAccountsSheet: View {
     }
 
     private var content: some View {
-            // Mirror cycle 343: the presence half of Android's
-            // AltAccountSwitcherDialog sits above the saved
-            // accounts list — status quick-picker + Auto-Reply
-            // entry, same dialog, same order as Android. One
-            // wrapping VStack (not two NavigationStack children:
-            // a TupleView root would overlay the two).
-            VStack(alignment: .leading, spacing: 12) {
-                AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
-                Divider()
-                Group {
+        // Mirror cycle 343: the presence half of Android's
+        // AltAccountSwitcherDialog sits above the saved
+        // accounts list — status quick-picker + Auto-Reply
+        // entry, same dialog, same order as Android. One
+        // wrapping VStack (not two NavigationStack children:
+        // a TupleView root would overlay the two).
+        VStack(alignment: .leading, spacing: 12) {
+            AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
+            Divider()
+            Group {
                 if lifecycleStore.savedProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(L10n.Shell.SavedAccounts.signInWithRememberChecked.key)
@@ -94,23 +94,23 @@ struct SavedAccountsSheet: View {
                     .listStyle(.plain)
                 }
             }
-            }
-            // Mirror cycle 343: the sheet now carries both halves
-            // of Android's "Presence & Switch Alt" dialog.
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Presence & Saved Accounts")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) { dismiss() }
-                    }
+        }
+        // Mirror cycle 343: the sheet now carries both halves
+        // of Android's "Presence & Switch Alt" dialog.
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle("Presence & Saved Accounts")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
             }
-            .sheet(isPresented: $showingPresenceSettings) {
-                PresenceSettingsView(config: socialChatStore.presenceConfig)
-            }
+        }
+        .sheet(isPresented: $showingPresenceSettings) {
+            PresenceSettingsView(config: socialChatStore.presenceConfig)
+        }
     }
 
     /// Android's `isActive` rule (PresenceAndLogsUi.kt): the

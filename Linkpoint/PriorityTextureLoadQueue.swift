@@ -44,7 +44,6 @@ enum TexturePriorityTier {
 
 /// Deduplicated priority queue for texture uploads and upgrades.
 final class PriorityTextureLoadQueue {
-
     /// One queued upload request. Ordered by tier, then distance
     /// squared, then generation (oldest first on ties).
     struct Request: Comparable {
@@ -117,7 +116,8 @@ final class PriorityTextureLoadQueue {
         let req = Request(
             id: id, priorityTier: mergedTier, distanceSq: safeDistSq,
             targetMaxDimension: mergedTarget, highPriority: mergedHigh,
-            generation: gen)
+            generation: gen
+        )
         latestById[id] = req
         heapPush(req)
     }

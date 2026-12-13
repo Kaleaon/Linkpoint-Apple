@@ -122,7 +122,8 @@ enum CameraInsideAlphaPolicy {
         }
         if !shaderPaths.contains("prim_blend") { return false }
         let inverse = CameraQuat(
-            x: -worldRot.x, y: -worldRot.y, z: -worldRot.z, w: worldRot.w)
+            x: -worldRot.x, y: -worldRot.y, z: -worldRot.z, w: worldRot.w
+        )
         let local = inverse.rotate(eye - center)
         return abs(local.x) <= halfExtents.x + nearMargin
             && abs(local.y) <= halfExtents.y + nearMargin
@@ -167,6 +168,7 @@ enum RenderPoolBudgetSplit {
     static func textureCapMb(effectiveMb: Int) -> Int {
         min(max(effectiveMb / 2, 32), 256)
     }
+
     static func geometryCapMb(effectiveMb: Int) -> Int {
         min(max(effectiveMb / 3, 32), 192)
     }

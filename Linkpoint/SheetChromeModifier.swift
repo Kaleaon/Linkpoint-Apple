@@ -121,15 +121,15 @@ struct SheetChromeModifier: ViewModifier {
     func body(content: Content) -> some View {
         if embeddedInNavigationStack {
             titled(content)
-                #if os(iOS)
+            #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                #endif
+            #endif
         } else {
             NavigationStack {
                 titled(content)
-                    #if os(iOS)
+                #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
-                    #endif
+                #endif
                     .toolbar {
                         if showsDismissButton {
                             ToolbarItem(placement: dismissPlacement) {

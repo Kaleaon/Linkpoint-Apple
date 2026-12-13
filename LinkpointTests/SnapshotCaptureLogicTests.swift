@@ -6,13 +6,12 @@ import Foundation
 import XCTest
 
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SnapshotCaptureLogicTests: XCTestCase {
-
     // MARK: - Framing Geometry (Crop & Fit)
 
     func testComputeTargetDimensionsForAllPresets() {

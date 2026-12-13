@@ -6,13 +6,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class MoreViewsModelsTests: XCTestCase {
-
     // MARK: - CalendarEventDraft & GroupIcs invite export
 
     func testCalendarEventDraftBuildsValidRfc5545Invite() {
@@ -56,30 +55,30 @@ final class MoreViewsModelsTests: XCTestCase {
     }
 
     #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
-    func testCalendarEventIcsTransferableWritesTemporaryFile() throws {
-        let start = Date(timeIntervalSince1970: 1_765_555_200)
-        let draft = CalendarEventDraft(
-            uid: "export-test@linkpoint",
-            title: "Grid Town Hall",
-            startDate: start,
-            durationMinutes: 60,
-            location: "secondlife://Welcome%20Hub/128/128/25",
-            reminderMinutes: nil
-        )
-        let transferable = CalendarEventIcsTransferable(draft: draft)
-        XCTAssertTrue(transferable.canExport)
+        func testCalendarEventIcsTransferableWritesTemporaryFile() throws {
+            let start = Date(timeIntervalSince1970: 1_765_555_200)
+            let draft = CalendarEventDraft(
+                uid: "export-test@linkpoint",
+                title: "Grid Town Hall",
+                startDate: start,
+                durationMinutes: 60,
+                location: "secondlife://Welcome%20Hub/128/128/25",
+                reminderMinutes: nil
+            )
+            let transferable = CalendarEventIcsTransferable(draft: draft)
+            XCTAssertTrue(transferable.canExport)
 
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("linkpoint-ics-test-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-ics-test-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let fileURL = try transferable.writeTemporaryIcsFile(now: start, directory: tempDir)
-        XCTAssertEqual(fileURL.lastPathComponent, "Grid-Town-Hall.ics")
-        let contents = try String(contentsOf: fileURL, encoding: .utf8)
-        XCTAssertTrue(contents.contains("SUMMARY:Grid Town Hall\r\n"))
-        XCTAssertFalse(contents.contains("BEGIN:VALARM"))
-    }
+            let fileURL = try transferable.writeTemporaryIcsFile(now: start, directory: tempDir)
+            XCTAssertEqual(fileURL.lastPathComponent, "Grid-Town-Hall.ics")
+            let contents = try String(contentsOf: fileURL, encoding: .utf8)
+            XCTAssertTrue(contents.contains("SUMMARY:Grid Town Hall\r\n"))
+            XCTAssertFalse(contents.contains("BEGIN:VALARM"))
+        }
     #endif
 
     // MARK: - LocalContactsStore CRUD & Search

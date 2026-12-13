@@ -61,7 +61,6 @@ enum SlashCommandAction: Equatable {
 /// (blank line, or a command with a missing required argument) and
 /// the composer keeps the text.
 enum SlashCommandParser {
-
     static func parse(_ raw: String, range: RadarChatRange = .say) -> SlashCommandAction? {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return nil }
@@ -72,7 +71,7 @@ enum SlashCommandParser {
         let cmdToken: String
         let argText: String
         if let spaceIdx = trimmed.firstIndex(of: " ") {
-            cmdToken = String(trimmed[trimmed.index(after: trimmed.startIndex)..<spaceIdx]).lowercased()
+            cmdToken = String(trimmed[trimmed.index(after: trimmed.startIndex) ..< spaceIdx]).lowercased()
             argText = String(trimmed[trimmed.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespaces)
         } else {
             cmdToken = String(trimmed.dropFirst()).lowercased()
@@ -118,7 +117,7 @@ enum SlashCommandParser {
     private static func parseLocalChatCommandFallback(_ trimmed: String, range: RadarChatRange) -> SlashCommandAction? {
         if trimmed.hasPrefix("/") {
             if let spaceIdx = trimmed.firstIndex(of: " ") {
-                let channelToken = String(trimmed[trimmed.index(after: trimmed.startIndex)..<spaceIdx])
+                let channelToken = String(trimmed[trimmed.index(after: trimmed.startIndex) ..< spaceIdx])
                 if let channel = Int(channelToken) {
                     let body = String(trimmed[trimmed.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespaces)
                     if body.isEmpty { return nil }
@@ -138,7 +137,8 @@ enum SlashCommandParser {
         if argText.range(of: "://", options: .caseInsensitive) != nil,
            let dest = SlurlParser.parseUrl(argText) {
             return .teleportDestination(
-                regionName: dest.region, x: Float(dest.x), y: Float(dest.y), z: Float(dest.z))
+                regionName: dest.region, x: Float(dest.x), y: Float(dest.y), z: Float(dest.z)
+            )
         }
 
         // 2. Numeric local coordinates: "/tp 128 128 30", "/tp 128,128,30",
@@ -146,10 +146,11 @@ enum SlashCommandParser {
         let numericTokens = argText.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == "/" })
             .map(String.init).filter { !$0.isEmpty }
         let numericValues = numericTokens.compactMap { Float($0) }
-        if (2...3).contains(numericTokens.count), numericValues.count == numericTokens.count {
+        if (2 ... 3).contains(numericTokens.count), numericValues.count == numericTokens.count {
             return .teleportLocalCoords(
                 x: numericValues[0], y: numericValues[1],
-                z: numericValues.count > 2 ? numericValues[2] : nil)
+                z: numericValues.count > 2 ? numericValues[2] : nil
+            )
         }
 
         // 3. "RegionName/x/y/z" or "RegionName/x/y".
@@ -170,12 +171,12 @@ enum SlashCommandParser {
             let prev = Float(spaceTokens[spaceTokens.count - 2])
             let prev2 = spaceTokens.count >= 4 ? Float(spaceTokens[spaceTokens.count - 3]) : nil
             if let last, let prev, let prev2 {
-                let regionName = spaceTokens[0..<(spaceTokens.count - 3)].joined(separator: " ")
+                let regionName = spaceTokens[0 ..< (spaceTokens.count - 3)].joined(separator: " ")
                 if !regionName.isEmpty {
                     return .teleportDestination(regionName: regionName, x: prev2, y: prev, z: last)
                 }
             } else if let last, let prev {
-                let regionName = spaceTokens[0..<(spaceTokens.count - 2)].joined(separator: " ")
+                let regionName = spaceTokens[0 ..< (spaceTokens.count - 2)].joined(separator: " ")
                 if !regionName.isEmpty {
                     return .teleportDestination(regionName: regionName, x: prev, y: last, z: 25)
                 }
@@ -394,7 +395,8 @@ struct AutoPilotEngine {
         resetStallTracking(initialDistance: initialDist)
         state = .walkingTo(
             label: destLabel, targetX: tx, targetY: ty, targetZ: tz,
-            distanceMetres: initialDist)
+            distanceMetres: initialDist
+        )
     }
 
     /// Follow a nearby avatar. Returns false (and stays idle) when
@@ -418,7 +420,8 @@ struct AutoPilotEngine {
         resetStallTracking(initialDistance: initialDist)
         state = .following(
             targetId: targetId, targetName: resolvedName,
-            distanceMetres: initialDist)
+            distanceMetres: initialDist
+        )
         return true
     }
 
@@ -433,7 +436,7 @@ struct AutoPilotEngine {
     /// `setMovement(..., fromAutoPilot: false)` guard: any non-zero
     /// manual input while a session is active ends it.
     mutating func noteManualMovement(forward: Int, strafe: Int, up: Int, turn: Int) {
-        if (forward != 0 || strafe != 0 || up != 0 || turn != 0), state != .idle {
+        if forward != 0 || strafe != 0 || up != 0 || turn != 0, state != .idle {
             state = .idle
             resetStallTracking()
         }
@@ -464,7 +467,8 @@ struct AutoPilotEngine {
             let (dx, dy, dz, horiz, total) = deltas(from: myPosition, to: (tx, ty, tz))
             let yaw: Float = horiz > 0.05 ? Float(atan2(Double(dy), Double(dx))) : bodyYaw
             let updated = AutoPilotState.walkingTo(
-                label: label, targetX: tx, targetY: ty, targetZ: tz, distanceMetres: total)
+                label: label, targetX: tx, targetY: ty, targetZ: tz, distanceMetres: total
+            )
             state = updated
             if horiz <= stopDistanceMetres && abs(dz) <= Self.arrivalVerticalTolerance {
                 state = .idle
@@ -489,7 +493,8 @@ struct AutoPilotEngine {
             let updated = AutoPilotState.following(
                 targetId: targetId,
                 targetName: resolvedName,
-                distanceMetres: total)
+                distanceMetres: total
+            )
             state = updated
             if horiz <= stopDistanceMetres && abs(dz) <= Self.arrivalVerticalTolerance {
                 // Within follow distance: face the target and pause
@@ -497,7 +502,8 @@ struct AutoPilotEngine {
                 resetStallTracking(initialDistance: total)
                 return .steering(
                     movement: AutoPilotMovement(forward: 0, strafe: 0, up: 0, yaw: yaw, fly: false, fast: false),
-                    updatedState: updated)
+                    updatedState: updated
+                )
             }
             if recordProgressAndCheckStall(currentDistance: total) {
                 state = .idle
@@ -535,7 +541,8 @@ struct AutoPilotEngine {
             up: up,
             yaw: yaw,
             fly: shouldFly,
-            fast: horizDist > Self.fastDistanceMetres)
+            fast: horizDist > Self.fastDistanceMetres
+        )
     }
 }
 
@@ -616,11 +623,13 @@ struct RadarWireWriter {
         bytes.append(UInt8(v & 0xFF))
         bytes.append(UInt8((v >> 8) & 0xFF))
     }
+
     mutating func u32(_ v: UInt32) {
         for shift in stride(from: 0, through: 24, by: 8) {
             bytes.append(UInt8((v >> shift) & 0xFF))
         }
     }
+
     mutating func s32(_ v: Int32) { u32(UInt32(bitPattern: v)) }
     mutating func f32(_ v: Float) { s32(Int32(bitPattern: v.bitPattern)) }
     mutating func uuid(_ v: UUID) {
@@ -630,6 +639,7 @@ struct RadarWireWriter {
         let t = v.uuid
         bytes += [t.0, t.1, t.2, t.3, t.4, t.5, t.6, t.7, t.8, t.9, t.10, t.11, t.12, t.13, t.14, t.15]
     }
+
     mutating func vec3(_ x: Float, _ y: Float, _ z: Float) { f32(x); f32(y); f32(z) }
     mutating func str1(_ s: String) {
         var b = Array(s.utf8)
@@ -656,34 +666,39 @@ struct RadarWireReader {
         defer { offset += 1 }
         return bytes[offset]
     }
+
     mutating func u16() -> UInt16? {
         guard remaining >= 2 else { return nil }
         let v = UInt16(bytes[offset]) | (UInt16(bytes[offset + 1]) << 8)
         offset += 2
         return v
     }
+
     mutating func u32() -> UInt32? {
         guard remaining >= 4 else { return nil }
         var v: UInt32 = 0
-        for i in 0..<4 { v |= UInt32(bytes[offset + i]) << (8 * i) }
+        for i in 0 ..< 4 { v |= UInt32(bytes[offset + i]) << (8 * i) }
         offset += 4
         return v
     }
+
     mutating func s32() -> Int32? { u32().map { Int32(bitPattern: $0) } }
     mutating func f32() -> Float? { s32().map { Float(bitPattern: UInt32(bitPattern: $0)) } }
     mutating func uuid() -> UUID? {
         guard remaining >= 16 else { return nil }
-        let b = Array(bytes[offset..<(offset + 16)])
+        let b = Array(bytes[offset ..< (offset + 16)])
         offset += 16
         return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
     }
+
     mutating func vec3() -> (x: Float, y: Float, z: Float)? {
         guard let x = f32(), let y = f32(), let z = f32() else { return nil }
         return (x, y, z)
     }
+
     mutating func str1() -> String? {
         guard let n = u8(), remaining >= Int(n) else { return nil }
-        var raw = Array(bytes[offset..<(offset + Int(n))])
+        var raw = Array(bytes[offset ..< (offset + Int(n))])
         offset += Int(n)
         while raw.last == 0 { raw.removeLast() }
         return String(bytes: raw, encoding: .utf8)
@@ -744,7 +759,7 @@ enum RadarWire {
         var r = RadarWireReader(body)
         guard let agent = r.uuid(), let count = r.u8() else { return nil }
         var rights: [(UUID, Int)] = []
-        for _ in 0..<count {
+        for _ in 0 ..< count {
             guard let id = r.uuid(), let mask = r.s32() else { return nil }
             rights.append((id, Int(mask)))
         }
@@ -836,18 +851,18 @@ enum RadarWire {
               r.uuid() != nil, // CreatorID
               r.uuid() != nil, // OwnerID
               r.uuid() != nil, // GroupID
-              r.u32() != nil,  // BaseMask
-              r.u32() != nil,  // OwnerMask
-              r.u32() != nil,  // GroupMask
-              r.u32() != nil,  // EveryoneMask
-              r.u32() != nil,  // NextOwnerMask
-              r.u8() != nil,   // GroupOwned
+              r.u32() != nil, // BaseMask
+              r.u32() != nil, // OwnerMask
+              r.u32() != nil, // GroupMask
+              r.u32() != nil, // EveryoneMask
+              r.u32() != nil, // NextOwnerMask
+              r.u8() != nil, // GroupOwned
               let assetId = r.uuid(),
               let assetType = r.u8(),
               let invType = r.u8(),
-              r.u32() != nil,  // Flags
-              r.u8() != nil,   // SaleType
-              r.s32() != nil,  // SalePrice
+              r.u32() != nil, // Flags
+              r.u8() != nil, // SaleType
+              r.s32() != nil, // SalePrice
               let name = r.str1(),
               let description = r.str1() else {
             return nil
@@ -893,23 +908,23 @@ enum RadarWire {
         w.u32(callbackId)
         w.uuid(agentId) // CreatorID
         w.uuid(agentId) // OwnerID
-        w.uuid(zero)    // GroupID
+        w.uuid(zero) // GroupID
         w.u32(0x7FFF_FFFF) // BaseMask
         w.u32(0x7FFF_FFFF) // OwnerMask
-        w.u32(0)           // GroupMask
-        w.u32(0)           // EveryoneMask
+        w.u32(0) // GroupMask
+        w.u32(0) // EveryoneMask
         w.u32(0x0008_E000) // NextOwnerMask
-        w.u8(0)            // GroupOwned
+        w.u8(0) // GroupOwned
         w.uuid(assetId)
         w.u8(assetType & 0xFF)
         w.u8(invType & 0xFF)
-        w.u32(0)           // Flags
-        w.u8(0)            // SaleType
-        w.s32(0)           // SalePrice
+        w.u32(0) // Flags
+        w.u8(0) // SaleType
+        w.s32(0) // SalePrice
         w.str1(String(name.prefix(254)))
         w.str1(String(description.prefix(254)))
-        w.s32(0)           // CreationDate
-        w.u32(0)           // CRC
+        w.s32(0) // CreationDate
+        w.u32(0) // CRC
         return Data(w.bytes)
     }
 }
@@ -1097,7 +1112,8 @@ enum RadarMapGeometry {
         for avatar in nearby {
             let pos = regionCoordsToCanvasOffset(
                 regionX: Float(avatar.x), regionY: Float(avatar.y),
-                canvasWidth: canvasWidth, canvasHeight: canvasHeight)
+                canvasWidth: canvasWidth, canvasHeight: canvasHeight
+            )
             let dist = Float(hypot(Double(pos.x - tapX), Double(pos.y - tapY)))
             if dist <= bestDist {
                 bestDist = dist

@@ -94,7 +94,6 @@ import linkpoint_base
 /// the `linkpoint_base` framework, so the Swift mirrors carry
 /// the suffix and convert through `toBase()`.
 struct LanguagePreferenceValue: Equatable {
-
     /// The settings-capabilities key for the whole LANGUAGE
     /// section (D-LANG-7, mirror cycle 27): one key,
     /// `language`, `true` in M2 — the picker, the toggle,
@@ -173,14 +172,14 @@ struct LanguagePreferenceValue: Equatable {
     /// the language). An unparseable `language_is_public` /
     /// purge value fails safe to the default (public / no purge).
     static func parse(_ text: String?) -> LanguagePreferenceValue {
-        var language: String? = nil
+        var language: String?
         var languageIsPublic = true
         var purgeCacheOnNextStartup = false
         for rawLine in (text ?? "").components(separatedBy: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
-            let key = line[line.startIndex..<eq]
+            let key = line[line.startIndex ..< eq]
                 .trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: eq)...]
                 .trimmingCharacters(in: .whitespaces)
@@ -234,7 +233,6 @@ struct LanguagePreferenceValue: Equatable {
 /// queue) joins by being added to the available set, with no
 /// code change here.
 enum LanguageResolverValue {
-
     /// Catalogue codes with a shipped translation in this chunk.
     static let supported: [String] = ["en", "fr", "ja"]
 

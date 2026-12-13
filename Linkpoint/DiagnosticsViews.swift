@@ -30,155 +30,156 @@ struct BugReportsView: View {
 
     var body: some View {
         List {
-                Section(L10n.Shell.Common.status.key) {
-                    Text("\(lifecycleStore.diagnosticsPendingCount) report(s) queued on this device")
-                    Text(lifecycleStore.diagnosticsLastFlush)
-                        .foregroundStyle(.secondary)
-                    Text(collectorStatusText)
+            Section(L10n.Shell.Common.status.key) {
+                Text("\(lifecycleStore.diagnosticsPendingCount) report(s) queued on this device")
+                Text(lifecycleStore.diagnosticsLastFlush)
+                    .foregroundStyle(.secondary)
+                Text(collectorStatusText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                if let githubNotice {
+                    Text(githubNotice)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if let githubNotice {
-                        Text(githubNotice)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
-                Section(L10n.Shell.Diagnostics.automaticSending.key) {
-                    // Mirror cycle 90 (PR #12): the trunk's bug-
-                    // report switch is a ThemedSwitchRow — one
-                    // merged Role.Switch stop. The iOS row is the
-                    // native-Toggle equivalent (44pt floor,
-                    // combined label + value).
-                    AccessibleSwitchRow(title: DiagnosticsSettings.toggleLabel, isOn: Binding(
-                        get: { lifecycleStore.diagnosticsAutoSend },
-                        set: { lifecycleStore.setDiagnosticsAutoSend($0) }
-                    ))
-                    // Default ON (Joe's order); turning off keeps reports queued locally.
-                    Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
-                        .linkpointFont(.footnote)
+            }
+            Section(L10n.Shell.Diagnostics.automaticSending.key) {
+                // Mirror cycle 90 (PR #12): the trunk's bug-
+                // report switch is a ThemedSwitchRow — one
+                // merged Role.Switch stop. The iOS row is the
+                // native-Toggle equivalent (44pt floor,
+                // combined label + value).
+                AccessibleSwitchRow(title: DiagnosticsSettings.toggleLabel, isOn: Binding(
+                    get: { lifecycleStore.diagnosticsAutoSend },
+                    set: { lifecycleStore.setDiagnosticsAutoSend($0) }
+                ))
+                // Default ON (Joe's order); turning off keeps reports queued locally.
+                Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                TextField(L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key, text: Binding(
+                    get: { lifecycleStore.diagnosticsEndpointOverride },
+                    set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
+                ))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            }
+            Section(L10n.Shell.Diagnostics.queuedReports.key) {
+                if lifecycleStore.diagnosticsPendingReports.isEmpty {
+                    Text(L10n.Shell.Diagnostics.noReportsQueued.key)
                         .foregroundStyle(.secondary)
-                    TextField(L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key, text: Binding(
-                        get: { lifecycleStore.diagnosticsEndpointOverride },
-                        set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
-                    ))
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                }
-                Section(L10n.Shell.Diagnostics.queuedReports.key) {
-                    if lifecycleStore.diagnosticsPendingReports.isEmpty {
-                        Text(L10n.Shell.Diagnostics.noReportsQueued.key)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(lifecycleStore.diagnosticsPendingReports) { report in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(report.title)
-                                    .linkpointFont(.body)
-                                Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
+                } else {
+                    ForEach(lifecycleStore.diagnosticsPendingReports) { report in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(report.title)
+                                .linkpointFont(.body)
+                            Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                            if lifecycleStore.diagnosticsSentReportIds.contains(report.id) {
+                                Text(L10n.Shell.Diagnostics.sentToGithub.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                if lifecycleStore.diagnosticsSentReportIds.contains(report.id) {
-                                    Text(L10n.Shell.Diagnostics.sentToGithub.key)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
+                            }
+                            // Per-report GitHub send (mirror
+                            // cycle 84, PR #20): the prominent
+                            // one-tap send, as on Android's
+                            // BugReportCard — the collector
+                            // "Send now" below is unchanged.
+                            Button {
+                                sendReportToGitHub(report)
+                            } label: {
+                                Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityLabel("Send bug report \(report.title) to GitHub")
+                            .accessibilityIdentifier("bug_card_send_github_\(report.id)")
+                            if report.kind == .crash {
+                                Button(L10n.Shell.Common.details.key) {
+                                    lifecycleStore.reopenCrashPrompt(reportId: report.id)
                                 }
-                                // Per-report GitHub send (mirror
-                                // cycle 84, PR #20): the prominent
-                                // one-tap send, as on Android's
-                                // BugReportCard — the collector
-                                // "Send now" below is unchanged.
-                                Button {
-                                    sendReportToGitHub(report)
-                                } label: {
-                                    Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .accessibilityLabel("Send bug report \(report.title) to GitHub")
-                                .accessibilityIdentifier("bug_card_send_github_\(report.id)")
-                                if report.kind == .crash {
-                                    Button(L10n.Shell.Common.details.key) {
-                                        lifecycleStore.reopenCrashPrompt(reportId: report.id)
-                                    }
-                                    .frame(minHeight: 44)
-                                    .accessibilityIdentifier("login_review_crash_button")
-                                }
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("login_review_crash_button")
                             }
                         }
                     }
-                    Button(L10n.Shell.Diagnostics.sendNow.key) {
-                        lifecycleStore.flushBugReports()
-                    }
-                    .disabled(lifecycleStore.diagnosticsPendingCount == 0)
                 }
-                Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
-                    TextField(L10n.Shell.Common.title.key, text: $manualTitle)
-                    TextEditor(text: $manualDetail)
-                        .frame(minHeight: 120)
-                    if let message = manualSentMessage {
-                        Text(message)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    // GitHub send first (mirror cycle 84, PR #20):
-                    // the manual report opens as a pre-filled
-                    // GitHub issue on Kaleaon/Linkpoint-Apple,
-                    // with the full sanitized report on the
-                    // clipboard; "Save Local Snapshot" keeps the
-                    // old queue-only path.
-                    Button {
-                        guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                            manualSentMessage = "Give the report a title first."
-                            return
-                        }
-                        guard let (payload, launched) = lifecycleStore.createAndSendManualBugReportToGitHub(
-                            summary: manualTitle, notes: manualDetail,
-                            urlOpener: { url in openURL(url) }) else {
-                            manualSentMessage = "Could not create the report."
-                            return
-                        }
-                        if launched {
-                            manualSentMessage = payload.isTruncated
-                                ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
-                                : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
-                        } else {
-                            sharePayload = payload
-                            manualSentMessage = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
-                        }
-                        manualTitle = ""
-                        manualDetail = ""
-                    } label: {
-                        Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Send bug report to GitHub")
-                    .accessibilityIdentifier("manual_bug_send_github")
-                    Button(L10n.Shell.Diagnostics.saveLocalSnapshot.key) {
-                        guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                            manualSentMessage = "Give the report a title first."
-                            return
-                        }
-                        lifecycleStore.captureManualBugReport(title: manualTitle, detail: manualDetail)
-                        manualSentMessage = "Report queued — it sends with the next flush."
-                        manualTitle = ""
-                        manualDetail = ""
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityIdentifier("manual_bug_submit")
+                Button(L10n.Shell.Diagnostics.sendNow.key) {
+                    lifecycleStore.flushBugReports()
                 }
+                .disabled(lifecycleStore.diagnosticsPendingCount == 0)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .onAppear {
-                lifecycleStore.refreshDiagnosticsState()
+            Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
+                TextField(L10n.Shell.Common.title.key, text: $manualTitle)
+                TextEditor(text: $manualDetail)
+                    .frame(minHeight: 120)
+                if let message = manualSentMessage {
+                    Text(message)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                // GitHub send first (mirror cycle 84, PR #20):
+                // the manual report opens as a pre-filled
+                // GitHub issue on Kaleaon/Linkpoint-Apple,
+                // with the full sanitized report on the
+                // clipboard; "Save Local Snapshot" keeps the
+                // old queue-only path.
+                Button {
+                    guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        manualSentMessage = "Give the report a title first."
+                        return
+                    }
+                    guard let (payload, launched) = lifecycleStore.createAndSendManualBugReportToGitHub(
+                        summary: manualTitle, notes: manualDetail,
+                        urlOpener: { url in openURL(url) }
+                    ) else {
+                        manualSentMessage = "Could not create the report."
+                        return
+                    }
+                    if launched {
+                        manualSentMessage = payload.isTruncated
+                            ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
+                            : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
+                    } else {
+                        sharePayload = payload
+                        manualSentMessage = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
+                    }
+                    manualTitle = ""
+                    manualDetail = ""
+                } label: {
+                    Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Send bug report to GitHub")
+                .accessibilityIdentifier("manual_bug_send_github")
+                Button(L10n.Shell.Diagnostics.saveLocalSnapshot.key) {
+                    guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        manualSentMessage = "Give the report a title first."
+                        return
+                    }
+                    lifecycleStore.captureManualBugReport(title: manualTitle, detail: manualDetail)
+                    manualSentMessage = "Report queued — it sends with the next flush."
+                    manualTitle = ""
+                    manualDetail = ""
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityIdentifier("manual_bug_submit")
             }
-            .sheet(item: $sharePayload) { payload in
-                CrashReportShareSheet(text: payload.fullMarkdown)
-            }
-            .linkpointSheetChrome(
-                title: L10n.Shell.Connected.bugReports,
-                embeddedInNavigationStack: embeddedInNavigationStack
-            )
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onAppear {
+            lifecycleStore.refreshDiagnosticsState()
+        }
+        .sheet(item: $sharePayload) { payload in
+            CrashReportShareSheet(text: payload.fullMarkdown)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Connected.bugReports,
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
     }
 
     /// One queued report to GitHub (PR #20): the payload is
@@ -188,7 +189,8 @@ struct BugReportsView: View {
     private func sendReportToGitHub(_ report: BugReport) {
         let (payload, launched) = lifecycleStore.sendCrashReportToGitHub(
             report: report, additionalNotes: "",
-            urlOpener: { url in openURL(url) })
+            urlOpener: { url in openURL(url) }
+        )
         if launched {
             githubNotice = payload.isTruncated
                 ? "Opened GitHub issue for \(report.id) (full report copied to clipboard)."

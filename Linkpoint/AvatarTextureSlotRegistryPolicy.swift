@@ -113,7 +113,8 @@ enum BakedTextureChannel: Int, CaseIterable, Equatable {
     var orderedSlots: [WearableTextureSlotEntry] {
         contributingKinds.flatMap {
             AvatarTextureSlotRegistryPolicy.slots(
-                bakedIndex: rawValue, kind: $0)
+                bakedIndex: rawValue, kind: $0
+            )
         }
     }
 }
@@ -245,7 +246,8 @@ enum AvatarTextureSlotRegistryPolicy {
         universalTextures: [Int: UUID]
     ) -> Bool {
         skirtWearableWorn || hasValidUniversalTexture(
-            channel: .skirt, universalTextures: universalTextures)
+            channel: .skirt, universalTextures: universalTextures
+        )
     }
 
     /// On-demand BoM decision. Classic channels always bake
@@ -259,7 +261,8 @@ enum AvatarTextureSlotRegistryPolicy {
     ) -> BomBakeDecision {
         guard channel.isBomOnly else { return .bake }
         guard hasValidUniversalTexture(
-            channel: channel, universalTextures: universalTextures)
+            channel: channel, universalTextures: universalTextures
+        )
         else { return .invisibleNoValidUniversal }
         guard collectedInputCount > 0 else {
             return .invisibleNoInputs

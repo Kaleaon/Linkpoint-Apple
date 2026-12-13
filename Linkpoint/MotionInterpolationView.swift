@@ -132,7 +132,7 @@ struct MotionSmoothingControlRows: View {
             Stepper(
                 "",
                 value: .constant(settings.interpolationTime),
-                in: 0...Double.greatestFiniteMagnitude,
+                in: 0 ... Double.greatestFiniteMagnitude,
                 step: 0.1
             )
             .disabled(true)
@@ -154,7 +154,7 @@ struct MotionSmoothingControlRows: View {
             Stepper(
                 "",
                 value: .constant(settings.phaseOut),
-                in: 0...Double.greatestFiniteMagnitude,
+                in: 0 ... Double.greatestFiniteMagnitude,
                 step: 0.1
             )
             .disabled(true)
@@ -176,7 +176,7 @@ struct MotionSmoothingControlRows: View {
             Stepper(
                 "",
                 value: .constant(settings.regionCrossingTime),
-                in: 0...Double.greatestFiniteMagnitude,
+                in: 0 ... Double.greatestFiniteMagnitude,
                 step: 0.1
             )
             .disabled(true)

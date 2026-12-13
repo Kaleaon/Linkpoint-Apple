@@ -140,83 +140,83 @@ struct LanguageSettingsView: View {
     }
 
     private var content: some View {
-            Form {
-                Section(L10n.Shell.Language.title.key) {
-                    Picker(
-                        L10n.Shell.Language.title.key,
-                        selection: $stagedCode
-                    ) {
-                        ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
-                            Text(pickerRowLabel(code)).tag(code)
-                        }
+        Form {
+            Section(L10n.Shell.Language.title.key) {
+                Picker(
+                    L10n.Shell.Language.title.key,
+                    selection: $stagedCode
+                ) {
+                    ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
+                        Text(pickerRowLabel(code)).tag(code)
                     }
-                    .accessibilityLabel(L10n.Shell.Language.title.key)
-                    Text(L10n.Shell.Language.savedChoiceHint.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Language.shareWithScripts.localized(in: locale),
-                        isOn: $stagedIsPublic,
-                        summary: L10n.Shell.Language.shareExplainer.localized(in: locale)
-                    )
-                    // APPLY (D-LANG-3): the section's own button,
-                    // never piggybacked on any SAVE CHANGES. The
-                    // picker + toggle above are staged until here.
-                    Button(L10n.Shell.Common.apply.key) {
-                        applyStaged()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: 44)
-                    .disabled(!hasStagedChange)
-                    .accessibilityLabel(L10n.Shell.Language.applyAccessibility.key)
                 }
+                .accessibilityLabel(L10n.Shell.Language.title.key)
+                Text(L10n.Shell.Language.savedChoiceHint.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Language.shareWithScripts.localized(in: locale),
+                    isOn: $stagedIsPublic,
+                    summary: L10n.Shell.Language.shareExplainer.localized(in: locale)
+                )
+                // APPLY (D-LANG-3): the section's own button,
+                // never piggybacked on any SAVE CHANGES. The
+                // picker + toggle above are staged until here.
+                Button(L10n.Shell.Common.apply.key) {
+                    applyStaged()
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 44)
+                .disabled(!hasStagedChange)
+                .accessibilityLabel(L10n.Shell.Language.applyAccessibility.key)
+            }
 
-                Section {
-                    Text(
-                        L10n.Shell.Language.usingLanguage.formatted(
-                            in: locale,
-                            [
-                                "name": LanguageResolverValue.nativeName(renderingSettingsStore.resolvedLanguageLabel),
-                                "code": renderingSettingsStore.resolvedLanguageLabel,
-                            ]
-                        )
+            Section {
+                Text(
+                    L10n.Shell.Language.usingLanguage.formatted(
+                        in: locale,
+                        [
+                            "name": LanguageResolverValue.nativeName(renderingSettingsStore.resolvedLanguageLabel),
+                            "code": renderingSettingsStore.resolvedLanguageLabel,
+                        ]
                     )
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                if renderingSettingsStore.languagePreference.purgeCacheOnNextStartup {
+                    Text(L10n.Shell.Language.purgePending.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if renderingSettingsStore.languagePreference.purgeCacheOnNextStartup {
-                        Text(L10n.Shell.Language.purgePending.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
+            }
 
-                Section {
-                    Text(pushStateText)
+            Section {
+                Text(pushStateText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                if let statusLineText {
+                    Text(statusLineText)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    if let statusLineText {
-                        Text(statusLineText)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Language.title.key)
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                    }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Language.title.key)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
-            .onAppear {
-                seedStaged()
-            }
-            .onChange(of: renderingSettingsStore.languagePreference) { _, _ in
-                seedStaged()
-            }
+        }
+        .onAppear {
+            seedStaged()
+        }
+        .onChange(of: renderingSettingsStore.languagePreference) { _, _ in
+            seedStaged()
+        }
     }
 
     /// Seed the staged values from the saved preference — on

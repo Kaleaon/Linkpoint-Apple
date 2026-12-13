@@ -55,7 +55,6 @@ import Foundation
 /// Phase 5 track, step (c)+(d)) — the Swift mirror of core
 /// `WaterPrimWind`.
 enum WaterPrimWind {
-
     /// One prim's wave directions after wind, plus its
     /// effective time scale.
     struct Resolved {
@@ -90,11 +89,14 @@ enum WaterPrimWind {
         return Resolved(
             largeDirection: windDirection(
                 largeLocal, rotation: rotation,
-                cosA: cosA, sinA: sinA, speed: speed),
+                cosA: cosA, sinA: sinA, speed: speed
+            ),
             smallDirection: windDirection(
                 smallLocal, rotation: rotation,
-                cosA: cosA, sinA: sinA, speed: speed),
-            timeScale: min(max(timeScale ?? 1, 0), 4))
+                cosA: cosA, sinA: sinA, speed: speed
+            ),
+            timeScale: min(max(timeScale ?? 1, 0), 4)
+        )
     }
 
     /// Elapsed time scaled by S (nil = key absent = 1, no
@@ -115,7 +117,8 @@ enum WaterPrimWind {
         speed: Float
     ) -> [Float] {
         let world = rotation.rotate(CameraVec3(
-            x: local[0], y: local[1], z: 0))
+            x: local[0], y: local[1], z: 0
+        ))
         let x = world.x * cosA - world.y * sinA
         let y = world.x * sinA + world.y * cosA
         return [x * speed, y * speed]

@@ -5,60 +5,59 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 @MainActor
-final class NotificationPresentationCoordinatorTests: XCTestCase {
+private final class FakeTimerScheduler {
+    struct ScheduledTimer {
+        let id: Int
+        let delayMs: Int64
+        let action: @MainActor () -> Void
+        var cancelled: Bool = false
+        var fired: Bool = false
+    }
 
-    // MARK: - Test Helpers
+    private var nextId = 0
+    private(set) var timers: [ScheduledTimer] = []
 
-    @MainActor
-    private final class FakeTimerScheduler {
-        struct ScheduledTimer {
-            let id: Int
-            let delayMs: Int64
-            let action: @MainActor () -> Void
-            var cancelled: Bool = false
-            var fired: Bool = false
-        }
+    var activeCount: Int {
+        timers.filter { !$0.cancelled && !$0.fired }.count
+    }
 
-        private var nextId = 0
-        private(set) var timers: [ScheduledTimer] = []
+    var cancelledCount: Int {
+        timers.filter(\.cancelled).count
+    }
 
-        var activeCount: Int {
-            timers.filter { !$0.cancelled && !$0.fired }.count
-        }
-
-        var cancelledCount: Int {
-            timers.filter(\.cancelled).count
-        }
-
-        func schedule(delayMs: Int64, action: @escaping @MainActor () -> Void) -> NotificationPresentationCoordinator.TimerCanceller {
-            let timerId = nextId
-            nextId += 1
-            timers.append(ScheduledTimer(id: timerId, delayMs: delayMs, action: action))
-            return { [weak self] in
-                guard let self, let idx = self.timers.firstIndex(where: { $0.id == timerId }) else { return }
-                self.timers[idx].cancelled = true
-            }
-        }
-
-        func fireAllActive() {
-            for idx in timers.indices where !timers[idx].cancelled && !timers[idx].fired {
-                timers[idx].fired = true
-                timers[idx].action()
-            }
-        }
-
-        func fireTimer(at index: Int) {
-            guard timers.indices.contains(index), !timers[index].cancelled, !timers[index].fired else { return }
-            timers[index].fired = true
-            timers[index].action()
+    func schedule(delayMs: Int64, action: @escaping @MainActor () -> Void) -> NotificationPresentationCoordinator.TimerCanceller {
+        let timerId = nextId
+        nextId += 1
+        timers.append(ScheduledTimer(id: timerId, delayMs: delayMs, action: action))
+        return { [weak self] in
+            guard let self, let idx = self.timers.firstIndex(where: { $0.id == timerId }) else { return }
+            self.timers[idx].cancelled = true
         }
     }
+
+    func fireAllActive() {
+        for idx in timers.indices where !timers[idx].cancelled && !timers[idx].fired {
+            timers[idx].fired = true
+            timers[idx].action()
+        }
+    }
+
+    func fireTimer(at index: Int) {
+        guard timers.indices.contains(index), !timers[index].cancelled, !timers[index].fired else { return }
+        timers[index].fired = true
+        timers[index].action()
+    }
+}
+
+@MainActor
+final class NotificationPresentationCoordinatorTests: XCTestCase {
+    // MARK: - Test Helpers
 
     private func alertRecord(
         id: String,

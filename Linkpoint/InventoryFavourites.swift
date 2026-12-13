@@ -131,7 +131,8 @@ func filterVisibleEntries(
         return InventoryVisibleEntries(
             isGlobalSearch: entries.isGlobalSearch,
             folders: [],
-            items: keptItems)
+            items: keptItems
+        )
     }
     var foldersWithKeptItems = Set<UUID>()
     for (folderId, folderItems) in state.items {
@@ -144,7 +145,8 @@ func filterVisibleEntries(
     return InventoryVisibleEntries(
         isGlobalSearch: entries.isGlobalSearch,
         folders: entries.folders.filter { foldersWithKeptItems.contains($0.id) },
-        items: keptItems)
+        items: keptItems
+    )
 }
 
 // MARK: - Favourites (pc PcInventoryFavourites, verbatim format)

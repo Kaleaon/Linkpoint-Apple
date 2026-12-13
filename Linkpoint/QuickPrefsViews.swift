@@ -301,306 +301,307 @@ enum QuickPrefsMath {
 }
 
 #if canImport(UIKit)
-// MARK: - The drawer view
 
-/// Quick-Prefs — the in-world Quick Preferences panel as a sheet.
-///
-/// Mount: ConnectedView's "Quick-Prefs" button (no world viewport
-/// exists yet). The sheet is the whole drawer; the close button is
-/// the navigation-bar Done item (iOS chrome supplies the dismissal
-/// Android's `tool_panel_close` provides — T20 records that Android
-/// has no swipe/outside-tap dismissal, and neither is invented here).
-struct QuickPrefsView: View {
-    @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.locale) private var locale
+    // MARK: - The drawer view
 
-    // Movement chips read the 338-staged store directly (the store
-    // is the source of truth; the bridge does not mirror it).
-    @State private var movementStyle: MovementControlStyle = MovementPreferences.controlStyle()
-    @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
-    // Slider drafts (the LodSettingsView pattern): the slider binds
-    // to the draft and commits on edit end.
-    @State private var hoverDraft: Float = 0
-    @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
-    @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
+    /// Quick-Prefs — the in-world Quick Preferences panel as a sheet.
+    ///
+    /// Mount: ConnectedView's "Quick-Prefs" button (no world viewport
+    /// exists yet). The sheet is the whole drawer; the close button is
+    /// the navigation-bar Done item (iOS chrome supplies the dismissal
+    /// Android's `tool_panel_close` provides — T20 records that Android
+    /// has no swipe/outside-tap dismissal, and neither is invented here).
+    struct QuickPrefsView: View {
+        @Environment(SocialChatStore.self) private var socialChatStore
+        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    presenceSection
-                    Divider()
-                    movementSection
-                    Divider()
-                    cameraSection
-                    Divider()
-                    skySection
-                    Divider()
-                    graphicsSection
-                }
-                .padding()
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .accessibilityIdentifier("tool_panel_close")
-                }
-            }
-        }
-        .accessibilityIdentifier("world_quick_prefs_drawer")
-        .onAppear {
-            movementStyle = MovementPreferences.controlStyle()
-            joystickAxis = MovementPreferences.horizontalMode()
-            hoverDraft = renderingSettingsStore.quickPrefsHoverHeight
-            drawDistanceDraft = Float(renderingSettingsStore.drawDistance)
-            complexityDraft = Float(renderingSettingsStore.quickPrefsMaxAvatarComplexity)
-        }
-    }
+        // Movement chips read the 338-staged store directly (the store
+        // is the source of truth; the bridge does not mirror it).
+        @State private var movementStyle: MovementControlStyle = MovementPreferences.controlStyle()
+        @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
+        // Slider drafts (the LodSettingsView pattern): the slider binds
+        // to the draft and commits on edit end.
+        @State private var hoverDraft: Float = 0
+        @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
+        @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
 
-    // MARK: Presence (spec §2.1, 343-staged)
-
-    private var presenceSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader(L10n.Shell.QuickPrefs.presence.localized(in: locale))
-            HStack(spacing: 8) {
-                ForEach(PresenceStatus.allCases, id: \.self) { status in
-                    Button(status.shortLabel) {
-                        socialChatStore.setPresenceStatus(status)
+        var body: some View {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        presenceSection
+                        Divider()
+                        movementSection
+                        Divider()
+                        cameraSection
+                        Divider()
+                        skySection
+                        Divider()
+                        graphicsSection
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(socialChatStore.presenceConfig.status == status ? .accentColor : nil)
-                    .accessibilityAddTraits(socialChatStore.presenceConfig.status == status ? .isSelected : [])
-                    .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
+                    .padding()
                 }
-            }
-            // T9: the drawer flips status only — the Away/Busy
-            // auto-reply texts live in PresenceSettingsView (343).
-            Text(L10n.Shell.QuickPrefs.statusOnlyAutoReplyTexts.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    // MARK: Movement & Controls (spec §2.2, 338-staged)
-
-    private var movementSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader(L10n.Shell.QuickPrefs.movementControls.localized(in: locale))
-            HStack(spacing: 8) {
-                ForEach(MovementControlStyle.allCases, id: \.self) { style in
-                    Button(style.shortLabel) {
-                        movementStyle = style
-                        renderingSettingsStore.setMovementControlStyle(style)
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
+                            .accessibilityIdentifier("tool_panel_close")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(movementStyle == style ? .accentColor : nil)
-                    .accessibilityAddTraits(movementStyle == style ? .isSelected : [])
-                    .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
                 }
             }
-            // V4: the axis row renders ONLY while Joystick is selected.
-            if movementStyle == .joystick {
+            .accessibilityIdentifier("world_quick_prefs_drawer")
+            .onAppear {
+                movementStyle = MovementPreferences.controlStyle()
+                joystickAxis = MovementPreferences.horizontalMode()
+                hoverDraft = renderingSettingsStore.quickPrefsHoverHeight
+                drawDistanceDraft = Float(renderingSettingsStore.drawDistance)
+                complexityDraft = Float(renderingSettingsStore.quickPrefsMaxAvatarComplexity)
+            }
+        }
+
+        // MARK: Presence (spec §2.1, 343-staged)
+
+        private var presenceSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.presence.localized(in: locale))
                 HStack(spacing: 8) {
-                    ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
-                        Button(mode.label) {
-                            joystickAxis = mode
-                            MovementPreferences.setHorizontalMode(mode)
+                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                        Button(status.shortLabel) {
+                            socialChatStore.setPresenceStatus(status)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(joystickAxis == mode ? .accentColor : nil)
-                        .accessibilityAddTraits(joystickAxis == mode ? .isSelected : [])
-                        .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
+                        .tint(socialChatStore.presenceConfig.status == status ? .accentColor : nil)
+                        .accessibilityAddTraits(socialChatStore.presenceConfig.status == status ? .isSelected : [])
+                        .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
                     }
                 }
-            }
-            AccessibleSwitchRow(
-                title: L10n.Shell.QuickPrefs.alwaysRun.localized(in: locale),
-                isOn: Binding(
-                    get: { renderingSettingsStore.quickPrefsAlwaysRun },
-                    set: { renderingSettingsStore.setQuickPrefsAlwaysRun($0) }
-                ),
-                accessibilityIdentifier: "quick_prefs_always_run"
-            )
-            AccessibleSwitchRow(
-                title: L10n.Shell.QuickPrefs.flightMode.localized(in: locale),
-                isOn: Binding(
-                    get: { renderingSettingsStore.quickPrefsIsFlying },
-                    set: { renderingSettingsStore.setQuickPrefsFlying($0) }
-                ),
-                accessibilityIdentifier: "quick_prefs_fly"
-            )
-            // Hover Height (spec §3.4): slider + Reset.
-            AccessibleLabeledSlider(
-                label: "Hover Height",
-                value: $hoverDraft,
-                range: QuickPrefsMath.hoverMin...QuickPrefsMath.hoverMax,
-                accessibilityIdentifier: "quick_prefs_hover_slider",
-                onEditingChanged: { editing in
-                    if !editing {
-                        // Commit on edit end (the LodSettingsView
-                        // pattern): snap, then persist. T7: the
-                        // 220 ms debounce belongs to the future
-                        // grid-sync path, not to this persist.
-                        let snapped = QuickPrefsMath.snapHover(hoverDraft)
-                        hoverDraft = snapped
-                        renderingSettingsStore.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
-                    }
-                },
-                formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0)) }
-            )
-            HStack {
-                Spacer()
-                Button(L10n.Shell.QuickPrefs.reset000m.key) {
-                    hoverDraft = 0
-                    renderingSettingsStore.setQuickPrefsHoverHeight(0, syncImmediately: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!QuickPrefsMath.isHoverResetEnabled(hoverDraft))
-                .accessibilityIdentifier("quick_prefs_hover_reset")
-                .accessibilityHint("Resets avatar hover height to 0.00 metres")
-            }
-        }
-    }
-
-    // MARK: Camera Presets (spec §2.3, §3.5)
-
-    private var cameraSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                AccessibleSectionHeader(L10n.Shell.QuickPrefs.cameraPresets.localized(in: locale))
-                Spacer()
-                Button(L10n.Shell.Common.reset.key) {
-                    // T2: Reset is NOT Rear — it applies the Rear
-                    // View preset and forces the highlight to Rear.
-                    _ = renderingSettingsStore.applyQuickCameraPreset(.rear)
-                    renderingSettingsStore.quickPrefsCameraPreset = .rear
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityIdentifier("quick_prefs_cam_reset")
-            }
-            // Chips scroll horizontally (Android: 6 pt spacing).
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(QuickCameraPreset.allCases, id: \.self) { preset in
-                        Button(preset.label) {
-                            _ = renderingSettingsStore.applyQuickCameraPreset(preset)
-                            // T4: the highlight is local state, never
-                            // read back from the rig.
-                            renderingSettingsStore.quickPrefsCameraPreset = preset
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(renderingSettingsStore.quickPrefsCameraPreset == preset ? .accentColor : nil)
-                        .accessibilityAddTraits(renderingSettingsStore.quickPrefsCameraPreset == preset ? .isSelected : [])
-                        .accessibilityIdentifier(preset.testTag)
-                    }
-                }
-            }
-            // Overhead / Mouselook have no iOS application path yet —
-            // say so in the UI rather than shipping a silent no-op.
-            if renderingSettingsStore.quickPrefsCameraPreset == .overhead || renderingSettingsStore.quickPrefsCameraPreset == .mouselook {
-                Text(L10n.Shell.QuickPrefs.thisPresetIsRecordedFor.key)
+                // T9: the drawer flips status only — the Away/Busy
+                // auto-reply texts live in PresenceSettingsView (343).
+                Text(L10n.Shell.QuickPrefs.statusOnlyAutoReplyTexts.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
-    }
 
-    // MARK: Sky & Lighting (spec §2.4, §3.6)
+        // MARK: Movement & Controls (spec §2.2, 338-staged)
 
-    private var skySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader(L10n.Shell.QuickPrefs.skyLighting.localized(in: locale))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
-                        Button(preset.label) {
-                            renderingSettingsStore.applyQuickSkyPreset(preset)
+        private var movementSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.movementControls.localized(in: locale))
+                HStack(spacing: 8) {
+                    ForEach(MovementControlStyle.allCases, id: \.self) { style in
+                        Button(style.shortLabel) {
+                            movementStyle = style
+                            renderingSettingsStore.setMovementControlStyle(style)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(renderingSettingsStore.quickPrefsSkyPreset == preset ? .accentColor : nil)
-                        .accessibilityAddTraits(renderingSettingsStore.quickPrefsSkyPreset == preset ? .isSelected : [])
-                        .accessibilityIdentifier(preset.testTag)
+                        .tint(movementStyle == style ? .accentColor : nil)
+                        .accessibilityAddTraits(movementStyle == style ? .isSelected : [])
+                        .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
                     }
                 }
+                // V4: the axis row renders ONLY while Joystick is selected.
+                if movementStyle == .joystick {
+                    HStack(spacing: 8) {
+                        ForEach(JoystickHorizontalMode.allCases, id: \.self) { mode in
+                            Button(mode.label) {
+                                joystickAxis = mode
+                                MovementPreferences.setHorizontalMode(mode)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(joystickAxis == mode ? .accentColor : nil)
+                            .accessibilityAddTraits(joystickAxis == mode ? .isSelected : [])
+                            .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
+                        }
+                    }
+                }
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.alwaysRun.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.quickPrefsAlwaysRun },
+                        set: { renderingSettingsStore.setQuickPrefsAlwaysRun($0) }
+                    ),
+                    accessibilityIdentifier: "quick_prefs_always_run"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.flightMode.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.quickPrefsIsFlying },
+                        set: { renderingSettingsStore.setQuickPrefsFlying($0) }
+                    ),
+                    accessibilityIdentifier: "quick_prefs_fly"
+                )
+                // Hover Height (spec §3.4): slider + Reset.
+                AccessibleLabeledSlider(
+                    label: "Hover Height",
+                    value: $hoverDraft,
+                    range: QuickPrefsMath.hoverMin ... QuickPrefsMath.hoverMax,
+                    accessibilityIdentifier: "quick_prefs_hover_slider",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            // Commit on edit end (the LodSettingsView
+                            // pattern): snap, then persist. T7: the
+                            // 220 ms debounce belongs to the future
+                            // grid-sync path, not to this persist.
+                            let snapped = QuickPrefsMath.snapHover(hoverDraft)
+                            hoverDraft = snapped
+                            renderingSettingsStore.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
+                        }
+                    },
+                    formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0)) }
+                )
+                HStack {
+                    Spacer()
+                    Button(L10n.Shell.QuickPrefs.reset000m.key) {
+                        hoverDraft = 0
+                        renderingSettingsStore.setQuickPrefsHoverHeight(0, syncImmediately: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!QuickPrefsMath.isHoverResetEnabled(hoverDraft))
+                    .accessibilityIdentifier("quick_prefs_hover_reset")
+                    .accessibilityHint("Resets avatar hover height to 0.00 metres")
+                }
             }
-            // The selection is held, not applied: no base verb for a
-            // fixed environment exists yet (U-67 in flight). The
-            // numbers in QuickSkyPreset are the application payload
-            // for that verb when it lands.
-            Text(L10n.Shell.QuickPrefs.skyChoiceIsSavedFor.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
+        }
+
+        // MARK: Camera Presets (spec §2.3, §3.5)
+
+        private var cameraSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    AccessibleSectionHeader(L10n.Shell.QuickPrefs.cameraPresets.localized(in: locale))
+                    Spacer()
+                    Button(L10n.Shell.Common.reset.key) {
+                        // T2: Reset is NOT Rear — it applies the Rear
+                        // View preset and forces the highlight to Rear.
+                        _ = renderingSettingsStore.applyQuickCameraPreset(.rear)
+                        renderingSettingsStore.quickPrefsCameraPreset = .rear
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("quick_prefs_cam_reset")
+                }
+                // Chips scroll horizontally (Android: 6 pt spacing).
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(QuickCameraPreset.allCases, id: \.self) { preset in
+                            Button(preset.label) {
+                                _ = renderingSettingsStore.applyQuickCameraPreset(preset)
+                                // T4: the highlight is local state, never
+                                // read back from the rig.
+                                renderingSettingsStore.quickPrefsCameraPreset = preset
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(renderingSettingsStore.quickPrefsCameraPreset == preset ? .accentColor : nil)
+                            .accessibilityAddTraits(renderingSettingsStore.quickPrefsCameraPreset == preset ? .isSelected : [])
+                            .accessibilityIdentifier(preset.testTag)
+                        }
+                    }
+                }
+                // Overhead / Mouselook have no iOS application path yet —
+                // say so in the UI rather than shipping a silent no-op.
+                if renderingSettingsStore.quickPrefsCameraPreset == .overhead || renderingSettingsStore.quickPrefsCameraPreset == .mouselook {
+                    Text(L10n.Shell.QuickPrefs.thisPresetIsRecordedFor.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        // MARK: Sky & Lighting (spec §2.4, §3.6)
+
+        private var skySection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.skyLighting.localized(in: locale))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
+                            Button(preset.label) {
+                                renderingSettingsStore.applyQuickSkyPreset(preset)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(renderingSettingsStore.quickPrefsSkyPreset == preset ? .accentColor : nil)
+                            .accessibilityAddTraits(renderingSettingsStore.quickPrefsSkyPreset == preset ? .isSelected : [])
+                            .accessibilityIdentifier(preset.testTag)
+                        }
+                    }
+                }
+                // The selection is held, not applied: no base verb for a
+                // fixed environment exists yet (U-67 in flight). The
+                // numbers in QuickSkyPreset are the application payload
+                // for that verb when it lands.
+                Text(L10n.Shell.QuickPrefs.skyChoiceIsSavedFor.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        // MARK: Graphics & Performance (spec §2.5, §3.7)
+
+        private var graphicsSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Settings.graphicsAndPerformance.localized(in: locale))
+                AccessibleLabeledSlider(
+                    label: L10n.Settings.drawDistance.localized(in: locale),
+                    value: $drawDistanceDraft,
+                    range: QuickPrefsMath.drawDistanceMin ... QuickPrefsMath.drawDistanceMax,
+                    accessibilityIdentifier: "quick_prefs_draw_distance",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            // T5: the drawer range (64–256) is narrower
+                            // than the persisted clamp (32–512); a stored
+                            // 300 m reads back as 300 m while the thumb
+                            // sits at its 256 max until moved.
+                            renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft.rounded()))
+                        }
+                    },
+                    formatValue: { QuickPrefsMath.drawDistanceLabel($0) }
+                )
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.QuickPrefs.maxAvatarComplexity.localized(in: locale),
+                    value: $complexityDraft,
+                    range: Float(QuickPrefsMath.complexityMin) ... Float(QuickPrefsMath.complexityMax),
+                    accessibilityIdentifier: "quick_prefs_max_complexity",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            // T17: writes multiples of 5,000 only.
+                            let quantised = QuickPrefsMath.quantiseComplexity(complexityDraft)
+                            complexityDraft = Float(quantised)
+                            renderingSettingsStore.setQuickPrefsMaxAvatarComplexity(quantised)
+                        }
+                    },
+                    formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.glowBloom.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.glowOn },
+                        set: { renderingSettingsStore.setGlowOn($0) }
+                    ),
+                    accessibilityIdentifier: "quick_prefs_glow"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.batterySaver30Fps.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.graphicsRenderPreferences.batterySaverEnabled },
+                        set: { renderingSettingsStore.setQuickPrefsBatterySaver($0) }
+                    ),
+                    accessibilityIdentifier: "quick_prefs_battery_saver"
+                )
+                // T13: the effect (50%–72% scale + 30 FPS cap) is
+                // host-side; this switch only flips the boolean.
+            }
         }
     }
-
-    // MARK: Graphics & Performance (spec §2.5, §3.7)
-
-    private var graphicsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader(L10n.Settings.graphicsAndPerformance.localized(in: locale))
-            AccessibleLabeledSlider(
-                label: L10n.Settings.drawDistance.localized(in: locale),
-                value: $drawDistanceDraft,
-                range: QuickPrefsMath.drawDistanceMin...QuickPrefsMath.drawDistanceMax,
-                accessibilityIdentifier: "quick_prefs_draw_distance",
-                onEditingChanged: { editing in
-                    if !editing {
-                        // T5: the drawer range (64–256) is narrower
-                        // than the persisted clamp (32–512); a stored
-                        // 300 m reads back as 300 m while the thumb
-                        // sits at its 256 max until moved.
-                        renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft.rounded()))
-                    }
-                },
-                formatValue: { QuickPrefsMath.drawDistanceLabel($0) }
-            )
-            AccessibleLabeledSlider(
-                label: L10n.Shell.QuickPrefs.maxAvatarComplexity.localized(in: locale),
-                value: $complexityDraft,
-                range: Float(QuickPrefsMath.complexityMin)...Float(QuickPrefsMath.complexityMax),
-                accessibilityIdentifier: "quick_prefs_max_complexity",
-                onEditingChanged: { editing in
-                    if !editing {
-                        // T17: writes multiples of 5,000 only.
-                        let quantised = QuickPrefsMath.quantiseComplexity(complexityDraft)
-                        complexityDraft = Float(quantised)
-                        renderingSettingsStore.setQuickPrefsMaxAvatarComplexity(quantised)
-                    }
-                },
-                formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
-            )
-            AccessibleSwitchRow(
-                title: L10n.Shell.QuickPrefs.glowBloom.localized(in: locale),
-                isOn: Binding(
-                    get: { renderingSettingsStore.glowOn },
-                    set: { renderingSettingsStore.setGlowOn($0) }
-                ),
-                accessibilityIdentifier: "quick_prefs_glow"
-            )
-            AccessibleSwitchRow(
-                title: L10n.Shell.QuickPrefs.batterySaver30Fps.localized(in: locale),
-                isOn: Binding(
-                    get: { renderingSettingsStore.graphicsRenderPreferences.batterySaverEnabled },
-                    set: { renderingSettingsStore.setQuickPrefsBatterySaver($0) }
-                ),
-                accessibilityIdentifier: "quick_prefs_battery_saver"
-            )
-            // T13: the effect (50%–72% scale + 30 FPS cap) is
-            // host-side; this switch only flips the boolean.
-        }
-    }
-}
 #endif

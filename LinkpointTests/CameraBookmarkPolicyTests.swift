@@ -3,9 +3,9 @@
 // UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CameraBookmarkPolicyTests: XCTestCase {
@@ -24,7 +24,8 @@ final class CameraBookmarkPolicyTests: XCTestCase {
             distance: 500, fovDegrees: 999,
             focusTarget: CameraVec3(x: 99999, y: -99999, z: 1),
             freeOffset: CameraVec3(x: .nan, y: 2, z: 3),
-            rollDegrees: -999)])
+            rollDegrees: -999
+        )])
         XCTAssertEqual(out.count, 1)
         XCTAssertEqual(out[0].name, "Home")
         XCTAssertEqual(out[0].yaw, 4.0 - 2 * Float.pi, accuracy: 1e-5)
@@ -48,8 +49,8 @@ final class CameraBookmarkPolicyTests: XCTestCase {
 
     func testBlankNamesFilteredBeforeCap() {
         // Defect 1 fix: blanks must not consume cap slots.
-        var input = (0..<10).map { bm("blank\($0)", "   ") }
-        input += (0..<60).map { bm("id\($0)", "B\($0)") }
+        var input = (0 ..< 10).map { bm("blank\($0)", "   ") }
+        input += (0 ..< 60).map { bm("id\($0)", "B\($0)") }
         let out = P.sanitize(input)
         XCTAssertEqual(out.count, P.maxSavedBookmarks)
         XCTAssertEqual(out.first?.name, "B0")
@@ -84,7 +85,8 @@ final class CameraBookmarkPolicyTests: XCTestCase {
             distance: 12, fovDegrees: 75, mode: .focus,
             focusTarget: CameraVec3(x: 128, y: 64, z: 22),
             freeOffset: CameraVec3(x: 1, y: 2, z: 3),
-            rollDegrees: 15)]
+            rollDegrees: 15
+        )]
         XCTAssertEqual(P.decode(P.encode(input)), P.sanitize(input))
     }
 

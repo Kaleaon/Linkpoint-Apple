@@ -51,7 +51,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
     @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
-    @ObservationIgnored private var preEepPreviewWaterFogSettings: WaterFogSettings? = nil
+    @ObservationIgnored private var preEepPreviewWaterFogSettings: WaterFogSettings?
     /// Read-only view of the region's current water fog & height settings for the Metal water pass.
     var currentWaterFogSettings: WaterFogSettings { waterFogSettings }
     /// Cached per-session mesh/sculpt geometry supply shared by `WaterPrimRenderer` and `MetalWorldRenderEngine`.
@@ -95,9 +95,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var lodFactor: Float = LodPreferences.defaultLodFactor
     var drawDistance: Int = LodPreferences.defaultDrawDistance
     var showLodDebug: Bool = false
-#if canImport(UIKit)
-    private(set) var lodDebugSnapshot: LodDebugSnapshot?
-#endif
+    #if canImport(UIKit)
+        private(set) var lodDebugSnapshot: LodDebugSnapshot?
+    #endif
     private(set) var meshLodCount: Int = 0
     private(set) var meshLodFailedCount: Int = 0
 
@@ -139,7 +139,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // MARK: - Asset Streaming (U-69) via Typed Capability Gateway
 
     @ObservationIgnored let streamingGateway: any AssetStreamingGateway
-    private(set) var streamingSnapshot: StreamingSnapshot? = nil
+    private(set) var streamingSnapshot: StreamingSnapshot?
 
     var streamingCapabilities: StreamingCapabilities {
         streamingGateway.capabilities
@@ -189,7 +189,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsHoverHeight: Float = 0
     var quickPrefsIsFlying: Bool = false
     var quickPrefsSkyPreset: QuickSkyPreset = .region
-    private(set) var eepLocalPreview: EepLocalPreviewPayload? = nil
+    private(set) var eepLocalPreview: EepLocalPreviewPayload?
     var quickPrefsCameraPreset: QuickCameraPreset = .rear
     var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
@@ -209,44 +209,44 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - App-Only Excluded-Type Settings (UIKit / App Target)
 
-#if canImport(UIKit)
-    @ObservationIgnored lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
-    private(set) var animeshPreferences: AnimeshPreferences = .default
-    private(set) var languagePreference: LanguagePreferenceValue = .default
-    private(set) var languagePush: LanguagePushResult = .noSession
-    private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
-    private(set) var remapTable: AccessibilityRemapTable = .default
+    #if canImport(UIKit)
+        @ObservationIgnored lazy var worldInputFocusController = WorldInputFocusController(input: worldInputController)
+        private(set) var animeshPreferences: AnimeshPreferences = .default
+        private(set) var languagePreference: LanguagePreferenceValue = .default
+        private(set) var languagePush: LanguagePushResult = .noSession
+        private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
+        private(set) var remapTable: AccessibilityRemapTable = .default
 
-    @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
-    @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
-    @ObservationIgnored var onResolvedCoreLanguage: (() -> String?)?
-    @ObservationIgnored var onApplyCoreAnimeshSettings: ((AnimeshPreferences) -> Void)?
-    @ObservationIgnored var onApplyCoreLanguagePreference: ((LanguagePreferenceValue) -> Void)?
-    @ObservationIgnored var onPushCoreAgentLanguage: ((LanguagePreferenceValue, @escaping (LanguagePushResult) -> Void) -> Void)?
+        @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
+        @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
+        @ObservationIgnored var onResolvedCoreLanguage: (() -> String?)?
+        @ObservationIgnored var onApplyCoreAnimeshSettings: ((AnimeshPreferences) -> Void)?
+        @ObservationIgnored var onApplyCoreLanguagePreference: ((LanguagePreferenceValue) -> Void)?
+        @ObservationIgnored var onPushCoreAgentLanguage: ((LanguagePreferenceValue, @escaping (LanguagePushResult) -> Void) -> Void)?
 
-    private var resolvedLanguageDisplay: String {
-        if hasActiveSession, let core = onResolvedCoreLanguage?() {
-            return core
+        private var resolvedLanguageDisplay: String {
+            if hasActiveSession, let core = onResolvedCoreLanguage?() {
+                return core
+            }
+            return LanguageResolverValue.resolve(
+                languagePreference.language,
+                systemLanguage: LanguageResolverValue.systemLanguageCode()
+            )
         }
-        return LanguageResolverValue.resolve(
-            languagePreference.language,
-            systemLanguage: LanguageResolverValue.systemLanguageCode()
-        )
-    }
 
-    var resolvedLanguageLabel: String { resolvedLanguageDisplay }
-    var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
-    var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
-    /// The app's UI locale (D-LANG-4): the resolved language,
-    /// injected at the root via `.environment(\.locale, appLocale)`.
-    /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
-    /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
-    /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
-    /// or `appLocale`) update live with no app restart. Bare
-    /// `String(localized:)` reads the process locale and does NOT
-    /// follow `.environment(\.locale)`, so views must not call it.
-    var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
-#endif
+        var resolvedLanguageLabel: String { resolvedLanguageDisplay }
+        var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
+        var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
+        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// injected at the root via `.environment(\.locale, appLocale)`.
+        /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
+        /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
+        /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
+        /// or `appLocale`) update live with no app restart. Bare
+        /// `String(localized:)` reads the process locale and does NOT
+        /// follow `.environment(\.locale)`, so views must not call it.
+        var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
+    #endif
 
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
@@ -303,18 +303,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             paletteKey: appearance.paletteKey,
             glassEffectsEnabled: appearance.glassEffectsEnabled
         )
-#if canImport(UIKit)
-        let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-        languagePreference = LanguagePreferenceValue.parse(langText)
-        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
-            accessibilitySettings = AccessibilitySettingsValue.parse(
-                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
-            )
-        } else {
-            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
-        }
-        remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
-#endif
+        #if canImport(UIKit)
+            let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+            languagePreference = LanguagePreferenceValue.parse(langText)
+            if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+                accessibilitySettings = AccessibilitySettingsValue.parse(
+                    AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+                )
+            } else {
+                accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+            }
+            remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
+        #endif
     }
 
     // MARK: - Session Binding
@@ -349,18 +349,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         appearanceAccount = (gridKey: gridKey, name: name)
         loadAppearance()
 
-#if canImport(UIKit)
-        animeshAccount = (gridKey: gridKey, name: name)
-        animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
-        onApplyCoreAnimeshSettings?(animeshPreferences)
+        #if canImport(UIKit)
+            animeshAccount = (gridKey: gridKey, name: name)
+            animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
+            onApplyCoreAnimeshSettings?(animeshPreferences)
 
-        languageAccount = (gridKey: gridKey, name: name)
-        loadLanguagePreference()
+            languageAccount = (gridKey: gridKey, name: name)
+            loadLanguagePreference()
 
-        accessibilityAccount = (gridKey: gridKey, name: name)
-        loadAccessibilitySettings()
-        remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
-#endif
+            accessibilityAccount = (gridKey: gridKey, name: name)
+            loadAccessibilitySettings()
+            remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
+        #endif
     }
 
     func applyCapabilities(_ capabilities: [String: String]) {
@@ -475,7 +475,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let clamped = preferences.clamped()
         let renderChanged =
             abs(graphicsRenderPreferences.lodFactor - clamped.lodFactor) > 0.0001
-            || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
+                || Int(graphicsRenderPreferences.drawDistanceMeters.rounded()) != clamped.drawDistance
         if renderChanged {
             var updatedGraphics = graphicsRenderPreferences
             updatedGraphics.lodFactor = clamped.lodFactor
@@ -523,15 +523,15 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func refreshLodDebugSnapshot() {}
 
-#if canImport(UIKit)
-    func noteLodDebugSnapshot(_ snapshot: LodDebugSnapshot) {
-        lodDebugSnapshot = snapshot
-    }
+    #if canImport(UIKit)
+        func noteLodDebugSnapshot(_ snapshot: LodDebugSnapshot) {
+            lodDebugSnapshot = snapshot
+        }
 
-    func clearLodDebugSnapshot() {
-        lodDebugSnapshot = nil
-    }
-#endif
+        func clearLodDebugSnapshot() {
+            lodDebugSnapshot = nil
+        }
+    #endif
 
     // MARK: - Live Scene Store & Diagnostics (Filament Metal Host)
 
@@ -594,13 +594,15 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             externalClearer: { bucket in
                 guard bucket == .streaming else { return }
                 controller?.clearStreamingCache()
-            })
+            }
+        )
         controller = StreamingCacheController(
             rootDir: root,
             streamingLimitBytes: manager.bucketLimitBytes(.streaming),
             downloadsLimitBytes: manager.bucketLimitBytes(.downloads),
             streamingEnabled: prefs.isEnabled && prefs.isBucketEnabled(.streaming),
-            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads))
+            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads)
+        )
         streamingCacheController = controller
         cacheManager = manager
         refreshCacheOverview()
@@ -632,7 +634,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             newStreamingLimitBytes: manager.bucketLimitBytes(.streaming),
             newDownloadsLimitBytes: manager.bucketLimitBytes(.downloads),
             newStreamingEnabled: clamped.isEnabled && clamped.isBucketEnabled(.streaming),
-            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads))
+            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads)
+        )
         refreshCacheOverview()
     }
 
@@ -945,31 +948,31 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func loadWorldInputSettings() {
         guard let account = worldInputAccount else { return }
-#if canImport(UIKit)
-        if let stored = WorldInputSettingsStore.load(
-            gridKey: account.gridKey, name: account.name
-        ) {
-            worldInputController.updateConfig(stored)
-        } else {
+        #if canImport(UIKit)
+            if let stored = WorldInputSettingsStore.load(
+                gridKey: account.gridKey, name: account.name
+            ) {
+                worldInputController.updateConfig(stored)
+            } else {
+                worldInputController.updateConfig(.default)
+            }
+        #else
+            _ = account
             worldInputController.updateConfig(.default)
-        }
-#else
-        _ = account
-        worldInputController.updateConfig(.default)
-#endif
+        #endif
     }
 
     @discardableResult
     func applyWorldInputConfig(_ next: WorldInputConfig) -> Bool {
-#if canImport(UIKit)
-        if let account = worldInputAccount {
-            guard WorldInputSettingsStore.save(
-                next, gridKey: account.gridKey, name: account.name
-            ) else {
-                return false
+        #if canImport(UIKit)
+            if let account = worldInputAccount {
+                guard WorldInputSettingsStore.save(
+                    next, gridKey: account.gridKey, name: account.name
+                ) else {
+                    return false
+                }
             }
-        }
-#endif
+        #endif
         worldInputController.updateConfig(next)
         return true
     }
@@ -1164,129 +1167,129 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - App-Only Language & Accessibility (UIKit)
 
-#if canImport(UIKit)
-    func updateAnimeshPreferences(_ preferences: AnimeshPreferences) {
-        animeshPreferences = preferences
-        if let account = animeshAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+    #if canImport(UIKit)
+        func updateAnimeshPreferences(_ preferences: AnimeshPreferences) {
+            animeshPreferences = preferences
+            if let account = animeshAccount {
+                preferences.save(gridKey: account.gridKey, name: account.name)
+            }
+            onApplyCoreAnimeshSettings?(preferences)
         }
-        onApplyCoreAnimeshSettings?(preferences)
-    }
 
-    func loadLanguagePreference() {
-        guard let account = languageAccount else { return }
-        if let pending = pendingPreLoginLanguage {
-            pendingPreLoginLanguage = nil
-            LanguagePreferenceStore.save(
-                pending.serialize(),
-                gridKey: account.gridKey, name: account.name
+        func loadLanguagePreference() {
+            guard let account = languageAccount else { return }
+            if let pending = pendingPreLoginLanguage {
+                pendingPreLoginLanguage = nil
+                LanguagePreferenceStore.save(
+                    pending.serialize(),
+                    gridKey: account.gridKey, name: account.name
+                )
+                languagePreference = pending
+            } else {
+                let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
+                languagePreference = LanguagePreferenceValue.parse(text)
+            }
+            onApplyCoreLanguagePreference?(languagePreference)
+            pushAgentLanguage()
+        }
+
+        func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
+            guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
+            let staged = LanguagePreferenceValue(
+                language: code,
+                languageIsPublic: isPublic,
+                purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
             )
-            languagePreference = pending
-        } else {
-            let text = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
-            languagePreference = LanguagePreferenceValue.parse(text)
-        }
-        onApplyCoreLanguagePreference?(languagePreference)
-        pushAgentLanguage()
-    }
-
-    func applyLanguageSettings(code: String, isPublic: Bool) -> LanguageApplyOutcome {
-        guard LanguageResolverValue.pickerCodes.contains(code) else { return .refused }
-        let staged = LanguagePreferenceValue(
-            language: code,
-            languageIsPublic: isPublic,
-            purgeCacheOnNextStartup: languagePreference.purgeCacheOnNextStartup
-        )
-        if let account = languageAccount {
-            guard LanguagePreferenceStore.save(
-                staged.serialize(), gridKey: account.gridKey, name: account.name
-            ) else {
-                return .saveFailed
+            if let account = languageAccount {
+                guard LanguagePreferenceStore.save(
+                    staged.serialize(), gridKey: account.gridKey, name: account.name
+                ) else {
+                    return .saveFailed
+                }
+            } else if let remembered = onRememberedAccount?() {
+                guard LanguagePreferenceStore.save(
+                    staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
+                ) else {
+                    return .saveFailed
+                }
+            } else {
+                pendingPreLoginLanguage = staged
+                languagePreference = staged
+                return .saved
             }
-        } else if let remembered = onRememberedAccount?() {
-            guard LanguagePreferenceStore.save(
-                staged.serialize(), gridKey: remembered.gridKey, name: remembered.name
-            ) else {
-                return .saveFailed
-            }
-        } else {
-            pendingPreLoginLanguage = staged
             languagePreference = staged
+            onApplyCoreLanguagePreference?(staged)
+            pushAgentLanguage()
             return .saved
         }
-        languagePreference = staged
-        onApplyCoreLanguagePreference?(staged)
-        pushAgentLanguage()
-        return .saved
-    }
 
-    func pushAgentLanguage() {
-        guard hasActiveSession else {
-            languagePush = .noSession
-            return
-        }
-        guard sessionCapabilities["UpdateAgentLanguage"] != nil else {
-            languagePush = .noCap
-            return
-        }
-        languagePush = .sending
-        onPushCoreAgentLanguage?(languagePreference) { [weak self] result in
-            Task { @MainActor [weak self] in
-                self?.languagePush = result
+        func pushAgentLanguage() {
+            guard hasActiveSession else {
+                languagePush = .noSession
+                return
+            }
+            guard sessionCapabilities["UpdateAgentLanguage"] != nil else {
+                languagePush = .noCap
+                return
+            }
+            languagePush = .sending
+            onPushCoreAgentLanguage?(languagePreference) { [weak self] result in
+                Task { @MainActor [weak self] in
+                    self?.languagePush = result
+                }
             }
         }
-    }
 
-    func loadAccessibilitySettings() {
-        guard let account = accessibilityAccount else { return }
-        if let pending = pendingPreLoginAccessibility {
-            pendingPreLoginAccessibility = nil
-            _ = AccessibilitySettingsStore.save(
-                pending.serialize(),
-                gridKey: account.gridKey, name: account.name
-            )
-            accessibilitySettings = pending
-            return
-        }
-        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
-            accessibilitySettings = AccessibilitySettingsValue.parse(
-                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
-            )
-        } else {
-            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
-        }
-    }
-
-    func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
-        if let account = accessibilityAccount {
-            guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: account.gridKey, name: account.name) else {
-                return .saveFailed
+        func loadAccessibilitySettings() {
+            guard let account = accessibilityAccount else { return }
+            if let pending = pendingPreLoginAccessibility {
+                pendingPreLoginAccessibility = nil
+                _ = AccessibilitySettingsStore.save(
+                    pending.serialize(),
+                    gridKey: account.gridKey, name: account.name
+                )
+                accessibilitySettings = pending
+                return
             }
-            accessibilitySettings = staged
-            return .saved
-        } else if let remembered = onRememberedAccount?() {
-            guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
-                return .saveFailed
+            if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+                accessibilitySettings = AccessibilitySettingsValue.parse(
+                    AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+                )
+            } else {
+                accessibilitySettings = AccessibilitySettingsValue.freshInstall()
             }
-            accessibilitySettings = staged
-            return .saved
-        } else {
-            pendingPreLoginAccessibility = staged
-            accessibilitySettings = staged
-            return .saved
         }
-    }
 
-    func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
-        remapTable = staged
-        if let account = accessibilityAccount {
-            return AccessibilityRemapStore.save(staged, gridKey: account.gridKey, name: account.name)
-        } else if let remembered = onRememberedAccount?() {
-            return AccessibilityRemapStore.save(staged, gridKey: remembered.gridKey, name: remembered.name)
+        func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
+            if let account = accessibilityAccount {
+                guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: account.gridKey, name: account.name) else {
+                    return .saveFailed
+                }
+                accessibilitySettings = staged
+                return .saved
+            } else if let remembered = onRememberedAccount?() {
+                guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
+                    return .saveFailed
+                }
+                accessibilitySettings = staged
+                return .saved
+            } else {
+                pendingPreLoginAccessibility = staged
+                accessibilitySettings = staged
+                return .saved
+            }
         }
-        return true
-    }
-#endif
+
+        func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
+            remapTable = staged
+            if let account = accessibilityAccount {
+                return AccessibilityRemapStore.save(staged, gridKey: account.gridKey, name: account.name)
+            } else if let remembered = onRememberedAccount?() {
+                return AccessibilityRemapStore.save(staged, gridKey: remembered.gridKey, name: remembered.name)
+            }
+            return true
+        }
+    #endif
 
     // MARK: - Logout Reset
 
@@ -1328,9 +1331,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         meshLodCount = 0
         meshLodFailedCount = 0
         lodAccount = nil
-#if canImport(UIKit)
-        lodDebugSnapshot = nil
-#endif
+        #if canImport(UIKit)
+            lodDebugSnapshot = nil
+        #endif
         sceneStore.clear()
         sceneDiagnostics = nil
         cacheAccount = nil
@@ -1356,10 +1359,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 paletteKey: AppearanceValue.default.paletteKey,
                 glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
             )
-#if canImport(UIKit)
-            languagePreference = .default
-            languagePush = .noSession
-#endif
+            #if canImport(UIKit)
+                languagePreference = .default
+                languagePush = .noSession
+            #endif
         }
     }
 }

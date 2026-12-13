@@ -171,16 +171,20 @@ enum UnifiedShapeEditorPolicy {
         let slotSliders = filterForSex(
             sliders.filter {
                 $0.wearable.wearableTypeCode == slotCode
-            }, isMale: isMale)
+            }, isMale: isMale
+        )
         let trimmed = query.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if !trimmed.isEmpty {
             return slotSliders.filter {
                 $0.spec.label.range(
-                    of: trimmed, options: .caseInsensitive)
+                    of: trimmed, options: .caseInsensitive
+                )
                     != nil
                     || $0.spec.category.range(
-                        of: trimmed, options: .caseInsensitive)
+                        of: trimmed, options: .caseInsensitive
+                    )
                     != nil
             }
         }
@@ -200,7 +204,8 @@ enum UnifiedShapeEditorPolicy {
     ) -> [(category: String, sliders: [SexTaggedSlider])] {
         let visible = visibleSliders(
             slotCode: slotCode, category: category,
-            query: query, isMale: isMale, in: sliders)
+            query: query, isMale: isMale, in: sliders
+        )
         var order: [String] = []
         var groups: [String: [SexTaggedSlider]] = [:]
         for slider in visible {
@@ -234,14 +239,14 @@ enum UnifiedShapeEditorPolicy {
         previous: PreviewHover
     ) -> PreviewHover {
         if let edited = edited,
-            edited.paramIndex != idxHover,
-            edited.id != paramIdHover
-        {
+           edited.paramIndex != idxHover,
+           edited.id != paramIdHover {
             return previous
         }
         return PreviewHover(
             x: previous.x, y: previous.y,
-            z: hoverHeightZ(params: params))
+            z: hoverHeightZ(params: params)
+        )
     }
 
     /// Preview may only ride on a previous appearance
@@ -323,7 +328,7 @@ enum UnifiedShapeEditorPolicy {
 struct UnifiedShapeEditorState: Equatable {
     var hydrated = false
     var params: [UInt8] = []
-    var baselineParams: [UInt8]? = nil
+    var baselineParams: [UInt8]?
     var lastAppearanceRevision: Int64 = -1
     var loadStates: [Int: WearableLoadState] = [:]
     var savedWearables: [Int: CanonicalWearable] = [:]
@@ -335,7 +340,8 @@ struct UnifiedShapeEditorState: Equatable {
     var isMale: Bool? {
         hydrated
             ? UnifiedShapeEditorPolicy.isMaleAvatar(
-                params: params)
+                params: params
+            )
             : nil
     }
 
@@ -364,8 +370,7 @@ struct UnifiedShapeEditorState: Equatable {
             params = incomingParams
             lastAppearanceRevision = revision
         } else if !hasAnyDirty,
-            revision != lastAppearanceRevision
-        {
+                  revision != lastAppearanceRevision {
             baselineParams = incomingParams
             params = incomingParams
             lastAppearanceRevision = revision

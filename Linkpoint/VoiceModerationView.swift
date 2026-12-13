@@ -73,146 +73,146 @@ struct VoiceModerationView: View {
     }
 
     private var content: some View {
-            List {
-                // Self-mute banner (VoiceEvent.SelfModeratorMuted):
-                // a moderator muted / unmuted the LOCAL user. The
-                // core already cut the microphone on mute; it never
-                // re-enables it on unmute — the user presses
-                // push-to-talk again. The banner carries NO moderator
-                // name (O-B8.12-7 — the event carries only the bool).
-                if let notice = voiceStore.selfModeratorMutedNotice {
-                    Section {
-                        HStack(alignment: .top) {
-                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
-                            Spacer()
-                            Button(L10n.Common.dismiss.key) {
-                                voiceStore.dismissSelfModeratorMuteNotice()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+        List {
+            // Self-mute banner (VoiceEvent.SelfModeratorMuted):
+            // a moderator muted / unmuted the LOCAL user. The
+            // core already cut the microphone on mute; it never
+            // re-enables it on unmute — the user presses
+            // push-to-talk again. The banner carries NO moderator
+            // name (O-B8.12-7 — the event carries only the bool).
+            if let notice = voiceStore.selfModeratorMutedNotice {
+                Section {
+                    HStack(alignment: .top) {
+                        AccessibleStatusBanner(notice, role: .warning, font: .callout)
+                        Spacer()
+                        Button(L10n.Common.dismiss.key) {
+                            voiceStore.dismissSelfModeratorMuteNotice()
                         }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
+            }
 
-                Section {
-                    Text(voiceStore.voiceSessionState.statusText)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
-                        Text(failure)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.red)
-                    }
-                    HStack(spacing: 12) {
-                        if voiceStore.voiceSessionState.isActive {
-                            Button("Leave voice") {
-                                voiceStore.leaveVoice()
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("voice_sheet_leave_button")
-                        } else {
-                            Button("Join spatial voice") {
-                                voiceStore.joinSpatialVoice()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!voiceStore.voiceAvailability.permitsJoin)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("voice_sheet_join_button")
-                        }
-                        Button(voiceStore.microphoneMuted ? "Unmute mic" : "Mute mic") {
-                            voiceStore.toggleMicrophoneMute()
+            Section {
+                Text(voiceStore.voiceSessionState.statusText)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
+                    Text(failure)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.red)
+                }
+                HStack(spacing: 12) {
+                    if voiceStore.voiceSessionState.isActive {
+                        Button("Leave voice") {
+                            voiceStore.leaveVoice()
                         }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)
-                        .accessibilityIdentifier("voice_sheet_mute_button")
-                    }
-                    Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
-                        .linkpointFont(16, weight: .medium)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
-                        )
-                        .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { _ in
-                                    if !voiceStore.isPushToTalkActive {
-                                        voiceStore.setPushToTalk(true)
-                                    }
-                                }
-                                .onEnded { _ in
-                                    voiceStore.setPushToTalk(false)
-                                }
-                        )
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel("Push to talk")
-                        .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
-                        .accessibilityIdentifier("voice_sheet_ptt_button")
-                } header: {
-                    Text("Spatial voice")
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    if voiceStore.voiceParticipants.isEmpty {
-                        Text(L10n.Shell.Voice.noOneIsInVoice.key)
-                            .linkpointFont(.body)
-                            .foregroundStyle(.secondary)
-                        Text(
-                            voiceStore.voiceSessionState.isConnected
-                                ? "Connected to spatial voice — nearby speakers appear here as they join."
-                                : "Join spatial voice above to connect and talk with nearby avatars."
-                        )
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("voice_sheet_leave_button")
                     } else {
-                        ForEach(voiceStore.voiceParticipants) { row in
-                            VoiceParticipantRowView(row: row)
+                        Button("Join spatial voice") {
+                            voiceStore.joinSpatialVoice()
                         }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!voiceStore.voiceAvailability.permitsJoin)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("voice_sheet_join_button")
                     }
-                } header: {
-                    Text(L10n.Shell.Voice.nearbyVoice.key)
-                        .accessibilityAddTraits(.isHeader)
+                    Button(voiceStore.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                        voiceStore.toggleMicrophoneMute()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("voice_sheet_mute_button")
                 }
+                Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                    .linkpointFont(16, weight: .medium)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                    )
+                    .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { _ in
+                                if !voiceStore.isPushToTalkActive {
+                                    voiceStore.setPushToTalk(true)
+                                }
+                            }
+                            .onEnded { _ in
+                                voiceStore.setPushToTalk(false)
+                            }
+                    )
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel("Push to talk")
+                    .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
+                    .accessibilityIdentifier("voice_sheet_ptt_button")
+            } header: {
+                Text("Spatial voice")
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-                // Voice-processing settings (U-62, the "AI noise
-                // suppression" half): echo cancellation / AGC /
-                // noise suppression 0..4, viewer defaults 1/1/4.
-                // Stored per account, applied at join and on update.
-                // The APM itself is the engine's (U-32) — these
-                // controls set the stored values, they do not run DSP.
-                VoiceProcessingSectionView(
-                    footerText: "Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change."
-                )
+            Section {
+                if voiceStore.voiceParticipants.isEmpty {
+                    Text(L10n.Shell.Voice.noOneIsInVoice.key)
+                        .linkpointFont(.body)
+                        .foregroundStyle(.secondary)
+                    Text(
+                        voiceStore.voiceSessionState.isConnected
+                            ? "Connected to spatial voice — nearby speakers appear here as they join."
+                            : "Join spatial voice above to connect and talk with nearby avatars."
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                } else {
+                    ForEach(voiceStore.voiceParticipants) { row in
+                        VoiceParticipantRowView(row: row)
+                    }
+                }
+            } header: {
+                Text(L10n.Shell.Voice.nearbyVoice.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-                // Status line (D-VMM-7): the last moderation
-                // action's report — success or failure reason.
-                if let status = voiceStore.voiceModerationStatus {
-                    Section {
-                        AccessibleStatusBanner(status, role: .status, font: .callout)
-                    }
+            // Voice-processing settings (U-62, the "AI noise
+            // suppression" half): echo cancellation / AGC /
+            // noise suppression 0..4, viewer defaults 1/1/4.
+            // Stored per account, applied at join and on update.
+            // The APM itself is the engine's (U-32) — these
+            // controls set the stored values, they do not run DSP.
+            VoiceProcessingSectionView(
+                footerText: "Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change."
+            )
+
+            // Status line (D-VMM-7): the last moderation
+            // action's report — success or failure reason.
+            if let status = voiceStore.voiceModerationStatus {
+                Section {
+                    AccessibleStatusBanner(status, role: .status, font: .callout)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
-            .navigationTitle(L10n.Shell.Connected.voiceModeration.key)
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                    }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
+        .navigationTitle(L10n.Shell.Connected.voiceModeration.key)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
-            .onAppear {
-                // D-VMM-6: enablement is evaluated fresh at every
-                // menu open — re-read the context and the
-                // participant list now that the sheet is on screen
-                // (group powers may have populated since login).
-                voiceStore.refreshModerationContext()
-            }
+        }
+        .onAppear {
+            // D-VMM-6: enablement is evaluated fresh at every
+            // menu open — re-read the context and the
+            // participant list now that the sheet is on screen
+            // (group powers may have populated since login).
+            voiceStore.refreshModerationContext()
+        }
     }
 }

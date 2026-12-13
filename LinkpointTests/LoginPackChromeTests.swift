@@ -14,13 +14,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LoginPackChromeTests: XCTestCase {
-
     // MARK: - Header strings (LoginScreen.kt:342,348,383,395,408)
 
     func testPipBoyTitle() {

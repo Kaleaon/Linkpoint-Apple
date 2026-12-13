@@ -131,7 +131,6 @@ enum LocalChatTriggerParse: Equatable {
 /// `/<channel>`) run after trim and `/lua` macro precedence, and before
 /// channel-0 `CmdLine` word matching.
 enum LocalChatTriggerParser {
-
     static func parse(
         trimmedLine: String,
         defaultRange: LocalChatSpeechRange = .say,

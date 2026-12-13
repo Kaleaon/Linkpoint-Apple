@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Static policy guardrails ensuring `MotionInterpolationView`, `SpotShadowView`,
@@ -11,7 +11,6 @@ import XCTest
 /// and shadow controls with consistent accessibility traits, identifiers, and
 /// typography.
 final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
-
     // MARK: - Source tree helpers
 
     private static var linkpointSourceDirectory: URL {

@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests for the Layer A SwiftUI social suite models and policies
@@ -17,7 +17,6 @@ import XCTest
 /// - Group snooze unread suppression + DND banner gating (caution modals always visible)
 /// - Typing peers state transitions & indicator label
 final class SocialSuiteTests: XCTestCase {
-
     // MARK: - LocalChatInputParser
 
     func testEmptyAndWhitespaceInput() {
@@ -332,10 +331,12 @@ final class SocialSuiteTests: XCTestCase {
 
         // TYPING_START adds peer; null UUID ignored.
         peers = NotificationCenterPolicy.typingPeers(
-            peers, dialog: NotificationCenterPolicy.imTypingStart, from: peerId, fromGroup: false)
+            peers, dialog: NotificationCenterPolicy.imTypingStart, from: peerId, fromGroup: false
+        )
         peers = NotificationCenterPolicy.typingPeers(
             peers, dialog: NotificationCenterPolicy.imTypingStart,
-            from: NotificationCenterPolicy.nullUUIDString, fromGroup: false)
+            from: NotificationCenterPolicy.nullUUIDString, fromGroup: false
+        )
         XCTAssertEqual(peers, [peerId])
         XCTAssertEqual(
             NotificationCenterPolicy.typingIndicatorLabel(name: "Alice"),
@@ -348,9 +349,11 @@ final class SocialSuiteTests: XCTestCase {
 
         // TYPING_START then TYPING_STOP also clears typing state.
         peers = NotificationCenterPolicy.typingPeers(
-            peers, dialog: NotificationCenterPolicy.imTypingStart, from: peerId, fromGroup: false)
+            peers, dialog: NotificationCenterPolicy.imTypingStart, from: peerId, fromGroup: false
+        )
         peers = NotificationCenterPolicy.typingPeers(
-            peers, dialog: NotificationCenterPolicy.imTypingStop, from: peerId, fromGroup: false)
+            peers, dialog: NotificationCenterPolicy.imTypingStop, from: peerId, fromGroup: false
+        )
         XCTAssertTrue(peers.isEmpty)
     }
 }

@@ -96,7 +96,6 @@ import Foundation
 /// dynamic waves (spec §3; Phase 5 track, step (c)+(d)) —
 /// the Swift mirror of the trunk water.mat Y behaviour.
 enum WaterDynamicWaves {
-
     /// The uniform name the material must satisfy.
     static let uniformName = "uDynamicWaves"
 
@@ -109,7 +108,7 @@ enum WaterDynamicWaves {
     /// (WaterPrim.swift) already resolves it to a Bool on
     /// the way in; the gate here is the trunk's second
     /// line of defence, not a re-parse.
-    static let range: ClosedRange<Float> = 0...1
+    static let range: ClosedRange<Float> = 0 ... 1
 
     /// The region water's dynamic waves: always 1. Region
     /// water never sets anything else and stays at the
@@ -187,7 +186,8 @@ enum WaterDynamicWaves {
             * frequency
             + analyticPhase(
                 timeSeconds: timeSeconds, phase: phase,
-                dynamicWaves: dynamicWaves)
+                dynamicWaves: dynamicWaves
+            )
     }
 
     /// The normal-mapped path's scrolling coordinates
@@ -211,7 +211,8 @@ enum WaterDynamicWaves {
         WaterMaterialScroll.coordinates(
             worldXY: worldXY,
             uTime: gatedTime(uTime, dynamicWaves: dynamicWaves),
-            waveDir1: waveDir1, waveDir2: waveDir2)
+            waveDir1: waveDir1, waveDir2: waveDir2
+        )
     }
 
     /// The analytic four-wave fallback's slope with Y
@@ -243,7 +244,8 @@ enum WaterDynamicWaves {
             worldXY: worldXY, distanceToCamera: distanceToCamera,
             pixelAngle: pixelAngle, viewDirZ: viewDirZ,
             timeSeconds: gatedTime(timeSeconds, dynamicWaves: dynamicWaves),
-            turbulence: turbulence)
+            turbulence: turbulence
+        )
     }
 
     /// The whole analytic fallback branch (water.mat
@@ -276,7 +278,8 @@ enum WaterDynamicWaves {
             pixelAngle: pixelAngle, viewDir: viewDir,
             timeSeconds: gatedTime(timeSeconds, dynamicWaves: dynamicWaves),
             turbulence: turbulence,
-            fresnelOffset: fresnelOffset, fresnelScale: fresnelScale)
+            fresnelOffset: fresnelOffset, fresnelScale: fresnelScale
+        )
     }
 
     /// The per-sync feed, from a prim's resolved

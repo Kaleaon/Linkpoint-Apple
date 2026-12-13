@@ -193,7 +193,7 @@ final class LoginLocalizationTests: XCTestCase {
         // 1. Collect any raw string-literal catalog keys.
         let rawPattern = #""((?:login|shell\.login|shell\.language)\.[a-z0-9_]+|common\.save)""#
         let rawRegex = try NSRegularExpression(pattern: rawPattern)
-        let fullRange = NSRange(source.startIndex..<source.endIndex, in: source)
+        let fullRange = NSRange(source.startIndex ..< source.endIndex, in: source)
         for match in rawRegex.matches(in: source, range: fullRange) {
             if let keyRange = Range(match.range(at: 1), in: source) {
                 referencedKeys.insert(String(source[keyRange]))
@@ -271,7 +271,7 @@ final class LoginLocalizationTests: XCTestCase {
             || source.contains(".formatted(in: locale")
         let pattern = #"String\(localized:[^)]*\)"#
         let regex = try NSRegularExpression(pattern: pattern)
-        let range = NSRange(source.startIndex..<source.endIndex, in: source)
+        let range = NSRange(source.startIndex ..< source.endIndex, in: source)
         let matches = regex.matches(in: source, range: range)
 
         XCTAssertTrue(

@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 521 vectors for Android PR #346 (forward
@@ -16,31 +16,37 @@ final class RebindDialogInputForwardingPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard),
-            .forwardToCapture)
+            .forwardToCapture
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, phase: .repeatDown),
-            .swallow)
+            .swallow
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, phase: .up),
-            .swallow)
+            .swallow
+        )
     }
 
     func testEscapeCancelsOnlyOnFirstKeyDown() {
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, keyClass: .escape),
-            .cancelCapture)
+            .cancelCapture
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, keyClass: .escape,
                     phase: .repeatDown),
-            .delegateToSystem)
+            .delegateToSystem
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, keyClass: .escape, phase: .up),
-            .delegateToSystem)
+            .delegateToSystem
+        )
     }
 
     func testTabAndModifierOnlyDelegate() {
@@ -48,7 +54,8 @@ final class RebindDialogInputForwardingPolicyTests: XCTestCase {
             XCTAssertEqual(
                 P.route(presentation: .captureSheet, captureActive: true,
                         source: .keyboard, keyClass: keyClass),
-                .delegateToSystem)
+                .delegateToSystem
+            )
         }
     }
 
@@ -57,30 +64,35 @@ final class RebindDialogInputForwardingPolicyTests: XCTestCase {
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, keyClass: .dialogActivation,
                     dialogButtonFocused: true),
-            .delegateToSystem)
+            .delegateToSystem
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, keyClass: .dialogActivation,
                     dialogButtonFocused: false),
-            .forwardToCapture)
+            .forwardToCapture
+        )
     }
 
     func testGamepadButtonForwardsRegardlessOfButtonFocus() {
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .gamepadButton, dialogButtonFocused: true),
-            .forwardToCapture)
+            .forwardToCapture
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .gamepadButton, phase: .up),
-            .swallow)
+            .swallow
+        )
     }
 
     func testGamepadAxesNeverCaptureOrDriveWorld() {
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .gamepadAxis),
-            .swallow)
+            .swallow
+        )
     }
 
     func testConflictAlertOwnsInput() {
@@ -88,30 +100,36 @@ final class RebindDialogInputForwardingPolicyTests: XCTestCase {
             P.route(presentation: .conflictAlert, captureActive: true,
                     source: .keyboard, keyClass: .dialogActivation,
                     dialogButtonFocused: true),
-            .delegateToSystem)
+            .delegateToSystem
+        )
         XCTAssertEqual(
             P.route(presentation: .conflictAlert, captureActive: true,
                     source: .gamepadButton),
-            .swallow)
+            .swallow
+        )
         XCTAssertEqual(
             P.route(presentation: .otherModal, captureActive: true,
                     source: .keyboard),
-            .delegateToSystem)
+            .delegateToSystem
+        )
     }
 
     func testNoCaptureDelegatesAndInactiveIgnores() {
         XCTAssertEqual(
             P.route(presentation: .world, captureActive: false,
                     source: .keyboard),
-            .delegateToSystem)
+            .delegateToSystem
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .keyboard, appActive: false),
-            .ignoreInactive)
+            .ignoreInactive
+        )
         XCTAssertEqual(
             P.route(presentation: .captureSheet, captureActive: true,
                     source: .gamepadButton, appActive: false),
-            .ignoreInactive)
+            .ignoreInactive
+        )
     }
 
     func testHostRequirements() {
@@ -121,62 +139,83 @@ final class RebindDialogInputForwardingPolicyTests: XCTestCase {
         for presentation in [P.Presentation.world, .captureSheet,
                              .conflictAlert, .otherModal] {
             XCTAssertFalse(
-                P.needsGamepadForwardingHost(presentation: presentation))
+                P.needsGamepadForwardingHost(presentation: presentation)
+            )
         }
         XCTAssertTrue(P.shouldInstall(presentation: .captureSheet))
         XCTAssertFalse(P.shouldInstall(presentation: .conflictAlert))
         XCTAssertFalse(
-            P.shouldInstall(presentation: .captureSheet, appActive: false))
+            P.shouldInstall(presentation: .captureSheet, appActive: false)
+        )
     }
 
     func testRestoreIdentityGuard() {
         XCTAssertTrue(
-            P.shouldClearListenerOnRestore(currentOwner: 7, restoringOwner: 7))
+            P.shouldClearListenerOnRestore(currentOwner: 7, restoringOwner: 7)
+        )
         // Stale sheet disappearing after a newer capture began
         // must not clear the new listener.
         XCTAssertFalse(
-            P.shouldClearListenerOnRestore(currentOwner: 8, restoringOwner: 7))
+            P.shouldClearListenerOnRestore(currentOwner: 8, restoringOwner: 7)
+        )
         XCTAssertFalse(
-            P.shouldClearListenerOnRestore(currentOwner: nil, restoringOwner: 7))
+            P.shouldClearListenerOnRestore(currentOwner: nil, restoringOwner: 7)
+        )
     }
 
     func testFirstResponderOwnership() {
         XCTAssertTrue(
             P.shouldBecomeFirstResponder(
                 event: .sheetAppeared, isFirstResponder: false,
-                dialogButtonFocused: false, captureActive: true))
+                dialogButtonFocused: false, captureActive: true
+            )
+        )
         // SwiftUI update must not steal focus from a
         // Tab-focused dialog button.
         XCTAssertFalse(
             P.shouldBecomeFirstResponder(
                 event: .swiftUIUpdate, isFirstResponder: false,
-                dialogButtonFocused: true, captureActive: true))
+                dialogButtonFocused: true, captureActive: true
+            )
+        )
         XCTAssertTrue(
             P.shouldBecomeFirstResponder(
                 event: .swiftUIUpdate, isFirstResponder: false,
-                dialogButtonFocused: false, captureActive: true))
+                dialogButtonFocused: false, captureActive: true
+            )
+        )
         XCTAssertFalse(
             P.shouldBecomeFirstResponder(
                 event: .sheetAppeared, isFirstResponder: true,
-                dialogButtonFocused: false, captureActive: true))
+                dialogButtonFocused: false, captureActive: true
+            )
+        )
         XCTAssertFalse(
             P.shouldBecomeFirstResponder(
                 event: .sheetAppeared, isFirstResponder: false,
-                dialogButtonFocused: false, captureActive: false))
+                dialogButtonFocused: false, captureActive: false
+            )
+        )
     }
 
     func testResignOnDisappearOnlyForOwner() {
         XCTAssertTrue(
             P.shouldResignOnDisappear(
                 currentOwner: 7, disappearingOwner: 7,
-                isFirstResponder: true))
+                isFirstResponder: true
+            )
+        )
         XCTAssertFalse(
             P.shouldResignOnDisappear(
                 currentOwner: 8, disappearingOwner: 7,
-                isFirstResponder: true))
+                isFirstResponder: true
+            )
+        )
         XCTAssertFalse(
             P.shouldResignOnDisappear(
                 currentOwner: 7, disappearingOwner: 7,
-                isFirstResponder: false))
+                isFirstResponder: false
+            )
+        )
     }
 }

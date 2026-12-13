@@ -50,83 +50,83 @@ struct LodSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                // lodFactor — RenderVolumeLODFactor (spec §3.1).
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Lod.lodFactor.localized(in: locale),
+                    value: $lodFactorDraft,
+                    range: LodPreferences.minLodFactor ... LodPreferences.maxLodFactor,
+                    step: 0.01,
+                    summary: L10n.Shell.Lod.raisesHowLongObjectsHold.localized(in: locale),
+                    accessibilityLabelOverride: "L O D factor",
+                    onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) },
+                    formatValue: { LodDebugFormat.lodFactorText($0) }
+                )
+                Button(L10n.Shell.Lod.reset.key) {
+                    lodFactorDraft = LodPreferences.defaultLodFactor
+                    renderingSettingsStore.setLodFactor(lodFactorDraft)
+                }
+                .accessibilityLabel("Reset L O D factor to 1.0")
+                // Avatar LOD factor (spec §3.2) — DISABLED until
+                // an avatar-LOD resolver exists. The 0.5 default
+                // is shown, NOT persisted, NOT wired to the mesh
+                // lodFactor.
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Lod.avatarLodFactor.localized(in: locale),
+                    value: .constant(Double(LodPreferences.defaultAvatarLodFactor)),
+                    range: 0.01 ... 4.0,
+                    summary: L10n.Shell.Lod.avatarLodIsNotModelled.localized(in: locale),
+                    enabled: false,
+                    accessibilityLabelOverride: "Avatar L O D factor, disabled",
+                    formatValue: { LodDebugFormat.lodFactorText(Float($0)) }
+                )
+                // Draw distance (spec §3.3) — the trunk's
+                // distance cull, NOT lodFactor (K-LOD-2).
+                AccessibleLabeledSlider(
+                    label: L10n.Settings.drawDistance.localized(in: locale),
+                    value: $drawDistanceDraft,
+                    range: Double(LodPreferences.minDrawDistance) ... Double(LodPreferences.maxDrawDistance),
+                    step: 1,
+                    summary: L10n.Shell.Lod.distanceCullOnlyFrustumCulling.localized(in: locale),
+                    onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) },
+                    formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
+                )
+            } header: {
+                Text("LOD")
+            } footer: {
+                Text(L10n.Shell.Lod.settings4030NoQualityPreset.key)
+            }
+            Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
+                    isOn: $showLodDebugDraft,
+                    summary: L10n.Shell.Lod.aDebugOverlayNotA.localized(in: locale),
+                    accessibilityLabelOverride: "Show L O D debug overlay"
+                )
+                .onChange(of: showLodDebugDraft) { _, newValue in
+                    renderingSettingsStore.setShowLodDebug(newValue)
+                }
+            }
+            if showLodDebugDraft {
                 Section {
-                    // lodFactor — RenderVolumeLODFactor (spec §3.1).
-                    AccessibleLabeledSlider(
-                        label: L10n.Shell.Lod.lodFactor.localized(in: locale),
-                        value: $lodFactorDraft,
-                        range: LodPreferences.minLodFactor...LodPreferences.maxLodFactor,
-                        step: 0.01,
-                        summary: L10n.Shell.Lod.raisesHowLongObjectsHold.localized(in: locale),
-                        accessibilityLabelOverride: "L O D factor",
-                        onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) },
-                        formatValue: { LodDebugFormat.lodFactorText($0) }
-                    )
-                    Button(L10n.Shell.Lod.reset.key) {
-                        lodFactorDraft = LodPreferences.defaultLodFactor
-                        renderingSettingsStore.setLodFactor(lodFactorDraft)
-                    }
-                    .accessibilityLabel("Reset L O D factor to 1.0")
-                    // Avatar LOD factor (spec §3.2) — DISABLED until
-                    // an avatar-LOD resolver exists. The 0.5 default
-                    // is shown, NOT persisted, NOT wired to the mesh
-                    // lodFactor.
-                    AccessibleLabeledSlider(
-                        label: L10n.Shell.Lod.avatarLodFactor.localized(in: locale),
-                        value: .constant(Double(LodPreferences.defaultAvatarLodFactor)),
-                        range: 0.01...4.0,
-                        summary: L10n.Shell.Lod.avatarLodIsNotModelled.localized(in: locale),
-                        enabled: false,
-                        accessibilityLabelOverride: "Avatar L O D factor, disabled",
-                        formatValue: { LodDebugFormat.lodFactorText(Float($0)) }
-                    )
-                    // Draw distance (spec §3.3) — the trunk's
-                    // distance cull, NOT lodFactor (K-LOD-2).
-                    AccessibleLabeledSlider(
-                        label: L10n.Settings.drawDistance.localized(in: locale),
-                        value: $drawDistanceDraft,
-                        range: Double(LodPreferences.minDrawDistance)...Double(LodPreferences.maxDrawDistance),
-                        step: 1,
-                        summary: L10n.Shell.Lod.distanceCullOnlyFrustumCulling.localized(in: locale),
-                        onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) },
-                        formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
-                    )
+                    LodDebugOverlayView()
                 } header: {
-                    Text("LOD")
+                    Text(L10n.Shell.Lod.lodDebug.key)
                 } footer: {
-                    Text(L10n.Shell.Lod.settings4030NoQualityPreset.key)
-                }
-                Section {
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
-                        isOn: $showLodDebugDraft,
-                        summary: L10n.Shell.Lod.aDebugOverlayNotA.localized(in: locale),
-                        accessibilityLabelOverride: "Show L O D debug overlay"
-                    )
-                    .onChange(of: showLodDebugDraft) { _, newValue in
-                        renderingSettingsStore.setShowLodDebug(newValue)
-                    }
-                }
-                if showLodDebugDraft {
-                    Section {
-                        LodDebugOverlayView()
-                    } header: {
-                        Text(L10n.Shell.Lod.lodDebug.key)
-                    } footer: {
-                        Text(L10n.Shell.Lod.theOverlayIsShownHere.key)
-                    }
+                    Text(L10n.Shell.Lod.theOverlayIsShownHere.key)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .onAppear {
-                // Load the live values into the draft — the bridge
-                // owns the persisted prefs; the draft is display state
-                // only, and every edit is saved immediately.
-                lodFactorDraft = renderingSettingsStore.lodFactor
-                drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
-                showLodDebugDraft = renderingSettingsStore.showLodDebug
-            }
-            .linkpointSheetChrome(title: "LOD Settings")
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onAppear {
+            // Load the live values into the draft — the bridge
+            // owns the persisted prefs; the draft is display state
+            // only, and every edit is saved immediately.
+            lodFactorDraft = renderingSettingsStore.lodFactor
+            drawDistanceDraft = Double(renderingSettingsStore.drawDistance)
+            showLodDebugDraft = renderingSettingsStore.showLodDebug
+        }
+        .linkpointSheetChrome(title: "LOD Settings")
     }
 }

@@ -206,7 +206,8 @@ struct CinematicLookState: Equatable {
             backdrop: backdropActive ? backdrop : .world,
             backdropActive: backdropActive,
             gradeActive: gradeActive,
-            isActive: gradeActive || depthOfFieldEnabled || backdropActive)
+            isActive: gradeActive || depthOfFieldEnabled || backdropActive
+        )
     }
 
     /// Non-finite input resolves to the neutral fallback rather

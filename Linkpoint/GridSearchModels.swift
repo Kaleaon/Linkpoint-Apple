@@ -517,7 +517,7 @@ public enum DirectoryWireCodec {
 
     private static func readUUID(from data: Data, offset: inout Int) -> UUID? {
         guard offset + 16 <= data.count else { return nil }
-        let bytes = Array(data[offset..<(offset + 16)])
+        let bytes = Array(data[offset ..< (offset + 16)])
         offset += 16
         return UUID(uuid: (
             bytes[0], bytes[1], bytes[2], bytes[3],
@@ -557,7 +557,7 @@ public enum DirectoryWireCodec {
     private static func readFloat64LE(from data: Data, offset: inout Int) -> Double? {
         guard offset + 8 <= data.count else { return nil }
         var bits: UInt64 = 0
-        for i in 0..<8 {
+        for i in 0 ..< 8 {
             bits |= UInt64(data[offset + i]) << UInt64(i * 8)
         }
         offset += 8
@@ -577,7 +577,7 @@ public enum DirectoryWireCodec {
             return nil
         }
         guard offset + count <= data.count else { return nil }
-        let slice = data[offset..<(offset + count)]
+        let slice = data[offset ..< (offset + count)]
         offset += count
         let trimmed = slice.last == 0 ? slice.dropLast() : slice
         return String(data: Data(trimmed), encoding: .utf8) ?? ""
@@ -655,10 +655,9 @@ public enum DestinationGuideCatalog {
     ) -> [String] {
         var seen: Set<String> = []
         var ordered: [String] = []
-        for item in destinations(forGridKey: gridKey, customCatalog: customCatalog) {
-            if seen.insert(item.category).inserted {
-                ordered.append(item.category)
-            }
+        for item in destinations(forGridKey: gridKey, customCatalog: customCatalog)
+            where seen.insert(item.category).inserted {
+            ordered.append(item.category)
         }
         return ordered
     }

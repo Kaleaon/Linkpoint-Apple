@@ -3,14 +3,14 @@
 // HoverSyncCoordinator, and RenderingSettingsStore hover gate wiring.
 
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 private final class StubCapabilityHTTPTransport: CapabilityHTTPTransport, @unchecked Sendable {
@@ -470,7 +470,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         // Poll for the debounced POST: a fixed sleep flakes on a
         // loaded runner (Appetize 49060401372) and subscripting
         // the empty array then trapped, aborting the suite.
-        for _ in 0..<500 where transport.requests.isEmpty {
+        for _ in 0 ..< 500 where transport.requests.isEmpty {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
 
@@ -505,7 +505,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
             HoverHeightSyncPolicy.agentPreferencesCapName: "https://sim.example/cap/AgentPreferences",
         ])
         store.setQuickPrefsHoverHeight(0.0, syncImmediately: true)
-        for _ in 0..<500 where transport.requests.isEmpty {
+        for _ in 0 ..< 500 where transport.requests.isEmpty {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
 

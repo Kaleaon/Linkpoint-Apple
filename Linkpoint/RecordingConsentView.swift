@@ -46,34 +46,34 @@ struct RecordingConsentView: View {
     }
 
     private var content: some View {
-            Form {
-                Section(L10n.Shell.Connected.privacy.key) {
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Recording.donTIncludeMeIn.localized(in: locale),
-                        isOn: Binding(
-                            get: { voiceStore.recordingConsentOptOut },
-                            set: { voiceStore.setRecordingConsentOptOut($0) }
-                        ),
-                        summary: RecordingConsent.scopeLine
-                    )
-                }
+        Form {
+            Section(L10n.Shell.Connected.privacy.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Recording.donTIncludeMeIn.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.recordingConsentOptOut },
+                        set: { voiceStore.setRecordingConsentOptOut($0) }
+                    ),
+                    summary: RecordingConsent.scopeLine
+                )
+            }
 
-                Section {
-                    Text(pushStateText)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+            Section {
+                Text(pushStateText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Connected.privacy.key)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Connected.privacy.key)
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                    }
-                }
-            }
+        }
     }
 
     /// The push-state line: what happened to the stored value.

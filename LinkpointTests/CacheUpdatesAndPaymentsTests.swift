@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CacheUpdatesAndPaymentsTests: XCTestCase {
-
     // MARK: - Streaming Cache, CachingHttp & Budget Slider (Mirror Cycle 75)
 
     func testDiskByteCacheLruEvictionAndSha256FileNames() throws {
@@ -76,13 +75,17 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
 
         // Finite stream rule rejects chunked, infinite, and unknown-length streams.
         XCTAssertTrue(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: false))
+            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: false
+        ))
         XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: nil, transferEncodingChunked: false, isInfinite: false))
+            contentLength: nil, transferEncodingChunked: false, isInfinite: false
+        ))
         XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: 1_048_576, transferEncodingChunked: true, isInfinite: false))
+            contentLength: 1_048_576, transferEncodingChunked: true, isInfinite: false
+        ))
         XCTAssertFalse(StreamingCacheController.shouldCacheStreamResponse(
-            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true))
+            contentLength: 1_048_576, transferEncodingChunked: false, isInfinite: true
+        ))
     }
 
     func testAssetCacheManagerReopenPreservesPersistedEntriesAcrossAllBuckets() {
@@ -195,7 +198,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             let dir = tempDir.appendingPathComponent(subdir)
             let totalBytes = Int64(fileCount * payload.count)
             let cache = DiskByteCache(directory: dir, maxBytes: totalBytes)
-            for idx in 0..<fileCount {
+            for idx in 0 ..< fileCount {
                 cache.putImmediate(key: "k-\(idx)", data: payload, timestampMs: Int64(1_000_000 + idx))
             }
             XCTAssertEqual(cache.entryCount(), fileCount)
@@ -220,7 +223,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             directory: partialDir,
             maxBytes: Int64(partialCount * payload.count)
         )
-        for idx in 0..<partialCount {
+        for idx in 0 ..< partialCount {
             partialCache.putImmediate(key: "p-\(idx)", data: payload, timestampMs: Int64(2_000_000 + idx))
         }
         let partialResult = partialCache.trimToSize(Int64(keepCount * payload.count))
@@ -541,7 +544,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         )
 
         // Wait for background refresh to complete on MainActor.
-        for _ in 0..<40 where published.isEmpty {
+        for _ in 0 ..< 40 where published.isEmpty {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
 
@@ -570,7 +573,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertEqual(published.last ?? nil, precomputed)
     }
 
-    func testDiskByteCacheConcurrentStressNoRacesOrTmpLeaks() throws {
+    func testDiskByteCacheConcurrentStressNoRacesOrTmpLeaks() {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("linkpoint-stress-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -585,11 +588,11 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         let baseMs = Int64(Date().timeIntervalSince1970 * 1000)
 
         // Concurrent writers
-        for worker in 0..<4 {
+        for worker in 0 ..< 4 {
             group.enter()
             queue.async {
                 defer { group.leave() }
-                for i in 0..<60 {
+                for i in 0 ..< 60 {
                     let key = "asset_\(i % 24)"
                     let data = (worker + i).isMultiple(of: 2) ? payloadA : payloadB
                     let ts = baseMs - Int64((i % 5) * 10_000)
@@ -603,11 +606,11 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         }
 
         // Concurrent readers
-        for _ in 0..<4 {
+        for _ in 0 ..< 4 {
             group.enter()
             queue.async {
                 defer { group.leave() }
-                for i in 0..<120 {
+                for i in 0 ..< 120 {
                     let key = "asset_\(i % 24)"
                     if let bytes = cache.get(key: key) {
                         XCTAssertTrue(bytes == payloadA || bytes == payloadB)
@@ -621,7 +624,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         group.enter()
         queue.async {
             defer { group.leave() }
-            for i in 0..<20 {
+            for i in 0 ..< 20 {
                 _ = cache.purgeOlderThan(baseMs - 15_000)
                 if i == 7 || i == 15 {
                     cache.clear()
@@ -649,7 +652,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
     }
 
     @MainActor
-    func testDiskByteCacheEvictionAndRefreshBenchmarks() async throws {
+    func testDiskByteCacheEvictionAndRefreshBenchmarks() async {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("linkpoint-bench-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -680,7 +683,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertLessThan(mainActorDispatchMs, 100.0, "Main-actor refresh dispatch took \(mainActorDispatchMs) ms")
 
         _ = writeFinished.wait(timeout: .now() + 30)
-        for _ in 0..<100 where refreshedOverview == nil {
+        for _ in 0 ..< 100 where refreshedOverview == nil {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertNotNil(refreshedOverview)
@@ -693,7 +696,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         let smallPayload = Data(repeating: 0x3C, count: entrySize)
         let baseTsMs: Int64 = 1_700_000_000_000
 
-        for i in 0..<entryCount {
+        for i in 0 ..< entryCount {
             cache.putImmediate(key: "bulk_\(i)", data: smallPayload, timestampMs: baseTsMs + Int64(i))
         }
         XCTAssertEqual(cache.entryCount(), entryCount)
@@ -740,6 +743,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
                 return version
             }
         }
+
         func worldPosition(of localId: Int64) -> SIMD3<Float>? { nil }
         func attachmentRoot(of object: AvatarPrefetchObject) -> AvatarPrefetchObject? { nil }
         func object(localId: Int64) -> AvatarPrefetchObject? { nil }

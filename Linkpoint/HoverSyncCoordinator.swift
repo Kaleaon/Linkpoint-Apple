@@ -8,7 +8,7 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Minimal HTTP transport abstraction shared by capability sync
@@ -233,7 +233,7 @@ final class HoverSyncCoordinator {
                 let (_, response) = try await transport.send(request)
                 guard !Task.isCancelled else { return }
                 guard self.gate.complete(ticket: ticket) else { return }
-                if (200...299).contains(response.statusCode) {
+                if (200 ... 299).contains(response.statusCode) {
                     self.lastOutcome = .succeeded(
                         hoverMetres: hoverMetres,
                         statusCode: response.statusCode

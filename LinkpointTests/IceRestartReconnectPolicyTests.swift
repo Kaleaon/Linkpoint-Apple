@@ -8,9 +8,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class IceRestartReconnectPolicyTests: XCTestCase {
@@ -61,16 +61,20 @@ final class IceRestartReconnectPolicyTests: XCTestCase {
     func testPreservedIntentWindowAndGrid() {
         XCTAssertTrue(P.preservedIntentUsable(
             preservedAtMs: 1_000, nowMs: 601_000,
-            preservedGrid: "Agni", reconnectGrid: "agni"))
+            preservedGrid: "Agni", reconnectGrid: "agni"
+        ))
         XCTAssertFalse(P.preservedIntentUsable(
             preservedAtMs: 1_000, nowMs: 601_001,
-            preservedGrid: "agni", reconnectGrid: "agni"))
+            preservedGrid: "agni", reconnectGrid: "agni"
+        ))
         XCTAssertFalse(P.preservedIntentUsable(
             preservedAtMs: 1_000, nowMs: 2_000,
-            preservedGrid: "agni", reconnectGrid: "beta"))
+            preservedGrid: "agni", reconnectGrid: "beta"
+        ))
         XCTAssertFalse(P.preservedIntentUsable(
             preservedAtMs: 2_000, nowMs: 1_000,
-            preservedGrid: "agni", reconnectGrid: "agni"))
+            preservedGrid: "agni", reconnectGrid: "agni"
+        ))
     }
 
     func testSchedulerCoalescesAndDropsRecoveredFollowUp() {
@@ -142,24 +146,29 @@ final class IceRestartReconnectPolicyTests: XCTestCase {
     func testEligibilityAndReofferValidation() {
         XCTAssertEqual(P.eligibility(.init(
             state: .connected, remoteDescriptionSet: true,
-            viewerSession: "s", signalingCapUrl: "https://x")),
-            .eligible)
+            viewerSession: "s", signalingCapUrl: "https://x"
+        )),
+        .eligible)
         XCTAssertEqual(P.eligibility(.init(
             state: .idle, remoteDescriptionSet: true,
-            viewerSession: "s", signalingCapUrl: "https://x")),
-            .notConnected)
+            viewerSession: "s", signalingCapUrl: "https://x"
+        )),
+        .notConnected)
         XCTAssertEqual(P.eligibility(.init(
             state: .connected, remoteDescriptionSet: false,
-            viewerSession: "s", signalingCapUrl: "https://x")),
-            .remoteDescriptionNotSet)
+            viewerSession: "s", signalingCapUrl: "https://x"
+        )),
+        .remoteDescriptionNotSet)
         XCTAssertEqual(P.eligibility(.init(
             state: .connected, remoteDescriptionSet: true,
-            viewerSession: " ", signalingCapUrl: "https://x")),
-            .escalate(.missingViewerSession))
+            viewerSession: " ", signalingCapUrl: "https://x"
+        )),
+        .escalate(.missingViewerSession))
         XCTAssertEqual(P.eligibility(.init(
             state: .connected, remoteDescriptionSet: true,
-            viewerSession: "s", signalingCapUrl: nil)),
-            .escalate(.missingSignalingCap))
+            viewerSession: "s", signalingCapUrl: nil
+        )),
+        .escalate(.missingSignalingCap))
         let fields = P.reofferFields(viewerSession: " s ",
                                      mungedOfferSdp: "v=0")
         XCTAssertEqual(fields?.viewerSession, "s")
@@ -191,7 +200,8 @@ final class IceRestartReconnectPolicyTests: XCTestCase {
                        .keepPolling)
         let kept = P.PreservedUserState(
             microphoneMuted: true, pushToTalkEnabled: true,
-            listenOnly: false, perPeerVolumes: ["a": 0.5])
+            listenOnly: false, perPeerVolumes: ["a": 0.5]
+        )
         XCTAssertEqual(P.escalation(for: .graceExpired, cancelled: false,
                                     preserving: kept),
                        .reprovisionPreserving(kept))

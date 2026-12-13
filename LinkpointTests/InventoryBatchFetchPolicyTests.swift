@@ -3,16 +3,16 @@
 // tests only; UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryBatchFetchPolicyTests: XCTestCase {
     typealias P = InventoryBatchFetchPolicy
 
     func testChunkingDedupesAndBoundsAt12() {
-        let ids = (0..<30).map { "f\($0)" }
+        let ids = (0 ..< 30).map { "f\($0)" }
         XCTAssertEqual(P.chunks(ids).map(\.count), [12, 12, 6])
         XCTAssertEqual(P.chunks(ids).flatMap { $0 }, ids)
         XCTAssertEqual(P.chunks([" A ", "a", "", "B"]), [["A", "B"]])
@@ -33,7 +33,7 @@ final class InventoryBatchFetchPolicyTests: XCTestCase {
     }
 
     func testMaxRequestsBound() {
-        XCTAssertEqual(P.maxRequests((0..<30).map { "f\($0)" }), 33)
+        XCTAssertEqual(P.maxRequests((0 ..< 30).map { "f\($0)" }), 33)
         XCTAssertEqual(P.maxRequests(["only"]), 1)
         XCTAssertEqual(P.maxRequests([]), 0)
     }
@@ -42,42 +42,50 @@ final class InventoryBatchFetchPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.verdict(requested: ["a", "b"], returnedIds: ["B", "a"],
                       mode: .requireAll),
-            .complete(returned: ["a", "b"]))
+            .complete(returned: ["a", "b"])
+        )
         XCTAssertEqual(
             P.verdict(requested: ["a", "b", "c"], returnedIds: ["b"],
                       mode: .requireAll),
-            .retrySingles(["a", "c"]))
+            .retrySingles(["a", "c"])
+        )
         XCTAssertEqual(
             P.verdict(requested: ["a", "b"], returnedIds: [],
                       mode: .requireAll),
-            .retrySingles(["a", "b"]))
+            .retrySingles(["a", "b"])
+        )
         XCTAssertEqual(
             P.verdict(requested: ["a"], returnedIds: [],
                       mode: .requireAll),
-            .failedMissing(["a"]))
+            .failedMissing(["a"])
+        )
         XCTAssertEqual(
             P.verdict(requested: ["a"], returnedIds: [],
                       mode: .requireAll, isRetrySingle: true),
-            .failedMissing(["a"]))
+            .failedMissing(["a"])
+        )
     }
 
     func testVerdictBestEffortNamesMissing() {
         XCTAssertEqual(
             P.verdict(requested: ["a", "b"], returnedIds: ["a"],
                       mode: .bestEffort),
-            .bestEffortMissing(returned: ["a"], missing: ["b"]))
+            .bestEffortMissing(returned: ["a"], missing: ["b"])
+        )
     }
 
     func testExtrasIgnoredAndRecordKnown() {
         XCTAssertEqual(
             P.extraReturned(requested: ["a"], returnedIds: ["a", "x"]),
-            ["x"])
+            ["x"]
+        )
         XCTAssertEqual(
             P.recordKnownIds(requested: ["a", "b"],
                              returnedIds: ["a", "x"],
                              childCategoryIds: ["c1"],
                              itemIds: ["i1", "c1"]),
-            ["a", "c1", "i1"])
+            ["a", "c1", "i1"]
+        )
     }
 
     func testEnsureDecisionOrder() {
@@ -85,32 +93,38 @@ final class InventoryBatchFetchPolicyTests: XCTestCase {
             P.ensureDecision(folderIds: ["a"], loaded: ["A"],
                              connected: false, capabilityPresent: false,
                              capabilitiesPending: false),
-            .alreadyLoaded)
+            .alreadyLoaded
+        )
         XCTAssertEqual(
             P.ensureDecision(folderIds: ["a", "a", "b"], loaded: ["b"],
                              connected: false, capabilityPresent: true,
                              capabilitiesPending: false),
-            .notConnected)
+            .notConnected
+        )
         XCTAssertEqual(
             P.ensureDecision(folderIds: ["a"], loaded: [],
                              connected: true, capabilityPresent: false,
                              capabilitiesPending: true),
-            .waitForCapabilities(seconds: 3))
+            .waitForCapabilities(seconds: 3)
+        )
         XCTAssertEqual(
             P.ensureDecision(folderIds: ["a"], loaded: [],
                              connected: true, capabilityPresent: false,
                              capabilitiesPending: false),
-            .capabilityMissing)
+            .capabilityMissing
+        )
         XCTAssertEqual(
             P.ensureDecision(folderIds: ["a", "b"], loaded: ["b"],
                              connected: true, capabilityPresent: true,
                              capabilitiesPending: true),
-            .fetch(["a"]))
+            .fetch(["a"])
+        )
     }
 
     func testBfsWavesPackSkeletonThenDiscover() {
         var planner = InventoryBfsHydrationPlanner(
-            rootId: "root", includeDescendants: true)
+            rootId: "root", includeDescendants: true
+        )
         let known = ["root": ["a", "b"], "a": ["c"], "b": [],
                      "c": []]
         let wave1 = planner.nextWave(children: known, loaded: ["a"])
@@ -128,20 +142,24 @@ final class InventoryBatchFetchPolicyTests: XCTestCase {
 
     func testBfsCycleSafeAndNoDescendants() {
         var planner = InventoryBfsHydrationPlanner(
-            rootId: "r", includeDescendants: true)
+            rootId: "r", includeDescendants: true
+        )
         let cyclic = ["r": ["a"], "a": ["r", "a"]]
         XCTAssertEqual(
             planner.nextWave(children: cyclic, loaded: [])?.folderIds,
-            ["r", "a"])
+            ["r", "a"]
+        )
         planner.finishWave(childrenAfterFetch: cyclic)
         XCTAssertNil(planner.nextWave(children: cyclic, loaded: []))
 
         var single = InventoryBfsHydrationPlanner(
-            rootId: "r", includeDescendants: false)
+            rootId: "r", includeDescendants: false
+        )
         XCTAssertEqual(
             single.nextWave(children: ["r": ["a"]], loaded: [])?
                 .folderIds,
-            ["r"])
+            ["r"]
+        )
         single.finishWave(childrenAfterFetch: ["r": ["a"]])
         XCTAssertNil(single.nextWave(children: [:], loaded: []))
     }
@@ -150,22 +168,27 @@ final class InventoryBatchFetchPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.outfitScreenFolderIds(cofId: "cof", myOutfitsId: "mine",
                                     loaded: ["cof"]),
-            ["mine"])
+            ["mine"]
+        )
         XCTAssertEqual(
             P.outfitScreenFolderIds(cofId: "cof", myOutfitsId: "mine",
                                     loaded: nil),
-            ["cof", "mine"])
+            ["cof", "mine"]
+        )
         XCTAssertEqual(
             P.outfitScreenFolderIds(cofId: nil, myOutfitsId: "mine",
                                     loaded: []),
-            ["mine"])
+            ["mine"]
+        )
         XCTAssertTrue(
             P.outfitScreenFolderIds(cofId: "cof", myOutfitsId: "cof",
-                                    loaded: ["cof"]).isEmpty)
+                                    loaded: ["cof"]).isEmpty
+        )
         XCTAssertEqual(
             P.outfitScreenFolderIds(cofId: "same", myOutfitsId: "SAME",
                                     loaded: nil),
-            ["same"])
+            ["same"]
+        )
         XCTAssertNotEqual(P.outfitScreenErrorKey(refresh: false),
                           P.outfitScreenErrorKey(refresh: true))
     }
@@ -188,10 +211,12 @@ final class InventoryBatchFetchPolicyTests: XCTestCase {
                        .none)
         XCTAssertEqual(
             P.resolveWearBatchFailure(folderId: "o", loadedAfter: ["o"]),
-            .continueBestEffort)
+            .continueBestEffort
+        )
         XCTAssertEqual(
             P.resolveWearBatchFailure(folderId: "o", loadedAfter: []),
-            .retryOutfitOnly("o"))
+            .retryOutfitOnly("o")
+        )
         XCTAssertTrue(P.shouldPropagateCancellation(true))
         XCTAssertFalse(P.shouldPropagateCancellation(false))
     }

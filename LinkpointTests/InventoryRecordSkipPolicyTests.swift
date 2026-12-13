@@ -7,13 +7,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryRecordSkipPolicyTests: XCTestCase {
-
     private typealias P = InventoryRecordSkipPolicy
 
     private let rootID = UUID(uuidString:
@@ -56,15 +55,15 @@ final class InventoryRecordSkipPolicyTests: XCTestCase {
         XCTAssertEqual(outcome.telemetry?.code,
                        "INVENTORY_RECORD_SKIPPED")
         XCTAssertEqual(outcome.telemetry?.message,
-            "Skipped 4 malformed inventory record(s) without a " +
-            "usable ID/parent")
+                       "Skipped 4 malformed inventory record(s) without a " +
+                           "usable ID/parent")
     }
 
     func testNoFolderListStaysError() {
         let outcome = P.evaluate(folderRecords: nil,
                                  requestedFolderID: rootID)
         XCTAssertEqual(outcome.errorMessage,
-            "Inventory service returned no folder list.")
+                       "Inventory service returned no folder list.")
         XCTAssertEqual(outcome.skippedRecords, 0)
         XCTAssertNil(outcome.telemetry)
     }
@@ -75,7 +74,7 @@ final class InventoryRecordSkipPolicyTests: XCTestCase {
                            items: []),
         ], requestedFolderID: rootID)
         XCTAssertEqual(outcome.errorMessage,
-            "Inventory service did not return the requested folder.")
+                       "Inventory service did not return the requested folder.")
         XCTAssertNil(outcome.telemetry)
     }
 
@@ -246,12 +245,13 @@ final class InventoryRecordSkipPolicyTests: XCTestCase {
     func testBugReportTitleIsCodeAndCategoryOnly() {
         XCTAssertEqual(
             P.bugReportTitle(code: "CAPS_FETCH", category: "caps"),
-            "[CAPS_FETCH] caps")
+            "[CAPS_FETCH] caps"
+        )
     }
 
     func testTelemetryMessageWording() {
         XCTAssertEqual(P.telemetryMessage(skippedRecords: 1),
-            "Skipped 1 malformed inventory record(s) without a " +
-            "usable ID/parent")
+                       "Skipped 1 malformed inventory record(s) without a " +
+                           "usable ID/parent")
     }
 }

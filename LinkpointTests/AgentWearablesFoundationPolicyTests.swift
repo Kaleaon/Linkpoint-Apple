@@ -2,9 +2,9 @@
 // (mirror cycle 423, STAGED — s896, Apple proof pending).
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AgentWearablesFoundationPolicyTests: XCTestCase {
@@ -33,54 +33,69 @@ final class AgentWearablesFoundationPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.nameSource(entryNameBlank: false,
                          inventoryNamePresent: true,
-                         existingSameItem: true), .entry)
+                         existingSameItem: true), .entry
+        )
         XCTAssertEqual(
             P.nameSource(entryNameBlank: true,
                          inventoryNamePresent: true,
-                         existingSameItem: true), .inventory)
+                         existingSameItem: true), .inventory
+        )
         XCTAssertEqual(
             P.nameSource(entryNameBlank: true,
                          inventoryNamePresent: false,
-                         existingSameItem: true), .existingWorn)
+                         existingSameItem: true), .existingWorn
+        )
         XCTAssertEqual(
             P.nameSource(entryNameBlank: true,
                          inventoryNamePresent: false,
-                         existingSameItem: false), .slotLabel)
+                         existingSameItem: false), .slotLabel
+        )
     }
 
     func testRequestOnceAndTransmit() {
         XCTAssertTrue(P.shouldRequestWearables(
-            connected: true, alreadySynced: false))
+            connected: true, alreadySynced: false
+        ))
         XCTAssertFalse(P.shouldRequestWearables(
-            connected: true, alreadySynced: true))
+            connected: true, alreadySynced: true
+        ))
         XCTAssertFalse(P.shouldRequestWearables(
-            connected: false, alreadySynced: false))
+            connected: false, alreadySynced: false
+        ))
         XCTAssertEqual(P.transmitOrder(codes: [4, 0, 13]), [0, 4, 13])
         XCTAssertEqual(
-            P.serialAfterTransmit(current: 7, circuitPresent: true), 8)
+            P.serialAfterTransmit(current: 7, circuitPresent: true), 8
+        )
         XCTAssertEqual(
-            P.serialAfterTransmit(current: 7, circuitPresent: false), 7)
+            P.serialAfterTransmit(current: 7, circuitPresent: false), 7
+        )
         XCTAssertTrue(P.appearanceSend(
             connected: true, circuitPresent: true,
-            existingParamsNonEmpty: true).usesExistingParams)
+            existingParamsNonEmpty: true
+        ).usesExistingParams)
         XCTAssertFalse(P.appearanceSend(
             connected: false, circuitPresent: true,
-            existingParamsNonEmpty: true).sends)
+            existingParamsNonEmpty: true
+        ).sends)
     }
 
     func testResolutionFoundation() {
         XCTAssertEqual(
             P.resolveLinked(assetType: 5, hasAssetId: true,
-                            targetLoaded: true), .original)
+                            targetLoaded: true), .original
+        )
         XCTAssertEqual(
             P.resolveLinked(assetType: 24, hasAssetId: false,
-                            targetLoaded: true), .original)
+                            targetLoaded: true), .original
+        )
         XCTAssertEqual(
             P.resolveLinked(assetType: 24, hasAssetId: true,
-                            targetLoaded: false), .original)
+                            targetLoaded: false), .original
+        )
         XCTAssertEqual(
             P.resolveLinked(assetType: 24, hasAssetId: true,
-                            targetLoaded: true), .loadedTarget)
+                            targetLoaded: true), .loadedTarget
+        )
         XCTAssertEqual(P.resolveWearableSlot(assetType: 13, flags: 2), 2)
         XCTAssertEqual(P.resolveWearableSlot(assetType: 13, flags: 4), 0)
         XCTAssertEqual(P.resolveWearableSlot(assetType: 5, flags: 0), 4)
@@ -91,36 +106,45 @@ final class AgentWearablesFoundationPolicyTests: XCTestCase {
     func testRlvaAndWearTakeOff() {
         XCTAssertTrue(P.rlvaAllows(
             globallyRestricted: false, layerRestricted: true,
-            layerSpecified: false))
+            layerSpecified: false
+        ))
         XCTAssertFalse(P.rlvaAllows(
             globallyRestricted: false, layerRestricted: true,
-            layerSpecified: true))
+            layerSpecified: true
+        ))
         XCTAssertFalse(P.canModifyOutfit(canAdd: true, canRemove: false))
         XCTAssertEqual(
             P.wearRoute(slot: nil, assetType: 49, canAddLayer: true,
                         slotOccupied: false, canRemoveLayer: true),
-            .attach)
+            .attach
+        )
         XCTAssertEqual(
             P.wearRoute(slot: nil, assetType: 7, canAddLayer: true,
                         slotOccupied: false, canRemoveLayer: true),
-            .refusedNotWearable)
+            .refusedNotWearable
+        )
         XCTAssertEqual(
             P.wearRoute(slot: 4, assetType: 5, canAddLayer: true,
                         slotOccupied: true, canRemoveLayer: false),
-            .refusedRlva)
+            .refusedRlva
+        )
         XCTAssertEqual(
             P.takeOffRoute(slot: 0, canRemoveLayer: true,
-                           slotOccupied: true), .refusedMandatory)
+                           slotOccupied: true), .refusedMandatory
+        )
         XCTAssertEqual(
             P.takeOffRoute(slot: 4, canRemoveLayer: true,
-                           slotOccupied: false), .absent)
+                           slotOccupied: false), .absent
+        )
         XCTAssertEqual(
             P.takeOffItemRoute(wornHit: false, cofHit: true,
                                cofSlot: 4, canRemoveLayer: true),
-            .cofLinkOnly)
+            .cofLinkOnly
+        )
         XCTAssertEqual(
             P.attachRoute(resolvedAssetType: 13, canAddOutfit: false),
-            .wear)
+            .wear
+        )
     }
 
     func testCofCore() {
@@ -129,45 +153,56 @@ final class AgentWearablesFoundationPolicyTests: XCTestCase {
         XCTAssertEqual(P.linkInvType(assetType: 6, targetInvType: 6), 6)
         XCTAssertTrue(P.alreadyLinked(
             entryIdIsTarget: false, entryIsLink: true,
-            entryAssetIdIsTarget: true))
+            entryAssetIdIsTarget: true
+        ))
         XCTAssertFalse(P.alreadyLinked(
             entryIdIsTarget: false, entryIsLink: false,
-            entryAssetIdIsTarget: true))
+            entryAssetIdIsTarget: true
+        ))
         XCTAssertEqual(
             P.createLinkOutcome(aisAttempted: true, aisThrew: false,
                                 returnedIdParses: true),
-            .aisReturnedId)
+            .aisReturnedId
+        )
         XCTAssertEqual(
             P.createLinkOutcome(aisAttempted: true, aisThrew: true,
                                 returnedIdParses: true),
-            .freshRandomId)
+            .freshRandomId
+        )
         XCTAssertEqual(
             P.truncatedLinkName(String(repeating: "a", count: 300)).count,
-            254)
+            254
+        )
         XCTAssertTrue(P.removeCofNoOps(count: 0))
     }
 
     func testOutfitAndUi() {
         XCTAssertTrue(P.outfitGate(
-            replace: true, canModify: true, canAdd: false))
+            replace: true, canModify: true, canAdd: false
+        ))
         XCTAssertFalse(P.outfitGate(
-            replace: false, canModify: true, canAdd: false))
+            replace: false, canModify: true, canAdd: false
+        ))
         XCTAssertEqual(
             P.cofReplaceAction(entryAssetType: 25, resolvedSlot: nil,
-                               resolvedAssetType: 25), .staleOnly)
+                               resolvedAssetType: 25), .staleOnly
+        )
         XCTAssertEqual(
             P.cofReplaceAction(entryAssetType: 24, resolvedSlot: 0,
-                               resolvedAssetType: 13), .keep)
+                               resolvedAssetType: 13), .keep
+        )
         XCTAssertEqual(
             P.cofReplaceAction(entryAssetType: 24, resolvedSlot: nil,
                                resolvedAssetType: 49),
-            .detachAndStale)
+            .detachAndStale
+        )
         XCTAssertTrue(P.outfitTransmits(applied: 0, removed: 1))
         XCTAssertFalse(P.batchTransmits(appliedWearables: 0))
         XCTAssertEqual(P.batchCount(applied: 2, attachments: 1), 3)
         XCTAssertFalse(P.takeOffRowEnabled(isMandatory: true))
         XCTAssertEqual(
             P.currentlyWornTotal(wornWearables: 5,
-                                 uncountedAttachments: 2), 7)
+                                 uncountedAttachments: 2), 7
+        )
     }
 }

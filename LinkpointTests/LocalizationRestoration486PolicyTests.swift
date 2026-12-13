@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalizationRestoration486PolicyTests: XCTestCase {
@@ -23,7 +23,8 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
         for e in strings {
             XCTAssertTrue(
                 LocalizationCatalogPolicy.formatIsValid(e.source),
-                e.key)
+                e.key
+            )
         }
         let count = plurals[0]
         XCTAssertEqual(count.key,
@@ -32,10 +33,12 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
                        ["one", "other"])
         for text in count.variants.values {
             XCTAssertTrue(
-                LocalizationCatalogPolicy.formatIsValid(text))
+                LocalizationCatalogPolicy.formatIsValid(text)
+            )
             XCTAssertEqual(
                 LocalizationCatalogPolicy
-                    .positionalIndices(text), [1])
+                    .positionalIndices(text), [1]
+            )
         }
         // %1$d%% — escaped percent is not a second argument.
         let progress = P.updateEntries.first {
@@ -48,7 +51,8 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
 
     func testAndroidOnlyAndTeleportCorrection() {
         XCTAssertTrue(P.androidOnlyKeys.contains(
-            "shell_update_permission_body"))
+            "shell_update_permission_body"
+        ))
         XCTAssertEqual(P.teleportKeyCorrection.from,
                        "commerce_grid_search_teleport")
         XCTAssertEqual(P.teleportKeyCorrection.to,
@@ -66,18 +70,22 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
         XCTAssertEqual(known.count, 1)
         XCTAssertEqual(
             P.contentsHeader(count: nil, hasError: true).key,
-            "commerce_object_buy_contents_unavailable")
+            "commerce_object_buy_contents_unavailable"
+        )
         XCTAssertEqual(
             P.contentsHeader(count: nil, hasError: false).key,
-            "commerce_object_buy_contents_loading")
+            "commerce_object_buy_contents_loading"
+        )
         XCTAssertEqual(
-            P.contentsHeader(count: 0, hasError: false).count, 0)
+            P.contentsHeader(count: 0, hasError: false).count, 0
+        )
     }
 
     func testDeliverySummary() {
         XCTAssertEqual(
             P.deliverySummary(saleType: 1, folderName: "X").key,
-            "commerce_object_buy_delivery_original")
+            "commerce_object_buy_delivery_original"
+        )
         let named = P.deliverySummary(saleType: 3,
                                       folderName: "Box")
         XCTAssertEqual(named.key,
@@ -87,11 +95,13 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
                                       folderName: "  ")
         XCTAssertEqual(
             blank.key,
-            "commerce_object_buy_purchased_contents_folder")
+            "commerce_object_buy_purchased_contents_folder"
+        )
         XCTAssertEqual(blank.argumentCount, 0)
         XCTAssertEqual(
             P.deliverySummary(saleType: 2, folderName: "").key,
-            "commerce_object_buy_delivery_received_items")
+            "commerce_object_buy_delivery_received_items"
+        )
     }
 
     func testBuyFeedbackKeys() {
@@ -114,22 +124,28 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
             .contains("shell_update_now"))
         XCTAssertEqual(
             P.updateKeys(for: .downloading(determinate: true))[1],
-            "shell_update_downloading_progress")
+            "shell_update_downloading_progress"
+        )
         XCTAssertEqual(
             P.updateKeys(for: .downloading(determinate: false))[1],
-            "shell_update_downloading_indeterminate")
+            "shell_update_downloading_indeterminate"
+        )
         XCTAssertEqual(P.updateKeys(for: .failed),
                        ["shell_update_failed_title",
                         "shell_update_retry",
                         "shell_update_dismiss"])
         XCTAssertEqual(
             P.updateKeys(for: .settingsRow(
-                checking: true, upToDate: false)),
-            ["shell_update_checking"])
+                checking: true, upToDate: false
+            )),
+            ["shell_update_checking"]
+        )
         XCTAssertEqual(
             P.updateKeys(for: .settingsRow(
-                checking: false, upToDate: true)),
-            ["shell_update_up_to_date"])
+                checking: false, upToDate: true
+            )),
+            ["shell_update_up_to_date"]
+        )
         // No iOS surface presents the Android-only keys.
         let surfaces: [P.UpdateSurface] = [
             .available, .downloading(determinate: true),
@@ -147,19 +163,22 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
         Text(String(localized: "shell_update_now"))
         """
         XCTAssertTrue(P.coreSurfaceViolations(
-            sources: [("AppUpdateViews.swift", clean)]).isEmpty)
+            sources: [("AppUpdateViews.swift", clean)]
+        ).isEmpty)
         let dirty = """
         Text("Update now")
         """
         let v = P.coreSurfaceViolations(
-            sources: [("AppUpdateViews.swift", dirty)])
+            sources: [("AppUpdateViews.swift", dirty)]
+        )
         XCTAssertEqual(v.count, 2)
         let exemptOnly = """
         Text(String(localized: "x"))
         Text("L$")
         """
         XCTAssertTrue(P.coreSurfaceViolations(
-            sources: [("A.swift", exemptOnly)]).isEmpty)
+            sources: [("A.swift", exemptOnly)]
+        ).isEmpty)
     }
 
     func testWrapperRatchet() {
@@ -174,7 +193,8 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
         Label(title: "Profile", systemImage: "person")
         """
         let r = P.wrapperRatchet(
-            sources: [("A.swift", src)], ceiling: 5)
+            sources: [("A.swift", src)], ceiling: 5
+        )
         XCTAssertEqual(r.total, 5)
         XCTAssertEqual(r.breakdown["Toggle"], 1)
         XCTAssertEqual(r.breakdown["Button"], 1)
@@ -182,23 +202,28 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
         XCTAssertEqual(r.breakdown["Label"], 1)
         XCTAssertTrue(r.passes)
         XCTAssertFalse(P.wrapperRatchet(
-            sources: [("A.swift", src)], ceiling: 4).passes)
+            sources: [("A.swift", src)], ceiling: 4
+        ).passes)
     }
 
     func testExtractAndSplitArgs() {
         let args = P.extractCallArgs(
             "Button(\"Save, now\") { f(1, 2) }",
-            callName: "Button")
+            callName: "Button"
+        )
         XCTAssertEqual(args.count, 1)
         XCTAssertEqual(P.splitTopLevelArgs(args[0]),
                        ["\"Save, now\""])
         XCTAssertEqual(
             P.splitTopLevelArgs("\"a\", isOn: $x, [1, 2]"),
-            ["\"a\"", "isOn: $x", "[1, 2]"])
+            ["\"a\"", "isOn: $x", "[1, 2]"]
+        )
         XCTAssertTrue(P.extractCallArgs(
-            "func Button() {}", callName: "Button").isEmpty)
+            "func Button() {}", callName: "Button"
+        ).isEmpty)
         XCTAssertTrue(P.extractCallArgs(
-            "MyButton(\"Save\")", callName: "Button").isEmpty)
+            "MyButton(\"Save\")", callName: "Button"
+        ).isEmpty)
     }
 
     func testWholeTreeCoverage() {
@@ -208,7 +233,8 @@ final class LocalizationRestoration486PolicyTests: XCTestCase {
         Text("Hardcoded words here")
         """
         let r = P.wholeTreeCoverage(
-            sources: [("A.swift", src)])
+            sources: [("A.swift", src)]
+        )
         XCTAssertEqual(r.localized, 2)
         XCTAssertEqual(r.hardcoded, 1)
         XCTAssertFalse(r.passes)

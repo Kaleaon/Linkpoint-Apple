@@ -90,7 +90,7 @@ struct TextModePreferences: Equatable {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
-            let key = line[line.startIndex..<eq].trimmingCharacters(in: .whitespaces)
+            let key = line[line.startIndex ..< eq].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             if key == "no_asset_fetch" {
                 noAssetFetch = value.lowercased() == "true" || value == "1"
