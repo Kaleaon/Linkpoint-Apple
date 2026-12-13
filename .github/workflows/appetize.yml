@@ -11,8 +11,8 @@ name: Appetize package
 #
 # On pushes to main / workflow_dispatch, if the optional repository secret
 # APPETIZE_API_TOKEN is set (and, to update an existing app instead of creating
-# a new one, APPETIZE_PUBLIC_KEY), the final step also uploads the zip to
-# Appetize via its REST API.
+# a new one, APPETIZE_PUBLIC_KEY), a dedicated upload job also uploads the zip
+# to Appetize via its REST API.
 
 on:
   workflow_dispatch:
@@ -37,6 +37,8 @@ on:
 
 permissions:
   contents: read
+
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -104,6 +106,8 @@ jobs:
     if: needs.detect-changes.outputs.should_build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Check out Linkpoint-Apple
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -320,13 +324,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  upload:
+    name: Upload to Appetize
+    needs: package
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Download Appetize zip artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linkpoint-appetize
+          path: build-appetize
+
       - name: Upload to Appetize (only on main / workflow_dispatch when APPETIZE_API_TOKEN is set)
         # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
         # allowed in an if conditional and GitHub rejects the whole workflow
         # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
         # The guard lives in the shell instead.
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
-        working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
           APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
@@ -352,7 +368,7 @@ jobs:
             i=$((i + 1))
           done
           printf 'user = "%s:"\n' "$ESCAPED_TOKEN" | \
-            curl --config - --fail-with-body --location --request POST "$URL" \
+            curl --config - --fail-with-body --request POST "$URL" \
               --form "file=@build-appetize/Linkpoint.appetize.zip" \
               --form "platform=ios"
 
