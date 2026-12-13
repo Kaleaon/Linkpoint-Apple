@@ -87,7 +87,7 @@ struct GroupChatView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .linkpointSheetChrome(
-            title: AppLocalization.string(.screenGroups, locale: locale),
+            title: L10n.Screen.groups,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
         .onAppear {
@@ -132,12 +132,12 @@ private struct GroupConversationListView: View {
                         GroupChatInviteRowView(invite: invite)
                     }
                 } header: {
-                    Text(AppLocalization.string(.groupChatSessionInvitations, locale: locale))
+                    Text(L10n.Shell.Groups.sessionInvitations.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
             if conversations.isEmpty {
-                Text(AppLocalization.string(.groupChatEmptyList, locale: locale))
+                Text(L10n.Shell.Groups.noGroupsYetJoinA.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else {
@@ -232,7 +232,7 @@ private struct GroupConversationRowView: View {
                         )
                 }
                 if isActive {
-                    Text(AppLocalization.string(.groupChatLiveBadge, locale: locale))
+                    Text(L10n.Shell.Groups.live.key)
                         .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .padding(.horizontal, 6)
@@ -261,7 +261,7 @@ private struct GroupChatInviteRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Group chat invitation")
+            Text(L10n.Shell.Groups.groupChatInvitation.key)
                 .linkpointFont(.body)
                 .fontWeight(.semibold)
             Text(invite.fromName.isEmpty
@@ -275,13 +275,13 @@ private struct GroupChatInviteRowView: View {
                     .lineLimit(3)
             }
             HStack(spacing: 10) {
-                Button("Join") {
+                Button(L10n.Shell.Groups.join.key) {
                     socialChatStore.acceptGroupChatInvite(invite)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .frame(minHeight: 48)
-                Button("Dismiss") {
+                Button(L10n.Common.dismiss.key) {
                     socialChatStore.dismissGroupChatInvite(invite)
                 }
                 .buttonStyle(.bordered)
@@ -337,7 +337,7 @@ private struct GroupSessionView: View {
                         Image(systemName: "chevron.backward")
                             .frame(minWidth: 48, minHeight: 48)
                     }
-                    .accessibilityLabel("Back to groups")
+                    .accessibilityLabel(L10n.Groups.backToGroups.key)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(resolvedName)
                             .linkpointFont(.headline)
@@ -368,17 +368,17 @@ private struct GroupSessionView: View {
                     // surfaces go quiet.
                     Menu {
                         if socialChatStore.isGroupSnoozed(groupId: groupId) {
-                            Button("Turn snooze off") {
+                            Button(L10n.Shell.Groups.turnSnoozeOff.key) {
                                 socialChatStore.unsnoozeGroup(groupId: groupId)
                             }
                         } else {
-                            Button("Snooze for 1 hour") {
+                            Button(L10n.Shell.Groups.snoozeFor1Hour.key) {
                                 socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
                             }
-                            Button("Snooze for 8 hours") {
+                            Button(L10n.Shell.Groups.snoozeFor8Hours.key) {
                                 socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
                             }
-                            Button("Snooze until I turn it back on") {
+                            Button(L10n.Shell.Groups.snoozeUntilITurnIt.key) {
                                 socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
                             }
                         }
@@ -391,7 +391,7 @@ private struct GroupSessionView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
                     if isActive {
-                        Button("Leave", role: .destructive) {
+                        Button(L10n.Shell.Groups.leave.key, role: .destructive) {
                             pendingDestructiveAction = PendingDestructiveAction(
                                 title: "Leave \(resolvedName)?",
                                 message: "Leaving exits this active group chat session and returns to the groups list.",
@@ -552,7 +552,7 @@ struct GroupNoticeCardView: View {
                             item: transferable,
                             preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
                         ) {
-                            Label("Add Event (.ics)", systemImage: "calendar")
+                            Label(L10n.Shell.Groups.addEventIcs.key, systemImage: "calendar")
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
@@ -563,7 +563,7 @@ struct GroupNoticeCardView: View {
                             item: transferable,
                             preview: SharePreview(previewTitle, image: Image(systemName: "calendar"))
                         ) {
-                            Label("Export .ics", systemImage: "calendar")
+                            Label(L10n.Shell.Groups.exportIcs.key, systemImage: "calendar")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
@@ -601,12 +601,12 @@ private struct GroupNoticeAttachmentView: View {
                 Spacer()
                 switch notice.attachmentState {
                 case .accepted:
-                    Text("Saved to Inventory")
+                    Text(L10n.Shell.Groups.savedToInventory.key)
                         .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .foregroundStyle(Color.accentColor)
                 case .declined:
-                    Text("Declined")
+                    Text(L10n.Shell.Groups.declined.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 case .available:
@@ -615,14 +615,14 @@ private struct GroupNoticeAttachmentView: View {
             }
             if notice.attachmentState == .available {
                 HStack(spacing: 8) {
-                    Button("Save Attachment") {
+                    Button(L10n.Shell.Groups.saveAttachment.key) {
                         socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("notice_accept_attachment_\(notice.id.uuidString)")
-                    Button("Decline") {
+                    Button(L10n.Common.decline.key) {
                         socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
                     }
                     .buttonStyle(.bordered)
@@ -704,7 +704,7 @@ struct PendingOffersBannerView: View {
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("offer_accept_button")
-                    Button("Decline") {
+                    Button(L10n.Common.decline.key) {
                         socialChatStore.declinePendingOffer(first)
                     }
                     .buttonStyle(.bordered)

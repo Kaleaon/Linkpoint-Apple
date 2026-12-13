@@ -320,6 +320,7 @@ final class PresenceAutoReplyPolicy {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
 
         @State private var awayDraft: String
         @State private var busyDraft: String
@@ -334,7 +335,7 @@ final class PresenceAutoReplyPolicy {
         var body: some View {
             NavigationStack {
                 Form {
-                    Section("Current Status") {
+                    Section(L10n.Shell.Presence.currentStatus.key) {
                         HStack(spacing: 6) {
                             ForEach(PresenceStatus.allCases, id: \.self) { status in
                                 statusButton(status)
@@ -345,21 +346,21 @@ final class PresenceAutoReplyPolicy {
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Section("Auto-Reply Messages") {
-                        TextField("Away auto-reply", text: $awayDraft, axis: .vertical)
+                    Section(L10n.Shell.Presence.autoReplyMessages.key) {
+                        TextField(L10n.Shell.Presence.awayAutoReply.key, text: $awayDraft, axis: .vertical)
                             .lineLimit(3)
                             .accessibilityIdentifier("presence_away_message_input")
-                            .accessibilityLabel("Away auto-reply")
-                        TextField("Busy auto-reply", text: $busyDraft, axis: .vertical)
+                            .accessibilityLabel(L10n.Shell.Presence.awayAutoReply.key)
+                        TextField(L10n.Shell.Presence.busyAutoReply.key, text: $busyDraft, axis: .vertical)
                             .lineLimit(3)
                             .accessibilityIdentifier("presence_busy_message_input")
-                            .accessibilityLabel("Busy auto-reply")
+                            .accessibilityLabel(L10n.Shell.Presence.busyAutoReply.key)
                     }
                     Section {
                         AccessibleSwitchRow(
-                            title: "Auto-decline teleports when Busy",
+                            title: L10n.Shell.Presence.autoDeclineTeleportsWhenBusy.localized(in: locale),
                             isOn: $autoDeclineTp,
-                            summary: "Automatically refuses incoming teleport offers while Busy",
+                            summary: L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.localized(in: locale),
                             accessibilityIdentifier: "presence_busy_decline_tp_switch"
                         )
                     }
@@ -368,10 +369,10 @@ final class PresenceAutoReplyPolicy {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        Button(L10n.Common.save.key) {
                             socialChatStore.updatePresenceSettings(
                                 awayMessage: awayDraft,
                                 busyMessage: busyDraft,
@@ -425,14 +426,14 @@ final class PresenceAutoReplyPolicy {
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Presence Status")
+                    Text(L10n.Shell.Presence.presenceStatus.key)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     Spacer()
                     Button(action: onOpenSettings) {
                         HStack(spacing: 4) {
                             Image(systemName: "square.and.pencil")
-                            Text("Auto-Reply")
+                            Text(L10n.Shell.Design.autoReply.key)
                         }
                     }
                     .buttonStyle(.bordered)

@@ -185,10 +185,11 @@ final class TeleportSessionStore {
         fallback: String
     ) -> String {
         let locale = localeProvider()
+        let keyString = String(describing: key)
         if let stringResolver {
-            return stringResolver(String(describing: key), fallback, locale)
+            return stringResolver(keyString, fallback, locale)
         }
-        return String(localized: key, defaultValue: defaultValue, bundle: .main, locale: locale)
+        return LocalizedStrings.resolve(L10nKey(rawValue: keyString), locale: locale)
     }
 
     private func resolvingStatusText(destination: String) -> String {

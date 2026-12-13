@@ -51,23 +51,23 @@ struct SpotShadowView: View {
             Section {
                 ShadowDetailPicker()
             } header: {
-                Text("SHADOW DETAIL")
+                Text(L10n.Shell.SpotShadow.shadowDetail.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("The viewer's RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. Spot shadows run at 2; level 1 enables the sun's 4-split shadow map. Takes effect on the next environment sync, no restart.")
+                Text(L10n.Shell.SpotShadow.theViewerSRendershadowdetail0.key)
                     .linkpointFont(.footnote)
             }
             Section {
                 SpotShadowMapsStatusView()
             } header: {
-                Text("SHADOW MAPS")
+                Text(L10n.Shell.SpotShadow.shadowMaps.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 if let options = renderingSettingsStore.sunShadowOptions {
                     Text("Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
                         .linkpointFont(.footnote)
                 } else {
-                    Text("Sun shadows apply at the next environment sync — the 4-split map is resolved there. The environment dome (sky / water / clouds / stars) never casts or receives.")
+                    Text(L10n.Shell.SpotShadow.sunShadowsApplyAtThe.key)
                         .linkpointFont(.footnote)
                 }
             }

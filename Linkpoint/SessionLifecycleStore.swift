@@ -177,6 +177,10 @@ final class SessionLifecycleStore {
     }
 
     private(set) var state: LoginState = .idle
+    /// True while the app scene is `.active` in the foreground.
+    /// `WorldViewportView` observes this alongside `scenePhase` to stop
+    /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
+    private(set) var isSceneForegroundActive: Bool = true
     /// Plain-language disconnect notice surfaced on the login screen
     /// when foreground reconciliation detects that a backgrounded
     /// session died or expired.
@@ -537,6 +541,7 @@ final class SessionLifecycleStore {
     // MARK: - Scene Lifecycle
 
     func scenePhaseChanged(_ phase: ScenePhase) {
+        isSceneForegroundActive = (phase == .active)
         isAppActive = (phase == .active)
         onScenePhaseChanged?(phase)
         if phase == .active {

@@ -41,6 +41,7 @@ import SwiftUI
 struct MacroConsoleView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var scriptText: String = ""
     @State private var commandLine: String = ""
@@ -65,7 +66,7 @@ struct MacroConsoleView: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel("Automation script editor")
                     HStack {
-                        Button("Save script") {
+                        Button(L10n.Shell.Macro.saveScript.key) {
                             saveScript()
                         }
                         .buttonStyle(.bordered)
@@ -92,7 +93,7 @@ struct MacroConsoleView: View {
                     if isRunning {
                         AccessibleLoadingRow("Running script…", font: .caption)
                     }
-                    Text("Runs once, as the automation-script file (LOCAL_FILE). The script also runs once at login when a file is saved.")
+                    Text(L10n.Shell.Macro.runsOnceAsTheAutomation.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -107,7 +108,7 @@ struct MacroConsoleView: View {
                             .autocorrectionDisabled()
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .accessibilityLabel("Single macro command")
-                        Button("Run") {
+                        Button(L10n.Shell.Macro.run.key) {
                             runCommandLine()
                         }
                         .buttonStyle(.bordered)
@@ -126,7 +127,7 @@ struct MacroConsoleView: View {
 
                 Section {
                     if outputLines.isEmpty {
-                        Text("Nothing run yet. `print` lines, the outcome, and errors with line numbers appear here.")
+                        Text(L10n.Shell.Macro.nothingRunYetPrintLines.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -137,7 +138,7 @@ struct MacroConsoleView: View {
                         }
                     }
                     if !outputLines.isEmpty {
-                        Button("Clear output", role: .destructive) {
+                        Button(L10n.Shell.Macro.clearOutput.key, role: .destructive) {
                             outputLines = []
                             lastRunStatus = nil
                             lastRunError = nil
@@ -153,7 +154,7 @@ struct MacroConsoleView: View {
 
                 Section {
                     if callbacks.isEmpty {
-                        Text("No `on chat` / `on im` callbacks registered. Register one from a script or a command line — the core fires it for inbound chat/IM only (never outbound, SYSTEM, or history rows).")
+                        Text(L10n.Shell.Macro.noOnChatOnIm.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -168,7 +169,7 @@ struct MacroConsoleView: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    Button("Refresh") {
+                    Button(L10n.Shell.Common.refresh.key) {
                         refreshCallbacks()
                     }
                     .buttonStyle(.bordered)
@@ -181,12 +182,12 @@ struct MacroConsoleView: View {
                 }
 
                 Section {
-                    TextField("Command prefix", text: $settings.commandPrefix)
+                    TextField(L10n.Shell.Macro.commandPrefix.key, text: $settings.commandPrefix)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Command prefix")
-                    TextField("Script file name", text: $settings.automationScriptName)
+                        .accessibilityLabel(L10n.Shell.Macro.commandPrefix.key)
+                    TextField(L10n.Shell.Macro.scriptFileName.key, text: $settings.automationScriptName)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -198,20 +199,20 @@ struct MacroConsoleView: View {
                         isOn: $settings.acceptLslCommands,
                         summary: settings.acceptLslCommands
                             ? "ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it."
-                            : "OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off."
+                            : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
                     )
-                    TextField("LSL prefix", text: $settings.lslCommandPrefix)
+                    TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("LSL command prefix")
-                    Button("Save settings") {
+                    Button(L10n.Shell.Macro.saveSettings.key) {
                         socialChatStore.updateMacroPreferences(settings.clamped())
                         settings = socialChatStore.macroPreferences
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    Text("Enforcement: no RLVa gate exists yet — macros run with AllowAll until U-42 lands. Every macro action still goes through the same enforcement point as the equivalent manual action, so the gate will apply automatically when it exists.")
+                    Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Text("Settings file (core format): \(settings.coreFormatText)")
@@ -229,10 +230,10 @@ struct MacroConsoleView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
                 ToolbarItem(placement: .keyboard) {
-                    Button("Done") { dismissKeyboard() }
+                    Button(L10n.Shell.Common.done.key) { dismissKeyboard() }
                 }
             }
         }

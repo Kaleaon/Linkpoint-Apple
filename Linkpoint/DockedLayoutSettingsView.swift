@@ -28,6 +28,7 @@ import SwiftUI
 /// description in its words, and the applied status line.
 struct DockedLayoutSettingsView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
     @State private var dockedEnabled = DockedLayoutFlag.isEnabled()
     @State private var statusText: String?
 
@@ -35,9 +36,9 @@ struct DockedLayoutSettingsView: View {
         Form {
             Section {
                 AccessibleSwitchRow(
-                    title: "Docked layout (experimental) — takes effect at next login",
+                    title: L10n.Shell.Docked.dockedLayoutExperimentalTakesEffect.localized(in: locale),
                     isOn: $dockedEnabled,
-                    summary: "Replaces the session window's tab strip with docked panels around the 3D view — Chat at the bottom, Friends left, Nearby right, minimap corner, floating dialogs for Offers, Settings, Camera and Voice. Panels that have not migrated yet stay in a MORE · LEGACY strip. Off by default.",
+                    summary: L10n.Shell.Docked.replacesTheSessionWindowS.localized(in: locale),
                     accessibilityLabelOverride: "Docked layout (experimental)"
                 )
                 .onChange(of: dockedEnabled) { _, next in
@@ -60,7 +61,7 @@ struct DockedLayoutSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Docked layout")
+        .navigationTitle(L10n.Shell.Connected.dockedLayout.key)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

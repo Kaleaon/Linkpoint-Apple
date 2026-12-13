@@ -153,9 +153,8 @@ enum ViewerNoticeKey: String, Equatable, CaseIterable {
         if let resolver, let resolved = resolver(rawValue, locale), !resolved.isEmpty {
             template = resolved
         } else {
-            let localized = String(
-                localized: String.LocalizationValue(rawValue),
-                bundle: .main,
+            let localized = LocalizedStrings.resolve(
+                L10nKey(rawValue: rawValue),
                 locale: locale
             )
             template = localized == rawValue ? defaultEnglish : localized

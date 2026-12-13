@@ -106,6 +106,7 @@
 // first-build pins (T78.4–T78.6).
 
 import Foundation
+import QuartzCore
 import simd
 #if canImport(CoreGraphics)
     import CoreGraphics
@@ -871,6 +872,27 @@ enum WorldVirtualNodeActivation {
         /// `WorldSurfaceView.kt:74`).
         var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
 
+        /// Invoked whenever the backing `CAMetalLayer`'s bounds or
+        /// display scale change so the Filament engine can resize
+        /// its viewport and swapchain cleanly.
+        var onSurfaceLayoutChanged: ((_ layer: CAMetalLayer, _ drawableSize: CGSize, _ scale: CGFloat) -> Void)?
+
+        /// Invoked when the view detaches from its window so
+        /// `SwapChainLifecyclePolicy.onSurfaceDestroyed()` can
+        /// retire the swapchain without submitting background work.
+        var onSurfaceDetached: (() -> Void)?
+
+        override class var layerClass: AnyClass {
+            CAMetalLayer.self
+        }
+
+        var metalLayer: CAMetalLayer {
+            guard let metal = layer as? CAMetalLayer else {
+                preconditionFailure("WorldSurfaceView requires a CAMetalLayer backing layer")
+            }
+            return metal
+        }
+
         private var nodeCache = WorldNodeCache()
         private var childElements: [Int: WorldAccessibilityElement] = [:]
         private var hostElement: WorldViewportAccessibilityElement?
@@ -894,11 +916,35 @@ enum WorldVirtualNodeActivation {
         override init(frame: CGRect) {
             super.init(frame: frame)
             isMultipleTouchEnabled = true
+            contentMode = .redraw
+            metalLayer.pixelFormat = .bgra8Unorm
+            metalLayer.framebufferOnly = true
         }
 
         required init?(coder: NSCoder) {
             super.init(coder: coder)
             isMultipleTouchEnabled = true
+            contentMode = .redraw
+            metalLayer.pixelFormat = .bgra8Unorm
+            metalLayer.framebufferOnly = true
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            #if os(iOS)
+                let scale = window?.screen.scale ?? PlatformBridge.displayScale
+            #else
+                let scale = PlatformBridge.displayScale
+            #endif
+            let pixelSize = CGSize(
+                width: max(1, (bounds.width * scale).rounded()),
+                height: max(1, (bounds.height * scale).rounded())
+            )
+            metalLayer.contentsScale = scale
+            metalLayer.drawableSize = pixelSize
+            if window != nil, bounds.width > 0, bounds.height > 0 {
+                onSurfaceLayoutChanged?(metalLayer, pixelSize, scale)
+            }
         }
 
         deinit {
@@ -982,7 +1028,11 @@ enum WorldVirtualNodeActivation {
                 NotificationCenter.default.removeObserver(observer)
             }
             windowObservers = []
-            guard let window else { return }
+            guard let window else {
+                onSurfaceDetached?()
+                return
+            }
+            setNeedsLayout()
             windowObservers = [
                 NotificationCenter.default.addObserver(
                     forName: UIWindow.didBecomeKeyNotification, object: window,
