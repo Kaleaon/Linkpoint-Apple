@@ -21,6 +21,7 @@ import SwiftUI
 final class WorldViewportHostController: ObservableObject {
     @Published var cockpit = WorldCockpitState()
     @Published var bottomEnd = WorldBottomEndState()
+    @Published var eepSession = EepEditorSessionState()
     @Published var selectedPick: WorldPickResult?
     @Published var initErrorMessage: String?
 
@@ -33,8 +34,10 @@ final class WorldViewportHostController: ObservableObject {
     private var sceneSyncTimer: Timer?
     private(set) var isSnapshotPreviewPresented: Bool = false
 
-    var hasActiveOverlay: Bool {
-        cockpit.activeTool != .none || selectedPick != nil || isSnapshotPreviewPresented
+    var isBlockingOverlayOpen: Bool {
+        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+            || selectedPick != nil
+            || isSnapshotPreviewPresented
     }
 
     func attachIfNeeded(
@@ -185,16 +188,16 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = true
-        focusController?.overlayOpen = hasActiveOverlay
+        focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
     func setSnapshotPreviewPresented(_ presented: Bool) {
         isSnapshotPreviewPresented = presented
-        let anyOverlay = hasActiveOverlay
-        focusController?.overlayOpen = anyOverlay
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
         if !presented {
             focusController?.textInputFocused = false
-            if !anyOverlay {
+            if !blocking {
                 focusController?.noteOverlayClosed()
             }
         }
@@ -260,14 +263,14 @@ final class WorldViewportHostController: ObservableObject {
         if pick != nil {
             cockpit.closeTool()
         }
-        focusController?.overlayOpen = hasActiveOverlay
+        focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
     func dismissPick() {
         selectedPick = nil
-        let anyOverlay = hasActiveOverlay
-        focusController?.overlayOpen = anyOverlay
-        if !anyOverlay {
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !blocking {
             focusController?.noteOverlayClosed()
         }
     }
@@ -323,9 +326,13 @@ struct WorldViewportHostView: View {
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
+            syncEepConnectionState()
         }
         .onDisappear {
             controller.detach()
+        }
+        .onChange(of: lifecycleStore.state) { _, _ in
+            syncEepConnectionState()
         }
         .onChange(of: scenePhase) { _, phase in
             controller.handleScenePhase(phase)
@@ -370,9 +377,11 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            let anyOverlay = controller.hasActiveOverlay
-            controller.focusController?.overlayOpen = anyOverlay
-            if !anyOverlay {
+            let blocking = (nextTool != .none && nextTool != .eepEditor)
+                || controller.selectedPick != nil
+                || controller.isSnapshotPreviewPresented
+            controller.focusController?.overlayOpen = blocking
+            if !blocking {
                 controller.focusController?.noteOverlayClosed()
             }
         }
@@ -542,6 +551,43 @@ struct WorldViewportHostView: View {
                     }
                     Spacer(minLength: 0)
                 }
+
+                // Trailing-edge EEP Environment Studio side drawer — hidden in Zen or while pick is open
+                VStack {
+                    HStack {
+                        Spacer(minLength: 0)
+                        WorldTrailingDrawerMount(
+                            cockpit: $controller.cockpit,
+                            eepSession: $controller.eepSession,
+                            worldInput: renderingSettingsStore.worldInputController,
+                            isPickOpen: controller.selectedPick != nil,
+                            bottomClearance: bottomClearance,
+                            onPreviewLocal: { payload in
+                                renderingSettingsStore.applyEepLocalPreview(payload)
+                            },
+                            onRevert: {
+                                renderingSettingsStore.clearEepLocalPreview()
+                                controller.eepSession.revert(to: currentRegionEnvironmentSnapshot)
+                            },
+                            onApplyToGrid: { scope, _ in
+                                let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
+                                controller.eepSession.failGridApply(
+                                    scope: scope,
+                                    message: "\(scopeLabel) grid write is not yet connected in the session bridge; your local preview remains active."
+                                )
+                            },
+                            onSaveAsset: { draftSnapshot in
+                                let resolvedName = draftSnapshot.assetName.isEmpty
+                                    ? "Linkpoint EEP"
+                                    : draftSnapshot.assetName
+                                controller.eepSession.errorMessage = nil
+                                controller.eepSession.statusMessage =
+                                    "Prepared \(draftSnapshot.saveTarget.label) asset \"\(resolvedName)\""
+                            }
+                        )
+                    }
+                    Spacer(minLength: 0)
+                }
             }
 
             // Selected object pick banner (hides drawers while open)
@@ -632,6 +678,10 @@ struct WorldViewportHostView: View {
                 )
                 showingSnapshotPreviewSheet = true
             }
+        case .eepEditor:
+            if controller.cockpit.canOpenEepEditor {
+                controller.cockpit.activeTool = .eepEditor
+            }
         case .gestures:
             showingGesturesSheet = true
         case .camera:
@@ -669,6 +719,38 @@ struct WorldViewportHostView: View {
             }
         }
         return viewportCaptureAnchor.captureImage()
+    }
+
+    private var currentRegionEnvironmentSnapshot: EepEnvironmentSnapshot {
+        var snapshot = controller.eepSession.draft.baseline
+        snapshot.regionName = activeRegionName.isEmpty ? nil : activeRegionName
+        snapshot.parcelLocalId = controller.eepSession.parcelLocalId
+        snapshot.parcelName = controller.eepSession.parcelName
+        return snapshot
+    }
+
+    private func syncEepConnectionState() {
+        let connected: Bool
+        let region: String?
+        if case .connected(let session) = lifecycleStore.state {
+            connected = true
+            region = session.regionName
+        } else {
+            connected = false
+            region = nil
+        }
+        controller.cockpit.isConnected = connected
+        if connected {
+            controller.eepSession.isConnected = true
+            controller.eepSession.regionName = region
+            controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
+            controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
+            controller.cockpit.closeEepEditorIfRestricted()
+        } else {
+            controller.cockpit.closeEepEditorIfRestricted()
+            renderingSettingsStore.clearEepLocalPreview()
+            controller.eepSession.resetForDisconnectOrLogout()
+        }
     }
 
     private var renderFallbackBanner: some View {

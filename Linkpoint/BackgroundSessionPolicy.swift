@@ -244,9 +244,9 @@ enum BackgroundSessionPolicy {
     /// delta G-426-2. Outgoing and SYSTEM never notify.
     static func shouldNotify(
         kind: ChatKind, outgoing: Bool, settings: Settings,
-        scene: SceneActivity
+        scene: SceneActivity, doNotDisturb: Bool = false
     ) -> Bool {
-        if outgoing || scene != .background { return false }
+        if outgoing || doNotDisturb || scene != .background { return false }
         switch kind {
         case .im, .objectIm: return settings.notifyImGroup
         case .local: return settings.notifyLocalChat
@@ -254,11 +254,14 @@ enum BackgroundSessionPolicy {
         }
     }
 
-    /// Group chat: same notifyImGroup gate, outgoing skipped.
+    /// Group chat: same notifyImGroup gate, outgoing and
+    /// Do Not Disturb skipped (Android PR #382 DND guards).
     static func shouldNotifyGroup(
-        outgoing: Bool, settings: Settings, scene: SceneActivity
+        outgoing: Bool, settings: Settings, scene: SceneActivity,
+        doNotDisturb: Bool = false
     ) -> Bool {
-        !outgoing && scene == .background && settings.notifyImGroup
+        !outgoing && !doNotDisturb && scene == .background
+            && settings.notifyImGroup
     }
 
     /// Chat-stream freshness: first emission is history loaded at
@@ -282,19 +285,53 @@ enum BackgroundSessionPolicy {
         }
     }
 
-    /// Group-stream freshness: per-group seen counts; a group
-    /// first seen seeds prev = current size (history, no notify);
-    /// later only indices prev..<size are fresh. Counts advance
-    /// even when foregrounded / toggle off (Android updates
-    /// seenCounts before its continue checks).
+    /// Group-stream freshness (Android PR #382): per-group
+    /// last-entry-ID watermarks with a first-emission baseline,
+    /// replacing seen-count tracking — a count cannot see a
+    /// sliding window (size pinned at the 500-entry cap) and
+    /// seeded a newly active group's first message as history.
+    /// The first snapshot baselines every group present (login
+    /// history, notify nothing); a group appearing later
+    /// notifies from its first entry, and entries past the cap
+    /// notify because their IDs exceed the watermark.
+    /// Watermarks advance even when foregrounded / DND / toggle
+    /// off (the caller evaluates freshness before the notify
+    /// gate), so suppressed mail never re-notifies.
+    /// Deliberate delta from Android #382: an empty snapshot, a
+    /// vanished group, or an emptied list RETAINS its watermark
+    /// (Android clears it, so re-emitted history re-notifies).
+    /// Entry IDs are session-monotonic and logout resets
+    /// freshness, so retention only suppresses true duplicates.
     struct GroupFreshness: Equatable {
-        private(set) var seenCounts: [String: Int] = [:]
+        private(set) var lastIDsByGroup: [String: Int64] = [:]
+        private(set) var firstEmission = true
 
-        mutating func freshRange(groupID: String, size: Int) -> Range<Int> {
-            let prev = seenCounts[groupID] ?? size
-            seenCounts[groupID] = size
-            guard prev < size else { return size..<size }
-            return prev..<size
+        mutating func freshIDs(
+            byGroup: [String: [Int64]]
+        ) -> [String: [Int64]] {
+            if firstEmission {
+                firstEmission = false
+                for (groupID, ids) in byGroup {
+                    if let maxID = ids.max() {
+                        lastIDsByGroup[groupID] = maxID
+                    }
+                }
+                return [:]
+            }
+            var fresh: [String: [Int64]] = [:]
+            for (groupID, ids) in byGroup {
+                guard let maxID = ids.max() else { continue }
+                let lastID = lastIDsByGroup[groupID] ?? -1
+                var seen = Set<Int64>()
+                var newIDs: [Int64] = []
+                for id in ids where id > lastID && !seen.contains(id) {
+                    seen.insert(id)
+                    newIDs.append(id)
+                }
+                lastIDsByGroup[groupID] = max(lastID, maxID)
+                if !newIDs.isEmpty { fresh[groupID] = newIDs }
+            }
+            return fresh
         }
     }
 

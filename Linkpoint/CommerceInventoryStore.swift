@@ -31,6 +31,11 @@ final class CommerceInventoryStore {
     /// `WearablesTransport` so there is no retain cycle.
     @ObservationIgnored lazy var wearablesController: WearablesController = WearablesController(transport: self)
 
+    /// Opt-in RLVa restriction state (defaults to `enabled = false`, allow-all).
+    /// Mirrored into `rlvaOutfitGateBox` for thread-safe reads by `ViewerSession.outfitRlvaGate`.
+    private(set) var rlvaRestrictions = RlvaRestrictionStore()
+    @ObservationIgnored let rlvaOutfitGateBox = RlvaOutfitGateBox()
+
     /// Live Server-Side Appearance (SSA) upload / bake banner state for
     /// `OutfitsView` and `ShapeStudioSheet`.
     private(set) var appearanceSyncState: SsaAppearanceSyncState = .idle
@@ -185,6 +190,15 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onQueueTeleportPrompt: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onTeleportToLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onTeleportHome: (() -> Bool)?
+    @ObservationIgnored var onHasLiveWearableCircuit: (() -> Bool)?
+    @ObservationIgnored var onSendAgentWearablesRequest: (() -> Bool)?
+    @ObservationIgnored var onWearInventoryItem: ((UUID) -> Bool)?
+    @ObservationIgnored var onTakeOffWearable: ((Int) -> Bool)?
+    @ObservationIgnored var onDetachInventoryItem: ((UUID) -> Bool)?
+    @ObservationIgnored var onAttachInventoryItemLive: ((UUID, Int) -> Bool)?
+    @ObservationIgnored var onWearOutfitFolder: ((UUID, Bool) -> Int)?
+    @ObservationIgnored var onSendAgentIsNowWearing: (([WearableResolutionPolicy.Worn]) -> Bool)?
+    @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
 
@@ -195,9 +209,28 @@ final class CommerceInventoryStore {
         selfId = agentId
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        rlvaRestrictions.clearAll()
+        rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForLogin()
         cancelAppearanceSyncForLifecycleBoundary()
         activeGestureIds = []
+    }
+
+    /// Mutates RLVa restriction state and syncs the thread-safe snapshot
+    /// read by `ViewerSession.outfitRlvaGate`.
+    func updateRlvaRestrictions(_ mutate: (inout RlvaRestrictionStore) -> Void) {
+        mutate(&rlvaRestrictions)
+        rlvaOutfitGateBox.update(rlvaRestrictions)
+    }
+
+    /// Streams `ViewerSession.wornWearables` emissions into `WearablesController`.
+    func applyWornWearables(_ entries: [InboundWearableEntry], serial: Int64) {
+        wearablesController.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: max(0, serial - 1),
+            entries: entries,
+            inventory: inventorySnapshot
+        )
     }
 
     // MARK: - Reactive StateFlow Intake
@@ -1056,6 +1089,8 @@ final class CommerceInventoryStore {
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
         activeGestureIds = []
+        rlvaRestrictions.clearAll()
+        rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForDisconnect()
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
@@ -1073,61 +1108,62 @@ extension CommerceInventoryStore: WearablesTransport {
     }
 
     var hasCircuit: Bool {
-        hasActiveSession
+        hasActiveSession && (onHasLiveWearableCircuit?() ?? true)
     }
 
-    /// `linkpoint-base` does not yet export live wearable packet verbs
-    /// (`AgentWearablesRequest`, `AgentWearablesUpdate`,
-    /// `AgentIsNowWearing`, `AgentSetAppearance`,
-    /// `RezSingleAttachmentFromInv`, `ObjectDetach`). Keep this false
-    /// so live packet-backed actions gate cleanly while COF inspection
-    /// and save-outfit creation run against existing inventory verbs.
-    var supportsLiveWearablePackets: Bool { false }
+    /// True when connected with an active `ViewerSession` circuit wired to
+    /// `linkpoint-base` wearable verbs (`requestAgentWearables`,
+    /// `wearInventoryItem`, `takeOffWearable`, `detachInventoryItem`,
+    /// `attachInventoryItem`, `wearOutfitFolder`).
+    var supportsLiveWearablePackets: Bool {
+        hasActiveSession && (onHasLiveWearableCircuit?() ?? (onSendAgentWearablesRequest != nil))
+    }
+
+    var delegatesMutationsToSession: Bool {
+        supportsLiveWearablePackets && onWearInventoryItem != nil
+    }
 
     var currentInventorySnapshot: InventorySnapshot {
         inventorySnapshot
     }
 
     func canAddOutfit(layer: String?) -> Bool {
-        _ = layer
-        return true
+        rlvaRestrictions.canAddOutfit(layer: layer)
     }
 
     func canRemoveOutfit(layer: String?) -> Bool {
-        _ = layer
-        return true
+        rlvaRestrictions.canRemoveOutfit(layer: layer)
     }
 
     func canDetach(itemId: UUID) -> Bool {
-        _ = itemId
-        return true
+        rlvaRestrictions.canDetach(itemId: itemId)
     }
 
     func sendAgentWearablesRequest() async -> Bool {
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onSendAgentWearablesRequest?() ?? false
     }
 
+    /// Client must NEVER send `AgentWearablesUpdate` on the wire (Trusted
+    /// server-to-client message per `AppearanceWire148Policy`).
     func sendAgentWearablesUpdate(
         serial: Int64,
         wearables: [WearableResolutionPolicy.Worn]
     ) async -> Bool {
         _ = (serial, wearables)
-        guard supportsLiveWearablePackets, hasCircuit else { return false }
         return false
     }
 
     func sendAgentIsNowWearing(
         wearables: [WearableResolutionPolicy.Worn]
     ) async -> Bool {
-        _ = wearables
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onSendAgentIsNowWearing?(wearables) ?? false
     }
 
     func sendAgentSetAppearance() async -> Bool {
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onSendAgentSetAppearance?() ?? false
     }
 
     func rezSingleAttachmentFromInv(
@@ -1136,15 +1172,39 @@ extension CommerceInventoryStore: WearablesTransport {
         description: String,
         attachPoint: Int
     ) async -> Bool {
-        _ = (itemId, name, description, attachPoint)
+        _ = (name, description)
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onAttachInventoryItemLive?(itemId, attachPoint) ?? false
     }
 
     func detachObject(itemId: UUID) async -> Bool {
-        _ = itemId
         guard supportsLiveWearablePackets, hasCircuit else { return false }
-        return false
+        return onDetachInventoryItem?(itemId) ?? false
+    }
+
+    func sessionWearInventoryItem(itemId: UUID) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onWearInventoryItem?(itemId) ?? false
+    }
+
+    func sessionTakeOffWearable(slotCode: Int) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onTakeOffWearable?(slotCode) ?? false
+    }
+
+    func sessionDetachInventoryItem(itemId: UUID) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onDetachInventoryItem?(itemId) ?? false
+    }
+
+    func sessionAttachInventoryItem(itemId: UUID, attachPoint: Int) async -> Bool {
+        guard supportsLiveWearablePackets, hasCircuit else { return false }
+        return onAttachInventoryItemLive?(itemId, attachPoint) ?? false
+    }
+
+    func sessionWearOutfitFolder(folderId: UUID, replace: Bool) async -> Int {
+        guard supportsLiveWearablePackets, hasCircuit else { return 0 }
+        return onWearOutfitFolder?(folderId, replace) ?? 0
     }
 
     func fetchInventoryFolder(id: UUID) async throws {
