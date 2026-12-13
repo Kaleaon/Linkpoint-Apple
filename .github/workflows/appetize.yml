@@ -153,6 +153,10 @@ jobs:
               sys.exit(1)
           PYEOF
 
+      - name: Verify Xcode project manifest parity
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-pbxproj-manifest.py
+
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
         run: |
