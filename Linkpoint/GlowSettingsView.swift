@@ -60,12 +60,13 @@ import SwiftUI
 /// into the scene". Off: "Off — no bloom post-processing".
 struct GlowSettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Form {
             Section {
                 AccessibleSwitchRow(
-                    title: "Glow / bloom",
+                    title: L10n.Shell.Glow.glowBloom.localized(in: locale),
                     isOn: Binding(
                         get: { renderingSettingsStore.glowOn },
                         set: { renderingSettingsStore.setGlowOn($0) }
@@ -75,7 +76,7 @@ struct GlowSettingsView: View {
                         : "Off — no bloom post-processing"
                 )
             } header: {
-                Text("Graphics")
+                Text(L10n.Shell.Glow.graphics.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // The honest mismatch, in the user's face, not
@@ -84,12 +85,12 @@ struct GlowSettingsView: View {
                 // materials stay at or below 1.0 without glow,
                 // so in practice this blooms glowing faces —
                 // on-device tuning is still owed.
-                Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
+                Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
                     .linkpointFont(.footnote)
             }
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .linkpointSheetChrome(title: "Glow / bloom")
+        .linkpointSheetChrome(title: L10n.Shell.Glow.glowBloom)
     }
 }

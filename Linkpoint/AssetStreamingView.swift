@@ -77,6 +77,7 @@ struct AssetStreamingView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.locale) private var locale
 
     /// "—" before the first real arrival (spec §3.2): nil is
     /// "no snapshot yet", never a measured zero.
@@ -111,7 +112,7 @@ struct AssetStreamingView: View {
                 // the pending rows show "—" — the queue is
                 // suppressed, not empty.
                 if socialChatStore.textModePreferences.noAssetFetch {
-                    Text("Asset fetching off (text mode — U-60)")
+                    Text(L10n.Shell.Streaming.assetFetchingOffTextMode.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .linkpointPoliteStatus("Asset fetching off, text mode")
@@ -126,39 +127,39 @@ struct AssetStreamingView: View {
                 // the queue, so the pending rows read "—" while
                 // it is on; the bytes row is a session counter
                 // and keeps its value.
-                LabeledContent("Textures pending") {
+                LabeledContent(L10n.Shell.Streaming.texturesPending.key) {
                     Text(countText(gateSuppressed(snapshot?.texturesPending)))
                         .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.texturesPending)))
                 }
-                LabeledContent("Meshes pending") {
+                LabeledContent(L10n.Shell.Streaming.meshesPending.key) {
                     Text(countText(gateSuppressed(snapshot?.meshesPending)))
                         .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.meshesPending)))
                 }
-                LabeledContent("Materials pending") {
+                LabeledContent(L10n.Shell.Streaming.materialsPending.key) {
                     Text(countText(gateSuppressed(snapshot?.materialsPending)))
                         .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.materialsPending)))
                 }
-                LabeledContent("Sculpts pending") {
+                LabeledContent(L10n.Shell.Streaming.sculptsPending.key) {
                     Text(countText(gateSuppressed(snapshot?.sculptsPending)))
                         .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.sculptsPending)))
                 }
-                LabeledContent("Bytes downloaded this session") {
+                LabeledContent(L10n.Shell.Streaming.bytesDownloadedThisSession.key) {
                     Text(countText(snapshot?.bytesDownloadedSession))
                         .accessibilityLabel(spokenCount(snapshot?.bytesDownloadedSession))
                 }
-                LabeledContent("Highest-priority waiting") {
+                LabeledContent(L10n.Shell.Streaming.highestPriorityWaiting.key) {
                     Text(topWaitingText)
                         .accessibilityLabel(topWaitingText == "—" ? "None" : topWaitingText)
                 }
-                LabeledContent("Frame budget") {
+                LabeledContent(L10n.Shell.Streaming.frameBudget.key) {
                     Text(budgetText)
                 }
-                LabeledContent("On-demand in flight") {
+                LabeledContent(L10n.Shell.Streaming.onDemandInFlight.key) {
                     Text(onDemandText)
                         .accessibilityLabel(onDemandText == "—" ? "Not measured yet" : onDemandText)
                 }
             } header: {
-                Text("ASSET STREAMING")
+                Text(L10n.Shell.Streaming.assetStreaming.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // Diagnostics · 5020, card [NET-03-STRM], 1 s poll timer (D-U69-3);
@@ -170,23 +171,23 @@ struct AssetStreamingView: View {
                 // Settings NETWORK pointer (spec §9): no new
                 // rows, no new control — one sentence on the
                 // bandwidth row's honest line.
-                LabeledContent("Maximum Bandwidth") {
-                    Text("Disabled")
+                LabeledContent(L10n.Shell.Streaming.maximumBandwidth.key) {
+                    Text(L10n.Shell.Common.disabled.key)
                         .foregroundStyle(.secondary)
                 }
                 // Bandwidth-adaptation claim pending (spec §5.3).
                 Text(LocalizedStringKey("streaming.network.bandwidth_note"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                LabeledContent("Disk Cache Capacity") {
-                    Text("Displayed budget")
+                LabeledContent(L10n.Shell.Streaming.diskCacheCapacity.key) {
+                    Text(L10n.Shell.Streaming.displayedBudget.key)
                         .foregroundStyle(.secondary)
                 }
                 Text(LocalizedStringKey("streaming.network.cache_budget_note"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("NETWORK")
+                Text(L10n.Shell.Streaming.network.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // Settings · 4030 NETWORK — unchanged in M2 until adaptation claim lands.
@@ -232,7 +233,7 @@ struct AssetStreamingView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("ON-DEMAND FETCH")
+                Text(L10n.Shell.Streaming.onDemandFetch.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // M3 streaming pill over 3D viewport bottom edge -> Diagnostics · 5020.
@@ -241,7 +242,7 @@ struct AssetStreamingView: View {
             }
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Streaming capabilities")
+                    Text(L10n.Shell.Streaming.streamingCapabilities.key)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h3)
                     Text(LocalizedStringKey("streaming.capabilities.summary"))
@@ -249,12 +250,12 @@ struct AssetStreamingView: View {
                         .foregroundStyle(.secondary)
                     // Per-frame pump shares one tick with U-68 motion extrapolation
                     // beside lp_motion_tick() once both base halves land.
-                    Text("\(String(localized: "streaming.capabilities.tick_prefix")) \(renderingSettingsStore.streamingTickStateLabel). \(String(localized: "streaming.capabilities.tick_detail"))")
+                    Text("\(L10n.Shell.Streaming.capabilitiesTickPrefix.localized(in: locale)) \(renderingSettingsStore.streamingTickStateLabel). \(L10n.Shell.Streaming.capabilitiesTickDetail.localized(in: locale))")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("CAPABILITIES")
+                Text(L10n.Shell.Streaming.capabilities.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // §8 C-ABI proposals (lp_streaming_json, lp_streaming_capabilities_json,
@@ -298,7 +299,7 @@ struct AssetStreamingView: View {
     private var budgetText: String {
         guard let snapshot, let budget = snapshot.budgetMs else {
             // Frame-budget pump arrives with the priority queue (U-69 base claim).
-            return String(localized: "streaming.budget.unavailable")
+            return L10n.Shell.Streaming.budgetUnavailable.localized(in: locale)
         }
         return "\(budget) ms · \(snapshot.budgetOverrunsSession) overruns"
     }
@@ -310,7 +311,7 @@ struct AssetStreamingView: View {
         guard let snapshot else { return "—" }
         guard snapshot.onDemandInFlight > 0 || snapshot.onDemandCap > 0 else {
             // On-demand fetch arrives with the M3 entry points.
-            return String(localized: "streaming.ondemand.unavailable")
+            return L10n.Shell.Streaming.onDemandUnavailable.localized(in: locale)
         }
         return "\(snapshot.onDemandInFlight) / \(snapshot.onDemandCap)"
     }

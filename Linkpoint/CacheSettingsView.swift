@@ -93,6 +93,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
     struct CacheSettingsView: View {
         var embeddedInNavigationStack: Bool = false
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(\.locale) private var locale
         @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
         @State private var confirmClearAll = false
 
@@ -107,31 +108,31 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                     // trunk's "Cache Budget & Location" panel
                     // minus the location half (D75.3).
                     HStack {
-                        Text("Used")
+                        Text(L10n.Shell.Cache.used.key)
                         Spacer()
                         Text(usedText)
                             .linkpointFont(.body, monospacedDigit: true)
                     }
                     HStack {
-                        Text("Free space")
+                        Text(L10n.Shell.Cache.freeSpace.key)
                         Spacer()
                         Text(freeText)
                             .linkpointFont(.body, monospacedDigit: true)
                             .foregroundStyle(.secondary)
                     }
                     if cacheExceedsFreeSpace {
-                        Text("Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.")
+                        Text(L10n.Shell.Cache.noteConfiguredCapExceedsCurrent.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     AccessibleLabeledSlider(
-                        label: "Max Total",
+                        label: L10n.Shell.Cache.maxTotal.localized(in: locale),
                         value: Binding(
                             get: { cacheSliderPosition(forMb: sliderMb) },
                             set: { sliderMb = cacheSliderMb(forPosition: $0) }
                         ),
                         range: 0 ... 1,
-                        summary: "256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.",
+                        summary: L10n.Shell.Cache.v256MbTo100Gb.localized(in: locale),
                         enabled: renderingSettingsStore.cacheReady,
                         accessibilityLabelOverride: "Maximum total cache size",
                         accessibilityIdentifier: "settings_cache_budget_slider",
@@ -151,7 +152,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                                 Text(preset.label)
                                 Spacer()
                                 if sliderMb == preset.mb {
-                                    Text("Active").foregroundStyle(.secondary)
+                                    Text(L10n.Shell.Common.active.key).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -162,25 +163,25 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                     // trunk has per-bucket toggles only; the global
                     // switch applies a 0-byte total limit).
                     AccessibleSwitchRow(
-                        title: "Enable disk cache",
+                        title: L10n.Shell.Cache.enableDiskCache.localized(in: locale),
                         isOn: Binding(
                             get: { isEnabled },
                             set: { renderingSettingsStore.setCacheEnabled($0) }
                         ),
                         enabled: renderingSettingsStore.cacheReady
                     )
-                    Button("Clear All Caches") {
+                    Button(L10n.Shell.Cache.clearAllCaches.key) {
                         confirmClearAll = true
                     }
                     .accessibilityIdentifier("settings_cache_clear_all")
                     .disabled(!renderingSettingsStore.cacheReady)
-                    Text("Per-account cache in the iOS Caches directory — never backed up to iCloud, never shared with another account. Cached bytes are asset data only; no password, token, or session key is ever cached.")
+                    Text(L10n.Shell.Cache.perAccountCacheInThe.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Cache Budget")
+                    Text(L10n.Shell.Cache.cacheBudget.key)
                 } footer: {
-                    Text("Cache · 5010 — the persistent cache the U-69 streaming sheet pointed at as its §5.3 follow-up. Fetchers still download fresh until they are wired to it; the store is live, the fetch paths are not.")
+                    Text(L10n.Shell.Cache.cache5010ThePersistentCache.key)
                 }
 
                 Section {
@@ -200,7 +201,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                                     enabled: renderingSettingsStore.cacheReady,
                                     accessibilityIdentifier: "settings_cache_toggle_\(bucket.dirName)"
                                 )
-                                Button("Clear") {
+                                Button(L10n.Common.clear.key) {
                                     renderingSettingsStore.clearCacheBucket(bucket)
                                 }
                                 .accessibilityIdentifier("settings_cache_clear_\(bucket.dirName)")
@@ -216,25 +217,25 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                         }
                     }
                 } header: {
-                    Text("Cache Buckets")
+                    Text(L10n.Shell.Cache.cacheBuckets.key)
                 } footer: {
-                    Text("Local sounds, streaming media, textures, meshes & downloads. Disabling a bucket gives its share of the budget to the rest; clearing a bucket deletes its cached bytes immediately.")
+                    Text(L10n.Shell.Cache.localSoundsStreamingMediaTextures.key)
                 }
             }
             .linkpointFormSurface()
             .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
-                    Button("Refresh") { renderingSettingsStore.refreshCacheOverview() }
+                    Button(L10n.Shell.Common.refresh.key) { renderingSettingsStore.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
                         .disabled(!renderingSettingsStore.cacheReady)
                 }
             }
             .alert("Clear all caches?", isPresented: $confirmClearAll) {
-                Button("Clear All", role: .destructive) {
+                Button(L10n.Settings.clearAll.key, role: .destructive) {
                     renderingSettingsStore.clearAllCaches()
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
                 Text("This deletes cached local sounds, streaming segments, textures, meshes, animations, and downloads (\(usedText)).")
             }
@@ -246,7 +247,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                 sliderMb = newValue
             }
             .linkpointSheetChrome(
-                title: "Cache",
+                title: L10n.Screen.cache,
                 embeddedInNavigationStack: embeddedInNavigationStack
             )
         }

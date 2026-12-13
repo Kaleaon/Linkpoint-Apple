@@ -95,6 +95,7 @@ struct MotionInterpolationView: View {
 /// Shared disabled M2 motion-smoothing control rows used by both
 /// `MotionInterpolationView` and `GraphicsSettingsView`.
 struct MotionSmoothingControlRows: View {
+    @Environment(\.locale) private var locale
     /// The display values: the shipped defaults, always — in M2
     /// there is no stored value to read, and no edit to stage.
     private var settings: MotionInterpolationSettings {
@@ -104,7 +105,7 @@ struct MotionSmoothingControlRows: View {
     var body: some View {
         // VelocityInterpolate — Toggle, default ON (1).
         AccessibleSwitchRow(
-            title: "Velocity interpolate",
+            title: L10n.Shell.Motion.velocityInterpolate.localized(in: locale),
             isOn: .constant(settings.velocityInterpolate),
             summary: MotionInterpolation.velocityInterpolateHelpLine,
             enabled: false,
@@ -112,9 +113,9 @@ struct MotionSmoothingControlRows: View {
         )
         // PingInterpolate — Toggle, default OFF (0).
         AccessibleSwitchRow(
-            title: "Ping interpolate",
+            title: L10n.Shell.Motion.pingInterpolate.localized(in: locale),
             isOn: .constant(settings.pingInterpolate),
-            summary: "Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.",
+            summary: L10n.Shell.Motion.advancesAFreshlyReceivedPosition.localized(in: locale),
             enabled: false,
             accessibilityLabelOverride: "Ping interpolate, disabled"
         )
@@ -122,7 +123,7 @@ struct MotionSmoothingControlRows: View {
         // default 3.
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Interpolation time")
+                Text(L10n.Shell.Motion.interpolationTime.key)
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(settings.interpolationTime)) s")
                     .linkpointFont(.body, monospacedDigit: true)

@@ -45,6 +45,7 @@ struct ClientAoSettingsView: View {
     @ObservedObject var store: ClientAoStore
     @ObservedObject var adapter: ClientAoSessionAdapter
     var embeddedInNavigationStack: Bool = false
+    @Environment(\.locale) private var locale
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
@@ -64,9 +65,9 @@ struct ClientAoSettingsView: View {
     private var content: some View {
         let activeSet = store.profile.activeSet()
         return Form {
-            Section("Animation overrider") {
+            Section(L10n.Shell.Ao.animationOverrider.key) {
                 AccessibleSwitchRow(
-                    title: "Enable client-side AO",
+                    title: L10n.Shell.Ao.enableClientSideAo.localized(in: locale),
                     isOn: Binding(
                         get: { store.profile.enabled },
                         set: { newValue in
@@ -86,8 +87,8 @@ struct ClientAoSettingsView: View {
                 }
             }
 
-            Section("AO sets") {
-                Picker("Set", selection: Binding(
+            Section(L10n.Shell.Ao.aoSets.key) {
+                Picker(L10n.Shell.Ao.set.key, selection: Binding(
                     get: { store.profile.activeSetId },
                     set: { newValue in
                         store.selectSet(id: newValue)
@@ -102,16 +103,16 @@ struct ClientAoSettingsView: View {
                 .frame(minHeight: 48)
                 .help("The AO set to play. Sets are named collections of slot assignments; the default set is \"Default AO\" with empty slots.")
                 HStack {
-                    TextField("New set name", text: $newSetName)
+                    TextField(L10n.Shell.Ao.newSetName.key, text: $newSetName)
                         .frame(minHeight: 48)
                         .accessibilityLabel("New AO set name")
                         .onSubmit { createSet() }
-                    Button("Create") { createSet() }
+                    Button(L10n.Shell.Common.create.key) { createSet() }
                         .frame(minHeight: 48)
                         .disabled(newSetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .help("Create a set with this name and make it active.")
                     if store.profile.sets.count > 1 {
-                        Button("Delete set") {
+                        Button(L10n.Shell.Ao.deleteSet.key) {
                             store.deleteSet(id: activeSet.id)
                             adapter.reevaluate(profile: store.profile)
                         }
@@ -121,16 +122,16 @@ struct ClientAoSettingsView: View {
                 }
             }
 
-            Section("Stand cycling") {
+            Section(L10n.Shell.Ao.standCycling.key) {
                 HStack {
-                    Button("Next stand") {
+                    Button(L10n.Shell.Ao.nextStand.key) {
                         adapter.cycleStandNow(profile: store.profile)
                     }
                     .frame(minHeight: 48)
                     .disabled(!store.profile.enabled || activeSet.animationsFor(.stand).count <= 1)
                     .help("Advance to the next stand animation now (only while standing with more than one stand animation).")
                     AccessibleInlineToggle(
-                        title: "Shuffle stands",
+                        title: L10n.Shell.Ao.shuffleStands.localized(in: locale),
                         isOn: Binding(
                             get: { activeSet.randomizeStands },
                             set: { newValue in
@@ -138,7 +139,7 @@ struct ClientAoSettingsView: View {
                                 adapter.reevaluate(profile: store.profile)
                             }
                         ),
-                        accessibilityLabel: "Shuffle stands"
+                        accessibilityLabel: L10n.Shell.Ao.shuffleStands.localized(in: locale)
                     )
                     .help("Pick the next stand animation at random instead of in order.")
                 }
@@ -154,7 +155,7 @@ struct ClientAoSettingsView: View {
                 .frame(minHeight: 48)
                 .help("How long each stand animation plays before cycling to the next (5–180 seconds, the trunk drawer's slider range).")
                 AccessibleSwitchRow(
-                    title: "Override furniture sits",
+                    title: L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
                     isOn: Binding(
                         get: { activeSet.overrideSits },
                         set: { newValue in
@@ -166,8 +167,8 @@ struct ClientAoSettingsView: View {
                 .help("On, your SIT animation plays when seated. Off, the AO yields cleanly to chairs and poseballs when seated.")
             }
 
-            Section("Animation slots") {
-                Picker("Slot", selection: $selectedSlot) {
+            Section(L10n.Shell.Ao.animationSlots.key) {
+                Picker(L10n.Shell.Ao.slot.key, selection: $selectedSlot) {
                     ForEach(ClientAoSlot.allCases, id: \.self) { slot in
                         let count = activeSet.animationsFor(slot).count
                         Text(count > 0 ? "\(slot.shortLabel) (\(count))" : slot.shortLabel).tag(slot)
@@ -191,13 +192,13 @@ struct ClientAoSettingsView: View {
                                 Text(entry.name)
                                     .lineLimit(1)
                                 if adapter.runtime.enabled && adapter.runtime.playingAssetId == entry.assetId {
-                                    Text("Playing now")
+                                    Text(L10n.Shell.Ao.playingNow.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
-                            Button("Remove") {
+                            Button(L10n.Shell.Common.remove.key) {
                                 store.removeAnimation(slot: selectedSlot, assetId: entry.assetId)
                                 adapter.reevaluate(profile: store.profile)
                             }
@@ -208,41 +209,41 @@ struct ClientAoSettingsView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("Animation name", text: $newAnimName)
+                    TextField(L10n.Shell.Ao.animationName.key, text: $newAnimName)
                         .frame(minHeight: 48)
-                        .accessibilityLabel("Animation name")
-                    TextField("Asset UUID", text: $newAnimAssetId)
+                        .accessibilityLabel(L10n.Shell.Ao.animationName.key)
+                    TextField(L10n.Shell.Ao.assetUuid.key, text: $newAnimAssetId)
                         .frame(minHeight: 48)
                         .accessibilityLabel("Animation asset UUID")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit { addAnimation() }
-                    Button("Add") { addAnimation() }
+                    Button(L10n.Shell.Common.add.key) { addAnimation() }
                         .frame(minHeight: 48)
                         .disabled(!canAddAnimation)
                         .help("Add this animation to the selected slot. The asset UUID is the animation asset; without an inventory item in hand the item id falls back to the asset id.")
                 }
             }
 
-            Section("Now playing") {
+            Section(L10n.Shell.Ao.nowPlaying.key) {
                 if adapter.isConnected {
                     Text("Slot: \(adapter.runtime.detectedSlot.shortLabel)")
                     Text("Playing: \(adapter.runtime.playingName ?? "—")")
                 } else {
-                    Text("Not connected — the AO applies once a session exists.")
+                    Text(L10n.Shell.Ao.notConnectedTheAoApplies.key)
                         .foregroundStyle(.secondary)
                 }
             }
 
             Section {
-                Button("Reset to viewer defaults") {
+                Button(L10n.Shell.Ao.resetToViewerDefaults.key) {
                     store.resetToViewerDefaults()
                     adapter.reevaluate(profile: store.profile)
                 }
                 .frame(minHeight: 48)
                 .help("Turn the AO off and restore the single empty \"Default AO\" set.")
             } footer: {
-                Text("This is the D261 client-side AO (Android a60b1d1c, v2.0.0.106) — not the U-52 Animation Override cited in Poser.swift, which is the core's 26-state engine. Profiles are per account, stored as AoCodec line records under Application Support/Linkpoint/ClientAo/<account>/ao_profile.txt — the same format Android uses, so a profile file copies between platforms. FALL and TYPING have no slot (the trunk never landed them). Live apply sends AgentAnimation start/stop toggles through the session; the batched single-message send is a base follow-up. The inventory animation picker is follow-up.")
+                Text(L10n.Shell.Ao.thisIsTheD261Client.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }

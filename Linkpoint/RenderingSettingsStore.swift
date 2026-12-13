@@ -237,6 +237,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         var resolvedLanguageLabel: String { resolvedLanguageDisplay }
         var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
         var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
+        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// injected at the root via `.environment(\.locale, appLocale)`.
+        /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
+        /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
+        /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
+        /// or `appLocale`) update live with no app restart. Bare
+        /// `String(localized:)` reads the process locale and does NOT
+        /// follow `.environment(\.locale)`, so views must not call it.
         var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
     #endif
 

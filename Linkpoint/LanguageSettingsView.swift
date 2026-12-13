@@ -92,12 +92,6 @@ import SwiftUI
 /// (pre-login — the per-account file needs the remembered
 /// account, or the value is held pending for the next login).
 struct LanguageSettingsView: View {
-    private enum ApplyStatusState: Equatable {
-        case saved(resolvedCode: String, hasLiveSession: Bool)
-        case saveFailed
-        case refused
-    }
-
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
@@ -110,10 +104,11 @@ struct LanguageSettingsView: View {
     @State private var stagedCode: String = LanguagePreferenceValue.defaultCode
     /// The staged share-with-scripts flag — same staging rule.
     @State private var stagedIsPublic = true
-    /// The transient Apply status state (spec §3), or nil before
-    /// the first Apply. Stored structurally so the rendered text
-    /// immediately follows the newly applied SwiftUI locale.
-    @State private var applyStatus: ApplyStatusState?
+    /// The transient Apply outcome (spec §3), or nil before
+    /// the first Apply. Storing the outcome instead of a
+    /// pre-rendered string ensures the status line re-renders
+    /// live in the newly applied `@Environment(\.locale)`.
+    @State private var lastApplyOutcome: LanguageApplyOutcome?
 
     /// True when the staged values differ from the saved
     /// preference — the only state in which Apply does work.
@@ -134,28 +129,6 @@ struct LanguageSettingsView: View {
         )
     }
 
-    private var statusLine: String? {
-        guard let applyStatus else { return nil }
-        switch applyStatus {
-        case .saved(let resolved, let hasLiveSession):
-            let key: AppLocalization.CoreKey = hasLiveSession
-                ? .shellLanguageStatusSavedConnected
-                : .shellLanguageStatusSavedOffline
-            return AppLocalization.string(
-                key,
-                locale: locale,
-                placeholders: [
-                    "name": LanguageResolverValue.nativeName(resolved),
-                    "code": resolved,
-                ]
-            )
-        case .saveFailed:
-            return AppLocalization.string(.shellLanguageStatusSaveFailed, locale: locale)
-        case .refused:
-            return AppLocalization.string(.shellLanguageStatusRefused, locale: locale)
-        }
-    }
-
     var body: some View {
         if embeddedInNavigationStack {
             content
@@ -168,42 +141,41 @@ struct LanguageSettingsView: View {
 
     private var content: some View {
         Form {
-            Section(AppLocalization.string(.shellLanguageTitle, locale: locale)) {
+            Section(L10n.Shell.Language.title.key) {
                 Picker(
-                    AppLocalization.string(.shellLanguageTitle, locale: locale),
+                    L10n.Shell.Language.title.key,
                     selection: $stagedCode
                 ) {
                     ForEach(LanguageResolverValue.pickerCodes, id: \.self) { code in
                         Text(pickerRowLabel(code)).tag(code)
                     }
                 }
-                .accessibilityLabel(AppLocalization.string(.shellLanguageTitle, locale: locale))
-                Text(AppLocalization.string(.shellLanguageSavedChoiceExplainer, locale: locale))
+                .accessibilityLabel(L10n.Shell.Language.title.key)
+                Text(L10n.Shell.Language.savedChoiceHint.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 AccessibleSwitchRow(
-                    title: AppLocalization.string(.shellLanguageShareWithScripts, locale: locale),
+                    title: L10n.Shell.Language.shareWithScripts.localized(in: locale),
                     isOn: $stagedIsPublic,
-                    summary: AppLocalization.string(.shellLanguageShareExplainer, locale: locale)
+                    summary: L10n.Shell.Language.shareExplainer.localized(in: locale)
                 )
                 // APPLY (D-LANG-3): the section's own button,
                 // never piggybacked on any SAVE CHANGES. The
                 // picker + toggle above are staged until here.
-                Button(AppLocalization.string(.shellLanguageApply, locale: locale)) {
+                Button(L10n.Shell.Common.apply.key) {
                     applyStaged()
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: 44)
                 .disabled(!hasStagedChange)
-                .accessibilityLabel(AppLocalization.string(.shellLanguageApplyA11y, locale: locale))
+                .accessibilityLabel(L10n.Shell.Language.applyAccessibility.key)
             }
 
             Section {
                 Text(
-                    AppLocalization.string(
-                        .shellLanguageUsingResolved,
-                        locale: locale,
-                        placeholders: [
+                    L10n.Shell.Language.usingLanguage.formatted(
+                        in: locale,
+                        [
                             "name": LanguageResolverValue.nativeName(renderingSettingsStore.resolvedLanguageLabel),
                             "code": renderingSettingsStore.resolvedLanguageLabel,
                         ]
@@ -212,7 +184,7 @@ struct LanguageSettingsView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
                 if renderingSettingsStore.languagePreference.purgeCacheOnNextStartup {
-                    Text(AppLocalization.string(.shellLanguagePurgeCacheNotice, locale: locale))
+                    Text(L10n.Shell.Language.purgePending.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -222,8 +194,8 @@ struct LanguageSettingsView: View {
                 Text(pushStateText)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                if let statusLine {
-                    Text(statusLine)
+                if let statusLineText {
+                    Text(statusLineText)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -231,11 +203,11 @@ struct LanguageSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(AppLocalization.string(.shellLanguageTitle, locale: locale))
+        .navigationTitle(L10n.Shell.Language.title.key)
         .toolbar {
             if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }
@@ -263,29 +235,47 @@ struct LanguageSettingsView: View {
     /// values already match the saved preference after a
     /// successful Apply, so the button disables itself.
     private func applyStaged() {
-        switch renderingSettingsStore.applyLanguageSettings(code: stagedCode, isPublic: stagedIsPublic) {
+        lastApplyOutcome = renderingSettingsStore.applyLanguageSettings(
+            code: stagedCode,
+            isPublic: stagedIsPublic
+        )
+    }
+
+    /// Localized Apply status line computed against `@Environment(\.locale)`
+    /// so it immediately re-renders in the new language on Apply.
+    private var statusLineText: String? {
+        guard let lastApplyOutcome else { return nil }
+        switch lastApplyOutcome {
         case .saved:
-            applyStatus = .saved(
-                resolvedCode: renderingSettingsStore.resolvedLanguageLabel,
-                hasLiveSession: lifecycleStore.hasLiveSession
+            let resolved = renderingSettingsStore.resolvedLanguageLabel
+            let gridLine = (lifecycleStore.hasLiveSession
+                ? L10n.Shell.Language.gridToldNow
+                : L10n.Shell.Language.gridToldOnConnect).localized(in: locale)
+            return L10n.Shell.Language.applySaved.formatted(
+                in: locale,
+                [
+                    "name": LanguageResolverValue.nativeName(resolved),
+                    "code": resolved,
+                    "grid_line": gridLine,
+                ]
             )
         case .saveFailed:
-            applyStatus = .saveFailed
+            return L10n.Shell.Language.saveFailed.localized(in: locale)
         case .refused:
-            applyStatus = .refused
+            return L10n.Shell.Language.notAvailable.localized(in: locale)
         }
     }
 
     /// One picker row: the native name + the catalogue code
     /// (Aurora's convention — `日本語 (ja)`). The System
     /// default row reads "System language (<resolved native
-    /// name> (<resolved code>))" — the parenthetical is the
-    /// SYSTEM-resolved language, never a stored value.
+    /// name> (<resolved code>))" — resolved via `@Environment(\.locale)`
+    /// so it updates live without restarting the app.
     private func pickerRowLabel(_ code: String) -> String {
         if code == LanguagePreferenceValue.defaultCode {
             let resolved = systemResolvedCode
             return AppLocalization.systemDefaultRowLabel(
-                systemDefaultText: AppLocalization.string(.shellLanguageSystemDefault, locale: locale),
+                systemDefaultText: L10n.Shell.Language.systemDefault.localized(in: locale),
                 nativeName: LanguageResolverValue.nativeName(resolved),
                 code: resolved
             )
@@ -300,21 +290,20 @@ struct LanguageSettingsView: View {
     private var pushStateText: String {
         switch renderingSettingsStore.languagePush {
         case .pushed:
-            return AppLocalization.string(
-                .shellLanguagePushPushed,
-                locale: locale,
-                placeholders: ["code": renderingSettingsStore.languageGridCode]
+            return L10n.Shell.Language.pushPushed.formatted(
+                in: locale,
+                ["code": renderingSettingsStore.languageGridCode]
             )
         case .sending:
-            return AppLocalization.string(.shellLanguagePushSending, locale: locale)
+            return L10n.Shell.Language.pushSending.localized(in: locale)
         case .noCap:
-            return AppLocalization.string(.shellLanguagePushNoCap, locale: locale)
+            return L10n.Shell.Language.pushNoCap.localized(in: locale)
         case .failed:
-            return AppLocalization.string(.shellLanguagePushFailed, locale: locale)
+            return L10n.Shell.Language.pushFailed.localized(in: locale)
         case .pendingBase:
-            return AppLocalization.string(.shellLanguagePushPendingBase, locale: locale)
+            return L10n.Shell.Language.pushPendingBase.localized(in: locale)
         case .noSession:
-            return AppLocalization.string(.shellLanguagePushNoSession, locale: locale)
+            return L10n.Shell.Language.pushNoSession.localized(in: locale)
         }
     }
 }

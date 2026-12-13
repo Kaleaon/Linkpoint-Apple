@@ -145,13 +145,13 @@ struct LodDebugOverlayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("MESH LOD")
+            Text(L10n.Shell.Lod.meshLod.key)
                 .linkpointFont(.headline)
                 .accessibilityLabel("Mesh L O D debug overlay")
                 .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {
-                Text("Drawn by detail:")
+                Text(L10n.Shell.Lod.drawnByDetail.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(LodDebugFormat.histogramStrip(renderingSettingsStore.lodDebugSnapshot?.histogram))
@@ -169,7 +169,7 @@ struct LodDebugOverlayView: View {
                     LodDebugRow(label: "lodFactor", value: LodDebugFormat.lodFactorText(selected.lodFactor))
                 }
             } else {
-                Text("No selection")
+                Text(L10n.Shell.Lod.noSelection.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             }

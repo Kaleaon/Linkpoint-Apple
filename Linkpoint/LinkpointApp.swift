@@ -95,11 +95,14 @@ struct LinkpointApp: App {
                         navigationCoordinator.resetForDisconnect()
                     }
                 }
-                // U-63 live switch (D-LANG-4, mirror cycle 27):
-                // the app renders catalogue strings
-                // (`Text` with a Localizable key,
-                // `String(localized:)`) in the resolved
-                // language — no restart.
+                // U-63 live switch (D-LANG-4): the root injects
+                // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
+                // so SwiftUI controls using `LocalizedStringKey`
+                // (`L10n.*.key`) and computed strings using
+                // `LocalizedStrings.resolve(_:locale:)` (via
+                // `LocalizedStringResource`) re-render live with
+                // no app restart. Bare `String(localized:)` does
+                // NOT follow `.environment(\.locale)`.
                 .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                 // Layout packs + theme (mirror cycle 35): the
                 // resolved theme for the current keys —
@@ -351,11 +354,13 @@ private struct ReconnectingView: View {
     let onCancel: () -> Void
 
     private var attemptLine: String {
-        String(localized: "shell.reconnecting.attempt", locale: locale)
-            .substitutingPlaceholders([
+        L10nKey(rawValue: "shell.reconnecting.attempt").formatted(
+            in: locale,
+            [
                 "attempt": "\(attempt)",
                 "maxAttempts": "\(maxAttempts)",
-            ])
+            ]
+        )
     }
 
     var body: some View {

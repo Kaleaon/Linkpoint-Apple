@@ -694,7 +694,7 @@ private extension Array {
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text("Your Balance")
+                                    Text(L10n.Shell.Payment.yourBalance.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                     Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
@@ -704,7 +704,7 @@ private extension Array {
                                         )
                                         .accessibilityIdentifier("payment_current_balance")
                                 }
-                                Button("Refresh") {
+                                Button(L10n.Shell.Common.refresh.key) {
                                     commerceInventoryStore.refreshLindenBalance()
                                 }
                                 .buttonStyle(.bordered)
@@ -716,7 +716,7 @@ private extension Array {
                             if target.isResident == false {
                                 Divider()
                                 HStack {
-                                    Text("Owner")
+                                    Text(L10n.Shell.Payment.owner.key)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                     Spacer()
@@ -733,7 +733,7 @@ private extension Array {
                         if target.isResident == false && loadingPayPrice {
                             // Before PayPriceReply arrives, object presets
                             // + custom input stay HIDDEN (loading state).
-                            AccessibleLoadingRow("Loading pay prices…")
+                            AccessibleLoadingRow(L10n.Shell.Payment.loadingPayPrices.localized(in: locale))
                                 .accessibilityIdentifier("payment_pay_price_loading")
                         } else if target.isResident == false && payPricePresentation == .unavailable && payPrice == nil {
                             // O-PAY-1: core has no pay-price request verb yet; hide Retry
@@ -751,17 +751,17 @@ private extension Array {
                             }
                         } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
                             AccessibleStatusBanner(
-                                String(localized: "payment.object.load_failed", locale: locale),
+                                L10n.Shell.Payment.objectLoadFailed.localized(in: locale),
                                 role: .error,
                                 font: .body
                             )
                             HStack {
                                 Spacer()
-                                Button("Close", action: onDismiss)
+                                Button(L10n.Common.close.key, action: onDismiss)
                                     .buttonStyle(.bordered)
                                     .controlSize(.large)
                                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                Button("Retry") {
+                                Button(L10n.Common.retry.key) {
                                     retryToken += 1
                                 }
                                 .buttonStyle(.bordered)
@@ -771,7 +771,7 @@ private extension Array {
                             }
                         } else if target.isResident == false && payPrice?.isPayable == false {
                             AccessibleStatusBanner(
-                                "This object has hidden all L$ payment buttons and custom input.",
+                                L10n.Shell.Payment.thisObjectHasHiddenAll.localized(in: locale),
                                 role: .status,
                                 font: .body,
                                 announcement: "This object has hidden all Linden dollar payment buttons and custom input."
@@ -779,7 +779,7 @@ private extension Array {
                             .accessibilityIdentifier("payment_not_payable_message")
                             HStack {
                                 Spacer()
-                                Button("Close", action: onDismiss)
+                                Button(L10n.Common.close.key, action: onDismiss)
                                     .buttonStyle(.bordered)
                                     .controlSize(.large)
                                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -798,7 +798,7 @@ private extension Array {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", action: onDismiss)
+                        Button(L10n.Common.close.key, action: onDismiss)
                     }
                 }
             }
@@ -840,7 +840,7 @@ private extension Array {
                     }
                 }
                 if customVisible {
-                    TextField("Custom L$ Amount", text: $customInput)
+                    TextField(L10n.Shell.Payment.customLAmount.key, text: $customInput)
                         .keyboardType(.numberPad)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
@@ -859,7 +859,7 @@ private extension Array {
                         }
                 }
                 if target.isResident {
-                    TextField("Payment note (optional)", text: $paymentNote)
+                    TextField(L10n.Shell.Payment.paymentNoteOptional.key, text: $paymentNote)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .note)
@@ -877,7 +877,7 @@ private extension Array {
                 }
                 HStack {
                     Spacer()
-                    Button("Cancel", action: onDismiss)
+                    Button(L10n.Common.cancel.key, action: onDismiss)
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: 44)
@@ -908,7 +908,7 @@ private extension Array {
                 let confirmedAmount = evaluation.effectiveAmount ?? 0
                 let cleanNote = PaymentValidator.sanitizeDescription(paymentNote)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Please confirm exact payment details")
+                    Text(L10n.Shell.Payment.pleaseConfirmExactPaymentDetails.key)
                         .linkpointFont(.subheadline)
                         .bold()
                         .linkpointHeading(.h2)
@@ -950,7 +950,7 @@ private extension Array {
                 }
                 HStack {
                     Spacer()
-                    Button("Back") {
+                    Button(L10n.Common.back.key) {
                         submitError = nil
                         step = .entry
                     }
@@ -1033,7 +1033,7 @@ private extension Array {
                 submitError = "Disconnected from simulator. Payment was not sent."
             case .transferGated:
                 // D77.5: live transfers are gated in this build.
-                submitError = String(localized: "payment.transfer.disabled", locale: locale)
+                submitError = L10n.Shell.Payment.transferDisabled.localized(in: locale)
             }
         }
     }
@@ -1078,7 +1078,7 @@ private extension Array {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(AppLocalization.string(.paymentBalanceCurrent, locale: locale))
+                                Text(L10n.Shell.Payment.currentBalance.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(LindenPaymentModalDefaults.balancePillLabel(for: commerceInventoryStore.lindenBalance))
@@ -1087,7 +1087,7 @@ private extension Array {
                                     .accessibilityIdentifier("balance_dialog_amount")
                             }
                             Spacer()
-                            Button(AppLocalization.string(.paymentBalanceRefresh, locale: locale)) {
+                            Button(L10n.Shell.Common.refresh.key) {
                                 commerceInventoryStore.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
@@ -1121,7 +1121,7 @@ private extension Array {
                     .linkpointHeading(.h2)
 
                     if commerceInventoryStore.paymentNotices.isEmpty {
-                        Text(AppLocalization.string(.paymentBalanceNoPayments, locale: locale))
+                        Text(L10n.Shell.Payment.noPaymentsYetThisSession.key)
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
@@ -1138,7 +1138,7 @@ private extension Array {
                     if !embeddedInNavigationStack {
                         HStack {
                             Spacer()
-                            Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                            Button(L10n.Common.close.key) { dismiss() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                                 .frame(minHeight: 44)
@@ -1152,7 +1152,7 @@ private extension Array {
             .toolbar {
                 if !embeddedInNavigationStack {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(AppLocalization.string(.commonClose, locale: locale)) { dismiss() }
+                        Button(L10n.Common.close.key) { dismiss() }
                     }
                 }
             }
