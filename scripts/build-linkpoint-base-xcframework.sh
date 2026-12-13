@@ -47,6 +47,18 @@ echo "Using linkpoint-base at: $BASE"
 
 command -v xcodebuild >/dev/null 2>&1 || { echo "FAIL: xcodebuild not found — this step needs macOS + Xcode." >&2; exit 1; }
 
+# Apply staged wearable verbs & inventory mutations patch if upstream
+# linkpoint-base has not landed it yet (idempotent).
+WEARABLES_PATCH="$REPO_ROOT/docs/linkpoint-base-wearables-and-verbs.patch"
+VIEWER_SESSION_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt"
+if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "interface OutfitRlvaGate" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged wearable verbs patch to $BASE"
+    git -C "$BASE" apply --check "$WEARABLES_PATCH"
+    git -C "$BASE" apply "$WEARABLES_PATCH"
+  fi
+fi
+
 REQUESTED_SLICES="${LINKPOINT_BASE_SLICES:-iosSimulatorArm64 iosArm64 macosArm64 visionosSimulatorArm64 visionosArm64 xrosSimulatorArm64 xrosArm64}"
 REQUIRE_ALL="${LINKPOINT_BASE_REQUIRE_ALL_SLICES:-0}"
 
