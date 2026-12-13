@@ -913,13 +913,13 @@ struct DockedSessionHost: View {
     }
 }
 
-/// Wrapper that keys `WorldViewportHostView` by `renderingSettingsStore.renderBackend`
+/// Wrapper that keys `WorldViewportView` by `renderingSettingsStore.renderBackend`
 /// inside static panel-builder closures (`DockedSessionHost`).
 private struct KeyedWorldViewportHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
-        WorldViewportHostView()
+        WorldViewportView()
             .id(renderingSettingsStore.renderBackend)
     }
 }
@@ -1130,14 +1130,16 @@ struct SessionShellHost: View {
     /// tears down the old engine and mounts the new one cleanly.
     @ViewBuilder
     private var worldTabView: some View {
-        WorldViewportHostView(
+        // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
+        // so switching between `.metal` and `.metalReduced` tears down the old
+        // engine and remounts the new tier cleanly.
+        WorldViewportView(
             onOpenGraphicsSettings: {
                 presentedSheet = .tool(.graphicsSettings)
             },
             onOpenVoiceControls: {
                 presentedSheet = .tool(.voiceMixer)
-            },
-            bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar
+            }
         )
         .id(renderingSettingsStore.renderBackend)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

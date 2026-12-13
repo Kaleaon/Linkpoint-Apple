@@ -38,7 +38,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by the Filament Metal renderer.
     @ObservationIgnored let sceneStore = SceneStore()
-    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport.
+    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
+    /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
     private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
@@ -400,6 +401,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func updateRenderBackendStatus(_ status: RenderBackendStatus) {
         renderBackendStatus = status
+    }
+
+    /// Publish the latest measured scene diagnostics snapshot from the live
+    /// Metal render engine (`SceneDiagnostics.buildSnapshot`).
+    func updateSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot?) {
+        sceneDiagnostics = snapshot
     }
 
     func dismissRenderFallbackNotice() {
@@ -1302,6 +1309,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         graphicsRenderAccount = nil
         glowBloomOptions = nil
         glowPostProcessingEnabled = false
+        sceneDiagnostics = nil
         lightRegistry.removeAll()
         filamentLightSync.reset()
         residentProjectorTextureWidths.removeAll()

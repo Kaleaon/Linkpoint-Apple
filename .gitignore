@@ -34,6 +34,7 @@ local.properties
 
 # Appetize & device/release build outputs (generated, never committed)
 Linkpoint/Frameworks/linkpoint_base.xcframework/
+Linkpoint/Frameworks/filament/
 Linkpoint/Frameworks/Filament/
 build-appetize/
 build-device/
