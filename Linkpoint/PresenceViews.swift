@@ -124,21 +124,6 @@ extension MorePresenceStatus {
     }
 }
 
-extension PresenceConfig {
-    // s1127: synthesized Codable does not use property defaults
-    // for missing keys — a partial/old blob failed the whole
-    // decode and silently reset presence to Online defaults.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        status = try c.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
-        awayMessage = try c.decodeIfPresent(String.self, forKey: .awayMessage)
-            ?? Self.defaultAwayMessage
-        busyMessage = try c.decodeIfPresent(String.self, forKey: .busyMessage)
-            ?? Self.defaultBusyMessage
-        busyAutoDeclineTp = try c.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
-    }
-}
-
 /// Editable presence configuration, persisted locally
 /// (Android `PresenceConfig`, PresenceAndAo.kt:28-46).
 struct PresenceConfig: Codable, Equatable {
@@ -168,6 +153,9 @@ struct PresenceConfig: Codable, Equatable {
         self.busyAutoDeclineTp = busyAutoDeclineTp
     }
 
+    // s1127: synthesized Codable does not use property defaults
+    // for missing keys — a partial/old blob failed the whole
+    // decode and silently reset presence to Online defaults.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.status = try container.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online

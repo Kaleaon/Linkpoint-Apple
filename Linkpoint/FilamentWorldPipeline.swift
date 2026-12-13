@@ -18,7 +18,7 @@ struct FilamentLodCounts: Equatable {
 }
 
 /// Output of one pipeline frame step.
-struct FilamentFrameStepOutput {
+struct FilamentWorldPipelineStepOutput {
     let culling: SceneCullingResult
     let usedBackgroundPrep: Bool
     let lodCounts: FilamentLodCounts
@@ -103,7 +103,7 @@ final class FilamentWorldPipeline {
         jellyDolledIds: Set<Int64> = [],
         maxGpuTextureUploadsPerFrame: Int = 4,
         uploadTextureToGpu: (PriorityTextureLoadQueue.Request, SharedTextureEntry) -> Bool
-    ) -> FilamentFrameStepOutput {
+    ) -> FilamentWorldPipelineStepOutput {
         // Update smoothed FPS from real frame deltas.
         if let prev = lastFrameTimestampSec {
             let dt = timestampSec - prev
@@ -227,7 +227,7 @@ final class FilamentWorldPipeline {
             vramUsedMb: vramMb
         )
 
-        return FilamentFrameStepOutput(
+        return FilamentWorldPipelineStepOutput(
             culling: culling,
             usedBackgroundPrep: usedBackgroundPrep,
             lodCounts: FilamentLodCounts(
