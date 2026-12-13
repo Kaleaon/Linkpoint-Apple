@@ -606,22 +606,20 @@ struct SnapshotPreviewSheetView: View {
     // MARK: - Capture Options
 
     private var captureOptionsSection: some View {
-        Toggle(
-            SnapshotPreviewPolicy.hideHudLabel,
+        AccessibleSwitchRow(
+            title: SnapshotPreviewPolicy.hideHudLabel,
             isOn: Binding(
                 get: { state.hideHudBeforeCapture },
                 set: { next in
                     state.setHideHudBeforeCapture(next)
                     hideHudBeforeCapture = next
                 }
-            )
+            ),
+            accessibilityIdentifier: "snapshot_hide_hud_toggle"
         )
-        .linkpointFont(.body)
-        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityIdentifier("snapshot_hide_hud_toggle")
     }
 
     // MARK: - Destination & Fee

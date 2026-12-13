@@ -156,6 +156,26 @@ struct PresenceConfig: Codable, Equatable {
     static let defaultBusyMessage =
         "I am in Busy mode right now and cannot respond to messages."
 
+    init(
+        status: PresenceStatus = .online,
+        awayMessage: String = PresenceConfig.defaultAwayMessage,
+        busyMessage: String = PresenceConfig.defaultBusyMessage,
+        busyAutoDeclineTp: Bool = true
+    ) {
+        self.status = status
+        self.awayMessage = awayMessage
+        self.busyMessage = busyMessage
+        self.busyAutoDeclineTp = busyAutoDeclineTp
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.status = try container.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
+        self.awayMessage = try container.decodeIfPresent(String.self, forKey: .awayMessage) ?? Self.defaultAwayMessage
+        self.busyMessage = try container.decodeIfPresent(String.self, forKey: .busyMessage) ?? Self.defaultBusyMessage
+        self.busyAutoDeclineTp = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+    }
+
     /// Android `activeAutoReplyText()`: nil when Online, else
     /// the message with a blank falling back to the default.
     func activeAutoReplyText() -> String? {
@@ -335,15 +355,12 @@ struct PresenceSettingsView: View {
                         .accessibilityLabel("Busy auto-reply")
                 }
                 Section {
-                    Toggle(isOn: $autoDeclineTp) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Auto-decline teleports when Busy")
-                            Text("Automatically refuses incoming teleport offers while Busy")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("presence_busy_decline_tp_switch")
+                    AccessibleSwitchRow(
+                        title: "Auto-decline teleports when Busy",
+                        isOn: $autoDeclineTp,
+                        summary: "Automatically refuses incoming teleport offers while Busy",
+                        accessibilityIdentifier: "presence_busy_decline_tp_switch"
+                    )
                 }
             }
             .navigationTitle("Presence & Auto-Response")

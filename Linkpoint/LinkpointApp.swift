@@ -809,7 +809,7 @@ struct DockedSessionHost: View {
     static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
+                AnyView(FilamentWorldViewportView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -1825,14 +1825,13 @@ private struct NotificationCenterSheetView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Toggle(
-                        "Do Not Disturb",
+                    AccessibleSwitchRow(
+                        title: "Do Not Disturb",
                         isOn: Binding(
                             get: { socialChatStore.notificationsDoNotDisturb },
                             set: { socialChatStore.setNotificationsDoNotDisturb($0) }
                         )
                     )
-                    .frame(minHeight: 44)
                 }
 
                 Section("Notifications (\(filteredItems.count))") {

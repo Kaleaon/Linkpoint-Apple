@@ -149,9 +149,9 @@ struct TextModeView: View {
                             : "Text mode off: scene assets download normally."
                     }
                 ),
-                summary: "Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout."
+                summary: "Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.",
+                accessibilityHint: "When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working."
             )
-            .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
         } header: {
             Text("Text mode")
                 .accessibilityAddTraits(.isHeader)
