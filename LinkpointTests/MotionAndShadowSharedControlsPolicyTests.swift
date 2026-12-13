@@ -204,11 +204,11 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
             "SpotShadowView must apply .accessibilityAddTraits(.isHeader) to both section headers"
         )
         XCTAssertTrue(
-            spotViewBody.contains("Text(\"SHADOW DETAIL\")\n                    .accessibilityAddTraits(.isHeader)"),
+            spotViewBody.contains("Text(L10n.Shell.SpotShadow.shadowDetail.key)\n                    .accessibilityAddTraits(.isHeader)"),
             "SHADOW DETAIL header must carry .accessibilityAddTraits(.isHeader)"
         )
         XCTAssertTrue(
-            spotViewBody.contains("Text(\"SHADOW MAPS\")\n                    .accessibilityAddTraits(.isHeader)"),
+            spotViewBody.contains("Text(L10n.Shell.SpotShadow.shadowMaps.key)\n                    .accessibilityAddTraits(.isHeader)"),
             "SHADOW MAPS header must carry .accessibilityAddTraits(.isHeader)"
         )
 
