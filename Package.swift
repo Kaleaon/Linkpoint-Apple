@@ -146,6 +146,7 @@ let package = Package(
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",
+                "SnapshotPreviewSheetView.swift",
                 "SoundSettingsView.swift",
                 "SpotShadowView.swift",
                 "TeleportProgressView.swift",

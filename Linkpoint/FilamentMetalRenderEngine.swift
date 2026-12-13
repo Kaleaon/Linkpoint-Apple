@@ -20,9 +20,9 @@ import Foundation
 import QuartzCore
 import UIKit
 
-/// Live Filament 1.81.0 on Metal implementation of `FilamentWorldRenderEngine`.
+/// Live Filament 1.81.0 on Metal implementation of `FilamentMetalViewportEngine`.
 @MainActor
-final class FilamentMetalRenderEngine: FilamentWorldRenderEngine {
+final class FilamentMetalRenderEngine: FilamentMetalViewportEngine {
     let backend: RenderBackend
     private(set) var isRunning: Bool = false
 
@@ -484,14 +484,14 @@ final class FilamentMetalRenderEngine: FilamentWorldRenderEngine {
 
     private func loadValidatedMetalMaterials(into bridge: FilamentMetalBridge) throws {
         let bundle = Bundle.main
-        for name in FilamentMaterialPackage.requiredMaterialNames {
+        for name in FilamentMaterialPackageValidator.requiredMaterialNames {
             guard let url = bundle.url(forResource: name, withExtension: "filamat", subdirectory: "Materials")
                     ?? bundle.url(forResource: name, withExtension: "filamat") else {
                 throw FilamentMaterialError.missingResource(name)
             }
             let data = try Data(contentsOf: url)
             // Enforce FilamentVersion.canLoad(materialVersion:) == version 81 before handing to C++.
-            _ = try FilamentMaterialPackage.validate(data, resourceName: name)
+            _ = try FilamentMaterialPackageValidator.validate(data, resourceName: name)
             do {
                 try bridge.loadMaterialNamed(name, package: data)
             } catch {

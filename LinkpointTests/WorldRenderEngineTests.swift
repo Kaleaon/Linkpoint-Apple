@@ -218,6 +218,11 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertTrue(resolved.status.showFallbackBanner)
 
         let metal3 = MetalCapability(deviceAvailable: true, deviceName: "Apple A17 Pro", supportsMetal3Features: true)
+        let filamentResolved = WorldRenderBackendResolver.resolveForMetalKit(requested: .metal, capability: metal3)
+        XCTAssertEqual(filamentResolved.backend, .metal)
+        XCTAssertFalse(filamentResolved.status.fallbackOccurred)
+        XCTAssertFalse(filamentResolved.status.showFallbackBanner)
+
         let reduced = WorldRenderBackendResolver.resolveForMetalKit(requested: .metalReduced, capability: metal3)
         XCTAssertEqual(reduced.backend, .metalReduced)
         XCTAssertFalse(reduced.status.fallbackOccurred)
@@ -315,7 +320,7 @@ final class WorldRenderEngineTests: XCTestCase {
 
     func testMaterialPackageValidatorAcceptsVersion81() throws {
         let blob = makeSyntheticFilamat(version: 81, featureLevel: 1, name: "prim_lit")
-        let meta = try FilamentMaterialPackage.validate(blob, resourceName: "prim_lit")
+        let meta = try FilamentMaterialPackageValidator.validate(blob, resourceName: "prim_lit")
         XCTAssertEqual(meta.materialVersion, 81)
         XCTAssertEqual(meta.featureLevel, 1)
         XCTAssertEqual(meta.materialName, "prim_lit")
@@ -325,7 +330,7 @@ final class WorldRenderEngineTests: XCTestCase {
     func testMaterialPackageValidatorRejectsVersion53AndVersion80() {
         for badVersion: UInt32 in [53, 80, 0] {
             let blob = makeSyntheticFilamat(version: badVersion, name: "flat")
-            XCTAssertThrowsError(try FilamentMaterialPackage.validate(blob, resourceName: "flat")) { err in
+            XCTAssertThrowsError(try FilamentMaterialPackageValidator.validate(blob, resourceName: "flat")) { err in
                 XCTAssertEqual(
                     err as? FilamentMaterialError,
                     .incompatibleVersion(name: "flat", found: Int(badVersion), expected: 81)
@@ -335,7 +340,7 @@ final class WorldRenderEngineTests: XCTestCase {
     }
 
     func testMaterialPackageValidatorRejectsTruncatedData() {
-        XCTAssertThrowsError(try FilamentMaterialPackage.validate(Data([1, 2, 3]), resourceName: "broken")) { err in
+        XCTAssertThrowsError(try FilamentMaterialPackageValidator.validate(Data([1, 2, 3]), resourceName: "broken")) { err in
             XCTAssertEqual(err as? FilamentMaterialError, .truncatedHeader("broken"))
         }
     }
@@ -345,8 +350,8 @@ final class WorldRenderEngineTests: XCTestCase {
             "clouds", "flat", "particle", "particle_add", "prim", "prim_blend",
             "prim_lit", "prim_lit_mask", "sky", "stars", "terrain", "underwater", "water",
         ]
-        XCTAssertEqual(Set(FilamentMaterialPackage.requiredMaterialNames), expected)
-        XCTAssertEqual(FilamentMaterialPackage.requiredMaterialNames.count, 13)
+        XCTAssertEqual(Set(FilamentMaterialPackageValidator.requiredMaterialNames), expected)
+        XCTAssertEqual(FilamentMaterialPackageValidator.requiredMaterialNames.count, 13)
     }
 
     func testBundled13MetalFilamatFilesAreAllVersion81() throws {
@@ -358,11 +363,11 @@ final class WorldRenderEngineTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: materialsDir.path) else {
             return
         }
-        for name in FilamentMaterialPackage.requiredMaterialNames {
+        for name in FilamentMaterialPackageValidator.requiredMaterialNames {
             let url = materialsDir.appendingPathComponent("\(name).filamat")
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "Missing \(name).filamat")
             let data = try Data(contentsOf: url)
-            let meta = try FilamentMaterialPackage.validate(data, resourceName: name)
+            let meta = try FilamentMaterialPackageValidator.validate(data, resourceName: name)
             XCTAssertEqual(meta.materialVersion, FilamentVersion.targetMaterialVersion, "\(name).filamat must be v81")
             XCTAssertTrue(FilamentVersion.canLoad(materialVersion: meta.materialVersion))
             XCTAssertGreaterThan(meta.byteCount, 1024, "\(name).filamat unexpectedly small")

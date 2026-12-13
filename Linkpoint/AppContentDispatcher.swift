@@ -995,6 +995,7 @@ enum AppContentDispatcher {
     /// Pure, testable More-hub destination routing.
     enum MoreDestination: Equatable {
         case outfits
+        case gridSearch
         case hostHandled
     }
 
@@ -1002,6 +1003,8 @@ enum AppContentDispatcher {
         switch screen {
         case .outfits:
             return .outfits
+        case .gridSearch:
+            return .gridSearch
         default:
             return .hostHandled
         }
@@ -1308,6 +1311,7 @@ struct AppContentDispatcherView: View {
             }
             .sheet(isPresented: $showingGridSearch) {
                 GridSearchView()
+                    .linkpointScreenSurface()
             }
         }
         .linkpointScreenSurface()
@@ -1411,12 +1415,14 @@ struct AppContentDispatcherView: View {
                         more.onOpenProfile()
                     },
                     onOpenScreen: { screen in
-                        if screen == .gridSearch {
+                        switch AppContentDispatcher.moreDestination(for: screen) {
+                        case .gridSearch:
                             showingGridSearch = true
-                        } else if AppContentDispatcher.moreDestination(for: screen) == .outfits {
+                        case .outfits:
                             showingOutfits = true
+                        case .hostHandled:
+                            more.onOpenScreen(screen)
                         }
-                        more.onOpenScreen(screen)
                     }
                 )
                 .opacity(activeTab == .more ? 1 : 0)
