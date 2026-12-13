@@ -413,6 +413,21 @@ enum LocalRegionStatus: Equatable {
     case starting
     case hosting(loginURL: String, shareable: Bool, inviteCode: String?)
     case failed(message: String)
+
+    var isHosting: Bool {
+        if case .hosting = self { return true }
+        return false
+    }
+
+    var activeLoginURL: String? {
+        if case .hosting(let loginURL, _, _) = self { return loginURL }
+        return nil
+    }
+
+    var activeInviteCode: String? {
+        if case .hosting(_, true, let inviteCode) = self { return inviteCode }
+        return nil
+    }
 }
 
 /// The persisted hosting settings (Android `Prefs`

@@ -208,24 +208,42 @@ func spotShadowEvalPoint(spec: FilamentLightSpec, cameraAt: [Double]) -> [Double
 /// point scores finite instead of infinite.
 func spotShadowPriority(spec: FilamentLightSpec, camera: [Double], cameraAt: [Double]) -> Double {
     guard spec.isSpot, spec.radius > 0 else { return 0 }
-    let eval = spotShadowEvalPoint(spec: spec, cameraAt: cameraAt)
-    let dx = eval[0] - camera[0]
-    let dy = eval[1] - camera[1]
-    let dz = eval[2] - camera[2]
+    let dirX: Double
+    let dirY: Double
+    let dirZ: Double
+    if let direction = spec.direction {
+        dirX = direction[0]
+        dirY = direction[1]
+        dirZ = direction[2]
+    } else {
+        dirX = 0
+        dirY = 0
+        dirZ = -1
+    }
+    let radius = spec.radius
+    let evalX = spec.position[0] + dirX * radius - cameraAt[0] * radius
+    let evalY = spec.position[1] + dirY * radius - cameraAt[1] * radius
+    let evalZ = spec.position[2] + dirZ * radius - cameraAt[2] * radius
+    let dx = evalX - camera[0]
+    let dy = evalY - camera[1]
+    let dz = evalZ - camera[2]
     let distance = max(sqrt(dx * dx + dy * dy + dz * dz), minShadowDistance)
-    let r = spec.radius / distance
+    let r = radius / distance
     return r * r
 }
 
 /// The localIds of the spot lights that cast shadows this frame:
 /// spots only, the `maxSpotShadows` highest priorities, gated on
 /// `shadowDetail` ≥ `spotShadowDetailMin`. Ties keep input order
-/// — the sort breaks ties by input index, matching the viewer's
-/// insertion sort in `setupSpotLight` (and Kotlin's stable sort
-/// in the trunk). Empty when the gate is off — level 0/1 behaves
-/// like the viewer with spot maps unallocated (the sun maps the
-/// level-1 half buys are the 4-split CSM — `SunShadow.swift`,
-/// mirror cycle 40).
+/// — matching the viewer's insertion sort in `setupSpotLight`
+/// (and Kotlin's stable sort in the trunk). Empty when the gate
+/// is off — level 0/1 behaves like the viewer with spot maps
+/// unallocated (the sun maps the level-1 half buys are the
+/// 4-split CSM — `SunShadow.swift`, mirror cycle 40).
+///
+/// `excludingLocalId` optionally skips one light (such as the
+/// bound projector) without requiring callers to allocate a
+/// filtered copy of `specs`.
 ///
 /// Point lights never win: the viewer's 2 maps are spot maps only
 /// (`mShadowSpotLight[2]`), and a point light has no projection
@@ -234,16 +252,34 @@ func selectSpotShadowLights(
     specs: [FilamentLightSpec],
     camera: [Double],
     cameraAt: [Double],
-    shadowDetail: Int
+    shadowDetail: Int,
+    excludingLocalId: Int64? = nil
 ) -> Set<Int64> {
     guard shadowDetail >= spotShadowDetailMin else { return [] }
-    let ranked = specs.enumerated()
-        .filter { $0.element.isSpot }
-        .sorted { a, b in
-            let pa = spotShadowPriority(spec: a.element, camera: camera, cameraAt: cameraAt)
-            let pb = spotShadowPriority(spec: b.element, camera: camera, cameraAt: cameraAt)
-            if pa != pb { return pa > pb }
-            return a.offset < b.offset
+    // Single O(S) pass for `maxSpotShadows` (2) winners; strict `>`
+    // preserves input order on ties without allocating or sorting.
+    var firstId: Int64?
+    var firstPriority: Double = -.infinity
+    var secondId: Int64?
+    var secondPriority: Double = -.infinity
+
+    for spec in specs {
+        guard spec.isSpot, spec.localId != excludingLocalId else { continue }
+        let priority = spotShadowPriority(spec: spec, camera: camera, cameraAt: cameraAt)
+        if firstId == nil || priority > firstPriority {
+            secondId = firstId
+            secondPriority = firstPriority
+            firstId = spec.localId
+            firstPriority = priority
+        } else if secondId == nil || priority > secondPriority {
+            secondId = spec.localId
+            secondPriority = priority
         }
-    return Set(ranked.prefix(maxSpotShadows).map { $0.element.localId })
+    }
+
+    var winners = Set<Int64>()
+    winners.reserveCapacity(maxSpotShadows)
+    if let firstId { winners.insert(firstId) }
+    if let secondId { winners.insert(secondId) }
+    return winners
 }

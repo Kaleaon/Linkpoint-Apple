@@ -3,7 +3,11 @@
 // Apple proof pending: no Xcode in this sandbox.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 private final class FakeSwapChain {
     let name: String

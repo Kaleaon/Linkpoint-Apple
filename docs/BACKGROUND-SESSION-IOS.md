@@ -98,18 +98,20 @@ Labelled iOS deltas:
   transient `.inactive` (app still visible). Relogin attempts
   **defer** while scene != `.active` instead of burning the
   10 attempts in a suspended process.
-- **G-426-3 (landing wiring):** UNUserNotificationCenter
-  authorization/interruption level, threadIdentifier grouping,
-  Keychain saved-password read, SessionBridge scenePhase hook
-  (currently a documented no-op, SessionBridge.swift:8430 —
-  no background modes declared, LinkpointApp.swift:8-14),
-  settings UI rows (44 pt floor), and whether a fourth
-  keep-connection toggle row ships (its iOS effect is weaker;
-  copy must not promise Android behaviour). Live login/session
-  execution stays base-verb-gated (U-67 untouched).
-- Existing iOS shell has **none** of A today (grep: no
-  autoReconnect/notify prefs, no UNUserNotificationCenter, no
-  background-task use) — this is a new surface, not a delta.
+- **G-426-3 (landing wiring — wired in iOS shell):**
+  `BackgroundSessionSettingsStore` (`UserDefaults` keys
+  `auto_reconnect`, `notify_im_group`, `notify_local_chat`,
+  `keep_wifi_on`), `BackgroundSessionLifecycleController` (pure-Swift
+  lifecycle driver tested under `LinkpointTests`), `SessionBridge`
+  `scenePhaseChanged(_:)` (`.active`/`.inactive`/`.background`,
+  finite `UIApplication.shared.beginBackgroundTask` grace,
+  `UNUserNotificationCenter` on-demand authorization + grouped local
+  alerts, memory-only `RetainedLogin` cleared on `logout()` and
+  `switchToSavedAccount(_:)`, deferred auto-relogin at `"last"`),
+  `ContentView` `ReconnectingView` (`"Reconnecting…"`), and
+  `BackgroundSessionSettingsView` (44 pt touch targets + honest iOS
+  background-limit copy, reachable from `ConnectedView`). No fake
+  `UIBackgroundModes` are declared in `Linkpoint/Info.plist`.
 
 ## Verification
 

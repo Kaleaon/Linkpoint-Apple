@@ -1,0 +1,242 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class LaunchModalAndLoginValidationTests: XCTestCase {
+
+    // MARK: - LoginFormValidator
+
+    func testLoginFormValidatorAllowsValidCredentialsAndAcceptedTos() {
+        let input = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(input))
+        XCTAssertNil(LoginFormValidator.blockingReason(for: input))
+    }
+
+    func testLoginFormValidatorBlocksWorkingEmptyCredentialsAndUnacceptedTos() {
+        let workingInput = LoginFormValidator.Input(
+            isWorking: true,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(workingInput))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: workingInput), .working)
+
+        let blankNameInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "   \n\t ",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(blankNameInput))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: blankNameInput), .emptyAvatarName)
+
+        let emptyPasswordInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(emptyPasswordInput))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: emptyPasswordInput), .emptyPassword)
+
+        let unacceptedTosInput = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: false,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(unacceptedTosInput))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: unacceptedTosInput), .tosNotAccepted)
+    }
+
+    func testLoginFormValidatorEnforcesCustomSlurlValidation() {
+        let invalidCustomStart = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "not://valid/slurl",
+            selectedDestination: nil
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(invalidCustomStart))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: invalidCustomStart), .invalidCustomStart)
+
+        let emptyCustomStart = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "",
+            selectedDestination: nil
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(emptyCustomStart))
+
+        let parsedDest = SlurlParser.parse("Ahern/128/128/30")
+        XCTAssertNotNil(parsedDest)
+        let validCustomStart = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: true,
+            customStartInput: "Ahern/128/128/30",
+            selectedDestination: parsedDest
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(validCustomStart))
+
+        // Leaving custom start mode with leftover text does not block login.
+        let nonCustomWithLeftoverText = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "not://valid/slurl",
+            selectedDestination: nil
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(nonCustomWithLeftoverText))
+    }
+
+    // MARK: - LaunchModalCoordinator
+
+    @MainActor
+    func testLaunchModalCoordinatorSerializesAndAdvancesInPriorityOrder() {
+        let coordinator = LaunchModalCoordinator()
+        let release = AppStoreRelease(
+            version: "2.2.0",
+            name: "Linkpoint Viewer",
+            appStoreURL: URL(string: "https://apps.apple.com/app/id123456789")!
+        )
+        let crash = BugReport(
+            id: "crash-1",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.1.0",
+            kind: .crash,
+            title: "SIGSEGV in renderer"
+        )
+
+        // When an update alert is active, a crash prompt queues behind it.
+        coordinator.enqueue(.updateAvailable(release: release, currentVersion: "2.1.0"))
+        coordinator.enqueue(.crashReport(crash))
+
+        XCTAssertEqual(coordinator.activeUpdateAvailable?.release, release)
+        XCTAssertNil(coordinator.activeCrashReport)
+        XCTAssertEqual(coordinator.queuedModals, [.crashReport(crash)])
+
+        // Dismissing the update alert promotes the queued crash report.
+        coordinator.dismissActive()
+        XCTAssertNil(coordinator.activeUpdateAvailable)
+        XCTAssertEqual(coordinator.activeCrashReport, crash)
+        XCTAssertTrue(coordinator.queuedModals.isEmpty)
+
+        // Dismissing the crash report leaves no active modals.
+        coordinator.dismissActive()
+        XCTAssertNil(coordinator.activeModal)
+    }
+
+    @MainActor
+    func testLaunchModalCoordinatorDoesNotInterruptActiveCrashSheetAndSortsQueuedByPriority() {
+        let coordinator = LaunchModalCoordinator()
+        let crash1 = BugReport(
+            id: "crash-1",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.1.0",
+            kind: .crash,
+            title: "First crash"
+        )
+        let crash2 = BugReport(
+            id: "crash-2",
+            epochMs: 1_700_000_001_000,
+            platform: "ios",
+            appVersion: "2.1.0",
+            kind: .crash,
+            title: "Second crash"
+        )
+        let release = AppStoreRelease(
+            version: "2.2.0",
+            name: "Linkpoint Viewer",
+            appStoreURL: URL(string: "https://apps.apple.com/app/id123456789")!
+        )
+
+        // Crash sheet opens first.
+        coordinator.enqueue(.crashReport(crash1))
+        XCTAssertEqual(coordinator.activeCrashReport, crash1)
+
+        // Second crash and an update alert arrive while crash1 is still open.
+        coordinator.enqueue(.crashReport(crash2))
+        coordinator.enqueue(.updateAvailable(release: release, currentVersion: "2.1.0"))
+
+        // Active modal is NOT interrupted; queue is sorted with updateAvailable ahead of crash2.
+        XCTAssertEqual(coordinator.activeCrashReport, crash1)
+        XCTAssertEqual(
+            coordinator.queuedModals,
+            [.updateAvailable(release: release, currentVersion: "2.1.0"), .crashReport(crash2)]
+        )
+
+        // Re-enqueuing duplicates does not add duplicate entries.
+        coordinator.enqueue(.crashReport(crash1))
+        coordinator.enqueue(.updateAvailable(release: release, currentVersion: "2.1.0"))
+        XCTAssertEqual(coordinator.queuedModals.count, 2)
+
+        // Dismissing crash1 promotes updateAvailable first, then crash2.
+        coordinator.dismiss(.crashReport(crash1))
+        XCTAssertEqual(coordinator.activeUpdateAvailable?.release, release)
+
+        coordinator.cancelAll { modal in
+            if case .updateAvailable = modal { return true }
+            return false
+        }
+        XCTAssertEqual(coordinator.activeCrashReport, crash2)
+    }
+
+    // MARK: - GitHubBugReportBuilder explicit deviceDescription
+
+    func testGitHubBugReportBuilderUsesExplicitDeviceDescription() {
+        let report = BugReport(
+            id: "crash-bg",
+            epochMs: 1_700_000_000_000,
+            platform: "ios",
+            appVersion: "2.1.0",
+            kind: .crash,
+            title: "Test crash",
+            detail: "frame 0"
+        )
+        let payload = GitHubBugReportBuilder.build(
+            report: report,
+            additionalNotes: "typing notes",
+            fullMarkdown: "# Report",
+            deviceDescription: "iPhone (iOS 18.0)"
+        )
+        XCTAssertTrue(payload.body.contains("- **Device:** iPhone (iOS 18.0)"))
+        XCTAssertTrue(payload.body.contains("typing notes"))
+    }
+}

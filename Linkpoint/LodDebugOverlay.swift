@@ -140,26 +140,27 @@ enum LodDebugFormat {
 /// a feed point today (no renderer histogram yet — the strip stays
 /// "—" until the renderer feeds a snapshot).
 struct LodDebugOverlayView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var pollTimer: Timer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("MESH LOD")
-                .font(.headline)
+                .linkpointFont(.headline)
                 .accessibilityLabel("Mesh L O D debug overlay")
+                .linkpointHeading(.h2)
             // Histogram strip: "—" before the first frame, zeros as 0.
             HStack {
                 Text("Drawn by detail:")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
-                Text(LodDebugFormat.histogramStrip(bridge.lodDebugSnapshot?.histogram))
-                    .font(.subheadline.monospacedDigit())
+                Text(LodDebugFormat.histogramStrip(renderingSettingsStore.lodDebugSnapshot?.histogram))
+                    .linkpointFont(.subheadline, monospacedDigit: true)
                     .accessibilityLabel(histogramAccessibilityLabel)
             }
             // Per-selected-object card: "No selection" until
             // selection exists (G-LOD-4).
-            if let selected = bridge.lodDebugSnapshot?.selected {
+            if let selected = renderingSettingsStore.lodDebugSnapshot?.selected {
                 VStack(alignment: .leading, spacing: 6) {
                     LodDebugRow(label: "LOD", value: LodDebugFormat.detailLabel(detail: selected.detail))
                     LodDebugRow(label: "Distance", value: LodDebugFormat.distanceText(selected.distance))
@@ -169,20 +170,22 @@ struct LodDebugOverlayView: View {
                 }
             } else {
                 Text("No selection")
-                    .font(.body)
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             }
             Text("Not attached to a live 3D view yet — there is no Filament world view in the iOS shell, so this overlay shows the renderer's snapshot only when one exists.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .padding(12)
+        .linkpointCardSurface()
         .onAppear {
             // 1 Hz poll (spec §4.3): poll the getter on a 1 s timer,
             // never per-frame. The poll cost is unmeasured (G-LOD-11)
             // — 1 Hz is assumed until the claim session measures it.
             pollTimer?.invalidate()
             pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-                bridge.refreshLodDebugSnapshot()
+                renderingSettingsStore.refreshLodDebugSnapshot()
             }
         }
         .onDisappear {
@@ -193,7 +196,7 @@ struct LodDebugOverlayView: View {
 
     /// VoiceOver reads the strip as words, not as a bare number run.
     private var histogramAccessibilityLabel: String {
-        guard let histogram = bridge.lodDebugSnapshot?.histogram else {
+        guard let histogram = renderingSettingsStore.lodDebugSnapshot?.histogram else {
             return "No frame measured yet"
         }
         return "lowest \(histogram.lowest), low \(histogram.low), medium \(histogram.medium), high \(histogram.highLod)"
@@ -208,11 +211,11 @@ private struct LodDebugRow: View {
     var body: some View {
         HStack {
             Text(label)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.subheadline.monospacedDigit())
+                .linkpointFont(.subheadline, monospacedDigit: true)
                 .accessibilityLabel("\(label) \(value)")
         }
     }

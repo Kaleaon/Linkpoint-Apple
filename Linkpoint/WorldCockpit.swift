@@ -67,6 +67,7 @@ enum WorldCockpitTool: Equatable {
     case toolsMenu
     case quickPrefs
     case ao
+    case eepEditor
 }
 
 // MARK: - State (pure, testable)
@@ -113,6 +114,10 @@ struct WorldCockpitState: Equatable {
     /// RLVa restriction count (Android
     /// `rlvaRestrictions.size`). 0 until the RLVa leg feeds it.
     var rlvaRestrictionCount: Int = 0
+    /// Whether RLVa currently permits environment editing (`canSetEnvironment`).
+    var rlvaCanSetEnvironment: Bool = true
+    /// Whether the viewer is currently connected to a region.
+    var isConnected: Bool = false
     /// Developer mode (Android `developerMode`). False until
     /// a developer-mode setting lands — Inspect 3D hides.
     var developerMode: Bool = false
@@ -127,6 +132,10 @@ struct WorldCockpitState: Equatable {
     /// (Android `camModeLabel`, e.g. "Orbit"). "Orbit" until
     /// the camera rig feeds it.
     var cameraModeLabel: String = "Orbit"
+    /// Build Studio inspector availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var buildStudioAvailable: Bool = false
 
     /// The AO chip label, verbatim from Android: `AO ·
     /// <slot shortLabel>` while enabled, else `AO`.
@@ -142,8 +151,19 @@ struct WorldCockpitState: Equatable {
     /// RLVA_AUDIT / DIAGNOSTICS cases have no iOS `activeTool`
     /// case yet; when their panels land, their cases join
     /// `WorldCockpitTool` and this rule gains them back.)
+    /// Whether the EEP Environment Studio may be opened or remain open
+    /// (requires an active connection and no RLVa environment restriction).
+    var canOpenEepEditor: Bool {
+        EepEditorSessionState.canOpenEepEditor(
+            isConnected: isConnected,
+            rlvaEnabled: rlvaEnabled,
+            rlvaCanSetEnvironment: rlvaCanSetEnvironment
+        )
+    }
+
     var toolsChipActive: Bool {
         activeTool == .toolsMenu
+            || activeTool == .eepEditor
             || quickTouchEnabled
             || (rlvaEnabled && rlvaRestrictionCount > 0)
             || hasActiveRenderFilterOverrides
@@ -164,6 +184,13 @@ struct WorldCockpitState: Equatable {
     /// Close whatever drawer is open.
     mutating func closeTool() {
         activeTool = .none
+    }
+
+    /// Closes the EEP Environment Studio drawer when disconnected or blocked by RLVa.
+    mutating func closeEepEditorIfRestricted() {
+        if activeTool == .eepEditor && !canOpenEepEditor {
+            activeTool = .none
+        }
     }
 
     mutating func toggleZen() {
@@ -209,11 +236,12 @@ struct WorldCockpitChip: View {
 /// `Arrangement.spacedBy(6.dp)`). The host supplies the state
 /// binding and the actions; the row itself owns no session.
 struct WorldEssentialsCockpit: View {
+    @Environment(\.linkpointTheme) private var theme
     @Binding var state: WorldCockpitState
 
-    /// Open the voice controls (Android: `VOICE_MIXER`).
-    /// Host callback — the voice-mixer panel is a future piece.
-    var onOpenVoiceControls: () -> Void = {}
+    /// Open the voice controls (`VoiceMixerView`). When nil on iOS,
+    /// tapping the Voice chip presents `VoiceMixerView` directly.
+    var onOpenVoiceControls: (() -> Void)? = nil
     /// Recenter the XR rig (Android `xrManager.recenter()`).
     /// Host callback — no XR rig verb on iOS yet.
     var onRecenterXR: () -> Void = {}
@@ -229,7 +257,20 @@ struct WorldEssentialsCockpit: View {
     /// verb on iOS yet.
     var onClearBeacon: () -> Void = {}
 
+    #if canImport(UIKit)
+    @State private var showingVoiceMixer = false
+    #endif
+
     var body: some View {
+        cockpitRow
+            #if canImport(UIKit)
+            .sheet(isPresented: $showingVoiceMixer) {
+                VoiceMixerView()
+            }
+            #endif
+    }
+
+    private var cockpitRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 WorldCockpitChip(
@@ -237,7 +278,15 @@ struct WorldEssentialsCockpit: View {
                     systemImage: "mic.fill",
                     active: state.voiceActive,
                     accessibilityId: "world_voice_chip",
-                    onTap: onOpenVoiceControls
+                    onTap: {
+                        if let onOpenVoiceControls {
+                            onOpenVoiceControls()
+                        } else {
+                            #if canImport(UIKit)
+                            showingVoiceMixer = true
+                            #endif
+                        }
+                    }
                 )
                 WorldCockpitChip(
                     label: "Quick",
@@ -296,6 +345,7 @@ struct WorldEssentialsCockpit: View {
                 }
             }
         }
+        .tint(theme.scheme.primary.color)
     }
 }
 
@@ -317,7 +367,7 @@ struct WorldZenToggle: View {
             Image(systemName: zenMode
                 ? "arrow.down.right.and.arrow.up.left"
                 : "arrow.up.left.and.arrow.down.right")
-                .font(.title3)
+                .linkpointFont(.title3)
         }
         .buttonStyle(.bordered)
         .frame(minWidth: 48, minHeight: 48)

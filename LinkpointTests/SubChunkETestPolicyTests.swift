@@ -2,7 +2,11 @@
 // Android 5959400e sub-chunk E assertions. UNVERIFIED-ON-APPLE.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class SubChunkETestPolicyTests: XCTestCase {
     func testOutfitDecisions() {

@@ -253,7 +253,10 @@ enum RecordingConsentPushResult: Equatable {
 /// never silently opt the user out. No file is written while the
 /// toggle is disabled (D-U67-6) — the file appears the first time
 /// the toggle is live and flipped.
-enum RecordingConsentStore {
+enum RecordingConsentStore: AccountSingleFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "privacy"
 
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-recording-
@@ -268,44 +271,13 @@ enum RecordingConsentStore {
     /// The file header line.
     static let fileHeader = "# linkpoint-recording-consent v1"
 
-    /// The account's privacy directory:
-    /// Application Support/linkpoint/privacy/<grid>_<name>/.
-    /// The name is sanitized the same way as the file name.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("privacy", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        settingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
-    }
-
-    /// True when the account has a settings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
-    }
-
     /// Load the account's stored consent, or nil when there is no
     /// file (the bridge then uses the default — consent `true`).
     /// A file that cannot be decoded as UTF-8, or whose key is
     /// absent/unparseable, is treated as absent: the default
     /// stands, never a silent opt-out.
     static func load(gridKey: String, name: String) -> Bool? {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let text = fileStore.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
             return nil
         }
         return consent(from: text)
@@ -340,27 +312,6 @@ enum RecordingConsentStore {
     /// pretending the save landed.
     @discardableResult
     static func save(_ consent: Bool, gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let directory = settingsDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try serialize(consent: consent).write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive, anything
-    /// else (including `/` and `\`) becomes `_`. This is what stops
-    /// a grid key or avatar name like `../../x` from escaping the
-    /// account directory.
-    static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        fileStore.saveString(serialize(consent: consent), fileName: fileName, gridKey: gridKey, name: name)
     }
 }

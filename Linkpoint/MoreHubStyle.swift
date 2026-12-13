@@ -287,10 +287,12 @@ enum MoreScreen: String, CaseIterable {
         allCases.filter { $0.isQuickTile }
     }
 
-    /// Every entry the hub lists: the sectioned entries
-    /// (16); `developerSettings` is excluded.
+    /// Every entry the hub lists: quick tiles plus the
+    /// sectioned entries (16); `developerSettings` is
+    /// excluded. (Quick tiles carry `section == nil`, so
+    /// filtering on section alone undercounts.)
     static var listedScreens: [MoreScreen] {
-        allCases.filter { $0.section != nil }
+        allCases.filter { $0 != .developerSettings }
     }
 
     /// Android testTag `more_item_<name.lowercase()>` —
@@ -300,22 +302,26 @@ enum MoreScreen: String, CaseIterable {
     }
 
     /// iOS routing table for every `MoreScreen` destination:
-    /// 6 directly backed views, `.sound` → `VoiceModerationView`,
-    /// `.settings` → `SettingsHubView`, and the 9 unbuilt cases
-    /// mapped to `.unavailable(self)` so no tap fails silently.
+    /// 14 directly backed destinations and 3 core-blocked cases
+    /// (`areaSearch`, `objects`, `blocked`) mapped to
+    /// `.unavailable(self)` so no tap misroutes or fails silently.
     var route: MoreScreenRoute {
         switch self {
         case .inventory: return .inventory
+        case .outfits: return .outfits
         case .groups: return .groups
+        case .gridSearch: return .gridSearch
         case .gestures: return .gestures
         case .assetUpload: return .assetUpload
         case .controls: return .controls
-        case .diagnostics: return .diagnostics
+        case .parcel: return .parcel
         case .sound: return .sound
+        case .contacts: return .contacts
+        case .calendar: return .calendar
         case .settings: return .settings
-        case .outfits, .gridSearch, .areaSearch, .objects,
-             .parcel, .contacts, .blocked, .calendar,
-             .developerSettings:
+        case .diagnostics: return .diagnostics
+        case .developerSettings: return .developerSettings
+        case .areaSearch, .objects, .blocked:
             return .unavailable(self)
         }
     }
@@ -324,19 +330,25 @@ enum MoreScreen: String, CaseIterable {
 /// Pure, testable iOS destination routing for `MoreScreen`.
 enum MoreScreenRoute: Equatable {
     case inventory
+    case outfits
     case groups
+    case gridSearch
     case gestures
     case assetUpload
     case controls
-    case diagnostics
+    case parcel
     case sound
+    case contacts
+    case calendar
     case settings
+    case diagnostics
+    case developerSettings
     case unavailable(MoreScreen)
 }
 
 /// Honest unavailable-destination descriptor presented when a user
-/// taps a `MoreScreen` destination or profile action that does not
-/// have an iOS view yet.
+/// taps a `MoreScreen` destination, docked panel, or profile action
+/// that does not have a live iOS capability yet.
 struct UnavailableFeatureNotice: Identifiable, Equatable {
     let id: String
     let title: String
@@ -353,13 +365,52 @@ struct UnavailableFeatureNotice: Identifiable, Equatable {
     )
 
     static func forScreen(_ screen: MoreScreen) -> UnavailableFeatureNotice {
-        UnavailableFeatureNotice(
+        let message: String
+        switch screen {
+        case .areaSearch:
+            message = "Area search requires region-wide object name and property lookup that is not yet available in the shared viewer core on iOS."
+        case .objects:
+            message = "Nearby object inspection, sit-on-object, and prim editing require object property and interaction APIs that are not yet available in the shared viewer core on iOS."
+        case .blocked:
+            message = "Managing muted residents and objects requires server-synced mute-list support that is not yet available in the shared viewer core on iOS."
+        default:
+            message = "\(screen.label) is not available on iOS yet. This destination will appear here once its native iOS view lands."
+        }
+        return UnavailableFeatureNotice(
             id: screen.rawValue,
             title: screen.label,
             subtitle: screen.subtitle,
-            message: "\(screen.label) is not available on iOS yet. This destination will appear here once its native iOS view lands.",
+            message: message,
             sfSymbol: screen.sfSymbol
         )
+    }
+
+    static func forDockedPanel(_ panelId: String) -> UnavailableFeatureNotice {
+        switch panelId {
+        case "objects":
+            return forScreen(.objects)
+        case "area_search":
+            return forScreen(.areaSearch)
+        case "mute_list":
+            return forScreen(.blocked)
+        case "blacklist":
+            return UnavailableFeatureNotice(
+                id: "blacklist",
+                title: "Asset Blacklist",
+                subtitle: "Local derender & asset filtering",
+                message: "Asset blacklisting requires object and asset derender APIs that are not yet available in the shared viewer core on iOS.",
+                sfSymbol: "eye.slash"
+            )
+        default:
+            let title = LpLayoutModel.def(panelId)?.title ?? panelId
+            return UnavailableFeatureNotice(
+                id: panelId,
+                title: title,
+                subtitle: "",
+                message: "\(title) is not available on iOS yet.",
+                sfSymbol: "square.dashed"
+            )
+        }
     }
 }
 
@@ -758,14 +809,28 @@ struct MoreSectionTitleView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 sectionMark(chrome)
+                #if canImport(UIKit)
                 Text(theme.header(title))
-                    .font(.system(size: 14, weight: .semibold))
+                    .linkpointFont(14, weight: .semibold)
                     .tracking(theme.layout.headerLetterSpacing)
                     .foregroundStyle(
                         MoreHubStyle.sectionTitleIsSecondary(chrome)
                             ? theme.scheme.secondary.color
                             : theme.scheme.primary.color)
                     .lineLimit(1)
+                    .linkpointHeading(.h2)
+                #else
+                Text(theme.header(title))
+                    .linkpointFont(14, weight: .semibold)
+                    .tracking(theme.layout.headerLetterSpacing)
+                    .foregroundStyle(
+                        MoreHubStyle.sectionTitleIsSecondary(chrome)
+                            ? theme.scheme.secondary.color
+                            : theme.scheme.primary.color)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHeading(.h2)
+                #endif
             }
             if MoreHubStyle.sectionTitleHasDivider(chrome) {
                 Spacer()
@@ -793,7 +858,7 @@ struct MoreSectionTitleView: View {
                 .frame(width: 3, height: 14)
         case .chevronText:
             Text(">")
-                .font(.system(size: 14, weight: .semibold))
+                .linkpointFont(14, weight: .semibold)
                 .tracking(theme.layout.headerLetterSpacing)
                 .foregroundStyle(theme.scheme.primary.color)
         case .none:
@@ -849,7 +914,7 @@ struct MoreHubView: View {
                     HStack(spacing: MoreHubStyle.titleStatusSpacing) {
                         Text(MoreHubStyle.residentTitle(
                             accountLabel: accountLabel, navChrome: chrome))
-                            .font(.headline)
+                            .linkpointFont(.headline)
                             .fontWeight(.semibold)
                             .foregroundStyle(
                                 chrome == .pipBoy
@@ -864,17 +929,17 @@ struct MoreHubView: View {
                         Text(MoreHubStyle.presenceLabel(
                             presenceStatus,
                             uppercaseHeaders: layout.uppercaseHeaders))
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
                     Text("My profile · Bio, picks, classifieds & notes")
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: MoreHubStyle.chevronSize))
+                    .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(
                         MoreHubStyle.profileChevronTintIsPrimary(chrome)
                             ? theme.scheme.primary.color
@@ -900,7 +965,7 @@ struct MoreHubView: View {
                 : AnyShape(Circle()))
                 .fill(theme.scheme.primaryContainer.color)
             Image(systemName: "person.crop.circle.fill")
-                .font(.system(size: MoreHubStyle.avatarIconSize))
+                .linkpointFont(MoreHubStyle.avatarIconSize)
                 .foregroundStyle(theme.scheme.onPrimaryContainer.color)
         }
         .frame(
@@ -937,7 +1002,7 @@ struct MoreHubView: View {
                         .fill(MoreHubStyle.tileIconBoxSurface(chrome)
                             .color(theme.scheme))
                     Image(systemName: tile.sfSymbol)
-                        .font(.system(size: MoreHubStyle.tileIconSize))
+                        .linkpointFont(MoreHubStyle.tileIconSize)
                         .foregroundStyle(
                             MoreHubStyle.tileIconTintIsPrimary(chrome)
                                 ? theme.scheme.primary.color
@@ -948,11 +1013,11 @@ struct MoreHubView: View {
                     height: MoreHubStyle.tileIconBoxSize)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(theme.header(tile.shortTitle))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Text(tile.subtitle)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)
                 }
@@ -1009,22 +1074,22 @@ struct MoreHubView: View {
         Button(action: { onOpenScreen(screen) }) {
             HStack(spacing: MoreHubStyle.rowContentSpacing) {
                 Image(systemName: screen.sfSymbol)
-                    .font(.system(size: MoreHubStyle.rowIconSize))
+                    .linkpointFont(MoreHubStyle.rowIconSize)
                     .foregroundStyle(theme.scheme.primary.color)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(screen.label)
-                        .font(.body)
+                        .linkpointFont(.body)
                         .lineLimit(1)
                     if !screen.subtitle.isEmpty {
                         Text(screen.subtitle)
-                            .font(.subheadline)
+                            .linkpointFont(.subheadline)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .lineLimit(1)
                     }
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: MoreHubStyle.chevronSize))
+                    .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color
                         .opacity(MoreHubStyle.rowChevronAlpha))
             }

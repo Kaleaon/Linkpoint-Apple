@@ -115,6 +115,25 @@ public enum LpViewportClass {
     case narrow
 }
 
+/// Availability of a registered panel in the docked iOS shell.
+/// Wired panels have a live SwiftUI builder in `DockedSessionHost`;
+/// unavailable panels remain visible in the registry and `MORE · LEGACY`
+/// with a short user-facing reason until their backing subsystem lands.
+public enum LpPanelAvailability: Equatable, Hashable {
+    case wired
+    case unavailable(reason: String)
+
+    public var isWired: Bool {
+        if case .wired = self { return true }
+        return false
+    }
+
+    public var unavailableReason: String? {
+        if case .unavailable(let reason) = self { return reason }
+        return nil
+    }
+}
+
 /// One registry entry (spec §4.1).
 public struct LpPanelDef: Equatable {
     public var id: String
@@ -129,11 +148,13 @@ public struct LpPanelDef: Equatable {
     public var canClose: Bool
     public var canMinimise: Bool
     public var bridgeExtra: Bool
+    public var availability: LpPanelAvailability
     public init(
         id: String, code: String?, title: String, defaultSlot: LpDockSlot,
         allowedSlots: Set<LpDockSlot>, defaultOpen: Bool,
         minWidthDp: Int, minHeightDp: Int,
-        canFloat: Bool, canClose: Bool, canMinimise: Bool, bridgeExtra: Bool
+        canFloat: Bool, canClose: Bool, canMinimise: Bool, bridgeExtra: Bool,
+        availability: LpPanelAvailability = .wired
     ) {
         self.id = id
         self.code = code
@@ -147,6 +168,7 @@ public struct LpPanelDef: Equatable {
         self.canClose = canClose
         self.canMinimise = canMinimise
         self.bridgeExtra = bridgeExtra
+        self.availability = availability
     }
 }
 
@@ -272,21 +294,26 @@ public enum LpLayoutModel {
     private static func sideDef(
         _ id: String, _ code: String, _ title: String,
         _ defaultSlot: LpDockSlot, _ defaultOpen: Bool,
-        _ allowed: Set<LpDockSlot> = [.left, .right, .floating, .hidden]
+        _ allowed: Set<LpDockSlot> = [.left, .right, .floating, .hidden],
+        availability: LpPanelAvailability = .wired
     ) -> LpPanelDef {
         LpPanelDef(
             id: id, code: code, title: title, defaultSlot: defaultSlot,
             allowedSlots: allowed, defaultOpen: defaultOpen,
             minWidthDp: 0, minHeightDp: 0, canFloat: true, canClose: true,
-            canMinimise: true, bridgeExtra: false)
+            canMinimise: true, bridgeExtra: false, availability: availability)
     }
 
-    private static func extraDef(_ id: String, _ title: String) -> LpPanelDef {
+    private static func extraDef(
+        _ id: String, _ title: String,
+        availability: LpPanelAvailability = .wired
+    ) -> LpPanelDef {
         LpPanelDef(
             id: id, code: nil, title: title, defaultSlot: .floating,
             allowedSlots: [.left, .right, .floating, .hidden],
             defaultOpen: false, minWidthDp: 0, minHeightDp: 0, canFloat: true,
-            canClose: true, canMinimise: true, bridgeExtra: true)
+            canClose: true, canMinimise: true, bridgeExtra: true,
+            availability: availability)
     }
 
     /// The single source of which panels exist (spec §4). WORLD_3D is
@@ -299,7 +326,7 @@ public enum LpLayoutModel {
             defaultOpen: true, minWidthDp: 0, minHeightDp: 0,
             canFloat: false, canClose: false, canMinimise: false,
             bridgeExtra: false),
-        sideDef("radar", "1020", "RADAR", .right, true),
+        sideDef("radar", "1020", "RADAR", .right, false),
         sideDef("map", "1030", "MAP", .right, false),
         sideDef("teleport", "1040", "TELEPORT", .floating, false),
         sideDef("parcel", "1050", "PARCEL", .floating, false),
@@ -311,7 +338,7 @@ public enum LpLayoutModel {
             defaultOpen: true, minWidthDp: 0, minHeightDp: 0,
             canFloat: true, canClose: false, canMinimise: true,
             bridgeExtra: false),
-        sideDef("friends", "2020", "FRIENDS", .left, true),
+        sideDef("friends", "2020", "FRIENDS", .left, false),
         sideDef("groups", "2030", "GROUPS", .left, false),
         sideDef("notices", "2040", "NOTICES", .left, false),
         // Pass 2 (O4): default FLOATING, not HIDDEN — HIDDEN as a
@@ -326,10 +353,12 @@ public enum LpLayoutModel {
         sideDef("transactions", "3040", "TRANSACTIONS", .floating, false),
         sideDef("search", "4020", "SEARCH", .floating, false),
         sideDef("settings", "4030", "SETTINGS", .floating, false),
-        sideDef("cache", "5010", "CACHE", .hidden, false),
-        sideDef("diagnostics", "5020", "DIAGNOSTICS", .hidden, false),
-        sideDef("offline_grid", "5030", "OFFLINE GRID", .hidden, false),
-        sideDef("grid_console", "5040", "GRID CONSOLE", .hidden, false),
+        sideDef("cache", "5010", "CACHE", .floating, false),
+        sideDef("diagnostics", "5020", "DIAGNOSTICS", .floating, false),
+        sideDef("offline_grid", "5030", "OFFLINE GRID", .floating, false),
+        // Default FLOATING (matching mute_list above) so opening never
+        // resolves to a HIDDEN no-op once a grid console host lands.
+        sideDef("grid_console", "5040", "GRID CONSOLE", .floating, false),
         // Bridge extras (spec §4.3): no design screen, code stays nil.
         extraDef("area_search", "AREA SEARCH"),
         extraDef("blacklist", "BLACKLIST"),
@@ -342,6 +371,7 @@ public enum LpLayoutModel {
         extraDef("camera", "CAMERA"),
         extraDef("voice", "VOICE"),
         extraDef("offers", "OFFERS"),
+        extraDef("asset_upload", "ASSET UPLOAD"),
     ]
 
     /// Registry lookup by id.
@@ -399,6 +429,52 @@ public enum LpLayoutModel {
             chatBarHeightDp: 96, toolbarHeightDp: 48, minimapSizeDp: 160,
             panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
             sideDockMinWidthDp: 200, sideDockMaxWidthDp: 360, zenHidesChrome: true),
+        "pipboy": LpPackGeometry(
+            packKey: "pipboy", dockRailWidthDp: 300, dockBarHeightDp: 48,
+            chatBarHeightDp: 120, toolbarHeightDp: 48, minimapSizeDp: 180,
+            panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true,
+            minMetadataDp: 12),
+        "stargate": LpPackGeometry(
+            packKey: "stargate", dockRailWidthDp: 280, dockBarHeightDp: 56,
+            chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "liquid_glass": LpPackGeometry(
+            packKey: "liquid_glass", dockRailWidthDp: 320, dockBarHeightDp: 56,
+            chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 10, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "m3_expressive": LpPackGeometry(
+            packKey: "m3_expressive", dockRailWidthDp: 320, dockBarHeightDp: 64,
+            chatBarHeightDp: 120, toolbarHeightDp: 64, minimapSizeDp: 192,
+            panelGapDp: 10, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "winamp": LpPackGeometry(
+            packKey: "winamp", dockRailWidthDp: 280, dockBarHeightDp: 48,
+            chatBarHeightDp: 110, toolbarHeightDp: 48, minimapSizeDp: 176,
+            panelGapDp: 4, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 440, zenHidesChrome: true),
+        "win95": LpPackGeometry(
+            packKey: "win95", dockRailWidthDp: 280, dockBarHeightDp: 48,
+            chatBarHeightDp: 112, toolbarHeightDp: 48, minimapSizeDp: 180,
+            panelGapDp: 6, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 460, zenHidesChrome: true),
+        "frutiger_aero": LpPackGeometry(
+            packKey: "frutiger_aero", dockRailWidthDp: 320, dockBarHeightDp: 56,
+            chatBarHeightDp: 120, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
+        "psp_xmb": LpPackGeometry(
+            packKey: "psp_xmb", dockRailWidthDp: 260, dockBarHeightDp: 52,
+            chatBarHeightDp: 104, toolbarHeightDp: 52, minimapSizeDp: 176,
+            panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 220, sideDockMaxWidthDp: 420, zenHidesChrome: true),
+        "mac_aqua": LpPackGeometry(
+            packKey: "mac_aqua", dockRailWidthDp: 300, dockBarHeightDp: 56,
+            chatBarHeightDp: 116, toolbarHeightDp: 56, minimapSizeDp: 192,
+            panelGapDp: 8, floatingDefaultWidthDp: 480, floatingDefaultHeightDp: 360,
+            sideDockMinWidthDp: 240, sideDockMaxWidthDp: 480, zenHidesChrome: true),
     ]
 
     /// Geometry for a pack key; unknown keys resolve to the polished

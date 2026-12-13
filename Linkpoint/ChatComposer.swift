@@ -131,7 +131,9 @@ enum ChatComposer {
 /// and Send button. The bridge owns the send (`SessionBridge.sendChatLine`);
 /// this view owns only the input state and submit gesture.
 struct ChatComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @State private var text = ""
     @State private var speechRange: LocalChatSpeechRange = .say
     @State private var channelInput = "0"
@@ -172,8 +174,8 @@ struct ChatComposerView: View {
             return []
         }
         return MentionCompletion.candidates(
-            prefix: prefix, names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName)
+            prefix: prefix, names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName)
     }
 
     var body: some View {
@@ -234,27 +236,30 @@ struct ChatComposerView: View {
             }
             if let lastOutcome {
                 Text(lastOutcome)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 // The honest line while the composer has sent nothing
                 // yet: commands are listed, not hidden, and the
                 // `/lua` precedence is stated where the user types.
                 Text("Triggers: /me, /whisper, /shout, /<channel>. Channel-0 commands: gtp, gth, flr, tph, mapto, dd, key2name, offertp, calc, cpcampos, pstcampos, rolld, bw, cao, clrchat, tp2cam, tp2, /touch, /siton, /standup. Lines starting with /lua run as macros, never as chat.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(12)
+        .linkpointCardSurface()
+        .linkpointFont(.body)
         .sheet(isPresented: $showingPresenceSettings) {
-            PresenceSettingsView(config: bridge.presenceConfig)
-                .environmentObject(bridge)
+            PresenceSettingsView(config: socialChatStore.presenceConfig)
+                .linkpointScreenSurface()
         }
     }
 
     private var channelSelector: some View {
         HStack(spacing: 6) {
             Text("Ch")
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             TextField("0", text: $channelInput)
                 .textFieldStyle(.roundedBorder)
@@ -280,7 +285,27 @@ struct ChatComposerView: View {
         let line = text
         let range = speechRange
         let channel = selectedChannel
-        bridge.sendChatLine(line, speechRange: range, channel: channel) { outcome in
+        if channel == 0 {
+            switch navigation.handleChatLine(line) {
+            case .empty:
+                return
+            case .handled(let notice):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = notice ?? "Command ran."
+                return
+            case .notice(let message):
+                text = ""
+                fieldFocused = false
+                onMessageSent?()
+                lastOutcome = message
+                return
+            case .forwardToMacro, .sendChat:
+                break
+            }
+        }
+        socialChatStore.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:
                 text = ""

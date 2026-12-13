@@ -40,26 +40,69 @@ enum TeleportPhase: String, Equatable {
 
     /// The wire name, as the base spells it (`TeleportPhase.wireName`).
     var wireName: String { rawValue }
+
+    /// Terminal phases: the teleport is over (COMPLETED, FAILED,
+    /// CANCELLED). Only terminal states offer Dismiss; only FAILED
+    /// offers Retry. Defined here, not in TeleportProgressView's
+    /// extension: that file is excluded from the SwiftPM core
+    /// target, while NavigationCoordinator (included) reads this.
+    var isTerminal: Bool {
+        switch self {
+        case .completed, .failed, .cancelled: return true
+        case .initiating, .contacting, .preparing, .arriving: return false
+        }
+    }
 }
 
-/// Typed destination for a teleport attempt so `retryTeleport` can
-/// re-dispatch the matching core verb without losing landmark UUIDs
-/// or SLurl coordinates.
+/// Typed teleport target so retries relaunch the exact destination
+/// kind (Home, landmark UUID, SLurl, region handle + coords, or named
+/// region) rather than falling back to Home.
 enum TeleportTarget: Equatable, Hashable {
     case home
     case landmark(id: String, name: String)
     case slurl(SlurlDestination)
+    case regionHandle(handle: UInt64, x: Float, y: Float, z: Float, label: String)
+    case namedRegion(regionName: String, x: Float, y: Float, z: Float, gridHost: String? = nil)
 
-    /// User-facing display label for this target.
-    var displayDestination: String {
+    /// User-facing destination label for progress UI and logs.
+    var displayLabel: String {
         switch self {
         case .home:
             return "Home"
         case .landmark(_, let name):
-            return name
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "Landmark" : trimmed
         case .slurl(let destination):
             return destination.toDisplayLabel()
+        case .regionHandle(_, let x, let y, let z, let label):
+            let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+            return "Region (\(Int(x)), \(Int(y)), \(Int(z)))"
+        case .namedRegion(let regionName, let x, let y, let z, _):
+            return "\(regionName) (\(Int(x)), \(Int(y)), \(Int(z)))"
         }
+    }
+
+    /// Alias for `displayLabel` used by shell callers.
+    var displayDestination: String { displayLabel }
+    var destinationLabel: String { displayDestination }
+
+    /// Infer a typed target from a legacy string-only destination.
+    static func inferred(from destination: String) -> TeleportTarget {
+        let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased() == "home" {
+            return .home
+        }
+        if let parsed = SlurlParser.parse(trimmed) {
+            return .namedRegion(
+                regionName: parsed.region,
+                x: Float(parsed.x),
+                y: Float(parsed.y),
+                z: Float(parsed.z),
+                gridHost: parsed.gridHost
+            )
+        }
+        return .namedRegion(regionName: trimmed.isEmpty ? "Destination" : trimmed, x: 128, y: 128, z: 30, gridHost: nil)
     }
 }
 
@@ -122,15 +165,69 @@ final class TeleportAttemptEpoch {
 final class TeleportSessionStore {
     private let epoch = TeleportAttemptEpoch()
 
+    /// Active UI locale provider (configured by `SessionBridge` to read
+    /// `appLocale` so local teleport states render in the active in-app
+    /// language without restarting).
+    var localeProvider: () -> Locale = { .current }
+
+    /// Optional catalog lookup override used by unit tests (SwiftPM has no
+    /// compiled `.xcstrings` app bundle). When nil, resolves through
+    /// `String(localized:defaultValue:bundle:locale:)`.
+    var stringResolver: ((_ key: String, _ defaultValue: String, _ locale: Locale) -> String)?
+
     /// The current teleport session, or nil when none is active.
     /// Mirrors the base's `_teleportSession` StateFlow value.
     private(set) var session: TeleportSessionState?
+
+    private func localizedTemplate(
+        _ key: StaticString,
+        defaultValue: String.LocalizationValue,
+        fallback: String
+    ) -> String {
+        let locale = localeProvider()
+        if let stringResolver {
+            return stringResolver(String(describing: key), fallback, locale)
+        }
+        return String(localized: key, defaultValue: defaultValue, bundle: .main, locale: locale)
+    }
+
+    private func resolvingStatusText(destination: String) -> String {
+        localizedTemplate(
+            "session.teleport.resolving",
+            defaultValue: "Resolving {destination}...",
+            fallback: "Resolving {destination}..."
+        ).replacingOccurrences(of: "{destination}", with: destination)
+    }
+
+    private func failedStatusText(reason: String) -> String {
+        localizedTemplate(
+            "session.teleport.failed",
+            defaultValue: "Teleport failed: {reason}",
+            fallback: "Teleport failed: {reason}"
+        ).replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    private func arrivedStatusText() -> String {
+        localizedTemplate(
+            "session.teleport.arrived",
+            defaultValue: "Arrived at destination",
+            fallback: "Arrived at destination"
+        )
+    }
+
+    private func fallbackDestinationText() -> String {
+        localizedTemplate(
+            "session.teleport.destination",
+            defaultValue: "Destination",
+            fallback: "Destination"
+        )
+    }
 
     /// Start a session for a typed `target` (`ViewerSession.kt:290-301`):
     /// INITIATING at 15%, stamped with a fresh attempt id.
     @discardableResult
     func startTeleportSession(target: TeleportTarget) -> TeleportSessionState {
-        startTeleportSession(destination: target.displayDestination, target: target)
+        startTeleportSession(destination: target.displayLabel, target: target)
     }
 
     /// Start a session for `destination` (`ViewerSession.kt:290-301`):
@@ -146,7 +243,7 @@ final class TeleportSessionStore {
             target: target,
             phase: .initiating,
             stepPercent: 15,
-            statusText: "Resolving \(destination)...",
+            statusText: resolvingStatusText(destination: destination),
             startedAt: Date(),
             attemptId: epoch.next()
         )
@@ -156,7 +253,7 @@ final class TeleportSessionStore {
 
     /// Advance the session (`ViewerSession.kt:303-330`): a nil session
     /// starts a fresh stamped one (destination `regionName` or
-    /// "Destination"); an existing session is copied forward, keeping
+    /// localized "Destination"); an existing session is copied forward, keeping
     /// its attempt id and typed target, with the percent clamped to 0...100.
     func updateTeleportProgress(
         phase: TeleportPhase,
@@ -182,7 +279,8 @@ final class TeleportSessionStore {
         } else {
             session = TeleportSessionState(
                 active: true,
-                destination: regionName ?? "Destination",
+                destination: regionName ?? fallbackDestinationText(),
+                target: regionName.map { TeleportTarget.inferred(from: $0) },
                 regionName: regionName,
                 phase: phase,
                 stepPercent: validPercent,
@@ -204,6 +302,7 @@ final class TeleportSessionStore {
     /// including fabricating a FAILED state when the session is nil.
     func failTeleportSession(reason: String, attemptId: Int64? = nil) {
         if let attemptId, session?.attemptId != attemptId { return }
+        let statusText = failedStatusText(reason: reason)
         if let current = session {
             session = TeleportSessionState(
                 active: current.active,
@@ -212,7 +311,7 @@ final class TeleportSessionStore {
                 regionName: current.regionName,
                 phase: .failed,
                 stepPercent: current.stepPercent,
-                statusText: "Teleport failed: \(reason)",
+                statusText: statusText,
                 error: reason,
                 startedAt: current.startedAt,
                 completedAt: current.completedAt,
@@ -221,10 +320,10 @@ final class TeleportSessionStore {
         } else {
             session = TeleportSessionState(
                 active: true,
-                destination: "Destination",
+                destination: fallbackDestinationText(),
                 phase: .failed,
                 stepPercent: 0,
-                statusText: "Teleport failed: \(reason)",
+                statusText: statusText,
                 error: reason,
                 startedAt: Date(),
                 attemptId: epoch.next()
@@ -232,8 +331,19 @@ final class TeleportSessionStore {
         }
     }
 
+    /// Returns `true` when `state` is a shell-stamped `.failed` session
+    /// (`attemptId > 0`) that must not be cleared when the core
+    /// `teleportSession` StateFlow is `nil` (for example, an unbacked
+    /// SLurl teleport whose failure was stamped shell-side). Core-owned
+    /// states carry `attemptId == 0`, so a `nil` core flow still clears
+    /// completed or cancelled core sessions.
+    static func shouldPreserveWhenCoreIsNil(_ state: TeleportSessionState?) -> Bool {
+        guard let state else { return false }
+        return state.phase == .failed && state.attemptId > 0
+    }
+
     /// Mark the session COMPLETED (`ViewerSession.kt:363-375`): 100%,
-    /// "Arrived at destination", `completedAt` stamped. The base then
+    /// localized "Arrived at destination", `completedAt` stamped. The base then
     /// clears the session after a 500 ms delay from its own scope;
     /// the shell mirror does NOT fake that timer — the bridge clears
     /// via `clearSession()` (or the core flow, once observed).
@@ -246,7 +356,7 @@ final class TeleportSessionStore {
             regionName: regionName ?? current.regionName,
             phase: .completed,
             stepPercent: 100,
-            statusText: "Arrived at destination",
+            statusText: arrivedStatusText(),
             error: current.error,
             startedAt: current.startedAt,
             completedAt: Date(),
@@ -297,19 +407,41 @@ final class TeleportSessionStore {
     /// (e.g. the bridge) and receives the stored typed target plus
     /// the new attempt id, so work that throws before starting can
     /// fail under that id (`failTeleportSession(reason:attemptId:)`).
+    /// Replace the store's mirror from an external core state while
+    /// preserving the last known typed `TeleportTarget` if the core
+    /// state has none.
+    func adoptCoreSession(_ core: TeleportSessionState?) {
+        guard var core else {
+            session = nil
+            return
+        }
+        if core.target == nil {
+            core.target = session?.target ?? TeleportTarget.inferred(from: core.destination)
+        }
+        session = core
+    }
+
+    /// Retry the current teleport (`ViewerSession.kt:385-418`, session
+    /// 236) using the stored typed `TeleportTarget` (inferring one if
+    /// legacy). Preserves the synchronous disconnected failure rule and
+    /// monotonic attempt id.
+    func retryTeleportTarget(isConnected: Bool, launch: ((TeleportTarget, Int64) -> Void)? = nil) {
+        guard let current = session else { return }
+        let target = current.target ?? TeleportTarget.inferred(from: current.destination)
+        if !isConnected {
+            failTeleportSession(reason: "Not connected to Second Life")
+            return
+        }
+        let attempt = startTeleportSession(target: target).attemptId
+        launch?(target, attempt)
+    }
+
     /// When `launch` is nil the fresh INITIATING session is left in
     /// place for the live leg to drive.
     func retryTeleport(isConnected: Bool, launch: ((TeleportTarget?, Int64) -> Void)? = nil) {
         guard let current = session else { return }
         let destination = current.destination
         let target = current.target
-        // Session 236: fail synchronously when disconnected instead of
-        // launching an async attempt that throws at requireConnected()
-        // before doing any work and fails the freshly-started
-        // INITIATING session before the caller can observe it (the
-        // session 203 flake, once under ~94% CPU contention). No
-        // async work is launched here, so the post-call state is
-        // deterministic.
         if !isConnected {
             failTeleportSession(reason: "Not connected to Second Life")
             return

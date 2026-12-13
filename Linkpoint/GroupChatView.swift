@@ -63,33 +63,12 @@ import UIKit
 /// `groupTarget`.
 struct GroupChatView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
     @State private var openGroupId: UUID?
     @State private var openGroupName = ""
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                content
-            } else {
-                NavigationStack {
-                    content
-                }
-            }
-        }
-        .onAppear {
-            bridge.refreshGroupChat()
-        }
-        .onChange(of: bridge.groupTarget) { _, target in
-            if let target {
-                openGroupId = target.id
-                openGroupName = target.name
-                bridge.consumeGroupTarget()
-            }
-        }
-    }
-
-    private var content: some View {
         Group {
             if let groupId = openGroupId {
                 GroupSessionView(
@@ -106,47 +85,72 @@ struct GroupChatView: View {
                 )
             }
         }
-        .navigationTitle("Groups")
-        .navigationBarTitleDisplayMode(.inline)
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: AppLocalization.string(.screenGroups, locale: locale),
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
+        .onAppear {
+            socialChatStore.refreshGroupChat()
+            if let target = socialChatStore.groupTarget {
+                openGroupId = target.id
+                openGroupName = target.name
+                socialChatStore.consumeGroupTarget()
+            }
+        }
+        .onChange(of: socialChatStore.groupTarget) { _, target in
+            if let target {
+                openGroupId = target.id
+                openGroupName = target.name
+                socialChatStore.consumeGroupTarget()
+            }
+        }
     }
 }
 
 /// The group list: invitations first, then the merged
 /// conversations. Empty state mirrors the trunk's wording.
 private struct GroupConversationListView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.locale) private var locale
     let onOpen: (UUID, String) -> Void
 
     private var conversations: [GroupConversationRow] {
         mergeGroupConversations(
-            memberships: bridge.groupMemberships,
-            activeSessionIds: bridge.groupChatSessions.map(\.id),
-            chatSessionIds: bridge.groupChatEntries.map(\.groupId),
-            notices: bridge.groupNotices
+            memberships: socialChatStore.groupMemberships,
+            activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
+            chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
+            notices: socialChatStore.groupNotices
         )
     }
 
     var body: some View {
         List {
-            if !bridge.groupChatInvites.isEmpty {
-                Section("Session invitations") {
-                    ForEach(bridge.groupChatInvites) { invite in
+            if !socialChatStore.groupChatInvites.isEmpty {
+                Section {
+                    ForEach(socialChatStore.groupChatInvites) { invite in
                         GroupChatInviteRowView(invite: invite)
                     }
+                } header: {
+                    Text(AppLocalization.string(.groupChatSessionInvitations, locale: locale))
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             if conversations.isEmpty {
-                Text("No groups yet. Join a group or wait for the grid to send your group list.")
+                Text(AppLocalization.string(.groupChatEmptyList, locale: locale))
+                    .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(conversations) { conversation in
                     GroupConversationRowView(
                         conversation: conversation,
-                        lastMessage: bridge.groupChatEntries
+                        lastMessage: socialChatStore.groupChatEntries
                             .filter { $0.groupId == conversation.id }.last,
-                        isActive: bridge.groupChatSessions.contains { $0.id == conversation.id },
-                        noticeCount: bridge.groupNotices.filter { $0.groupId == conversation.id }.count,
-                        isSnoozed: bridge.isGroupSnoozed(groupId: conversation.id),
+                        isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
+                        noticeCount: socialChatStore.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
+                        isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) }
                     )
                 }
@@ -155,7 +159,7 @@ private struct GroupConversationListView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("group_conversations_list")
         .refreshable {
-            bridge.refreshGroupChat()
+            socialChatStore.refreshGroupChat()
         }
     }
 }
@@ -167,12 +171,26 @@ private struct GroupConversationListView: View {
 /// " [snoozed]" after its name (mirror cycle 139 — the pc's
 /// row text, verbatim: `"${info.name}$snoozedTag — …"`).
 private struct GroupConversationRowView: View {
+    @Environment(\.locale) private var locale
     let conversation: GroupConversationRow
     let lastMessage: GroupChatEntry?
     let isActive: Bool
     let noticeCount: Int
+    let unreadCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
+
+    private var displayTitle: String {
+        let baseName = conversation.name.isEmpty ? "—" : conversation.name
+        if isSnoozed {
+            return AppLocalization.string(
+                .groupChatNameSnoozed,
+                locale: locale,
+                placeholders: ["name": baseName]
+            )
+        }
+        return baseName
+    }
 
     var body: some View {
         Button(action: onOpen) {
@@ -181,34 +199,48 @@ private struct GroupConversationRowView: View {
                     .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((conversation.name.isEmpty ? "—" : conversation.name) + (isSnoozed ? " [snoozed]" : ""))
+                    Text(displayTitle)
+                        .linkpointFont(.body)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.tail)
                 }
                 Spacer()
+                if unreadCount > 0 {
+                    Text("\(unreadCount)")
+                        .linkpointFont(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor)
+                        .clipShape(Capsule())
+                        .accessibilityLabel("\(unreadCount) unread messages")
+                }
                 if noticeCount > 0 {
-                    Text("\(noticeCount) notice\(noticeCount == 1 ? "" : "s")")
-                        .font(.caption)
+                    Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
+                        .linkpointFont(.caption)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.2))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityLabel("\(noticeCount) group notices")
+                        .accessibilityLabel(
+                            AppLocalization.plural(.groupChatNoticeCountA11y, count: noticeCount, locale: locale)
+                        )
                 }
                 if isActive {
-                    Text("Live")
-                        .font(.caption)
+                    Text(AppLocalization.string(.groupChatLiveBadge, locale: locale))
+                        .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.accentColor.opacity(0.2))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityLabel("Group session live")
+                        .accessibilityLabel(AppLocalization.string(.groupChatLiveBadgeA11y, locale: locale))
                 }
             }
             .contentShape(Rectangle())
@@ -225,32 +257,33 @@ private struct GroupConversationRowView: View {
 //  the protocol has no decline form for a session invitation,
 //  so dismiss sends nothing (the base's own comment).
 private struct GroupChatInviteRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let invite: GroupChatInviteRow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Group chat invitation")
+                .linkpointFont(.body)
                 .fontWeight(.semibold)
             Text(invite.fromName.isEmpty
                  ? "From an unknown resident"
                  : "From \(invite.fromName)")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             if !invite.text.isEmpty {
                 Text(invite.text)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .lineLimit(3)
             }
             HStack(spacing: 10) {
                 Button("Join") {
-                    bridge.acceptGroupChatInvite(invite)
+                    socialChatStore.acceptGroupChatInvite(invite)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .frame(minHeight: 48)
                 Button("Dismiss") {
-                    bridge.dismissGroupChatInvite(invite)
+                    socialChatStore.dismissGroupChatInvite(invite)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -266,29 +299,31 @@ private struct GroupChatInviteRowView: View {
 /// and the composer. Opening the view starts the session lazily
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
 private struct GroupSessionView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
 
     @State private var showNotices = false
     @State private var text = ""
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var isActive: Bool {
-        bridge.groupChatSessions.contains { $0.id == groupId }
+        socialChatStore.groupChatSessions.contains { $0.id == groupId }
     }
 
     private var resolvedName: String {
-        bridge.groupMemberships.first { $0.id == groupId }?.name
+        socialChatStore.groupMemberships.first { $0.id == groupId }?.name
             ?? (groupName.isEmpty ? "—" : groupName)
     }
 
     private var lines: [GroupChatEntry] {
-        bridge.groupChatEntries.filter { $0.groupId == groupId }
+        socialChatStore.groupChatEntries.filter { $0.groupId == groupId }
     }
 
     private var sessionNotices: [GroupNoticeRow] {
-        bridge.groupNotices.filter { $0.groupId == groupId }
+        socialChatStore.groupNotices.filter { $0.groupId == groupId }
     }
 
     private var hasPendingNoticeAttachment: Bool {
@@ -297,70 +332,83 @@ private struct GroupSessionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.backward")
-                        .frame(minWidth: 48, minHeight: 48)
-                }
-                .accessibilityLabel("Back to groups")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(resolvedName)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(groupSessionStatus(isActive: isActive))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(action: { showNotices.toggle() }) {
-                    Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_notices_toggle")
-                // Mirror cycle 139 (chat modernisation): the
-                // per-group snooze control — a Menu, not a desktop
-                // JOptionPane dialog. A snoozed group offers only
-                // "Turn snooze off"; an unsnoozed group offers the
-                // three Catznip durations. The group's chat still
-                // renders here while snoozed; only the notification
-                // surfaces go quiet.
-                Menu {
-                    if bridge.isGroupSnoozed(groupId: groupId) {
-                        Button("Turn snooze off") {
-                            bridge.unsnoozeGroup(groupId: groupId)
-                        }
-                    } else {
-                        Button("Snooze for 1 hour") {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
-                        }
-                        Button("Snooze for 8 hours") {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
-                        }
-                        Button("Snooze until I turn it back on") {
-                            bridge.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
-                        }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.backward")
+                            .frame(minWidth: 48, minHeight: 48)
                     }
-                } label: {
-                    Label(bridge.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
-                        .labelStyle(.titleAndIcon)
+                    .accessibilityLabel("Back to groups")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(resolvedName)
+                            .linkpointFont(.headline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .linkpointHeading(.h1)
+                        Text(groupSessionStatus(isActive: isActive))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_snooze_button")
-                if isActive {
-                    Button("Leave") {
-                        bridge.leaveGroupChat(groupId: groupId)
-                        onBack()
+                WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    Button(action: { showNotices.toggle() }) {
+                        Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
+                            .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 48)
-                    .accessibilityIdentifier("group_session_leave_button")
+                    .accessibilityIdentifier("group_session_notices_toggle")
+                    // Mirror cycle 139 (chat modernisation): the
+                    // per-group snooze control — a Menu, not a desktop
+                    // JOptionPane dialog. A snoozed group offers only
+                    // "Turn snooze off"; an unsnoozed group offers the
+                    // three Catznip durations. The group's chat still
+                    // renders here while snoozed; only the notification
+                    // surfaces go quiet.
+                    Menu {
+                        if socialChatStore.isGroupSnoozed(groupId: groupId) {
+                            Button("Turn snooze off") {
+                                socialChatStore.unsnoozeGroup(groupId: groupId)
+                            }
+                        } else {
+                            Button("Snooze for 1 hour") {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
+                            }
+                            Button("Snooze for 8 hours") {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.eightHoursMs)
+                            }
+                            Button("Snooze until I turn it back on") {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.indefinite)
+                            }
+                        }
+                    } label: {
+                        Label(socialChatStore.isGroupSnoozed(groupId: groupId) ? "Snoozed" : "Snooze", systemImage: "bell.slash")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("group_session_snooze_button")
+                    if isActive {
+                        Button("Leave", role: .destructive) {
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Leave \(resolvedName)?",
+                                message: "Leaving exits this active group chat session and returns to the groups list.",
+                                confirmLabel: "Leave",
+                                confirmAccessibilityLabel: "Leave group chat \(resolvedName)",
+                                onConfirm: {
+                                    socialChatStore.leaveGroupChat(groupId: groupId)
+                                    onBack()
+                                }
+                            )
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("group_session_leave_button")
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -373,19 +421,47 @@ private struct GroupSessionView: View {
                 Divider()
             }
 
-            GroupTranscriptView(lines: lines)
-            GroupSessionComposerView(
+            ChatTranscriptView(
+                lines: lines,
+                emptyMessage: "Group session joined. Messages sent while you are connected appear here.",
+                onOpenProfile: { line in
+                    let targetId = line.fromId
+                        ?? (line.outgoing
+                            ? lifecycleStore.selfId
+                            : socialChatStore.resolveResidentId(
+                                name: line.fromName,
+                                selfId: lifecycleStore.selfId,
+                                signedInDisplayName: lifecycleStore.signedInDisplayName
+                            ))
+                    guard let targetId else { return }
+                    let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+                    socialChatStore.openProfile(id: targetId, name: displayName)
+                }
+            )
+            ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
-                onSend: { line in bridge.sendGroupChat(groupId: groupId, text: line) }
+                mentionCandidatesProvider: { draft in
+                    guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
+                        return []
+                    }
+                    return MentionCompletion.candidates(
+                        prefix: prefix,
+                        names: socialChatStore.mentionCandidateNames,
+                        excluding: lifecycleStore.signedInDisplayName
+                    )
+                },
+                onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
             )
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
-            bridge.openGroupChat(groupId: groupId)
+            socialChatStore.markGroupRead(groupId: groupId)
+            socialChatStore.openGroupChat(groupId: groupId)
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 }
 
@@ -399,7 +475,7 @@ private struct GroupSessionNoticeListView: View {
         Group {
             if notices.isEmpty {
                 Text("No notices received in \(groupName) during this session.")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -415,152 +491,6 @@ private struct GroupSessionNoticeListView: View {
             }
         }
         .background(Color.secondary.opacity(0.08))
-    }
-}
-
-/// The transcript: one plain row per line (sender + time, then
-/// text — the trunk's GroupTranscript, no bubbles invented),
-/// auto-scrolled to the newest line. Outgoing lines use the
-/// accent colour for the name, incoming the secondary colour —
-/// the trunk's primary / tertiary split, translated to the iOS
-/// theme (no palette values invented).
-private struct GroupTranscriptView: View {
-    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    let lines: [GroupChatEntry]
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    if lines.isEmpty {
-                        Text("Group session joined. Messages sent while you are connected appear here.")
-                            .foregroundStyle(.secondary)
-                            .padding(12)
-                    } else {
-                        ForEach(lines) { line in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 8) {
-                                    Text(line.fromName)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                    Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                // Mirror cycle 139 (chat
-                                // modernisation): a mention of the
-                                // signed-in resident reads as
-                                // addressed-to-you at a glance —
-                                // bold, on the accent colour (the
-                                // pc's mentionAttrs: bold +
-                                // accent text + surf2 background,
-                                // in iOS form).
-                                Text(line.text)
-                                    .fontWeight(line.isMention ? .bold : .regular)
-                                    .padding(6)
-                                    .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                                if line.isMention {
-                                    Text("\(line.fromName) mentioned you")
-                                        .font(.caption)
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityLabel("\(line.fromName) mentioned you")
-                                }
-                            }
-                            .id(line.id)
-                            .padding(.horizontal, 12)
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-            .onAppear {
-                if let last = lines.last {
-                    proxy.scrollTo(last.id, anchor: .bottom)
-                }
-            }
-            .onChange(of: lines.count) { _, _ in
-                if let last = lines.last {
-                    if AccessibilityMotion.shouldReduceMotion(
-                        inApp: linkpointReduceMotion,
-                        system: systemReduceMotion
-                    ) {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The session composer: a text field + Send button. The field
-/// clears only when the bridge accepts the line (empty lines
-/// and no-session sends return false and leave the text in place
-/// for retry — the local composer's rule, same as ChatComposer).
-/// Mirror cycle 139 (chat modernisation): when the text ends in
-/// an "@<partial>" token, a chip row offers the matching names
-/// (nearby avatars, friends, group-chat senders); tapping one
-/// completes the mention.
-private struct GroupSessionComposerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
-
-    let hint: String
-    let onSend: (String) -> Bool
-
-    @State private var text = ""
-
-    private var mentionCandidates: [String] {
-        guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
-            return []
-        }
-        return MentionCompletion.candidates(
-            prefix: prefix, names: bridge.mentionCandidateNames,
-            excluding: bridge.signedInDisplayName)
-    }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            if !mentionCandidates.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(mentionCandidates, id: \.self) { name in
-                            Button("@\(name)") {
-                                text = MentionCompletion.completed(text: text, fullName: name)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityLabel("Mention \(name)")
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                }
-            }
-            HStack(spacing: 8) {
-                TextField(hint, text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .submitLabel(.send)
-                    .onSubmit { send() }
-                Button("Send") { send() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(minHeight: 48)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private func send() {
-        if onSend(text) {
-            text = ""
-        }
     }
 }
 
@@ -595,19 +525,20 @@ struct GroupNoticeCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h3)
                 Spacer()
                 Text(Date(timeIntervalSince1970: TimeInterval(notice.timestampMs) / 1000), format: .dateTime)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Text(metaLine)
-                .font(.caption)
+                .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             if !notice.body.isEmpty {
                 Text(notice.body)
-                    .font(.body)
+                    .linkpointFont(.body)
             }
             if notice.hasAttachment {
                 GroupNoticeAttachmentView(notice: notice)
@@ -657,7 +588,7 @@ struct GroupNoticeCardView: View {
 /// `respondToGroupNoticeAttachment` (dialog 33 / 34); the state
 /// shown is the shell-local one (the base keeps none).
 private struct GroupNoticeAttachmentView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let notice: GroupNoticeRow
 
     var body: some View {
@@ -666,18 +597,18 @@ private struct GroupNoticeAttachmentView: View {
                 Image(systemName: "paperclip")
                     .accessibilityHidden(true)
                 Text("\(notice.attachmentName ?? notice.attachmentTypeLabel ?? "Attachment") (\(notice.attachmentTypeLabel ?? "Item"))")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
                 switch notice.attachmentState {
                 case .accepted:
                     Text("Saved to Inventory")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .foregroundStyle(Color.accentColor)
                 case .declined:
                     Text("Declined")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 case .available:
                     EmptyView()
@@ -686,14 +617,14 @@ private struct GroupNoticeAttachmentView: View {
             if notice.attachmentState == .available {
                 HStack(spacing: 8) {
                     Button("Save Attachment") {
-                        bridge.answerGroupNoticeAttachment(notice: notice, accept: true)
+                        socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("notice_accept_attachment_\(notice.id.uuidString)")
                     Button("Decline") {
-                        bridge.answerGroupNoticeAttachment(notice: notice, accept: false)
+                        socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -732,10 +663,11 @@ private extension GroupNoticeRow {
 /// have no banner UI yet (O82-3) and are filtered out by the
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     var body: some View {
-        if let first = bridge.pendingOffers.first {
+        if GroupSnoozeNotificationFilter.shouldShowOfferBanner(doNotDisturb: socialChatStore.notificationDoNotDisturb),
+           let first = socialChatStore.pendingOffers.first {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if first.assetTypeChip != nil {
@@ -746,34 +678,35 @@ struct PendingOffersBannerView: View {
                             .accessibilityHidden(true)
                     }
                     Text(first.badgeTitle)
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.bold)
+                        .linkpointHeading(.h2)
                     if let chip = first.assetTypeChip {
                         Text(chip)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.2))
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                     Spacer()
-                    if bridge.pendingOffers.count > 1 {
-                        Text("1 of \(bridge.pendingOffers.count)")
-                            .font(.caption)
+                    if socialChatStore.pendingOffers.count > 1 {
+                        Text("1 of \(socialChatStore.pendingOffers.count)")
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 PendingOfferBodyView(offer: first)
                 HStack(spacing: 10) {
                     Button(first.acceptLabel) {
-                        bridge.acceptPendingOffer(first)
+                        socialChatStore.acceptPendingOffer(first)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("offer_accept_button")
                     Button("Decline") {
-                        bridge.declinePendingOffer(first)
+                        socialChatStore.declinePendingOffer(first)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -785,6 +718,30 @@ struct PendingOffersBannerView: View {
             .padding(.vertical, 10)
             .background(Color.accentColor.opacity(0.15))
             .accessibilityIdentifier("pending_offers_banner")
+            .linkpointPoliteStatus(offerAnnouncement(for: first))
+        }
+    }
+
+    private func offerAnnouncement(for offer: PendingOfferRow) -> String {
+        switch offer {
+        case .inventory(_, _, let fromName, let text, let assetType, _, _):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let item = text.isEmpty ? assetTypeLabel(for: assetType) : text
+            return "\(offer.badgeTitle) from \(sender): \(item)"
+        case .groupInvite(_, let groupId, let fromName, _, _, _, _, _):
+            let groupName = socialChatStore.groupMemberships.first { $0.id == groupId }?.name ?? "a group"
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return "\(offer.badgeTitle) to \(groupName) from \(sender)"
+        case .lure(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
+        case .friend(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
         }
     }
 }
@@ -794,34 +751,35 @@ struct PendingOffersBannerView: View {
 /// invitations name the group + the inviter + the fee badge +
 /// the message; lures and friend requests are one line.
 private struct PendingOfferBodyView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let offer: PendingOfferRow
 
     var body: some View {
         switch offer {
         case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
             Text("From: \(fromName.isEmpty ? "—" : fromName)\(fromTask ? " (scripted object)" : "")")
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
             Text(text.isEmpty ? assetTypeLabel(for: assetType) : text)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             if let footnote = offer.inventoryFootnote {
                 Text(footnote)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         case .groupInvite(_, let groupId, let fromName, let text, _, _, _, _):
             // The invited group's resolved name, or "—" when the
             // membership list does not know it yet — the trunk's
             // rule (its resolveGroupNameOrNull falls back to "—").
-            Text(bridge.groupMemberships.first { $0.id == groupId }?.name ?? "—")
-                .font(.headline)
+            Text(socialChatStore.groupMemberships.first { $0.id == groupId }?.name ?? "—")
+                .linkpointFont(.headline)
                 .fontWeight(.bold)
+                .linkpointHeading(.h3)
             Text("Invited by \(fromName.isEmpty ? "—" : fromName)")
-                .font(.body)
+                .linkpointFont(.body)
             if let fee = offer.feeBadgeText {
                 Text(fee)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.bold)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -831,15 +789,15 @@ private struct PendingOfferBodyView: View {
             }
             if !text.isEmpty {
                 Text(text)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .lineLimit(3)
             }
         case .lure(_, _, let fromName, let text):
             Text("\(fromName.isEmpty ? "—" : fromName): teleport offer\(text.isEmpty ? "" : " — \(text)")")
-                .font(.body)
+                .linkpointFont(.body)
         case .friend(_, _, let fromName, let text):
             Text("\(fromName.isEmpty ? "—" : fromName): friend request\(text.isEmpty ? "" : " — \(text)")")
-                .font(.body)
+                .linkpointFont(.body)
         }
     }
 }

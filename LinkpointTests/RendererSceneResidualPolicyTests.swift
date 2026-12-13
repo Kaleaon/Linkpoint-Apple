@@ -3,7 +3,11 @@
 // UNVERIFIED-ON-APPLE: no Xcode here; runs at landing + Appetize.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class RendererSceneResidualPolicyTests: XCTestCase {
 

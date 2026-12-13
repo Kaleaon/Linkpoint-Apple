@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 /// Cycle 444 staged tests: PR68 first-migration residual only.
 /// Budget maths is asserted in cycle 428's SafeListRow tests;

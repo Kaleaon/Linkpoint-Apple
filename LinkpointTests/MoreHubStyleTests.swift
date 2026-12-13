@@ -7,7 +7,11 @@
 // from the staged file — the tests fail if the staged file
 // drifts from the trunk.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class MoreHubStyleTests: XCTestCase {
 
@@ -313,28 +317,50 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: iOS destination routing
 
-    func testMoreScreenRouteMapsBackedSoundSettingsAndNineUnavailable() {
+    func testMoreScreenRouteMapsDedicatedViewsAndThreeCoreBlockedUnavailable() {
         XCTAssertEqual(MoreScreen.inventory.route, .inventory)
+        XCTAssertEqual(MoreScreen.outfits.route, .outfits)
         XCTAssertEqual(MoreScreen.groups.route, .groups)
+        XCTAssertEqual(MoreScreen.gridSearch.route, .gridSearch)
         XCTAssertEqual(MoreScreen.gestures.route, .gestures)
         XCTAssertEqual(MoreScreen.assetUpload.route, .assetUpload)
         XCTAssertEqual(MoreScreen.controls.route, .controls)
-        XCTAssertEqual(MoreScreen.diagnostics.route, .diagnostics)
+        XCTAssertEqual(MoreScreen.parcel.route, .parcel)
         XCTAssertEqual(MoreScreen.sound.route, .sound)
+        XCTAssertEqual(MoreScreen.contacts.route, .contacts)
+        XCTAssertEqual(MoreScreen.calendar.route, .calendar)
         XCTAssertEqual(MoreScreen.settings.route, .settings)
+        XCTAssertEqual(MoreScreen.diagnostics.route, .diagnostics)
+        XCTAssertEqual(MoreScreen.developerSettings.route, .developerSettings)
 
-        let unbuilt: [MoreScreen] = [
-            .outfits, .gridSearch, .areaSearch, .objects,
-            .parcel, .contacts, .blocked, .calendar, .developerSettings,
-        ]
-        XCTAssertEqual(unbuilt.count, 9)
-        for screen in unbuilt {
+        let blocked: [MoreScreen] = [.areaSearch, .objects, .blocked]
+        for screen in blocked {
             XCTAssertEqual(screen.route, .unavailable(screen))
             let notice = UnavailableFeatureNotice.forScreen(screen)
             XCTAssertEqual(notice.id, screen.rawValue)
             XCTAssertEqual(notice.title, screen.label)
+            XCTAssertEqual(notice.sfSymbol, screen.sfSymbol)
             XCTAssertFalse(notice.message.isEmpty)
         }
+
+        // Verify every MoreScreen case is accounted for without fallback misrouting.
+        let unavailableCases = MoreScreen.allCases.filter {
+            if case .unavailable = $0.route { return true }
+            return false
+        }
+        XCTAssertEqual(unavailableCases, blocked)
+    }
+
+    func testUnavailableDockedPanelNoticesAreExplicit() {
+        for panelId in ["objects", "mute_list", "area_search", "blacklist"] {
+            let notice = UnavailableFeatureNotice.forDockedPanel(panelId)
+            XCTAssertFalse(notice.title.isEmpty)
+            XCTAssertFalse(notice.message.isEmpty)
+            XCTAssertFalse(notice.sfSymbol.isEmpty)
+        }
+        XCTAssertEqual(UnavailableFeatureNotice.forDockedPanel("objects"), .forScreen(.objects))
+        XCTAssertEqual(UnavailableFeatureNotice.forDockedPanel("area_search"), .forScreen(.areaSearch))
+        XCTAssertEqual(UnavailableFeatureNotice.forDockedPanel("mute_list"), .forScreen(.blocked))
     }
 
     func testUnavailableProfileNoticeIsNonEmpty() {

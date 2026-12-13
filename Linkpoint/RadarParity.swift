@@ -198,6 +198,15 @@ enum SlashCommandParser {
 // 48907154037); no caller mutated fields, so the public var
 // contract is a drop-in for RadarParity + RadarParityTests.
 
+/// Deferred history transition recorded only after a teleport succeeds
+/// (fixes audit follow-up 3: failed back/forward attempts no longer
+/// consume history steps).
+enum TeleportHistoryTransition: Equatable {
+    case departure(TeleportHistoryEntry)
+    case back(current: TeleportHistoryEntry?)
+    case forward(current: TeleportHistoryEntry?)
+}
+
 /// Session-scoped Teleport Back / Forward navigation state (Lumiya /
 /// Official Viewer parity), mirroring Android `TeleportHistoryState`
 /// + `recordDepartureForHistory` / `teleportBack` / `teleportForward`
@@ -214,6 +223,24 @@ struct TeleportHistoryState: Equatable {
 
     var canGoBack: Bool { !backStack.isEmpty }
     var canGoForward: Bool { !forwardStack.isEmpty }
+
+    /// Non-mutating peek at the next Back destination.
+    func peekBack() -> TeleportHistoryEntry? { backStack.last }
+
+    /// Non-mutating peek at the next Forward destination.
+    func peekForward() -> TeleportHistoryEntry? { forwardStack.last }
+
+    /// Commit a deferred transition once a teleport completes.
+    mutating func commit(_ transition: TeleportHistoryTransition) {
+        switch transition {
+        case .departure(let snapshot):
+            recordDeparture(snapshot)
+        case .back(let current):
+            _ = stepBack(current: current)
+        case .forward(let current):
+            _ = stepForward(current: current)
+        }
+    }
 
     /// Record a departure: push the snapshot, cap at 32, clear the
     /// forward stack. A dedupe (same region handle, within 1 m on
@@ -232,9 +259,8 @@ struct TeleportHistoryState: Equatable {
     }
 
     /// One step backward. Returns the destination, or nil when the
-    /// back stack is empty. NOTE (audit follow-up 3): like Android,
-    /// the stacks mutate BEFORE the teleport attempt — a failed
-    /// attempt still consumes the step. Recorded, not fixed here.
+    /// back stack is empty. Callers should prefer `peekBack()` +
+    /// `commit(.back(current:))` after teleport success.
     mutating func stepBack(current: TeleportHistoryEntry?) -> TeleportHistoryEntry? {
         guard let target = backStack.last else { return nil }
         backStack.removeLast()
@@ -244,8 +270,9 @@ struct TeleportHistoryState: Equatable {
         return target
     }
 
-    /// One step forward, symmetric with `stepBack` (same
-    /// mutate-before-attempt note as above).
+    /// One step forward, symmetric with `stepBack`. Callers should
+    /// prefer `peekForward()` + `commit(.forward(current:))` after
+    /// teleport success.
     mutating func stepForward(current: TeleportHistoryEntry?) -> TeleportHistoryEntry? {
         guard let target = forwardStack.last else { return nil }
         forwardStack.removeLast()
@@ -287,16 +314,14 @@ enum AutoPilotStepOutcome: Equatable {
     case arrived(message: String)
     /// The followed avatar is no longer nearby — the session is idle.
     case targetGone(message: String)
+    /// No measurable progress toward target within stall timeout — session is now idle.
+    case stalled(message: String)
 }
 
 /// Pure Auto-Pilot engine, mirroring Android `startFollowAvatar` /
 /// `startAutoPilotTo` / `stopAutoPilot` / `stepAutoPilot` /
-/// `setMovement` (ViewerSession.kt, c1c850b5). The session supplies
-/// positions; the engine owns only the state machine and the
-/// steering math, so it is testable without a session. NOTE (audit
-/// follow-up 4): Auto-Pilot has no stall/timeout on Android — an
-/// unreachable target is walked toward forever. Mirrored as-is;
-/// a stall detector is a follow-up, not this leg.
+/// `setMovement` (ViewerSession.kt, c1c850b5), plus stall timeout
+/// protection (audit follow-up 4).
 struct AutoPilotEngine {
     /// The agent-update loop ticks Auto-Pilot every 100 ms while active.
     static let tickIntervalMs = 100
@@ -306,13 +331,18 @@ struct AutoPilotEngine {
     static let flyAltitudeThreshold: Float = 4
     /// Beyond this horizontal distance the avatar runs (fast).
     static let fastDistanceMetres: Float = 8
+    /// Default number of consecutive non-progress ticks before stalling (5.0 s at 100 ms/tick).
+    static let defaultStallTimeoutTicks = 50
+    /// Minimum distance reduction (metres) that counts as forward progress.
+    static let stallProgressEpsilonMetres: Float = 0.25
 
     private(set) var state: AutoPilotState = .idle
     private(set) var stopDistanceMetres: Float = 2.5
+    var stallTimeoutTicks: Int = defaultStallTimeoutTicks
+    private(set) var stallTicks: Int = 0
+    private var bestDistanceSinceReset: Float?
 
-    /// 3D distance, mirroring Android `computeDistanceToAvatar`
-    /// (raw coarse z — see the follow-up 2 note on
-    /// `RadarMapGeometry.teleportToAvatarDestination`).
+    /// 3D distance, mirroring Android `computeDistanceToAvatar`.
     static func distance(
         from myPosition: (x: Float, y: Float, z: Float),
         to target: (x: Float, y: Float, z: Float)
@@ -321,6 +351,27 @@ struct AutoPilotEngine {
         let dy = target.y - myPosition.y
         let dz = target.z - myPosition.z
         return Float(sqrt(Double(dx * dx + dy * dy + dz * dz)))
+    }
+
+    private mutating func resetStallTracking(initialDistance: Float? = nil) {
+        stallTicks = 0
+        bestDistanceSinceReset = initialDistance
+    }
+
+    private mutating func recordProgressAndCheckStall(currentDistance: Float) -> Bool {
+        if let best = bestDistanceSinceReset {
+            if currentDistance <= best - Self.stallProgressEpsilonMetres {
+                bestDistanceSinceReset = currentDistance
+                stallTicks = 0
+                return false
+            }
+            stallTicks += 1
+            return stallTicks >= max(1, stallTimeoutTicks)
+        } else {
+            bestDistanceSinceReset = currentDistance
+            stallTicks = 0
+            return false
+        }
     }
 
     /// Walk (or fly if the altitude differs significantly) to local
@@ -339,9 +390,11 @@ struct AutoPilotEngine {
         let destLabel = label.map { $0.trimmingCharacters(in: .whitespaces) }
             .flatMap { $0.isEmpty ? nil : $0 } ?? "(\(Int(tx)), \(Int(ty)))"
         self.stopDistanceMetres = min(max(stopDistanceMetres, 0.8), 10)
+        let initialDist = Self.distance(from: myPosition, to: (tx, ty, tz))
+        resetStallTracking(initialDistance: initialDist)
         state = .walkingTo(
             label: destLabel, targetX: tx, targetY: ty, targetZ: tz,
-            distanceMetres: Self.distance(from: myPosition, to: (tx, ty, tz)))
+            distanceMetres: initialDist)
     }
 
     /// Follow a nearby avatar. Returns false (and stays idle) when
@@ -361,9 +414,11 @@ struct AutoPilotEngine {
         let resolvedName = targetName.map { $0.trimmingCharacters(in: .whitespaces) }
             .flatMap { $0.isEmpty || $0 == "—" ? nil : $0 } ?? "Resident"
         self.stopDistanceMetres = min(max(stopDistanceMetres, 1), 10)
+        let initialDist = Self.distance(from: myPosition, to: targetPosition)
+        resetStallTracking(initialDistance: initialDist)
         state = .following(
             targetId: targetId, targetName: resolvedName,
-            distanceMetres: Self.distance(from: myPosition, to: targetPosition))
+            distanceMetres: initialDist)
         return true
     }
 
@@ -371,6 +426,7 @@ struct AutoPilotEngine {
     /// mirroring Android `stopAutoPilot`.
     mutating func stop() {
         state = .idle
+        resetStallTracking()
     }
 
     /// Manual movement cancels Auto-Pilot — mirrors the
@@ -379,6 +435,7 @@ struct AutoPilotEngine {
     mutating func noteManualMovement(forward: Int, strafe: Int, up: Int, turn: Int) {
         if (forward != 0 || strafe != 0 || up != 0 || turn != 0), state != .idle {
             state = .idle
+            resetStallTracking()
         }
     }
 
@@ -386,6 +443,7 @@ struct AutoPilotEngine {
     /// clears it before sending).
     mutating func noteTeleport() {
         state = .idle
+        resetStallTracking()
     }
 
     /// One 100 ms tick, mirroring Android `stepAutoPilot` (called
@@ -410,27 +468,41 @@ struct AutoPilotEngine {
             state = updated
             if horiz <= stopDistanceMetres && abs(dz) <= Self.arrivalVerticalTolerance {
                 state = .idle
+                resetStallTracking()
                 return .arrived(message: "Arrived at \(label)")
+            }
+            if recordProgressAndCheckStall(currentDistance: total) {
+                state = .idle
+                resetStallTracking()
+                return .stalled(message: "Auto-pilot stopped: unable to reach \(label)")
             }
             return .steering(movement: steering(dx: dx, dy: dy, dz: dz, horizDist: horiz, yaw: yaw), updatedState: updated)
         case .following(let targetId, let targetName, _):
             guard let targetPosition else {
                 state = .idle
+                resetStallTracking()
                 return .targetGone(message: "\(targetName) is no longer nearby")
             }
             let (dx, dy, dz, horiz, total) = deltas(from: myPosition, to: targetPosition)
             let yaw: Float = horiz > 0.05 ? Float(atan2(Double(dy), Double(dx))) : bodyYaw
+            let resolvedName = latestTargetName ?? targetName
             let updated = AutoPilotState.following(
                 targetId: targetId,
-                targetName: latestTargetName ?? targetName,
+                targetName: resolvedName,
                 distanceMetres: total)
             state = updated
             if horiz <= stopDistanceMetres && abs(dz) <= Self.arrivalVerticalTolerance {
                 // Within follow distance: face the target and pause
-                // walking until they move again.
+                // walking until they move again; pausing is not a stall.
+                resetStallTracking(initialDistance: total)
                 return .steering(
                     movement: AutoPilotMovement(forward: 0, strafe: 0, up: 0, yaw: yaw, fly: false, fast: false),
                     updatedState: updated)
+            }
+            if recordProgressAndCheckStall(currentDistance: total) {
+                state = .idle
+                resetStallTracking()
+                return .stalled(message: "Auto-pilot stopped: unable to reach \(resolvedName)")
             }
             return .steering(movement: steering(dx: dx, dy: dy, dz: dz, horizDist: horiz, yaw: yaw), updatedState: updated)
         }
@@ -725,6 +797,189 @@ enum RadarWire {
         w.str1(String(description.prefix(254)))
         return RadarOutgoingMessage(id: createInventoryItemId, body: Data(w.bytes))
     }
+
+    /// Decoded `UpdateCreateInventoryItem` (Low 267, `0xFFFF_010B`)
+    /// reply from the simulator, used to reconcile a synthetic
+    /// transaction-UUID landmark item with its real sim-assigned item ID
+    /// (audit follow-up 1).
+    struct UpdateCreateInventoryItemReply: Equatable {
+        let agentId: UUID
+        let simApproved: Bool
+        let transactionId: UUID
+        let itemId: UUID
+        let folderId: UUID
+        let callbackId: UInt32
+        let assetId: UUID
+        let assetType: Int
+        let invType: Int
+        let name: String
+        let description: String
+    }
+
+    /// Decode an incoming `UpdateCreateInventoryItem` (Low 267) packet.
+    /// Wire layout (SL message_template.msg):
+    /// AgentData: AgentID (UUID), SimApproved (u8), TransactionID (UUID)
+    /// InventoryData (u8 count, >=1): ItemID, FolderID, CallbackID (u32),
+    /// CreatorID, OwnerID, GroupID, BaseMask/OwnerMask/GroupMask/
+    /// EveryoneMask/NextOwnerMask (5x u32), GroupOwned (u8), AssetID,
+    /// Type (u8), InvType (u8), Flags (u32), SaleType (u8), SalePrice (s32),
+    /// Name (str1), Description (str1), CreationDate (s32), CRC (u32).
+    static func decodeUpdateCreateInventoryItem(_ body: Data) -> UpdateCreateInventoryItemReply? {
+        var r = RadarWireReader(body)
+        guard let agentId = r.uuid(),
+              let approvedByte = r.u8(),
+              let transactionId = r.uuid(),
+              let count = r.u8(), count >= 1,
+              let itemId = r.uuid(),
+              let folderId = r.uuid(),
+              let callbackId = r.u32(),
+              r.uuid() != nil, // CreatorID
+              r.uuid() != nil, // OwnerID
+              r.uuid() != nil, // GroupID
+              r.u32() != nil,  // BaseMask
+              r.u32() != nil,  // OwnerMask
+              r.u32() != nil,  // GroupMask
+              r.u32() != nil,  // EveryoneMask
+              r.u32() != nil,  // NextOwnerMask
+              r.u8() != nil,   // GroupOwned
+              let assetId = r.uuid(),
+              let assetType = r.u8(),
+              let invType = r.u8(),
+              r.u32() != nil,  // Flags
+              r.u8() != nil,   // SaleType
+              r.s32() != nil,  // SalePrice
+              let name = r.str1(),
+              let description = r.str1() else {
+            return nil
+        }
+        return UpdateCreateInventoryItemReply(
+            agentId: agentId,
+            simApproved: approvedByte != 0,
+            transactionId: transactionId,
+            itemId: itemId,
+            folderId: folderId,
+            callbackId: callbackId,
+            assetId: assetId,
+            assetType: Int(assetType),
+            invType: Int(invType),
+            name: name,
+            description: description
+        )
+    }
+
+    /// Encode an `UpdateCreateInventoryItem` (Low 267) body for tests
+    /// and simulator round-trips.
+    static func encodeUpdateCreateInventoryItem(
+        agentId: UUID,
+        simApproved: Bool = true,
+        transactionId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        callbackId: UInt32 = 0,
+        assetId: UUID = UUID(),
+        assetType: Int = 3,
+        invType: Int = 3,
+        name: String,
+        description: String = ""
+    ) -> Data {
+        let zero = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        var w = RadarWireWriter()
+        w.uuid(agentId)
+        w.u8(simApproved ? 1 : 0)
+        w.uuid(transactionId)
+        w.u8(1)
+        w.uuid(itemId)
+        w.uuid(folderId)
+        w.u32(callbackId)
+        w.uuid(agentId) // CreatorID
+        w.uuid(agentId) // OwnerID
+        w.uuid(zero)    // GroupID
+        w.u32(0x7FFF_FFFF) // BaseMask
+        w.u32(0x7FFF_FFFF) // OwnerMask
+        w.u32(0)           // GroupMask
+        w.u32(0)           // EveryoneMask
+        w.u32(0x0008_E000) // NextOwnerMask
+        w.u8(0)            // GroupOwned
+        w.uuid(assetId)
+        w.u8(assetType & 0xFF)
+        w.u8(invType & 0xFF)
+        w.u32(0)           // Flags
+        w.u8(0)            // SaleType
+        w.s32(0)           // SalePrice
+        w.str1(String(name.prefix(254)))
+        w.str1(String(description.prefix(254)))
+        w.s32(0)           // CreationDate
+        w.u32(0)           // CRC
+        return Data(w.bytes)
+    }
+}
+
+/// Reconciles synthetic transaction-UUID landmark items with their real
+/// simulator-assigned item IDs when `UpdateCreateInventoryItem` arrives
+/// (audit follow-up 1).
+struct RadarLandmarkItem: Equatable, Identifiable {
+    var id: UUID
+    var transactionId: UUID?
+    var folderId: UUID
+    var name: String
+    var description: String
+    var isPendingReconciliation: Bool
+}
+
+struct RadarLandmarkReconciler {
+    private(set) var items: [RadarLandmarkItem] = []
+
+    /// Record a locally created landmark whose temporary ID is `transactionId`.
+    mutating func insertSynthetic(transactionId: UUID, folderId: UUID, name: String, description: String) {
+        items.append(RadarLandmarkItem(
+            id: transactionId,
+            transactionId: transactionId,
+            folderId: folderId,
+            name: name,
+            description: description,
+            isPendingReconciliation: true
+        ))
+    }
+
+    /// Reconcile a simulator `UpdateCreateInventoryItem` reply, replacing
+    /// the synthetic `transactionId` item ID with the real `itemId`.
+    /// Returns the reconciled item when matched (or newly inserted if approved).
+    @discardableResult
+    mutating func reconcile(reply: RadarWire.UpdateCreateInventoryItemReply) -> RadarLandmarkItem? {
+        guard reply.simApproved else {
+            items.removeAll { $0.transactionId == reply.transactionId || $0.id == reply.transactionId }
+            return nil
+        }
+        if let idx = items.firstIndex(where: { $0.transactionId == reply.transactionId || $0.id == reply.transactionId }) {
+            let reconciled = RadarLandmarkItem(
+                id: reply.itemId,
+                transactionId: nil,
+                folderId: reply.folderId,
+                name: reply.name.isEmpty ? items[idx].name : reply.name,
+                description: reply.description.isEmpty ? items[idx].description : reply.description,
+                isPendingReconciliation: false
+            )
+            items[idx] = reconciled
+            return reconciled
+        }
+        let added = RadarLandmarkItem(
+            id: reply.itemId,
+            transactionId: nil,
+            folderId: reply.folderId,
+            name: reply.name,
+            description: reply.description,
+            isPendingReconciliation: false
+        )
+        items.append(added)
+        return added
+    }
+
+    /// Decode raw Low 267 packet bytes and reconcile.
+    @discardableResult
+    mutating func reconcile(packetBody: Data) -> RadarLandmarkItem? {
+        guard let reply = RadarWire.decodeUpdateCreateInventoryItem(packetBody) else { return nil }
+        return reconcile(reply: reply)
+    }
 }
 
 // MARK: - Teleport requests (IM dialog 26)
@@ -856,18 +1111,21 @@ enum RadarMapGeometry {
     /// 1.5 m personal-space offset toward the viewer's current
     /// position, clamped to 1..255 (z 1..4095). The target position
     /// is scene precision when the avatar is within draw distance,
-    /// else the coarse radar position. NOTE (audit follow-up 2):
-    /// Android's coarse branch uses `tz = max(coarseZ, myZ)` — a
-    /// user flying above the target teleports to their own altitude
-    /// above the target, then falls. Mirrored as-is via
-    /// `targetIsCoarse`; the fix (target z or terrain height) is a
-    /// follow-up, not this leg.
+    /// else the coarse radar position. Audit follow-up 2 fixed:
+    /// coarse targets use the target's own z (or optional terrain
+    /// height when coarse z <= 0), never `max(target.z, myPosition.z)`.
     static func teleportToAvatarDestination(
         target: (x: Float, y: Float, z: Float),
         myPosition: (x: Float, y: Float, z: Float),
-        targetIsCoarse: Bool
+        targetIsCoarse: Bool,
+        terrainHeight: Float? = nil
     ) -> (x: Float, y: Float, z: Float) {
-        let tz = targetIsCoarse ? max(target.z, myPosition.z) : target.z
+        let tz: Float
+        if targetIsCoarse, target.z <= 0, let terrain = terrainHeight {
+            tz = terrain
+        } else {
+            tz = target.z
+        }
         let dx = myPosition.x - target.x
         let dy = myPosition.y - target.y
         let len = hypot(Double(dx), Double(dy))
@@ -878,6 +1136,25 @@ enum RadarMapGeometry {
             min(max(target.y + offsetY, 1), 255),
             min(max(tz, 1), 4095)
         )
+    }
+}
+
+/// Case-insensitive resident matcher for `/follow` and `/lookat` slash
+/// commands (audit follow-up 5).
+enum RadarResidentMatcher {
+    static let notNearbyNotice = "Resident not nearby"
+
+    static func findNearby(query: String, in nearby: [RadarNearbyAvatar]) -> RadarNearbyAvatar? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lowered = trimmed.lowercased()
+        if let exact = nearby.first(where: { ($0.name ?? "").lowercased() == lowered }) {
+            return exact
+        }
+        if let prefix = nearby.first(where: { ($0.name ?? "").lowercased().hasPrefix(lowered) }) {
+            return prefix
+        }
+        return nearby.first(where: { ($0.name ?? "").lowercased().contains(lowered) })
     }
 }
 

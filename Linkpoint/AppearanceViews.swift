@@ -38,9 +38,8 @@ import SwiftUI
 
 struct AppearanceView: View {
     var embeddedInNavigationStack: Bool = false
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
     @State private var family: PaletteFamily = .all
 
     /// Which preset groups are expanded — empty at first, so all
@@ -62,7 +61,7 @@ struct AppearanceView: View {
     }
 
     private var activePalette: PaletteDef {
-        Palettes.byKey(bridge.appearancePaletteKey)
+        Palettes.byKey(renderingSettingsStore.appearancePaletteKey)
     }
 
     private var allVisibleExpanded: Bool {
@@ -71,17 +70,7 @@ struct AppearanceView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
-    }
-
-    private var content: some View {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // The live preview card (cycle 350, R2): Android
                     // mounts `LiveDesignPreviewCard` first in the
@@ -103,22 +92,25 @@ struct AppearanceView: View {
                     // tap applies layout then palette through the existing
                     // bridge path — no new apply path, no joystick reset.
                     FeaturedDesignCombosStrip(
-                        currentLayoutKey: bridge.appearanceLayoutKey,
-                        currentPaletteKey: bridge.appearancePaletteKey,
+                        currentLayoutKey: renderingSettingsStore.appearanceLayoutKey,
+                        currentPaletteKey: renderingSettingsStore.appearancePaletteKey,
                         onSelectCombo: { combo in
-                            bridge.setLayout(combo.layoutKey)
-                            bridge.setPalette(combo.paletteKey)
+                            renderingSettingsStore.setLayout(combo.layoutKey)
+                            renderingSettingsStore.setPalette(combo.paletteKey)
                         }
                     )
                     Divider()
                         .background(theme.scheme.outlineVariant.color)
-                    Text(theme.header("Layout pack"))
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .accessibilityAddTraits(.isHeader)
+                    AccessibleSectionHeader(
+                        "Layout pack",
+                        level: .h2,
+                        useThemeHeaderCasing: true,
+                        font: .headline,
+                        fontWeight: .semibold,
+                        foregroundColor: theme.scheme.primary.color
+                    )
                     Text("Structural geometry and navigation chrome — pairs independently with any colour pack.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     LazyVGrid(
                         columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -127,9 +119,9 @@ struct AppearanceView: View {
                         ForEach(LayoutPacks.all, id: \.key) { pack in
                             LayoutPackTile(
                                 pack: pack,
-                                selected: bridge.appearanceLayoutKey == pack.key
+                                selected: renderingSettingsStore.appearanceLayoutKey == pack.key
                             ) {
-                                bridge.setLayout(pack.key)
+                                renderingSettingsStore.setLayout(pack.key)
                             }
                         }
                     }
@@ -144,11 +136,14 @@ struct AppearanceView: View {
                     // DisclosureGroup whose rows appear only while
                     // it is expanded.
                     HStack(alignment: .center) {
-                        Text(theme.header("Colour Presets (\(Palettes.all.count))"))
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
-                            .accessibilityAddTraits(.isHeader)
+                        AccessibleSectionHeader(
+                            "Colour Presets (\(Palettes.all.count))",
+                            level: .h2,
+                            useThemeHeaderCasing: true,
+                            font: .headline,
+                            fontWeight: .semibold,
+                            foregroundColor: theme.scheme.primary.color
+                        )
                         Spacer()
                         Button(allVisibleExpanded ? "Minimize all" : "Expand all") {
                             expandAllHapticCount += 1
@@ -158,10 +153,13 @@ struct AppearanceView: View {
                                 expandedGroups.formUnion(groupsToRender)
                             }
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("colour_presets_expand_all_toggle")
+                        .accessibilityHint(allVisibleExpanded
+                            ? "Collapses all visible colour preset groups"
+                            : "Expands all visible colour preset groups")
                         .gatedSensoryFeedback(.impact(weight: .light), trigger: expandAllHapticCount)
                     }
                     ActivePresetSummaryCard(
@@ -179,6 +177,7 @@ struct AppearanceView: View {
                                 ) {
                                     family = fam
                                 }
+                                .accessibilityHint("Filters colour presets to \(fam.label)")
                             }
                         }
                     }
@@ -195,8 +194,8 @@ struct AppearanceView: View {
                                     expandedGroups.insert(group)
                                 }
                             },
-                            onSelectPalette: { bridge.setPalette($0) },
-                            selectedKey: bridge.appearancePaletteKey
+                            onSelectPalette: { renderingSettingsStore.setPalette($0) },
+                            selectedKey: renderingSettingsStore.appearancePaletteKey
                         )
                     }
                     // The honest limit, carried on the sheet itself:
@@ -205,18 +204,16 @@ struct AppearanceView: View {
                     // the picker changes geometry, type and colour
                     // on the screens that exist today.
                     Text("The layout pack changes geometry, type and colour on the login and connected screens now; the full navigation shells arrive with the 3D world view.")
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 .padding()
             }
-            .navigationTitle(theme.header("Theme & Layout"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
             .background(theme.scheme.background.color)
+            .linkpointSheetChrome(
+                title: theme.header("Theme & Layout"),
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 }
 
@@ -240,7 +237,7 @@ private struct LayoutPackTile: View {
                     Spacer()
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
                             .padding(4)
@@ -249,14 +246,14 @@ private struct LayoutPackTile: View {
                     }
                 }
                 Text(pack.name)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
-                Text(pack.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(2)
+                Text(pack.subtitle)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(3)
             }
             .padding(10)
             .frame(minHeight: 96, alignment: .topLeading)
@@ -273,6 +270,7 @@ private struct LayoutPackTile: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(pack.name), \(pack.subtitle)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Applies the \(pack.name) layout pack")
         .accessibilityIdentifier("layout_pack_\(pack.key)")
     }
 }
@@ -525,6 +523,17 @@ struct LayoutWireframePreview: View {
                             .offset(x: w * 0.16, y: h - 6)
                     }
                 }
+            case .winampClassic, .win95Classic, .frutigerAero,
+                 .pspXmb, .macAqua:
+                // Classic skins: interim generic wireframe
+                // (titlebar + surface + taskbar) pending the
+                // Android AppearancePicker classic-skin arms.
+                VStack(spacing: 2) {
+                    Rectangle().fill(accent).frame(height: 5)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(height: 5)
+                }
+                .padding(3)
             }
         }
         .accessibilityHidden(true)
@@ -559,14 +568,14 @@ private struct ActivePresetSummaryCard: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Active: \(palette.name)")
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text("\(group.label) · Tap any preset group below to expand")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer()
         }
@@ -576,8 +585,10 @@ private struct ActivePresetSummaryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
-                .stroke(theme.scheme.outlineVariant.color.opacity(0.7), lineWidth: 1))
+                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1))
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("Active colour preset: \(palette.name), \(group.label) group")
+        .accessibilityHint("Tap any preset group below to expand")
     }
 }
 
@@ -688,7 +699,11 @@ private struct PresetGroupHeaderStrip: View {
 
     @Environment(\.linkpointTheme) private var theme
 
-    private var groupAccent: Color { theme.presetGroupAccent(group).color }
+    private var groupAccentRGB: LinkpointRGB { theme.presetGroupAccent(group) }
+    private var groupAccent: Color { groupAccentRGB.color }
+    private var headerSurface: LinkpointRGB {
+        isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow
+    }
 
     /// The Android `PresetGroupHeaderStrip` marker — the trunk `when`
     /// arms, via `SettingsThemeStyle.headerMark(for:)` (cycle 349):
@@ -707,7 +722,7 @@ private struct PresetGroupHeaderStrip: View {
                 .frame(width: width, height: height)
         case .text(let mark):
             Text(mark)
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(groupAccent)
         case .roundedBar(let width, let height, let radius):
@@ -732,24 +747,29 @@ private struct PresetGroupHeaderStrip: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(theme.header(group.label))
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(groupAccent)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .linkpointHeading(.h3)
                     if let name = activePresetName {
                         Text(name)
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .fontWeight(.semibold)
-                            .foregroundStyle(theme.scheme.primary.color)
+                            .foregroundStyle(
+                                theme.tintedCapsuleForeground(
+                                    theme.scheme.primary,
+                                    on: headerSurface
+                                ).color)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
                     }
                 }
                 Text(group.tagline)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(2)
+                    .lineLimit(3)
                 if !isExpanded && !previewColors.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(Array(previewColors.prefix(6).enumerated()), id: \.offset) { _, swatch in
@@ -767,13 +787,28 @@ private struct PresetGroupHeaderStrip: View {
             }
             Spacer()
             Text("\(count) presets")
-                .font(.caption2)
+                .linkpointFont(.caption2)
                 .fontWeight(.semibold)
-                .foregroundStyle(groupAccent)
+                .foregroundStyle(
+                    theme.tintedCapsuleForeground(
+                        groupAccentRGB,
+                        on: headerSurface
+                    ).color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(groupAccent.opacity(0.15), in: Capsule())
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityHint(isExpanded ? "Double-tap to collapse preset group" : "Double-tap to expand preset group")
+    }
+
+    private var accessibilitySummary: String {
+        var parts = ["\(group.label), \(count) presets", group.tagline]
+        if let name = activePresetName {
+            parts.append("active preset \(name)")
+        }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -811,19 +846,19 @@ private struct PaletteRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(palette.name)
-                            .font(.body)
+                            .linkpointFont(.body)
                             .fontWeight(selected ? .bold : .medium)
                             .foregroundStyle(theme.scheme.onSurface.color)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .accessibilityLabel(palette.light ? "Light theme" : "Dark theme")
                     }
                     Text(palette.note)
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 Spacer()
             }
@@ -846,6 +881,7 @@ private struct PaletteRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(palette.name), \(palette.light ? "Light theme" : "Dark theme"), \(palette.note)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Applies the \(palette.name) colour palette")
         .accessibilityIdentifier("palette_\(palette.key)")
         .gatedSensoryFeedback(.selection, trigger: selectHapticCount)
     }

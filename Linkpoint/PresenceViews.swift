@@ -124,6 +124,21 @@ extension MorePresenceStatus {
     }
 }
 
+extension PresenceConfig {
+    // s1127: synthesized Codable does not use property defaults
+    // for missing keys — a partial/old blob failed the whole
+    // decode and silently reset presence to Online defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = try c.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
+        awayMessage = try c.decodeIfPresent(String.self, forKey: .awayMessage)
+            ?? Self.defaultAwayMessage
+        busyMessage = try c.decodeIfPresent(String.self, forKey: .busyMessage)
+            ?? Self.defaultBusyMessage
+        busyAutoDeclineTp = try c.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+    }
+}
+
 /// Editable presence configuration, persisted locally
 /// (Android `PresenceConfig`, PresenceAndAo.kt:28-46).
 struct PresenceConfig: Codable, Equatable {
@@ -131,6 +146,10 @@ struct PresenceConfig: Codable, Equatable {
     var awayMessage: String = PresenceConfig.defaultAwayMessage
     var busyMessage: String = PresenceConfig.defaultBusyMessage
     var busyAutoDeclineTp: Bool = true
+
+    private enum CodingKeys: String, CodingKey {
+        case status, awayMessage, busyMessage, busyAutoDeclineTp
+    }
 
     static let defaultAwayMessage =
         "I am currently away from my device and will reply when I return."
@@ -234,11 +253,11 @@ final class PresenceAutoReplyPolicy {
 /// Android's ChatScreen header is NOT here — cycle 340's
 /// "Chat logs" button is its iOS form.
 struct PresenceStatusChip: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     let onTap: () -> Void
 
     private var tint: Color {
-        switch bridge.presenceConfig.status {
+        switch socialChatStore.presenceConfig.status {
         case .online: return .accentColor
         case .away: return .orange
         case .busy: return .red
@@ -248,10 +267,10 @@ struct PresenceStatusChip: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 6) {
-                Image(systemName: bridge.presenceConfig.status.systemImage)
-                    .font(.caption)
-                Text(bridge.presenceConfig.status.label)
-                    .font(.subheadline)
+                Image(systemName: socialChatStore.presenceConfig.status.systemImage)
+                    .linkpointFont(.caption)
+                Text(socialChatStore.presenceConfig.status.label)
+                    .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .lineLimit(1)
             }
@@ -265,7 +284,7 @@ struct PresenceStatusChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("presence_status_chip")
-        .accessibilityLabel("Presence status \(bridge.presenceConfig.status.label). Tap to change.")
+        .accessibilityLabel("Presence status \(socialChatStore.presenceConfig.status.label). Tap to change.")
     }
 }
 
@@ -277,7 +296,8 @@ struct PresenceStatusChip: View {
 /// seeded from the `config` passed at presentation; the live
 /// status always comes from the bridge.
 struct PresenceSettingsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     @State private var awayDraft: String
@@ -300,8 +320,8 @@ struct PresenceSettingsView: View {
                         }
                     }
                     .listRowBackground(Color.clear)
-                    Text("Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.")
-                        .font(.caption)
+                    Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. Simulator Away/Busy animations await linkpoint-base presence verbs.")
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Section("Auto-Reply Messages") {
@@ -319,7 +339,7 @@ struct PresenceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Auto-decline teleports when Busy")
                             Text("Automatically refuses incoming teleport offers while Busy")
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -334,7 +354,7 @@ struct PresenceSettingsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        bridge.updatePresenceSettings(
+                        socialChatStore.updatePresenceSettings(
                             awayMessage: awayDraft,
                             busyMessage: busyDraft,
                             busyAutoDeclineTp: autoDeclineTp)
@@ -348,22 +368,22 @@ struct PresenceSettingsView: View {
     }
 
     private func statusButton(_ status: PresenceStatus) -> some View {
-        let active = bridge.presenceConfig.status == status
+        let active = socialChatStore.presenceConfig.status == status
         return Button {
-            bridge.setPresenceStatus(status)
+            socialChatStore.setPresenceStatus(status)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: status.systemImage)
                 Text(status.shortLabel)
             }
-            .font(.subheadline)
+            .linkpointFont(.subheadline)
             .fontWeight(active ? .semibold : .regular)
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
             .background(
-                active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
                 in: RoundedRectangle(cornerRadius: 10))
-            .foregroundStyle(active ? Color.accentColor : Color.primary)
+            .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("presence_select_\(status.rawValue.lowercased())")
@@ -378,14 +398,16 @@ struct PresenceSettingsView: View {
 /// duplicated here. The sheet-presentation state lives in the
 /// sheet; this section only fires `onOpenSettings`.
 struct AltSwitcherPresenceSection: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.linkpointTheme) private var theme
     let onOpenSettings: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Presence Status")
-                    .font(.headline)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
                 Spacer()
                 Button(action: onOpenSettings) {
                     HStack(spacing: 4) {
@@ -399,22 +421,22 @@ struct AltSwitcherPresenceSection: View {
             }
             HStack(spacing: 6) {
                 ForEach(PresenceStatus.allCases, id: \.self) { status in
-                    let active = bridge.presenceConfig.status == status
+                    let active = socialChatStore.presenceConfig.status == status
                     Button {
-                        bridge.setPresenceStatus(status)
+                        socialChatStore.setPresenceStatus(status)
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: status.systemImage)
                             Text(status.shortLabel)
                         }
-                        .font(.subheadline)
+                        .linkpointFont(.subheadline)
                         .fontWeight(active ? .semibold : .regular)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)
                         .background(
-                            active ? Color.accentColor.opacity(0.18) : Color(.secondarySystemBackground),
+                            active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
                             in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(active ? Color.accentColor : Color.primary)
+                        .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("alt_dialog_presence_\(status.rawValue.lowercased())")

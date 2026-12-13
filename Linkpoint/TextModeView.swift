@@ -33,14 +33,20 @@
 import SwiftUI
 
 struct TextModeView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var objects: [TextModeObject] = []
     @State private var landmarks: [TextModeLandmark] = []
     @State private var gestures: [TextModeGesture] = []
     @State private var animations: [TextModeAnimation] = []
     @State private var selectedLocalId: Int64?
+    @State private var inspectedObject: TextModeObject?
     @State private var paymentTarget: PaymentTarget?
     @State private var moveX: Double = 0
     @State private var moveY: Double = 0
@@ -52,6 +58,24 @@ struct TextModeView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let textModeError = lifecycleStore.textModeErrorNotice {
+                    Section(LocalizedStringKey("shell.notice.error_title")) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(textModeError.message)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button(LocalizedStringKey("common.dismiss")) {
+                                lifecycleStore.dismissViewerNotices(in: .textMode)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                        }
+                        .accessibilityIdentifier("text_mode_inline_error")
+                    }
+                }
                 settingsSection
                 objectsSection
                 markersSection
@@ -63,11 +87,14 @@ struct TextModeView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .linkpointPoliteStatus(status)
             .navigationTitle("Text mode")
             .navigationBarTitleDisplayMode(.inline)
@@ -92,7 +119,11 @@ struct TextModeView: View {
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
+            .sheet(item: $inspectedObject) { object in
+                ObjectInteractionSheetView(object: object)
+            }
         }
+        .teleportProgressOverlay()
     }
 
     // MARK: - Settings
@@ -105,27 +136,28 @@ struct TextModeView: View {
     /// section says so rather than hiding it.
     private var settingsSection: some View {
         Section {
-            Toggle("Skip scene-asset downloads", isOn: Binding(
-                get: { bridge.textModePreferences.noAssetFetch },
-                set: { newValue in
-                    bridge.updateTextModePreferences(
-                        TextModePreferences(noAssetFetch: newValue)
-                    )
-                    status = newValue
-                        ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
-                        : "Text mode off: scene assets download normally."
-                }
-            ))
-            .accessibilityLabel("Skip scene-asset downloads")
+            AccessibleSwitchRow(
+                title: "Skip scene-asset downloads",
+                isOn: Binding(
+                    get: { socialChatStore.textModePreferences.noAssetFetch },
+                    set: { newValue in
+                        socialChatStore.updateTextModePreferences(
+                            TextModePreferences(noAssetFetch: newValue)
+                        )
+                        status = newValue
+                            ? "Text mode on: no textures, meshes, materials, animations, sounds or gestures will download. Nearby objects, chat and landmarks keep working."
+                            : "Text mode off: scene assets download normally."
+                    }
+                ),
+                summary: "Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout."
+            )
             .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
-            Text("Takes effect at once — no restart, no reconnect. Applies to this account only, and survives logout.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         } header: {
             Text("Text mode")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Radegast-style text client: everything except the 3D view. VoiceOver reads this whole screen from the native controls.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -135,7 +167,7 @@ struct TextModeView: View {
         Section {
             if objects.isEmpty {
                 Text("No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(objects) { object in
@@ -143,23 +175,23 @@ struct TextModeView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(objectLabel(object))
-                                .font(.body)
+                                .linkpointFont(.body)
                             Spacer()
                             if object.isAvatar {
                                 Text("avatar")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             if object.isAnimeshRoot {
                                 Text("animesh")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(accessibilityLabel(object))
 
-                        HStack(spacing: 12) {
+                        WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                             Button("Touch") {
                                 touchObject(object)
                             }
@@ -194,6 +226,13 @@ struct TextModeView: View {
                             // Avatars pay as residents, objects as
                             // in-world objects; the name is "" until
                             // the grid sends one — the sheet shows "—".
+                            Button("Inspect") {
+                                inspectedObject = object
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityLabel("Inspect, buy, or view contents of object \(object.localId)")
+
                             if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                                 Button("Pay") {
                                     payObject(object, uuid: uuid)
@@ -209,25 +248,26 @@ struct TextModeView: View {
             }
         } header: {
             Text("Nearby objects")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Objects have no names here — the grid sends names separately, and this shell does not fetch them yet. Touch is a tap (grab + release); Grab holds until Release.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
     private func touchObject(_ object: TextModeObject) {
-        bridge.touchObject(localId: object.localId)
+        commerceInventoryStore.touchObject(localId: object.localId)
         status = "Touched object \(object.localId)."
     }
 
     private func grabObject(_ object: TextModeObject) {
-        bridge.grabObject(localId: object.localId)
+        commerceInventoryStore.grabObject(localId: object.localId)
         selectedLocalId = object.localId
         status = "Grabbed object \(object.localId). Release it below, or move it with the controls in the next section."
     }
 
     private func releaseObject(_ object: TextModeObject) {
-        bridge.releaseGrab(localId: object.localId)
+        commerceInventoryStore.releaseGrab(localId: object.localId)
         if selectedLocalId == object.localId { selectedLocalId = nil }
         status = "Released object \(object.localId)."
     }
@@ -287,25 +327,32 @@ struct TextModeView: View {
     /// while connected; while disconnected it shows the honest
     /// `Not connected` line.
     private var markersSection: some View {
-        Section("Markers") {
-            if let snapshot = bridge.minimapSnapshot {
+        Section {
+            if let snapshot = teleportStore.minimapSnapshot {
                 if let row = snapshot.waypointRowText() {
                     Text(row)
+                        .linkpointFont(.body)
                         .accessibilityLabel("Waypoint: \(row)")
                 } else {
                     Text("No waypoint — promote a ping from chat to set one.")
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.markers) { marker in
                     if let row = marker.textModeRow {
                         Text(row)
+                            .linkpointFont(.body)
                             .accessibilityLabel(row)
                     }
                 }
             } else {
                 Text("Not connected")
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
+        } header: {
+            Text("Markers")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -322,7 +369,7 @@ struct TextModeView: View {
                 Stepper("Y: \(moveY, specifier: "%.2f")", value: $moveY, in: -256...256, step: 0.5)
                 Stepper("Z: \(moveZ, specifier: "%.2f")", value: $moveZ, in: 0...4096, step: 0.5)
                 Button("Move grabbed object \(selectedLocalId)") {
-                    let moved = bridge.moveGrabbedObject(
+                    let moved = commerceInventoryStore.moveGrabbedObject(
                         localId: selectedLocalId,
                         offset: [0, 0, 0],
                         position: [Float(moveX), Float(moveY), Float(moveZ)],
@@ -336,11 +383,12 @@ struct TextModeView: View {
                 .accessibilityLabel("Move grabbed object \(selectedLocalId) to the position above")
             } else {
                 Text("Select an object above (after grabbing it) to move it.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Move grabbed object")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -359,27 +407,29 @@ struct TextModeView: View {
                     status = "Give the landmark a name first."
                     return
                 }
-                let created = bridge.createLandmark(name: name, description: landmarkDescription)
+                let created = commerceInventoryStore.createLandmark(name: name, description: landmarkDescription)
                 if created {
+                    lifecycleStore.dismissViewerNotices(in: .textMode)
                     status = "Landmark “\(name)” requested — its id is assigned by the simulator and appears here after the next inventory fetch."
                     landmarkName = ""
                     landmarkDescription = ""
                 } else {
-                    status = "Could not create the landmark — the Landmarks folder is not known yet. Fetch inventory first, then try again."
+                    status = ViewerNoticeKey.inventoryLandmarksUnknown.localizedMessage(locale: locale)
                 }
             }
             .buttonStyle(.bordered)
             if landmarks.isEmpty {
                 Text("No landmarks in the Landmarks folder yet — they appear after the folder is fetched.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(landmarks) { landmark in
                 HStack {
                     Text(landmark.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Teleport") {
-                        bridge.teleportToLandmark(id: landmark.id)
+                        navigation.teleportToLandmark(id: landmark.id, name: landmark.name)
                         status = "Teleporting to “\(landmark.name)”."
                     }
                     .buttonStyle(.bordered)
@@ -389,6 +439,7 @@ struct TextModeView: View {
             }
         } header: {
             Text("Landmarks")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -396,25 +447,29 @@ struct TextModeView: View {
 
     private var gesturesSection: some View {
         Section {
-            if bridge.textModePreferences.noAssetFetch {
+            if socialChatStore.textModePreferences.noAssetFetch {
                 Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             if gestures.isEmpty {
                 Text("No gestures in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(gestures) { gesture in
                 HStack {
                     Text(gesture.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Play") {
-                        let played = bridge.playGesture(itemId: gesture.id)
-                        status = played
-                            ? "Playing gesture “\(gesture.name)”."
-                            : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
+                        let played = commerceInventoryStore.playGesture(itemId: gesture.id)
+                        if played {
+                            lifecycleStore.dismissViewerNotices(in: .textMode)
+                            status = "Playing gesture “\(gesture.name)”."
+                        } else {
+                            status = ViewerNoticeKey.gestureFetchFailed.localizedMessage(locale: locale)
+                        }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -423,6 +478,7 @@ struct TextModeView: View {
             }
         } header: {
             Text("Gestures")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -430,22 +486,23 @@ struct TextModeView: View {
         Section {
             if animations.isEmpty {
                 Text("No animations in the loaded inventory yet.")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(animations) { animation in
                 HStack {
                     Text(animation.name)
+                        .linkpointFont(.body)
                     Spacer()
                     Button("Start") {
-                        bridge.startAnimation(id: animation.id)
+                        commerceInventoryStore.startAnimation(id: animation.id)
                         status = "Started animation “\(animation.name)”."
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityLabel("Start animation \(animation.name)")
                     Button("Stop") {
-                        bridge.stopAnimation(id: animation.id)
+                        commerceInventoryStore.stopAnimation(id: animation.id)
                         status = "Stopped animation “\(animation.name)”."
                     }
                     .buttonStyle(.bordered)
@@ -454,12 +511,13 @@ struct TextModeView: View {
                 }
             }
             Button("Stop all animations", role: .destructive) {
-                bridge.stopAllAnimations()
+                commerceInventoryStore.stopAllAnimations()
                 status = "Stopped all animations."
             }
             .buttonStyle(.bordered)
         } header: {
             Text("Animations")
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -469,36 +527,37 @@ struct TextModeView: View {
         Section {
             HStack(spacing: 12) {
                 Button("Sit on ground") {
-                    bridge.sitOnGround()
+                    commerceInventoryStore.sitOnGround()
                     status = "Sitting on the ground."
                 }
                 .buttonStyle(.bordered)
                 Button("Stand up") {
-                    bridge.standUp()
+                    commerceInventoryStore.standUp()
                     status = "Standing up."
                 }
                 .buttonStyle(.bordered)
                 Button("Teleport home") {
-                    bridge.teleportHome()
+                    navigation.teleportHome()
                     status = "Teleporting home."
                 }
                 .buttonStyle(.bordered)
             }
         } header: {
             Text("World")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Radegast's World-menu verbs, in iOS form. Fly, always-run and the rest of the menu arrive with the full text shell.")
-                .font(.footnote)
+                .linkpointFont(.footnote)
         }
     }
 
     // MARK: - Refresh
 
     private func refresh() {
-        objects = bridge.nearbyObjects()
-        landmarks = bridge.landmarks()
-        gestures = bridge.gestures()
-        animations = bridge.animations()
+        objects = commerceInventoryStore.nearbyObjects()
+        landmarks = commerceInventoryStore.landmarks()
+        gestures = commerceInventoryStore.gestures()
+        animations = commerceInventoryStore.animations()
         if selectedLocalId != nil && !objects.contains(where: { $0.localId == selectedLocalId }) {
             selectedLocalId = nil
         }

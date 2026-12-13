@@ -273,7 +273,10 @@ struct AccessibilityRemapLatch {
 /// Fail-safe parse: an unknown action label is dropped
 /// (a stale label must not resurrect a dead binding);
 /// a missing section is exactly the defaults.
-enum AccessibilityRemapStore {
+enum AccessibilityRemapStore: AccountSingleFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "input"
 
     /// The file name inside the account directory.
     static let fileName = "input-mappings.json"
@@ -281,30 +284,12 @@ enum AccessibilityRemapStore {
     /// The account's input directory:
     /// Application Support/linkpoint/input/<grid>_<name>/.
     static func mappingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("input", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        settingsDirectory(gridKey: gridKey, name: name)
     }
 
     /// The account's mappings file URL.
     static func mappingsURL(gridKey: String, name: String) -> URL? {
-        mappingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
-    }
-
-    /// True when the account has a mappings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = mappingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        settingsURL(gridKey: gridKey, name: name)
     }
 
     /// Load the account's remap table, or the viewer
@@ -313,8 +298,7 @@ enum AccessibilityRemapStore {
     /// shape, is treated as absent — the defaults stand.
     /// Unknown labels are dropped on read.
     static func load(gridKey: String, name: String) -> AccessibilityRemapTable {
-        guard let url = mappingsURL(gridKey: gridKey, name: name),
-              let data = try? Data(contentsOf: url),
+        guard let data = fileStore.loadData(fileName: fileName, gridKey: gridKey, name: name),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             return .default
@@ -343,10 +327,6 @@ enum AccessibilityRemapStore {
     /// Returns false when the save failed.
     @discardableResult
     static func save(_ table: AccessibilityRemapTable, gridKey: String, name: String) -> Bool {
-        guard let url = mappingsURL(gridKey: gridKey, name: name),
-              let directory = mappingsDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
         let json: [String: Any] = [
             "keyboard": table.keyboard,
             "hold_toggle": table.holdToggle,
@@ -356,21 +336,6 @@ enum AccessibilityRemapStore {
         ) else {
             return false
         }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try data.write(to: url, options: [.atomic])
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive,
-    /// anything else (including `/` and `\`) becomes `_`.
-    static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        return fileStore.saveData(data, fileName: fileName, gridKey: gridKey, name: name)
     }
 }

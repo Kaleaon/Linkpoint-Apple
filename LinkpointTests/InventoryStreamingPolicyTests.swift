@@ -2,7 +2,11 @@
 // (c99b1162) streaming/CRC/buy vectors. No Xcode here,
 // Apple proof pending, UNVERIFIED-ON-APPLE.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class InventoryStreamingPolicyTests: XCTestCase {
     let agent = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!

@@ -44,22 +44,24 @@ import SwiftUI
 /// The oldest unanswered script dialog (llDialog), or text box
 /// (llTextBox) when the dialog asks for typed text.
 struct ScriptDialogView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var notice: String?
+    @State private var noticeIsError = false
 
     var body: some View {
-        if let dialog = bridge.scriptDialogs.first {
+        if let dialog = socialChatStore.scriptDialogs.first {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if !dialog.ownerName.isEmpty {
                             Text("Owner: \(dialog.ownerName)")
-                                .font(.subheadline)
+                                .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
                         if !dialog.message.isEmpty {
                             Text(dialog.message)
+                                .linkpointFont(.body)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if dialog.isTextBox {
@@ -69,6 +71,7 @@ struct ScriptDialogView: View {
                                 .textInputAutocapitalization(.never)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                                 .accessibilityLabel("Your reply")
+                                .accessibilityHint(noticeIsError ? (notice ?? "") : "")
                             Button("Submit") {
                                 submitText(dialog: dialog)
                             }
@@ -76,6 +79,7 @@ struct ScriptDialogView: View {
                             .controlSize(.large)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .disabled(text.isEmpty)
+                            .accessibilityHint("Sends your typed reply to the script")
                         } else {
                             // Buttons in wire order, three to a row like
                             // the official viewer's grid. The tap answers
@@ -97,23 +101,28 @@ struct ScriptDialogView: View {
                             }
                         }
                         if let notice {
-                            Text(notice)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .linkpointPoliteStatus(notice)
+                            AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
                         }
+                    }
+                    .padding()
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        Divider()
                         Button("Ignore", role: .cancel) {
-                            bridge.dismissScriptDialog(dialog)
+                            socialChatStore.dismissScriptDialog(dialog)
                             reset()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .padding(.top, 8)
+                        .accessibilityHint("Dismisses this script dialog without sending a reply")
+                        .padding()
                     }
-                    .padding()
+                    .background(.bar)
                 }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
                 .navigationTitle(dialog.displayObjectName)
                 .navigationBarTitleDisplayMode(.inline)
             }
@@ -137,23 +146,27 @@ struct ScriptDialogView: View {
     }
 
     private func answerButton(dialog: ScriptDialog, index: Int) {
-        switch bridge.answerScriptDialog(dialog, buttonIndex: index) {
+        switch socialChatStore.answerScriptDialog(dialog, buttonIndex: index) {
         case .sent:
             reset()
         case .pendingCoreVerb:
+            noticeIsError = false
             notice = "The reply is ready, but the core has no text-box reply verb yet — it sends once that lands. The dialog stays queued."
         case .refused(let reason):
+            noticeIsError = true
             notice = reason
         }
     }
 
     private func submitText(dialog: ScriptDialog) {
-        switch bridge.answerScriptDialogText(dialog, text: text) {
+        switch socialChatStore.answerScriptDialogText(dialog, text: text) {
         case .sent:
             reset()
         case .pendingCoreVerb:
+            noticeIsError = false
             notice = "Your reply is ready — it sends once the core's text-box reply verb lands. The dialog stays queued."
         case .refused(let reason):
+            noticeIsError = true
             notice = reason
         }
     }
@@ -161,6 +174,7 @@ struct ScriptDialogView: View {
     private func reset() {
         text = ""
         notice = nil
+        noticeIsError = false
     }
 }
 
