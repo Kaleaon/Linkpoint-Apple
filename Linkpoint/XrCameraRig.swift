@@ -52,7 +52,7 @@
 
 import Foundation
 #if os(visionOS) && canImport(simd)
-import simd
+    import simd
 #endif
 
 /// Per-eye view + projection math for the Phase 6 OpenXR spike.
@@ -301,22 +301,22 @@ enum XrCameraRig {
     }
 
     #if os(visionOS) && canImport(simd)
-    /// Converts a visionOS `ARKit` `DeviceAnchor.originFromAnchorTransform` into
-    /// left and right SL Z-up `EyeView` triples.
-    static func eyeViews(
-        fromArkKitTransform transform: simd_float4x4,
-        ipdMeters: Double = defaultIPDMeters
-    ) -> (left: EyeView, right: EyeView) {
-        let cols: [[Double]] = [
-            [Double(transform.columns.0.x), Double(transform.columns.0.y), Double(transform.columns.0.z), Double(transform.columns.0.w)],
-            [Double(transform.columns.1.x), Double(transform.columns.1.y), Double(transform.columns.1.z), Double(transform.columns.1.w)],
-            [Double(transform.columns.2.x), Double(transform.columns.2.y), Double(transform.columns.2.z), Double(transform.columns.2.w)],
-            [Double(transform.columns.3.x), Double(transform.columns.3.y), Double(transform.columns.3.z), Double(transform.columns.3.w)],
-        ]
-        let pose = headPoseFromYUpTransform(cols)
-        let left = eyeView(headPosition: pose.position, headOrientation: pose.orientation, eye: .left, ipdMeters: ipdMeters)
-        let right = eyeView(headPosition: pose.position, headOrientation: pose.orientation, eye: .right, ipdMeters: ipdMeters)
-        return (left: left, right: right)
-    }
+        /// Converts a visionOS `ARKit` `DeviceAnchor.originFromAnchorTransform` into
+        /// left and right SL Z-up `EyeView` triples.
+        static func eyeViews(
+            fromArkKitTransform transform: simd_float4x4,
+            ipdMeters: Double = defaultIPDMeters
+        ) -> (left: EyeView, right: EyeView) {
+            let cols: [[Double]] = [
+                [Double(transform.columns.0.x), Double(transform.columns.0.y), Double(transform.columns.0.z), Double(transform.columns.0.w)],
+                [Double(transform.columns.1.x), Double(transform.columns.1.y), Double(transform.columns.1.z), Double(transform.columns.1.w)],
+                [Double(transform.columns.2.x), Double(transform.columns.2.y), Double(transform.columns.2.z), Double(transform.columns.2.w)],
+                [Double(transform.columns.3.x), Double(transform.columns.3.y), Double(transform.columns.3.z), Double(transform.columns.3.w)],
+            ]
+            let pose = headPoseFromYUpTransform(cols)
+            let left = eyeView(headPosition: pose.position, headOrientation: pose.orientation, eye: .left, ipdMeters: ipdMeters)
+            let right = eyeView(headPosition: pose.position, headOrientation: pose.orientation, eye: .right, ipdMeters: ipdMeters)
+            return (left: left, right: right)
+        }
     #endif
 }

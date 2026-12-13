@@ -934,6 +934,7 @@ import Foundation
         }
 
         #if os(iOS) || os(visionOS)
+
             // MARK: - CallKit / AVAudioSession coordination
 
             /// Forwards `AVAudioSession` activation (from CallKit's

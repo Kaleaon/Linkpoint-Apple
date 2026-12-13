@@ -41,8 +41,8 @@
 
 import Foundation
 #if os(visionOS) && canImport(ARKit)
-import ARKit
-import QuartzCore
+    import ARKit
+    import QuartzCore
 #endif
 
 /// Session lifecycle states. Only the edges in
@@ -87,9 +87,9 @@ final class XrSessionController {
     var onHeadPoseUpdated: ((_ position: [Double], _ orientation: [Double]) -> Void)?
 
     #if os(visionOS) && canImport(ARKit)
-    private var arkitSession: ARKitSession?
-    private var worldTrackingProvider: WorldTrackingProvider?
-    private var posePollingTask: Task<Void, Never>?
+        private var arkitSession: ARKitSession?
+        private var worldTrackingProvider: WorldTrackingProvider?
+        private var posePollingTask: Task<Void, Never>?
     #endif
 
     init(probe: XrRuntimeProbe) {
@@ -118,14 +118,14 @@ final class XrSessionController {
         precondition(state == .ready, "beginSession() requires ready, was \(state)")
         state = .sessionRunning
         #if os(visionOS) && canImport(ARKit)
-        startVisionOsSpatialTracking()
+            startVisionOsSpatialTracking()
         #endif
     }
 
     func endSession() {
         precondition(state == .sessionRunning, "endSession() requires sessionRunning, was \(state)")
         #if os(visionOS) && canImport(ARKit)
-        stopVisionOsSpatialTracking()
+            stopVisionOsSpatialTracking()
         #endif
         state = .sessionStopped
     }
@@ -178,44 +178,44 @@ final class XrSessionController {
     }
 
     #if os(visionOS) && canImport(ARKit)
-    private func startVisionOsSpatialTracking() {
-        guard WorldTrackingProvider.isSupported else { return }
-        stopVisionOsSpatialTracking()
-        let session = ARKitSession()
-        let tracking = WorldTrackingProvider()
-        arkitSession = session
-        worldTrackingProvider = tracking
-        posePollingTask = Task { [weak self] in
-            do {
-                try await session.run([tracking])
-            } catch {
-                return
-            }
-            while !Task.isCancelled {
-                if tracking.state == .running,
-                   let anchor = tracking.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()),
-                   anchor.isTracked {
-                    let t = anchor.originFromAnchorTransform
-                    let cols: [[Double]] = [
-                        [Double(t.columns.0.x), Double(t.columns.0.y), Double(t.columns.0.z), Double(t.columns.0.w)],
-                        [Double(t.columns.1.x), Double(t.columns.1.y), Double(t.columns.1.z), Double(t.columns.1.w)],
-                        [Double(t.columns.2.x), Double(t.columns.2.y), Double(t.columns.2.z), Double(t.columns.2.w)],
-                        [Double(t.columns.3.x), Double(t.columns.3.y), Double(t.columns.3.z), Double(t.columns.3.w)],
-                    ]
-                    let pose = XrCameraRig.headPoseFromYUpTransform(cols)
-                    self?.updateHeadPose(position: pose.position, orientation: pose.orientation)
+        private func startVisionOsSpatialTracking() {
+            guard WorldTrackingProvider.isSupported else { return }
+            stopVisionOsSpatialTracking()
+            let session = ARKitSession()
+            let tracking = WorldTrackingProvider()
+            arkitSession = session
+            worldTrackingProvider = tracking
+            posePollingTask = Task { [weak self] in
+                do {
+                    try await session.run([tracking])
+                } catch {
+                    return
                 }
-                try? await Task.sleep(nanoseconds: 11_111_111) // ~90 Hz head-pose poll
+                while !Task.isCancelled {
+                    if tracking.state == .running,
+                       let anchor = tracking.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()),
+                       anchor.isTracked {
+                        let t = anchor.originFromAnchorTransform
+                        let cols: [[Double]] = [
+                            [Double(t.columns.0.x), Double(t.columns.0.y), Double(t.columns.0.z), Double(t.columns.0.w)],
+                            [Double(t.columns.1.x), Double(t.columns.1.y), Double(t.columns.1.z), Double(t.columns.1.w)],
+                            [Double(t.columns.2.x), Double(t.columns.2.y), Double(t.columns.2.z), Double(t.columns.2.w)],
+                            [Double(t.columns.3.x), Double(t.columns.3.y), Double(t.columns.3.z), Double(t.columns.3.w)],
+                        ]
+                        let pose = XrCameraRig.headPoseFromYUpTransform(cols)
+                        self?.updateHeadPose(position: pose.position, orientation: pose.orientation)
+                    }
+                    try? await Task.sleep(nanoseconds: 11_111_111) // ~90 Hz head-pose poll
+                }
             }
         }
-    }
 
-    private func stopVisionOsSpatialTracking() {
-        posePollingTask?.cancel()
-        posePollingTask = nil
-        arkitSession?.stop()
-        arkitSession = nil
-        worldTrackingProvider = nil
-    }
+        private func stopVisionOsSpatialTracking() {
+            posePollingTask?.cancel()
+            posePollingTask = nil
+            arkitSession?.stop()
+            arkitSession = nil
+            worldTrackingProvider = nil
+        }
     #endif
 }

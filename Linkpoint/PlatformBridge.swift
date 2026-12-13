@@ -8,15 +8,15 @@
 
 import Foundation
 #if canImport(CoreGraphics)
-import CoreGraphics
+    import CoreGraphics
 #endif
 #if canImport(SwiftUI)
-import SwiftUI
+    import SwiftUI
 #endif
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #elseif canImport(AppKit)
-import AppKit
+    import AppKit
 #endif
 
 /// Platform-native services for clipboard, URL opening, focus, accessibility,
@@ -25,13 +25,13 @@ enum PlatformBridge {
     /// Short platform identifier sent in Second Life / OpenSimulator login requests.
     static var platformName: String {
         #if os(visionOS)
-        return "visionOS"
+            return "visionOS"
         #elseif os(iOS)
-        return "iOS"
+            return "iOS"
         #elseif os(macOS)
-        return "macOS"
+            return "macOS"
         #else
-        return "Apple"
+            return "Apple"
         #endif
     }
 
@@ -39,14 +39,14 @@ enum PlatformBridge {
     @MainActor
     static var platformVersionString: String {
         #if os(visionOS)
-        return "visionOS \(UIDevice.current.systemVersion)"
+            return "visionOS \(UIDevice.current.systemVersion)"
         #elseif os(iOS)
-        return "iOS \(UIDevice.current.systemVersion)"
+            return "iOS \(UIDevice.current.systemVersion)"
         #elseif os(macOS)
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        return "macOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+            let version = ProcessInfo.processInfo.operatingSystemVersion
+            return "macOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
         #else
-        return ProcessInfo.processInfo.operatingSystemVersionString
+            return ProcessInfo.processInfo.operatingSystemVersionString
         #endif
     }
 
@@ -55,48 +55,48 @@ enum PlatformBridge {
     @MainActor
     static var displayScale: CGFloat {
         #if os(iOS)
-        return UIScreen.main.scale
+            return UIScreen.main.scale
         #elseif os(visionOS)
-        return 2.0
+            return 2.0
         #elseif os(macOS)
-        return NSScreen.main?.backingScaleFactor ?? 2.0
+            return NSScreen.main?.backingScaleFactor ?? 2.0
         #else
-        return 2.0
+            return 2.0
         #endif
     }
 
     /// Whether the system Reduce Motion accessibility setting is currently enabled.
     static var isReduceMotionEnabled: Bool {
         #if canImport(UIKit)
-        return UIAccessibility.isReduceMotionEnabled
+            return UIAccessibility.isReduceMotionEnabled
         #elseif canImport(AppKit)
-        return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #else
-        return false
+            return false
         #endif
     }
 
     /// Whether VoiceOver is currently running.
     static var isVoiceOverRunning: Bool {
         #if canImport(UIKit)
-        return UIAccessibility.isVoiceOverRunning
+            return UIAccessibility.isVoiceOverRunning
         #elseif canImport(AppKit)
-        return NSWorkspace.shared.isVoiceOverEnabled
+            return NSWorkspace.shared.isVoiceOverEnabled
         #else
-        return false
+            return false
         #endif
     }
 
     /// Copies a plain string to the system pasteboard.
     static func copyToClipboard(_ text: String) {
         #if canImport(UIKit)
-        UIPasteboard.general.string = text
+            UIPasteboard.general.string = text
         #elseif canImport(AppKit)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
         #else
-        _ = text
+            _ = text
         #endif
     }
 
@@ -104,11 +104,11 @@ enum PlatformBridge {
     @MainActor
     static func openExternalURL(_ url: URL) {
         #if canImport(UIKit)
-        UIApplication.shared.open(url)
+            UIApplication.shared.open(url)
         #elseif canImport(AppKit)
-        NSWorkspace.shared.open(url)
+            NSWorkspace.shared.open(url)
         #else
-        _ = url
+            _ = url
         #endif
     }
 
@@ -116,13 +116,13 @@ enum PlatformBridge {
     @MainActor
     static func openAppSettings() {
         #if canImport(UIKit)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-        }
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
         #elseif canImport(AppKit)
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-            NSWorkspace.shared.open(url)
-        }
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                NSWorkspace.shared.open(url)
+            }
         #endif
     }
 
@@ -130,98 +130,98 @@ enum PlatformBridge {
     @MainActor
     static func resignFirstResponder() {
         #if canImport(UIKit)
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder),
-            to: nil,
-            from: nil,
-            for: nil
-        )
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil,
+                from: nil,
+                for: nil
+            )
         #elseif canImport(AppKit)
-        NSApp?.keyWindow?.makeFirstResponder(nil)
+            NSApp?.keyWindow?.makeFirstResponder(nil)
         #endif
     }
 
     #if canImport(SwiftUI) && canImport(CoreGraphics)
-    /// Converts a `CGImage` into a SwiftUI `Image` without requiring `UIImage` or `NSImage`.
-    static func swiftUIImage(cgImage: CGImage) -> Image {
-        Image(decorative: cgImage, scale: 1.0)
-    }
+        /// Converts a `CGImage` into a SwiftUI `Image` without requiring `UIImage` or `NSImage`.
+        static func swiftUIImage(cgImage: CGImage) -> Image {
+            Image(decorative: cgImage, scale: 1.0)
+        }
     #endif
 }
 
 // MARK: - macOS SwiftUI compatibility shims
 
 #if os(macOS) && canImport(SwiftUI)
-/// macOS no-op mirror of iOS `NavigationBarItem.TitleDisplayMode`.
-enum PlatformNavigationBarTitleDisplayMode {
-    case automatic
-    case inline
-    case large
-}
-
-/// macOS no-op mirror of iOS `TextInputAutocapitalization`.
-enum PlatformTextInputAutocapitalization {
-    case never
-    case words
-    case sentences
-    case characters
-}
-
-/// macOS no-op mirror of iOS `UIKeyboardType`.
-enum PlatformKeyboardType {
-    case `default`
-    case asciiCapable
-    case numbersAndPunctuation
-    case URL
-    case numberPad
-    case phonePad
-    case namePhonePad
-    case emailAddress
-    case decimalPad
-    case twitter
-    case webSearch
-    case asciiCapableNumberPad
-}
-
-extension View {
-    func navigationBarTitleDisplayMode(_ displayMode: PlatformNavigationBarTitleDisplayMode) -> some View {
-        _ = displayMode
-        return self
+    /// macOS no-op mirror of iOS `NavigationBarItem.TitleDisplayMode`.
+    enum PlatformNavigationBarTitleDisplayMode {
+        case automatic
+        case inline
+        case large
     }
 
-    func textInputAutocapitalization(_ autocapitalization: PlatformTextInputAutocapitalization?) -> some View {
-        _ = autocapitalization
-        return self
+    /// macOS no-op mirror of iOS `TextInputAutocapitalization`.
+    enum PlatformTextInputAutocapitalization {
+        case never
+        case words
+        case sentences
+        case characters
     }
 
-    func keyboardType(_ type: PlatformKeyboardType) -> some View {
-        _ = type
-        return self
+    /// macOS no-op mirror of iOS `UIKeyboardType`.
+    enum PlatformKeyboardType {
+        case `default`
+        case asciiCapable
+        case numbersAndPunctuation
+        case URL
+        case numberPad
+        case phonePad
+        case namePhonePad
+        case emailAddress
+        case decimalPad
+        case twitter
+        case webSearch
+        case asciiCapableNumberPad
     }
 
-    func fullScreenCover<Item: Identifiable, Content: View>(
-        item: Binding<Item?>,
-        onDismiss: (() -> Void)? = nil,
-        @ViewBuilder content: @escaping (Item) -> Content
-    ) -> some View {
-        self.sheet(item: item, onDismiss: onDismiss, content: content)
+    extension View {
+        func navigationBarTitleDisplayMode(_ displayMode: PlatformNavigationBarTitleDisplayMode) -> some View {
+            _ = displayMode
+            return self
+        }
+
+        func textInputAutocapitalization(_ autocapitalization: PlatformTextInputAutocapitalization?) -> some View {
+            _ = autocapitalization
+            return self
+        }
+
+        func keyboardType(_ type: PlatformKeyboardType) -> some View {
+            _ = type
+            return self
+        }
+
+        func fullScreenCover<Item: Identifiable, Content: View>(
+            item: Binding<Item?>,
+            onDismiss: (() -> Void)? = nil,
+            @ViewBuilder content: @escaping (Item) -> Content
+        ) -> some View {
+            self.sheet(item: item, onDismiss: onDismiss, content: content)
+        }
+
+        func fullScreenCover<Content: View>(
+            isPresented: Binding<Bool>,
+            onDismiss: (() -> Void)? = nil,
+            @ViewBuilder content: @escaping () -> Content
+        ) -> some View {
+            self.sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+        }
     }
 
-    func fullScreenCover<Content: View>(
-        isPresented: Binding<Bool>,
-        onDismiss: (() -> Void)? = nil,
-        @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        self.sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+    extension ToolbarItemPlacement {
+        static var topBarLeading: ToolbarItemPlacement { .navigation }
+        static var topBarTrailing: ToolbarItemPlacement { .automatic }
     }
-}
 
-extension ToolbarItemPlacement {
-    static var topBarLeading: ToolbarItemPlacement { .navigation }
-    static var topBarTrailing: ToolbarItemPlacement { .automatic }
-}
-
-extension ListStyle where Self == InsetListStyle {
-    static var insetGrouped: InsetListStyle { .inset }
-}
+    extension ListStyle where Self == InsetListStyle {
+        static var insetGrouped: InsetListStyle { .inset }
+    }
 #endif

@@ -106,14 +106,14 @@
 // first-build pins (T78.4–T78.6).
 
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import simd
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #elseif canImport(AppKit)
-import AppKit
+    import AppKit
 #endif
 
 // MARK: - Virtual world node (WorldSurfaceView.kt:22-44)
@@ -728,515 +728,209 @@ enum WorldVirtualNodeActivation {
 // MARK: - The accessible surface (WorldSurfaceView.kt:46-140)
 
 #if canImport(UIKit)
-/// One virtual node's VoiceOver element: a
-/// `UIAccessibilityElement` whose activation routes through
-/// the surface's `virtualNodeClickHandler`. The element
-/// keeps the node's id so the surface can find the node
-/// again when VoiceOver activates it; the frame is
-/// container-space (the surface's bounds).
-final class WorldAccessibilityElement: UIAccessibilityElement {
-    var virtualId: Int = 0
-    weak var surface: WorldSurfaceView?
+    /// One virtual node's VoiceOver element: a
+    /// `UIAccessibilityElement` whose activation routes through
+    /// the surface's `virtualNodeClickHandler`. The element
+    /// keeps the node's id so the surface can find the node
+    /// again when VoiceOver activates it; the frame is
+    /// container-space (the surface's bounds).
+    final class WorldAccessibilityElement: UIAccessibilityElement {
+        var virtualId: Int = 0
+        weak var surface: WorldSurfaceView?
 
-    override func accessibilityActivate() -> Bool {
-        guard let surface, let node = surface.node(forVirtualId: virtualId) else { return false }
-        let size = surface.bounds.size
-        return surface.virtualNodeClickHandler?(node, size) ?? false
-    }
-}
-
-/// The host element: the "3D World Viewport" itself, first
-/// in the surface's `accessibilityElements` (D-WA-IOS-1).
-/// Activating it taps the viewport centre through
-/// `onSurfaceTap` — the trunk's TalkBack double-tap on the
-/// bare viewport (`WorldSurfaceView.kt:113-122`
-/// `performClick()`). The returned Bool is the tap-handled
-/// signal — the view never reports "tap succeeded" merely
-/// because the press was delivered (spec trap T5:
-/// `performClick` always returns true on Android; the
-/// handled signal is `onSurfaceTap`'s Boolean, not the
-/// press's).
-final class WorldViewportAccessibilityElement: UIAccessibilityElement {
-    weak var surface: WorldSurfaceView?
-
-    override func accessibilityActivate() -> Bool {
-        guard let surface else { return false }
-        let center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
-        return surface.onSurfaceTap?(center) ?? false
-    }
-}
-
-/// The accessible 3D world surface: the UIKit host for the
-/// Filament world view and the worn HUD pass, in the shape
-/// of Android's `WorldSurfaceView` (`WorldSurfaceView.kt:
-/// 46-140`) translated to iOS parameters — touch instead of
-/// mouse/trackpad, a single-window phone/tablet form factor
-/// instead of a desktop, VoiceOver instead of TalkBack.
-///
-/// - The surface exposes ONE host element (label "3D World
-///   Viewport") plus virtual button children (D-WA-IOS-1,
-///   D-WA-IOS-3) — never a focus trap: Shift+Tab (the
-///   traversal chord) always leaves the viewport
-///   (`WorldInput.kt:555-556` — see `WorldInputFocus.swift`).
-/// - A touch-down on the surface reports through
-///   `onViewportTouchDown` so HUD overlays can release
-///   keyboard focus back to the 3D view
-///   (`WorldSurfaceView.kt:68`), and the surface becomes
-///   first responder so world keys go live (the trunk's
-///   `viewportFocused` gain).
-/// - A tap is a touch-up with at most 24 pt Manhattan
-///   travel within 500 ms of the touch-down (spec S10);
-///   while VoiceOver is running the duration limit is
-///   waived (D-WA-IOS-7). A drag past the slop reports its
-///   delta to the renderer (orbit, or HUD pan when a HUD is
-///   displayed — spec S9). While a HUD is displayed the
-///   surface gestures address the HUD, so the world-view
-///   chunk MUST keep a visible HUD-hide affordance (HUD chip
-///   / "None" menu item) or users are trapped behind their
-///   HUD (spec trap T4) — this view never hides the HUD
-///   itself.
-/// - A second finger down mid-drag only feeds the pinch
-///   ratio (D-WA-IOS-8): while two touches are down, moves
-///   report `onPinchScale` only; the one-finger drag keeps
-///   its orbit/pan meaning and resumes when the second
-///   finger lifts (re-anchored, no jump).
-/// - `invalidateVirtualNodes()` clears the 750 ms cache and
-///   posts a layout-changed notification, the UIKit analogue
-///   of `invalidateRoot()` (`WorldSurfaceView.kt:182-185`).
-///   Call it on ANY HUD transform change — select, scale,
-///   reset, AND drag-pan (spec trap T11: the trunk
-///   invalidates on select/scale/reset only, leaving
-///   TalkBack bounds stale across a drag-pan) — and whenever
-///   the scene targets re-select (at most 1 Hz).
-///
-/// TODO(first-Xcode-build) T-WA-IOS-1: confirm on a real
-/// iPhone that VoiceOver exposes the host element with its
-/// button children and that activation reaches
-/// `accessibilityActivate` (the API is UIKit; the behaviour
-/// is unproven in this shell until the first build).
-/// TODO(first-Xcode-build) T-WA-IOS-2: confirm the
-/// layout-changed post re-reads the children (the
-/// notification is UIKit; the re-read is unproven until
-/// the first build).
-final class WorldSurfaceView: UIView {
-    /// Invoked with the view-space tap point when the
-    /// world owns the tap (no HUD node under the point).
-    /// Return true when the tap was handled (a HUD touch
-    /// or a world pick); the trunk's `onSurfaceTap`
-    /// (`WorldRenderer.kt:397-410`) returns the same bool.
-    var onSurfaceTap: ((CGPoint) -> Bool)?
-
-    /// Invoked whenever this view gains or loses
-    /// first-responder status (`WorldSurfaceView.kt:62`).
-    var onViewportFocusChanged: ((Bool) -> Void)?
-
-    /// Invoked whenever the hosting window goes key or
-    /// resigns key (the iOS form of
-    /// `onWindowFocusStateChanged`,
-    /// `WorldSurfaceView.kt:65`).
-    var onWindowFocusStateChanged: ((Bool) -> Void)?
-
-    /// Invoked on a direct touch-down so HUD overlays can
-    /// release keyboard focus back to the 3D view
-    /// (`WorldSurfaceView.kt:68`, `onViewportTouchDown`).
-    var onViewportTouchDown: (() -> Void)?
-
-    /// Invoked on a one-finger drag that travelled past the
-    /// tap slop, with the touch's delta in points: the
-    /// renderer orbits the camera when no HUD is displayed,
-    /// or pans the HUD when one is (`WorldRenderer.kt`
-    /// `Touch` ACTION_MOVE, spec S9). The drag is
-    /// renderer-owned; the view only reports the delta.
-    var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
-
-    /// Invoked while two touches are down, with the pinch
-    /// scale factor for this move (current spread / last
-    /// spread): the renderer multiplies the HUD scale
-    /// (HUD shown, clamped [0.4, 1.9]) or divides the
-    /// camera distance (no HUD, clamped [1.5, 80] m) by
-    /// it (D-WA-IOS-8, spec S9). The second finger never
-    /// starts a second action.
-    var onPinchScale: ((CGFloat) -> Void)?
-
-    /// Supplies the bounded virtual accessibility nodes for
-    /// the current viewport size (`WorldSurfaceView.kt:71`).
-    /// The renderer composes the HUD nodes
-    /// (`WorldHudNodeBuilder`) and the scene nodes
-    /// (`WorldSceneNodeBuilder`) here, HUD nodes first,
-    /// then scene nodes.
-    var virtualNodesProvider: ((CGSize) -> [WorldVirtualNode])?
-
-    /// Handles activation of a virtual node (worn HUD prim
-    /// touch or 3D object/avatar action sheet —
-    /// `WorldSurfaceView.kt:74`).
-    var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
-
-    private var nodeCache = WorldNodeCache()
-    private var childElements: [Int: WorldAccessibilityElement] = [:]
-    private var hostElement: WorldViewportAccessibilityElement?
-    private var windowObservers: [NSObjectProtocol] = []
-
-    /// The tap rule (spec S10 / V10, trunk
-    /// `WorldRenderer.kt` `Touch`: `TAP_SLOP_PX = 24`,
-    /// `TAP_MAX_MS = 500`): a tap is a touch-up with
-    /// Manhattan travel at most 24 pt within 500 ms of the
-    /// touch-down — unless VoiceOver is running, which
-    /// waives the duration limit (D-WA-IOS-7).
-    static let tapMaxMs: TimeInterval = 500
-    static let tapSlopPt: CGFloat = 24
-    private var primaryTouch: UITouch?
-    private var secondaryTouch: UITouch?
-    private var downPoint: CGPoint = .zero
-    private var downTime: TimeInterval = 0
-    private var dragged = false
-    private var lastSpread: CGFloat = 0
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isMultipleTouchEnabled = true
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        isMultipleTouchEnabled = true
-    }
-
-    deinit {
-        for observer in windowObservers {
-            NotificationCenter.default.removeObserver(observer)
+        override func accessibilityActivate() -> Bool {
+            guard let surface, let node = surface.node(forVirtualId: virtualId) else { return false }
+            let size = surface.bounds.size
+            return surface.virtualNodeClickHandler?(node, size) ?? false
         }
     }
 
-    // MARK: Accessibility identity (D-WA-IOS-1, D-WA-IOS-3)
+    /// The host element: the "3D World Viewport" itself, first
+    /// in the surface's `accessibilityElements` (D-WA-IOS-1).
+    /// Activating it taps the viewport centre through
+    /// `onSurfaceTap` — the trunk's TalkBack double-tap on the
+    /// bare viewport (`WorldSurfaceView.kt:113-122`
+    /// `performClick()`). The returned Bool is the tap-handled
+    /// signal — the view never reports "tap succeeded" merely
+    /// because the press was delivered (spec trap T5:
+    /// `performClick` always returns true on Android; the
+    /// handled signal is `onSurfaceTap`'s Boolean, not the
+    /// press's).
+    final class WorldViewportAccessibilityElement: UIAccessibilityElement {
+        weak var surface: WorldSurfaceView?
 
-    override var isAccessibilityElement: Bool {
-        get { false }
-        set { /* The surface is a container, never an element itself. */ }
+        override func accessibilityActivate() -> Bool {
+            guard let surface else { return false }
+            let center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
+            return surface.onSurfaceTap?(center) ?? false
+        }
     }
 
-    override var accessibilityElements: [Any]? {
-        get { currentElements() }
-        set { /* Elements are built from the node provider. */ }
-    }
+    /// The accessible 3D world surface: the UIKit host for the
+    /// Filament world view and the worn HUD pass, in the shape
+    /// of Android's `WorldSurfaceView` (`WorldSurfaceView.kt:
+    /// 46-140`) translated to iOS parameters — touch instead of
+    /// mouse/trackpad, a single-window phone/tablet form factor
+    /// instead of a desktop, VoiceOver instead of TalkBack.
+    ///
+    /// - The surface exposes ONE host element (label "3D World
+    ///   Viewport") plus virtual button children (D-WA-IOS-1,
+    ///   D-WA-IOS-3) — never a focus trap: Shift+Tab (the
+    ///   traversal chord) always leaves the viewport
+    ///   (`WorldInput.kt:555-556` — see `WorldInputFocus.swift`).
+    /// - A touch-down on the surface reports through
+    ///   `onViewportTouchDown` so HUD overlays can release
+    ///   keyboard focus back to the 3D view
+    ///   (`WorldSurfaceView.kt:68`), and the surface becomes
+    ///   first responder so world keys go live (the trunk's
+    ///   `viewportFocused` gain).
+    /// - A tap is a touch-up with at most 24 pt Manhattan
+    ///   travel within 500 ms of the touch-down (spec S10);
+    ///   while VoiceOver is running the duration limit is
+    ///   waived (D-WA-IOS-7). A drag past the slop reports its
+    ///   delta to the renderer (orbit, or HUD pan when a HUD is
+    ///   displayed — spec S9). While a HUD is displayed the
+    ///   surface gestures address the HUD, so the world-view
+    ///   chunk MUST keep a visible HUD-hide affordance (HUD chip
+    ///   / "None" menu item) or users are trapped behind their
+    ///   HUD (spec trap T4) — this view never hides the HUD
+    ///   itself.
+    /// - A second finger down mid-drag only feeds the pinch
+    ///   ratio (D-WA-IOS-8): while two touches are down, moves
+    ///   report `onPinchScale` only; the one-finger drag keeps
+    ///   its orbit/pan meaning and resumes when the second
+    ///   finger lifts (re-anchored, no jump).
+    /// - `invalidateVirtualNodes()` clears the 750 ms cache and
+    ///   posts a layout-changed notification, the UIKit analogue
+    ///   of `invalidateRoot()` (`WorldSurfaceView.kt:182-185`).
+    ///   Call it on ANY HUD transform change — select, scale,
+    ///   reset, AND drag-pan (spec trap T11: the trunk
+    ///   invalidates on select/scale/reset only, leaving
+    ///   TalkBack bounds stale across a drag-pan) — and whenever
+    ///   the scene targets re-select (at most 1 Hz).
+    ///
+    /// TODO(first-Xcode-build) T-WA-IOS-1: confirm on a real
+    /// iPhone that VoiceOver exposes the host element with its
+    /// button children and that activation reaches
+    /// `accessibilityActivate` (the API is UIKit; the behaviour
+    /// is unproven in this shell until the first build).
+    /// TODO(first-Xcode-build) T-WA-IOS-2: confirm the
+    /// layout-changed post re-reads the children (the
+    /// notification is UIKit; the re-read is unproven until
+    /// the first build).
+    final class WorldSurfaceView: UIView {
+        /// Invoked with the view-space tap point when the
+        /// world owns the tap (no HUD node under the point).
+        /// Return true when the tap was handled (a HUD touch
+        /// or a world pick); the trunk's `onSurfaceTap`
+        /// (`WorldRenderer.kt:397-410`) returns the same bool.
+        var onSurfaceTap: ((CGPoint) -> Bool)?
 
-    /// The node for a virtual id, or nil when the id is not
-    /// in the current node list (a stale VoiceOver element).
-    func node(forVirtualId virtualId: Int) -> WorldVirtualNode? {
-        currentNodes().first { $0.virtualId == virtualId }
-    }
+        /// Invoked whenever this view gains or loses
+        /// first-responder status (`WorldSurfaceView.kt:62`).
+        var onViewportFocusChanged: ((Bool) -> Void)?
 
-    /// The node under a view-space point, honouring the
-    /// hit-priority rule (`WorldSurfaceView.kt:214-225`) —
-    /// or nil when no node covers the point.
-    func node(at point: CGPoint) -> WorldVirtualNode? {
-        var best: WorldVirtualNode?
-        for node in currentNodes() where node.frame.contains(point) {
-            if let current = best {
-                if compareWorldNodeHitPriority(node, current) > 0 {
-                    best = node
-                }
-            } else {
-                best = node
+        /// Invoked whenever the hosting window goes key or
+        /// resigns key (the iOS form of
+        /// `onWindowFocusStateChanged`,
+        /// `WorldSurfaceView.kt:65`).
+        var onWindowFocusStateChanged: ((Bool) -> Void)?
+
+        /// Invoked on a direct touch-down so HUD overlays can
+        /// release keyboard focus back to the 3D view
+        /// (`WorldSurfaceView.kt:68`, `onViewportTouchDown`).
+        var onViewportTouchDown: (() -> Void)?
+
+        /// Invoked on a one-finger drag that travelled past the
+        /// tap slop, with the touch's delta in points: the
+        /// renderer orbits the camera when no HUD is displayed,
+        /// or pans the HUD when one is (`WorldRenderer.kt`
+        /// `Touch` ACTION_MOVE, spec S9). The drag is
+        /// renderer-owned; the view only reports the delta.
+        var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+
+        /// Invoked while two touches are down, with the pinch
+        /// scale factor for this move (current spread / last
+        /// spread): the renderer multiplies the HUD scale
+        /// (HUD shown, clamped [0.4, 1.9]) or divides the
+        /// camera distance (no HUD, clamped [1.5, 80] m) by
+        /// it (D-WA-IOS-8, spec S9). The second finger never
+        /// starts a second action.
+        var onPinchScale: ((CGFloat) -> Void)?
+
+        /// Supplies the bounded virtual accessibility nodes for
+        /// the current viewport size (`WorldSurfaceView.kt:71`).
+        /// The renderer composes the HUD nodes
+        /// (`WorldHudNodeBuilder`) and the scene nodes
+        /// (`WorldSceneNodeBuilder`) here, HUD nodes first,
+        /// then scene nodes.
+        var virtualNodesProvider: ((CGSize) -> [WorldVirtualNode])?
+
+        /// Handles activation of a virtual node (worn HUD prim
+        /// touch or 3D object/avatar action sheet —
+        /// `WorldSurfaceView.kt:74`).
+        var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
+
+        private var nodeCache = WorldNodeCache()
+        private var childElements: [Int: WorldAccessibilityElement] = [:]
+        private var hostElement: WorldViewportAccessibilityElement?
+        private var windowObservers: [NSObjectProtocol] = []
+
+        /// The tap rule (spec S10 / V10, trunk
+        /// `WorldRenderer.kt` `Touch`: `TAP_SLOP_PX = 24`,
+        /// `TAP_MAX_MS = 500`): a tap is a touch-up with
+        /// Manhattan travel at most 24 pt within 500 ms of the
+        /// touch-down — unless VoiceOver is running, which
+        /// waives the duration limit (D-WA-IOS-7).
+        static let tapMaxMs: TimeInterval = 500
+        static let tapSlopPt: CGFloat = 24
+        private var primaryTouch: UITouch?
+        private var secondaryTouch: UITouch?
+        private var downPoint: CGPoint = .zero
+        private var downTime: TimeInterval = 0
+        private var dragged = false
+        private var lastSpread: CGFloat = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isMultipleTouchEnabled = true
+        }
+
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            isMultipleTouchEnabled = true
+        }
+
+        deinit {
+            for observer in windowObservers {
+                NotificationCenter.default.removeObserver(observer)
             }
         }
-        return best
-    }
 
-    /// Notify VoiceOver that the virtual nodes may have
-    /// updated (`WorldSurfaceView.kt:182-185`,
-    /// `invalidateRoot()`): clear the cache and post a
-    /// layout-changed notification for this element. Call
-    /// on ANY HUD transform change — select, scale, reset,
-    /// AND drag-pan (spec trap T11) — and whenever the scene
-    /// targets re-select (at most 1 Hz).
-    func invalidateVirtualNodes() {
-        nodeCache.invalidate()
-        childElements.removeAll()
-        hostElement = nil
-        UIAccessibility.post(notification: .layoutChanged, argument: self)
-    }
+        // MARK: Accessibility identity (D-WA-IOS-1, D-WA-IOS-3)
 
-    // MARK: Focus (WorldSurfaceView.kt:116-123, 151-156)
-
-    override var canBecomeFirstResponder: Bool { true }
-
-    override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted {
-            onViewportFocusChanged?(true)
+        override var isAccessibilityElement: Bool {
+            get { false }
+            set { /* The surface is a container, never an element itself. */ }
         }
-        return accepted
-    }
 
-    override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            onViewportFocusChanged?(false)
+        override var accessibilityElements: [Any]? {
+            get { currentElements() }
+            set { /* Elements are built from the node provider. */ }
         }
-        return resigned
-    }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        for observer in windowObservers {
-            NotificationCenter.default.removeObserver(observer)
+        /// The node for a virtual id, or nil when the id is not
+        /// in the current node list (a stale VoiceOver element).
+        func node(forVirtualId virtualId: Int) -> WorldVirtualNode? {
+            currentNodes().first { $0.virtualId == virtualId }
         }
-        windowObservers = []
-        guard let window else { return }
-        windowObservers = [
-            NotificationCenter.default.addObserver(
-                forName: UIWindow.didBecomeKeyNotification, object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.onWindowFocusStateChanged?(true)
-            },
-            NotificationCenter.default.addObserver(
-                forName: UIWindow.didResignKeyNotification, object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.onWindowFocusStateChanged?(false)
-            },
-        ]
-    }
 
-    // MARK: Pointer (WorldRenderer.kt:397-410, 1924-1974)
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
-            if primaryTouch == nil {
-                primaryTouch = touch
-                downPoint = touch.location(in: self)
-                downTime = touch.timestamp
-                dragged = false
-                onViewportTouchDown?()
-                _ = becomeFirstResponder()
-            } else if secondaryTouch == nil, touch != primaryTouch {
-                secondaryTouch = touch
-                lastSpread = spread()
-            }
-        }
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let primary = primaryTouch else { return }
-        if secondaryTouch != nil {
-            // Two fingers down: pinch only (D-WA-IOS-8) — the
-            // drag keeps its meaning but reports no deltas
-            // while the second finger is down, exactly as the
-            // trunk's ACTION_MOVE ≥2-pointer branch does.
-            let current = spread()
-            if lastSpread > 0 && current > 0 {
-                let factor = current / lastSpread
-                if factor.isFinite && factor != 1 {
-                    onPinchScale?(factor)
-                }
-            }
-            lastSpread = current
-            return
-        }
-        guard touches.contains(primary) else { return }
-        let point = primary.location(in: self)
-        let previous = primary.previousLocation(in: self)
-        let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
-        if travel > Self.tapSlopPt {
-            dragged = true
-        }
-        if dragged {
-            onWorldDragDelta?(point.x - previous.x, point.y - previous.y)
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if let secondary = secondaryTouch, touches.contains(secondary) {
-            // The pinch ends; the one-finger drag re-anchors
-            // (no jump) and resumes on the next move. Do NOT
-            // return here: both fingers can lift in one event,
-            // and the primary's tap is still evaluated below.
-            secondaryTouch = nil
-            lastSpread = 0
-        }
-        guard let primary = primaryTouch, touches.contains(primary) else { return }
-        defer {
-            primaryTouch = nil
-            dragged = false
-        }
-        let point = primary.location(in: self)
-        let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
-        // The tap rule (spec S10): not dragged AND within
-        // 24 pt AND within 500 ms — unless VoiceOver is
-        // running, which waives the duration limit
-        // (D-WA-IOS-7). A drag ends here with no tap; the
-        // drag itself was already reported delta by delta.
-        let elapsedMs = (primary.timestamp - downTime) * 1000
-        let durationOk = UIAccessibility.isVoiceOverRunning || elapsedMs < Self.tapMaxMs
-        guard !dragged && travel <= Self.tapSlopPt && durationOk else { return }
-        // A HUD node under the point owns the tap: route it
-        // through the node's activation (the single-pointer
-        // split — the trunk's onSurfaceTap checks the
-        // displayed HUD first, `WorldRenderer.kt:401-404`).
-        if let node = node(at: point) {
-            _ = virtualNodeClickHandler?(node, bounds.size)
-            return
-        }
-        // Otherwise the world owns the tap: the tap handler
-        // picks the world (or the HUD ray-pick when a HUD is
-        // displayed — the renderer decides, as the trunk's
-        // onSurfaceTap does). The returned Bool is the
-        // handled signal (spec trap T5); the view reports
-        // nothing itself.
-        _ = onSurfaceTap?(point)
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if let secondary = secondaryTouch, touches.contains(secondary) {
-            secondaryTouch = nil
-            lastSpread = 0
-        }
-        if let primary = primaryTouch, touches.contains(primary) {
-            // The primary finger left without an up: promote
-            // the remaining finger to primary, re-anchored as a
-            // fresh down (the trunk's ACTION_POINTER_UP
-            // re-anchor, `WorldRenderer.kt` `Touch`) — no jump,
-            // no phantom tap.
-            if let secondary = secondaryTouch {
-                primaryTouch = secondary
-                secondaryTouch = nil
-                downPoint = secondary.location(in: self)
-                downTime = secondary.timestamp
-                dragged = false
-                lastSpread = 0
-            } else {
-                primaryTouch = nil
-                dragged = false
-            }
-        }
-    }
-
-    // MARK: Private
-
-    private func spread() -> CGFloat {
-        guard let a = primaryTouch?.location(in: self),
-              let b = secondaryTouch?.location(in: self) else { return 0 }
-        let dx = a.x - b.x
-        let dy = a.y - b.y
-        return max((dx * dx + dy * dy).squareRoot(), 1)
-    }
-
-    private func currentNodes() -> [WorldVirtualNode] {
-        let size = bounds.size
-        guard size.width > 0 && size.height > 0 else { return [] }
-        let nowMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
-        return nodeCache.value(width: size.width, height: size.height, nowMs: nowMs) {
-            virtualNodesProvider?(size) ?? []
-        }
-    }
-
-    private func currentElements() -> [Any] {
-        let nodes = currentNodes()
-        var elements: [Any] = []
-        let host: WorldViewportAccessibilityElement
-        if let existing = hostElement {
-            host = existing
-        } else {
-            host = WorldViewportAccessibilityElement(accessibilityContainer: self)
-            host.surface = self
-            host.accessibilityLabel = "3D World Viewport"
-            host.accessibilityTraits = .button
-            hostElement = host
-        }
-        host.accessibilityFrameInContainerSpace = bounds
-        elements.append(host)
-        for node in nodes {
-            if let existing = childElements[node.virtualId] {
-                existing.accessibilityFrameInContainerSpace = node.frame
-                existing.accessibilityLabel = node.label
-                elements.append(existing)
-                continue
-            }
-            let element = WorldAccessibilityElement(accessibilityContainer: self)
-            element.virtualId = node.virtualId
-            element.surface = self
-            element.accessibilityFrameInContainerSpace = node.frame
-            element.accessibilityLabel = node.label
-            element.accessibilityTraits = .button
-            childElements[node.virtualId] = element
-            elements.append(element)
-        }
-        return elements
-    }
-}
-#elseif canImport(AppKit)
-/// One virtual node's macOS VoiceOver element (`NSAccessibilityElement`).
-final class WorldAccessibilityElement: NSAccessibilityElement {
-    var virtualId: Int = 0
-    weak var surface: WorldSurfaceView?
-
-    override func accessibilityPerformPress() -> Bool {
-        guard let surface, let node = surface.node(forVirtualId: virtualId) else { return false }
-        let size = surface.bounds.size
-        return surface.virtualNodeClickHandler?(node, size) ?? false
-    }
-}
-
-/// Host viewport macOS VoiceOver element representing the 3D world canvas.
-final class WorldViewportAccessibilityElement: NSAccessibilityElement {
-    weak var surface: WorldSurfaceView?
-
-    override func accessibilityPerformPress() -> Bool {
-        guard let surface else { return false }
-        let center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
-        return surface.onSurfaceTap?(center) ?? false
-    }
-}
-
-/// macOS `NSView` accessible 3D world surface matching the UIKit `WorldSurfaceView`
-/// contract: mouse drag to orbit/pan, scroll/magnify to zoom, click to pick,
-/// `NSAccessibility` virtual button children, and `NSWindow` key focus tracking.
-final class WorldSurfaceView: NSView {
-    var onSurfaceTap: ((CGPoint) -> Bool)?
-    var onViewportFocusChanged: ((Bool) -> Void)?
-    var onWindowFocusStateChanged: ((Bool) -> Void)?
-    var onViewportTouchDown: (() -> Void)?
-    var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
-    var onPinchScale: ((CGFloat) -> Void)?
-    var virtualNodesProvider: ((CGSize) -> [WorldVirtualNode])?
-    var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
-
-    private var nodeCache = WorldNodeCache()
-    private var childElements: [Int: WorldAccessibilityElement] = [:]
-    private var hostElement: WorldViewportAccessibilityElement?
-    private var windowObservers: [NSObjectProtocol] = []
-
-    static let tapMaxMs: TimeInterval = 500
-    static let tapSlopPt: CGFloat = 24
-    private var downPoint: CGPoint = .zero
-    private var lastPoint: CGPoint = .zero
-    private var downTime: TimeInterval = 0
-    private var dragged = false
-
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-
-    deinit {
-        for observer in windowObservers {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
-
-    override func isAccessibilityElement() -> Bool { false }
-
-    override func accessibilityChildren() -> [Any]? {
-        currentElements()
-    }
-
-    func node(forVirtualId virtualId: Int) -> WorldVirtualNode? {
-        currentNodes().first { $0.virtualId == virtualId }
-    }
-
-    func node(at point: CGPoint) -> WorldVirtualNode? {
-        var best: WorldVirtualNode?
-        for node in currentNodes() {
-            if node.frame.contains(point) {
+        /// The node under a view-space point, honouring the
+        /// hit-priority rule (`WorldSurfaceView.kt:214-225`) —
+        /// or nil when no node covers the point.
+        func node(at point: CGPoint) -> WorldVirtualNode? {
+            var best: WorldVirtualNode?
+            for node in currentNodes() where node.frame.contains(point) {
                 if let current = best {
                     if compareWorldNodeHitPriority(node, current) > 0 {
                         best = node
@@ -1245,155 +939,459 @@ final class WorldSurfaceView: NSView {
                     best = node
                 }
             }
+            return best
         }
-        return best
-    }
 
-    func invalidateVirtualNodes() {
-        nodeCache.invalidate()
-        childElements.removeAll()
-        hostElement = nil
-        NSAccessibility.post(element: self, notification: .layoutChanged)
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted {
-            onViewportFocusChanged?(true)
+        /// Notify VoiceOver that the virtual nodes may have
+        /// updated (`WorldSurfaceView.kt:182-185`,
+        /// `invalidateRoot()`): clear the cache and post a
+        /// layout-changed notification for this element. Call
+        /// on ANY HUD transform change — select, scale, reset,
+        /// AND drag-pan (spec trap T11) — and whenever the scene
+        /// targets re-select (at most 1 Hz).
+        func invalidateVirtualNodes() {
+            nodeCache.invalidate()
+            childElements.removeAll()
+            hostElement = nil
+            UIAccessibility.post(notification: .layoutChanged, argument: self)
         }
-        return accepted
-    }
 
-    override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            onViewportFocusChanged?(false)
-        }
-        return resigned
-    }
+        // MARK: Focus (WorldSurfaceView.kt:116-123, 151-156)
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        for observer in windowObservers {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        windowObservers = []
-        guard let window else { return }
-        windowObservers = [
-            NotificationCenter.default.addObserver(
-                forName: NSWindow.didBecomeKeyNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.onWindowFocusStateChanged?(true)
-            },
-            NotificationCenter.default.addObserver(
-                forName: NSWindow.didResignKeyNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.onWindowFocusStateChanged?(false)
-            },
-        ]
-    }
+        override var canBecomeFirstResponder: Bool { true }
 
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        downPoint = point
-        lastPoint = point
-        downTime = event.timestamp
-        dragged = false
-        onViewportTouchDown?()
-        window?.makeFirstResponder(self)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
-        if travel > Self.tapSlopPt {
-            dragged = true
-        }
-        if dragged {
-            onWorldDragDelta?(point.x - lastPoint.x, point.y - lastPoint.y)
-        }
-        lastPoint = point
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        defer { dragged = false }
-        let point = convert(event.locationInWindow, from: nil)
-        let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
-        let elapsedMs = (event.timestamp - downTime) * 1000
-        let durationOk = PlatformBridge.isVoiceOverRunning || elapsedMs < Self.tapMaxMs
-        guard !dragged && travel <= Self.tapSlopPt && durationOk else { return }
-        if let node = node(at: point) {
-            _ = virtualNodeClickHandler?(node, bounds.size)
-            return
-        }
-        _ = onSurfaceTap?(point)
-    }
-
-    override func magnify(with event: NSEvent) {
-        let factor = 1.0 + event.magnification
-        if factor.isFinite && factor > 0 && factor != 1 {
-            onPinchScale?(factor)
-        }
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        let delta = event.scrollingDeltaY
-        guard delta.isFinite && delta != 0 else { return }
-        let factor = max(0.5, min(2.0, 1.0 + (delta * 0.01)))
-        if factor != 1 {
-            onPinchScale?(factor)
-        }
-    }
-
-    private func currentNodes() -> [WorldVirtualNode] {
-        let size = bounds.size
-        guard size.width > 0 && size.height > 0 else { return [] }
-        let nowMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
-        return nodeCache.value(width: size.width, height: size.height, nowMs: nowMs) {
-            virtualNodesProvider?(size) ?? []
-        }
-    }
-
-    private func currentElements() -> [Any] {
-        let nodes = currentNodes()
-        var elements: [Any] = []
-        let host: WorldViewportAccessibilityElement
-        if let existing = hostElement {
-            host = existing
-        } else {
-            host = WorldViewportAccessibilityElement()
-            host.setAccessibilityParent(self)
-            host.setAccessibilityRole(.button)
-            host.setAccessibilityLabel("3D World Viewport")
-            host.surface = self
-            hostElement = host
-        }
-        host.setAccessibilityFrameInParentSpace(bounds)
-        elements.append(host)
-        for node in nodes {
-            if let existing = childElements[node.virtualId] {
-                existing.setAccessibilityFrameInParentSpace(node.frame)
-                existing.setAccessibilityLabel(node.label)
-                elements.append(existing)
-                continue
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            if accepted {
+                onViewportFocusChanged?(true)
             }
-            let element = WorldAccessibilityElement()
-            element.setAccessibilityParent(self)
-            element.setAccessibilityRole(.button)
-            element.virtualId = node.virtualId
-            element.surface = self
-            element.setAccessibilityFrameInParentSpace(node.frame)
-            element.setAccessibilityLabel(node.label)
-            childElements[node.virtualId] = element
-            elements.append(element)
+            return accepted
         }
-        return elements
+
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            if resigned {
+                onViewportFocusChanged?(false)
+            }
+            return resigned
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            for observer in windowObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            windowObservers = []
+            guard let window else { return }
+            windowObservers = [
+                NotificationCenter.default.addObserver(
+                    forName: UIWindow.didBecomeKeyNotification, object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.onWindowFocusStateChanged?(true)
+                },
+                NotificationCenter.default.addObserver(
+                    forName: UIWindow.didResignKeyNotification, object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.onWindowFocusStateChanged?(false)
+                },
+            ]
+        }
+
+        // MARK: Pointer (WorldRenderer.kt:397-410, 1924-1974)
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                if primaryTouch == nil {
+                    primaryTouch = touch
+                    downPoint = touch.location(in: self)
+                    downTime = touch.timestamp
+                    dragged = false
+                    onViewportTouchDown?()
+                    _ = becomeFirstResponder()
+                } else if secondaryTouch == nil, touch != primaryTouch {
+                    secondaryTouch = touch
+                    lastSpread = spread()
+                }
+            }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let primary = primaryTouch else { return }
+            if secondaryTouch != nil {
+                // Two fingers down: pinch only (D-WA-IOS-8) — the
+                // drag keeps its meaning but reports no deltas
+                // while the second finger is down, exactly as the
+                // trunk's ACTION_MOVE ≥2-pointer branch does.
+                let current = spread()
+                if lastSpread > 0 && current > 0 {
+                    let factor = current / lastSpread
+                    if factor.isFinite && factor != 1 {
+                        onPinchScale?(factor)
+                    }
+                }
+                lastSpread = current
+                return
+            }
+            guard touches.contains(primary) else { return }
+            let point = primary.location(in: self)
+            let previous = primary.previousLocation(in: self)
+            let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+            if travel > Self.tapSlopPt {
+                dragged = true
+            }
+            if dragged {
+                onWorldDragDelta?(point.x - previous.x, point.y - previous.y)
+            }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let secondary = secondaryTouch, touches.contains(secondary) {
+                // The pinch ends; the one-finger drag re-anchors
+                // (no jump) and resumes on the next move. Do NOT
+                // return here: both fingers can lift in one event,
+                // and the primary's tap is still evaluated below.
+                secondaryTouch = nil
+                lastSpread = 0
+            }
+            guard let primary = primaryTouch, touches.contains(primary) else { return }
+            defer {
+                primaryTouch = nil
+                dragged = false
+            }
+            let point = primary.location(in: self)
+            let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+            // The tap rule (spec S10): not dragged AND within
+            // 24 pt AND within 500 ms — unless VoiceOver is
+            // running, which waives the duration limit
+            // (D-WA-IOS-7). A drag ends here with no tap; the
+            // drag itself was already reported delta by delta.
+            let elapsedMs = (primary.timestamp - downTime) * 1000
+            let durationOk = UIAccessibility.isVoiceOverRunning || elapsedMs < Self.tapMaxMs
+            guard !dragged && travel <= Self.tapSlopPt && durationOk else { return }
+            // A HUD node under the point owns the tap: route it
+            // through the node's activation (the single-pointer
+            // split — the trunk's onSurfaceTap checks the
+            // displayed HUD first, `WorldRenderer.kt:401-404`).
+            if let node = node(at: point) {
+                _ = virtualNodeClickHandler?(node, bounds.size)
+                return
+            }
+            // Otherwise the world owns the tap: the tap handler
+            // picks the world (or the HUD ray-pick when a HUD is
+            // displayed — the renderer decides, as the trunk's
+            // onSurfaceTap does). The returned Bool is the
+            // handled signal (spec trap T5); the view reports
+            // nothing itself.
+            _ = onSurfaceTap?(point)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let secondary = secondaryTouch, touches.contains(secondary) {
+                secondaryTouch = nil
+                lastSpread = 0
+            }
+            if let primary = primaryTouch, touches.contains(primary) {
+                // The primary finger left without an up: promote
+                // the remaining finger to primary, re-anchored as a
+                // fresh down (the trunk's ACTION_POINTER_UP
+                // re-anchor, `WorldRenderer.kt` `Touch`) — no jump,
+                // no phantom tap.
+                if let secondary = secondaryTouch {
+                    primaryTouch = secondary
+                    secondaryTouch = nil
+                    downPoint = secondary.location(in: self)
+                    downTime = secondary.timestamp
+                    dragged = false
+                    lastSpread = 0
+                } else {
+                    primaryTouch = nil
+                    dragged = false
+                }
+            }
+        }
+
+        // MARK: Private
+
+        private func spread() -> CGFloat {
+            guard let a = primaryTouch?.location(in: self),
+                  let b = secondaryTouch?.location(in: self) else { return 0 }
+            let dx = a.x - b.x
+            let dy = a.y - b.y
+            return max((dx * dx + dy * dy).squareRoot(), 1)
+        }
+
+        private func currentNodes() -> [WorldVirtualNode] {
+            let size = bounds.size
+            guard size.width > 0 && size.height > 0 else { return [] }
+            let nowMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
+            return nodeCache.value(width: size.width, height: size.height, nowMs: nowMs) {
+                virtualNodesProvider?(size) ?? []
+            }
+        }
+
+        private func currentElements() -> [Any] {
+            let nodes = currentNodes()
+            var elements: [Any] = []
+            let host: WorldViewportAccessibilityElement
+            if let existing = hostElement {
+                host = existing
+            } else {
+                host = WorldViewportAccessibilityElement(accessibilityContainer: self)
+                host.surface = self
+                host.accessibilityLabel = "3D World Viewport"
+                host.accessibilityTraits = .button
+                hostElement = host
+            }
+            host.accessibilityFrameInContainerSpace = bounds
+            elements.append(host)
+            for node in nodes {
+                if let existing = childElements[node.virtualId] {
+                    existing.accessibilityFrameInContainerSpace = node.frame
+                    existing.accessibilityLabel = node.label
+                    elements.append(existing)
+                    continue
+                }
+                let element = WorldAccessibilityElement(accessibilityContainer: self)
+                element.virtualId = node.virtualId
+                element.surface = self
+                element.accessibilityFrameInContainerSpace = node.frame
+                element.accessibilityLabel = node.label
+                element.accessibilityTraits = .button
+                childElements[node.virtualId] = element
+                elements.append(element)
+            }
+            return elements
+        }
     }
-}
+#elseif canImport(AppKit)
+    /// One virtual node's macOS VoiceOver element (`NSAccessibilityElement`).
+    final class WorldAccessibilityElement: NSAccessibilityElement {
+        var virtualId: Int = 0
+        weak var surface: WorldSurfaceView?
+
+        override func accessibilityPerformPress() -> Bool {
+            guard let surface, let node = surface.node(forVirtualId: virtualId) else { return false }
+            let size = surface.bounds.size
+            return surface.virtualNodeClickHandler?(node, size) ?? false
+        }
+    }
+
+    /// Host viewport macOS VoiceOver element representing the 3D world canvas.
+    final class WorldViewportAccessibilityElement: NSAccessibilityElement {
+        weak var surface: WorldSurfaceView?
+
+        override func accessibilityPerformPress() -> Bool {
+            guard let surface else { return false }
+            let center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
+            return surface.onSurfaceTap?(center) ?? false
+        }
+    }
+
+    /// macOS `NSView` accessible 3D world surface matching the UIKit `WorldSurfaceView`
+    /// contract: mouse drag to orbit/pan, scroll/magnify to zoom, click to pick,
+    /// `NSAccessibility` virtual button children, and `NSWindow` key focus tracking.
+    final class WorldSurfaceView: NSView {
+        var onSurfaceTap: ((CGPoint) -> Bool)?
+        var onViewportFocusChanged: ((Bool) -> Void)?
+        var onWindowFocusStateChanged: ((Bool) -> Void)?
+        var onViewportTouchDown: (() -> Void)?
+        var onWorldDragDelta: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+        var onPinchScale: ((CGFloat) -> Void)?
+        var virtualNodesProvider: ((CGSize) -> [WorldVirtualNode])?
+        var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
+
+        private var nodeCache = WorldNodeCache()
+        private var childElements: [Int: WorldAccessibilityElement] = [:]
+        private var hostElement: WorldViewportAccessibilityElement?
+        private var windowObservers: [NSObjectProtocol] = []
+
+        static let tapMaxMs: TimeInterval = 500
+        static let tapSlopPt: CGFloat = 24
+        private var downPoint: CGPoint = .zero
+        private var lastPoint: CGPoint = .zero
+        private var downTime: TimeInterval = 0
+        private var dragged = false
+
+        override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
+
+        deinit {
+            for observer in windowObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+
+        override func isAccessibilityElement() -> Bool { false }
+
+        override func accessibilityChildren() -> [Any]? {
+            currentElements()
+        }
+
+        func node(forVirtualId virtualId: Int) -> WorldVirtualNode? {
+            currentNodes().first { $0.virtualId == virtualId }
+        }
+
+        func node(at point: CGPoint) -> WorldVirtualNode? {
+            var best: WorldVirtualNode?
+            for node in currentNodes() where node.frame.contains(point) {
+                if let current = best {
+                    if compareWorldNodeHitPriority(node, current) > 0 {
+                        best = node
+                    }
+                } else {
+                    best = node
+                }
+            }
+            return best
+        }
+
+        func invalidateVirtualNodes() {
+            nodeCache.invalidate()
+            childElements.removeAll()
+            hostElement = nil
+            NSAccessibility.post(element: self, notification: .layoutChanged)
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            if accepted {
+                onViewportFocusChanged?(true)
+            }
+            return accepted
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            if resigned {
+                onViewportFocusChanged?(false)
+            }
+            return resigned
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            for observer in windowObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            windowObservers = []
+            guard let window else { return }
+            windowObservers = [
+                NotificationCenter.default.addObserver(
+                    forName: NSWindow.didBecomeKeyNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.onWindowFocusStateChanged?(true)
+                },
+                NotificationCenter.default.addObserver(
+                    forName: NSWindow.didResignKeyNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.onWindowFocusStateChanged?(false)
+                },
+            ]
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            downPoint = point
+            lastPoint = point
+            downTime = event.timestamp
+            dragged = false
+            onViewportTouchDown?()
+            window?.makeFirstResponder(self)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+            if travel > Self.tapSlopPt {
+                dragged = true
+            }
+            if dragged {
+                onWorldDragDelta?(point.x - lastPoint.x, point.y - lastPoint.y)
+            }
+            lastPoint = point
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            defer { dragged = false }
+            let point = convert(event.locationInWindow, from: nil)
+            let travel = abs(point.x - downPoint.x) + abs(point.y - downPoint.y)
+            let elapsedMs = (event.timestamp - downTime) * 1000
+            let durationOk = PlatformBridge.isVoiceOverRunning || elapsedMs < Self.tapMaxMs
+            guard !dragged && travel <= Self.tapSlopPt && durationOk else { return }
+            if let node = node(at: point) {
+                _ = virtualNodeClickHandler?(node, bounds.size)
+                return
+            }
+            _ = onSurfaceTap?(point)
+        }
+
+        override func magnify(with event: NSEvent) {
+            let factor = 1.0 + event.magnification
+            if factor.isFinite && factor > 0 && factor != 1 {
+                onPinchScale?(factor)
+            }
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            let delta = event.scrollingDeltaY
+            guard delta.isFinite && delta != 0 else { return }
+            let factor = max(0.5, min(2.0, 1.0 + (delta * 0.01)))
+            if factor != 1 {
+                onPinchScale?(factor)
+            }
+        }
+
+        private func currentNodes() -> [WorldVirtualNode] {
+            let size = bounds.size
+            guard size.width > 0 && size.height > 0 else { return [] }
+            let nowMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
+            return nodeCache.value(width: size.width, height: size.height, nowMs: nowMs) {
+                virtualNodesProvider?(size) ?? []
+            }
+        }
+
+        private func currentElements() -> [Any] {
+            let nodes = currentNodes()
+            var elements: [Any] = []
+            let host: WorldViewportAccessibilityElement
+            if let existing = hostElement {
+                host = existing
+            } else {
+                host = WorldViewportAccessibilityElement()
+                host.setAccessibilityParent(self)
+                host.setAccessibilityRole(.button)
+                host.setAccessibilityLabel("3D World Viewport")
+                host.surface = self
+                hostElement = host
+            }
+            host.setAccessibilityFrameInParentSpace(bounds)
+            elements.append(host)
+            for node in nodes {
+                if let existing = childElements[node.virtualId] {
+                    existing.setAccessibilityFrameInParentSpace(node.frame)
+                    existing.setAccessibilityLabel(node.label)
+                    elements.append(existing)
+                    continue
+                }
+                let element = WorldAccessibilityElement()
+                element.setAccessibilityParent(self)
+                element.setAccessibilityRole(.button)
+                element.virtualId = node.virtualId
+                element.surface = self
+                element.setAccessibilityFrameInParentSpace(node.frame)
+                element.setAccessibilityLabel(node.label)
+                childElements[node.virtualId] = element
+                elements.append(element)
+            }
+            return elements
+        }
+    }
 #endif
 
 // MARK: - Small helpers

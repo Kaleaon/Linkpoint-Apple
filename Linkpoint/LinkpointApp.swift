@@ -24,7 +24,7 @@
 
 import SwiftUI
 #if os(visionOS) && canImport(RealityKit)
-import RealityKit
+    import RealityKit
 #endif
 
 /// Shared identifiers for visionOS spatial scenes.
@@ -165,56 +165,56 @@ struct LinkpointApp: App {
         }
 
         #if os(visionOS)
-        ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
-            VisionOsImmersiveWorldView(xrController: xrSessionController)
-                .environment(bridge.lifecycleStore)
-                .environment(bridge.cameraDirectorStore)
-        }
+            ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
+                VisionOsImmersiveWorldView(xrController: xrSessionController)
+                    .environment(bridge.lifecycleStore)
+                    .environment(bridge.cameraDirectorStore)
+            }
         #endif
     }
 }
 
 #if os(visionOS)
-/// visionOS `ImmersiveSpace` scene host backed by `XrSessionController` and
-/// `XrCameraRig` head-pose updates.
-private struct VisionOsImmersiveWorldView: View {
-    let xrController: XrSessionController
-    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+    /// visionOS `ImmersiveSpace` scene host backed by `XrSessionController` and
+    /// `XrCameraRig` head-pose updates.
+    private struct VisionOsImmersiveWorldView: View {
+        let xrController: XrSessionController
+        @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
 
-    var body: some View {
-        #if canImport(RealityKit)
-        RealityView { content in
-            let anchor = AnchorEntity(.head)
-            content.add(anchor)
-        } update: { _ in
-            _ = xrController.currentEyeViews()
+        var body: some View {
+            #if canImport(RealityKit)
+                RealityView { content in
+                    let anchor = AnchorEntity(.head)
+                    content.add(anchor)
+                } update: { _ in
+                    _ = xrController.currentEyeViews()
+                }
+                .onAppear {
+                    if xrController.state == .idle {
+                        xrController.probeRuntime()
+                    }
+                    if xrController.state == .ready {
+                        xrController.beginSession()
+                    }
+                }
+                .onDisappear {
+                    if xrController.state == .sessionRunning {
+                        xrController.endSession()
+                    }
+                    if xrController.state == .sessionStopped {
+                        xrController.reset()
+                    }
+                }
+            #else
+                VStack(spacing: 12) {
+                    Text("Linkpoint Spatial World")
+                    Button("Return to Window") {
+                        Task { await dismissImmersiveSpace() }
+                    }
+                }
+            #endif
         }
-        .onAppear {
-            if xrController.state == .idle {
-                xrController.probeRuntime()
-            }
-            if xrController.state == .ready {
-                xrController.beginSession()
-            }
-        }
-        .onDisappear {
-            if xrController.state == .sessionRunning {
-                xrController.endSession()
-            }
-            if xrController.state == .sessionStopped {
-                xrController.reset()
-            }
-        }
-        #else
-        VStack(spacing: 12) {
-            Text("Linkpoint Spatial World")
-            Button("Return to Window") {
-                Task { await dismissImmersiveSpace() }
-            }
-        }
-        #endif
     }
-}
 #endif
 
 /// Root view: login screen until a session is connected, then the

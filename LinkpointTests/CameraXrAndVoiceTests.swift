@@ -242,11 +242,11 @@ final class CameraXrAndVoiceTests: XCTestCase {
     @MainActor
     func testPlatformBridgeIdentityAndDisplayScale() {
         #if os(visionOS)
-        XCTAssertEqual(PlatformBridge.platformName, "visionOS")
+            XCTAssertEqual(PlatformBridge.platformName, "visionOS")
         #elseif os(iOS)
-        XCTAssertEqual(PlatformBridge.platformName, "iOS")
+            XCTAssertEqual(PlatformBridge.platformName, "iOS")
         #elseif os(macOS)
-        XCTAssertEqual(PlatformBridge.platformName, "macOS")
+            XCTAssertEqual(PlatformBridge.platformName, "macOS")
         #endif
         XCTAssertGreaterThan(PlatformBridge.displayScale, 0.0)
         XCTAssertFalse(PlatformBridge.platformVersionString.isEmpty)
@@ -255,13 +255,13 @@ final class CameraXrAndVoiceTests: XCTestCase {
     func testXrRuntimeProbeFactoryAndHeadPoseConversion() {
         let probe = XrRuntimeProbeFactory.makeDefault()
         #if os(visionOS)
-        if case .present(let name) = probe.probe() {
-            XCTAssertFalse(name.isEmpty)
-        } else {
-            XCTFail("Expected VisionOsXrRuntimeProbe to report present on visionOS")
-        }
+            if case .present(let name) = probe.probe() {
+                XCTAssertFalse(name.isEmpty)
+            } else {
+                XCTFail("Expected VisionOsXrRuntimeProbe to report present on visionOS")
+            }
         #else
-        XCTAssertEqual(probe.probe(), .absent)
+            XCTAssertEqual(probe.probe(), .absent)
         #endif
 
         // Identity 4x4 column-major transform in ARKit Y-up space (-Z forward, +Y up)

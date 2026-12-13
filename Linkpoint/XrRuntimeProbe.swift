@@ -46,7 +46,7 @@
 
 import Foundation
 #if os(visionOS) && canImport(ARKit)
-import ARKit
+    import ARKit
 #endif
 
 /// What a runtime probe found. Mirrors the trunk's sealed
@@ -82,24 +82,24 @@ struct NoRuntimeXrProbe: XrRuntimeProbe {
 }
 
 #if os(visionOS)
-/// Concrete visionOS XR runtime probe backed by ARKit's `WorldTrackingProvider`.
-struct VisionOsXrRuntimeProbe: XrRuntimeProbe {
-    static let runtimeDisplayName = "Apple visionOS ARKit/RealityKit"
+    /// Concrete visionOS XR runtime probe backed by ARKit's `WorldTrackingProvider`.
+    struct VisionOsXrRuntimeProbe: XrRuntimeProbe {
+        static let runtimeDisplayName = "Apple visionOS ARKit/RealityKit"
 
-    func probe() -> XrProbeResult {
-        #if canImport(ARKit)
-        if WorldTrackingProvider.isSupported {
-            return .present(runtimeName: Self.runtimeDisplayName)
+        func probe() -> XrProbeResult {
+            #if canImport(ARKit)
+                if WorldTrackingProvider.isSupported {
+                    return .present(runtimeName: Self.runtimeDisplayName)
+                }
+                return .absent(
+                    reason: "ARKit WorldTrackingProvider is not supported on this device",
+                    xrResult: nil
+                )
+            #else
+                return .loaderMissing(reason: "ARKit framework is unavailable in this visionOS build")
+            #endif
         }
-        return .absent(
-            reason: "ARKit WorldTrackingProvider is not supported on this device",
-            xrResult: nil
-        )
-        #else
-        return .loaderMissing(reason: "ARKit framework is unavailable in this visionOS build")
-        #endif
     }
-}
 #endif
 
 /// Selects the honest platform-appropriate `XrRuntimeProbe`:
@@ -107,9 +107,9 @@ struct VisionOsXrRuntimeProbe: XrRuntimeProbe {
 enum XrRuntimeProbeFactory {
     static func makeDefault() -> XrRuntimeProbe {
         #if os(visionOS)
-        return VisionOsXrRuntimeProbe()
+            return VisionOsXrRuntimeProbe()
         #else
-        return NoRuntimeXrProbe()
+            return NoRuntimeXrProbe()
         #endif
     }
 }
