@@ -5,7 +5,7 @@
 import Foundation
 import Observation
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Pure-Swift snapshot of region state fed reactively from `session.region`.
@@ -101,6 +101,7 @@ final class TeleportStore {
         get { teleportSessionStore.localeProvider }
         set { teleportSessionStore.localeProvider = newValue }
     }
+
     /// Last requested teleport target, retained so `retryTeleport()` can
     /// re-execute Home, direct-handle, named-region, or SLurl teleports.
     @ObservationIgnored private var lastTeleportTarget: TeleportTarget?
@@ -594,71 +595,71 @@ final class TeleportStore {
     }
 
     #if canImport(UIKit)
-    /// Asynchronously loads a grid-aware map tile image using `MapSearchTeleportPolicy.tileURL`
-    /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Returns nil when `map-server-url`
-    /// is absent/invalid (never falling back to Second Life tile hosts).
-    func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> UIImage? {
-        if let cached = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel),
-           let image = UIImage(data: cached) {
-            return image
-        }
-        guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel) else {
-            return nil
-        }
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard let http = response as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode),
-                  let image = UIImage(data: data) else {
+        /// Asynchronously loads a grid-aware map tile image using `MapSearchTeleportPolicy.tileURL`
+        /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Returns nil when `map-server-url`
+        /// is absent/invalid (never falling back to Second Life tile hosts).
+        func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> UIImage? {
+            if let cached = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel),
+               let image = UIImage(data: cached) {
+                return image
+            }
+            guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel) else {
                 return nil
             }
-            worldMapTileStore.storeTileData(data, x: x, y: y, zoomLevel: zoomLevel)
-            return image
-        } catch {
-            return nil
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse,
+                      (200 ... 299).contains(http.statusCode),
+                      let image = UIImage(data: data) else {
+                    return nil
+                }
+                worldMapTileStore.storeTileData(data, x: x, y: y, zoomLevel: zoomLevel)
+                return image
+            } catch {
+                return nil
+            }
         }
-    }
 
-    /// Renders a procedural terrain tile for the current region using
-    /// `WorldMapTerrainRenderer.renderTerrainRGBA` and `MapSearchTeleportPolicy.terrainBandColor`.
-    func renderCurrentRegionTerrainTile(tileSize: Int = 64) -> UIImage? {
-        guard !currentRegionTerrainHeights.isEmpty else { return nil }
-        let side = Int(Double(currentRegionTerrainHeights.count).squareRoot())
-        guard side > 0 && side * side <= currentRegionTerrainHeights.count else { return nil }
-        let waterHeight = waterHeightProvider?() ?? 20.0
-        let rgba = WorldMapTerrainRenderer.renderTerrainRGBA(
-            heights: currentRegionTerrainHeights,
-            gridWidth: side,
-            gridHeight: side,
-            waterHeight: waterHeight,
-            tileSize: tileSize
-        )
-        return imageFromRGBA(rgba, width: tileSize, height: tileSize)
-    }
-
-    private func imageFromRGBA(_ rgba: [UInt8], width: Int, height: Int) -> UIImage? {
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        let bytesPerRow = width * 4
-        let data = Data(rgba)
-        guard let provider = CGDataProvider(data: data as CFData),
-              let cgImage = CGImage(
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: bytesPerRow,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo,
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: true,
-                intent: .defaultIntent
-              ) else {
-            return nil
+        /// Renders a procedural terrain tile for the current region using
+        /// `WorldMapTerrainRenderer.renderTerrainRGBA` and `MapSearchTeleportPolicy.terrainBandColor`.
+        func renderCurrentRegionTerrainTile(tileSize: Int = 64) -> UIImage? {
+            guard !currentRegionTerrainHeights.isEmpty else { return nil }
+            let side = Int(Double(currentRegionTerrainHeights.count).squareRoot())
+            guard side > 0 && side * side <= currentRegionTerrainHeights.count else { return nil }
+            let waterHeight = waterHeightProvider?() ?? 20.0
+            let rgba = WorldMapTerrainRenderer.renderTerrainRGBA(
+                heights: currentRegionTerrainHeights,
+                gridWidth: side,
+                gridHeight: side,
+                waterHeight: waterHeight,
+                tileSize: tileSize
+            )
+            return imageFromRGBA(rgba, width: tileSize, height: tileSize)
         }
-        return UIImage(cgImage: cgImage)
-    }
+
+        private func imageFromRGBA(_ rgba: [UInt8], width: Int, height: Int) -> UIImage? {
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+            let bytesPerRow = width * 4
+            let data = Data(rgba)
+            guard let provider = CGDataProvider(data: data as CFData),
+                  let cgImage = CGImage(
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bitsPerPixel: 32,
+                      bytesPerRow: bytesPerRow,
+                      space: colorSpace,
+                      bitmapInfo: bitmapInfo,
+                      provider: provider,
+                      decode: nil,
+                      shouldInterpolate: true,
+                      intent: .defaultIntent
+                  ) else {
+                return nil
+            }
+            return UIImage(cgImage: cgImage)
+        }
     #endif
 
     /// Builds a session-cached fallback page from known online map blocks,

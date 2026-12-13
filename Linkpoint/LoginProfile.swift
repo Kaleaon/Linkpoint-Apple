@@ -32,11 +32,11 @@
 import Foundation
 
 #if DEBUG
-/// The login screen's internal reference code (O3 spec §3, LCARS
-/// study): scoped to DEBUG builds only and not rendered in
-/// production UI (the logo lockup and version line stay the
-/// user-visible header in `LoginView`).
-let loginScreenTitle = "LOGIN · 4010"
+    /// The login screen's internal reference code (O3 spec §3, LCARS
+    /// study): scoped to DEBUG builds only and not rendered in
+    /// production UI (the logo lockup and version line stay the
+    /// user-visible header in `LoginView`).
+    let loginScreenTitle = "LOGIN · 4010"
 #endif
 
 /// The login form's centred-column cap in points (O3 spec §7):
@@ -197,7 +197,8 @@ enum LoginProfileStore {
                 LoginProfile.sanitized(
                     name: $0.name, gridKey: $0.gridKey,
                     customUrl: $0.customUrl, start: $0.start,
-                    lastLoginMs: $0.lastLoginMs)
+                    lastLoginMs: $0.lastLoginMs
+                )
             }
             .sorted { $0.lastLoginMs > $1.lastLoginMs }
             .prefix(maxProfiles)

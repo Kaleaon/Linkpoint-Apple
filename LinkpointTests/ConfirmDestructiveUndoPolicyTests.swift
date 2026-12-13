@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
@@ -33,27 +33,33 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         XCTAssertTrue(delete.message.contains("\"Chair\""))
         XCTAssertEqual(delete.confirmAccessibilityId, "world_action_delete_confirm")
         let account = P.spec(
-            for: .removeSavedAccount, name: "Kal", secondary: "Second Life")
+            for: .removeSavedAccount, name: "Kal", secondary: "Second Life"
+        )
         XCTAssertEqual(
             account.message,
-            "Removes \"Kal\" (Second Life) and any Keystore-encrypted password stored on this device.")
+            "Removes \"Kal\" (Second Life) and any Keystore-encrypted password stored on this device."
+        )
         XCTAssertEqual(account.confirmAccessibilityId, "alt_remove_confirm")
         let audit1 = P.spec(for: .clearMcpAuditLog, count: 1)
         XCTAssertEqual(
             audit1.message,
-            "Permanently removes 1 recorded MCP tool-call audit entry.")
+            "Permanently removes 1 recorded MCP tool-call audit entry."
+        )
         let audit3 = P.spec(for: .clearMcpAuditLog, count: 3)
         XCTAssertEqual(
             audit3.message,
-            "Permanently removes all 3 recorded MCP tool-call audit entries.")
+            "Permanently removes all 3 recorded MCP tool-call audit entries."
+        )
         let bucket = P.spec(for: .clearCacheBucket, name: "Textures")
         XCTAssertEqual(bucket.title, "Clear Textures Cache?")
         XCTAssertEqual(
             P.spec(for: .clearShaderCache).confirmAccessibilityId,
-            "filamat_clear_cache_confirm")
+            "filamat_clear_cache_confirm"
+        )
         XCTAssertEqual(
             P.spec(for: .rotateMcpToken).confirmAccessibilityId,
-            "mcp_rotate_token_confirm")
+            "mcp_rotate_token_confirm"
+        )
     }
 
     func testUndoMessagesAndConstants() {
@@ -62,16 +68,20 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         XCTAssertEqual(P.undoAccessibilityId, "undo_snackbar_action")
         XCTAssertEqual(
             P.undoMessage(for: .deleteContact, name: "Erin"),
-            "Deleted contact \"Erin\"")
+            "Deleted contact \"Erin\""
+        )
         XCTAssertEqual(
             P.undoMessage(for: .clearBugReports, count: 1),
-            "Cleared 1 captured report")
+            "Cleared 1 captured report"
+        )
         XCTAssertEqual(
             P.undoMessage(for: .clearBugReports, count: 4),
-            "Cleared 4 captured reports")
+            "Cleared 4 captured reports"
+        )
         XCTAssertEqual(
             P.undoMessage(for: .resetShapeNeutral),
-            "Reset body shape sliders to neutral")
+            "Reset body shape sliders to neutral"
+        )
         XCTAssertEqual(P.undoTimeout(voiceOverRunning: false), 5.0)
         XCTAssertGreaterThan(P.undoTimeout(voiceOverRunning: true), 5.0)
     }
@@ -95,15 +105,18 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         var gate = ConfirmDestructiveGate()
         XCTAssertEqual(
             gate.request(.deleteWorldObject, targetIsAvatar: true),
-            .avatarNotDeletable)
+            .avatarNotDeletable
+        )
         XCTAssertNil(gate.pending)
         XCTAssertEqual(
             gate.request(.deleteWorldObject, targetIsAvatar: false),
-            .present)
+            .present
+        )
         gate.dismiss()
         XCTAssertEqual(
             gate.request(.deleteAoSet, aoSetCount: 1),
-            .lastAoSetProtected)
+            .lastAoSetProtected
+        )
         XCTAssertNil(gate.pending)
         XCTAssertEqual(gate.request(.deleteAoSet, aoSetCount: 2), .present)
     }
@@ -159,18 +172,26 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         XCTAssertEqual(merged.first?.timestampMs, 300, "snapshot copy wins")
         XCTAssertEqual(
             BugReportUndoMerge.pendingCrashId(
-                merged: merged, snapshotPendingId: "b", currentPendingId: "c"),
-            "b")
+                merged: merged, snapshotPendingId: "b", currentPendingId: "c"
+            ),
+            "b"
+        )
         XCTAssertEqual(
             BugReportUndoMerge.pendingCrashId(
-                merged: merged, snapshotPendingId: "gone", currentPendingId: "c"),
-            "c")
+                merged: merged, snapshotPendingId: "gone", currentPendingId: "c"
+            ),
+            "c"
+        )
         XCTAssertEqual(
             BugReportUndoMerge.pendingCrashId(
-                merged: merged, snapshotPendingId: nil, currentPendingId: nil),
-            "a")
+                merged: merged, snapshotPendingId: nil, currentPendingId: nil
+            ),
+            "a"
+        )
         XCTAssertNil(
             BugReportUndoMerge.pendingCrashId(
-                merged: [], snapshotPendingId: "x", currentPendingId: nil))
+                merged: [], snapshotPendingId: "x", currentPendingId: nil
+            )
+        )
     }
 }

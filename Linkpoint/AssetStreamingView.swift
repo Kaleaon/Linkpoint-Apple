@@ -104,172 +104,172 @@ struct AssetStreamingView: View {
 
     var body: some View {
         Form {
-                Section {
-                    // The U-60 gate line (spec §3.2): the header
-                    // reads the gate state from the snapshot, never
-                    // inferred from the zeros. While the gate is on
-                    // the pending rows show "—" — the queue is
-                    // suppressed, not empty.
-                    if socialChatStore.textModePreferences.noAssetFetch {
-                        Text("Asset fetching off (text mode — U-60)")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus("Asset fetching off, text mode")
-                    }
-                    if let staleLine {
-                        Text(staleLine)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(staleLine)
-                    }
-                    // Rows, in spec §3.1 order. The gate suppresses
-                    // the queue, so the pending rows read "—" while
-                    // it is on; the bytes row is a session counter
-                    // and keeps its value.
-                    LabeledContent("Textures pending") {
-                        Text(countText(gateSuppressed(snapshot?.texturesPending)))
-                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.texturesPending)))
-                    }
-                    LabeledContent("Meshes pending") {
-                        Text(countText(gateSuppressed(snapshot?.meshesPending)))
-                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.meshesPending)))
-                    }
-                    LabeledContent("Materials pending") {
-                        Text(countText(gateSuppressed(snapshot?.materialsPending)))
-                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.materialsPending)))
-                    }
-                    LabeledContent("Sculpts pending") {
-                        Text(countText(gateSuppressed(snapshot?.sculptsPending)))
-                            .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.sculptsPending)))
-                    }
-                    LabeledContent("Bytes downloaded this session") {
-                        Text(countText(snapshot?.bytesDownloadedSession))
-                            .accessibilityLabel(spokenCount(snapshot?.bytesDownloadedSession))
-                    }
-                    LabeledContent("Highest-priority waiting") {
-                        Text(topWaitingText)
-                            .accessibilityLabel(topWaitingText == "—" ? "None" : topWaitingText)
-                    }
-                    LabeledContent("Frame budget") {
-                        Text(budgetText)
-                    }
-                    LabeledContent("On-demand in flight") {
-                        Text(onDemandText)
-                            .accessibilityLabel(onDemandText == "—" ? "Not measured yet" : onDemandText)
-                    }
-                } header: {
-                    Text("ASSET STREAMING")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    // Diagnostics · 5020, card [NET-03-STRM], 1 s poll timer (D-U69-3);
-                    // in M2 textures and sculpts read 0 (K-U69-1), meshes and materials live.
-                    Text(LocalizedStringKey("streaming.status.footer"))
+            Section {
+                // The U-60 gate line (spec §3.2): the header
+                // reads the gate state from the snapshot, never
+                // inferred from the zeros. While the gate is on
+                // the pending rows show "—" — the queue is
+                // suppressed, not empty.
+                if socialChatStore.textModePreferences.noAssetFetch {
+                    Text("Asset fetching off (text mode — U-60)")
                         .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus("Asset fetching off, text mode")
                 }
-                Section {
-                    // Settings NETWORK pointer (spec §9): no new
-                    // rows, no new control — one sentence on the
-                    // bandwidth row's honest line.
-                    LabeledContent("Maximum Bandwidth") {
-                        Text("Disabled")
-                            .foregroundStyle(.secondary)
-                    }
-                    // Bandwidth-adaptation claim pending (spec §5.3).
-                    Text(LocalizedStringKey("streaming.network.bandwidth_note"))
+                if let staleLine {
+                    Text(staleLine)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    LabeledContent("Disk Cache Capacity") {
-                        Text("Displayed budget")
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(LocalizedStringKey("streaming.network.cache_budget_note"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("NETWORK")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    // Settings · 4030 NETWORK — unchanged in M2 until adaptation claim lands.
-                    Text(LocalizedStringKey("streaming.network.footer"))
-                        .linkpointFont(.footnote)
+                        .linkpointPoliteStatus(staleLine)
                 }
-                Section {
-                    // Cache screen pointer (spec §9): pointer
-                    // only, no row change — the rows themselves
-                    // stay NOT CONNECTED until their fetchers are
-                    // wired (U-69 surface, spec §3).
-                    Text(LocalizedStringKey("streaming.cache.status_note"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    // Persistent cache store landed in mirror cycle 75
-                    // (StreamingCache.swift — DiskByteCache + AssetCacheManager,
-                    // per-account Caches root, LRU eviction); fetchers not wired yet.
-                    Text(LocalizedStringKey("streaming.cache.store_note"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("CACHE")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    // Cache · 5010 — store is live; fetch paths are the next claim.
-                    Text(LocalizedStringKey("streaming.cache.footer"))
-                        .linkpointFont(.footnote)
+                // Rows, in spec §3.1 order. The gate suppresses
+                // the queue, so the pending rows read "—" while
+                // it is on; the bytes row is a session counter
+                // and keeps its value.
+                LabeledContent("Textures pending") {
+                    Text(countText(gateSuppressed(snapshot?.texturesPending)))
+                        .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.texturesPending)))
                 }
-                Section {
-                    // On-demand (spec §4): contract-only in M2.
-                    // No drag handle, no "fetch now" button — the
-                    // entry points need the M3 3D view. The honest
-                    // -limit sentence is carried verbatim, so the
-                    // M3 drag hint and tooltip inherit it unchanged.
-                    Text(LocalizedStringKey("streaming.ondemand.limit_note"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text(LocalizedStringKey("streaming.ondemand.availability_note"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    // Mesh/material on-demand is a follow-up (O-U69-3).
-                    Text(LocalizedStringKey("streaming.ondemand.scope_note"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("ON-DEMAND FETCH")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    // M3 streaming pill over 3D viewport bottom edge -> Diagnostics · 5020.
-                    Text(LocalizedStringKey("streaming.ondemand.footer"))
-                        .linkpointFont(.footnote)
+                LabeledContent("Meshes pending") {
+                    Text(countText(gateSuppressed(snapshot?.meshesPending)))
+                        .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.meshesPending)))
                 }
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Streaming capabilities")
-                            .linkpointFont(.headline)
-                            .linkpointHeading(.h3)
-                        Text(LocalizedStringKey("streaming.capabilities.summary"))
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        // Per-frame pump shares one tick with U-68 motion extrapolation
-                        // beside lp_motion_tick() once both base halves land.
-                        Text("\(String(localized: "streaming.capabilities.tick_prefix")) \(renderingSettingsStore.streamingTickStateLabel). \(String(localized: "streaming.capabilities.tick_detail"))")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("CAPABILITIES")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    // §8 C-ABI proposals (lp_streaming_json, lp_streaming_capabilities_json,
-                    // lp_streaming_fetch_now, lp_streaming_tick; freeze firm 152, proposed max 163;
-                    // sibling cycle-28 agent linux-seed header draft).
-                    Text(LocalizedStringKey("streaming.capabilities.footer"))
-                        .linkpointFont(.footnote)
+                LabeledContent("Materials pending") {
+                    Text(countText(gateSuppressed(snapshot?.materialsPending)))
+                        .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.materialsPending)))
                 }
+                LabeledContent("Sculpts pending") {
+                    Text(countText(gateSuppressed(snapshot?.sculptsPending)))
+                        .accessibilityLabel(spokenCount(gateSuppressed(snapshot?.sculptsPending)))
+                }
+                LabeledContent("Bytes downloaded this session") {
+                    Text(countText(snapshot?.bytesDownloadedSession))
+                        .accessibilityLabel(spokenCount(snapshot?.bytesDownloadedSession))
+                }
+                LabeledContent("Highest-priority waiting") {
+                    Text(topWaitingText)
+                        .accessibilityLabel(topWaitingText == "—" ? "None" : topWaitingText)
+                }
+                LabeledContent("Frame budget") {
+                    Text(budgetText)
+                }
+                LabeledContent("On-demand in flight") {
+                    Text(onDemandText)
+                        .accessibilityLabel(onDemandText == "—" ? "Not measured yet" : onDemandText)
+                }
+            } header: {
+                Text("ASSET STREAMING")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                // Diagnostics · 5020, card [NET-03-STRM], 1 s poll timer (D-U69-3);
+                // in M2 textures and sculpts read 0 (K-U69-1), meshes and materials live.
+                Text(LocalizedStringKey("streaming.status.footer"))
+                    .linkpointFont(.footnote)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointSheetChrome(
-                title: "Asset Streaming",
-                embeddedInNavigationStack: embeddedInNavigationStack
-            )
+            Section {
+                // Settings NETWORK pointer (spec §9): no new
+                // rows, no new control — one sentence on the
+                // bandwidth row's honest line.
+                LabeledContent("Maximum Bandwidth") {
+                    Text("Disabled")
+                        .foregroundStyle(.secondary)
+                }
+                // Bandwidth-adaptation claim pending (spec §5.3).
+                Text(LocalizedStringKey("streaming.network.bandwidth_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                LabeledContent("Disk Cache Capacity") {
+                    Text("Displayed budget")
+                        .foregroundStyle(.secondary)
+                }
+                Text(LocalizedStringKey("streaming.network.cache_budget_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("NETWORK")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                // Settings · 4030 NETWORK — unchanged in M2 until adaptation claim lands.
+                Text(LocalizedStringKey("streaming.network.footer"))
+                    .linkpointFont(.footnote)
+            }
+            Section {
+                // Cache screen pointer (spec §9): pointer
+                // only, no row change — the rows themselves
+                // stay NOT CONNECTED until their fetchers are
+                // wired (U-69 surface, spec §3).
+                Text(LocalizedStringKey("streaming.cache.status_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                // Persistent cache store landed in mirror cycle 75
+                // (StreamingCache.swift — DiskByteCache + AssetCacheManager,
+                // per-account Caches root, LRU eviction); fetchers not wired yet.
+                Text(LocalizedStringKey("streaming.cache.store_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("CACHE")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                // Cache · 5010 — store is live; fetch paths are the next claim.
+                Text(LocalizedStringKey("streaming.cache.footer"))
+                    .linkpointFont(.footnote)
+            }
+            Section {
+                // On-demand (spec §4): contract-only in M2.
+                // No drag handle, no "fetch now" button — the
+                // entry points need the M3 3D view. The honest
+                // -limit sentence is carried verbatim, so the
+                // M3 drag hint and tooltip inherit it unchanged.
+                Text(LocalizedStringKey("streaming.ondemand.limit_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                Text(LocalizedStringKey("streaming.ondemand.availability_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                // Mesh/material on-demand is a follow-up (O-U69-3).
+                Text(LocalizedStringKey("streaming.ondemand.scope_note"))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("ON-DEMAND FETCH")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                // M3 streaming pill over 3D viewport bottom edge -> Diagnostics · 5020.
+                Text(LocalizedStringKey("streaming.ondemand.footer"))
+                    .linkpointFont(.footnote)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Streaming capabilities")
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Text(LocalizedStringKey("streaming.capabilities.summary"))
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    // Per-frame pump shares one tick with U-68 motion extrapolation
+                    // beside lp_motion_tick() once both base halves land.
+                    Text("\(String(localized: "streaming.capabilities.tick_prefix")) \(renderingSettingsStore.streamingTickStateLabel). \(String(localized: "streaming.capabilities.tick_detail"))")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("CAPABILITIES")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                // §8 C-ABI proposals (lp_streaming_json, lp_streaming_capabilities_json,
+                // lp_streaming_fetch_now, lp_streaming_tick; freeze firm 152, proposed max 163;
+                // sibling cycle-28 agent linux-seed header draft).
+                Text(LocalizedStringKey("streaming.capabilities.footer"))
+                    .linkpointFont(.footnote)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: "Asset Streaming",
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
     }
 
     /// Pending counts while the U-60 gate is on: nil ("—") —

@@ -5,9 +5,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class HttpResponseCapPolicyTests: XCTestCase {
@@ -47,7 +47,8 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         try HttpResponseCapPolicy.checkDeclaredLength(-1, limit: 64 * 1024)
         try HttpResponseCapPolicy.checkDeclaredLength(64 * 1024, limit: 64 * 1024)
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.checkDeclaredLength(100 * 1024 * 1024, limit: 64 * 1024)) {
+            try HttpResponseCapPolicy.checkDeclaredLength(100 * 1024 * 1024, limit: 64 * 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseCapError,
                            .declaredLengthExceeds(declared: 100 * 1024 * 1024, limit: 64 * 1024))
         }
@@ -65,7 +66,8 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         total = try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 40 * 1024, limit: 40 * 1024)
         XCTAssertEqual(total, 40 * 1024)
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 1, limit: 40 * 1024)) {
+            try HttpResponseCapPolicy.accumulate(total: total, chunkCount: 1, limit: 40 * 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseCapError, .bodyExceeds(limit: 40 * 1024))
         }
     }
@@ -94,12 +96,14 @@ final class HttpResponseCapPolicyTests: XCTestCase {
 
     func testAccumulateRejectsNegativeAndOverflow() {
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.accumulate(total: -1, chunkCount: 1, limit: 1024)) {
+            try HttpResponseCapPolicy.accumulate(total: -1, chunkCount: 1, limit: 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseCapError,
                            .invalidAccumulation(total: -1, chunkCount: 1))
         }
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.accumulate(total: 0, chunkCount: Int.max, limit: 1024)) {
+            try HttpResponseCapPolicy.accumulate(total: 0, chunkCount: Int.max, limit: 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseCapError, .bodyExceeds(limit: 1024))
         }
     }
@@ -136,47 +140,55 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: payload, domain: .loginXmlRpc))
         XCTAssertTrue(HttpResponseCapPolicy.accepts(bodyBytes: payload, domain: .seedCapability))
         XCTAssertFalse(HttpResponseCapPolicy.accepts(
-            bodyBytes: 16 * 1024 * 1024 + 1, domain: .loginXmlRpc))
+            bodyBytes: 16 * 1024 * 1024 + 1, domain: .loginXmlRpc
+        ))
     }
 
     func testTypedTooLargeMapping506() {
         let declared = HttpResponseCapError.declaredLengthExceeds(
-            declared: 200_000, limit: 64 * 1024).tooLarge
+            declared: 200_000, limit: 64 * 1024
+        ).tooLarge
         XCTAssertEqual(declared?.kind, .declaredLength)
         XCTAssertEqual(declared?.maxBytes, 64 * 1024)
         XCTAssertEqual(declared?.declaredLength, 200_000)
         XCTAssertEqual(declared?.message,
-            "HTTP response body length 200000 exceeds limit of 65536 bytes")
+                       "HTTP response body length 200000 exceeds limit of 65536 bytes")
         let streaming = HttpResponseCapError.bodyExceeds(limit: 64 * 1024).tooLarge
         XCTAssertEqual(streaming?.declaredLength, -1)
         XCTAssertEqual(streaming?.message,
-            "HTTP response body exceeded limit of 65536 bytes")
+                       "HTTP response body exceeded limit of 65536 bytes")
         let cached = HttpResponseCapError.cachedBodyExceeds(
-            size: 1025, limit: 1024).tooLarge
+            size: 1025, limit: 1024
+        ).tooLarge
         XCTAssertEqual(cached?.kind, .cached)
         XCTAssertEqual(cached?.message,
-            "Cached HTTP response body (1025 bytes) exceeds limit of 1024 bytes")
+                       "Cached HTTP response body (1025 bytes) exceeds limit of 1024 bytes")
         XCTAssertNil(HttpResponseCapError.negativeCap(-1).tooLarge)
     }
 
     func testChunkedGuard506() throws {
         try HttpResponseCapPolicy.checkChunk(chunkSize: 1024, total: 0, limit: 1024)
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.checkChunk(chunkSize: 1025, total: 0, limit: 1024)) {
+            try HttpResponseCapPolicy.checkChunk(chunkSize: 1025, total: 0, limit: 1024)
+        ) {
             XCTAssertEqual($0 as? HttpResponseTooLarge,
                            HttpResponseTooLarge(kind: .chunked, maxBytes: 1024))
         }
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.checkChunk(chunkSize: 1, total: 1024, limit: 1024))
+            try HttpResponseCapPolicy.checkChunk(chunkSize: 1, total: 1024, limit: 1024)
+        )
         XCTAssertThrowsError(
-            try HttpResponseCapPolicy.checkChunk(chunkSize: -1, total: 0, limit: 1024))
+            try HttpResponseCapPolicy.checkChunk(chunkSize: -1, total: 0, limit: 1024)
+        )
     }
 
     func testLoginFailureMapping506() {
         for kind in [HttpResponseTooLarge.Kind.declaredLength, .chunked] {
             let failure = HttpResponseCapPolicy.loginFailure(
                 for: HttpResponseTooLarge(
-                    kind: kind, maxBytes: 64 * 1024, declaredLength: 200_000))
+                    kind: kind, maxBytes: 64 * 1024, declaredLength: 200_000
+                )
+            )
             XCTAssertEqual(failure.code, "response_too_large")
             XCTAssertEqual(failure.reason, "response_too_large")
             XCTAssertFalse(failure.mfaRequired)
@@ -185,9 +197,11 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         }
         let full = HttpResponseCapPolicy.loginFailure(
             for: HttpResponseTooLarge(
-                kind: .streaming, maxBytes: 16 * 1024 * 1024))
+                kind: .streaming, maxBytes: 16 * 1024 * 1024
+            )
+        )
         XCTAssertEqual(full.message,
-            "The login server's response exceeded the maximum supported size (16 MiB).")
+                       "The login server's response exceeded the maximum supported size (16 MiB).")
     }
 
     func testFormatByteLimit506() {

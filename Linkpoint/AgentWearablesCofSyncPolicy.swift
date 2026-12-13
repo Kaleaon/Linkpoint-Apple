@@ -33,11 +33,11 @@ enum AgentWearablesCofSyncPolicy {
     static let assetClothing = 5
     static let assetObject = 6
     static let assetBodyPart = 13
-    static let assetLink = 24        // AT_LINK
+    static let assetLink = 24 // AT_LINK
     static let invTypeWearable = 18
-    static let wearableEntryBytes = 33  // itemId 16 + assetId 16 + type 1
+    static let wearableEntryBytes = 33 // itemId 16 + assetId 16 + type 1
     static let serialResetValue: Int64 = 1
-    static let disabledChipForegroundAlpha = 0.38  // was fg @ 0.42
+    static let disabledChipForegroundAlpha = 0.38 // was fg @ 0.42
 
     // Slot codes 0...16 as cycle 420. rlvaName = Android enum
     // name lowercased (Models.kt: name.lowercase()).
@@ -112,7 +112,8 @@ enum AgentWearablesCofSyncPolicy {
             inferred = assetLink
         }
         return .synthesized(
-            assetType: inferred, assetIdKnown: wornAssetIdKnown)
+            assetType: inferred, assetIdKnown: wornAssetIdKnown
+        )
     }
 
     // createInventoryLink now routes through InventoryRepository

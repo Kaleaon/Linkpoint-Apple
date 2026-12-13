@@ -76,7 +76,6 @@
 import Foundation
 
 public enum InventoryRecordSkipPolicy {
-
     // MARK: - Pinned strings (from the Android diff)
 
     public static let telemetryCategory = "inventory"
@@ -211,7 +210,7 @@ public enum InventoryRecordSkipPolicy {
             }
             var surviving: [ItemRecord] = []
             for item in record.items ?? [] {
-                guard item.isMap, let _ = item.itemID else {
+                guard item.isMap, item.itemID != nil else {
                     skippedRecords += 1
                     continue
                 }
@@ -230,7 +229,8 @@ public enum InventoryRecordSkipPolicy {
             ? Telemetry(category: telemetryCategory,
                         code: telemetryCode,
                         message: telemetryMessage(
-                            skippedRecords: skippedRecords))
+                            skippedRecords: skippedRecords
+                        ))
             : nil
         let errorMessage = itemsByFolder[requestedFolderID] == nil
             ? requestedFolderMissingMessage : nil

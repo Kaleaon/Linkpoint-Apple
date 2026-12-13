@@ -83,7 +83,6 @@ import Foundation
 /// (c)+(d)) — the Swift mirror of the trunk water.mat
 /// normal-map branch.
 enum WaterMaterialScroll {
-
     /// The phase-time factor: `t = uTime * 0.5`
     /// (water.mat; the draw pool's phase time).
     static let timeFactor: Float = 0.5
@@ -159,7 +158,8 @@ enum WaterMaterialScroll {
                     + waveDir1[0] * t * littleBCoefficient,
                 worldXY[1] * littleBScale.y
                     + waveDir1[1] * t * littleBCoefficient,
-            ])
+            ]
+        )
     }
 
     /// The analytic-fallback boundary: the scroll
@@ -181,6 +181,7 @@ enum WaterMaterialScroll {
             worldXY: worldXY,
             uTime: uniforms.timeSeconds,
             waveDir1: uniforms.waveDir1,
-            waveDir2: uniforms.waveDir2)
+            waveDir2: uniforms.waveDir2
+        )
     }
 }

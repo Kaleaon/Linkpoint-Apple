@@ -193,7 +193,8 @@ enum TextureBlockCompression {
         let (expectedInput, o2) = px.multipliedReportingOverflow(by: 4)
         guard !o1, !o2, Int64(rgbaTopDown.count) == expectedInput else { return nil }
         guard let levels = compressor.compressMipChain(
-            rgbaTopDown: rgbaTopDown, width: width, height: height, format: format),
+                  rgbaTopDown: rgbaTopDown, width: width, height: height, format: format
+              ),
               levels.count == TextureCompressionBytes.mipLevelCount(width: width, height: height)
         else { return nil }
         var w = width
@@ -299,13 +300,13 @@ enum CompressedTextureCacheCodec {
         var levels: [[UInt8]] = []
         var w = width
         var h = height
-        for _ in 0..<levelCount {
+        for _ in 0 ..< levelCount {
             guard let lenRaw = read32() else { return nil }
             let len = Int(lenRaw)
             guard len > 0,
                   Int64(len) == format.mipLevelBytes(width: w, height: h),
                   offset + len <= bytes.count else { return nil }
-            levels.append(Array(bytes[offset..<(offset + len)]))
+            levels.append(Array(bytes[offset ..< (offset + len)]))
             offset += len
             w = max(w / 2, 1)
             h = max(h / 2, 1)
@@ -315,7 +316,8 @@ enum CompressedTextureCacheCodec {
             width: width, height: height,
             hasAlpha: flags & 1 != 0, levels: levels,
             isFullyTransparent: flags & 2 != 0,
-            isPreviewMip: flags & 4 != 0, pixelFormat: format)
+            isPreviewMip: flags & 4 != 0, pixelFormat: format
+        )
     }
 
     private static func appendLE16(_ value: UInt16, to out: inout [UInt8]) {

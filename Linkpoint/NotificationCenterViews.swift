@@ -73,22 +73,17 @@ struct NotificationCenterDrawerView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Toggle(isOn: Binding(
-                    get: { socialChatStore.notificationDoNotDisturb },
-                    set: { socialChatStore.setNotificationDoNotDisturb($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Do Not Disturb")
-                            .linkpointFont(.subheadline)
-                            .fontWeight(.semibold)
-                        Text("Suppresses offer and dialog banners. Security warnings always remain visible.")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                AccessibleSwitchRow(
+                    title: "Do Not Disturb",
+                    isOn: Binding(
+                        get: { socialChatStore.notificationDoNotDisturb },
+                        set: { socialChatStore.setNotificationDoNotDisturb($0) }
+                    ),
+                    summary: "Suppresses offer and dialog banners. Security warnings always remain visible.",
+                    accessibilityIdentifier: "notification_dnd_toggle"
+                )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .accessibilityIdentifier("notification_dnd_toggle")
 
                 Picker("Notification Filter", selection: $selectedTab) {
                     ForEach(tabs, id: \.self) { tab in
@@ -177,7 +172,8 @@ private struct NotificationCardRowView: View {
             return NotificationCenterPolicy.scriptDialogRefId(
                 objectId: dialog.objectId.uuidString,
                 channel: dialog.channel,
-                receivedAt: receivedMs) == ref
+                receivedAt: receivedMs
+            ) == ref
         }
     }
 
@@ -241,7 +237,7 @@ private struct NotificationCardRowView: View {
         }
         .padding(12)
         .background(
-            (item.requiresCaution ? Color.red.opacity(0.10) : Color.secondary.opacity(0.10)),
+            item.requiresCaution ? Color.red.opacity(0.10) : Color.secondary.opacity(0.10),
             in: RoundedRectangle(cornerRadius: 12)
         )
         .opacity(item.isHistory ? 0.65 : 1.0)

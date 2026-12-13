@@ -130,8 +130,8 @@ struct ResidentProfileSheet: View {
                 Section(isSelf ? "Groups (\(sharedGroups.count))" : "Shared Groups (\(sharedGroups.count))") {
                     if sharedGroups.isEmpty {
                         Text(isSelf
-                             ? "No group memberships loaded yet."
-                             : "No shared group activity observed in this session.")
+                            ? "No group memberships loaded yet."
+                            : "No shared group activity observed in this session.")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(sharedGroups) { group in

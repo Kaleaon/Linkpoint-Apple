@@ -3,13 +3,12 @@
 // UNVERIFIED-ON-APPLE: no Xcode here, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AntiAliasingGraphicsSettingsTests: XCTestCase {
-
     func testKeysLabelsAndByKeyFallback() {
         XCTAssertEqual(AntiAliasingMode.allCases.map(\.key),
                        ["none", "fxaa", "taa", "msaa_4x"])
@@ -50,7 +49,8 @@ final class AntiAliasingGraphicsSettingsTests: XCTestCase {
         var snap = GraphicsPreset.mid.toSnapshot()
         snap.antiAliasingMode = .msaa4x
         let encoded = SavedGraphicsPresetCodec.encode(
-            [SavedGraphicsPreset(name: "Photo", snapshot: snap)])
+            [SavedGraphicsPreset(name: "Photo", snapshot: snap)]
+        )
         XCTAssertTrue(encoded.contains("\"aa\""))
         let decoded = SavedGraphicsPresetCodec.decode(encoded)
         XCTAssertEqual(decoded.count, 1)
@@ -82,17 +82,20 @@ final class AntiAliasingGraphicsSettingsTests: XCTestCase {
 
     func testThrottleForcesTaaOffMsaaOneFxaaStays() {
         let taa = WorldRenderOptimization.resolveAntiAliasing(
-            mode: .taa, thermalTier: .throttled)
+            mode: .taa, thermalTier: .throttled
+        )
         XCTAssertEqual(taa.effectiveMode, .fxaa)
         XCTAssertFalse(taa.taaEnabled)
         XCTAssertTrue(taa.fxaaEnabled)
         XCTAssertEqual(taa.reason, .thermalThrottled)
         let msaa = WorldRenderOptimization.resolveAntiAliasing(
-            mode: .msaa4x, thermalTier: .throttled)
+            mode: .msaa4x, thermalTier: .throttled
+        )
         XCTAssertEqual(msaa.msaaSamples, 1)
         XCTAssertEqual(msaa.effectiveMode, .fxaa)
         let fxaa = WorldRenderOptimization.resolveAntiAliasing(
-            mode: .fxaa, thermalTier: .throttled)
+            mode: .fxaa, thermalTier: .throttled
+        )
         XCTAssertEqual(fxaa.effectiveMode, .fxaa)
         XCTAssertTrue(fxaa.fxaaEnabled)
     }
@@ -102,39 +105,48 @@ final class AntiAliasingGraphicsSettingsTests: XCTestCase {
         // battery / Low Power Mode / throttle, one gate.
         for profile in [
             WorldRenderOptimization.resolveAntiAliasing(
-                mode: .taa, batterySaverEnabled: true),
+                mode: .taa, batterySaverEnabled: true
+            ),
             WorldRenderOptimization.resolveAntiAliasing(
-                mode: .taa, lowPowerModeEnabled: true),
+                mode: .taa, lowPowerModeEnabled: true
+            ),
             WorldRenderOptimization.resolveAntiAliasing(
-                mode: .taa, thermalTier: .throttled),
+                mode: .taa, thermalTier: .throttled
+            ),
         ] {
             XCTAssertEqual(profile.effectiveMode, .fxaa)
             XCTAssertFalse(profile.taaEnabled)
             XCTAssertEqual(profile.msaaSamples, 1)
         }
         XCTAssertEqual(WorldRenderOptimization.resolveAntiAliasing(
-            mode: .msaa4x, batterySaverEnabled: true).reason, .batterySaver)
+            mode: .msaa4x, batterySaverEnabled: true
+        ).reason, .batterySaver)
         XCTAssertEqual(WorldRenderOptimization.resolveAntiAliasing(
-            mode: .msaa4x, lowPowerModeEnabled: true).reason, .lowPowerMode)
+            mode: .msaa4x, lowPowerModeEnabled: true
+        ).reason, .lowPowerMode)
         let userOff = WorldRenderOptimization.resolveAntiAliasing(
             mode: .none, batterySaverEnabled: true,
             lowPowerModeEnabled: true, thermalTier: .throttled,
-            isSceneActive: false)
+            isSceneActive: false
+        )
         XCTAssertEqual(userOff.reason, .userOff)
     }
 
     func testPreThrottleCapsTaaOnlyAndInactiveSceneOff() {
         let capped = WorldRenderOptimization.resolveAntiAliasing(
-            mode: .taa, thermalTier: .preThrottle)
+            mode: .taa, thermalTier: .preThrottle
+        )
         XCTAssertEqual(capped.effectiveMode, .fxaa)
         XCTAssertEqual(capped.reason, .thermalPreThrottleCap)
         let msaa = WorldRenderOptimization.resolveAntiAliasing(
-            mode: .msaa4x, thermalTier: .preThrottle)
+            mode: .msaa4x, thermalTier: .preThrottle
+        )
         XCTAssertEqual(msaa.effectiveMode, .msaa4x)
         XCTAssertEqual(msaa.msaaSamples, 4)
         XCTAssertEqual(msaa.reason, .none)
         let background = WorldRenderOptimization.resolveAntiAliasing(
-            mode: .taa, isSceneActive: false)
+            mode: .taa, isSceneActive: false
+        )
         XCTAssertEqual(background.effectiveMode, .none)
         XCTAssertEqual(background.msaaSamples, 1)
         XCTAssertEqual(background.reason, .sceneInactive)

@@ -58,7 +58,6 @@ import Foundation
 /// (`uRefractionMap`) — the trunk's `clampLinearSampler`,
 /// translated to the Filament-on-Metal seam.
 enum RefractionMapSampler {
-
     /// Minification filter: LINEAR. The refraction target is a
     /// single-level offscreen texture with no mipmap chain, so
     /// there is nothing to mipmap-filter — LINEAR_MIPMAP_LINEAR

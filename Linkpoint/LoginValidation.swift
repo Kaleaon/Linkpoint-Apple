@@ -44,8 +44,7 @@ enum LoginFormValidator {
         }
         if input.customStartMode
             && !input.customStartInput.isEmpty
-            && input.selectedDestination == nil
-        {
+            && input.selectedDestination == nil {
             return .invalidCustomStart
         }
         return nil

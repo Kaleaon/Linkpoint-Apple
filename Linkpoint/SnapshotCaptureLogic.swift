@@ -7,7 +7,7 @@
 
 import Foundation
 #if canImport(FoundationXML)
-import FoundationXML
+    import FoundationXML
 #endif
 
 // MARK: - Upload Quote & Status Models
@@ -78,7 +78,6 @@ struct SnapshotConfirmServerResponse: Equatable {
 /// Pure-Swift framing geometry, power-of-two upload sizing, naming/description
 /// clamping, and ISO 15444-1 JP2->J2C codestream extraction helpers.
 enum SnapshotCaptureLogic {
-
     static let maxNameLength = SnapshotPreviewPolicy.maxNameLength
     static let maxDescriptionLength = SnapshotPreviewPolicy.maxDescriptionLength
     static let photoAlbumTypeDefault = SnapshotPreviewPolicy.photoAlbumTypeDefault
@@ -248,9 +247,9 @@ enum SnapshotCaptureLogic {
                 | (UInt64(bytes[offset + 2]) << 8)
                 | UInt64(bytes[offset + 3])
             let isJp2c = bytes[offset + 4] == 0x6A // 'j'
-                && bytes[offset + 5] == 0x70       // 'p'
-                && bytes[offset + 6] == 0x32       // '2'
-                && bytes[offset + 7] == 0x63       // 'c'
+                && bytes[offset + 5] == 0x70 // 'p'
+                && bytes[offset + 6] == 0x32 // '2'
+                && bytes[offset + 7] == 0x63 // 'c'
 
             let headerSize: Int
             let boxEnd: Int
@@ -260,7 +259,7 @@ enum SnapshotCaptureLogic {
             } else if lbox == 1 {
                 guard offset + 16 <= bytes.count else { return nil }
                 var xlbox: UInt64 = 0
-                for i in 0..<8 {
+                for i in 0 ..< 8 {
                     xlbox = (xlbox << 8) | UInt64(bytes[offset + 8 + i])
                 }
                 guard xlbox >= 16, xlbox <= UInt64(bytes.count - offset) else { return nil }
@@ -281,7 +280,7 @@ enum SnapshotCaptureLogic {
                       bytes[payloadStart + 3] == 0x51 else {
                     return nil
                 }
-                return Data(bytes[payloadStart..<boxEnd])
+                return Data(bytes[payloadStart ..< boxEnd])
             }
 
             offset = boxEnd
@@ -296,7 +295,6 @@ enum SnapshotCaptureLogic {
 /// Pure-Swift LLSD XML serializer & parser for Second Life's two-step
 /// `NewFileAgentInventory` snapshot upload protocol.
 enum SnapshotLlsdCodec {
-
     static let llsdXmlContentType = "application/llsd+xml"
     static let octetStreamContentType = "application/octet-stream"
 
@@ -420,7 +418,7 @@ enum SnapshotLlsdCodec {
 
     private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
         private static let scalarTags: Set<String> = [
-            "string", "integer", "real", "uuid", "uri", "boolean", "date"
+            "string", "integer", "real", "uuid", "uri", "boolean", "date",
         ]
 
         var foundRootMap = false

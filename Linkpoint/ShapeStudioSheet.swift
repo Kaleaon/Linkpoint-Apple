@@ -564,7 +564,7 @@ private struct ShapeSliderRow: View {
         AccessibleLabeledSlider(
             label: spec.label,
             value: $value,
-            range: 0...1,
+            range: 0 ... 1,
             unit: .percent,
             enabled: enabled
         )

@@ -221,7 +221,7 @@ public struct IncomingVoiceCallLifecycle482: Equatable, Sendable {
         guard call.hasInlineCredentials else { return [] }
         ringing = nil
         return [.accepted(call, channelUri: call.channelUri,
-                           credentials: call.channelCredentials, label: call.label)]
+                          credentials: call.channelCredentials, label: call.label)]
     }
 
     public var acceptNeedsCredentialResolution: Bool {
@@ -243,7 +243,7 @@ public struct IncomingVoiceCallLifecycle482: Equatable, Sendable {
         }
         ringing = nil
         return [.accepted(call, channelUri: resolved.channelUri,
-                           credentials: resolved.credentials, label: call.label)]
+                          credentials: resolved.credentials, label: call.label)]
     }
 
     public mutating func reject(callId: String? = nil) -> [IncomingVoiceCallEvent482] {

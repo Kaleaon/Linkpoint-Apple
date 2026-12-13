@@ -3,9 +3,9 @@
 // UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryFetchFallbackPolicyTests: XCTestCase {
@@ -47,7 +47,7 @@ final class InventoryFetchFallbackPolicyTests: XCTestCase {
     }
 
     func testBatchesBeyond255WithoutTruncation() {
-        let folders = (0..<600).map { "f\($0)" }
+        let folders = (0 ..< 600).map { "f\($0)" }
         let batches = P.udpBatches(req(folders, sort: 3))
         XCTAssertEqual(batches.map(\.folderIds.count), [255, 255, 90])
         XCTAssertEqual(batches.flatMap(\.folderIds), folders)
@@ -80,7 +80,7 @@ final class InventoryFetchFallbackPolicyTests: XCTestCase {
 
     func testProbeFailureReopensAndLeaseExpiry() {
         var breaker = AisCircuitBreaker()
-        for i in 0..<3 { breaker.recordFailure(now: Double(i)) }
+        for i in 0 ..< 3 { breaker.recordFailure(now: Double(i)) }
         XCTAssertEqual(breaker.admit(now: 100), .probe)
         XCTAssertTrue(breaker.recordFailure(now: 101))
         XCTAssertEqual(breaker.admit(now: 120),
@@ -161,7 +161,7 @@ final class InventoryFetchFallbackPolicyTests: XCTestCase {
 
     func testOpenBreakerRoutesStraightToUdp() {
         var c = InventoryFetchCoordinator()
-        for i in 0..<3 {
+        for i in 0 ..< 3 {
             let t = c.begin(req(["f\(i)"]), now: Double(i)).ticket!
             _ = c.aisFailed(t, request: req(["f\(i)"]),
                             failure: .transport, now: Double(i))

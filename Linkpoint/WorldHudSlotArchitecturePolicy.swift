@@ -196,7 +196,7 @@ struct TopCenterBannerInputs: Equatable {
     var renderFallbackVisible = false
     var autopilotWaypointActive = false
     var autopilotActive = false
-    var captureStatus: String? = nil
+    var captureStatus: String?
 }
 
 enum WorldHudBannerQueue {
@@ -292,7 +292,7 @@ struct WorldToolsVisibility: Equatable {
     var poserEnabled = false
     var minimapVisible = false
     var aoEnabled = false
-    var aoSlotShortLabel: String? = nil
+    var aoSlotShortLabel: String?
     var statsVisible = false
     var developerMode = false
     var rlvaEnabled = false
@@ -311,7 +311,7 @@ struct WorldToolItem: Equatable {
     var section: WorldToolsSection
     var label: String
     var identifier: String
-    var moreDestination: MoreDestination? = nil
+    var moreDestination: MoreDestination?
 }
 
 enum WorldToolsSheetModel {
@@ -403,11 +403,12 @@ enum CamSheetModel {
     // Hover height: single canonical location, range -0.5...0.5 m,
     // snap-to-zero inside 0.015, reset enabled beyond 0.004,
     // +/- step 0.01 with immediate sync.
-    static let hoverRange: ClosedRange<Double> = -0.5...0.5
+    static let hoverRange: ClosedRange<Double> = -0.5 ... 0.5
     static func snappedHover(_ value: Double) -> Double {
         let clamped = min(max(value, hoverRange.lowerBound), hoverRange.upperBound)
         return abs(clamped) < 0.015 ? 0 : clamped
     }
+
     static func hoverResetEnabled(_ value: Double) -> Bool { abs(value) > 0.004 }
     static func steppedHover(_ value: Double, direction: Int) -> Double {
         snappedHover(value + (direction < 0 ? -0.01 : 0.01))

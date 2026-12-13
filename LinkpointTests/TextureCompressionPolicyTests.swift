@@ -4,13 +4,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class TextureCompressionPolicyTests: XCTestCase {
-
     private struct FakeCompressor: TextureBlockCompressor {
         var corruptLevel = false
         var dropLastLevel = false
@@ -23,7 +22,7 @@ final class TextureCompressionPolicyTests: XCTestCase {
             var level = 0
             while true {
                 let size = Int(format.mipLevelBytes(width: w, height: h))
-                out.append((0..<size).map { UInt8(($0 + level + Int(format.wireId)) & 0xFF) })
+                out.append((0 ..< size).map { UInt8(($0 + level + Int(format.wireId)) & 0xFF) })
                 if w <= 1 && h <= 1 { break }
                 w = max(w / 2, 1)
                 h = max(h / 2, 1)
@@ -95,23 +94,27 @@ final class TextureCompressionPolicyTests: XCTestCase {
     func testCodecRoundTripPreservesMetadataAndBytes() {
         let levels = FakeCompressor().compressMipChain(
             rgbaTopDown: [UInt8](repeating: 0, count: 16 * 16 * 4),
-            width: 16, height: 16, format: .astc4x4)!
+            width: 16, height: 16, format: .astc4x4
+        )!
         let original = CompressedTextureData(
             width: 16, height: 16, hasAlpha: true, levels: levels,
-            isFullyTransparent: false, isPreviewMip: true, pixelFormat: .astc4x4)
+            isFullyTransparent: false, isPreviewMip: true, pixelFormat: .astc4x4
+        )
         let encoded = CompressedTextureCacheCodec.encode(original)
         XCTAssertNotNil(encoded)
-        XCTAssertEqual(Array(encoded![0..<4]), Array("LPTC".utf8))
+        XCTAssertEqual(Array(encoded![0 ..< 4]), Array("LPTC".utf8))
         XCTAssertEqual(CompressedTextureCacheCodec.decode(encoded!), original)
     }
 
     func testCodecRejectsCorruption() {
         let levels = FakeCompressor().compressMipChain(
             rgbaTopDown: [UInt8](repeating: 0, count: 8 * 8 * 4),
-            width: 8, height: 8, format: .etc2Rgb8)!
+            width: 8, height: 8, format: .etc2Rgb8
+        )!
         let original = CompressedTextureData(
             width: 8, height: 8, hasAlpha: false, levels: levels,
-            isFullyTransparent: false, isPreviewMip: false, pixelFormat: .etc2Rgb8)
+            isFullyTransparent: false, isPreviewMip: false, pixelFormat: .etc2Rgb8
+        )
         let encoded = CompressedTextureCacheCodec.encode(original)!
         var wrongVersion = encoded
         wrongVersion[4] = UInt8(CompressedTextureCacheCodec.formatVersion + 1)
@@ -129,33 +132,41 @@ final class TextureCompressionPolicyTests: XCTestCase {
     func testCodecRefusesUncompressedAndMalformedLevels() {
         let rgba = CompressedTextureData(
             width: 4, height: 4, hasAlpha: false, levels: [[UInt8](repeating: 0, count: 64)],
-            isFullyTransparent: false, isPreviewMip: false, pixelFormat: .rgba8)
+            isFullyTransparent: false, isPreviewMip: false, pixelFormat: .rgba8
+        )
         XCTAssertNil(CompressedTextureCacheCodec.encode(rgba))
         // Level size the decoder would reject must not encode.
         let bad = CompressedTextureData(
             width: 8, height: 8, hasAlpha: false,
             levels: [[UInt8](repeating: 0, count: 7)],
-            isFullyTransparent: false, isPreviewMip: false, pixelFormat: .etc2Rgb8)
+            isFullyTransparent: false, isPreviewMip: false, pixelFormat: .etc2Rgb8
+        )
         XCTAssertNil(CompressedTextureCacheCodec.encode(bad))
     }
 
     func testValidatedCompressionSeam() {
         let input = [UInt8](repeating: 0, count: 16 * 16 * 4)
         let ok = TextureBlockCompression.compressValidated(
-            FakeCompressor(), rgbaTopDown: input, width: 16, height: 16, format: .etc2Rgb8)
+            FakeCompressor(), rgbaTopDown: input, width: 16, height: 16, format: .etc2Rgb8
+        )
         XCTAssertEqual(ok?.count, 5)
         XCTAssertNil(TextureBlockCompression.compressValidated(
-            FakeCompressor(), rgbaTopDown: input, width: 16, height: 16, format: .rgba8))
+            FakeCompressor(), rgbaTopDown: input, width: 16, height: 16, format: .rgba8
+        ))
         XCTAssertNil(TextureBlockCompression.compressValidated(
             FakeCompressor(), rgbaTopDown: Array(input.dropLast()),
-            width: 16, height: 16, format: .etc2Rgb8))
+            width: 16, height: 16, format: .etc2Rgb8
+        ))
         XCTAssertNil(TextureBlockCompression.compressValidated(
             FakeCompressor(corruptLevel: true), rgbaTopDown: input,
-            width: 16, height: 16, format: .etc2Rgb8))
+            width: 16, height: 16, format: .etc2Rgb8
+        ))
         XCTAssertNil(TextureBlockCompression.compressValidated(
             FakeCompressor(dropLastLevel: true), rgbaTopDown: input,
-            width: 16, height: 16, format: .etc2Rgb8))
+            width: 16, height: 16, format: .etc2Rgb8
+        ))
         XCTAssertNil(TextureBlockCompression.compressValidated(
-            FakeCompressor(), rgbaTopDown: [], width: 0, height: 16, format: .etc2Rgb8))
+            FakeCompressor(), rgbaTopDown: [], width: 0, height: 16, format: .etc2Rgb8
+        ))
     }
 }

@@ -11,26 +11,27 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DesignPackShellsTests: XCTestCase {
-
     // MARK: - §0. Tabs
 
     func testTabsAreSixInTrunkOrder() {
         XCTAssertEqual(DesignPackTab.allCases.count, 6)
         XCTAssertEqual(
             DesignPackTab.allCases.map(\.rawValue),
-            ["chat", "people", "radar", "map", "world", "more"])
+            ["chat", "people", "radar", "map", "world", "more"]
+        )
     }
 
     func testTabLabelsAreVerbatim() {
         XCTAssertEqual(
             DesignPackTab.allCases.map(\.label),
-            ["Chat", "People", "Radar", "Map", "World", "More"])
+            ["Chat", "People", "Radar", "Map", "World", "More"]
+        )
     }
 
     func testTabSymbolsAreDistinctAndPinned() {
@@ -38,7 +39,8 @@ final class DesignPackShellsTests: XCTestCase {
             DesignPackTab.allCases.map(\.systemImage),
             ["message.fill", "person.2.fill",
              "antenna.radiowaves.left.and.right", "map.fill",
-             "cube.fill", "ellipsis"])
+             "cube.fill", "ellipsis"]
+        )
     }
 
     func testTabIdentifiersMirrorAndroidTestTags() {
@@ -81,7 +83,8 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(CrtScanlineOverlayStyle.radiusFactor, 0.78)
         XCTAssertEqual(
             CrtScanlineOverlayStyle.overlayIdentifier,
-            "pipboy_crt_scanline_overlay")
+            "pipboy_crt_scanline_overlay"
+        )
     }
 
     func testCrtPreferenceDefaultsTrueAndPersists() {
@@ -140,7 +143,8 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(PipBoyShellStyle.railIdentifier, "shell_pipboy_rail")
         XCTAssertEqual(PipBoyShellStyle.topTabsIdentifier, "shell_pipboy_top_tabs")
         XCTAssertEqual(
-            PipBoyShellStyle.telemetryBarIdentifier, "shell_pipboy_telemetry_bar")
+            PipBoyShellStyle.telemetryBarIdentifier, "shell_pipboy_telemetry_bar"
+        )
     }
 
     // MARK: - §2. Stargate style
@@ -162,17 +166,21 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(StargateShellStyle.chevronTipMaxFraction, 0.25)
         XCTAssertEqual(
             StargateShellStyle.segmentWidth(totalWidth: 100),
-            64.0 / 7.0, accuracy: 0.001)
+            64.0 / 7.0, accuracy: 0.001
+        )
         XCTAssertEqual(StargateShellStyle.segmentWidth(totalWidth: 10), 8)
     }
 
     func testStargateChevronStates() {
         XCTAssertEqual(
-            StargateShellStyle.chevronState(index: 2, activeIndex: 2), .locked)
+            StargateShellStyle.chevronState(index: 2, activeIndex: 2), .locked
+        )
         XCTAssertEqual(
-            StargateShellStyle.chevronState(index: 0, activeIndex: 2), .engaged)
+            StargateShellStyle.chevronState(index: 0, activeIndex: 2), .engaged
+        )
         XCTAssertEqual(
-            StargateShellStyle.chevronState(index: 5, activeIndex: 2), .idle)
+            StargateShellStyle.chevronState(index: 5, activeIndex: 2), .idle
+        )
         XCTAssertEqual(StargateShellStyle.chevronEngagedAlpha, 0.7)
         XCTAssertEqual(StargateShellStyle.chevronIdleAlpha, 0.45)
     }
@@ -180,7 +188,8 @@ final class DesignPackShellsTests: XCTestCase {
     func testStargateSubtitleAndDock() {
         XCTAssertEqual(
             StargateShellStyle.chevronSubtitle(activeIndex: 0, subtitle: "World"),
-            "CHEVRON 1 · WORLD")
+            "CHEVRON 1 · WORLD"
+        )
         XCTAssertEqual(StargateShellStyle.dockIndicatorActiveWidth, 18)
         XCTAssertEqual(StargateShellStyle.dockIndicatorInactiveWidth, 8)
         XCTAssertEqual(StargateShellStyle.dockIndicatorHeight, 2.5)
@@ -224,41 +233,54 @@ final class DesignPackShellsTests: XCTestCase {
     func testPresenceChipCornerRadii() {
         XCTAssertEqual(DesignPackPresenceChipStyle.cornerRadius(for: .pipBoy), 2)
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.cornerRadius(for: .stargateCommand), 4)
+            DesignPackPresenceChipStyle.cornerRadius(for: .stargateCommand), 4
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.cornerRadius(for: .liquidGlass), 999)
+            DesignPackPresenceChipStyle.cornerRadius(for: .liquidGlass), 999
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.cornerRadius(for: .m3Expressive), 999)
+            DesignPackPresenceChipStyle.cornerRadius(for: .m3Expressive), 999
+        )
     }
 
     func testPresenceChipBorders() {
         XCTAssertEqual(DesignPackPresenceChipStyle.borderWidth(for: .pipBoy), 1.5)
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.borderWidth(for: .stargateCommand), 1.25)
+            DesignPackPresenceChipStyle.borderWidth(for: .stargateCommand), 1.25
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.borderWidth(for: .liquidGlass), 1)
+            DesignPackPresenceChipStyle.borderWidth(for: .liquidGlass), 1
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.borderWidth(for: .m3Expressive), 1)
+            DesignPackPresenceChipStyle.borderWidth(for: .m3Expressive), 1
+        )
     }
 
     func testPresenceChipInactiveBackgroundAlphas() {
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .pipBoy), 0.88)
+            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .pipBoy), 0.88
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .stargateCommand), 0.88)
+            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .stargateCommand), 0.88
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .liquidGlass), 0.78)
+            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .liquidGlass), 0.78
+        )
         XCTAssertEqual(
-            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .m3Expressive), 0.86)
+            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: .m3Expressive), 0.86
+        )
     }
 
     func testPresenceChipIconsAndShortLabels() {
         XCTAssertEqual(
-            DesignPackPresenceChip.systemImage(for: .online), "checkmark.circle.fill")
+            DesignPackPresenceChip.systemImage(for: .online), "checkmark.circle.fill"
+        )
         XCTAssertEqual(
-            DesignPackPresenceChip.systemImage(for: .away), "clock.fill")
+            DesignPackPresenceChip.systemImage(for: .away), "clock.fill"
+        )
         XCTAssertEqual(
-            DesignPackPresenceChip.systemImage(for: .busy), "minus.circle.fill")
+            DesignPackPresenceChip.systemImage(for: .busy), "minus.circle.fill"
+        )
         XCTAssertEqual(MorePresenceStatus.online.shortLabel, "Online")
         XCTAssertEqual(MorePresenceStatus.away.shortLabel, "Away")
         XCTAssertEqual(MorePresenceStatus.busy.shortLabel, "Busy")
@@ -283,13 +305,17 @@ final class DesignPackShellsTests: XCTestCase {
 
     func testDispatchRoutesAllFourNewChromes() {
         XCTAssertEqual(
-            DesignPackShellDispatch.shellKind(for: .pipBoy), .pipBoy)
+            DesignPackShellDispatch.shellKind(for: .pipBoy), .pipBoy
+        )
         XCTAssertEqual(
-            DesignPackShellDispatch.shellKind(for: .stargateCommand), .stargateCommand)
+            DesignPackShellDispatch.shellKind(for: .stargateCommand), .stargateCommand
+        )
         XCTAssertEqual(
-            DesignPackShellDispatch.shellKind(for: .liquidGlass), .liquidGlass)
+            DesignPackShellDispatch.shellKind(for: .liquidGlass), .liquidGlass
+        )
         XCTAssertEqual(
-            DesignPackShellDispatch.shellKind(for: .m3Expressive), .m3Expressive)
+            DesignPackShellDispatch.shellKind(for: .m3Expressive), .m3Expressive
+        )
     }
 
     func testDispatchLeavesTheEightOldChromesLegacy() {
@@ -299,7 +325,8 @@ final class DesignPackShellsTests: XCTestCase {
         ] {
             XCTAssertNil(
                 DesignPackShellDispatch.shellKind(for: chrome),
-                "\(chrome) must stay legacy in R5")
+                "\(chrome) must stay legacy in R5"
+            )
         }
     }
 
@@ -325,7 +352,8 @@ final class DesignPackShellsTests: XCTestCase {
         for chrome in nonDesignPackChromes {
             XCTAssertNil(
                 DesignPackShellDispatch.shellKind(for: chrome),
-                "\(chrome) should route to DefaultTabShellView via nil shellKind")
+                "\(chrome) should route to DefaultTabShellView via nil shellKind"
+            )
         }
         XCTAssertNil(DesignPackShellDispatch.shellKind(for: LayoutPacks.default.navChrome))
     }
@@ -360,7 +388,8 @@ final class DesignPackShellsTests: XCTestCase {
         for chrome in fallbackChromes {
             XCTAssertTrue(
                 AdaptiveFallbackShellStyle.usesFallbackShell(for: chrome),
-                "\(chrome) should render via AdaptiveFallbackShellView")
+                "\(chrome) should render via AdaptiveFallbackShellView"
+            )
         }
         let bespokeChromes: [NavChrome] = [
             .pipBoy, .stargateCommand, .liquidGlass, .m3Expressive,
@@ -368,7 +397,8 @@ final class DesignPackShellsTests: XCTestCase {
         for chrome in bespokeChromes {
             XCTAssertFalse(
                 AdaptiveFallbackShellStyle.usesFallbackShell(for: chrome),
-                "\(chrome) must continue using its bespoke shell")
+                "\(chrome) must continue using its bespoke shell"
+            )
         }
     }
 }

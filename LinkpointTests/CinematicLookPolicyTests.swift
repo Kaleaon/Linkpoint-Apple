@@ -3,9 +3,9 @@
 // Apple proof pending (no Xcode in the staging sandbox).
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class CinematicLookPolicyTests: XCTestCase {

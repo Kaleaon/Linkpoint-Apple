@@ -93,6 +93,7 @@ struct NavigationTeleportError: Error, Equatable {
 @MainActor
 final class NavigationCoordinator: ObservableObject {
     // MARK: Teleport state
+
     @Published private(set) var teleportSession: TeleportSessionState?
     @Published private(set) var teleportHistory = TeleportHistoryState()
     @Published var lastNavigationNotice: String?
@@ -101,6 +102,7 @@ final class NavigationCoordinator: ObservableObject {
     var canGoForward: Bool { teleportHistory.canGoForward }
 
     // MARK: Map & tile state
+
     @Published var worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5)
     @Published private(set) var mapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
     @Published var selectedMapTap: MapTapResult?
@@ -108,18 +110,22 @@ final class NavigationCoordinator: ObservableObject {
     let tileLoader: MapTileLoader
 
     // MARK: Inspector notices
+
     @Published var inspectorError: String?
 
     // MARK: Radar & Auto-Pilot
+
     @Published private(set) var autoPilotState: AutoPilotState = .idle
     @Published var showRadarMapBackdrop: Bool = true
     @Published var selectedRadarAvatar: RadarNearbyAvatar?
     private(set) var autoPilotEngine = AutoPilotEngine()
 
     // MARK: Landmark reconciliation (defect #1)
+
     @Published private(set) var landmarkReconciler = RadarLandmarkReconciler()
 
     // MARK: Internal state
+
     private let teleportStore: TeleportSessionStore
     private var driver: NavigationSessionDriver?
     private var pendingHistoryTransition: TeleportHistoryTransition?
@@ -555,8 +561,8 @@ final class NavigationCoordinator: ObservableObject {
         guard isForegroundActive, isMapOrRadarVisible, let server = mapServerURL else { return }
         let visible = worldMapViewport.visibleGridBounds(width: width, height: height)
         let render = worldMapViewport.renderGridBounds(visible: visible)
-        for gx in render.minX...render.maxX {
-            for gy in render.minY...render.maxY {
+        for gx in render.minX ... render.maxX {
+            for gy in render.minY ... render.maxY {
                 tileLoader.requestTile(x: gx, y: gy, mapServerURL: server, zoomLevel: 1)
             }
         }
@@ -862,185 +868,185 @@ final class NavigationCoordinator: ObservableObject {
 // MARK: - Live SessionBridge adapter (iOS app target only)
 
 #if canImport(UIKit)
-@MainActor
-final class SessionBridgeNavigationDriver: NavigationSessionDriver {
-    private weak var bridge: SessionBridge?
-    private weak var coordinator: NavigationCoordinator?
+    @MainActor
+    final class SessionBridgeNavigationDriver: NavigationSessionDriver {
+        private weak var bridge: SessionBridge?
+        private weak var coordinator: NavigationCoordinator?
 
-    init(bridge: SessionBridge, coordinator: NavigationCoordinator? = nil) {
-        self.bridge = bridge
-        self.coordinator = coordinator
-    }
-
-    var isConnected: Bool {
-        guard let bridge else { return false }
-        if case .connected = bridge.lifecycleStore.state { return true }
-        return false
-    }
-
-    var currentRegionName: String? {
-        bridge?.teleportStore.minimapSnapshot?.regionName
-    }
-
-    var currentRegionHandle: Int64 {
-        bridge?.teleportStore.minimapSnapshot?.regionHandle ?? 0
-    }
-
-    var currentPosition: (x: Float, y: Float, z: Float)? {
-        guard let pos = bridge?.teleportStore.minimapSnapshot?.selfPosition else { return nil }
-        return (Float(pos.x), Float(pos.y), Float(pos.z))
-    }
-
-    var currentBodyYaw: Float {
-        bridge?.renderingSettingsStore.movementBodyYaw ?? 0
-    }
-
-    var mapServerURL: String? {
-        bridge?.teleportStore.mapServerURL
-    }
-
-    var nearbyAvatars: [RadarNearbyAvatar] {
-        guard let markers = bridge?.teleportStore.minimapSnapshot?.markers else { return [] }
-        return markers.compactMap { marker in
-            guard marker.kind == .friend || marker.kind == .other || marker.kind == .party,
-                  let uuid = UUID(uuidString: marker.id) else { return nil }
-            return RadarNearbyAvatar(
-                id: uuid,
-                name: marker.name,
-                x: Int(marker.x.rounded()),
-                y: Int(marker.y.rounded()),
-                z: Int(marker.z.rounded())
-            )
+        init(bridge: SessionBridge, coordinator: NavigationCoordinator? = nil) {
+            self.bridge = bridge
+            self.coordinator = coordinator
         }
-    }
 
-    var luaCommandPrefix: String {
-        bridge?.socialChatStore.macroPreferences.commandPrefix ?? "/lua"
-    }
-
-    func currentTeleportSession() -> TeleportSessionState? {
-        bridge?.latestCoreTeleportSession
-    }
-
-    func refreshCoreTeleportSession() -> TeleportSessionState? {
-        bridge?.latestCoreTeleportSession
-    }
-
-    func dispatchTeleportHome() -> Bool {
-        guard let bridge, isConnected else { return false }
-        return bridge.transportTeleportHome()
-    }
-
-    func dispatchTeleportLandmark(id: String) -> Bool {
-        guard let bridge, isConnected else { return false }
-        return bridge.transportTeleportLandmark(id: id)
-    }
-
-    func dispatchTeleportNamedRegion(
-        regionName: String,
-        x: Float,
-        y: Float,
-        z: Float,
-        gridHost: String?
-    ) -> Result<Void, NavigationTeleportError> {
-        guard let bridge, isConnected else {
-            return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
-        }
-        let attemptId = coordinator?.teleportSession?.attemptId ?? 0
-        return bridge.transportTeleportNamedRegion(
-            regionName: regionName,
-            x: x,
-            y: y,
-            z: z,
-            gridHost: gridHost
-        ) { [weak coordinator] reason in
-            guard attemptId > 0 else { return }
-            coordinator?.failTeleportAttempt(attemptId: attemptId, reason: reason)
-        }
-    }
-
-    func dispatchTeleportRegionHandle(
-        handle: UInt64,
-        x: Float,
-        y: Float,
-        z: Float,
-        label: String
-    ) -> Result<Void, NavigationTeleportError> {
-        guard let bridge, isConnected else {
-            return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
-        }
-        let attemptId = coordinator?.teleportSession?.attemptId ?? 0
-        return bridge.transportTeleportRegionHandle(
-            handle: handle,
-            x: x,
-            y: y,
-            z: z,
-            label: label
-        ) { [weak coordinator] reason in
-            guard attemptId > 0 else { return }
-            coordinator?.failTeleportAttempt(attemptId: attemptId, reason: reason)
-        }
-    }
-
-    func dispatchCancelTeleport() {
-        bridge?.transportCancelTeleport()
-    }
-
-    func notifyTeleportCompleted() {
-        bridge?.cameraDirectorStore.directorEndForTeleport()
-    }
-
-    func dispatchSetHome(
-        simName: String,
-        position: (x: Float, y: Float, z: Float),
-        lookAt: (x: Float, y: Float, z: Float)
-    ) -> Bool {
-        // SetStartLocationRequest (Low 324) is pinned in RadarWire;
-        // base runtime export pending.
-        _ = (simName, position, lookAt)
-        return false
-    }
-
-    func dispatchCreateLandmark(name: String, description: String) -> Bool {
-        bridge?.commerceInventoryStore.createLandmark(name: name, description: description) ?? false
-    }
-
-    func dispatchAutoPilotMovement(_ movement: AutoPilotMovement) {
-        guard let bridge else { return }
-        bridge.renderingSettingsStore.setMovement(MovementControlState(
-            forward: movement.forward,
-            strafe: movement.strafe,
-            up: movement.up,
-            turn: 0,
-            yaw: movement.yaw,
-            fly: movement.fly,
-            fast: movement.fast,
-            mouselook: false,
-            fromAutoPilot: true
-        ))
-    }
-
-    func dispatchLookAt(yaw: Float) {
-        guard let bridge else { return }
-        bridge.renderingSettingsStore.setMovement(MovementControlState(
-            forward: 0,
-            strafe: 0,
-            up: 0,
-            turn: 0,
-            yaw: yaw,
-            fly: false,
-            fast: false,
-            mouselook: false,
-            fromAutoPilot: false
-        ))
-    }
-
-    func dispatchJoinGroup(groupId: UUID, name: String) -> Bool {
-        guard let bridge, isConnected, bridge.teleportStore.joinGroupHandler != nil else {
+        var isConnected: Bool {
+            guard let bridge else { return false }
+            if case .connected = bridge.lifecycleStore.state { return true }
             return false
         }
-        bridge.teleportStore.joinDirectoryGroup(groupId: groupId, name: name) { _, _ in }
-        return true
+
+        var currentRegionName: String? {
+            bridge?.teleportStore.minimapSnapshot?.regionName
+        }
+
+        var currentRegionHandle: Int64 {
+            bridge?.teleportStore.minimapSnapshot?.regionHandle ?? 0
+        }
+
+        var currentPosition: (x: Float, y: Float, z: Float)? {
+            guard let pos = bridge?.teleportStore.minimapSnapshot?.selfPosition else { return nil }
+            return (Float(pos.x), Float(pos.y), Float(pos.z))
+        }
+
+        var currentBodyYaw: Float {
+            bridge?.renderingSettingsStore.movementBodyYaw ?? 0
+        }
+
+        var mapServerURL: String? {
+            bridge?.teleportStore.mapServerURL
+        }
+
+        var nearbyAvatars: [RadarNearbyAvatar] {
+            guard let markers = bridge?.teleportStore.minimapSnapshot?.markers else { return [] }
+            return markers.compactMap { marker in
+                guard marker.kind == .friend || marker.kind == .other || marker.kind == .party,
+                      let uuid = UUID(uuidString: marker.id) else { return nil }
+                return RadarNearbyAvatar(
+                    id: uuid,
+                    name: marker.name,
+                    x: Int(marker.x.rounded()),
+                    y: Int(marker.y.rounded()),
+                    z: Int(marker.z.rounded())
+                )
+            }
+        }
+
+        var luaCommandPrefix: String {
+            bridge?.socialChatStore.macroPreferences.commandPrefix ?? "/lua"
+        }
+
+        func currentTeleportSession() -> TeleportSessionState? {
+            bridge?.latestCoreTeleportSession
+        }
+
+        func refreshCoreTeleportSession() -> TeleportSessionState? {
+            bridge?.latestCoreTeleportSession
+        }
+
+        func dispatchTeleportHome() -> Bool {
+            guard let bridge, isConnected else { return false }
+            return bridge.transportTeleportHome()
+        }
+
+        func dispatchTeleportLandmark(id: String) -> Bool {
+            guard let bridge, isConnected else { return false }
+            return bridge.transportTeleportLandmark(id: id)
+        }
+
+        func dispatchTeleportNamedRegion(
+            regionName: String,
+            x: Float,
+            y: Float,
+            z: Float,
+            gridHost: String?
+        ) -> Result<Void, NavigationTeleportError> {
+            guard let bridge, isConnected else {
+                return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+            }
+            let attemptId = coordinator?.teleportSession?.attemptId ?? 0
+            return bridge.transportTeleportNamedRegion(
+                regionName: regionName,
+                x: x,
+                y: y,
+                z: z,
+                gridHost: gridHost
+            ) { [weak coordinator] reason in
+                guard attemptId > 0 else { return }
+                coordinator?.failTeleportAttempt(attemptId: attemptId, reason: reason)
+            }
+        }
+
+        func dispatchTeleportRegionHandle(
+            handle: UInt64,
+            x: Float,
+            y: Float,
+            z: Float,
+            label: String
+        ) -> Result<Void, NavigationTeleportError> {
+            guard let bridge, isConnected else {
+                return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
+            }
+            let attemptId = coordinator?.teleportSession?.attemptId ?? 0
+            return bridge.transportTeleportRegionHandle(
+                handle: handle,
+                x: x,
+                y: y,
+                z: z,
+                label: label
+            ) { [weak coordinator] reason in
+                guard attemptId > 0 else { return }
+                coordinator?.failTeleportAttempt(attemptId: attemptId, reason: reason)
+            }
+        }
+
+        func dispatchCancelTeleport() {
+            bridge?.transportCancelTeleport()
+        }
+
+        func notifyTeleportCompleted() {
+            bridge?.cameraDirectorStore.directorEndForTeleport()
+        }
+
+        func dispatchSetHome(
+            simName: String,
+            position: (x: Float, y: Float, z: Float),
+            lookAt: (x: Float, y: Float, z: Float)
+        ) -> Bool {
+            // SetStartLocationRequest (Low 324) is pinned in RadarWire;
+            // base runtime export pending.
+            _ = (simName, position, lookAt)
+            return false
+        }
+
+        func dispatchCreateLandmark(name: String, description: String) -> Bool {
+            bridge?.commerceInventoryStore.createLandmark(name: name, description: description) ?? false
+        }
+
+        func dispatchAutoPilotMovement(_ movement: AutoPilotMovement) {
+            guard let bridge else { return }
+            bridge.renderingSettingsStore.setMovement(MovementControlState(
+                forward: movement.forward,
+                strafe: movement.strafe,
+                up: movement.up,
+                turn: 0,
+                yaw: movement.yaw,
+                fly: movement.fly,
+                fast: movement.fast,
+                mouselook: false,
+                fromAutoPilot: true
+            ))
+        }
+
+        func dispatchLookAt(yaw: Float) {
+            guard let bridge else { return }
+            bridge.renderingSettingsStore.setMovement(MovementControlState(
+                forward: 0,
+                strafe: 0,
+                up: 0,
+                turn: 0,
+                yaw: yaw,
+                fly: false,
+                fast: false,
+                mouselook: false,
+                fromAutoPilot: false
+            ))
+        }
+
+        func dispatchJoinGroup(groupId: UUID, name: String) -> Bool {
+            guard let bridge, isConnected, bridge.teleportStore.joinGroupHandler != nil else {
+                return false
+            }
+            bridge.teleportStore.joinDirectoryGroup(groupId: groupId, name: name) { _, _ in }
+            return true
+        }
     }
-}
 #endif

@@ -3,9 +3,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class WorldToolHostPolicyTests: XCTestCase {
@@ -218,7 +218,7 @@ final class WorldToolHostPolicyTests: XCTestCase {
     func testCollapseContractForEveryDockedTool() {
         // Origin defect 4: EEP had no toggle; all docked do here.
         for tool in WorldTool.allCases
-        where tool.presentationMode == .dockedViewport {
+            where tool.presentationMode == .dockedViewport {
             let expanded = WorldToolCollapse.resolve(
                 tool: tool, collapsed: false
             )

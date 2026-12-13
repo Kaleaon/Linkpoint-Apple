@@ -1,10 +1,10 @@
 import Foundation
-import XCTest
 import simd
+import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 185 — Android c6c98df0 ("feat(graphics): add
@@ -37,48 +37,53 @@ import simd
 /// staging, and budgeting, not J2K decoding (no iOS J2K decoder
 /// exists yet).
 final class AdaptiveOptimizationPipelineTests: XCTestCase {
-
     // MARK: - Governor
 
     func testGovernorStepsDownAndRecoversWithHysteresisAndBatterySaver() {
         let gov = AdaptiveFrameGovernor(
-            stepDownThresholdFrames: 4, stepUpThresholdFrames: 6)
+            stepDownThresholdFrames: 4, stepUpThresholdFrames: 6
+        )
         XCTAssertEqual(gov.currentSnapshot.tier, .full)
 
         // Slow frames above the 60 FPS budget push FULL -> BALANCED.
-        for _ in 0..<8 {
+        for _ in 0 ..< 8 {
             gov.recordFrameTimeNanos(
-                28_000_000, targetFps: 60, batterySaverEnabled: false)
+                28_000_000, targetFps: 60, batterySaverEnabled: false
+            )
         }
         XCTAssertEqual(gov.currentSnapshot.tier, .balanced)
 
         // Ten more slow frames push BALANCED -> CONSERVE.
-        for _ in 0..<10 {
+        for _ in 0 ..< 10 {
             gov.recordFrameTimeNanos(
-                28_000_000, targetFps: 60, batterySaverEnabled: false)
+                28_000_000, targetFps: 60, batterySaverEnabled: false
+            )
         }
         XCTAssertEqual(gov.currentSnapshot.tier, .conserve)
         XCTAssertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
         XCTAssertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
 
         // Fast frames (< 78% of 16.67 ms) recover CONSERVE -> BALANCED.
-        for _ in 0..<16 {
+        for _ in 0 ..< 16 {
             gov.recordFrameTimeNanos(
-                8_000_000, targetFps: 60, batterySaverEnabled: false)
+                8_000_000, targetFps: 60, batterySaverEnabled: false
+            )
         }
         XCTAssertEqual(gov.currentSnapshot.tier, .balanced)
 
         // Twenty more fast frames recover BALANCED -> FULL.
-        for _ in 0..<20 {
+        for _ in 0 ..< 20 {
             gov.recordFrameTimeNanos(
-                8_000_000, targetFps: 60, batterySaverEnabled: false)
+                8_000_000, targetFps: 60, batterySaverEnabled: false
+            )
         }
         XCTAssertEqual(gov.currentSnapshot.tier, .full)
         XCTAssertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
         // Battery saver forces immediate CONSERVE.
         let saver = gov.recordFrameTimeNanos(
-            8_000_000, targetFps: 30, batterySaverEnabled: true)
+            8_000_000, targetFps: 30, batterySaverEnabled: true
+        )
         XCTAssertEqual(saver.tier, .conserve)
         XCTAssertFalse(saver.predictivePreloadsAllowed)
     }
@@ -108,22 +113,27 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
 
         queue.enqueue(
             id: idFar, priorityTier: TexturePriorityTier.worldDistant,
-            distanceSq: 900, targetMaxDimension: 128)
+            distanceSq: 900, targetMaxDimension: 128
+        )
         queue.enqueue(
             id: idNear, priorityTier: TexturePriorityTier.worldNear,
-            distanceSq: 25, targetMaxDimension: 512)
+            distanceSq: 25, targetMaxDimension: 512
+        )
         queue.enqueue(
             id: idOtherAv,
             priorityTier: TexturePriorityTier.otherAvatarOrHud,
-            distanceSq: 64, targetMaxDimension: 512)
+            distanceSq: 64, targetMaxDimension: 512
+        )
         queue.enqueue(
             id: idSelf, priorityTier: TexturePriorityTier.selfAvatar,
-            distanceSq: 4, targetMaxDimension: 512)
+            distanceSq: 4, targetMaxDimension: 512
+        )
         // Promote idFar to a higher tier and closer distance; the
         // stale entry is skipped on drain.
         queue.enqueue(
             id: idFar, priorityTier: TexturePriorityTier.worldNear,
-            distanceSq: 9, targetMaxDimension: 512)
+            distanceSq: 9, targetMaxDimension: 512
+        )
 
         XCTAssertEqual(queue.pendingCount, 4)
 
@@ -134,7 +144,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             consumer: { req in
                 drained.append(req.id)
                 return true
-            })
+            }
+        )
         XCTAssertEqual(count, 3)
         XCTAssertEqual(drained, [idSelf, idOtherAv, idFar])
         XCTAssertEqual(queue.pendingCount, 1)
@@ -163,14 +174,17 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                 eye: SIMD3<Float>(128, 120, 25),
                 center: SIMD3<Float>(128, 150, 25),
                 up: SIMD3<Float>(0, 0, 1),
-                fovYDegrees: 60),
-            aspect: 1.5, near: 0.1, far: 45)
+                fovYDegrees: 60
+            ),
+            aspect: 1.5, near: 0.1, far: 45
+        )
 
         var out: [Int64] = []
         var culled = 0
         tree.query(
             camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
-            culler: culler, outIds: &out, onCulled: { culled += $0 })
+            culler: culler, outIds: &out, onCulled: { culled += $0 }
+        )
         XCTAssertTrue(out.contains(1))
         XCTAssertTrue(out.contains(2))
         XCTAssertFalse(out.contains(3))
@@ -184,7 +198,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         out.removeAll()
         tree.query(
             camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
-            culler: culler, outIds: &out)
+            culler: culler, outIds: &out
+        )
         XCTAssertTrue(out.contains(4))
 
         // Move the overflow object within the region and remove it.
@@ -192,7 +207,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         out.removeAll()
         tree.query(
             camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
-            culler: culler, outIds: &out)
+            culler: culler, outIds: &out
+        )
         XCTAssertTrue(out.contains(5))
 
         tree.remove(id: 5)
@@ -200,7 +216,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         out.removeAll()
         tree.query(
             camera: SIMD3<Float>(128, 120, 25), maxDistanceMeters: 45,
-            culler: culler, outIds: &out)
+            culler: culler, outIds: &out
+        )
         XCTAssertFalse(out.contains(5))
     }
 
@@ -210,34 +227,38 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         let nearAvatar = TextureDistancePolicy.recommendedTargetDimension(
             distanceMeters: 18, boundingRadiusMeters: 0.8,
             maxDimension: 512, discardBoost: 2,
-            isAvatarOrAttachment: true)
+            isAvatarOrAttachment: true
+        )
         XCTAssertEqual(nearAvatar, 512)
 
         let closeProp = TextureDistancePolicy.recommendedTargetDimension(
             distanceMeters: 8, boundingRadiusMeters: 1,
             maxDimension: 512, discardBoost: 0,
-            isAvatarOrAttachment: false)
+            isAvatarOrAttachment: false
+        )
         XCTAssertEqual(closeProp, 512)
 
         let midProp = TextureDistancePolicy.recommendedTargetDimension(
             distanceMeters: 30, boundingRadiusMeters: 1,
             maxDimension: 512, discardBoost: 0,
-            isAvatarOrAttachment: false)
+            isAvatarOrAttachment: false
+        )
         XCTAssertEqual(midProp, 256)
 
         let farSmallUnderPressure =
             TextureDistancePolicy.recommendedTargetDimension(
                 distanceMeters: 100, boundingRadiusMeters: 1,
                 maxDimension: 512, discardBoost: 2,
-                isAvatarOrAttachment: false)
+                isAvatarOrAttachment: false
+            )
         XCTAssertLessThanOrEqual(farSmallUnderPressure, 64)
     }
 
     func testRgb565PackingAndGpuMipPyramidByteAccountingMatchHardwareMipmaps() {
         let rgba: [UInt8] = [
-            255, 0, 0, 255,     // pure red -> 0xF800
-            0, 255, 0, 255,     // pure green -> 0x07E0
-            0, 0, 255, 255,     // pure blue -> 0x001F
+            255, 0, 0, 255, // pure red -> 0xF800
+            0, 255, 0, 255, // pure green -> 0x07E0
+            0, 0, 255, 255, // pure blue -> 0x001F
             255, 255, 255, 255, // white -> 0xFFFF
         ]
         let packed = TexturePixelPacking.packRgb565(rgba: rgba)
@@ -256,7 +277,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         let singleLevel = PooledTextureData(
             width: 4, height: 4, hasAlpha: false,
             levels: [Data(count: 4 * 4 * 4)],
-            isPreviewMip: false, targetMaxDimension: 4)
+            isPreviewMip: false, targetMaxDimension: 4
+        )
         XCTAssertEqual(singleLevel.expectedGpuMipLevels(), 3)
         XCTAssertEqual(singleLevel.gpuBytes(), 84)
     }
@@ -268,7 +290,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             20, 21, 22, 23, 24, 25, 26, 27,
         ])
         let topDown = TexturePixelPacking.topDownLevel0(
-            rgba: bottomUp, width: 2, height: 2)
+            rgba: bottomUp, width: 2, height: 2
+        )
         XCTAssertEqual([UInt8](topDown), [
             20, 21, 22, 23, 24, 25, 26, 27,
             10, 11, 12, 13, 14, 15, 16, 17,
@@ -283,7 +306,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         PooledTextureData(
             width: dim, height: dim, hasAlpha: false,
             levels: [Data(repeating: fill, count: dim * dim * 4)],
-            isPreviewMip: preview, targetMaxDimension: dim)
+            isPreviewMip: preview, targetMaxDimension: dim
+        )
     }
 
     private func sampleTriangleFace(faceIndex: Int = 0) -> MeshFace {
@@ -294,13 +318,15 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             uvs: [0, 0, 1, 0, 0, 1],
             indices: [0, 1, 2],
             skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-            skinJoints: [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0])
+            skinJoints: [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0]
+        )
     }
 
     func testTexturePoolProtectsFullResFromPreviewDowngradeAndDuplicatesTopDownSlab() {
         let pool = SharedRenderResourcePool(
             maxTexturePoolBytes: 256 * 1024,
-            maxGeometryPoolBytes: 256 * 1024)
+            maxGeometryPoolBytes: 256 * 1024
+        )
         let id = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
 
         XCTAssertNil(pool.getTexture(id: id))
@@ -324,14 +350,16 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
 
         // A subsequent preview mip must NEVER downgrade full-res.
         pool.putTexture(
-            id: id, data: sampleTexture(dim: 4, fill: 0x33, preview: true))
+            id: id, data: sampleTexture(dim: 4, fill: 0x33, preview: true)
+        )
         XCTAssertEqual(pool.getTexture(id: id)?.data, full)
 
         // Attach a top-down slab (simulating the Metal upload) and
         // confirm duplicated copies stay independent.
         let topDown = Data(full.levels[0])
         pool.attachMetalTopDownLevel0(
-            id: id, expectedData: full, slab: topDown)
+            id: id, expectedData: full, slab: topDown
+        )
 
         let dup1 = pool.getTexture(id: id)?.duplicateMetalTopDownLevel0()
         let dup2 = pool.getTexture(id: id)?.duplicateMetalTopDownLevel0()
@@ -348,7 +376,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         // = 1152 bytes.
         let pool = SharedRenderResourcePool(
             maxTexturePoolBytes: 2500,
-            maxGeometryPoolBytes: 64 * 1024)
+            maxGeometryPoolBytes: 64 * 1024
+        )
         let idA = UUID(uuidString: "00000001-0000-0000-0000-000000000001")!
         let idB = UUID(uuidString: "00000002-0000-0000-0000-000000000002")!
         let idC = UUID(uuidString: "00000003-0000-0000-0000-000000000003")!
@@ -382,7 +411,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
     func testGeometryPoolReusesTessellationAndPackedSlabsAcrossBackendSwaps() {
         let pool = SharedRenderResourcePool(
             maxTexturePoolBytes: 1024 * 1024,
-            maxGeometryPoolBytes: 1024 * 1024)
+            maxGeometryPoolBytes: 1024 * 1024
+        )
         let params = PrimParams()
         let key = SharedGeometryKey.prim(params: params, mirrorMask: 0)
 
@@ -405,7 +435,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                 skinData: nil,
                 indexData: Data(count: face.indices.count * 2),
                 boundsCenter: SIMD3<Float>(0, 0, 0),
-                boundsHalfExtents: SIMD3<Float>(0.5, 0.5, 0.5))
+                boundsHalfExtents: SIMD3<Float>(0.5, 0.5, 0.5)
+            )
         }
         XCTAssertFalse(metalPacked.isEmpty)
         pool.attachMetalPacked(key: key, faces: faces, packed: metalPacked)
@@ -421,7 +452,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         pool.recordPackedHit()
         XCTAssertEqual(
             pool.getGeometry(key: key)?.currentMetalPacked()?.count,
-            metalPacked.count)
+            metalPacked.count
+        )
         pool.recordPackedHit()
 
         // Trying getOrPutFaces again never re-invokes the builder.
@@ -435,7 +467,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
 
         // A rigged attachment key also retains packed Metal buffers.
         let riggedKey = SharedGeometryKey.riggedMesh(
-            assetId: UUID(), lod: "high_lod", maxBoneIndex: 31)
+            assetId: UUID(), lod: "high_lod", maxBoneIndex: 31
+        )
         let riggedFace = sampleTriangleFace()
         let riggedPacked = [PackedMetalMeshFace(
             faceIndex: riggedFace.faceIndex,
@@ -447,9 +480,11 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             skinData: Data(count: riggedFace.vertexCount * 8),
             indexData: Data(count: riggedFace.indices.count * 2),
             boundsCenter: SIMD3<Float>(0, 0, 0),
-            boundsHalfExtents: SIMD3<Float>(0.5, 0.5, 0.5))]
+            boundsHalfExtents: SIMD3<Float>(0.5, 0.5, 0.5)
+        )]
         pool.attachMetalPacked(
-            key: riggedKey, faces: [riggedFace], packed: riggedPacked)
+            key: riggedKey, faces: [riggedFace], packed: riggedPacked
+        )
         let retrievedRigged = pool.getGeometry(key: riggedKey)?
             .currentMetalPacked()
         XCTAssertNotNil(retrievedRigged)
@@ -469,27 +504,32 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             localId: 10, fullId: UUID(), isAvatar: true, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 128, 25), rotation: identity,
-            scale: SIMD3<Float>(0.45, 0.6, 1.8), sculptKind: .prim))
+            scale: SIMD3<Float>(0.45, 0.6, 1.8), sculptKind: .prim
+        ))
         index.put(SceneCullObject(
             localId: 11, fullId: UUID(), isAvatar: false, parentId: 10,
             attachmentPoint: 1, isHud: true,
             position: SIMD3<Float>(0, 0, 0), rotation: identity,
-            scale: SIMD3<Float>(0.2, 0.2, 0.2), sculptKind: .prim))
+            scale: SIMD3<Float>(0.2, 0.2, 0.2), sculptKind: .prim
+        ))
         index.put(SceneCullObject(
             localId: 12, fullId: UUID(), isAvatar: false, parentId: 10,
             attachmentPoint: 5, isHud: false,
             position: SIMD3<Float>(0, 0, 0), rotation: identity,
-            scale: SIMD3<Float>(0.4, 0.4, 0.5), sculptKind: .prim))
+            scale: SIMD3<Float>(0.4, 0.4, 0.5), sculptKind: .prim
+        ))
         index.put(SceneCullObject(
             localId: 20, fullId: UUID(), isAvatar: false, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 136, 25), rotation: identity,
-            scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim))
+            scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim
+        ))
         index.put(SceneCullObject(
             localId: 21, fullId: UUID(), isAvatar: false, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 90, 25), rotation: identity,
-            scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim))
+            scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim
+        ))
         return index
     }
 
@@ -501,8 +541,10 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                 eye: camera,
                 center: SIMD3<Float>(128, 140, 25),
                 up: SIMD3<Float>(0, 0, 1),
-                fovYDegrees: 60),
-            aspect: 1.5, near: 0.1, far: 64)
+                fovYDegrees: 60
+            ),
+            aspect: 1.5, near: 0.1, far: 64
+        )
         let filter = SceneCullFilter.allowAll
         let all = [10, 11, 12, 20, 21].compactMap { index.object(localId: $0) }
 
@@ -510,12 +552,14 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             objects: all, index: index, camera: camera,
             drawDistanceMeters: 64, culler: culler, filter: filter,
             selfLocalId: 10, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         let indexed = SharedSceneCuller.collectCandidates(
             index: index, camera: camera, drawDistanceMeters: 64,
             culler: culler, filter: filter, selfLocalId: 10,
             isMouselook: false, waterHiddenLocalIds: [],
-            isJellyDolled: { _ in false })
+            isJellyDolled: { _ in false }
+        )
 
         // Same candidates (order between equal (tier, distSq) ties is
         // the sort's, so compare as sets), same counts. Expected:
@@ -523,10 +567,12 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         // HUD 11 is skipped, the behind prim 21 is frustum-culled.
         XCTAssertEqual(
             flat.candidates.map { $0.object.localId }.sorted(),
-            indexed.candidates.map { $0.object.localId }.sorted())
+            indexed.candidates.map { $0.object.localId }.sorted()
+        )
         XCTAssertEqual(
             flat.candidates.map { $0.object.localId }.sorted(),
-            [10, 12, 20])
+            [10, 12, 20]
+        )
         XCTAssertEqual(flat.avatarsCount, indexed.avatarsCount)
         XCTAssertEqual(flat.attachmentsCount, indexed.attachmentsCount)
         XCTAssertEqual(flat.avatarsCount, 1)
@@ -547,7 +593,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             localId: localId, fullId: UUID(), isAvatar: isAvatar,
             parentId: parentId, attachmentPoint: attachmentPoint,
             isHud: isHud, position: position, rotation: identity,
-            scale: scale, sculptKind: .prim)
+            scale: scale, sculptKind: .prim
+        )
     }
 
     func testOctreeIndexSecondaryIndexesHandleOutOfOrderAndLinkedAttachments() {
@@ -556,18 +603,24 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         // Insert linked child first, then attachment root, then HUD root + child,
         // and finally the owning avatar.
         let linkedChild = makeCullObject(
-            localId: 103, parentId: 102, attachmentPoint: nil, isHud: false)
+            localId: 103, parentId: 102, attachmentPoint: nil, isHud: false
+        )
         let attachRoot = makeCullObject(
-            localId: 102, parentId: 100, attachmentPoint: 5, isHud: false)
+            localId: 102, parentId: 100, attachmentPoint: 5, isHud: false
+        )
         let hudChild = makeCullObject(
-            localId: 105, parentId: 104, attachmentPoint: nil, isHud: false)
+            localId: 105, parentId: 104, attachmentPoint: nil, isHud: false
+        )
         let hudRoot = makeCullObject(
-            localId: 104, parentId: 100, attachmentPoint: 31, isHud: true)
+            localId: 104, parentId: 100, attachmentPoint: 31, isHud: true
+        )
         let avatar = makeCullObject(
             localId: 100, isAvatar: true,
-            position: SIMD3<Float>(128, 128, 25))
+            position: SIMD3<Float>(128, 128, 25)
+        )
         let worldPrim = makeCullObject(
-            localId: 200, position: SIMD3<Float>(128, 134, 25))
+            localId: 200, position: SIMD3<Float>(128, 134, 25)
+        )
 
         index.put(linkedChild)
         index.put(attachRoot)
@@ -579,7 +632,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertEqual(index.avatars().map { $0.localId }, [100])
         XCTAssertEqual(
             index.bodyAttachments(of: 100).map { $0.localId }.sorted(),
-            [102, 103])
+            [102, 103]
+        )
         XCTAssertTrue(index.bodyAttachments(of: 999).isEmpty)
 
         let all = [linkedChild, attachRoot, hudChild, hudRoot, avatar, worldPrim]
@@ -588,19 +642,23 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             objects: all, index: index, camera: camera,
             drawDistanceMeters: 64, culler: nil, filter: .allowAll,
             selfLocalId: 100, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         let indexed = SharedSceneCuller.collectCandidates(
             index: index, camera: camera, drawDistanceMeters: 64,
             culler: nil, filter: .allowAll, selfLocalId: 100,
             isMouselook: false, waterHiddenLocalIds: [],
-            isJellyDolled: { _ in false })
+            isJellyDolled: { _ in false }
+        )
 
         XCTAssertEqual(
             flat.candidates.map { $0.object.localId }.sorted(),
-            indexed.candidates.map { $0.object.localId }.sorted())
+            indexed.candidates.map { $0.object.localId }.sorted()
+        )
         XCTAssertEqual(
             indexed.candidates.map { $0.object.localId }.sorted(),
-            [100, 102, 103, 200])
+            [100, 102, 103, 200]
+        )
         XCTAssertEqual(flat.avatarsCount, indexed.avatarsCount)
         XCTAssertEqual(flat.attachmentsCount, indexed.attachmentsCount)
         XCTAssertEqual(flat.culledCount, indexed.culledCount)
@@ -612,9 +670,11 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         let av1 = makeCullObject(localId: 1, isAvatar: true)
         let av2 = makeCullObject(localId: 2, isAvatar: true)
         let attRoot = makeCullObject(
-            localId: 10, parentId: 1, attachmentPoint: 5, isHud: false)
+            localId: 10, parentId: 1, attachmentPoint: 5, isHud: false
+        )
         let attChild = makeCullObject(
-            localId: 11, parentId: 10, attachmentPoint: nil, isHud: false)
+            localId: 11, parentId: 10, attachmentPoint: nil, isHud: false
+        )
 
         index.put(av1)
         index.put(av2)
@@ -624,43 +684,52 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2])
         XCTAssertEqual(
             index.bodyAttachments(of: 1).map { $0.localId }.sorted(),
-            [10, 11])
+            [10, 11]
+        )
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
 
         // Re-parent attachment root from avatar 1 to avatar 2.
         index.put(makeCullObject(
-            localId: 10, parentId: 2, attachmentPoint: 5, isHud: false))
+            localId: 10, parentId: 2, attachmentPoint: 5, isHud: false
+        ))
         XCTAssertTrue(index.bodyAttachments(of: 1).isEmpty)
         XCTAssertEqual(
             index.bodyAttachments(of: 2).map { $0.localId }.sorted(),
-            [10, 11])
+            [10, 11]
+        )
 
         // Toggle isHud true -> excludes root and its linked child.
         index.put(makeCullObject(
-            localId: 10, parentId: 2, attachmentPoint: 31, isHud: true))
+            localId: 10, parentId: 2, attachmentPoint: 31, isHud: true
+        ))
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
 
         // Toggle isHud back to false -> restores root and linked child.
         index.put(makeCullObject(
-            localId: 10, parentId: 2, attachmentPoint: 5, isHud: false))
+            localId: 10, parentId: 2, attachmentPoint: 5, isHud: false
+        ))
         XCTAssertEqual(
             index.bodyAttachments(of: 2).map { $0.localId }.sorted(),
-            [10, 11])
+            [10, 11]
+        )
 
         // Toggle isAvatar false -> true on object 10, then back to attachment.
         index.put(makeCullObject(
             localId: 10, isAvatar: true, parentId: nil, attachmentPoint: nil,
-            isHud: false))
+            isHud: false
+        ))
         XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2, 10])
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
 
         index.put(makeCullObject(
             localId: 10, isAvatar: false, parentId: 2, attachmentPoint: 5,
-            isHud: false))
+            isHud: false
+        ))
         XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2])
         XCTAssertEqual(
             index.bodyAttachments(of: 2).map { $0.localId }.sorted(),
-            [10, 11])
+            [10, 11]
+        )
 
         // Remove linked child, then root, then avatar, then non-existent id.
         index.remove(localId: 11)
@@ -696,7 +765,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             all.reserveCapacity(avatarCount * 3 + worldCount)
             var nextId: Int64 = 1
 
-            for i in 0..<avatarCount {
+            for i in 0 ..< avatarCount {
                 let avId = nextId; nextId += 1
                 let rootId = nextId; nextId += 1
                 let childId = nextId; nextId += 1
@@ -704,13 +773,16 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                 let y = Float(125 + (i / 10) * 4)
                 let av = makeCullObject(
                     localId: avId, isAvatar: true,
-                    position: SIMD3<Float>(x, y, 25))
+                    position: SIMD3<Float>(x, y, 25)
+                )
                 let root = makeCullObject(
                     localId: rootId, parentId: avId,
-                    attachmentPoint: 5, isHud: false)
+                    attachmentPoint: 5, isHud: false
+                )
                 let child = makeCullObject(
                     localId: childId, parentId: rootId,
-                    attachmentPoint: nil, isHud: false)
+                    attachmentPoint: nil, isHud: false
+                )
                 index.put(av)
                 index.put(root)
                 index.put(child)
@@ -719,13 +791,14 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                 all.append(child)
             }
 
-            for j in 0..<worldCount {
+            for j in 0 ..< worldCount {
                 let primId = nextId; nextId += 1
                 let x = Float((j % 100) * 2)
                 let y = Float(((j / 100) % 100) * 2)
                 let prim = makeCullObject(
                     localId: primId,
-                    position: SIMD3<Float>(x, y, 25))
+                    position: SIMD3<Float>(x, y, 25)
+                )
                 index.put(prim)
                 all.append(prim)
             }
@@ -741,12 +814,14 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             objects: denseAll, index: denseIndex, camera: camera,
             drawDistanceMeters: 64, culler: nil, filter: .allowAll,
             selfLocalId: 1, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         let indexed = SharedSceneCuller.collectCandidates(
             index: denseIndex, camera: camera, drawDistanceMeters: 64,
             culler: nil, filter: .allowAll, selfLocalId: 1,
             isMouselook: false, waterHiddenLocalIds: [],
-            isJellyDolled: { _ in false })
+            isJellyDolled: { _ in false }
+        )
 
         XCTAssertEqual(indexed.avatarsCount, avatarCount)
         XCTAssertEqual(indexed.attachmentsCount, avatarCount * 2)
@@ -756,7 +831,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertEqual(flat.culledAvatarIds, indexed.culledAvatarIds)
         XCTAssertEqual(
             flat.candidates.map { $0.object.localId }.sorted(),
-            indexed.candidates.map { $0.object.localId }.sorted())
+            indexed.candidates.map { $0.object.localId }.sorted()
+        )
 
         // Measure Pass 1 (avatars() + bodyAttachments(of:) per avatar) across
         // 20 iterations on both the 500-object and 10,300-object scenes.
@@ -767,7 +843,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         func measurePass1(_ index: SceneCullOctreeIndex) -> (TimeInterval, Int) {
             let start = ProcessInfo.processInfo.systemUptime
             var totalAttachments = 0
-            for _ in 0..<iterations {
+            for _ in 0 ..< iterations {
                 for av in index.avatars() {
                     totalAttachments += index.bodyAttachments(of: av.localId).count
                 }
@@ -789,7 +865,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         // nearly identical (generous 6x / 50ms ceiling to avoid CI jitter).
         XCTAssertLessThan(
             denseDuration, max(smallDuration * 6.0, 0.05),
-            "Dense Pass 1 (\(denseDuration)s) scaled unexpectedly vs small Pass 1 (\(smallDuration)s)")
+            "Dense Pass 1 (\(denseDuration)s) scaled unexpectedly vs small Pass 1 (\(smallDuration)s)"
+        )
     }
 
     // MARK: - Background prep worker
@@ -801,7 +878,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             localId: 1, fullId: UUID(), isAvatar: false, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 130, 25), rotation: identity,
-            scale: SIMD3<Float>(1, 1, 1), sculptKind: .prim))
+            scale: SIMD3<Float>(1, 1, 1), sculptKind: .prim
+        ))
         let worker = BackgroundFramePrepWorker()
         defer { worker.shutdown() }
 
@@ -812,13 +890,16 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                 eye: camera,
                 center: SIMD3<Float>(128, 140, 25),
                 up: SIMD3<Float>(0, 0, 1),
-                fovYDegrees: 60),
-            aspect: 1.5, near: 0.1, far: 64)
+                fovYDegrees: 60
+            ),
+            aspect: 1.5, near: 0.1, far: 64
+        )
         worker.schedule(
             index: index, camera: camera, drawDistanceMeters: 64,
             culler: culler, filter: filter, selfLocalId: nil,
             isMouselook: false, waterHiddenLocalIds: [],
-            isJellyDolledSnapshot: [])
+            isJellyDolledSnapshot: []
+        )
 
         var consumed: SceneCullingResult?
         let deadline = Date().addingTimeInterval(3)
@@ -826,7 +907,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             consumed = worker.consumeIfFresh(
                 sceneVersion: index.version, camera: camera,
                 drawDistanceMeters: 64, isMouselook: false,
-                filter: filter, selfLocalId: nil)
+                filter: filter, selfLocalId: nil
+            )
             if consumed == nil {
                 Thread.sleep(forTimeInterval: 0.01)
             }
@@ -839,7 +921,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertNil(worker.consumeIfFresh(
             sceneVersion: index.version, camera: camera,
             drawDistanceMeters: 64, isMouselook: false,
-            filter: filter, selfLocalId: nil))
+            filter: filter, selfLocalId: nil
+        ))
     }
 
     // MARK: - Local light budgeter
@@ -871,7 +954,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             candidates: lights, cameraPos: SIMD3<Float>(0, 0, 0),
             maxLights: 2, maxRangeMeters: 64,
             idOf: { $0.id }, posOf: { $0.position },
-            radiusOf: { $0.radius }, intensityOf: { $0.intensity })
+            radiusOf: { $0.radius }, intensityOf: { $0.intensity }
+        )
         XCTAssertEqual(top.map { $0.id }, [2, 1])
     }
 
@@ -944,7 +1028,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         PooledTextureData(
             width: dim, height: dim, hasAlpha: false,
             levels: [Data(count: dim * dim * 4)],
-            isPreviewMip: preview, targetMaxDimension: dim)
+            isPreviewMip: preview, targetMaxDimension: dim
+        )
     }
 
     func testAsyncTextureStreamingPrioritizesVisibleTexturesAheadOfPrefetchesAndStagesTopDownSlab() {
@@ -959,24 +1044,28 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
 
         let pool = SharedRenderResourcePool(
             maxTexturePoolBytes: 4 * 1024 * 1024,
-            maxGeometryPoolBytes: 1024 * 1024)
+            maxGeometryPoolBytes: 1024 * 1024
+        )
         defer { pool.shutdown() }
 
         // Enqueue the outer-frustum prefetch first, then near world,
         // then the self avatar.
         XCTAssertTrue(pool.prefetchTextureMipAsync(
             fetcher: fetcher, id: prefetchId, targetMaxDimension: 32,
-            prepareTopDownSlab: true))
+            prepareTopDownSlab: true
+        ))
         XCTAssertNil(pool.requestTextureAsync(
             fetcher: fetcher, id: worldNearId,
             priorityTier: TexturePriorityTier.worldNear, distanceSq: 25,
             targetMaxDimension: 64, highPriority: false,
-            prepareTopDownSlab: true))
+            prepareTopDownSlab: true
+        ))
         XCTAssertNil(pool.requestTextureAsync(
             fetcher: fetcher, id: selfAvatarId,
             priorityTier: TexturePriorityTier.selfAvatar, distanceSq: 1,
             targetMaxDimension: 128, highPriority: true,
-            prepareTopDownSlab: true))
+            prepareTopDownSlab: true
+        ))
         XCTAssertGreaterThanOrEqual(pool.stats().streamingQueued, 3)
 
         // Dispatch step 1: cap maxDispatches = 1 to verify strict
@@ -984,8 +1073,10 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertEqual(
             pool.pumpAsyncStreams(
                 fetcher: fetcher, maxDispatches: 1,
-                prepareTopDownSlab: true),
-            1)
+                prepareTopDownSlab: true
+            ),
+            1
+        )
         XCTAssertEqual(pool.streamState(id: selfAvatarId), .streaming)
 
         // Fire the self-avatar decodes (mip, then full).
@@ -993,7 +1084,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
 
         // Dispatch the remaining streams (worldNear + prefetch).
         let more = pool.pumpAsyncStreams(
-            fetcher: fetcher, maxDispatches: 8, prepareTopDownSlab: true)
+            fetcher: fetcher, maxDispatches: 8, prepareTopDownSlab: true
+        )
         XCTAssertGreaterThanOrEqual(more, 2)
 
         // Fire the remaining decodes.
@@ -1023,10 +1115,12 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertTrue(preEntry?.data.isPreviewMip == true)
         XCTAssertNotNil(
             selfEntry?.metalTopDownLevel0,
-            "Metal top-down level-0 slab must be pre-built off-thread")
+            "Metal top-down level-0 slab must be pre-built off-thread"
+        )
         XCTAssertNotNil(
             preEntry?.metalTopDownLevel0,
-            "Metal top-down level-0 slab must be pre-built off-thread")
+            "Metal top-down level-0 slab must be pre-built off-thread"
+        )
 
         // Drain strictly visible tiers first (<= world distant);
         // the prefetch stays queued.
@@ -1038,7 +1132,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             consumer: { req, _ in
                 visibleUploadOrder.append(req.id)
                 return true
-            })
+            }
+        )
         XCTAssertEqual(visibleDrained, 2)
         XCTAssertEqual(visibleUploadOrder, [selfAvatarId, worldNearId])
         XCTAssertFalse(visibleUploadOrder.contains(prefetchId),
@@ -1054,7 +1149,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             consumer: { req, _ in
                 prefetchOrder.append(req.id)
                 return true
-            })
+            }
+        )
         XCTAssertEqual(preDrained, 1)
         XCTAssertEqual(prefetchOrder, [prefetchId])
         XCTAssertGreaterThanOrEqual(pool.stats().asyncStreamsCompleted, 2)

@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Link-aware outfit actions, typed results (cycle 494)
+
 //
 // Android PR #149 (merge bc68a81b, shipped v2.0.0.346):
 // link-aware (AT_LINK 24) and mesh (ASSET_MESH 49) outfit /
@@ -102,7 +103,7 @@ enum OutfitActionPolicy {
     /// Add sets 0x80, Replace clears it. Points 0...127;
     /// else nil -- never & 0x7F truncated to another point.
     static func encodeAttachmentPoint(_ pointId: Int, add: Bool) -> Int? {
-        guard (0...127).contains(pointId) else { return nil }
+        guard (0 ... 127).contains(pointId) else { return nil }
         return add ? pointId | attachmentAddFlag : pointId
     }
 
@@ -124,7 +125,8 @@ enum OutfitActionPolicy {
         case .notConnected:
             return localize(
                 result.messageKey,
-                "Not connected to Second Life. Connect first to make outfit changes.")
+                "Not connected to Second Life. Connect first to make outfit changes."
+            )
         case .blockedByRlva(let reason):
             return nonBlank(reason)
                 ?? localize(result.messageKey, "Action is restricted by RLVa.")
@@ -132,12 +134,14 @@ enum OutfitActionPolicy {
             let name = nonBlank(label) ?? "body part"
             return localize(
                 result.messageKey,
-                "Cannot remove required \(name) without a replacement.")
+                "Cannot remove required \(name) without a replacement."
+            )
         case .unsupportedItem(_, let detail):
             return nonBlank(detail)
                 ?? localize(
                     result.messageKey,
-                    "This item type cannot be worn, attached, or rezzed.")
+                    "This item type cannot be worn, attached, or rezzed."
+                )
         case .notWorn(let detail):
             return nonBlank(detail)
                 ?? localize(result.messageKey, "Item is not currently worn.")
@@ -155,7 +159,8 @@ enum OutfitActionPolicy {
         if !connected { return .notConnected }
         if !isWearableOrAttachable(snapshot: snapshot, item: item) {
             return .unsupportedItem(
-                assetType: snapshot.effectiveAssetType(item), detail: nil)
+                assetType: snapshot.effectiveAssetType(item), detail: nil
+            )
         }
         if let rlvaReason { return .blockedByRlva(reason: rlvaReason) }
         return nil
@@ -168,7 +173,8 @@ enum OutfitActionPolicy {
         if !connected { return .notConnected }
         if let worn, worn.isMandatoryBodyPart {
             return .mandatoryBodyPart(
-                slotCode: worn.slotCode, slotLabel: worn.slotLabel)
+                slotCode: worn.slotCode, slotLabel: worn.slotLabel
+            )
         }
         if let rlvaReason { return .blockedByRlva(reason: rlvaReason) }
         guard worn != nil else { return .notWorn(detail: nil) }
@@ -220,11 +226,13 @@ enum OutfitActionPolicy {
                 ? "outfit_action.attach_add_helper"
                 : "outfit_action.attach_replace_helper"
         }
+
         var helperFallback: String {
             addMode
                 ? "Adds alongside existing attachments on the chosen point."
                 : "Replaces existing attachments on the chosen point."
         }
+
         func encoded(pointId: Int) -> Int? {
             OutfitActionPolicy.encodeAttachmentPoint(pointId, add: addMode)
         }

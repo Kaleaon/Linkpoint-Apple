@@ -10,9 +10,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SearchActionsPolicyTests: XCTestCase {
@@ -29,28 +29,38 @@ final class SearchActionsPolicyTests: XCTestCase {
             roleCount: roleCount, openEnrollment: open,
             membershipFee: fee, charter: charter,
             memberTitle: title, insigniaId: UUID(),
-            founderId: founder)
+            founderId: founder
+        )
     }
 
     func testTeleportToParcelRlvaGateFirst() {
         let info = P.ParcelTeleportInfo(
             name: "Builders Plaza", simName: "BuildersRegion",
-            localX: 128, localY: 64, localZ: 24, regionHandle: 7)
+            localX: 128, localY: 64, localZ: 24, regionHandle: 7
+        )
         XCTAssertEqual(
             P.teleportToParcelDecision(
-                canTeleportLocation: false, info: info),
+                canTeleportLocation: false, info: info
+            ),
             .restrictedByRlva(
-                notice: "Teleporting by location is restricted by RLVa"))
+                notice: "Teleporting by location is restricted by RLVa"
+            )
+        )
         // Gate precedes the unavailable-parcel notice.
         XCTAssertEqual(
             P.teleportToParcelDecision(
-                canTeleportLocation: false, info: nil),
-            .restrictedByRlva(notice: P.rlvaTeleportNotice))
+                canTeleportLocation: false, info: nil
+            ),
+            .restrictedByRlva(notice: P.rlvaTeleportNotice)
+        )
         XCTAssertEqual(
             P.teleportToParcelDecision(
-                canTeleportLocation: true, info: nil),
+                canTeleportLocation: true, info: nil
+            ),
             .parcelUnavailable(
-                notice: "Parcel details unavailable for teleport"))
+                notice: "Parcel details unavailable for teleport"
+            )
+        )
         XCTAssertEqual(P.parcelInfoTimeoutSeconds, 8)
     }
 
@@ -58,27 +68,37 @@ final class SearchActionsPolicyTests: XCTestCase {
         let byHandle = P.ParcelTeleportInfo(
             name: "Builders Plaza", simName: "BuildersRegion",
             localX: 128.9, localY: 64.2, localZ: 24,
-            regionHandle: 7)
+            regionHandle: 7
+        )
         XCTAssertEqual(
             P.teleportToParcelDecision(
-                canTeleportLocation: true, info: byHandle),
+                canTeleportLocation: true, info: byHandle
+            ),
             .byHandle(handle: 7, x: 128.9, y: 64.2, z: 24,
-                      label: "Builders Plaza (128, 64, 24)"))
+                      label: "Builders Plaza (128, 64, 24)")
+        )
         let blankName = P.ParcelTeleportInfo(
             name: "  ", simName: "BuildersRegion",
-            localX: 1, localY: 2, localZ: 3, regionHandle: 0)
+            localX: 1, localY: 2, localZ: 3, regionHandle: 0
+        )
         XCTAssertEqual(
             P.teleportToParcelDecision(
-                canTeleportLocation: true, info: blankName),
-            .bySimName(name: "BuildersRegion", x: 1, y: 2, z: 3))
+                canTeleportLocation: true, info: blankName
+            ),
+            .bySimName(name: "BuildersRegion", x: 1, y: 2, z: 3)
+        )
         let nowhere = P.ParcelTeleportInfo(
             name: "Lost", simName: "",
-            localX: 1, localY: 2, localZ: 3, regionHandle: 0)
+            localX: 1, localY: 2, localZ: 3, regionHandle: 0
+        )
         XCTAssertEqual(
             P.teleportToParcelDecision(
-                canTeleportLocation: true, info: nowhere),
+                canTeleportLocation: true, info: nowhere
+            ),
             .destinationUnavailable(
-                notice: "Destination coordinates unavailable for Lost"))
+                notice: "Destination coordinates unavailable for Lost"
+            )
+        )
     }
 
     func testDialogTeleportHostScopeRouting() {
@@ -89,7 +109,8 @@ final class SearchActionsPolicyTests: XCTestCase {
         // 256128/256064 flags 0x01 -> local 128/64, Moderate.
         let parcel = MapSearchTeleportPolicy.directoryCoords(
             globalX: 256_128, globalY: 256_064, globalZ: 24,
-            flags: 0x01)
+            flags: 0x01
+        )
         XCTAssertEqual(parcel.localX, 128, accuracy: 0.01)
         XCTAssertEqual(parcel.localY, 64, accuracy: 0.01)
         XCTAssertEqual(parcel.maturityLabel, "Moderate")
@@ -104,20 +125,24 @@ final class SearchActionsPolicyTests: XCTestCase {
         // Event golden: globals 256140/256090 -> local 140/90.
         let event = MapSearchTeleportPolicy.directoryCoords(
             globalX: 256_140, globalY: 256_090, globalZ: 26,
-            flags: 0)
+            flags: 0
+        )
         XCTAssertEqual(event.localX, 140, accuracy: 0.01)
         XCTAssertEqual(event.localY, 90, accuracy: 0.01)
         let zero = MapSearchTeleportPolicy.DirectoryCoords(
             gridX: 0, gridY: 0, localX: 1, localY: 2, localZ: 3,
-            regionHandle: 0, maturityLabel: "General")
+            regionHandle: 0, maturityLabel: "General"
+        )
         XCTAssertEqual(
             P.dialogTeleportRoute(name: "X", simName: "Sim",
                                   coords: zero),
-            .hostBySimName(name: "Sim", x: 1, y: 2, z: 3))
+            .hostBySimName(name: "Sim", x: 1, y: 2, z: 3)
+        )
         XCTAssertEqual(
             P.dialogTeleportRoute(name: "X", simName: "",
                                   coords: zero),
-            .none)
+            .none
+        )
     }
 
     func testGroupModalCopy() {
@@ -128,7 +153,8 @@ final class SearchActionsPolicyTests: XCTestCase {
                        "42 members · Open enrollment · Fee: L$100")
         XCTAssertEqual(
             P.groupSubtitle(profile(open: false, fee: 0)),
-            "42 members · Invite only · Free")
+            "42 members · Invite only · Free"
+        )
         XCTAssertEqual(P.insigniaContentDescription(p),
                        "Builders insignia")
         XCTAssertEqual(P.memberTitleLine(p),
@@ -152,26 +178,33 @@ final class SearchActionsPolicyTests: XCTestCase {
         XCTAssertTrue(P.feeBannerVisible(p, isMember: false))
         XCTAssertFalse(P.feeBannerVisible(p, isMember: true))
         XCTAssertFalse(P.feeBannerVisible(
-            profile(open: false), isMember: false))
+            profile(open: false), isMember: false
+        ))
         XCTAssertFalse(P.feeBannerVisible(
-            profile(fee: 0), isMember: false))
+            profile(fee: 0), isMember: false
+        ))
         XCTAssertEqual(
             P.feeBannerText(p, needsFeeConfirmation: false),
-            "Joining this group charges a L$100 enrollment fee.")
+            "Joining this group charges a L$100 enrollment fee."
+        )
         XCTAssertEqual(
             P.feeBannerText(p, needsFeeConfirmation: true),
             "Confirm joining Builders for L$100. "
-                + "Tap Confirm Join to proceed.")
+                + "Tap Confirm Join to proceed."
+        )
         XCTAssertEqual(P.feeBannerTint(needsFeeConfirmation: true),
                        .tertiary)
         XCTAssertEqual(P.feeBannerTint(needsFeeConfirmation: false),
                        .primary)
         XCTAssertTrue(P.founderButtonVisible(
-            p, needsFeeConfirmation: false))
+            p, needsFeeConfirmation: false
+        ))
         XCTAssertFalse(P.founderButtonVisible(
-            p, needsFeeConfirmation: true))
+            p, needsFeeConfirmation: true
+        ))
         XCTAssertFalse(P.founderButtonVisible(
-            profile(founder: nil), needsFeeConfirmation: false))
+            profile(founder: nil), needsFeeConfirmation: false
+        ))
         XCTAssertEqual(P.founderDisplayName(knownName: nil),
                        "Founder")
         XCTAssertEqual(P.founderDisplayName(knownName: "Ada"),

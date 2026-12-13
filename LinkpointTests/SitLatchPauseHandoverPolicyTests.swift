@@ -3,9 +3,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SitLatchPauseHandoverPolicyTests: XCTestCase {
@@ -17,10 +17,12 @@ final class SitLatchPauseHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(s.sitOnGroundLatchUntilMs, 11_600)
         XCTAssertEqual(s.agentUpdateDelayMs(
             now: 11_599, controlActive: false,
-            autopilotActive: false, agentPaused: true), 100)
+            autopilotActive: false, agentPaused: true
+        ), 100)
         XCTAssertEqual(s.agentUpdateDelayMs(
             now: 11_600, controlActive: false,
-            autopilotActive: false, agentPaused: true), 2_000)
+            autopilotActive: false, agentPaused: true
+        ), 2_000)
     }
 
     func testUnconfirmedGroundSitTimeoutClearsLatch() {
@@ -52,7 +54,8 @@ final class SitLatchPauseHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(s.standUpLatchUntilMs, 1_600)
         XCTAssertEqual(s.agentUpdateDelayMs(
             now: 1_500, controlActive: false,
-            autopilotActive: false, agentPaused: true), 100)
+            autopilotActive: false, agentPaused: true
+        ), 100)
         _ = s.follow(simSeated: true, simGroundSitting: true,
                      parented: false, now: 4_000)
         XCTAssertEqual(s.standUpLatchUntilMs, 0)
@@ -61,7 +64,8 @@ final class SitLatchPauseHandoverPolicyTests: XCTestCase {
 
     func testLatchDeadlineZeroSentinelNudged() {
         XCTAssertEqual(P.SitLatchState.latchDeadline(
-            now: -600, durationMs: 600), 1)
+            now: -600, durationMs: 600
+        ), 1)
     }
 
     func testPendingRequestDeadlineCancels() {
@@ -131,7 +135,8 @@ final class SitLatchPauseHandoverPolicyTests: XCTestCase {
     func testInactiveIsNoOp() {
         var p = pausedState()
         XCTAssertEqual(p.scenePhaseChanged(
-            .inactive, state: .connected, now: 99_000), [])
+            .inactive, state: .connected, now: 99_000
+        ), [])
         XCTAssertTrue(p.agentPaused)
         XCTAssertFalse(p.inForeground)
     }
@@ -159,10 +164,12 @@ final class SitLatchPauseHandoverPolicyTests: XCTestCase {
         XCTAssertEqual(h.handoverRequested(state: .connected, now: 100),
                        [.breakProbeWait])
         XCTAssertEqual(h.probeFinished(
-            answeredOnCurrentSocket: false, state: .connected, now: 150),
-            [.rebindTransport])
+            answeredOnCurrentSocket: false, state: .connected, now: 150
+        ),
+        [.rebindTransport])
         XCTAssertEqual(h.probeFinished(
-            answeredOnCurrentSocket: true, state: .connected, now: 200), [])
+            answeredOnCurrentSocket: true, state: .connected, now: 200
+        ), [])
         XCTAssertFalse(h.inProgress)
     }
 
@@ -170,20 +177,23 @@ final class SitLatchPauseHandoverPolicyTests: XCTestCase {
         var h = P.HandoverCoalescer()
         _ = h.handoverRequested(state: .connected, now: 0)
         var now: Int64 = 0
-        for _ in 0..<P.maxCoalescedFollowUps {
+        for _ in 0 ..< P.maxCoalescedFollowUps {
             _ = h.handoverRequested(state: .connected, now: now)
             now += 10
             XCTAssertEqual(h.probeFinished(
                 answeredOnCurrentSocket: false,
-                state: .connected, now: now), [.rebindTransport])
+                state: .connected, now: now
+            ), [.rebindTransport])
         }
         _ = h.handoverRequested(state: .connected, now: now)
         XCTAssertEqual(h.probeFinished(
-            answeredOnCurrentSocket: false, state: .connected, now: now),
-            [.enterReconnecting, .rebindTransport])
+            answeredOnCurrentSocket: false, state: .connected, now: now
+        ),
+        [.enterReconnecting, .rebindTransport])
         XCTAssertEqual(h.probeFinished(
-            answeredOnCurrentSocket: false, state: .reconnecting, now: now),
-            [.escalateFullReconnect])
+            answeredOnCurrentSocket: false, state: .reconnecting, now: now
+        ),
+        [.escalateFullReconnect])
     }
 
     func testHandoverIgnoredWhenDisconnectedAndTeardownClears() {

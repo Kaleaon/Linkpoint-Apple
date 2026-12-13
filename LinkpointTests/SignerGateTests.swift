@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 183 — Android commit `76a562ab` ("feat(update):
@@ -31,7 +31,6 @@ import XCTest
 /// downloaded-code path must flip `SignerGate.selfInstallPathExists`
 /// AND route the download through `signaturesMatch` before install.
 final class SignerGateTests: XCTestCase {
-
     private func sig(_ seed: String) -> Data { Data(seed.utf8) }
 
     // ---- sha256Hex ------------------------------------------------------

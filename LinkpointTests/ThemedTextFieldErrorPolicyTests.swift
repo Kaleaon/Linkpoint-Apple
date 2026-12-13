@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ThemedTextFieldErrorPolicyTests: XCTestCase {
@@ -77,12 +77,14 @@ final class ThemedTextFieldErrorPolicyTests: XCTestCase {
         let rerender = P.decide(
             isError: true, errorMessage: "Bad URL.",
             hasCallerSupportingText: true,
-            previouslyAnnouncedMessage: "Bad URL.")
+            previouslyAnnouncedMessage: "Bad URL."
+        )
         XCTAssertEqual(rerender.announcement, .none)
         let changed = P.decide(
             isError: true, errorMessage: "Still bad.",
             hasCallerSupportingText: false,
-            previouslyAnnouncedMessage: "Bad URL.")
+            previouslyAnnouncedMessage: "Bad URL."
+        )
         XCTAssertEqual(changed.announcement, .politeOnce)
     }
 
@@ -96,11 +98,13 @@ final class ThemedTextFieldErrorPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.preferredMessage(serverError: "Taken.",
                                validationError: "Too long."),
-            "Taken.")
+            "Taken."
+        )
         XCTAssertEqual(
             P.preferredMessage(serverError: " ",
                                validationError: "Too long."),
-            "Too long.")
+            "Too long."
+        )
         XCTAssertNil(P.preferredMessage(serverError: nil,
                                         validationError: nil))
     }

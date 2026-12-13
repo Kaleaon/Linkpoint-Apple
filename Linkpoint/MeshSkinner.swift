@@ -31,7 +31,6 @@ import Foundation
 /// Joint-palette math for skinned meshes. Pure functions, no
 /// platform state.
 enum MeshSkinner {
-
     /// Column-major 4x4 multiply: `mul4(a, b)` is the matrix that
     /// applies `b` first, then `a` — the trunk `mul4` convention.
     /// Pure translations compose additively, which is what the
@@ -39,10 +38,10 @@ enum MeshSkinner {
     static func mul4(_ a: [Float], _ b: [Float]) -> [Float] {
         precondition(a.count >= 16 && b.count >= 16, "mul4 needs 16-float matrices")
         var out = [Float](repeating: 0, count: 16)
-        for col in 0..<4 {
-            for row in 0..<4 {
+        for col in 0 ..< 4 {
+            for row in 0 ..< 4 {
                 var sum: Float = 0
-                for k in 0..<4 {
+                for k in 0 ..< 4 {
                     sum += a[k * 4 + row] * b[col * 4 + k]
                 }
                 out[col * 4 + row] = sum

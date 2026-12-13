@@ -1,16 +1,15 @@
 import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests for `LinkpointTextStyle` semantic font scaling math,
 /// no-compounding invariants, and static lint checks against raw
 /// `.font(` or fixed `.system(size:` regressions in `Linkpoint/`.
 final class UiFontScaleTests: XCTestCase {
-
     /// Every `LinkpointTextStyle` must scale to exact 1.0x, 1.25x,
     /// and 1.50x values derived directly from Apple's HIG base sizes.
     func testSemanticTextStyleScalingMath() {

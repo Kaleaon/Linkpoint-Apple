@@ -45,7 +45,7 @@ public enum PasswordRedactionCanonicalPolicy {
     public static let legacyValues = [legacyTestValue,
                                       supersededAsteriskValue]
     public static let emptySummary = "(no arguments)"
-    public static let valueLimit = 48   // Android: v.toString().take(48)
+    public static let valueLimit = 48 // Android: v.toString().take(48)
     public static let summaryLimit = 160 // Android: .take(160)
 
     public static func isSensitiveKey(_ key: String) -> Bool {
@@ -102,10 +102,12 @@ public enum PasswordRedactionCanonicalPolicy {
         for legacy in legacyValues {
             out = out.replacingOccurrences(
                 of: "password=\(legacy)",
-                with: "password=\(canonicalValue)")
+                with: "password=\(canonicalValue)"
+            )
             out = out.replacingOccurrences(
                 of: "token=\(legacy)",
-                with: "token=\(canonicalValue)")
+                with: "token=\(canonicalValue)"
+            )
         }
         return (out, out != summary)
     }

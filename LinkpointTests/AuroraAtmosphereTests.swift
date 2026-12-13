@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 181 — Android c6c98df0 ("feat(graphics): add
@@ -44,7 +44,6 @@ import XCTest
 /// renderer leg is the next chunk (O181-1). These are pure-logic
 /// vectors, run under `swift test` (LinkpointCore) and on Appetize.
 final class AuroraAtmosphereTests: XCTestCase {
-
     // MARK: - Sample builders (the Kotlin Env chain, pre-solved)
 
     private func dayInput(
@@ -63,7 +62,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             blueHorizon: SIMD3<Float>(0.4954, 0.4954, 0.6399),
             waterFogDensity: 2.0,
             waterFogMod: 0.25,
-            waterFogColor: SIMD3<Float>(0.0156, 0.149, 0.2509))
+            waterFogColor: SIMD3<Float>(0.0156, 0.149, 0.2509)
+        )
     }
 
     private func nightInput(
@@ -82,7 +82,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             blueHorizon: SIMD3<Float>(0.4954, 0.4954, 0.6399),
             waterFogDensity: 2.0,
             waterFogMod: 0.25,
-            waterFogColor: SIMD3<Float>(0.0156, 0.149, 0.2509))
+            waterFogColor: SIMD3<Float>(0.0156, 0.149, 0.2509)
+        )
     }
 
     private var dayCamera: CameraPose {
@@ -90,7 +91,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             eye: SIMD3<Float>(128, 128, 25),
             center: SIMD3<Float>(138, 128, 26),
             up: SIMD3<Float>(0, 0, 1),
-            fovYDegrees: 60)
+            fovYDegrees: 60
+        )
     }
 
     private var nightCamera: CameraPose {
@@ -98,7 +100,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             eye: SIMD3<Float>(128, 128, 30),
             center: SIMD3<Float>(138, 128, 32),
             up: SIMD3<Float>(0, 0, 1),
-            fovYDegrees: 60)
+            fovYDegrees: 60
+        )
     }
 
     // MARK: - Kotlin test 1: facing low sun
@@ -107,21 +110,23 @@ final class AuroraAtmosphereTests: XCTestCase {
         // Low sun almost straight ahead along +X (+Z slight elevation).
         let facingSun = dayInput(
             lightDirection: SIMD3<Float>(0.97444, 0.04018, 0.22101),
-            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608))
+            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608)
+        )
         let facingFrame = AuroraAtmosphere.evaluate(
             input: facingSun,
             cameraPose: dayCamera,
             aspectRatio: 16 / 9,
             waterHeight: 20,
             timeSeconds: 4,
-            settings: AuroraRenderSettings(godRaysEnabled: true, godRaysIntensity: 0.8))
+            settings: AuroraRenderSettings(godRaysEnabled: true, godRaysIntensity: 0.8)
+        )
         XCTAssertGreaterThan(facingFrame.godRaysStrength, 0.25,
-            "Facing low sun must produce visible god rays")
+                             "Facing low sun must produce visible god rays")
         // Pins the solver's exact envelope, not just the threshold:
         // 0.8 * alignment 1.0 * horizon 1.0 * golden-hour 1.296 *
         // cloud accent 0.924 = 0.958 (Python model of the Kotlin).
         XCTAssertEqual(facingFrame.godRaysStrength, 0.958, accuracy: 0.02)
-        XCTAssertTrue((0.45...0.55).contains(facingFrame.sunScreenU))
+        XCTAssertTrue((0.45 ... 0.55).contains(facingFrame.sunScreenU))
         XCTAssertEqual(facingFrame.sunScreenU, 0.480, accuracy: 0.01)
         XCTAssertFalse(facingFrame.underwater)
         // Day fog: hazeBase (0.7*0.0042 + 0.19*0.0018) = 0.00328.
@@ -132,13 +137,15 @@ final class AuroraAtmosphereTests: XCTestCase {
         // Looking away from sun yields 0 god rays.
         let awaySun = dayInput(
             lightDirection: SIMD3<Float>(-0.97444, 0, 0.22101),
-            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608))
+            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608)
+        )
         let awayFrame = AuroraAtmosphere.evaluate(
             input: awaySun,
             cameraPose: dayCamera,
             aspectRatio: 16 / 9,
             waterHeight: 20,
-            timeSeconds: 4)
+            timeSeconds: 4
+        )
         XCTAssertEqual(awayFrame.godRaysStrength, 0, accuracy: 0.0001)
 
         // Underwater suppresses god rays and boosts water fog density.
@@ -146,18 +153,20 @@ final class AuroraAtmosphereTests: XCTestCase {
             eye: SIMD3<Float>(128, 128, 12),
             center: SIMD3<Float>(138, 128, 13),
             up: SIMD3<Float>(0, 0, 1),
-            fovYDegrees: 60)
+            fovYDegrees: 60
+        )
         let underFrame = AuroraAtmosphere.evaluate(
             input: facingSun,
             cameraPose: underwaterPose,
             aspectRatio: 16 / 9,
             waterHeight: 20,
-            timeSeconds: 4)
+            timeSeconds: 4
+        )
         XCTAssertTrue(underFrame.underwater)
         XCTAssertEqual(underFrame.godRaysStrength, 0, accuracy: 0.0001)
         XCTAssertEqual(underFrame.auroraStrength, 0, accuracy: 0.0001)
         XCTAssertGreaterThan(underFrame.fogDensity, facingFrame.fogDensity,
-            "Underwater fog must exceed dry atmospheric fog")
+                             "Underwater fog must exceed dry atmospheric fog")
         // 2.0 ^ 0.25 = 1.18921 (WaterFog.modifiedWaterFogDensity).
         XCTAssertEqual(underFrame.fogDensity, 1.18921, accuracy: 0.001)
     }
@@ -167,22 +176,24 @@ final class AuroraAtmosphereTests: XCTestCase {
     func testMoonGodRaysUseCoolTintAndSkyAuroraAppearsAtNightOrForcePreview() {
         let nightMoon = nightInput(
             lightDirection: SIMD3<Float>(0.92069, 0, 0.39029),
-            lightColor: SIMD3<Float>(0.07231, 0.08044, 0.10772))
+            lightColor: SIMD3<Float>(0.07231, 0.08044, 0.10772)
+        )
         let nightFrame = AuroraAtmosphere.evaluate(
             input: nightMoon,
             cameraPose: nightCamera,
             aspectRatio: 1.5,
             waterHeight: 20,
             timeSeconds: 10,
-            settings: AuroraRenderSettings(godRaysIntensity: 0.9, skyAuroraIntensity: 0.7))
+            settings: AuroraRenderSettings(godRaysIntensity: 0.9, skyAuroraIntensity: 0.7)
+        )
         XCTAssertFalse(nightFrame.lightIsSun)
         XCTAssertGreaterThan(nightFrame.godRaysStrength, 0.1,
-            "Moon god rays must be active when facing bright moon")
+                             "Moon god rays must be active when facing bright moon")
         XCTAssertEqual(nightFrame.godRaysStrength, 0.556, accuracy: 0.02)
         XCTAssertGreaterThan(nightFrame.godRaysColor.z, nightFrame.godRaysColor.x,
-            "Moon ray tint should skew cooler blue than red")
+                             "Moon ray tint should skew cooler blue than red")
         XCTAssertGreaterThan(nightFrame.auroraStrength, 0.4,
-            "Night sky must reveal sky aurora curtains")
+                             "Night sky must reveal sky aurora curtains")
         XCTAssertEqual(nightFrame.auroraStrength, 0.7, accuracy: 0.001)
         // Night exposure 1.08; moon inscatter power 5.0.
         XCTAssertEqual(nightFrame.exposure, 1.08, accuracy: 0.001)
@@ -193,14 +204,16 @@ final class AuroraAtmosphereTests: XCTestCase {
         // High noon suppresses aurora unless PhotoTools force-preview is enabled.
         let highNoon = dayInput(
             lightDirection: SIMD3<Float>(0.15129, 0, 0.98851),
-            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608))
+            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608)
+        )
         let noonNormal = AuroraAtmosphere.evaluate(
             input: highNoon,
             cameraPose: nightCamera,
             aspectRatio: 1.5,
             waterHeight: 20,
             timeSeconds: 10,
-            settings: AuroraRenderSettings(skyAuroraIntensity: 0.7, skyAuroraForcePreview: false))
+            settings: AuroraRenderSettings(skyAuroraIntensity: 0.7, skyAuroraForcePreview: false)
+        )
         XCTAssertEqual(noonNormal.auroraStrength, 0, accuracy: 0.0001)
 
         let noonPreview = AuroraAtmosphere.evaluate(
@@ -209,7 +222,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             aspectRatio: 1.5,
             waterHeight: 20,
             timeSeconds: 10,
-            settings: AuroraRenderSettings(skyAuroraIntensity: 0.7, skyAuroraForcePreview: true))
+            settings: AuroraRenderSettings(skyAuroraIntensity: 0.7, skyAuroraForcePreview: true)
+        )
         XCTAssertEqual(noonPreview.auroraStrength, 0.7, accuracy: 0.0001)
     }
 
@@ -218,7 +232,8 @@ final class AuroraAtmosphereTests: XCTestCase {
     func testBloomAndFogRespectSettingsAndGlowToggle() {
         let day = dayInput(
             lightDirection: SIMD3<Float>(0.8, 0, 0.6),
-            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608))
+            lightColor: SIMD3<Float>(0.6336, 0.4494, 0.2608)
+        )
 
         let noGlow = AuroraAtmosphere.evaluate(
             input: day,
@@ -227,7 +242,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             waterHeight: 20,
             timeSeconds: 0,
             settings: AuroraRenderSettings(fogDensityMultiplier: 2.0, bloomStrength: 1.2),
-            glowEnabled: false)
+            glowEnabled: false
+        )
         XCTAssertFalse(noGlow.bloomEnabled)
         XCTAssertEqual(noGlow.bloomStrength, 0, accuracy: 0.0001)
 
@@ -238,7 +254,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             waterHeight: 20,
             timeSeconds: 0,
             settings: AuroraRenderSettings(fogDensityMultiplier: 0.0, bloomStrength: 1.2),
-            glowEnabled: true)
+            glowEnabled: true
+        )
         XCTAssertTrue(zeroFog.bloomEnabled)
         XCTAssertEqual(zeroFog.bloomStrength, 1.2, accuracy: 0.0001)
         XCTAssertEqual(zeroFog.fogDensity, 0, accuracy: 0.00001)
@@ -254,7 +271,8 @@ final class AuroraAtmosphereTests: XCTestCase {
             godRaysIntensity: 2.0,
             skyAuroraIntensity: -0.5,
             fogDensityMultiplier: 3.0,
-            bloomStrength: 9.0).normalized()
+            bloomStrength: 9.0
+        ).normalized()
         XCTAssertEqual(clamped.godRaysIntensity, 1.0, accuracy: 0.001)
         XCTAssertEqual(clamped.skyAuroraIntensity, 0.0, accuracy: 0.001)
         XCTAssertEqual(clamped.fogDensityMultiplier, 2.0, accuracy: 0.001)

@@ -70,6 +70,8 @@ let package = Package(
                 "Info.plist",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
+                "FilamentMetalView.swift",
+                "IosTextureFetchSource.swift",
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",
                 "AccountCreationView.swift",

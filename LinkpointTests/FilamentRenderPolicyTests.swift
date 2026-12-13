@@ -17,13 +17,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class FilamentRenderPolicyTests: XCTestCase {
-
     private func sampleAuroraFrame(
         fogDensity: Float = 0.025,
         underwater: Bool = false,
@@ -122,7 +121,8 @@ final class FilamentRenderPolicyTests: XCTestCase {
         XCTAssertTrue(active.bloomEnabled)
         XCTAssertEqual(
             active.bloomStrength, FilamentRenderPolicy.maxFilamentBloomStrength, accuracy: 0.0001,
-            "Bloom strength must be capped at MAX_FILAMENT_BLOOM_STRENGTH")
+            "Bloom strength must be capped at MAX_FILAMENT_BLOOM_STRENGTH"
+        )
         XCTAssertEqual(active.bloomHighlightClamp, FilamentRenderPolicy.maxBloomHighlightClamp, accuracy: 0.001)
         XCTAssertEqual(active.bloomLevels, FilamentRenderPolicy.safeFilamentBloomLevels)
         XCTAssertEqual(active.bloomAnamorphism, 1.0, accuracy: 0.001)
@@ -166,41 +166,48 @@ final class FilamentRenderPolicyTests: XCTestCase {
                 showSky: true,
                 filter: RenderDebugFilter(showGodRays: false)
             ),
-            0, accuracy: 0.0001)
+            0, accuracy: 0.0001
+        )
         XCTAssertEqual(
             FilamentRenderPolicy.resolveGodRaysStrength(
                 rawStrength: Float.nan,
                 showSky: true,
                 filter: RenderDebugFilter()
             ),
-            0, accuracy: 0.0001)
+            0, accuracy: 0.0001
+        )
         XCTAssertEqual(
             FilamentRenderPolicy.resolveSkyAuroraStrength(
                 rawStrength: 0.75,
                 showSky: true,
                 filter: RenderDebugFilter(showSkyAurora: false)
             ),
-            0, accuracy: 0.0001)
+            0, accuracy: 0.0001
+        )
         XCTAssertEqual(
             FilamentRenderPolicy.resolveSkyAuroraStrength(
                 rawStrength: 0.75,
                 showSky: true,
                 filter: RenderDebugFilter(isolatedLocalId: 42)
             ),
-            0, accuracy: 0.0001)
+            0, accuracy: 0.0001
+        )
         XCTAssertEqual(
             FilamentRenderPolicy.resolveSkyAuroraStrength(
                 rawStrength: 0.75,
                 showSky: true,
                 filter: RenderDebugFilter()
             ),
-            0.75, accuracy: 0.0001)
+            0.75, accuracy: 0.0001
+        )
 
         XCTAssertTrue(FilamentRenderPolicy.resolveDynamicResolutionEnabled(userEnabled: true, filter: RenderDebugFilter()))
         XCTAssertFalse(
             FilamentRenderPolicy.resolveDynamicResolutionEnabled(
                 userEnabled: true,
-                filter: RenderDebugFilter(enableDynamicResolution: false)))
+                filter: RenderDebugFilter(enableDynamicResolution: false)
+            )
+        )
     }
 
     func testRenderDebugFilterReportsActiveOverridesForEveryFilamentPassToggle() {
