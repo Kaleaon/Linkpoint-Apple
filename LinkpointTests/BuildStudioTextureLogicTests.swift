@@ -1,8 +1,12 @@
 // Unit tests for BuildStudioTextureLogic, InventoryAssetPickerLogic,
 // transactional batch PBR commits, and Build Studio WorldToolsMenu gating.
 
-@testable import LinkpointCore
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class BuildStudioTextureLogicTests: XCTestCase {
     private enum MockCommitError: Error {

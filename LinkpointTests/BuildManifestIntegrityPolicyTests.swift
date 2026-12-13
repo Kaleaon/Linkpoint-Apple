@@ -1,7 +1,10 @@
-@testable import LinkpointCore
-
 // XCTest mirror, cycle 450 STAGED. Apple proof pending (no Xcode).
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class BuildManifestIntegrityPolicyTests: XCTestCase {
     func testDuplicateIDDetected() { // mac ...12E analogue

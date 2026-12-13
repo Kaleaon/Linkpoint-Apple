@@ -3,8 +3,12 @@
 // Behaviour tests only — no source-string assertions.
 // UNVERIFIED-ON-APPLE: no Xcode/swift on the Linux VM.
 
-@testable import LinkpointCore
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class BuildStudioAssetPickerPolicyTests: XCTestCase {
     private typealias Policy = BuildStudioAssetPickerPolicy

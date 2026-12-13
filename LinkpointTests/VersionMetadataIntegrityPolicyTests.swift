@@ -1,8 +1,11 @@
-@testable import LinkpointCore
-
 // Mirror cycle 452 iOS STAGED tests — version-metadata
 // integrity. UNVERIFIED-ON-APPLE (no Xcode here).
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class VersionMetadataIntegrityPolicyTests: XCTestCase {
     typealias P = VersionMetadataIntegrityPolicy
