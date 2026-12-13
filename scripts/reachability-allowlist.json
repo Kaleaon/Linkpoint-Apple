@@ -41,6 +41,14 @@
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Design token contract verification suite (test-only contract)"
     },
+    "Linkpoint/DisconnectOrderingPolicy.swift": {
+      "owner_wave": "wave-3-networking",
+      "dependency": "SessionBridge disconnect ordering and reconnect cancellation hook"
+    },
+    "Linkpoint/DnsRebindingPinPolicy.swift": {
+      "owner_wave": "wave-3-security-release",
+      "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
+    },
     "Linkpoint/DynamicCubemap.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal dynamic cubemap reflection pass"
@@ -61,6 +69,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal binary version pin verification"
     },
+    "Linkpoint/FocusRingPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "SwiftUI focus ring modifier adoption across interactive controls"
+    },
     "Linkpoint/GltfPbrShadowPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal glTF PBR shadow caster pass"
@@ -68,6 +80,10 @@
     "Linkpoint/GpuSkinningPolicy.swift": {
       "owner_wave": "wave-3-animation-rendering",
       "dependency": "Filament Metal GPU vertex skinning palette upload"
+    },
+    "Linkpoint/HoldJoystickAccessibility.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "World viewport hold-action and keyboard joystick accessibility controls"
     },
     "Linkpoint/HttpResponseCapPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -121,9 +137,9 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 UpdateNotecardAgentInventory upload verb"
     },
-    "Linkpoint/ParcelAdminGatingPolicy.swift": {
-      "owner_wave": "wave-3-world-admin",
-      "dependency": "linkpoint-base U-67 parcel ban/eject/return admin verbs"
+    "Linkpoint/PictureInPicturePolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "iOS AVPictureInPictureController world viewport integration"
     },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -152,10 +168,6 @@
     "Linkpoint/RendererSceneResidualPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Native Filament Metal scene teardown residual check"
-    },
-    "Linkpoint/RlvaSharedFolderPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "dependency": "RLVa #RLV shared folder subsystem and linkpoint-base wear verbs"
     },
     "Linkpoint/SafeListRowPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -196,6 +208,10 @@
     "Linkpoint/SystemDialogPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Unified system dialog modal queue"
+    },
+    "Linkpoint/TextureCompressionPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
     },
     "Linkpoint/UploadedCpuEvictionPolicy.swift": {
       "owner_wave": "wave-3-rendering",

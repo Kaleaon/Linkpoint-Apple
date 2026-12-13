@@ -852,8 +852,8 @@ struct DockedSessionHost: View {
             "teleport": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(TeleportPanelView(session: session).linkpointScreenSurface())
             },
-            "parcel": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(ParcelPanelView(session: session).linkpointScreenSurface())
+            "parcel": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(ParcelInfoView().linkpointScreenSurface())
             },
             "objects": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(ObjectsPanelView().linkpointScreenSurface())
@@ -975,6 +975,10 @@ private enum SessionToolSheet: String, Identifiable {
     case assetUpload
     case presenceSettings
     case backgroundSession
+    case developerSettings
+    case calendarComposer
+    case contacts
+    case parcelInfo
 
     var id: String { rawValue }
 }
@@ -997,11 +1001,13 @@ private enum SessionHubSheet: String, Identifiable {
 private enum SessionPresentedSheet: Identifiable {
     case tool(SessionToolSheet)
     case hub(SessionHubSheet)
+    case unavailable(UnavailableFeatureNotice)
 
     var id: String {
         switch self {
         case .tool(let tool): return "tool_\(tool.id)"
         case .hub(let hub): return "hub_\(hub.id)"
+        case .unavailable(let notice): return "unavailable_\(notice.id)"
         }
     }
 }
@@ -1148,7 +1154,7 @@ struct SessionShellHost: View {
     }
 
     private func handleMoreScreen(_ screen: MoreScreen) {
-        switch screen {
+        switch screen.route {
         case .inventory:
             presentedSheet = .tool(.inventory)
         case .outfits:
@@ -1158,29 +1164,30 @@ struct SessionShellHost: View {
         case .groups:
             selectedTab = .people
         case .gridSearch:
-            presentedSheet = .tool(.minimap)
+            // Presented directly by AppContentDispatcherView (`showingGridSearch`).
+            break
         case .gestures:
             presentedSheet = .tool(.gestures)
         case .assetUpload:
             presentedSheet = .tool(.assetUpload)
         case .controls:
             presentedSheet = .hub(.controls)
-        case .areaSearch, .objects:
-            presentedSheet = .tool(.textMode)
         case .parcel:
-            presentedSheet = .tool(.localRegion)
+            presentedSheet = .tool(.parcelInfo)
         case .sound:
             presentedSheet = .tool(.soundSettings)
         case .contacts:
-            presentedSheet = .hub(.accountsAndLogs)
-        case .blocked:
-            presentedSheet = .hub(.privacyAndRules)
+            presentedSheet = .tool(.contacts)
         case .calendar:
-            presentedSheet = .hub(.tools)
+            presentedSheet = .tool(.calendarComposer)
         case .settings:
             presentedSheet = .hub(.settings)
-        case .diagnostics, .developerSettings:
+        case .diagnostics:
             presentedSheet = .hub(.diagnostics)
+        case .developerSettings:
+            presentedSheet = .tool(.developerSettings)
+        case .unavailable(let unavailableScreen):
+            presentedSheet = .unavailable(.forScreen(unavailableScreen))
         }
     }
 
@@ -1194,6 +1201,8 @@ struct SessionShellHost: View {
                 hub: hub,
                 toolBuilder: { tool in AnyView(toolSheetView(for: tool)) }
             )
+        case .unavailable(let notice):
+            UnavailableFeatureSheetView(notice: notice)
         }
     }
 
@@ -1290,6 +1299,14 @@ struct SessionShellHost: View {
             PresenceSettingsView(config: socialChatStore.presenceConfig)
         case .backgroundSession:
             BackgroundSessionSettingsView()
+        case .developerSettings:
+            DeveloperSettingsView()
+        case .calendarComposer:
+            CalendarEventComposerView()
+        case .contacts:
+            ContactsView()
+        case .parcelInfo:
+            ParcelInfoView()
         }
     }
 }
@@ -2674,5 +2691,58 @@ private struct NotificationCenterSheetView: View {
             }
         }
         .accessibilityIdentifier("notification_center_sheet")
+    }
+}
+
+// MARK: - Unavailable destination notice sheet
+
+/// Explicit, accessible notice presented for unbuilt `MoreScreen`
+/// destinations so no tap ever fails silently.
+struct UnavailableFeatureSheetView: View {
+    let notice: UnavailableFeatureNotice
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Spacer()
+                Image(systemName: notice.sfSymbol)
+                    .linkpointFont(44)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .accessibilityHidden(true)
+                Text(notice.title)
+                    .linkpointFont(.title2)
+                    .fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+                if !notice.subtitle.isEmpty {
+                    Text(notice.subtitle)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                Text(notice.message)
+                    .linkpointFont(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("unavailable_destination_dismiss_button")
+            }
+            .padding(.vertical, 24)
+            .linkpointScreenSurface()
+            .navigationTitle("Not Available Yet")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .accessibilityIdentifier("unavailable_destination_sheet")
     }
 }

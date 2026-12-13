@@ -204,4 +204,38 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         s2.releaseObject(obj)
         XCTAssertFalse(s2.visionSphereState().active)
     }
+
+    func testOutfitAndDetachGatesDefaultAllowWhenDisabledAndBlockWhenEnabled() {
+        var s = RlvaRestrictionStore()
+        // Disabled RLVa allows everything even if restrictions are added.
+        _ = s.handle(object: obj, behaviour: "addoutfit", option: "", param: "n")
+        _ = s.handle(object: obj, behaviour: "remoutfit", option: "shirt", param: "n")
+        _ = s.handle(object: obj, behaviour: "detach", option: "", param: "n")
+        XCTAssertTrue(s.canAddOutfit(layer: "shirt"))
+        XCTAssertTrue(s.canRemoveOutfit(layer: "shirt"))
+        XCTAssertTrue(s.canDetach())
+        XCTAssertTrue(s.canModifyOutfit())
+
+        // Enabling RLVa activates global & per-layer blocks.
+        s.enabled = true
+        XCTAssertFalse(s.canAddOutfit(layer: "shirt"))
+        XCTAssertFalse(s.canAddOutfit(layer: nil))
+        XCTAssertFalse(s.canRemoveOutfit(layer: "shirt"))
+        XCTAssertTrue(s.canRemoveOutfit(layer: "pants"))
+        XCTAssertFalse(s.canDetach())
+        XCTAssertFalse(s.canModifyOutfit())
+
+        // RlvaOutfitGateBox mirrors store updates and resets cleanly.
+        let box = RlvaOutfitGateBox()
+        XCTAssertTrue(box.canAddOutfit(layer: "shirt"))
+        box.update(s)
+        XCTAssertFalse(box.canAddOutfit(layer: "shirt"))
+        XCTAssertFalse(box.canRemoveOutfit(layer: "shirt"))
+        XCTAssertTrue(box.canRemoveOutfit(layer: "pants"))
+        XCTAssertFalse(box.canDetach())
+        box.reset()
+        XCTAssertTrue(box.canAddOutfit(layer: "shirt"))
+        XCTAssertTrue(box.canRemoveOutfit(layer: "shirt"))
+        XCTAssertTrue(box.canDetach())
+    }
 }

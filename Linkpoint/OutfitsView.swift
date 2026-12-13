@@ -25,6 +25,9 @@ private struct OutfitsContentView: View {
     @State private var selectedOutfitFolder: InventoryFolderInfo?
     @State private var showingSaveOutfitAlert = false
     @State private var newOutfitName = ""
+    @State private var renamingOutfitFolder: InventoryFolderInfo?
+    @State private var renameOutfitText = ""
+    @State private var deletingOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
 
@@ -156,6 +159,33 @@ private struct OutfitsContentView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    deletingOutfitFolder = folder
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                Button {
+                                    renameOutfitText = folder.name
+                                    renamingOutfitFolder = folder
+                                } label: {
+                                    Label("Rename", systemImage: "pencil")
+                                }
+                                .tint(.accentColor)
+                            }
+                            .contextMenu {
+                                Button {
+                                    renameOutfitText = folder.name
+                                    renamingOutfitFolder = folder
+                                } label: {
+                                    Label("Rename Outfit", systemImage: "pencil")
+                                }
+                                Button(role: .destructive) {
+                                    deletingOutfitFolder = folder
+                                } label: {
+                                    Label("Delete Outfit", systemImage: "trash")
+                                }
+                            }
                             .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
                         }
                     }
@@ -249,6 +279,15 @@ private struct OutfitsContentView: View {
                         selectedOutfitFolder = nil
                         _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
                         Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
+                    },
+                    onRename: {
+                        selectedOutfitFolder = nil
+                        renameOutfitText = folder.name
+                        renamingOutfitFolder = folder
+                    },
+                    onDelete: {
+                        selectedOutfitFolder = nil
+                        deletingOutfitFolder = folder
                     })
                 .linkpointScreenSurface()
                 .presentationDetents([.medium])
@@ -267,6 +306,71 @@ private struct OutfitsContentView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Creates a new folder in My Outfits with links to your currently worn items.")
+            }
+            .alert(
+                "Rename Outfit",
+                isPresented: Binding(
+                    get: { renamingOutfitFolder != nil },
+                    set: { if !$0 { renamingOutfitFolder = nil } })
+            ) {
+                TextField("Outfit name", text: $renameOutfitText)
+                Button("Rename") {
+                    guard let folder = renamingOutfitFolder else { return }
+                    let trimmed = renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    renamingOutfitFolder = nil
+                    guard !trimmed.isEmpty else { return }
+                    commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: trimmed) { error in
+                        if let error {
+                            controller.recordNotice("Could not rename outfit: \(error.localizedDescription)")
+                        } else {
+                            controller.recordNotice("Renamed outfit to \"\(trimmed)\".")
+                            Task { await controller.refreshOutfitsInventory() }
+                        }
+                    }
+                }
+                .disabled(renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) { renamingOutfitFolder = nil }
+            } message: {
+                if let folder = renamingOutfitFolder {
+                    Text("Enter a new name for \"\(folder.name)\".")
+                }
+            }
+            .confirmationDialog(
+                "Delete Outfit",
+                isPresented: Binding(
+                    get: { deletingOutfitFolder != nil },
+                    set: { if !$0 { deletingOutfitFolder = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let folder = deletingOutfitFolder {
+                    Button("Move to Trash") {
+                        deletingOutfitFolder = nil
+                        commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { error in
+                            if let error {
+                                controller.recordNotice("Could not move outfit to Trash: \(error.localizedDescription)")
+                            } else {
+                                controller.recordNotice("Moved \"\(folder.name)\" to Trash.")
+                                Task { await controller.refreshOutfitsInventory() }
+                            }
+                        }
+                    }
+                    Button("Delete Permanently", role: .destructive) {
+                        deletingOutfitFolder = nil
+                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id) { error in
+                            if let error {
+                                controller.recordNotice("Could not delete outfit: \(error.localizedDescription)")
+                            } else {
+                                controller.recordNotice("Deleted outfit \"\(folder.name)\".")
+                                Task { await controller.refreshOutfitsInventory() }
+                            }
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) { deletingOutfitFolder = nil }
+            } message: {
+                if let folder = deletingOutfitFolder {
+                    Text("Choose whether to move \"\(folder.name)\" to Trash or delete it permanently.")
+                }
             }
         }
     }
@@ -428,6 +532,8 @@ private struct OutfitActionSheetView: View {
     let folderGateSummary: String?
     let onReplace: () -> Void
     let onAdd: () -> Void
+    let onRename: () -> Void
+    let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -484,6 +590,24 @@ private struct OutfitActionSheetView: View {
                             ? 1.0
                             : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
                     .accessibilityIdentifier("outfits_sheet_add")
+                }
+
+                Section("Manage Folder") {
+                    Button {
+                        onRename()
+                    } label: {
+                        Label("Rename Outfit", systemImage: "pencil")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("outfits_sheet_rename")
+
+                    Button(role: .destructive) {
+                        onDelete()
+                    } label: {
+                        Label("Delete Outfit", systemImage: "trash")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("outfits_sheet_delete")
                 }
             }
             .linkpointFormSurface()
