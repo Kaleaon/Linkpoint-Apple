@@ -69,6 +69,8 @@ import Foundation
 #if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 import UIKit
+#elseif canImport(SwiftUI)
+import SwiftUI
 #endif
 
 /// The announcement priority a call site expresses.
@@ -1947,6 +1949,26 @@ struct UnavailableCapabilityRow: View {
         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(statusLabel). \(detail)")
+    }
+}
+
+#elseif canImport(SwiftUI)
+
+// Non-UIKit SwiftUI fallback (e.g. macOS SwiftPM `swift test` builds of
+// `LinkpointCore` where `SharedChatComponents.swift` compiles without UIKit):
+// preserves the `.linkpointPoliteStatus(_:)` signature without posting
+// `UIAccessibility` notifications. The iOS app target keeps the live-region
+// modifier above under `canImport(UIKit)`.
+extension View {
+    @ViewBuilder
+    func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
+        if let announcement, !announcement.isEmpty {
+            self
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(announcement)
+        } else {
+            self
+        }
     }
 }
 
