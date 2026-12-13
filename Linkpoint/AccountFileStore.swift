@@ -157,11 +157,49 @@ struct AccountFileStore {
     /// Atomically write a UTF-8 text file to an explicit URL, creating parent
     /// directories as needed and throwing any filesystem error.
     func writeString(_ text: String, to url: URL) throws {
-        try fileManager.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        try ensureDirectory(url.deletingLastPathComponent())
         try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// Create a directory component by component, tolerating an
+    /// intermediate that already exists under a different case.
+    /// The legacy per-account layout lived under `Linkpoint/…`
+    /// while the canonical layout is `linkpoint/…`; on the
+    /// case-insensitive filesystems iOS ships, a single
+    /// `createDirectory(withIntermediateDirectories:)` for the
+    /// canonical path fails with EEXIST at the `linkpoint`
+    /// component even though the directory is right there
+    /// (Appetize run 49081408152, ClientAoTests legacy
+    /// migration). Walking the components and accepting an
+    /// existing directory at each step — however its case is
+    /// spelled on disk — lets the migration save land beside
+    /// the legacy folder it replaces.
+    func ensureDirectory(_ directory: URL) throws {
+        var current = URL(fileURLWithPath: "/", isDirectory: true)
+        for component in directory.pathComponents where component != "/" {
+            current.appendPathComponent(component, isDirectory: true)
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: current.path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                continue
+            }
+            do {
+                try fileManager.createDirectory(
+                    at: current,
+                    withIntermediateDirectories: false
+                )
+            } catch {
+                // Another writer (or a case-differing twin) may
+                // have created it between the check and the
+                // create; accept that, rethrow anything else.
+                var retryIsDirectory: ObjCBool = false
+                if fileManager.fileExists(atPath: current.path, isDirectory: &retryIsDirectory),
+                   retryIsDirectory.boolValue {
+                    continue
+                }
+                throw error
+            }
+        }
     }
 
     /// Atomically write a UTF-8 text file for a `<grid>_<name>` account,
@@ -208,10 +246,7 @@ struct AccountFileStore {
             return false
         }
         do {
-            try fileManager.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
+            try ensureDirectory(url.deletingLastPathComponent())
             try data.write(to: url, options: [.atomic])
             return true
         } catch {

@@ -354,6 +354,17 @@ enum GraphicsPreset: Int, CaseIterable, Codable, Equatable {
         }
     }
 
+    /// SSR rung of the ladder (Android PR #386): off for the
+    /// first four tiers (Low through Mid-High), on for the top
+    /// three (High and up). A plain Bool like Android's
+    /// `ssrEnabled` — PR #386 has no SSR quality enum.
+    var ssrEnabled: Bool {
+        switch self {
+        case .low, .lowMid, .mid, .midHigh: return false
+        case .high, .highUltra, .ultra: return true
+        }
+    }
+
     var vramBudgetMb: Int {
         switch self {
         case .low: return 128
@@ -392,7 +403,8 @@ enum GraphicsPreset: Int, CaseIterable, Codable, Equatable {
             vramBudgetMb: vramBudgetMb,
             maxAvatarComplexity: maxAvatarComplexity,
             ssaoQuality: ssaoQuality,
-            antiAliasingMode: antiAliasingMode
+            antiAliasingMode: antiAliasingMode,
+            ssrEnabled: ssrEnabled
         )
     }
 
@@ -440,6 +452,11 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
     /// `ssaoQuality`; the codec defaults a legacy blob without
     /// `aa` to `.fxaa`, Android's `optString` fallback.
     var antiAliasingMode: AntiAliasingMode = .fxaa
+    /// Screen-space reflections toggle (Android PR #386).
+    /// Defaulted like `antiAliasingMode`; the codec defaults a
+    /// legacy blob without `ssr` to false, Android's
+    /// `optBoolean("ssr", false)` fallback.
+    var ssrEnabled: Bool = false
 
     func clamped() -> GraphicsQualitySnapshot {
         GraphicsQualitySnapshot(
@@ -455,7 +472,8 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
             vramBudgetMb: min(max(vramBudgetMb, 64), 1024),
             maxAvatarComplexity: min(max(maxAvatarComplexity, 20_000), 350_000),
             ssaoQuality: ssaoQuality,
-            antiAliasingMode: antiAliasingMode
+            antiAliasingMode: antiAliasingMode,
+            ssrEnabled: ssrEnabled
         )
     }
 
@@ -475,6 +493,7 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
             && maxAvatarComplexity == other.maxAvatarComplexity
             && ssaoQuality == other.ssaoQuality
             && antiAliasingMode == other.antiAliasingMode
+            && ssrEnabled == other.ssrEnabled
     }
 }
 
@@ -534,6 +553,7 @@ enum SavedGraphicsPresetCodec {
                 "arc": s.maxAvatarComplexity,
                 "ssao": s.ssaoQuality.key,
                 "aa": s.antiAliasingMode.key,
+                "ssr": s.ssrEnabled,
             ]
         }
         guard
@@ -574,7 +594,11 @@ enum SavedGraphicsPresetCodec {
                 vramBudgetMb: (obj["vram"] as? Int) ?? 256,
                 maxAvatarComplexity: (obj["arc"] as? Int) ?? 120_000,
                 ssaoQuality: SsaoQuality.byKey(obj["ssao"] as? String),
-                antiAliasingMode: AntiAliasingMode.byKey(obj["aa"] as? String)
+                antiAliasingMode: AntiAliasingMode.byKey(obj["aa"] as? String),
+                // Only a JSON Bool enables SSR: a legacy blob
+                // without `ssr`, or a mistyped value ("true",
+                // 1), reads false — never silently on.
+                ssrEnabled: (obj["ssr"] as? Bool) ?? false
             ).clamped()
             out.append(SavedGraphicsPreset(name: clean, snapshot: snap))
         }
@@ -881,6 +905,117 @@ enum WorldRenderOptimization {
         )
     }
 
+    /// Why effective SSR differs from the requested toggle
+    /// (or `.none`). Ordered by the resolver's priority.
+    enum SsrGateReason: Equatable {
+        case none
+        case userOff
+        case sceneInactive
+        case batterySaver
+        case lowPowerMode
+        case thermalThrottled
+        case backendUnsupported
+        case dynamicSkyIblOff
+    }
+
+    /// Resolved Filament screen-space-reflections options for
+    /// one frame configuration. The ray-march parameters are
+    /// Android PR #386's exact conservative mobile values,
+    /// returned whether or not SSR ends up enabled (Android's
+    /// profile does the same; its renderer only applies them
+    /// when enabled, and so must the Metal leg).
+    struct SsrProfile: Equatable {
+        var requestedEnabled: Bool
+        var enabled: Bool
+        var thickness: Float
+        var bias: Float
+        var maxDistance: Float
+        var stride: Float
+        /// SSR needs the post-processing pass: Android sets
+        /// `requiresPostProcessing` whenever effective SSR (or
+        /// TAA) is on so `syncGlow()` keeps post-processing
+        /// active with a neutral tone mapper. Here it is the
+        /// SSR arm exactly — true iff SSR is effective.
+        var requiresPostProcessing: Bool
+        var reason: SsrGateReason
+        /// SSR shades the whole Metal drawable, including under
+        /// the notch/Dynamic Island and home indicator —
+        /// safe-area insets never shrink it (they inset
+        /// SwiftUI chrome only).
+        var coversFullDrawable: Bool
+    }
+
+    /// Android PR #386 SSR ray-march parameters, verbatim.
+    static let ssrThickness: Float = 0.10
+    static let ssrBias: Float = 0.01
+    static let ssrMaxDistance: Float = 3.0
+    static let ssrStride: Float = 2.0
+
+    /// Resolve SSR for the iOS shell, following Android
+    /// PR #386 semantics exactly where Android has a rule:
+    /// Battery Saver or thermal throttling force SSR off, and
+    /// SSR runs only with Dynamic Sky IBL active (reflection
+    /// rays need the IBL fallback). Thermal *pre-throttle*
+    /// deliberately does NOT cap SSR — Android's
+    /// `resolveQualityPostOptions` leaves it on there, unlike
+    /// the cycle-514/515 SSAO/AA pre-throttle caps; recorded
+    /// as a non-divergence, not an oversight. Two Android
+    /// defects are NOT copied: (1) its GLES renderer accepts
+    /// `ssrEnabled` and silently does nothing with it — here
+    /// an unsupported backend resolves off with the explicit
+    /// `.backendUnsupported` reason, never a silent no-op;
+    /// (2) its Phototools toggle ignores Battery Saver in
+    /// its checked state while the resolver forces SSR off —
+    /// here battery, Low Power Mode, and thermal throttling
+    /// are one coherent gate (cycle-515 rule), differing only
+    /// in the reported reason, so any future toggle reads
+    /// this same profile. iOS translations, never copies: OS
+    /// Low Power Mode is a second, system-owned battery
+    /// gate; an inactive/background scene resolves SSR off
+    /// rather than holding GPU buffers through suspension.
+    /// Single-window touch shell: no per-window or pointer
+    /// parameter exists to honour. Policy only — live
+    /// Filament Metal wiring (`screenSpaceReflectionsOptions`)
+    /// and the settings toggle are catch-up, not faked here.
+    static func resolveSsr(
+        enabled: Bool,
+        dynamicSkyIbl: Bool = true,
+        filamentBackendSupported: Bool = true,
+        batterySaverEnabled: Bool = false,
+        lowPowerModeEnabled: Bool = false,
+        thermalTier: ThermalHeadroomTier = .normal,
+        isSceneActive: Bool = true
+    ) -> SsrProfile {
+        var effective = enabled
+        var reason: SsrGateReason = enabled ? .none : .userOff
+        if enabled {
+            if !isSceneActive {
+                effective = false; reason = .sceneInactive
+            } else if batterySaverEnabled {
+                effective = false; reason = .batterySaver
+            } else if lowPowerModeEnabled {
+                effective = false; reason = .lowPowerMode
+            } else if thermalTier == .throttled {
+                effective = false; reason = .thermalThrottled
+            } else if !filamentBackendSupported {
+                effective = false; reason = .backendUnsupported
+            } else if !dynamicSkyIbl {
+                effective = false; reason = .dynamicSkyIblOff
+            }
+        }
+        return SsrProfile(
+            requestedEnabled: enabled,
+            enabled: effective,
+            thickness: ssrThickness,
+            bias: ssrBias,
+            maxDistance: ssrMaxDistance,
+            stride: ssrStride,
+            requiresPostProcessing: effective,
+            reason: reason,
+            coversFullDrawable: true
+        )
+    }
+
     /// Detect which SL `GraphicsPreset` matches the current
     /// settings, or `nil` if customized.
     static func matchingPreset(_ snapshot: GraphicsQualitySnapshot) -> GraphicsPreset? {
@@ -894,6 +1029,7 @@ enum WorldRenderOptimization {
                 && preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
                 && preset.ssaoQuality == snapshot.ssaoQuality
                 && preset.antiAliasingMode == snapshot.antiAliasingMode
+                && preset.ssrEnabled == snapshot.ssrEnabled
         }
     }
 
@@ -917,6 +1053,7 @@ enum WorldRenderOptimization {
                 + (preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled ? 0 : 0.6)
                 + Float(abs(preset.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal)) * 0.4
                 + Float(abs(preset.antiAliasingMode.ordinal - snapshot.antiAliasingMode.ordinal)) * 0.4
+                + (preset.ssrEnabled == snapshot.ssrEnabled ? 0 : 0.6)
             if score < bestScore {
                 bestScore = score
                 best = preset
@@ -1543,6 +1680,14 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     var antiAliasingModeKey: String? = nil
 
     var antiAliasingMode: AntiAliasingMode { AntiAliasingMode.byKey(antiAliasingModeKey) }
+    /// Screen-space reflections toggle (Android PR #386,
+    /// trunk key `ssr_enabled`, default false). Optional for
+    /// the same pre-516-blob decode reason as
+    /// `antiAliasingModeKey`; nil reads as false. This IS a
+    /// preset field: applying a preset/snapshot rewrites it.
+    var ssrEnabled: Bool? = nil
+
+    var resolvedSsrEnabled: Bool { ssrEnabled ?? false }
     /// NOTE (cycle 181): `skyAuroraForcePreview` is NOT stored
     /// here — on Android `ViewerHost.setAuroraSkyForcePreview`
     /// writes the flow only, never the prefs, and it resets on
@@ -1573,7 +1718,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         auroraBloomStrength: 0.55,
         auroraProgressiveAvatarStreaming: true,
         ssaoQualityKey: SsaoQuality.default.key,
-        antiAliasingModeKey: AntiAliasingMode.default.key
+        antiAliasingModeKey: AntiAliasingMode.default.key,
+        ssrEnabled: false
     )
 
     /// Clamp every ranged field into its trunk range. A stored
@@ -1603,7 +1749,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
             auroraBloomStrength: min(max(auroraBloomStrength, 0), 1.5),
             auroraProgressiveAvatarStreaming: auroraProgressiveAvatarStreaming,
             ssaoQualityKey: ssaoQuality.key,
-            antiAliasingModeKey: antiAliasingMode.key
+            antiAliasingModeKey: antiAliasingMode.key,
+            ssrEnabled: resolvedSsrEnabled
         )
     }
 
@@ -1637,7 +1784,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
             vramBudgetMb: vramBudgetMb,
             maxAvatarComplexity: maxAvatarComplexity,
             ssaoQuality: ssaoQuality,
-            antiAliasingMode: antiAliasingMode
+            antiAliasingMode: antiAliasingMode,
+            ssrEnabled: resolvedSsrEnabled
         )
     }
 
@@ -1654,6 +1802,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         next.dynamicResolutionEnabled = snap.dynamicResolutionEnabled
         next.ssaoQualityKey = snap.ssaoQuality.key
         next.antiAliasingModeKey = snap.antiAliasingMode.key
+        next.ssrEnabled = snap.ssrEnabled
         return next
     }
 
@@ -1668,6 +1817,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         next.dynamicResolutionEnabled = snap.dynamicResolutionEnabled
         next.ssaoQualityKey = snap.ssaoQuality.key
         next.antiAliasingModeKey = snap.antiAliasingMode.key
+        next.ssrEnabled = snap.ssrEnabled
         return next
     }
 

@@ -736,6 +736,48 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Filament Light & Water Fog Sync (E-3 / E-4)
 
+    /// Feed one scene light into the registry `syncFilamentLights`
+    /// resolves from (the `SessionBridge.updateLight` feed point;
+    /// rotation carried from the base `worldTransform`).
+    func updateLight(
+        localId: Int64,
+        position: [Double],
+        params: LightParams,
+        image: LightImageParams? = nil,
+        scale: [Double]? = nil,
+        rotation: CameraQuat = .identity,
+        isMoving: Bool = false,
+        isSelected: Bool = false
+    ) {
+        lightRegistry[localId] = LightCandidate(
+            localId: localId,
+            position: position,
+            params: params,
+            image: image,
+            isMoving: isMoving,
+            isSelected: isSelected,
+            rotation: rotation,
+            scale: scale
+        )
+    }
+
+    /// Drop every registered light and the synced-light state
+    /// derived from them (logout reset does the same, plus water).
+    func clearLights() {
+        lightRegistry.removeAll()
+        filamentLightSync.reset()
+        residentProjectorTextureWidths.removeAll()
+        filamentLightCount = 0
+        spotShadowWinners = []
+        projectorMaterialBinding = .unbound
+    }
+
+    /// Replace the region water fog/height settings the next
+    /// `syncFilamentLights` binds (water fog/glint/underwater).
+    func updateWaterSettings(_ settings: WaterFogSettings) {
+        waterFogSettings = settings
+    }
+
     func nearbyLightsFaded(
         cameraPosition: [Double],
         farClip: Double,
