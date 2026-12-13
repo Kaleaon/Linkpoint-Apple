@@ -43,6 +43,7 @@ import SwiftUI
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.locale) private var locale
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
@@ -52,16 +53,16 @@ struct LodSettingsView: View {
             Section {
                 // lodFactor — RenderVolumeLODFactor (spec §3.1).
                 AccessibleLabeledSlider(
-                    label: "LOD factor",
+                    label: L10n.Shell.Lod.lodFactor.localized(in: locale),
                     value: $lodFactorDraft,
                     range: LodPreferences.minLodFactor ... LodPreferences.maxLodFactor,
                     step: 0.01,
-                    summary: "Raises how long objects hold higher detail as you move away. Cap 4.0 is a Linkpoint choice — the viewer's upper clamp is unpinned.",
+                    summary: L10n.Shell.Lod.raisesHowLongObjectsHold.localized(in: locale),
                     accessibilityLabelOverride: "L O D factor",
                     onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) },
                     formatValue: { LodDebugFormat.lodFactorText($0) }
                 )
-                Button("RESET") {
+                Button(L10n.Shell.Lod.reset.key) {
                     lodFactorDraft = LodPreferences.defaultLodFactor
                     renderingSettingsStore.setLodFactor(lodFactorDraft)
                 }
@@ -71,10 +72,10 @@ struct LodSettingsView: View {
                 // is shown, NOT persisted, NOT wired to the mesh
                 // lodFactor.
                 AccessibleLabeledSlider(
-                    label: "Avatar LOD factor",
+                    label: L10n.Shell.Lod.avatarLodFactor.localized(in: locale),
                     value: .constant(Double(LodPreferences.defaultAvatarLodFactor)),
                     range: 0.01 ... 4.0,
-                    summary: "Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).",
+                    summary: L10n.Shell.Lod.avatarLodIsNotModelled.localized(in: locale),
                     enabled: false,
                     accessibilityLabelOverride: "Avatar L O D factor, disabled",
                     formatValue: { LodDebugFormat.lodFactorText(Float($0)) }
@@ -82,24 +83,24 @@ struct LodSettingsView: View {
                 // Draw distance (spec §3.3) — the trunk's
                 // distance cull, NOT lodFactor (K-LOD-2).
                 AccessibleLabeledSlider(
-                    label: "Draw distance",
+                    label: L10n.Settings.drawDistance.localized(in: locale),
                     value: $drawDistanceDraft,
                     range: Double(LodPreferences.minDrawDistance) ... Double(LodPreferences.maxDrawDistance),
                     step: 1,
-                    summary: "Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.",
+                    summary: L10n.Shell.Lod.distanceCullOnlyFrustumCulling.localized(in: locale),
                     onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) },
                     formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
                 )
             } header: {
                 Text("LOD")
             } footer: {
-                Text("Settings · 4030. No Quality Preset, no texture-discards control, no per-object LOD override — the viewer has none of those for mesh LOD (spec §3.4).")
+                Text(L10n.Shell.Lod.settings4030NoQualityPreset.key)
             }
             Section {
                 AccessibleSwitchRow(
-                    title: "Show LOD debug",
+                    title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
                     isOn: $showLodDebugDraft,
-                    summary: "A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.",
+                    summary: L10n.Shell.Lod.aDebugOverlayNotA.localized(in: locale),
                     accessibilityLabelOverride: "Show L O D debug overlay"
                 )
                 .onChange(of: showLodDebugDraft) { _, newValue in
@@ -110,9 +111,9 @@ struct LodSettingsView: View {
                 Section {
                     LodDebugOverlayView()
                 } header: {
-                    Text("LOD debug")
+                    Text(L10n.Shell.Lod.lodDebug.key)
                 } footer: {
-                    Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
+                    Text(L10n.Shell.Lod.theOverlayIsShownHere.key)
                 }
             }
         }

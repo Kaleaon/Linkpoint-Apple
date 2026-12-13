@@ -73,15 +73,15 @@ struct AppUpdateGateModifier: ViewModifier {
                 ),
                 presenting: availableRelease
             ) { release in
-                Button("Update now") {
+                Button(L10n.Shell.Updates.updateNow.key) {
                     controller.openAppStore()
                 }
                 .accessibilityIdentifier("update_now_button")
-                Button("Skip this version") {
+                Button(L10n.Shell.Updates.skipThisVersion.key) {
                     controller.skip(release: release)
                 }
                 .accessibilityIdentifier("update_skip_button")
-                Button("Later", role: .cancel) {
+                Button(L10n.Shell.Common.later.key, role: .cancel) {
                     controller.dismiss()
                 }
                 .accessibilityIdentifier("update_later_button")
@@ -106,11 +106,11 @@ struct AppUpdateGateModifier: ViewModifier {
                 ),
                 presenting: failedMessage
             ) { _ in
-                Button("Retry") {
+                Button(L10n.Common.retry.key) {
                     controller.retry()
                 }
                 .accessibilityIdentifier("update_retry_button")
-                Button("Dismiss", role: .cancel) {
+                Button(L10n.Common.dismiss.key, role: .cancel) {
                     controller.dismiss()
                 }
                 .accessibilityIdentifier("update_dismiss_button")
@@ -182,6 +182,7 @@ struct UpdateSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -227,7 +228,7 @@ struct UpdateSettingsView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button("Open App Store") {
+                    Button(L10n.Shell.Updates.openAppStore.key) {
                         controller.openAppStore()
                     }
                     .buttonStyle(.borderedProminent)
@@ -235,7 +236,7 @@ struct UpdateSettingsView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityHint("Opens the App Store page to install the update")
                     .accessibilityIdentifier("update_now_button")
-                    Button("Skip this version") {
+                    Button(L10n.Shell.Updates.skipThisVersion.key) {
                         controller.skip(release: release)
                     }
                     .buttonStyle(.bordered)
@@ -245,7 +246,7 @@ struct UpdateSettingsView: View {
                     .accessibilityIdentifier("update_skip_button")
                 case .failed(let message, _):
                     AccessibleStatusBanner(message, role: .error, font: .body)
-                    Button("Retry") {
+                    Button(L10n.Common.retry.key) {
                         controller.retry()
                     }
                     .buttonStyle(.bordered)
@@ -254,7 +255,7 @@ struct UpdateSettingsView: View {
                     .accessibilityHint("Checks the App Store for updates again")
                     .accessibilityIdentifier("update_retry_button")
                 default:
-                    Button("Check for updates") {
+                    Button(L10n.Shell.Updates.checkForUpdates.key) {
                         controller.checkManual()
                     }
                     .buttonStyle(.bordered)
@@ -264,7 +265,7 @@ struct UpdateSettingsView: View {
                     .accessibilityHint("Checks the App Store for a newer version of Linkpoint")
                     .accessibilityIdentifier("settings_check_updates")
                     if controller.state == .checking {
-                        AccessibleLoadingRow("Checking for updates…", font: .footnote)
+                        AccessibleLoadingRow(L10n.Shell.Updates.checkingForUpdates.localized(in: locale), font: .footnote)
                     } else if case .upToDate(let version) = controller.state {
                         AccessibleStatusBanner(
                             "You're on the latest version — \(version)",

@@ -38,7 +38,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by the Filament Metal renderer.
     @ObservationIgnored let sceneStore = SceneStore()
-    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport.
+    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
+    /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
     private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
@@ -249,6 +250,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         var resolvedLanguageLabel: String { resolvedLanguageDisplay }
         var languageGridCode: String { LanguageResolverValue.gridCode(resolvedLanguageDisplay) }
         var languageSectionAvailable: Bool { LanguagePreferenceValue.capabilityAvailableInM2 }
+        /// The app's UI locale (D-LANG-4): the resolved language,
+        /// injected at the root via `.environment(\.locale, appLocale)`.
+        /// SwiftUI controls using `LocalizedStringKey` (via `L10n.*.key`)
+        /// and computed strings using `LocalizedStrings.resolve(_:locale:)`
+        /// (via `LocalizedStringResource` bound to `@Environment(\.locale)`
+        /// or `appLocale`) update live with no app restart. Bare
+        /// `String(localized:)` reads the process locale and does NOT
+        /// follow `.environment(\.locale)`, so views must not call it.
         var appLocale: Locale { Locale(identifier: resolvedLanguageDisplay) }
     #endif
 
@@ -404,6 +413,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func updateRenderBackendStatus(_ status: RenderBackendStatus) {
         renderBackendStatus = status
+    }
+
+    /// Publish the latest measured scene diagnostics snapshot from the live
+    /// Metal render engine (`SceneDiagnostics.buildSnapshot`).
+    func updateSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot?) {
+        sceneDiagnostics = snapshot
     }
 
     func dismissRenderFallbackNotice() {
@@ -1382,6 +1397,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         graphicsRenderAccount = nil
         glowBloomOptions = nil
         glowPostProcessingEnabled = false
+        sceneDiagnostics = nil
         lightRegistry.removeAll()
         filamentLightSync.reset()
         residentProjectorTextureWidths.removeAll()

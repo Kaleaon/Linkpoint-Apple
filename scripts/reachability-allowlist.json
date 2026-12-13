@@ -37,6 +37,10 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "Xcode release build manifest generation script"
     },
+    "Linkpoint/BuildStudioSheetView.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Mounted via legacy WorldViewportHostView; pending migration to PR #96 WorldViewportView"
+    },
     "Linkpoint/BuyLandCovenantPurchaseErrorPolicy.swift": {
       "owner_wave": "wave-3-commerce-land",
       "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
@@ -81,13 +85,13 @@
       "owner_wave": "wave-3-networking",
       "dependency": "linkpoint-base EventQueue backoff and watchdog liveness loop"
     },
-    "Linkpoint/FilamentRendererSafetyPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Native Filament Metal renderer frame loop"
-    },
     "Linkpoint/FilamentUploadGradingPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal texture upload color grading pass"
+    },
+    "Linkpoint/FilamentWorldRenderEngine.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Legacy FilamentWorldRenderEngine superseded in primary shell by FilamentMetalRenderEngine (PR #96)"
     },
     "Linkpoint/FocusRingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -120,6 +124,10 @@
     "Linkpoint/IceRestartReconnectPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
       "dependency": "WebRTC ICE-restart renegotiation and grid-aware voice reconnect loop (cycle 546)"
+    },
+    "Linkpoint/InventoryAssetPickerSheetView.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Mounted via BuildStudioSheetView / legacy WorldViewportHostView; pending migration to PR #96 WorldViewportView"
     },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -168,6 +176,10 @@
     "Linkpoint/McpBridgeLifecyclePolicy.swift": {
       "owner_wave": "wave-3-automation",
       "dependency": "Optional MCP automation bridge lifecycle host"
+    },
+    "Linkpoint/MetalWorldRenderer.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Legacy MetalWorldRenderer fallback superseded in primary shell by WorldViewportView (PR #96)"
     },
     "Linkpoint/NarrowRowMigrationPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -253,6 +265,10 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
     },
+    "Linkpoint/SnapshotPreviewSheetView.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Mounted via legacy WorldViewportHostView; pending migration to PR #96 WorldViewportView"
+    },
     "Linkpoint/SplitCockpitHeaderPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Split cockpit ten-pane routing, tab badges, and global voice status header (cycle 548)"
@@ -268,6 +284,10 @@
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
+    },
+    "Linkpoint/TextureUploadBudgetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Consumed by legacy MetalWorldRenderer; pending integration into FilamentMetalRenderEngine (PR #96)"
     },
     "Linkpoint/ThemedTextFieldErrorPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -308,6 +328,10 @@
     "Linkpoint/WorldToolHostPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Dockable viewport and flat modal sheet split for world tools (cycle 534)"
+    },
+    "Linkpoint/WorldViewportHostView.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Legacy WorldViewportHostView superseded in LinkpointApp by PR #96 WorldViewportView"
     },
     "Linkpoint/XmlSupportPolicy.swift": {
       "owner_wave": "wave-3-networking",

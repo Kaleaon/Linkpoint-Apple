@@ -55,6 +55,7 @@ struct ChatLogTextDocument: FileDocument {
 struct ChatLogHistoryView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var allRecords: [ChatLogRecord] = []
     @State private var loading = true
@@ -130,12 +131,12 @@ struct ChatLogHistoryView: View {
             VStack(alignment: .leading, spacing: 10) {
                 headerRow
                 AccessibleSwitchRow(
-                    title: "Record Local Chat, IMs & Group Chat",
+                    title: L10n.Shell.Chat.recordLocalChatImsGroup.localized(in: locale),
                     isOn: Binding(
                         get: { socialChatStore.chatLogsEnabled },
                         set: { socialChatStore.setChatLogsEnabled($0) }
                     ),
-                    summary: "Saved privately on this device per resident account",
+                    summary: L10n.Shell.Chat.savedPrivatelyOnThisDevice.localized(in: locale),
                     accessibilityLabelOverride: "Record Local Chat, IMs and Group Chat",
                     accessibilityIdentifier: "chat_logs_enable_switch"
                 )
@@ -158,16 +159,16 @@ struct ChatLogHistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.Common.close.key) { dismiss() }
                 }
             }
             .alert("Clear Chat Logs?", isPresented: $confirmClear) {
-                Button("Clear", role: .destructive) {
+                Button(L10n.Common.clear.key, role: .destructive) {
                     socialChatStore.clearChatLogs()
                     allRecords = []
                     statusMessage = "Cleared saved logs."
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
                 Text("Delete all stored local chat, IM, and group transcripts for \(socialChatStore.chatLogAccountLabel)? This cannot be undone.")
             }
@@ -206,23 +207,21 @@ struct ChatLogHistoryView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button("Save") { showingSaveExporter = true }
+            Button(L10n.Common.save.key) { showingSaveExporter = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(filteredChronological.isEmpty)
                 .accessibilityIdentifier("chat_logs_save_button")
                 .accessibilityLabel("Save logs as text file")
-            ShareLink(
-                "Share",
-                item: exportText,
-                subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)")
-            )
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(filteredChronological.isEmpty)
-            .accessibilityIdentifier("chat_logs_share_button")
-            .accessibilityLabel("Share chat logs")
-            Button("Clear", role: .destructive) { confirmClear = true }
+            ShareLink(L10n.Shell.Common.share.key,
+                      item: exportText,
+                      subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)"))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(filteredChronological.isEmpty)
+                .accessibilityIdentifier("chat_logs_share_button")
+                .accessibilityLabel("Share chat logs")
+            Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(allRecords.isEmpty)
@@ -236,15 +235,13 @@ struct ChatLogHistoryView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(
-                "Filter by resident, channel, or keyword…",
-                text: $searchQuery
-            )
-            .textFieldStyle(.plain)
-            .accessibilityIdentifier("chat_logs_search_input")
-            .accessibilityLabel("Search transcripts")
+            TextField(L10n.Shell.Chat.filterByResidentChannelOr.key,
+                      text: $searchQuery)
+                .textFieldStyle(.plain)
+                .accessibilityIdentifier("chat_logs_search_input")
+                .accessibilityLabel("Search transcripts")
             if !searchQuery.isEmpty {
-                Button("Clear search") { searchQuery = "" }
+                Button(L10n.Inventory.clearSearch.key) { searchQuery = "" }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear log search")
             }

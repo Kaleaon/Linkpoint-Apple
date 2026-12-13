@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Split cockpit routing, badges, header voice status,
+
 // shell chrome (mirror cycle 548, Android PR #353)
 //
 // Origin: Linkpoint-Android PR #353 "Fix split cockpit
@@ -56,7 +57,6 @@ import Foundation
 
 /// Pure policy for PR #353's cockpit/header/chrome fixes.
 enum SplitCockpitHeaderPolicy {
-
     // MARK: Docked panes and routing
 
     /// Android `SplitCockpitPane` (10 panes, order verbatim).
@@ -182,7 +182,8 @@ enum SplitCockpitHeaderPolicy {
             identifier: pane.badgeIdentifier,
             minSize: 16, horizontalPadding: 4, verticalPadding: 1,
             usesSelectedColors: isSelected,
-            pillHiddenFromAccessibility: true)
+            pillHiddenFromAccessibility: true
+        )
     }
 
     /// Themed chip trailing slot: present only with a
@@ -217,7 +218,8 @@ enum SplitCockpitHeaderPolicy {
             label: "Cockpit",
             accessibilityLabel: "Open split-screen cockpit",
             identifier: "split_cockpit_expand",
-            minTarget: 48, edgePadding: 8, themed: true)
+            minTarget: 48, edgePadding: 8, themed: true
+        )
     }
 
     // MARK: Header voice status
@@ -234,7 +236,7 @@ enum SplitCockpitHeaderPolicy {
         var moderatorMuted: Bool = false
         var pttEnabled: Bool = false
         var pttActive: Bool = false
-        var activeCallLabel: String? = nil
+        var activeCallLabel: String?
     }
 
     /// Android label precedence, verbatim strings.
@@ -344,7 +346,7 @@ enum SplitCockpitHeaderPolicy {
         let label = voiceLabel(inputs)
         let placement: VoicePlacement = !hostPresent ? .none
             : (collapseSecondary ? .overflowMenuItem
-               : .inlineButton)
+                : .inlineButton)
         return VoiceHeaderPlan(
             placement: placement, label: label,
             icon: voiceIcon(inputs), tone: voiceTone(inputs),
@@ -356,7 +358,8 @@ enum SplitCockpitHeaderPolicy {
             minTarget: 48,
             sheetIdentifier: "topbar_voice_controls_sheet",
             sheetLargeDetentOnly: true,
-            sheetHorizontalPadding: 12, sheetBottomPadding: 24)
+            sheetHorizontalPadding: 12, sheetBottomPadding: 24
+        )
     }
 
     /// Strict lifecycle: losing the host (logout /
@@ -393,5 +396,6 @@ enum SplitCockpitHeaderPolicy {
 
     static let win95MenuBarTextPlan = MenuBarTextPlan(
         flexibleWidth: true, maxLines: 1, truncatesTail: true,
-        yieldsToHeaderActions: true, minWidth: 0)
+        yieldsToHeaderActions: true, minWidth: 0
+    )
 }

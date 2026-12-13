@@ -99,11 +99,14 @@ struct LinkpointApp: App {
                         navigationCoordinator.resetForDisconnect()
                     }
                 }
-                // U-63 live switch (D-LANG-4, mirror cycle 27):
-                // the app renders catalogue strings
-                // (`Text` with a Localizable key,
-                // `String(localized:)`) in the resolved
-                // language — no restart.
+                // U-63 live switch (D-LANG-4): the root injects
+                // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
+                // so SwiftUI controls using `LocalizedStringKey`
+                // (`L10n.*.key`) and computed strings using
+                // `LocalizedStrings.resolve(_:locale:)` (via
+                // `LocalizedStringResource`) re-render live with
+                // no app restart. Bare `String(localized:)` does
+                // NOT follow `.environment(\.locale)`.
                 .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                 // Layout packs + theme (mirror cycle 35): the
                 // resolved theme for the current keys —
@@ -355,11 +358,13 @@ private struct ReconnectingView: View {
     let onCancel: () -> Void
 
     private var attemptLine: String {
-        String(localized: "shell.reconnecting.attempt", locale: locale)
-            .substitutingPlaceholders([
+        L10nKey(rawValue: "shell.reconnecting.attempt").formatted(
+            in: locale,
+            [
                 "attempt": "\(attempt)",
                 "maxAttempts": "\(maxAttempts)",
-            ])
+            ]
+        )
     }
 
     var body: some View {
@@ -929,13 +934,13 @@ struct DockedSessionHost: View {
     }
 }
 
-/// Wrapper that keys `WorldViewportHostView` by `renderingSettingsStore.renderBackend`
+/// Wrapper that keys `WorldViewportView` by `renderingSettingsStore.renderBackend`
 /// inside static panel-builder closures (`DockedSessionHost`).
 private struct KeyedWorldViewportHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
-        WorldViewportHostView()
+        WorldViewportView()
             .id(renderingSettingsStore.renderBackend)
     }
 }
@@ -1147,14 +1152,16 @@ struct SessionShellHost: View {
     /// tears down the old engine and mounts the new one cleanly.
     @ViewBuilder
     private var worldTabView: some View {
-        WorldViewportHostView(
+        // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
+        // so switching between `.metal` and `.metalReduced` tears down the old
+        // engine and remounts the new tier cleanly.
+        WorldViewportView(
             onOpenGraphicsSettings: {
                 presentedSheet = .tool(.graphicsSettings)
             },
             onOpenVoiceControls: {
                 presentedSheet = .tool(.voiceMixer)
-            },
-            bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar
+            }
         )
         .id(renderingSettingsStore.renderBackend)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1803,7 +1810,10 @@ private struct NotificationCenterSheetView: View {
 
     private var emptyCategoryMessage: String {
         String(
-            format: String(localized: "shell_notification_center_no_notifications_in", locale: locale),
+            format: LocalizedStrings.resolve(
+                L10nKey(rawValue: "shell_notification_center_no_notifications_in"),
+                locale: locale
+            ),
             locale: locale,
             selectedTab.rawValue
         )

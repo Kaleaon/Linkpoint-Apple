@@ -227,7 +227,7 @@ private struct OutfitsContentView: View {
                     Button {
                         Task { _ = await commerceInventoryStore.requestManualRebake() }
                     } label: {
-                        Text(String(localized: "settings_outfit_bom_dialogs_rebake"))
+                        Text(L10nKey(rawValue: "settings_outfit_bom_dialogs_rebake").key)
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .disabled(
@@ -235,7 +235,7 @@ private struct OutfitsContentView: View {
                             state: commerceInventoryStore.appearanceSyncState
                         ) || !commerceInventoryStore.isConnected
                     )
-                    .accessibilityLabel(String(localized: "settings_outfit_bom_dialogs_rebake"))
+                    .accessibilityLabel(L10nKey(rawValue: "settings_outfit_bom_dialogs_rebake").key)
                     .accessibilityIdentifier("outfits_rebake_button")
 
                     Button {

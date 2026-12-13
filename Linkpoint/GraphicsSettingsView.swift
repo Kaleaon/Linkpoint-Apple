@@ -55,6 +55,7 @@ import SwiftUI
 struct GraphicsSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.locale) private var locale
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -141,10 +142,10 @@ struct GraphicsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port.")
+                Text(L10n.Shell.Graphics.switchBetweenFullMetalFilament.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                Picker("3D render engine", selection: Binding(
+                Picker(L10n.Shell.Graphics.v3dRenderEngine2.key, selection: Binding(
                     get: { RenderBackend.byKey(prefs.renderBackendKey) },
                     set: { next in
                         var updated = prefs
@@ -161,7 +162,7 @@ struct GraphicsSettingsView: View {
                     }
                 }
                 .pickerStyle(.inline)
-                .accessibilityLabel("3D render engine")
+                .accessibilityLabel(L10n.Shell.Graphics.v3dRenderEngine2.key)
                 Text(renderingSettingsStore.renderBackendStatus.statusLine)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -174,7 +175,7 @@ struct GraphicsSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("3D Render Engine")
+                Text(L10n.Shell.Graphics.v3dRenderEngine.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // Persisted now; Metal renderer leg applies it (O116.5).
@@ -199,10 +200,10 @@ struct GraphicsSettingsView: View {
                     accessibilityIdentifier: "settings_battery_saver_toggle"
                 )
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("V-Sync & Frame Pacing")
+                    Text(L10n.Shell.Graphics.vSyncFramePacing.key)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h3)
-                    Picker("V-Sync mode", selection: Binding(
+                    Picker(L10n.Shell.Graphics.vSyncMode.key, selection: Binding(
                         get: { prefs.vsyncMode },
                         set: { next in
                             var updated = prefs
@@ -217,7 +218,7 @@ struct GraphicsSettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .accessibilityLabel("V-Sync mode")
+                    .accessibilityLabel(L10n.Shell.Graphics.vSyncMode.key)
                     Text("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge) (\(livePowerLabel)).")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -225,16 +226,16 @@ struct GraphicsSettingsView: View {
                         .linkpointPoliteStatus("\(prefs.vsyncMode.summary). Live target: \(liveVSyncDecision.statusBadge)")
                 }
             } header: {
-                Text("Power Efficiency & Adaptive V-Sync")
+                Text(L10n.Shell.Graphics.powerEfficiencyAdaptiveVSync.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("Battery Saver caps the frame rate at 30 FPS and forces 50%–72% render scale in every V-Sync mode. Low Power Mode and thermal state are read from iOS, not invented.")
+                Text(L10n.Shell.Graphics.batterySaverCapsTheFrame.key)
                     .linkpointFont(.footnote)
             }
 
             Section {
                 AccessibleLabeledSlider(
-                    label: "Performance vs. Quality",
+                    label: L10n.Shell.Graphics.performanceVsQuality.localized(in: locale),
                     value: $qualityLevelDraft,
                     range: 0 ... Float(GraphicsPreset.allCases.count - 1),
                     step: 1,
@@ -276,7 +277,7 @@ struct GraphicsSettingsView: View {
                     }
                 }
             } header: {
-                Text("Quality and Speed (Low to Ultra)")
+                Text(L10n.Shell.Graphics.qualityAndSpeedLowTo.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text("\(statusLabel) · \(Int(prefs.drawDistanceMeters))m draw · \(prefs.maxDrawnObjects) objs · \(String(format: "%.2fx", prefs.lodFactor)) LOD\(prefs.batterySaverEnabled ? " · Battery Saver (30 FPS)" : "")")
@@ -285,7 +286,7 @@ struct GraphicsSettingsView: View {
 
             Section {
                 AccessibleSwitchRow(
-                    title: "Adaptive quality",
+                    title: L10n.Shell.Graphics.adaptiveQuality.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.adaptiveQualityEnabled },
                         set: { next in
@@ -297,14 +298,14 @@ struct GraphicsSettingsView: View {
                     accessibilityIdentifier: "settings_adaptive_quality_toggle"
                 )
                 Text(prefs.adaptiveQualityEnabled
-                    ? "\(renderingSettingsStore.adaptiveQualityStatus). \(String(localized: "settings.graphics.adaptive.enabled_detail"))"
-                    : String(localized: "settings.graphics.adaptive.disabled_detail"))
+                    ? "\(renderingSettingsStore.adaptiveQualityStatus). \(L10n.Shell.Graphics.adaptiveEnabledDetail.localized(in: locale))"
+                    : L10n.Shell.Graphics.adaptiveDisabledDetail.localized(in: locale))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("settings_adaptive_quality_summary")
                     .linkpointPoliteStatus(prefs.adaptiveQualityEnabled ? renderingSettingsStore.adaptiveQualityStatus : nil)
             } header: {
-                Text("Adaptive Quality (DeltaFPS)")
+                Text(L10n.Shell.Graphics.adaptiveQualityDeltafps.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // Mirroring linkpoint-pc be19cf5b slice 5 (6 low samples to drop,
@@ -318,14 +319,14 @@ struct GraphicsSettingsView: View {
                     Text("Saved Graphics Presets (\(prefs.savedPresets.count)/\(SavedGraphicsPresetCodec.maxSavedPresets))")
                         .linkpointFont(.body)
                     Spacer()
-                    Button("Save") {
+                    Button(L10n.Common.save.key) {
                         newPresetName = activeSavedPreset?.name ?? ""
                         showSavePresetDialog = true
                     }
                     .accessibilityIdentifier("settings_graphics_save_preset")
                 }
                 if prefs.savedPresets.isEmpty {
-                    Text("Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.")
+                    Text(L10n.Shell.Graphics.saveCustomGraphicsProfilesE.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -337,7 +338,7 @@ struct GraphicsSettingsView: View {
                             .accessibilityIdentifier("settings_saved_preset_\(preset.name.lowercased().replacingOccurrences(of: " ", with: "_"))")
                             Spacer()
                             if activeSavedPreset?.name.lowercased() == preset.name.lowercased() {
-                                Text("Active")
+                                Text(L10n.Shell.Common.active.key)
                                     .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -354,13 +355,13 @@ struct GraphicsSettingsView: View {
                     }
                 }
             } header: {
-                Text("Saved Graphics Presets")
+                Text(L10n.Shell.Graphics.savedGraphicsPresets.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 AccessibleLabeledSlider(
-                    label: "Draw Distance",
+                    label: L10n.Settings.drawDistance.localized(in: locale),
                     value: $drawDistanceDraft,
                     range: WorldRenderOptimization.minDrawDistanceMeters ... WorldRenderOptimization.maxDrawDistanceMeters,
                     step: 1,
@@ -377,12 +378,12 @@ struct GraphicsSettingsView: View {
                     formatValue: { AccessibleControlsDefaults.formatWholeMeters(Double($0)) }
                 )
                 AccessibleLabeledSlider(
-                    label: "Max Rendered Objects",
+                    label: L10n.Shell.Graphics.maxRenderedObjects.localized(in: locale),
                     value: $maxObjectsDraft,
                     range: Float(WorldRenderOptimization.minDrawnObjects) ... Float(WorldRenderOptimization.maxDrawnObjects),
                     step: 10,
                     unit: .integer,
-                    summary: "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls.",
+                    summary: L10n.Shell.Graphics.capsSimultaneousVisibleObjectsClosest.localized(in: locale),
                     accessibilityLabelOverride: "Max rendered objects",
                     accessibilityIdentifier: "settings_max_objects_slider",
                     onEditingChanged: { editing in
@@ -394,7 +395,7 @@ struct GraphicsSettingsView: View {
                     }
                 )
                 AccessibleSwitchRow(
-                    title: "Dynamic resolution scaling",
+                    title: L10n.Shell.Graphics.dynamicResolutionScaling.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.dynamicResolutionEnabled || prefs.batterySaverEnabled },
                         set: { next in
@@ -412,7 +413,7 @@ struct GraphicsSettingsView: View {
                     accessibilityIdentifier: "settings_dynamic_res_toggle"
                 )
                 AccessibleSwitchRow(
-                    title: "Predictive Texture Preloading",
+                    title: L10n.Shell.Graphics.predictiveTexturePreloading.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.predictiveTexturePreloading },
                         set: { next in
@@ -427,7 +428,7 @@ struct GraphicsSettingsView: View {
                     accessibilityIdentifier: "settings_predictive_preload_toggle"
                 )
             } header: {
-                Text("General")
+                Text(L10n.Shell.Graphics.general.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -435,12 +436,12 @@ struct GraphicsSettingsView: View {
                 // Matches RenderVolumeLODFactor (0.5x–4.0x, default 1.25x, cap 4.0);
                 // reconciled with LodPreferences in GraphicsSettingsView (O116.1).
                 AccessibleLabeledSlider(
-                    label: "Object & Mesh Detail (LOD Factor)",
+                    label: L10n.Shell.Graphics.objectMeshDetailLodFactor.localized(in: locale),
                     value: $lodFactorDraft,
                     range: WorldRenderOptimization.minLodFactor ... WorldRenderOptimization.maxLodFactor,
                     step: 0.05,
                     unit: .multiplier,
-                    summary: String(localized: "settings.graphics.lod.description"),
+                    summary: LocalizedStrings.resolve(L10nKey(rawValue: "settings.graphics.lod.description"), locale: locale),
                     accessibilityLabelOverride: "Object and mesh detail L O D factor",
                     accessibilityIdentifier: "settings_lod_factor_slider",
                     onEditingChanged: { editing in
@@ -461,7 +462,7 @@ struct GraphicsSettingsView: View {
                     formatValue: { LodDebugFormat.lodFactorText($0) }
                 )
                 AccessibleSwitchRow(
-                    title: "Haptic feedback",
+                    title: L10n.Shell.Graphics.hapticFeedback.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.hapticFeedbackEnabled },
                         set: { next in
@@ -475,7 +476,7 @@ struct GraphicsSettingsView: View {
                     accessibilityIdentifier: "settings_haptic_feedback_toggle"
                 )
                 AccessibleSwitchRow(
-                    title: "Progressive Avatar Load-In",
+                    title: L10n.Shell.Graphics.progressiveAvatarLoadIn.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.auroraProgressiveAvatarStreaming },
                         set: { next in
@@ -484,11 +485,11 @@ struct GraphicsSettingsView: View {
                             commit(updated)
                         }
                     ),
-                    summary: "Streams your avatar, nearby residents, and worn attachments ahead of world scenery.",
+                    summary: L10n.Shell.Graphics.streamsYourAvatarNearbyResidents.localized(in: locale),
                     accessibilityIdentifier: "settings_progressive_avatar_toggle"
                 )
             } header: {
-                Text("Mesh & Avatars")
+                Text(L10n.Shell.Graphics.meshAvatars.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // VRAM budget, avatar complexity, shadow scale, and dynamic sky
@@ -515,7 +516,7 @@ struct GraphicsSettingsView: View {
 
             Section {
                 AccessibleSwitchRow(
-                    title: "Sun & Moon God Rays",
+                    title: L10n.Shell.Graphics.sunMoonGodRays.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.auroraGodRaysEnabled },
                         set: { next in
@@ -524,12 +525,12 @@ struct GraphicsSettingsView: View {
                             commit(updated)
                         }
                     ),
-                    summary: "Crepuscular radial light shafts around the sun and moon in Filament on Metal.",
+                    summary: L10n.Shell.Graphics.crepuscularRadialLightShaftsAround.localized(in: locale),
                     accessibilityIdentifier: "settings_god_rays_toggle"
                 )
                 if prefs.auroraGodRaysEnabled {
                     AccessibleLabeledSlider(
-                        label: "God-Ray Intensity",
+                        label: L10n.Shell.Graphics.godRayIntensity.localized(in: locale),
                         value: $godRaysIntensityDraft,
                         range: 0 ... 1,
                         step: 0.01,
@@ -546,7 +547,7 @@ struct GraphicsSettingsView: View {
                     )
                 }
                 AccessibleSwitchRow(
-                    title: "Night & Twilight Sky Aurora",
+                    title: L10n.Shell.Graphics.nightTwilightSkyAurora.localized(in: locale),
                     isOn: Binding(
                         get: { prefs.auroraSkyEnabled },
                         set: { next in
@@ -555,12 +556,12 @@ struct GraphicsSettingsView: View {
                             commit(updated)
                         }
                     ),
-                    summary: "Animated northern lights curtains across night and twilight skies.",
+                    summary: L10n.Shell.Graphics.animatedNorthernLightsCurtainsAcross.localized(in: locale),
                     accessibilityIdentifier: "settings_sky_aurora_toggle"
                 )
                 if prefs.auroraSkyEnabled {
                     AccessibleLabeledSlider(
-                        label: "Sky Aurora Intensity",
+                        label: L10n.Shell.Graphics.skyAuroraIntensity.localized(in: locale),
                         value: $skyAuroraIntensityDraft,
                         range: 0 ... 1,
                         step: 0.01,
@@ -577,12 +578,12 @@ struct GraphicsSettingsView: View {
                     )
                 }
                 AccessibleLabeledSlider(
-                    label: "Atmospheric Fog Density",
+                    label: L10n.Shell.Graphics.atmosphericFogDensity.localized(in: locale),
                     value: $fogDensityDraft,
                     range: 0 ... 2,
                     step: 0.01,
                     unit: .multiplier,
-                    summary: "Scales height-aware atmospheric haze and directional sun inscatter.",
+                    summary: L10n.Shell.Graphics.scalesHeightAwareAtmosphericHaze.localized(in: locale),
                     accessibilityLabelOverride: "Atmospheric fog density",
                     accessibilityIdentifier: "settings_fog_density_slider",
                     onEditingChanged: { editing in
@@ -595,7 +596,7 @@ struct GraphicsSettingsView: View {
                 )
                 VStack(alignment: .leading, spacing: 4) {
                     AccessibleSwitchRow(
-                        title: "Glow / Bloom",
+                        title: L10n.Shell.QuickPrefs.glowBloom.localized(in: locale),
                         isOn: Binding(
                             get: { renderingSettingsStore.glowOn },
                             set: { renderingSettingsStore.setGlowOn($0) }
@@ -605,12 +606,12 @@ struct GraphicsSettingsView: View {
                             : "Off — no bloom post-processing",
                         accessibilityIdentifier: "settings_glow_toggle"
                     )
-                    Text("Bloom fires on any pixel brighter than 1.0 — in practice, glowing faces. The viewer's own glow pass is alpha-driven; Filament has no equivalent, so the threshold is the selection mechanism.")
+                    Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 AccessibleLabeledSlider(
-                    label: "Bloom Glow Strength",
+                    label: L10n.Shell.Graphics.bloomGlowStrength.localized(in: locale),
                     value: $bloomStrengthDraft,
                     range: 0 ... 1.5,
                     step: 0.01,
@@ -630,7 +631,7 @@ struct GraphicsSettingsView: View {
                     }
                 )
             } header: {
-                Text("Aurora Atmosphere & Shaders")
+                Text(L10n.Shell.Graphics.auroraAtmosphereShaders.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 // Mirror cycle 181 (Android c6c98df0); settings persist until the
@@ -670,7 +671,7 @@ struct GraphicsSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            Button("Reset Graphics to Recommended (Mid)") {
+            Button(L10n.Shell.Graphics.resetGraphicsToRecommendedMid.key) {
                 commit(prefs.resetToRecommended())
                 // A hand-picked preset re-pins the
                 // adaptive-quality ceiling (mirror cycle 142).
@@ -700,8 +701,8 @@ struct GraphicsSettingsView: View {
             qualityLevelDraft = Float(sliderLevel)
         }
         .alert("Save Graphics Preset", isPresented: $showSavePresetDialog) {
-            TextField("Preset name (e.g. Clubbing, Photo)", text: $newPresetName)
-            Button("Save") {
+            TextField(L10n.Shell.Graphics.presetNameEGClubbing.key, text: $newPresetName)
+            Button(L10n.Common.save.key) {
                 let name = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
                 guard !name.isEmpty else { return }
                 var updated = prefs
@@ -711,12 +712,12 @@ struct GraphicsSettingsView: View {
                 showSavePresetDialog = false
             }
             .accessibilityIdentifier("settings_save_preset_confirm")
-            Button("Cancel", role: .cancel) {
+            Button(L10n.Common.cancel.key, role: .cancel) {
                 showSavePresetDialog = false
             }
             .accessibilityIdentifier("settings_save_preset_cancel")
         } message: {
-            Text("Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.")
+            Text(L10n.Shell.Graphics.storeYourCurrentDrawDistance.key)
         }
         .linkpointSheetChrome(
             title: "Graphics & Quality",

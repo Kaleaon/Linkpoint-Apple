@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Inventory multi-select + bulk actions
+
 // (mirror cycle 547, Android PR #356)
 //
 // Origin: Linkpoint-Android PR #356 "feat(inventory): add
@@ -381,7 +382,8 @@ enum InventoryMultiSelectBulkPolicy {
         switch target {
         case .folder(let folder):
             let protectedFolder = isProtectedForBulk(
-                snapshot: snapshot, folder: folder)
+                snapshot: snapshot, folder: folder
+            )
             let isTrashRoot = folder.typeDefault == folderTypeTrash
                 || (trashId != nil && folder.id == trashId)
             let inTrash = snapshot.isFolderInTrash(folder.id)
@@ -393,7 +395,8 @@ enum InventoryMultiSelectBulkPolicy {
                     && !inTrash && !isTrashRoot,
                 canWearOrAdd: false, canDetach: false,
                 canShare: !protectedFolder && !inTrash && !isTrashRoot,
-                requiresNoCopyTransferConfirm: false)
+                requiresNoCopyTransferConfirm: false
+            )
         case .item(let item):
             let inTrash = snapshot.isItemInTrash(item)
             let wearableOrAttachable = [
@@ -412,7 +415,8 @@ enum InventoryMultiSelectBulkPolicy {
                 canDetach: detachable,
                 canShare: shareable,
                 requiresNoCopyTransferConfirm: shareable
-                    && noCopyItemIds.contains(item.id))
+                    && noCopyItemIds.contains(item.id)
+            )
         }
     }
 
@@ -425,7 +429,8 @@ enum InventoryMultiSelectBulkPolicy {
         var caps = InventoryBulkCapabilities(
             selectedCount: facts.count,
             canMove: true, canMoveToTrash: true,
-            canWearOrAdd: true, canDetach: true, canShare: true)
+            canWearOrAdd: true, canDetach: true, canShare: true
+        )
         var requiresNoCopy = false
         for fact in facts {
             if fact.isProtectedForBulk {
@@ -516,7 +521,8 @@ enum InventoryMultiSelectBulkPolicy {
                 blockedProtected: fact.isProtectedForBulk
                     && action != .wearOrAdd && action != .detach,
                 delayBeforeMs: steps.isEmpty || !throttles
-                    ? 0 : udpBulkThrottleMs))
+                    ? 0 : udpBulkThrottleMs
+            ))
         }
         return ExecutionPlan(action: action, steps: steps)
     }
@@ -548,7 +554,8 @@ enum InventoryMultiSelectBulkPolicy {
                 result.failed += 1
                 result.failedIds.append(step.id)
                 result.errors.append(
-                    "System folders cannot be moved or deleted.")
+                    "System folders cannot be moved or deleted."
+                )
                 continue
             }
             if let error = outcome(step) {
@@ -622,11 +629,12 @@ enum InventoryMultiSelectBulkPolicy {
             showsProtectedHint: capabilities.hasProtectedSelection,
             selectAllEnabled: !isRunning
                 && state.visibleSelectedCount(visibleIds: visibleIds)
-                    < Set(visibleIds).count,
+                < Set(visibleIds).count,
             clearEnabled: !isRunning && state.hasSelection,
             isRunning: isRunning,
             touchTargetPt: touchTargetPt,
-            respectsSafeArea: true)
+            respectsSafeArea: true
+        )
     }
 
     /// VoiceOver for one row in the mode: checkbox role

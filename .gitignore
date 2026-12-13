@@ -32,9 +32,14 @@ local.properties
 .DS_Store
 *.log
 
-# Appetize packaging (generated, never committed)
+# Appetize & device/release build outputs (generated, never committed)
 Linkpoint/Frameworks/linkpoint_base.xcframework/
+Linkpoint/Frameworks/filament/
 Linkpoint/Frameworks/Filament/
 build-appetize/
+build-device/
+build-device-tests/
+build-release/
 build-test/
 *.appetize.zip
+*.appetize.zip.sha256

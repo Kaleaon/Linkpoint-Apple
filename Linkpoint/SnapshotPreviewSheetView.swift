@@ -615,6 +615,7 @@
                 ),
                 accessibilityIdentifier: "snapshot_hide_hud_toggle"
             )
+            .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
