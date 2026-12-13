@@ -7,9 +7,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryRecentGivePolicyTests: XCTestCase {
@@ -31,7 +31,8 @@ final class InventoryRecentGivePolicyTests: XCTestCase {
         InventoryItemInfo(
             id: UUID(), parentId: parent, name: name, assetType: assetType,
             description: description, assetId: nil, ownerMask: owner,
-            creationDate: created)
+            creationDate: created
+        )
     }
 
     private func snapshot(items: [UUID: [InventoryItemInfo]]) -> InventorySnapshot {
@@ -42,20 +43,26 @@ final class InventoryRecentGivePolicyTests: XCTestCase {
                       userFolder: folder(userFolder, "Stuff"),
                       unloaded: folder(unloaded, "Later")],
             items: items,
-            loaded: [root, trash, userFolder])
+            loaded: [root, trash, userFolder]
+        )
     }
 
     func testTimeWindowCutoffs() {
         XCTAssertEqual(InventoryRecentTimeWindow.last24Hours.cutoffEpochSec(
-            nowEpochSec: now, loginEpochSec: nil), now - 86_400)
+            nowEpochSec: now, loginEpochSec: nil
+        ), now - 86_400)
         XCTAssertEqual(InventoryRecentTimeWindow.last7Days.cutoffEpochSec(
-            nowEpochSec: now, loginEpochSec: nil), now - 7 * 86_400)
+            nowEpochSec: now, loginEpochSec: nil
+        ), now - 7 * 86_400)
         XCTAssertEqual(InventoryRecentTimeWindow.last30Days.cutoffEpochSec(
-            nowEpochSec: now, loginEpochSec: nil), now - 30 * 86_400)
+            nowEpochSec: now, loginEpochSec: nil
+        ), now - 30 * 86_400)
         XCTAssertEqual(InventoryRecentTimeWindow.sinceLogin.cutoffEpochSec(
-            nowEpochSec: now, loginEpochSec: now - 100), now - 100)
+            nowEpochSec: now, loginEpochSec: now - 100
+        ), now - 100)
         XCTAssertNil(InventoryRecentTimeWindow.sinceLogin.cutoffEpochSec(
-            nowEpochSec: now, loginEpochSec: nil))
+            nowEpochSec: now, loginEpochSec: nil
+        ))
     }
 
     func testRecentItemsWindowTrashUnknownAndQuery() {
@@ -67,13 +74,16 @@ final class InventoryRecentGivePolicyTests: XCTestCase {
                                      trash: [trashed]])
         XCTAssertEqual(InventoryRecentGivePolicy.recentItems(
             state: state, window: .last24Hours, nowEpochSec: now,
-            loginEpochSec: nil).map(\.name), ["fresh"])
+            loginEpochSec: nil
+        ).map(\.name), ["fresh"])
         XCTAssertTrue(InventoryRecentGivePolicy.recentItems(
             state: state, window: .sinceLogin, nowEpochSec: now,
-            loginEpochSec: nil).isEmpty)
+            loginEpochSec: nil
+        ).isEmpty)
         XCTAssertEqual(InventoryRecentGivePolicy.recentItems(
             state: state, window: .last30Days, nowEpochSec: now,
-            loginEpochSec: nil, query: "OLD").map(\.name), ["old"])
+            loginEpochSec: nil, query: "OLD"
+        ).map(\.name), ["old"])
     }
 
     func testChipsCatalogToggleAndFilter() {
@@ -81,45 +91,58 @@ final class InventoryRecentGivePolicyTests: XCTestCase {
                        [5, 6, 3, 7, 0, 20, 21, 10, 1])
         var selected: Set<Int> = []
         selected = InventoryRecentGivePolicy.togglingChip(
-            InventoryRecentGivePolicy.assetTypeChips[0], in: selected)
+            InventoryRecentGivePolicy.assetTypeChips[0], in: selected
+        )
         selected = InventoryRecentGivePolicy.togglingChip(
-            InventoryRecentGivePolicy.assetTypeChips[8], in: selected)
+            InventoryRecentGivePolicy.assetTypeChips[8], in: selected
+        )
         XCTAssertEqual(selected, [5, 1])
         selected = InventoryRecentGivePolicy.togglingChip(
-            InventoryRecentGivePolicy.assetTypeChips[0], in: selected)
+            InventoryRecentGivePolicy.assetTypeChips[0], in: selected
+        )
         XCTAssertEqual(selected, [1])
         let shirt = item("shirt", parent: userFolder, assetType: 5)
         let bell = item("bell", parent: userFolder, assetType: 1)
         let state = snapshot(items: [userFolder: [shirt, bell]])
         XCTAssertEqual(InventoryRecentGivePolicy.filterAndSort(
             state: state, items: [shirt, bell], selectedAssetTypes: [1],
-            sortOrder: .nameAscending).map(\.name), ["bell"])
+            sortOrder: .nameAscending
+        ).map(\.name), ["bell"])
     }
 
     func testSortOrdersAndUnloadedCount() {
         let b = item("beta", parent: userFolder, created: Int32(now - 10))
         let a = item("Alpha", parent: userFolder, created: Int32(now - 20))
         XCTAssertEqual(InventoryRecentGivePolicy.sorted(
-            [b, a], sortOrder: .nameAscending).map(\.name), ["Alpha", "beta"])
+            [b, a], sortOrder: .nameAscending
+        ).map(\.name), ["Alpha", "beta"])
         XCTAssertEqual(InventoryRecentGivePolicy.sorted(
-            [a, b], sortOrder: .newestFirst).map(\.name), ["beta", "Alpha"])
+            [a, b], sortOrder: .newestFirst
+        ).map(\.name), ["beta", "Alpha"])
         XCTAssertEqual(InventoryRecentGivePolicy.unloadedFolderCount(
-            state: snapshot(items: [:])), 1)
+            state: snapshot(items: [:])
+        ), 1)
     }
 
     func testRelativeAge() {
         XCTAssertNil(InventoryRecentGivePolicy.relativeAge(
-            creationDateSec: 0, nowEpochSec: now))
+            creationDateSec: 0, nowEpochSec: now
+        ))
         XCTAssertEqual(InventoryRecentGivePolicy.relativeAge(
-            creationDateSec: Int32(now - 30), nowEpochSec: now), .justNow)
+            creationDateSec: Int32(now - 30), nowEpochSec: now
+        ), .justNow)
         XCTAssertEqual(InventoryRecentGivePolicy.relativeAge(
-            creationDateSec: Int32(now - 120), nowEpochSec: now), .minutes(2))
+            creationDateSec: Int32(now - 120), nowEpochSec: now
+        ), .minutes(2))
         XCTAssertEqual(InventoryRecentGivePolicy.relativeAge(
-            creationDateSec: Int32(now - 7_200), nowEpochSec: now), .hours(2))
+            creationDateSec: Int32(now - 7_200), nowEpochSec: now
+        ), .hours(2))
         XCTAssertEqual(InventoryRecentGivePolicy.relativeAge(
-            creationDateSec: Int32(now - 3 * 86_400), nowEpochSec: now), .days(3))
+            creationDateSec: Int32(now - 3 * 86_400), nowEpochSec: now
+        ), .days(3))
         XCTAssertEqual(InventoryRecentGivePolicy.relativeAge(
-            creationDateSec: Int32(now - 65 * 86_400), nowEpochSec: now), .months(2))
+            creationDateSec: Int32(now - 65 * 86_400), nowEpochSec: now
+        ), .months(2))
     }
 
     func testGiveDecisionGuardsAndNoCopy() {
@@ -140,7 +163,8 @@ final class InventoryRecentGivePolicyTests: XCTestCase {
                     connected: Bool = true) -> InventoryGiveDecision {
             InventoryRecentGivePolicy.giveDecision(
                 state: state, item: it, recipientId: to, selfId: me,
-                isConnected: connected)
+                isConnected: connected
+            )
         }
         XCTAssertEqual(decide(gift, to: other),
                        .allowed(requiresNoCopyConfirm: false,

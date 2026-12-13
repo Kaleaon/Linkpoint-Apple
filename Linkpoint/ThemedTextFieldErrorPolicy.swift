@@ -69,7 +69,6 @@
 import Foundation
 
 public enum ThemedTextFieldErrorPolicy {
-
     // MARK: - Constants
 
     /// iOS touch floor for the field (points).
@@ -123,7 +122,8 @@ public enum ThemedTextFieldErrorPolicy {
         -> String? {
         guard let message else { return nil }
         let trimmed = message.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -185,25 +185,26 @@ public enum ThemedTextFieldErrorPolicy {
         let effective = isError || message != nil
         let source: SupportingSource =
             hasCallerSupportingText ? .caller
-            : (message != nil ? .defaultError : .none)
+                : (message != nil ? .defaultError : .none)
         // Exactly one polite announcement per distinct
         // message; re-renders and caller supporting text
         // never re-announce (double-announce defect).
         let announce: Announcement =
             (message != nil
                 && message != normalizedMessage(
-                    previouslyAnnouncedMessage))
+                    previouslyAnnouncedMessage
+                ))
             ? .politeOnce : .none
         return Decision(
             effectiveIsError: effective,
             errorMessage: message,
             accessibilityErrorValue: message,
             supportingSource: source,
-            defaultSupportingText:
-                source == .defaultError ? message : nil,
+            defaultSupportingText: source == .defaultError ? message : nil,
             announcement: announce,
             showsErrorIcon: effective,
-            missingErrorMessage: effective && message == nil)
+            missingErrorMessage: effective && message == nil
+        )
     }
 
     // MARK: - Guardrail (typed descriptors, no regex scan)

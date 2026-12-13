@@ -3,894 +3,892 @@
 // Photo Album JPEG2000 upload (parity with Linkpoint-Android PR #301).
 
 #if canImport(UIKit)
-import Foundation
-import ImageIO
-import Photos
-import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
+    import Foundation
+    import ImageIO
+    import Photos
+    import SwiftUI
+    import UIKit
+    import UniformTypeIdentifiers
 
-// MARK: - Image Rendering & ISO 15444-1 J2K Encoding
+    // MARK: - Image Rendering & ISO 15444-1 J2K Encoding
 
-enum SnapshotImageRenderer {
-
-    /// Renders `source` into the exact `target` dimensions using aspect-preserving
-    /// `Crop` (centered crop) or `Fit` (centered letterbox/pillarbox on black).
-    static func renderFramedImage(
-        source: UIImage,
-        target: SnapshotPreviewPolicy.Dimensions,
-        framingMode: SnapshotPreviewPolicy.FramingMode
-    ) -> UIImage? {
-        guard let cgSource = normalizedCGImage(from: source),
-              target.width > 0, target.height > 0 else {
-            return nil
-        }
-
-        let sourceWidth = cgSource.width
-        let sourceHeight = cgSource.height
-        let targetSize = CGSize(width: target.width, height: target.height)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1.0
-        format.opaque = true
-
-        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
-        return renderer.image { ctx in
-            UIColor.black.setFill()
-            ctx.fill(CGRect(origin: .zero, size: targetSize))
-
-            switch framingMode {
-            case .crop:
-                guard let crop = SnapshotCaptureLogic.computeCenterCropRect(
-                    sourceWidth: sourceWidth,
-                    sourceHeight: sourceHeight,
-                    targetWidth: target.width,
-                    targetHeight: target.height
-                ) else { return }
-                let cropCGRect = CGRect(
-                    x: crop.left,
-                    y: crop.top,
-                    width: crop.width,
-                    height: crop.height
-                )
-                guard let croppedCG = cgSource.cropping(to: cropCGRect) else { return }
-                UIImage(cgImage: croppedCG, scale: 1.0, orientation: .up)
-                    .draw(in: CGRect(origin: .zero, size: targetSize))
-
-            case .fit:
-                guard let fit = SnapshotCaptureLogic.computeFitPlacement(
-                    sourceWidth: sourceWidth,
-                    sourceHeight: sourceHeight,
-                    targetWidth: target.width,
-                    targetHeight: target.height
-                ) else { return }
-                let destRect = CGRect(
-                    x: fit.left,
-                    y: fit.top,
-                    width: fit.width,
-                    height: fit.height
-                )
-                UIImage(cgImage: cgSource, scale: 1.0, orientation: .up)
-                    .draw(in: destRect)
+    enum SnapshotImageRenderer {
+        /// Renders `source` into the exact `target` dimensions using aspect-preserving
+        /// `Crop` (centered crop) or `Fit` (centered letterbox/pillarbox on black).
+        static func renderFramedImage(
+            source: UIImage,
+            target: SnapshotPreviewPolicy.Dimensions,
+            framingMode: SnapshotPreviewPolicy.FramingMode
+        ) -> UIImage? {
+            guard let cgSource = normalizedCGImage(from: source),
+                  target.width > 0, target.height > 0 else {
+                return nil
             }
-        }
-    }
 
-    /// Encodes a framed snapshot at full preset resolution in the selected local
-    /// format (`JPEG` or `PNG`) for saving to Photos or sharing.
-    static func encodeLocalImageData(
-        source: UIImage,
-        resolution: SnapshotPreviewPolicy.Resolution,
-        framingMode: SnapshotPreviewPolicy.FramingMode,
-        format: SnapshotPreviewPolicy.LocalFormat
-    ) -> (data: Data, dimensions: SnapshotPreviewPolicy.Dimensions)? {
-        let srcDims = pixelDimensions(of: source)
-        let target = SnapshotCaptureLogic.computeTargetDimensions(
-            sourceWidth: srcDims.width,
-            sourceHeight: srcDims.height,
-            resolution: resolution
-        )
-        guard let rendered = renderFramedImage(
-            source: source,
-            target: target,
-            framingMode: framingMode
-        ) else {
-            return nil
-        }
-        let encoded: Data?
-        switch format {
-        case .jpeg:
-            encoded = rendered.jpegData(compressionQuality: 0.92)
-        case .png:
-            encoded = rendered.pngData()
-        }
-        guard let data = encoded, !data.isEmpty else { return nil }
-        return (data, target)
-    }
+            let sourceWidth = cgSource.width
+            let sourceHeight = cgSource.height
+            let targetSize = CGSize(width: target.width, height: target.height)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
 
-    /// Encodes a power-of-two `<= 1024×1024` ISO 15444-1 `.j2c` codestream for
-    /// Second Life `NewFileAgentInventory` Photo Album upload.
-    static func encodeJ2kCodestream(
-        source: UIImage,
-        resolution: SnapshotPreviewPolicy.Resolution,
-        framingMode: SnapshotPreviewPolicy.FramingMode
-    ) throws -> (bytes: Data, dimensions: SnapshotPreviewPolicy.Dimensions) {
-        let srcDims = pixelDimensions(of: source)
-        let uploadDims = SnapshotCaptureLogic.computeUploadDimensions(
-            sourceWidth: srcDims.width,
-            sourceHeight: srcDims.height,
-            resolution: resolution
-        )
-        guard let rendered = renderFramedImage(
-            source: source,
-            target: uploadDims,
-            framingMode: framingMode
-        ), let cgImage = rendered.cgImage else {
-            throw SnapshotUploadError.invalidJ2kPayload
-        }
+            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+            return renderer.image { ctx in
+                UIColor.black.setFill()
+                ctx.fill(CGRect(origin: .zero, size: targetSize))
 
-        let jp2Data = NSMutableData()
-        let jp2Type = UTType("public.jpeg-2000")?.identifier ?? "public.jpeg-2000"
-        guard let destination = CGImageDestinationCreateWithData(
-            jp2Data as CFMutableData,
-            jp2Type as CFString,
-            1,
-            nil
-        ) else {
-            throw SnapshotUploadError.invalidJ2kPayload
-        }
-        let options: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: 0.88
-        ]
-        CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else {
-            throw SnapshotUploadError.invalidJ2kPayload
-        }
+                switch framingMode {
+                case .crop:
+                    guard let crop = SnapshotCaptureLogic.computeCenterCropRect(
+                        sourceWidth: sourceWidth,
+                        sourceHeight: sourceHeight,
+                        targetWidth: target.width,
+                        targetHeight: target.height
+                    ) else { return }
+                    let cropCGRect = CGRect(
+                        x: crop.left,
+                        y: crop.top,
+                        width: crop.width,
+                        height: crop.height
+                    )
+                    guard let croppedCG = cgSource.cropping(to: cropCGRect) else { return }
+                    UIImage(cgImage: croppedCG, scale: 1.0, orientation: .up)
+                        .draw(in: CGRect(origin: .zero, size: targetSize))
 
-        guard let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: jp2Data as Data),
-              SnapshotCaptureLogic.isValidJ2kPayload(
-                bytes: codestream,
-                width: uploadDims.width,
-                height: uploadDims.height
-              ) else {
-            throw SnapshotUploadError.invalidJ2kPayload
-        }
-        return (codestream, uploadDims)
-    }
-
-    static func pixelDimensions(of image: UIImage) -> SnapshotPreviewPolicy.Dimensions {
-        if let cg = image.cgImage {
-            return SnapshotPreviewPolicy.Dimensions(width: max(cg.width, 1), height: max(cg.height, 1))
-        }
-        let w = Int((image.size.width * image.scale).rounded())
-        let h = Int((image.size.height * image.scale).rounded())
-        return SnapshotPreviewPolicy.Dimensions(width: max(w, 1), height: max(h, 1))
-    }
-
-    private static func normalizedCGImage(from image: UIImage) -> CGImage? {
-        if image.imageOrientation == .up, let cg = image.cgImage {
-            return cg
-        }
-        let dims = pixelDimensions(of: image)
-        let size = CGSize(width: dims.width, height: dims.height)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1.0
-        format.opaque = true
-        let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-        return normalized.cgImage
-    }
-}
-
-// MARK: - Photos Library Saver & Share Sheet Fallback
-
-enum SnapshotPhotoSaveOutcome {
-    case savedToPhotos
-    case needsShareFallback(URL)
-    case failed(String)
-}
-
-enum SnapshotPhotoLibrarySaver {
-
-    /// Saves encoded local JPEG/PNG bytes to the user's Photos library using
-    /// add-only authorization. When permission is denied or restricted, writes a
-    /// temporary file and returns `.needsShareFallback(url)` so the sheet can
-    /// present a native Share sheet cleanly.
-    static func saveToPhotosOrPrepareShare(
-        data: Data,
-        fileNamePrefix: String,
-        format: SnapshotPreviewPolicy.LocalFormat
-    ) async -> SnapshotPhotoSaveOutcome {
-        let authStatus = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        switch authStatus {
-        case .authorized, .limited:
-            do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    let creationRequest = PHAssetCreationRequest.forAsset()
-                    let options = PHAssetResourceCreationOptions()
-                    options.originalFilename = "\(fileNamePrefix).\(format.fileExtension)"
-                    options.uniformTypeIdentifier = (format == .jpeg ? UTType.jpeg : UTType.png).identifier
-                    creationRequest.addResource(with: .photo, data: data, options: options)
+                case .fit:
+                    guard let fit = SnapshotCaptureLogic.computeFitPlacement(
+                        sourceWidth: sourceWidth,
+                        sourceHeight: sourceHeight,
+                        targetWidth: target.width,
+                        targetHeight: target.height
+                    ) else { return }
+                    let destRect = CGRect(
+                        x: fit.left,
+                        y: fit.top,
+                        width: fit.width,
+                        height: fit.height
+                    )
+                    UIImage(cgImage: cgSource, scale: 1.0, orientation: .up)
+                        .draw(in: destRect)
                 }
-                return .savedToPhotos
-            } catch {
-                return .failed(error.localizedDescription)
             }
-
-        case .denied, .restricted, .notDetermined:
-            do {
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(fileNamePrefix).\(format.fileExtension)")
-                try data.write(to: url, options: .atomic)
-                return .needsShareFallback(url)
-            } catch {
-                return .failed("Photos access is disabled and temporary export failed: \(error.localizedDescription)")
-            }
-
-        @unknown default:
-            return .failed("Unable to determine Photos library permission.")
         }
-    }
-}
 
-private struct SnapshotShareSheetRepresentable: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-}
-
-// MARK: - Native SwiftUI Snapshot Preview Sheet
-
-@MainActor
-struct SnapshotPreviewSheetView: View {
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dismiss) private var dismiss
-
-    @Binding var capturedImage: UIImage?
-    @Binding var hideHudBeforeCapture: Bool
-
-    /// Requests a fresh frozen frame from the hosting world viewport.
-    var onRetake: (_ hideHud: Bool) async -> UIImage?
-    /// Keeps `WorldInputFocusController.textInputFocused` synchronized while
-    /// editing Snapshot Name / Description so hardware world keys never fire.
-    var onTextInputFocusChanged: (Bool) -> Void = { _ in }
-
-    @State private var state: SnapshotPreviewState
-    @State private var pendingJ2kBytes: Data?
-    @State private var quoteTask: Task<Void, Never>?
-    @State private var shareFileURL: URL?
-    @State private var showingShareSheet = false
-    @FocusState private var focusedField: FocusField?
-
-    private enum FocusField: Hashable {
-        case name
-        case description
-    }
-
-    init(
-        capturedImage: Binding<UIImage?>,
-        hideHudBeforeCapture: Binding<Bool>,
-        isConnected: Bool,
-        uploadCapabilityURL: String?,
-        onRetake: @escaping (_ hideHud: Bool) async -> UIImage?,
-        onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in }
-    ) {
-        self._capturedImage = capturedImage
-        self._hideHudBeforeCapture = hideHudBeforeCapture
-        self.onRetake = onRetake
-        self.onTextInputFocusChanged = onTextInputFocusChanged
-
-        let initialDims: SnapshotPreviewPolicy.Dimensions
-        if let image = capturedImage.wrappedValue {
-            initialDims = SnapshotImageRenderer.pixelDimensions(of: image)
-        } else {
-            initialDims = SnapshotPreviewPolicy.Dimensions(width: 1920, height: 1080)
-        }
-        self._state = State(
-            initialValue: SnapshotPreviewState(
-                sourceDimensions: initialDims,
-                isConnected: isConnected,
-                uploadCapabilityURL: uploadCapabilityURL,
-                hideHudBeforeCapture: hideHudBeforeCapture.wrappedValue
+        /// Encodes a framed snapshot at full preset resolution in the selected local
+        /// format (`JPEG` or `PNG`) for saving to Photos or sharing.
+        static func encodeLocalImageData(
+            source: UIImage,
+            resolution: SnapshotPreviewPolicy.Resolution,
+            framingMode: SnapshotPreviewPolicy.FramingMode,
+            format: SnapshotPreviewPolicy.LocalFormat
+        ) -> (data: Data, dimensions: SnapshotPreviewPolicy.Dimensions)? {
+            let srcDims = pixelDimensions(of: source)
+            let target = SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: srcDims.width,
+                sourceHeight: srcDims.height,
+                resolution: resolution
             )
-        )
+            guard let rendered = renderFramedImage(
+                source: source,
+                target: target,
+                framingMode: framingMode
+            ) else {
+                return nil
+            }
+            let encoded: Data?
+            switch format {
+            case .jpeg:
+                encoded = rendered.jpegData(compressionQuality: 0.92)
+            case .png:
+                encoded = rendered.pngData()
+            }
+            guard let data = encoded, !data.isEmpty else { return nil }
+            return (data, target)
+        }
+
+        /// Encodes a power-of-two `<= 1024×1024` ISO 15444-1 `.j2c` codestream for
+        /// Second Life `NewFileAgentInventory` Photo Album upload.
+        static func encodeJ2kCodestream(
+            source: UIImage,
+            resolution: SnapshotPreviewPolicy.Resolution,
+            framingMode: SnapshotPreviewPolicy.FramingMode
+        ) throws -> (bytes: Data, dimensions: SnapshotPreviewPolicy.Dimensions) {
+            let srcDims = pixelDimensions(of: source)
+            let uploadDims = SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: srcDims.width,
+                sourceHeight: srcDims.height,
+                resolution: resolution
+            )
+            guard let rendered = renderFramedImage(
+                source: source,
+                target: uploadDims,
+                framingMode: framingMode
+            ), let cgImage = rendered.cgImage else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+
+            let jp2Data = NSMutableData()
+            let jp2Type = UTType("public.jpeg-2000")?.identifier ?? "public.jpeg-2000"
+            guard let destination = CGImageDestinationCreateWithData(
+                jp2Data as CFMutableData,
+                jp2Type as CFString,
+                1,
+                nil
+            ) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+            let options: [CFString: Any] = [
+                kCGImageDestinationLossyCompressionQuality: 0.88,
+            ]
+            CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+
+            guard let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: jp2Data as Data),
+                  SnapshotCaptureLogic.isValidJ2kPayload(
+                      bytes: codestream,
+                      width: uploadDims.width,
+                      height: uploadDims.height
+                  ) else {
+                throw SnapshotUploadError.invalidJ2kPayload
+            }
+            return (codestream, uploadDims)
+        }
+
+        static func pixelDimensions(of image: UIImage) -> SnapshotPreviewPolicy.Dimensions {
+            if let cg = image.cgImage {
+                return SnapshotPreviewPolicy.Dimensions(width: max(cg.width, 1), height: max(cg.height, 1))
+            }
+            let w = Int((image.size.width * image.scale).rounded())
+            let h = Int((image.size.height * image.scale).rounded())
+            return SnapshotPreviewPolicy.Dimensions(width: max(w, 1), height: max(h, 1))
+        }
+
+        private static func normalizedCGImage(from image: UIImage) -> CGImage? {
+            if image.imageOrientation == .up, let cg = image.cgImage {
+                return cg
+            }
+            let dims = pixelDimensions(of: image)
+            let size = CGSize(width: dims.width, height: dims.height)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
+            let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            return normalized.cgImage
+        }
     }
 
-    private var isSessionConnected: Bool {
-        if case .connected = lifecycleStore.state { return true }
-        return false
+    // MARK: - Photos Library Saver & Share Sheet Fallback
+
+    enum SnapshotPhotoSaveOutcome {
+        case savedToPhotos
+        case needsShareFallback(URL)
+        case failed(String)
     }
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    previewCard
-                    resolutionSection
-                    formatSection
-                    metadataSection
-                    captureOptionsSection
-                    destinationAndFeeSection
-                    statusSection
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
-            }
-            .safeAreaInset(edge: .bottom) {
-                actionBar
-            }
-            .navigationTitle("Snapshot Preview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        handleCloseTapped()
+    enum SnapshotPhotoLibrarySaver {
+        /// Saves encoded local JPEG/PNG bytes to the user's Photos library using
+        /// add-only authorization. When permission is denied or restricted, writes a
+        /// temporary file and returns `.needsShareFallback(url)` so the sheet can
+        /// present a native Share sheet cleanly.
+        static func saveToPhotosOrPrepareShare(
+            data: Data,
+            fileNamePrefix: String,
+            format: SnapshotPreviewPolicy.LocalFormat
+        ) async -> SnapshotPhotoSaveOutcome {
+            let authStatus = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            switch authStatus {
+            case .authorized, .limited:
+                do {
+                    try await PHPhotoLibrary.shared().performChanges {
+                        let creationRequest = PHAssetCreationRequest.forAsset()
+                        let options = PHAssetResourceCreationOptions()
+                        options.originalFilename = "\(fileNamePrefix).\(format.fileExtension)"
+                        options.uniformTypeIdentifier = (format == .jpeg ? UTType.jpeg : UTType.png).identifier
+                        creationRequest.addResource(with: .photo, data: data, options: options)
                     }
-                    .disabled(!state.canDismiss)
-                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                    .accessibilityIdentifier("snapshot_close_button")
+                    return .savedToPhotos
+                } catch {
+                    return .failed(error.localizedDescription)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task { await handleRetakeTapped() }
-                    } label: {
-                        Label("Retake", systemImage: "camera.rotate")
-                    }
-                    .disabled(state.isBusy)
-                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                    .accessibilityLabel("Retake snapshot")
-                    .accessibilityIdentifier("snapshot_retake_button")
+
+            case .denied, .restricted, .notDetermined:
+                do {
+                    let url = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("\(fileNamePrefix).\(format.fileExtension)")
+                    try data.write(to: url, options: .atomic)
+                    return .needsShareFallback(url)
+                } catch {
+                    return .failed("Photos access is disabled and temporary export failed: \(error.localizedDescription)")
                 }
+
+            @unknown default:
+                return .failed("Unable to determine Photos library permission.")
             }
         }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(.ultraThinMaterial)
-        .interactiveDismissDisabled(!state.canDismiss)
-        .accessibilityIdentifier("snapshot_preview_sheet")
-        .sheet(isPresented: $showingShareSheet, onDismiss: {
-            if let url = shareFileURL {
-                try? FileManager.default.removeItem(at: url)
-                shareFileURL = nil
-            }
-        }) {
-            if let url = shareFileURL {
-                SnapshotShareSheetRepresentable(items: [url])
-            }
+    }
+
+    private struct SnapshotShareSheetRepresentable: UIViewControllerRepresentable {
+        let items: [Any]
+
+        func makeUIViewController(context: Context) -> UIActivityViewController {
+            UIActivityViewController(activityItems: items, applicationActivities: nil)
         }
-        .onChange(of: focusedField) { _, next in
-            onTextInputFocusChanged(next != nil)
+
+        func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+    }
+
+    // MARK: - Native SwiftUI Snapshot Preview Sheet
+
+    @MainActor
+    struct SnapshotPreviewSheetView: View {
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.dismiss) private var dismiss
+
+        @Binding var capturedImage: UIImage?
+        @Binding var hideHudBeforeCapture: Bool
+
+        /// Requests a fresh frozen frame from the hosting world viewport.
+        var onRetake: (_ hideHud: Bool) async -> UIImage?
+        /// Keeps `WorldInputFocusController.textInputFocused` synchronized while
+        /// editing Snapshot Name / Description so hardware world keys never fire.
+        var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+
+        @State private var state: SnapshotPreviewState
+        @State private var pendingJ2kBytes: Data?
+        @State private var quoteTask: Task<Void, Never>?
+        @State private var shareFileURL: URL?
+        @State private var showingShareSheet = false
+        @FocusState private var focusedField: FocusField?
+
+        private enum FocusField: Hashable {
+            case name
+            case description
         }
-        .onChange(of: lifecycleStore.state) { _, nextState in
-            if case .connected = nextState {
-                state.updateConnection(
-                    isConnected: true,
-                    capabilityURL: commerceInventoryStore.uploadCapabilityUrl
-                )
+
+        init(
+            capturedImage: Binding<UIImage?>,
+            hideHudBeforeCapture: Binding<Bool>,
+            isConnected: Bool,
+            uploadCapabilityURL: String?,
+            onRetake: @escaping (_ hideHud: Bool) async -> UIImage?,
+            onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in }
+        ) {
+            self._capturedImage = capturedImage
+            self._hideHudBeforeCapture = hideHudBeforeCapture
+            self.onRetake = onRetake
+            self.onTextInputFocusChanged = onTextInputFocusChanged
+
+            let initialDims: SnapshotPreviewPolicy.Dimensions
+            if let image = capturedImage.wrappedValue {
+                initialDims = SnapshotImageRenderer.pixelDimensions(of: image)
             } else {
-                cancelQuoteTask()
-                pendingJ2kBytes = nil
-                state.resetForDisconnect()
+                initialDims = SnapshotPreviewPolicy.Dimensions(width: 1920, height: 1080)
             }
-        }
-        .onChange(of: commerceInventoryStore.uploadCapabilityUrl) { _, nextCap in
-            state.updateConnection(
-                isConnected: isSessionConnected,
-                capabilityURL: nextCap
+            self._state = State(
+                initialValue: SnapshotPreviewState(
+                    sourceDimensions: initialDims,
+                    isConnected: isConnected,
+                    uploadCapabilityURL: uploadCapabilityURL,
+                    hideHudBeforeCapture: hideHudBeforeCapture.wrappedValue
+                )
             )
-            if !state.canUpload {
+        }
+
+        private var isSessionConnected: Bool {
+            if case .connected = lifecycleStore.state { return true }
+            return false
+        }
+
+        var body: some View {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        previewCard
+                        resolutionSection
+                        formatSection
+                        metadataSection
+                        captureOptionsSection
+                        destinationAndFeeSection
+                        statusSection
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 24)
+                }
+                .safeAreaInset(edge: .bottom) {
+                    actionBar
+                }
+                .navigationTitle("Snapshot Preview")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            handleCloseTapped()
+                        }
+                        .disabled(!state.canDismiss)
+                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                        .accessibilityIdentifier("snapshot_close_button")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            Task { await handleRetakeTapped() }
+                        } label: {
+                            Label("Retake", systemImage: "camera.rotate")
+                        }
+                        .disabled(state.isBusy)
+                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                        .accessibilityLabel("Retake snapshot")
+                        .accessibilityIdentifier("snapshot_retake_button")
+                    }
+                }
+            }
+            .preferredColorScheme(.dark)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(.ultraThinMaterial)
+            .interactiveDismissDisabled(!state.canDismiss)
+            .accessibilityIdentifier("snapshot_preview_sheet")
+            .sheet(isPresented: $showingShareSheet, onDismiss: {
+                if let url = shareFileURL {
+                    try? FileManager.default.removeItem(at: url)
+                    shareFileURL = nil
+                }
+            }, content: {
+                if let url = shareFileURL {
+                    SnapshotShareSheetRepresentable(items: [url])
+                }
+            })
+            .onChange(of: focusedField) { _, next in
+                onTextInputFocusChanged(next != nil)
+            }
+            .onChange(of: lifecycleStore.state) { _, nextState in
+                if case .connected = nextState {
+                    state.updateConnection(
+                        isConnected: true,
+                        capabilityURL: commerceInventoryStore.uploadCapabilityUrl
+                    )
+                } else {
+                    cancelQuoteTask()
+                    pendingJ2kBytes = nil
+                    state.resetForDisconnect()
+                }
+            }
+            .onChange(of: commerceInventoryStore.uploadCapabilityUrl) { _, nextCap in
+                state.updateConnection(
+                    isConnected: isSessionConnected,
+                    capabilityURL: nextCap
+                )
+                if !state.canUpload {
+                    cancelQuoteTask()
+                    pendingJ2kBytes = nil
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active, case .encodingAndQuoting = state.uploadGate.state {
+                    cancelQuoteTask()
+                    pendingJ2kBytes = nil
+                    state.invalidatePendingQuote()
+                }
+            }
+            .onDisappear {
                 cancelQuoteTask()
                 pendingJ2kBytes = nil
+                onTextInputFocusChanged(false)
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active, case .encodingAndQuoting = state.uploadGate.state {
-                cancelQuoteTask()
-                pendingJ2kBytes = nil
-                state.invalidatePendingQuote()
+
+        // MARK: - Frozen Preview Card
+
+        private var previewCard: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                ZStack(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.black.opacity(0.85))
+                        .overlay {
+                            if let image = capturedImage {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .aspectRatio(
+                                        contentMode: state.framingMode == .crop ? .fill : .fit
+                                    )
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "photo")
+                                        .linkpointFont(.largeTitle)
+                                        .foregroundStyle(.secondary)
+                                    Text("No frame captured")
+                                        .linkpointFont(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .clipped()
+
+                    // Crop / Fit corner toggle (default Crop)
+                    HStack(spacing: 4) {
+                        ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
+                            Button {
+                                if state.selectFramingMode(mode) {
+                                    invalidateCachedPayload()
+                                }
+                            } label: {
+                                Text(mode.label)
+                                    .linkpointFont(.caption)
+                                    .fontWeight(state.framingMode == mode ? .semibold : .regular)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                                    .background(
+                                        state.framingMode == mode
+                                            ? Color.accentColor
+                                            : Color.black.opacity(0.65),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(state.isBusy)
+                            .accessibilityAddTraits(state.framingMode == mode ? [.isSelected] : [])
+                            .accessibilityLabel("\(mode.label) framing mode")
+                            .accessibilityIdentifier("snapshot_framing_\(mode.rawValue)")
+                        }
+                    }
+                    .padding(8)
+                }
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("snapshot_preview_frame")
+
+                HStack {
+                    Text("Output: \(state.targetDimensions.width)×\(state.targetDimensions.height)")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text("SL J2K: \(state.uploadDimensions.width)×\(state.uploadDimensions.height)")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("snapshot_dimensions_summary")
             }
         }
-        .onDisappear {
+
+        // MARK: - Resolution & Format Chips
+
+        private var resolutionSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Resolution")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { preset in
+                            AccessibleFilterChip(
+                                label: preset.label,
+                                isSelected: state.resolution == preset
+                            ) {
+                                if state.selectResolution(preset) {
+                                    invalidateCachedPayload()
+                                }
+                            }
+                            .disabled(state.isBusy)
+                            .accessibilityIdentifier("snapshot_resolution_\(preset.rawValue)")
+                        }
+                    }
+                }
+            }
+        }
+
+        private var formatSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Local Format")
+                HStack(spacing: 8) {
+                    ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
+                        AccessibleFilterChip(
+                            label: fmt.label,
+                            isSelected: state.localFormat == fmt
+                        ) {
+                            if state.selectLocalFormat(fmt) {
+                                invalidateCachedPayload()
+                            }
+                        }
+                        .disabled(state.isBusy)
+                        .accessibilityIdentifier("snapshot_format_\(fmt.rawValue)")
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+
+        // MARK: - Editable Name & Description
+
+        private var metadataSection: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                AccessibleSectionHeader("Details")
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Snapshot Name")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(state.name.count)/\(SnapshotCaptureLogic.maxNameLength)")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    TextField(
+                        "Snapshot Name",
+                        text: Binding(
+                            get: { state.name },
+                            set: { newValue in
+                                if state.updateName(newValue) {
+                                    invalidateCachedPayload()
+                                }
+                            }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focusedField, equals: .name)
+                    .disabled(state.isBusy)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .description }
+                    .accessibilityLabel("Snapshot Name")
+                    .accessibilityHint("Up to \(SnapshotCaptureLogic.maxNameLength) characters")
+                    .accessibilityIdentifier("snapshot_name_field")
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Description")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(state.description.count)/\(SnapshotCaptureLogic.maxDescriptionLength)")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    TextField(
+                        "Description",
+                        text: Binding(
+                            get: { state.description },
+                            set: { newValue in
+                                if state.updateDescription(newValue) {
+                                    invalidateCachedPayload()
+                                }
+                            }
+                        ),
+                        axis: .vertical
+                    )
+                    .lineLimit(2 ... 4)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focusedField, equals: .description)
+                    .disabled(state.isBusy)
+                    .accessibilityLabel("Snapshot Description")
+                    .accessibilityHint("Up to \(SnapshotCaptureLogic.maxDescriptionLength) characters")
+                    .accessibilityIdentifier("snapshot_description_field")
+                }
+            }
+        }
+
+        // MARK: - Capture Options
+
+        private var captureOptionsSection: some View {
+            AccessibleSwitchRow(
+                title: SnapshotPreviewPolicy.hideHudLabel,
+                isOn: Binding(
+                    get: { state.hideHudBeforeCapture },
+                    set: { next in
+                        state.setHideHudBeforeCapture(next)
+                        hideHudBeforeCapture = next
+                    }
+                ),
+                accessibilityIdentifier: "snapshot_hide_hud_toggle"
+            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+
+        // MARK: - Destination & Fee
+
+        private var destinationAndFeeSection: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Destination: \(SnapshotPreviewPolicy.destinationLabel)", systemImage: "photo.on.rectangle")
+                        .linkpointFont(.subheadline)
+                    Spacer(minLength: 8)
+                    Text(state.feeText)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(state.hasActiveQuote ? Color.accentColor : .primary)
+                        .accessibilityIdentifier("snapshot_fee_label")
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("snapshot_destination_fee_row")
+
+                if let notice = state.inlineNotice {
+                    AccessibleStatusBanner(notice, role: .warning, font: .callout)
+                        .accessibilityIdentifier("snapshot_unavailable_notice")
+                }
+            }
+        }
+
+        // MARK: - Status & Error Banners
+
+        @ViewBuilder
+        private var statusSection: some View {
+            switch state.localSaveStatus {
+            case .idle:
+                EmptyView()
+            case .saving:
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Saving to Photos…")
+                        .linkpointFont(.callout)
+                }
+                .accessibilityIdentifier("snapshot_saving_indicator")
+            case .saved(let message):
+                AccessibleStatusBanner(message, role: .status, font: .callout)
+                    .accessibilityIdentifier("snapshot_save_success_banner")
+            case .failed(let message):
+                ActionErrorBanner(
+                    message: message,
+                    onDismiss: { state.setLocalSaveStatus(.idle) },
+                    messageAccessibilityIdentifier: "snapshot_save_error_banner"
+                )
+            }
+
+            switch state.uploadGate.state {
+            case .uploaded(let assetID, let feePaid):
+                AccessibleStatusBanner(
+                    "Uploaded to Photo Album (L$\(feePaid)). Asset: \(assetID)",
+                    role: .status,
+                    font: .callout
+                )
+                .accessibilityIdentifier("snapshot_upload_success_banner")
+            case .failed(let message):
+                ActionErrorBanner(
+                    message: message,
+                    onDismiss: { state.invalidatePendingQuote() },
+                    messageAccessibilityIdentifier: "snapshot_upload_error_banner"
+                )
+            default:
+                EmptyView()
+            }
+        }
+
+        // MARK: - Dual Action Bar
+
+        private var actionBar: some View {
+            HStack(spacing: 12) {
+                Button {
+                    Task { await handleSaveToPhotosTapped() }
+                } label: {
+                    Label("Save to Photos", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .disabled(capturedImage == nil || state.localSaveStatus == .saving)
+                .accessibilityIdentifier("snapshot_save_photos_button")
+
+                Button {
+                    handlePrimaryUploadTapped()
+                } label: {
+                    HStack(spacing: 6) {
+                        if state.isBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(state.primaryButtonTitle)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!state.canUpload || capturedImage == nil || state.isBusy)
+                .accessibilityIdentifier("snapshot_upload_primary_button")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(.bar)
+        }
+
+        // MARK: - Actions
+
+        private func handleCloseTapped() {
+            guard state.canDismiss else { return }
             cancelQuoteTask()
             pendingJ2kBytes = nil
+            state.invalidatePendingQuote()
+            focusedField = nil
             onTextInputFocusChanged(false)
+            dismiss()
         }
-    }
 
-    // MARK: - Frozen Preview Card
-
-    private var previewCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.black.opacity(0.85))
-                    .overlay {
-                        if let image = capturedImage {
-                            Image(uiImage: image)
-                                .resizable()
-                                .aspectRatio(
-                                    contentMode: state.framingMode == .crop ? .fill : .fit
-                                )
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            VStack(spacing: 8) {
-                                Image(systemName: "photo")
-                                    .linkpointFont(.largeTitle)
-                                    .foregroundStyle(.secondary)
-                                Text("No frame captured")
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .clipped()
-
-                // Crop / Fit corner toggle (default Crop)
-                HStack(spacing: 4) {
-                    ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
-                        Button {
-                            if state.selectFramingMode(mode) {
-                                invalidateCachedPayload()
-                            }
-                        } label: {
-                            Text(mode.label)
-                                .linkpointFont(.caption)
-                                .fontWeight(state.framingMode == mode ? .semibold : .regular)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                                .background(
-                                    state.framingMode == mode
-                                        ? Color.accentColor
-                                        : Color.black.opacity(0.65),
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(.white)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(state.isBusy)
-                        .accessibilityAddTraits(state.framingMode == mode ? [.isSelected] : [])
-                        .accessibilityLabel("\(mode.label) framing mode")
-                        .accessibilityIdentifier("snapshot_framing_\(mode.rawValue)")
-                    }
-                }
-                .padding(8)
-            }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-            )
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("snapshot_preview_frame")
-
-            HStack {
-                Text("Output: \(state.targetDimensions.width)×\(state.targetDimensions.height)")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                Text("SL J2K: \(state.uploadDimensions.width)×\(state.uploadDimensions.height)")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("snapshot_dimensions_summary")
-        }
-    }
-
-    // MARK: - Resolution & Format Chips
-
-    private var resolutionSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Resolution")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { preset in
-                        AccessibleFilterChip(
-                            label: preset.label,
-                            isSelected: state.resolution == preset
-                        ) {
-                            if state.selectResolution(preset) {
-                                invalidateCachedPayload()
-                            }
-                        }
-                        .disabled(state.isBusy)
-                        .accessibilityIdentifier("snapshot_resolution_\(preset.rawValue)")
-                    }
-                }
-            }
-        }
-    }
-
-    private var formatSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AccessibleSectionHeader("Local Format")
-            HStack(spacing: 8) {
-                ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
-                    AccessibleFilterChip(
-                        label: fmt.label,
-                        isSelected: state.localFormat == fmt
-                    ) {
-                        if state.selectLocalFormat(fmt) {
-                            invalidateCachedPayload()
-                        }
-                    }
-                    .disabled(state.isBusy)
-                    .accessibilityIdentifier("snapshot_format_\(fmt.rawValue)")
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    // MARK: - Editable Name & Description
-
-    private var metadataSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AccessibleSectionHeader("Details")
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Snapshot Name")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(state.name.count)/\(SnapshotCaptureLogic.maxNameLength)")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                TextField(
-                    "Snapshot Name",
-                    text: Binding(
-                        get: { state.name },
-                        set: { newValue in
-                            if state.updateName(newValue) {
-                                invalidateCachedPayload()
-                            }
-                        }
-                    )
+        private func handleRetakeTapped() async {
+            guard !state.isBusy else { return }
+            cancelQuoteTask()
+            pendingJ2kBytes = nil
+            state.invalidatePendingQuote()
+            focusedField = nil
+            onTextInputFocusChanged(false)
+            let nextImage = await onRetake(state.hideHudBeforeCapture)
+            if let nextImage {
+                capturedImage = nextImage
+                state.applyRetake(
+                    newSourceDimensions: SnapshotImageRenderer.pixelDimensions(of: nextImage)
                 )
-                .textFieldStyle(.roundedBorder)
-                .focused($focusedField, equals: .name)
-                .disabled(state.isBusy)
-                .submitLabel(.next)
-                .onSubmit { focusedField = .description }
-                .accessibilityLabel("Snapshot Name")
-                .accessibilityHint("Up to \(SnapshotCaptureLogic.maxNameLength) characters")
-                .accessibilityIdentifier("snapshot_name_field")
             }
+        }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Description")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(state.description.count)/\(SnapshotCaptureLogic.maxDescriptionLength)")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                TextField(
-                    "Description",
-                    text: Binding(
-                        get: { state.description },
-                        set: { newValue in
-                            if state.updateDescription(newValue) {
-                                invalidateCachedPayload()
-                            }
-                        }
-                    ),
-                    axis: .vertical
+        private func handleSaveToPhotosTapped() async {
+            guard let image = capturedImage else { return }
+            focusedField = nil
+            state.setLocalSaveStatus(.saving)
+
+            let resolution = state.resolution
+            let framingMode = state.framingMode
+            let format = state.localFormat
+            let fallbackStamp = SnapshotCaptureLogic.defaultSnapshotName()
+            let prefix = SnapshotCaptureLogic.sanitizeFileNamePrefix(
+                state.name,
+                fallback: SnapshotCaptureLogic.sanitizeFileNamePrefix(fallbackStamp, fallback: "Linkpoint_Snapshot")
+            )
+
+            let encoded = await Task.detached(priority: .userInitiated) {
+                SnapshotImageRenderer.encodeLocalImageData(
+                    source: image,
+                    resolution: resolution,
+                    framingMode: framingMode,
+                    format: format
                 )
-                .lineLimit(2...4)
-                .textFieldStyle(.roundedBorder)
-                .focused($focusedField, equals: .description)
-                .disabled(state.isBusy)
-                .accessibilityLabel("Snapshot Description")
-                .accessibilityHint("Up to \(SnapshotCaptureLogic.maxDescriptionLength) characters")
-                .accessibilityIdentifier("snapshot_description_field")
+            }.value
+
+            guard let encoded else {
+                state.setLocalSaveStatus(.failed("Unable to render snapshot image."))
+                return
             }
-        }
-    }
 
-    // MARK: - Capture Options
-
-    private var captureOptionsSection: some View {
-        AccessibleSwitchRow(
-            title: SnapshotPreviewPolicy.hideHudLabel,
-            isOn: Binding(
-                get: { state.hideHudBeforeCapture },
-                set: { next in
-                    state.setHideHudBeforeCapture(next)
-                    hideHudBeforeCapture = next
-                }
-            ),
-            accessibilityIdentifier: "snapshot_hide_hud_toggle"
-        )
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    // MARK: - Destination & Fee
-
-    private var destinationAndFeeSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("Destination: \(SnapshotPreviewPolicy.destinationLabel)", systemImage: "photo.on.rectangle")
-                    .linkpointFont(.subheadline)
-                Spacer(minLength: 8)
-                Text(state.feeText)
-                    .linkpointFont(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(state.hasActiveQuote ? Color.accentColor : .primary)
-                    .accessibilityIdentifier("snapshot_fee_label")
-            }
-            .padding(12)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("snapshot_destination_fee_row")
-
-            if let notice = state.inlineNotice {
-                AccessibleStatusBanner(notice, role: .warning, font: .callout)
-                    .accessibilityIdentifier("snapshot_unavailable_notice")
-            }
-        }
-    }
-
-    // MARK: - Status & Error Banners
-
-    @ViewBuilder
-    private var statusSection: some View {
-        switch state.localSaveStatus {
-        case .idle:
-            EmptyView()
-        case .saving:
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Saving to Photos…")
-                    .linkpointFont(.callout)
-            }
-            .accessibilityIdentifier("snapshot_saving_indicator")
-        case .saved(let message):
-            AccessibleStatusBanner(message, role: .status, font: .callout)
-                .accessibilityIdentifier("snapshot_save_success_banner")
-        case .failed(let message):
-            ActionErrorBanner(
-                message: message,
-                onDismiss: { state.setLocalSaveStatus(.idle) },
-                messageAccessibilityIdentifier: "snapshot_save_error_banner"
-            )
-        }
-
-        switch state.uploadGate.state {
-        case .uploaded(let assetID, let feePaid):
-            AccessibleStatusBanner(
-                "Uploaded to Photo Album (L$\(feePaid)). Asset: \(assetID)",
-                role: .status,
-                font: .callout
-            )
-            .accessibilityIdentifier("snapshot_upload_success_banner")
-        case .failed(let message):
-            ActionErrorBanner(
-                message: message,
-                onDismiss: { state.invalidatePendingQuote() },
-                messageAccessibilityIdentifier: "snapshot_upload_error_banner"
-            )
-        default:
-            EmptyView()
-        }
-    }
-
-    // MARK: - Dual Action Bar
-
-    private var actionBar: some View {
-        HStack(spacing: 12) {
-            Button {
-                Task { await handleSaveToPhotosTapped() }
-            } label: {
-                Label("Save to Photos", systemImage: "square.and.arrow.down")
-                    .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-            }
-            .buttonStyle(.bordered)
-            .disabled(capturedImage == nil || state.localSaveStatus == .saving)
-            .accessibilityIdentifier("snapshot_save_photos_button")
-
-            Button {
-                handlePrimaryUploadTapped()
-            } label: {
-                HStack(spacing: 6) {
-                    if state.isBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                    Text(state.primaryButtonTitle)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!state.canUpload || capturedImage == nil || state.isBusy)
-            .accessibilityIdentifier("snapshot_upload_primary_button")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.bar)
-    }
-
-    // MARK: - Actions
-
-    private func handleCloseTapped() {
-        guard state.canDismiss else { return }
-        cancelQuoteTask()
-        pendingJ2kBytes = nil
-        state.invalidatePendingQuote()
-        focusedField = nil
-        onTextInputFocusChanged(false)
-        dismiss()
-    }
-
-    private func handleRetakeTapped() async {
-        guard !state.isBusy else { return }
-        cancelQuoteTask()
-        pendingJ2kBytes = nil
-        state.invalidatePendingQuote()
-        focusedField = nil
-        onTextInputFocusChanged(false)
-        let nextImage = await onRetake(state.hideHudBeforeCapture)
-        if let nextImage {
-            capturedImage = nextImage
-            state.applyRetake(
-                newSourceDimensions: SnapshotImageRenderer.pixelDimensions(of: nextImage)
-            )
-        }
-    }
-
-    private func handleSaveToPhotosTapped() async {
-        guard let image = capturedImage else { return }
-        focusedField = nil
-        state.setLocalSaveStatus(.saving)
-
-        let resolution = state.resolution
-        let framingMode = state.framingMode
-        let format = state.localFormat
-        let fallbackStamp = SnapshotCaptureLogic.defaultSnapshotName()
-        let prefix = SnapshotCaptureLogic.sanitizeFileNamePrefix(
-            state.name,
-            fallback: SnapshotCaptureLogic.sanitizeFileNamePrefix(fallbackStamp, fallback: "Linkpoint_Snapshot")
-        )
-
-        let encoded = await Task.detached(priority: .userInitiated) {
-            SnapshotImageRenderer.encodeLocalImageData(
-                source: image,
-                resolution: resolution,
-                framingMode: framingMode,
+            let outcome = await SnapshotPhotoLibrarySaver.saveToPhotosOrPrepareShare(
+                data: encoded.data,
+                fileNamePrefix: prefix,
                 format: format
             )
-        }.value
-
-        guard let encoded else {
-            state.setLocalSaveStatus(.failed("Unable to render snapshot image."))
-            return
-        }
-
-        let outcome = await SnapshotPhotoLibrarySaver.saveToPhotosOrPrepareShare(
-            data: encoded.data,
-            fileNamePrefix: prefix,
-            format: format
-        )
-        switch outcome {
-        case .savedToPhotos:
-            state.setLocalSaveStatus(
-                .saved("Saved \(format.label) (\(encoded.dimensions.width)×\(encoded.dimensions.height)) to Photos.")
-            )
-        case .needsShareFallback(let url):
-            shareFileURL = url
-            showingShareSheet = true
-            state.setLocalSaveStatus(
-                .saved("Photos access denied — opened Share Sheet to save \(prefix).\(format.fileExtension).")
-            )
-        case .failed(let message):
-            state.setLocalSaveStatus(.failed(message))
-        }
-    }
-
-    private func handlePrimaryUploadTapped() {
-        focusedField = nil
-        if state.hasActiveQuote {
-            Task { await runConfirmUploadStep() }
-        } else {
-            runEncodeAndQuoteStep()
-        }
-    }
-
-    private func runEncodeAndQuoteStep() {
-        guard let image = capturedImage, let generation = state.beginQuote() else { return }
-        cancelQuoteTask()
-        pendingJ2kBytes = nil
-
-        let resolution = state.resolution
-        let framingMode = state.framingMode
-        let quoteRequest = state.makeQuoteRequest()
-
-        quoteTask = Task {
-            do {
-                let encoded = try await Task.detached(priority: .userInitiated) {
-                    try SnapshotImageRenderer.encodeJ2kCodestream(
-                        source: image,
-                        resolution: resolution,
-                        framingMode: framingMode
-                    )
-                }.value
-
-                try Task.checkCancellation()
-
-                let serverQuote = try await commerceInventoryStore.requestSnapshotUploadQuote(
-                    request: quoteRequest
+            switch outcome {
+            case .savedToPhotos:
+                state.setLocalSaveStatus(
+                    .saved("Saved \(format.label) (\(encoded.dimensions.width)×\(encoded.dimensions.height)) to Photos.")
                 )
-
-                try Task.checkCancellation()
-
-                let quote = SnapshotUploadQuote(
-                    uploaderURL: serverQuote.uploaderURL,
-                    fee: serverQuote.uploadPrice,
-                    generation: generation,
-                    payloadDimensions: encoded.dimensions,
-                    payloadByteCount: encoded.bytes.count
+            case .needsShareFallback(let url):
+                shareFileURL = url
+                showingShareSheet = true
+                state.setLocalSaveStatus(
+                    .saved("Photos access denied — opened Share Sheet to save \(prefix).\(format.fileExtension).")
                 )
-                if state.completeQuote(generation: generation, quote: quote) {
-                    pendingJ2kBytes = encoded.bytes
-                }
-            } catch is CancellationError {
-                // Cancelled by edit/retake/dismiss/backgrounding; do not overwrite state.
-            } catch {
-                state.failQuote(
-                    generation: generation,
-                    message: error.localizedDescription
-                )
+            case .failed(let message):
+                state.setLocalSaveStatus(.failed(message))
             }
         }
-    }
 
-    private func runConfirmUploadStep() async {
-        guard let j2kBytes = pendingJ2kBytes,
-              let quote = state.confirmUpload() else {
-            return
+        private func handlePrimaryUploadTapped() {
+            focusedField = nil
+            if state.hasActiveQuote {
+                Task { await runConfirmUploadStep() }
+            } else {
+                runEncodeAndQuoteStep()
+            }
         }
-        pendingJ2kBytes = nil
 
-        do {
-            let confirmation = try await commerceInventoryStore.confirmSnapshotUpload(
-                uploaderURL: quote.uploaderURL,
-                j2kBytes: j2kBytes,
-                width: quote.payloadDimensions.width,
-                height: quote.payloadDimensions.height
-            )
-            state.completeUpload(assetID: confirmation.assetID)
-        } catch {
-            state.failUpload(message: error.localizedDescription)
+        private func runEncodeAndQuoteStep() {
+            guard let image = capturedImage, let generation = state.beginQuote() else { return }
+            cancelQuoteTask()
+            pendingJ2kBytes = nil
+
+            let resolution = state.resolution
+            let framingMode = state.framingMode
+            let quoteRequest = state.makeQuoteRequest()
+
+            quoteTask = Task {
+                do {
+                    let encoded = try await Task.detached(priority: .userInitiated) {
+                        try SnapshotImageRenderer.encodeJ2kCodestream(
+                            source: image,
+                            resolution: resolution,
+                            framingMode: framingMode
+                        )
+                    }.value
+
+                    try Task.checkCancellation()
+
+                    let serverQuote = try await commerceInventoryStore.requestSnapshotUploadQuote(
+                        request: quoteRequest
+                    )
+
+                    try Task.checkCancellation()
+
+                    let quote = SnapshotUploadQuote(
+                        uploaderURL: serverQuote.uploaderURL,
+                        fee: serverQuote.uploadPrice,
+                        generation: generation,
+                        payloadDimensions: encoded.dimensions,
+                        payloadByteCount: encoded.bytes.count
+                    )
+                    if state.completeQuote(generation: generation, quote: quote) {
+                        pendingJ2kBytes = encoded.bytes
+                    }
+                } catch is CancellationError {
+                    // Cancelled by edit/retake/dismiss/backgrounding; do not overwrite state.
+                } catch {
+                    state.failQuote(
+                        generation: generation,
+                        message: error.localizedDescription
+                    )
+                }
+            }
+        }
+
+        private func runConfirmUploadStep() async {
+            guard let j2kBytes = pendingJ2kBytes,
+                  let quote = state.confirmUpload() else {
+                return
+            }
+            pendingJ2kBytes = nil
+
+            do {
+                let confirmation = try await commerceInventoryStore.confirmSnapshotUpload(
+                    uploaderURL: quote.uploaderURL,
+                    j2kBytes: j2kBytes,
+                    width: quote.payloadDimensions.width,
+                    height: quote.payloadDimensions.height
+                )
+                state.completeUpload(assetID: confirmation.assetID)
+            } catch {
+                state.failUpload(message: error.localizedDescription)
+            }
+        }
+
+        private func invalidateCachedPayload() {
+            cancelQuoteTask()
+            pendingJ2kBytes = nil
+        }
+
+        private func cancelQuoteTask() {
+            quoteTask?.cancel()
+            quoteTask = nil
         }
     }
-
-    private func invalidateCachedPayload() {
-        cancelQuoteTask()
-        pendingJ2kBytes = nil
-    }
-
-    private func cancelQuoteTask() {
-        quoteTask?.cancel()
-        quoteTask = nil
-    }
-}
 #endif

@@ -11,12 +11,11 @@
 // - RenderBackendProbe.buildInitFailureFallback: fallback banner trigger on init error.
 
 import Foundation
-import XCTest
-import simd
 @testable import LinkpointCore
+import simd
+import XCTest
 
 final class FilamentMetalHostIntegrationTests: XCTestCase {
-
     // MARK: - Helper to build a minimal Filament MAT_VERS package
 
     private func makeFilamatPackage(version: UInt32) -> Data {

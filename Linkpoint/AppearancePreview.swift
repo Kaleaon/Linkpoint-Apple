@@ -120,14 +120,14 @@ struct LiveDesignPreviewCard: View {
             // the real preview. Same pattern as the other in-source
             // #if canImport(UIKit) guards noted in Package.swift.
             #if canImport(UIKit)
-            LayoutWireframePreview(
-                chrome: layout.navChrome,
-                selected: true
-            )
-            .frame(width: 72, height: 48)
-            #else
-            Color.clear
+                LayoutWireframePreview(
+                    chrome: layout.navChrome,
+                    selected: true
+                )
                 .frame(width: 72, height: 48)
+            #else
+                Color.clear
+                    .frame(width: 72, height: 48)
             #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.previewTitle(layout: layout, palette: palette))

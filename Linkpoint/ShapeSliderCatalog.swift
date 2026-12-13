@@ -14,12 +14,14 @@ enum ShapeSliderCatalog {
     /// spanning all 9 `BodyShapeEditorPolicy.shapeCategories`.
     static let canonicalSliders: [ShapeSliderSpec] = [
         // MARK: Body (4)
+
         ShapeSliderSpec(id: 33, paramIndex: 25, label: "Height", category: "Body", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 34, paramIndex: 26, label: "Body Thickness", category: "Body", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 637, paramIndex: 99, label: "Body Fat", category: "Body", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 80, paramIndex: 55, label: "Gender", category: "Body", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
 
         // MARK: Torso (15)
+
         ShapeSliderSpec(id: 649, paramIndex: 105, label: "Torso Muscles", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
         ShapeSliderSpec(id: 683, paramIndex: 114, label: "Neck Thickness", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 756, paramIndex: 135, label: "Neck Length", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
@@ -37,6 +39,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 650, paramIndex: 106, label: "Pectorals", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
 
         // MARK: Legs (10)
+
         ShapeSliderSpec(id: 652, paramIndex: 107, label: "Leg Muscles", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
         ShapeSliderSpec(id: 692, paramIndex: 119, label: "Leg Length", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
         ShapeSliderSpec(id: 37, paramIndex: 29, label: "Hip Width", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
@@ -49,6 +52,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 653, paramIndex: 108, label: "Thigh Width", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
 
         // MARK: Head (10)
+
         ShapeSliderSpec(id: 682, paramIndex: 116, label: "Head Size", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 647, paramIndex: 103, label: "Head Stretch", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 193, paramIndex: 73, label: "Head Shape", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
@@ -61,6 +65,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 16, paramIndex: 13, label: "Lower Cheeks", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
 
         // MARK: Eyes (11)
+
         ShapeSliderSpec(id: 690, paramIndex: 118, label: "Eye Size", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 23, paramIndex: 19, label: "Eye Opening", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 196, paramIndex: 75, label: "Eye Spacing", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
@@ -74,6 +79,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 664, paramIndex: 110, label: "Eye Pop", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
 
         // MARK: Ears (5)
+
         ShapeSliderSpec(id: 35, paramIndex: 27, label: "Ear Size", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 15, paramIndex: 12, label: "Ear Angle", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 796, paramIndex: 142, label: "Attached Earlobes", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
@@ -81,6 +87,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 14, paramIndex: 11, label: "Ear Flare", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
 
         // MARK: Nose (11)
+
         ShapeSliderSpec(id: 2, paramIndex: 1, label: "Nose Size", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 517, paramIndex: 85, label: "Nose Width", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 4, paramIndex: 3, label: "Nostril Width", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
@@ -94,6 +101,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 656, paramIndex: 104, label: "Crooked Nose", category: "Nose", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
 
         // MARK: Mouth (9)
+
         ShapeSliderSpec(id: 155, paramIndex: 67, label: "Lip Width", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 505, paramIndex: 77, label: "Lip Fullness", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 506, paramIndex: 78, label: "Lip Thickness", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
@@ -105,6 +113,7 @@ enum ShapeSliderCatalog {
         ShapeSliderSpec(id: 665, paramIndex: 121, label: "Shift Mouth", category: "Mouth", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
 
         // MARK: Chin (8)
+
         ShapeSliderSpec(id: 7, paramIndex: 6, label: "Chin Angle", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 661, paramIndex: 100, label: "Jaw Shape", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
         ShapeSliderSpec(id: 185, paramIndex: 71, label: "Chin Depth", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),

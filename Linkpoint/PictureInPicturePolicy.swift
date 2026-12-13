@@ -107,7 +107,8 @@ enum PictureInPicturePolicy {
             showBannersAndToasts: !isInPictureInPicture,
             presentDialogs: !isInPictureInPicture,
             showHudOverlays: !isInPictureInPicture,
-            retainPendingDialogs: true)
+            retainPendingDialogs: true
+        )
     }
 
     /// Render caps while in PiP (Android WorldRenderOptimization
@@ -133,7 +134,8 @@ enum PictureInPicturePolicy {
             highQualityUpscaling: false,
             capOptionalPostFx: true,
             pauseWornHud: true,
-            inputEnabled: false)
+            inputEnabled: false
+        )
     }
 
     static func composedMaxScale(pipMax: Double?, otherMax: Double) -> Double {
@@ -182,6 +184,13 @@ enum PictureInPicturePolicy {
         var agentPauseAllowed: Bool { !appInForeground }
     }
 
+    enum SessionAction: Equatable {
+        case none
+        case entered(haltMovement: Bool, clearHeldInput: Bool)
+        case exited(restoreChrome: Bool)
+        case stopPictureInPicture
+    }
+
     /// Entry/exit state machine. Movement halt + held-input
     /// clear fire exactly once per entry (Android re-halts on
     /// every lifecycle sync while in PiP — not copied). If
@@ -194,14 +203,7 @@ enum PictureInPicturePolicy {
         private(set) var generation: Int = 0
         private(set) var haltMovementCount: Int = 0
 
-        enum Action: Equatable {
-            case none
-            case entered(haltMovement: Bool, clearHeldInput: Bool)
-            case exited(restoreChrome: Bool)
-            case stopPictureInPicture
-        }
-
-        mutating func didStart() -> Action {
+        mutating func didStart() -> SessionAction {
             guard !isInPictureInPicture else { return .none }
             isInPictureInPicture = true
             generation += 1
@@ -209,13 +211,13 @@ enum PictureInPicturePolicy {
             return .entered(haltMovement: true, clearHeldInput: true)
         }
 
-        mutating func didStop() -> Action {
+        mutating func didStop() -> SessionAction {
             guard isInPictureInPicture else { return .none }
             isInPictureInPicture = false
             return .exited(restoreChrome: true)
         }
 
-        func eligibilityChanged(eligible: Bool) -> Action {
+        func eligibilityChanged(eligible: Bool) -> SessionAction {
             (isInPictureInPicture && !eligible) ? .stopPictureInPicture : .none
         }
     }
@@ -241,7 +243,8 @@ enum PictureInPicturePolicy {
             customMuteActionAvailable: false,
             muteLabel: voiceMuted ? "Unmute voice" : "Mute voice",
             unmuteLabel: "Unmute voice",
-            fullscreenLabel: "Full screen")
+            fullscreenLabel: "Full screen"
+        )
     }
 
     struct ToggleRow: Equatable {
@@ -257,5 +260,6 @@ enum PictureInPicturePolicy {
         title: "Picture-in-Picture Mode",
         summaryOn: "Active — leaving the 3D World tab shrinks the live viewport into a floating 30 FPS Picture-in-Picture window",
         summaryOff: "Off — leaving Linkpoint backgrounds the app without opening a floating Picture-in-Picture window",
-        testTag: toggleTestTag)
+        testTag: toggleTestTag
+    )
 }

@@ -59,7 +59,7 @@ struct ShapeSliderSpec: Equatable {
     var category: String
     var defaultNormalized: Double = 0.5
     /// ID persisted in LLWearable v22 assets; defaults to id.
-    var wearableParamId: Int? = nil
+    var wearableParamId: Int?
     /// avatar_lad.xml float range; missing wire param -> 0/1.
     var valueMin: Double = 0
     var valueMax: Double = 1
@@ -113,7 +113,7 @@ enum BodyShapeEditorPolicy {
               Set(sliders.map(\.paramIndex)).count == sliders.count
         else { return false }
         return sliders.allSatisfy {
-            (0..<standardParamCount).contains($0.paramIndex)
+            (0 ..< standardParamCount).contains($0.paramIndex)
                 && $0.valueMax > $0.valueMin
                 && shapeCategories.contains($0.category)
         }
@@ -196,7 +196,8 @@ enum BodyShapeEditorPolicy {
     static func sanitizeSaveAsName(_ raw: String) -> String? {
         let clean = String(
             raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                .prefix(63))
+                .prefix(63)
+        )
         return clean.isEmpty ? nil : clean
     }
 

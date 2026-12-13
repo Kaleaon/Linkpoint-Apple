@@ -1,16 +1,15 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests for inventory action capabilities (wear/attach, rez, gesture
 /// activation), Trash & Lost-and-Found purge guards, multi-select bulk
 /// organisation protection guards, and throttled deep-search folder discovery.
 final class InventoryActionsAndBulkTests: XCTestCase {
-
     private let rootId = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
     private let trashId = UUID(uuidString: "10000000-0000-4000-8000-000000000002")!
     private let lostAndFoundId = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!

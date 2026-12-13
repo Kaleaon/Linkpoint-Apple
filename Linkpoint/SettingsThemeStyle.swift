@@ -77,17 +77,16 @@ enum PresetGroupHeaderMark: Equatable {
     case shapedSquare(size: CGFloat, shape: SettingsShape)
 }
 
-/// The Android `SettingsThemeStyle` object: list spacing, button
-/// shape, badge shape, and the preset-group header-strip mark.
-/// Pure functions of `LayoutPack` — no view state, no environment.
 // Exhaustiveness (s1103): NavChrome has 17 cases; the 5 classic-skin
 // chromes (winamp/win95/frutiger/psp/macAqua, cycle 370) take the
 // rectangle/glossy arms matching their cornerSmall + spacingUnit,
 // headerMark else-arm shapedSquare. Android HEAD delegates these
 // tables to LookResolver (look.card) — full migration is queued;
 // this keeps the navChrome tables compiling meanwhile.
+/// The Android `SettingsThemeStyle` object: list spacing, button
+/// shape, badge shape, and the preset-group header-strip mark.
+/// Pure functions of `LayoutPack` — no view state, no environment.
 enum SettingsThemeStyle {
-
     /// `SettingsThemeStyle.listSpacing` — `SettingsThemeStyle.kt:86`.
     /// 4-new-pack arms: PIP_BOY 10, STARGATE_COMMAND 12,
     /// LIQUID_GLASS + M3_EXPRESSIVE 14.

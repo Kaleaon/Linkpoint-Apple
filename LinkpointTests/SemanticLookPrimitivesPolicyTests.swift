@@ -7,9 +7,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SemanticLookPrimitivesPolicyTests: XCTestCase {
@@ -18,7 +18,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
     func testCanonicalTableCountsAndMissingPacks() {
         XCTAssertEqual(P.canonicalLooks.count, 14)
         XCTAssertEqual(
-            Set(P.canonicalLooks.map(\.key)).count, 14)
+            Set(P.canonicalLooks.map(\.key)).count, 14
+        )
         XCTAssertEqual(P.canonicalPacksMissingOnIOS,
                        ["swiss", "brutalist",
                         "skeuomorph", "cyberpunk"])
@@ -26,7 +27,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(LayoutPacks.all.count, 17)
         for pack in P.canonicalPacksMissingOnIOS {
             XCTAssertFalse(
-                LayoutPacks.all.contains { $0.key == pack })
+                LayoutPacks.all.contains { $0.key == pack }
+            )
         }
     }
 
@@ -42,7 +44,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(brutalist?.chips, false)
         XCTAssertEqual(brutalist?.gap, 4)
         XCTAssertEqual(
-            P.canonicalLook(forKey: "cyberpunk")?.gap, 4)
+            P.canonicalLook(forKey: "cyberpunk")?.gap, 4
+        )
         XCTAssertTrue(P.metroUseVoidBackground)
         let win95 = P.canonicalLook(forKey: "win95")
         XCTAssertEqual(win95?.head, .sweep)
@@ -51,7 +54,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(win95?.chips, false)
         XCTAssertEqual(win95?.gap, 8)
         XCTAssertEqual(
-            P.canonicalLook(forKey: "press")?.measure, 520)
+            P.canonicalLook(forKey: "press")?.measure, 520
+        )
     }
 
     func testRetroOsAliasResolution() {
@@ -74,7 +78,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
             -> Double {
             P.listSpacing(for: LayoutLook(
                 head: .stack, card: card, seg: .fill,
-                chips: true, gap: gap))
+                chips: true, gap: gap
+            ))
         }
         XCTAssertEqual(spacing(.box, 8), 10)
         XCTAssertEqual(spacing(.box, 9), 11)
@@ -93,7 +98,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         let cap = P.cardChrome(
             look: P.canonicalLook(forKey: "lcars")!,
             cornerMedium: 20, borderWidth: 0,
-            clickable: false)
+            clickable: false
+        )
         XCTAssertEqual(cap.accentBarWidth, 10)
         XCTAssertTrue(cap.leadingCornersSquare)
         XCTAssertFalse(cap.hasBorder)
@@ -104,7 +110,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         let flat = P.cardChrome(
             look: P.canonicalLook(forKey: "metro")!,
             cornerMedium: 0, borderWidth: 0,
-            clickable: true)
+            clickable: true
+        )
         XCTAssertEqual(flat.accentBarWidth, 4)
         XCTAssertNil(flat.cornerRadius)
         XCTAssertEqual(flat.minimumHeight, 48)
@@ -113,7 +120,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         let rule = P.cardChrome(
             look: P.canonicalLook(forKey: "swiss")!,
             cornerMedium: 2, borderWidth: 1,
-            clickable: false)
+            clickable: false
+        )
         XCTAssertEqual(rule.topRuleWidth, 1)
         XCTAssertEqual(rule.bottomRuleWidth, 0)
         XCTAssertTrue(rule.hasBorder)
@@ -121,19 +129,22 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         let quiet = P.cardChrome(
             look: P.canonicalLook(forKey: "press")!,
             cornerMedium: 2, borderWidth: 1,
-            clickable: false)
+            clickable: false
+        )
         XCTAssertEqual(quiet.bottomRuleWidth, 1)
         XCTAssertEqual(quiet.topRuleWidth, 0)
 
         let soft = P.cardChrome(
             look: P.canonicalLook(forKey: "liquid_glass")!,
             cornerMedium: 22, borderWidth: 1,
-            clickable: false)
+            clickable: false
+        )
         XCTAssertEqual(soft.elevation, 4)
         let box = P.cardChrome(
             look: P.canonicalLook(forKey: "win95")!,
             cornerMedium: 0, borderWidth: 0,
-            clickable: false)
+            clickable: false
+        )
         XCTAssertEqual(box.elevation, 0)
         // BOX border width floors at 1 in the resolver.
         XCTAssertTrue(box.hasBorder)
@@ -146,36 +157,42 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         let hidden = P.cardChrome(
             look: P.canonicalLook(forKey: "lcars")!,
             cornerMedium: 20, borderWidth: 0,
-            clickable: false, accentVisible: false)
+            clickable: false, accentVisible: false
+        )
         XCTAssertEqual(hidden.accentBarWidth, 10)
         XCTAssertEqual(hidden.contentLeadingInset, 0)
         let borderless = P.cardChrome(
             look: P.canonicalLook(forKey: "swiss")!,
             cornerMedium: 2, borderWidth: 1,
-            clickable: false, useDefaultBorder: false)
+            clickable: false, useDefaultBorder: false
+        )
         XCTAssertFalse(borderless.hasBorder)
     }
 
     func testContentColumnMeasureAndSpacing() {
         let press = P.contentColumn(
-            look: P.canonicalLook(forKey: "press")!)
+            look: P.canonicalLook(forKey: "press")!
+        )
         XCTAssertEqual(press.maximumWidth, 520)
         XCTAssertEqual(press.spacing, 14)
         XCTAssertTrue(press.centered)
         let terminal = P.contentColumn(
-            look: P.canonicalLook(forKey: "terminal")!)
+            look: P.canonicalLook(forKey: "terminal")!
+        )
         XCTAssertNil(terminal.maximumWidth)
         XCTAssertEqual(terminal.spacing, 11)
         let overridden = P.contentColumn(
             look: P.canonicalLook(forKey: "press")!,
-            spacingOverride: 6)
+            spacingOverride: 6
+        )
         XCTAssertEqual(overridden.spacing, 6)
         // Sanitised overrides/measures never collapse.
         let bad = P.contentColumn(
             look: LayoutLook(head: .stack, card: .box,
                              seg: .fill, chips: true, gap: 8,
                              measure: -10),
-            spacingOverride: .nan)
+            spacingOverride: .nan
+        )
         XCTAssertNil(bad.maximumWidth)
         XCTAssertEqual(bad.spacing, 10)
     }
@@ -186,7 +203,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
             P.segmentedBar(
                 look: P.canonicalLook(forKey: key)!,
                 isLcarsChrome: lcars, hideOnLcars: hide,
-                scrollable: false, uppercaseLabels: true)
+                scrollable: false, uppercaseLabels: true
+            )
         }
         let fill = bar("terminal")
         XCTAssertEqual(fill.outerHorizontalPadding, 8)
@@ -221,7 +239,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         }
         XCTAssertTrue(bar("lcars", lcars: true).hidden)
         XCTAssertFalse(
-            bar("lcars", lcars: true, hide: false).hidden)
+            bar("lcars", lcars: true, hide: false).hidden
+        )
     }
 
     func testThreadSwitcherChipsGating() {
@@ -229,16 +248,20 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         let chipsOff = P.canonicalLook(forKey: "brutalist")!
         XCTAssertEqual(
             P.threadSwitcher(look: chipsOn, threadCount: 3),
-            .chipStrip)
+            .chipStrip
+        )
         // Defect not copied: chips-off keeps a switcher.
         XCTAssertEqual(
             P.threadSwitcher(look: chipsOff, threadCount: 3),
-            .listFallback)
+            .listFallback
+        )
         XCTAssertEqual(
             P.threadSwitcher(look: chipsOn, threadCount: 0),
-            .hidden)
+            .hidden
+        )
         XCTAssertEqual(
             P.threadSwitcher(look: chipsOff, threadCount: 0),
-            .hidden)
+            .hidden
+        )
     }
 }

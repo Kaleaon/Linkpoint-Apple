@@ -32,7 +32,6 @@ import Foundation
 /// calls, no session needed, so the sheet can list tracks before
 /// any login (publishing / playback need a session).
 enum DirectorStore {
-
     /// The file suffix inside the account directory. The format
     /// version lives inside the file (`"format":
     /// "linkpoint-director", "version": 1), not in the name — a

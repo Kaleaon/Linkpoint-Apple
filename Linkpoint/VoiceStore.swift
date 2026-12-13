@@ -403,13 +403,13 @@ final class VoiceStore {
         onApplySoundAudioSettings?(clamped)
     }
 
-    func setMasterMuted(_ muted: Bool) {
+    func setMainMuted(_ muted: Bool) {
         var next = soundAudioSettings
         next.masterMuted = muted
         updateSoundAudioSettings(next)
     }
 
-    func setMasterVolume(_ volume: Float) {
+    func setMainVolume(_ volume: Float) {
         var next = soundAudioSettings
         next.masterVolume = volume
         updateSoundAudioSettings(next)

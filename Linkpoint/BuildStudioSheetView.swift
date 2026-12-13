@@ -98,8 +98,8 @@ struct BuildStudioSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     let target: BuildStudioTarget
-    var onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)? = nil
-    var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)? = nil
+    var onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)?
+    var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)?
 
     @State private var selectedMode: BuildStudioTextureMode = .legacy
     @State private var selectedFaceIndex: Int
@@ -274,7 +274,7 @@ struct BuildStudioSheetView: View {
                     selectedFaceIndex = -1
                 }
 
-                ForEach(0..<resolvedFaceCount, id: \.self) { face in
+                ForEach(0 ..< resolvedFaceCount, id: \.self) { face in
                     faceChip(
                         label: "F\(face)",
                         voiceOverLabel: "Face \(face)",
@@ -355,9 +355,9 @@ struct BuildStudioSheetView: View {
                         .foregroundStyle(.secondary)
                     TextField("1.00", text: $repeatU)
                         .textFieldStyle(.roundedBorder)
-                        #if os(iOS)
+                    #if os(iOS)
                         .keyboardType(.decimalPad)
-                        #endif
+                    #endif
                         .accessibilityIdentifier("build_legacy_repeat_u")
                 }
 
@@ -367,9 +367,9 @@ struct BuildStudioSheetView: View {
                         .foregroundStyle(.secondary)
                     TextField("1.00", text: $repeatV)
                         .textFieldStyle(.roundedBorder)
-                        #if os(iOS)
+                    #if os(iOS)
                         .keyboardType(.decimalPad)
-                        #endif
+                    #endif
                         .accessibilityIdentifier("build_legacy_repeat_v")
                 }
 
@@ -383,10 +383,10 @@ struct BuildStudioSheetView: View {
                 .accessibilityIdentifier("build_legacy_blank_button")
             }
 
-            sliderRow(title: "Offset U", value: $offsetU, range: -1...1, format: "%.2f")
-            sliderRow(title: "Offset V", value: $offsetV, range: -1...1, format: "%.2f")
-            sliderRow(title: "Rotation", value: $rotationDegrees, range: 0...360, format: "%.0f°")
-            sliderRow(title: "Glow", value: $glow, range: 0...1, format: "%.2f")
+            sliderRow(title: "Offset U", value: $offsetU, range: -1 ... 1, format: "%.2f")
+            sliderRow(title: "Offset V", value: $offsetV, range: -1 ... 1, format: "%.2f")
+            sliderRow(title: "Rotation", value: $rotationDegrees, range: 0 ... 360, format: "%.0f°")
+            sliderRow(title: "Glow", value: $glow, range: 0 ... 1, format: "%.2f")
 
             AccessibleSwitchRow(
                 title: "Fullbright",
@@ -727,9 +727,9 @@ struct BuildStudioSheetView: View {
                     TextField("\(slot.label) Texture UUID", text: draftBinding)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled(true)
-                        #if os(iOS)
+                    #if os(iOS)
                         .textInputAutocapitalization(.never)
-                        #endif
+                    #endif
                         .accessibilityIdentifier("\(slot.accessibilityIdentifier)_uuid")
 
                     Button("Set") {
@@ -872,10 +872,10 @@ struct BuildStudioSheetView: View {
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled(true)
                 #if os(iOS)
-                .textInputAutocapitalization(.never)
+                    .textInputAutocapitalization(.never)
                 #endif
-                .accessibilityLabel(fieldLabel)
-                .accessibilityIdentifier(fieldIdentifier)
+                    .accessibilityLabel(fieldLabel)
+                    .accessibilityIdentifier(fieldIdentifier)
 
                 if let errorText {
                     Text(errorText)
@@ -913,7 +913,7 @@ struct BuildStudioSheetView: View {
         AccessibleLabeledSlider(
             label: title,
             value: value,
-            range: 0...1,
+            range: 0 ... 1,
             accessibilityIdentifier: identifier,
             onEditingChanged: { editing in
                 if !editing {

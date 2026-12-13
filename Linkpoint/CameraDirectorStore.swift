@@ -168,34 +168,34 @@ final class CameraDirectorStore {
         onDriveCoreCamera?(state)
     }
 
-#if canImport(UIKit)
-    /// Comfort FoV shortcut (U-74 AccessibilitySettingsView): resets the
-    /// active camera preset's FoV to `CameraPresetValue.defaultFovRadians`.
-    @discardableResult
-    func applyComfortFovStandard() -> ComfortFovOutcome {
-        let active = cameraPresetSettings.activePreset()
-        guard abs(active.fovRadians - CameraPresetValue.defaultFovRadians) >= 0.001 else {
-            return .alreadyStandard
+    #if canImport(UIKit)
+        /// Comfort FoV shortcut (U-74 AccessibilitySettingsView): resets the
+        /// active camera preset's FoV to `CameraPresetValue.defaultFovRadians`.
+        @discardableResult
+        func applyComfortFovStandard() -> ComfortFovOutcome {
+            let active = cameraPresetSettings.activePreset()
+            guard abs(active.fovRadians - CameraPresetValue.defaultFovRadians) >= 0.001 else {
+                return .alreadyStandard
+            }
+            var reset = active
+            reset.fovRadians = CameraPresetValue.defaultFovRadians
+            if hasActiveSession {
+                return saveAndApplyCameraPreset(reset) ? .applied : .saveFailed
+            }
+            guard let account = cameraAccount ?? onRememberedAccount?() else {
+                return .noAccount
+            }
+            cameraPresetSettings = cameraPresetSettings.withCustom(reset)
+            guard CameraPresetStore.save(
+                cameraPresetSettings.serialize(),
+                gridKey: account.gridKey,
+                name: account.name
+            ) else {
+                return .saveFailed
+            }
+            return .savedOffline
         }
-        var reset = active
-        reset.fovRadians = CameraPresetValue.defaultFovRadians
-        if hasActiveSession {
-            return saveAndApplyCameraPreset(reset) ? .applied : .saveFailed
-        }
-        guard let account = cameraAccount ?? onRememberedAccount?() else {
-            return .noAccount
-        }
-        cameraPresetSettings = cameraPresetSettings.withCustom(reset)
-        guard CameraPresetStore.save(
-            cameraPresetSettings.serialize(),
-            gridKey: account.gridKey,
-            name: account.name
-        ) else {
-            return .saveFailed
-        }
-        return .savedOffline
-    }
-#endif
+    #endif
 
     private func persistCameraPresetFile() {
         guard let account = cameraAccount else { return }

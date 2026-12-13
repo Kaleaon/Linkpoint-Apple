@@ -92,7 +92,8 @@ enum InventoryTabsPolicy {
             return false
         }
         guard filter.assetFilter.matches(
-            effectiveAssetType: state.effectiveAssetType(item)) else { return false }
+            effectiveAssetType: state.effectiveAssetType(item)
+        ) else { return false }
         for permission in filter.permissionFilters {
             switch permission {
             case .transferable where !resolved.canOwnerTransfer: return false
@@ -139,17 +140,20 @@ enum InventoryTabsPolicy {
         case .all:
             if !filter.hasActiveItemFilter {
                 return InventoryActionLogic.resolveVisibleEntries(
-                    state: state, currentFolderId: currentFolderId, query: query)
+                    state: state, currentFolderId: currentFolderId, query: query
+                )
             }
             let items = allLoadedItems(state: state, excludeTrash: !filter.includeTrash)
                 .filter { matchesFilters(state: state, item: $0, query: trimmed, filter: filter) }
             return InventoryVisibleEntries(
-                isGlobalSearch: true, folders: [], items: byRecent(items))
+                isGlobalSearch: true, folders: [], items: byRecent(items)
+            )
         case .recent:
             let items = allLoadedItems(state: state, excludeTrash: !filter.includeTrash)
                 .filter { !$0.isLink && matchesFilters(state: state, item: $0, query: trimmed, filter: filter) }
             return InventoryVisibleEntries(
-                isGlobalSearch: true, folders: [], items: byRecent(items))
+                isGlobalSearch: true, folders: [], items: byRecent(items)
+            )
         case .worn:
             var seen = Set<UUID>()
             var worn: [InventoryItemInfo] = []
@@ -162,17 +166,20 @@ enum InventoryTabsPolicy {
             }
             let byId = Dictionary(
                 allLoadedItems(state: state, excludeTrash: false).map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first })
+                uniquingKeysWith: { first, _ in first }
+            )
             for id in wornItemIds { if let item = byId[id] { add(item) } }
             if let cof = state.currentOutfitFolderId() {
                 for item in state.items[cof] ?? [] { add(item) }
             }
             return InventoryVisibleEntries(
-                isGlobalSearch: true, folders: [], items: worn)
+                isGlobalSearch: true, folders: [], items: worn
+            )
         case .inbox:
             guard let inbox = receivedItemsFolderId(state) else {
                 return InventoryVisibleEntries(
-                    isGlobalSearch: false, folders: [], items: [])
+                    isGlobalSearch: false, folders: [], items: []
+                )
             }
             let folders = filter.hasActiveItemFilter ? [] :
                 state.children(of: inbox).filter {
@@ -181,7 +188,8 @@ enum InventoryTabsPolicy {
             let items = (state.items[inbox] ?? [])
                 .filter { matchesFilters(state: state, item: $0, query: trimmed, filter: filter) }
             return InventoryVisibleEntries(
-                isGlobalSearch: false, folders: folders, items: byRecent(items))
+                isGlobalSearch: false, folders: folders, items: byRecent(items)
+            )
         }
     }
 }
@@ -205,29 +213,31 @@ enum InventorySharingPolicy {
             return InventoryShareCapabilities(
                 canShare: !blocked,
                 requiresNoCopyTransferConfirm: false,
-                canViewProperties: false)
+                canViewProperties: false
+            )
         case .item(let item):
             let transferable = !state.isItemInTrash(item)
                 && !item.isLink && item.canOwnerTransfer
             return InventoryShareCapabilities(
                 canShare: transferable,
                 requiresNoCopyTransferConfirm: transferable && !item.canOwnerCopy,
-                canViewProperties: true)
+                canViewProperties: true
+            )
         }
     }
 }
 
 /// Android InventoryItemPropertiesUpdate; nil = unchanged.
 struct InventoryItemPropertiesUpdate: Equatable {
-    var name: String? = nil
-    var description: String? = nil
-    var nextOwnerMask: UInt32? = nil
-    var groupMask: UInt32? = nil
-    var everyoneMask: UInt32? = nil
-    var saleType: Int? = nil
-    var salePrice: Int? = nil
-    var groupId: UUID? = nil
-    var groupOwned: Bool? = nil
+    var name: String?
+    var description: String?
+    var nextOwnerMask: UInt32?
+    var groupMask: UInt32?
+    var everyoneMask: UInt32?
+    var saleType: Int?
+    var salePrice: Int?
+    var groupId: UUID?
+    var groupOwned: Bool?
 }
 
 enum InventoryPropertiesPolicy {
@@ -236,7 +246,7 @@ enum InventoryPropertiesPolicy {
     /// sanitisation verbatim); invalid sale fields reject (nil).
     static func sanitized(item: InventoryItemInfo,
                           update: InventoryItemPropertiesUpdate) -> InventoryItemPropertiesUpdate? {
-        if let saleType = update.saleType, !(0...3).contains(saleType) { return nil }
+        if let saleType = update.saleType, !(0 ... 3).contains(saleType) { return nil }
         if let salePrice = update.salePrice, salePrice < 0 { return nil }
         let allowed = item.effectiveAllowedMask()
         func clamp(_ requested: UInt32?, current: UInt32) -> UInt32? {
@@ -251,7 +261,8 @@ enum InventoryPropertiesPolicy {
             groupMask: clamp(update.groupMask, current: item.groupMask),
             everyoneMask: clamp(update.everyoneMask, current: item.everyoneMask),
             saleType: update.saleType, salePrice: update.salePrice,
-            groupId: update.groupId, groupOwned: update.groupOwned)
+            groupId: update.groupId, groupOwned: update.groupOwned
+        )
     }
 }
 

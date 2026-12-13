@@ -110,7 +110,6 @@ protocol TextureFetchSource: AnyObject {
 /// for `SharedRenderResourcePool` (Android
 /// `SharedTextureStreamer`, verbatim ordering rules).
 final class SharedTextureStreamer {
-
     static let defaultMaxDispatches = 16
     static let defaultMaxConcurrentPrefetchActive = 6
 
@@ -145,7 +144,8 @@ final class SharedTextureStreamer {
     /// The pool owns this streamer; the pool always outlives it.
     private unowned let pool: SharedRenderResourcePool
     private let workerQueue = DispatchQueue(
-        label: "linkpoint.texture-stream", qos: .userInitiated)
+        label: "linkpoint.texture-stream", qos: .userInitiated
+    )
     private var closed = false
 
     private let stateLock = NSLock()
@@ -187,7 +187,8 @@ final class SharedTextureStreamer {
     ) -> SharedTextureEntry? {
         let safeTarget = clampTarget(
             targetMaxDimension ?? fetcher.maxDimension,
-            fetcher: fetcher)
+            fetcher: fetcher
+        )
         let safeDistSq: Float =
             distanceSq.isFinite && distanceSq >= 0 ? distanceSq : 0
         let high = highPriority
@@ -196,7 +197,7 @@ final class SharedTextureStreamer {
         var currentPooled = pool.peekTexture(id: id)
         if let pooled = currentPooled,
            !pooled.data.isPreviewMip
-            && pooled.data.targetMaxDimension >= safeTarget {
+           && pooled.data.targetMaxDimension >= safeTarget {
             if prepareTopDownSlab && pooled.metalTopDownLevel0 == nil {
                 scheduleTopDownPreparation(id: id, data: pooled.data)
             }
@@ -205,7 +206,8 @@ final class SharedTextureStreamer {
                     id: id, priorityTier: priorityTier,
                     distanceSq: safeDistSq,
                     targetMaxDimension: pooled.data.targetMaxDimension,
-                    highPriority: high)
+                    highPriority: high
+                )
             }
             setStatus(id: id, status: .pooledFull)
             return pool.getTexture(id: id)
@@ -215,11 +217,12 @@ final class SharedTextureStreamer {
         // decoding in memory.
         if let alreadyFull = fetcher.peek(id: id),
            !alreadyFull.isPreviewMip
-            && alreadyFull.targetMaxDimension >= safeTarget {
+           && alreadyFull.targetMaxDimension >= safeTarget {
             let topDown = prepareTopDownSlab
                 ? Self.makeTopDownLevel0(alreadyFull) : nil
             let stored = pool.putTexture(
-                id: id, data: alreadyFull, metalTopDownLevel0: topDown)
+                id: id, data: alreadyFull, metalTopDownLevel0: topDown
+            )
             if pool.peekTexture(id: id)?.data == alreadyFull {
                 fetcher.release(id: id)
             }
@@ -229,7 +232,8 @@ final class SharedTextureStreamer {
                     id: id, priorityTier: priorityTier,
                     distanceSq: safeDistSq,
                     targetMaxDimension: alreadyFull.targetMaxDimension,
-                    highPriority: high)
+                    highPriority: high
+                )
             }
             incrementCompletedStreams()
             return stored
@@ -240,13 +244,15 @@ final class SharedTextureStreamer {
                 id: id, priorityTier: priorityTier,
                 distanceSq: safeDistSq,
                 targetMaxDimension: currentPooled!.data.targetMaxDimension,
-                highPriority: high)
+                highPriority: high
+            )
         } else if currentPooled == nil,
                   let mip = fetcher.peekMip(id: id) {
             let mipTopDown = prepareTopDownSlab
                 ? Self.makeTopDownLevel0(mip) : nil
             let storedMip = pool.putTexture(
-                id: id, data: mip, metalTopDownLevel0: mipTopDown)
+                id: id, data: mip, metalTopDownLevel0: mipTopDown
+            )
             if pool.peekTexture(id: id)?.data == mip {
                 fetcher.releaseMip(id: id)
             }
@@ -255,7 +261,8 @@ final class SharedTextureStreamer {
                     id: id, priorityTier: priorityTier,
                     distanceSq: safeDistSq,
                     targetMaxDimension: mip.targetMaxDimension,
-                    highPriority: high)
+                    highPriority: high
+                )
             }
             currentPooled = storedMip
         }
@@ -270,11 +277,14 @@ final class SharedTextureStreamer {
                 || priorityTier < existingTrack.priorityTier
                 || existingTrack.isPrefetchOnly
             existingTrack.priorityTier = min(
-                existingTrack.priorityTier, priorityTier)
+                existingTrack.priorityTier, priorityTier
+            )
             existingTrack.distanceSq = min(
-                existingTrack.distanceSq, safeDistSq)
+                existingTrack.distanceSq, safeDistSq
+            )
             existingTrack.targetMaxDimension = max(
-                existingTrack.targetMaxDimension, safeTarget)
+                existingTrack.targetMaxDimension, safeTarget
+            )
             existingTrack.highPriority =
                 existingTrack.highPriority || high
             existingTrack.prepareTopDownSlab =
@@ -287,7 +297,7 @@ final class SharedTextureStreamer {
             }
             if existingTrack.status == .streaming
                 && existingTrack.activeDispatchedDim
-                    >= existingTrack.targetMaxDimension {
+                >= existingTrack.targetMaxDimension {
                 stateLock.unlock()
                 return currentPooled
             }
@@ -299,12 +309,14 @@ final class SharedTextureStreamer {
                 highPriority: high, prepareTopDownSlab: prepareTopDownSlab,
                 isPrefetchOnly: false,
                 status: currentPooled?.data.isPreviewMip == true
-                    ? .pooledPreview : .queued)
+                    ? .pooledPreview : .queued
+            )
         }
         stateLock.unlock()
         pendingQueue.enqueue(
             id: id, priorityTier: priorityTier, distanceSq: safeDistSq,
-            targetMaxDimension: safeTarget, highPriority: high)
+            targetMaxDimension: safeTarget, highPriority: high
+        )
         return currentPooled
     }
 
@@ -331,18 +343,20 @@ final class SharedTextureStreamer {
         let safeTarget = clampTarget(targetMaxDimension, fetcher: fetcher)
         let safeScore: Float =
             priorityScore.isFinite && priorityScore >= 0
-            ? priorityScore : 0
+                ? priorityScore : 0
         stateLock.lock()
         tracks[id] = StreamTrack(
             id: id, priorityTier: TexturePriorityTier.previewMip,
             distanceSq: safeScore, targetMaxDimension: safeTarget,
             highPriority: false, prepareTopDownSlab: prepareTopDownSlab,
-            isPrefetchOnly: true, status: .queued)
+            isPrefetchOnly: true, status: .queued
+        )
         stateLock.unlock()
         pendingQueue.enqueue(
             id: id, priorityTier: TexturePriorityTier.previewMip,
             distanceSq: safeScore, targetMaxDimension: safeTarget,
-            highPriority: false)
+            highPriority: false
+        )
         return true
     }
 
@@ -370,7 +384,8 @@ final class SharedTextureStreamer {
                     id: req.id, priorityTier: req.priorityTier,
                     distanceSq: req.distanceSq,
                     targetMaxDimension: req.targetMaxDimension,
-                    highPriority: req.highPriority)
+                    highPriority: req.highPriority
+                )
                 break
             }
             let track = track(for: req.id)
@@ -387,19 +402,21 @@ final class SharedTextureStreamer {
                     id: req.id, priorityTier: req.priorityTier,
                     distanceSq: req.distanceSq,
                     targetMaxDimension: pooled.data.targetMaxDimension,
-                    highPriority: req.highPriority)
+                    highPriority: req.highPriority
+                )
                 continue
             }
             if isPrefetchTier && pooled != nil {
                 setStatus(
                     id: req.id,
                     status: pooled!.data.isPreviewMip
-                        ? .pooledPreview : .pooledFull)
+                        ? .pooledPreview : .pooledFull
+                )
                 continue
             }
             if let track = track,
                track.status == .streaming
-                && track.activeDispatchedDim >= req.targetMaxDimension {
+               && track.activeDispatchedDim >= req.targetMaxDimension {
                 continue
             }
 
@@ -419,11 +436,13 @@ final class SharedTextureStreamer {
                     onReady: { [weak self] decoded in
                         self?.onDecodedReady(
                             fetcher: fetcher, req: req, decoded: decoded,
-                            wantTopDown: wantTopDown, isPrefetch: true)
+                            wantTopDown: wantTopDown, isPrefetch: true
+                        )
                     },
                     onFailed: { [weak self] in
                         self?.onStreamFailed(id: req.id)
-                    })
+                    }
+                )
             } else {
                 if req.highPriority && pooled == nil
                     && !fetcher.hasAny(id: req.id) {
@@ -431,14 +450,17 @@ final class SharedTextureStreamer {
                         id: req.id,
                         targetMaxDimension: min(
                             TextureDistancePolicy.avatarPreloadMipDimension,
-                            req.targetMaxDimension),
+                            req.targetMaxDimension
+                        ),
                         onReady: { [weak self] mipDecoded in
                             self?.onDecodedReady(
                                 fetcher: fetcher, req: req,
                                 decoded: mipDecoded, wantTopDown: wantTopDown,
-                                isPrefetch: false)
+                                isPrefetch: false
+                            )
                         },
-                        onFailed: {})
+                        onFailed: {}
+                    )
                 }
                 started = fetcher.observeFullAsync(
                     id: req.id, targetMaxDimension: req.targetMaxDimension,
@@ -446,11 +468,13 @@ final class SharedTextureStreamer {
                     onReady: { [weak self] decoded in
                         self?.onDecodedReady(
                             fetcher: fetcher, req: req, decoded: decoded,
-                            wantTopDown: wantTopDown, isPrefetch: false)
+                            wantTopDown: wantTopDown, isPrefetch: false
+                        )
                     },
                     onFailed: { [weak self] in
                         self?.onStreamFailed(id: req.id)
-                    })
+                    }
+                )
             }
             if started {
                 dispatched += 1
@@ -474,7 +498,8 @@ final class SharedTextureStreamer {
             id: id, priorityTier: priorityTier, distanceSq: distanceSq,
             targetMaxDimension: entry.data.targetMaxDimension,
             highPriority: highPriority
-                ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud))
+                ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud)
+        )
         return true
     }
 
@@ -492,7 +517,8 @@ final class SharedTextureStreamer {
         var uploaded = 0
         while uploaded < maxItems && shouldContinue() {
             guard let req = readyForGpuQueue.pollNext(
-                maxPriorityTier: maxPriorityTier) else { break }
+                maxPriorityTier: maxPriorityTier
+            ) else { break }
             guard let entry = pool.peekTexture(id: req.id) else { continue }
             uploaded += 1
             if !consumer(req, entry) { break }
@@ -511,7 +537,8 @@ final class SharedTextureStreamer {
             id: req.id, priorityTier: req.priorityTier,
             distanceSq: req.distanceSq,
             targetMaxDimension: req.targetMaxDimension,
-            highPriority: req.highPriority)
+            highPriority: req.highPriority
+        )
     }
 
     func isVisibleTrack(id: UUID) -> Bool {
@@ -546,7 +573,8 @@ final class SharedTextureStreamer {
             readyForGpuCount: readyForGpuQueue.pendingCount,
             asyncStreamsCompleted: completedStreamsCount(),
             asyncPrefetchesCompleted: completedPrefetchesCount(),
-            failedStreams: failedStreamsCount())
+            failedStreams: failedStreamsCount()
+        )
     }
 
     // MARK: - Private
@@ -562,7 +590,8 @@ final class SharedTextureStreamer {
             guard let self = self else { return }
             let topDown = wantTopDown ? Self.makeTopDownLevel0(decoded) : nil
             let stored = self.pool.putTexture(
-                id: req.id, data: decoded, metalTopDownLevel0: topDown)
+                id: req.id, data: decoded, metalTopDownLevel0: topDown
+            )
             if self.pool.peekTexture(id: req.id)?.data == decoded {
                 if decoded.isPreviewMip {
                     fetcher.releaseMip(id: req.id)
@@ -595,7 +624,8 @@ final class SharedTextureStreamer {
                 id: req.id, priorityTier: effectiveTier,
                 distanceSq: effectiveDistSq,
                 targetMaxDimension: decoded.targetMaxDimension,
-                highPriority: effectiveHighPrio)
+                highPriority: effectiveHighPrio
+            )
             self.onTexturePooled?(req.id, stored)
         }
     }
@@ -618,7 +648,8 @@ final class SharedTextureStreamer {
             guard existing.metalTopDownLevel0 == nil else { return }
             guard let slab = Self.makeTopDownLevel0(data) else { return }
             self.pool.attachMetalTopDownLevel0(
-                id: id, expectedData: data, slab: slab)
+                id: id, expectedData: data, slab: slab
+            )
         }
     }
 
@@ -638,7 +669,8 @@ final class SharedTextureStreamer {
     ) -> Data? {
         guard let base = data.levels.first else { return nil }
         return TexturePixelPacking.topDownLevel0(
-            rgba: base, width: data.width, height: data.height)
+            rgba: base, width: data.width, height: data.height
+        )
     }
 
     private func clampTarget(
@@ -646,7 +678,8 @@ final class SharedTextureStreamer {
     ) -> Int {
         let floor = min(
             TextureDistancePolicy.minPreloadMipDimension,
-            fetcher.maxDimension)
+            fetcher.maxDimension
+        )
         let ceiling = max(fetcher.maxDimension, 1)
         return min(max(target, floor), ceiling)
     }

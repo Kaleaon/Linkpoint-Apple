@@ -116,8 +116,15 @@ enum SlurlParser {
 
     /// Host authority (`[ipv6]` | hostname, optional `:port`),
     /// mirroring `HOST_AUTHORITY_REGEX`.
-    private static let hostAuthorityRegex = try! NSRegularExpression(
-        pattern: #"^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$"#)
+    private static let hostAuthorityRegex: NSRegularExpression = {
+        do {
+            return try NSRegularExpression(
+                pattern: #"^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$"#
+            )
+        } catch {
+            preconditionFailure("Invalid host authority regex: \(error)")
+        }
+    }()
 
     private static let webSlurlHosts: Set<String> = [
         "maps.secondlife.com",
@@ -330,7 +337,7 @@ enum SlurlParser {
 
         guard let decodedRegion = decodePercentUtf8(segments[0])?
             .trimmingCharacters(in: .whitespaces),
-              isValidRegionName(decodedRegion)
+            isValidRegionName(decodedRegion)
         else { return nil }
 
         let x: Int
@@ -366,7 +373,7 @@ enum SlurlParser {
     }
 
     private static func isHostAuthority(_ host: String) -> Bool {
-        let range = NSRange(host.startIndex..<host.endIndex, in: host)
+        let range = NSRange(host.startIndex ..< host.endIndex, in: host)
         return hostAuthorityRegex.firstMatch(in: host, range: range) != nil
     }
 

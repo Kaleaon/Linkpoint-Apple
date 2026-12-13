@@ -82,16 +82,16 @@ struct DiagnosticsSummaryView: View {
             logLineCount: DiagnosticsLog.buffer.size,
             logCapacity: DiagnosticsLogBuffer.capacity
         )
-        // Mirror cycle 177 (trunk `24c0ee3d`): the active render
-        // backend + detected GPU, from the live probe status —
-        // the trunk's stats strip shows `[engineLabel]` first.
-        + ["3D render engine: \(renderingSettingsStore.renderBackendStatus.statusLine)"]
-        + (renderingSettingsStore.sceneDiagnostics.map { snap in
-            [
-                "Live scene stats: \(snap.statsStrip)",
-                "Scene objects: \(snap.drawn) drawn / \(snap.objectsInRegion) in region (\(snap.culled) culled, \(snap.avatars) avatars)",
-            ]
-        } ?? [])
+            // Mirror cycle 177 (trunk `24c0ee3d`): the active render
+            // backend + detected GPU, from the live probe status —
+            // the trunk's stats strip shows `[engineLabel]` first.
+            + ["3D render engine: \(renderingSettingsStore.renderBackendStatus.statusLine)"]
+            + (renderingSettingsStore.sceneDiagnostics.map { snap in
+                [
+                    "Live scene stats: \(snap.statsStrip)",
+                    "Scene objects: \(snap.drawn) drawn / \(snap.objectsInRegion) in region (\(snap.culled) culled, \(snap.avatars) avatars)",
+                ]
+            } ?? [])
     }
 
     var body: some View {

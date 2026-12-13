@@ -158,7 +158,7 @@ public enum LocalChatInputParser {
 
         // `/<channel> <text>` trigger (e.g. `/1 open`, `/-42 ping`).
         if trimmed.hasPrefix("/"), let spaceIdx = trimmed.firstIndex(of: " ") {
-            let token = String(trimmed[trimmed.index(after: trimmed.startIndex)..<spaceIdx])
+            let token = String(trimmed[trimmed.index(after: trimmed.startIndex) ..< spaceIdx])
             if let parsedChannel = Int32(token) {
                 let body = String(trimmed[trimmed.index(after: spaceIdx)...])
                     .trimmingCharacters(in: .whitespaces)
@@ -514,12 +514,14 @@ public struct ScriptPermissionPrompt: Identifiable, Equatable {
         self.questions = questions
         self.receivedAtMs = receivedAtMs
         self.id = id ?? NotificationCenterPolicy.scriptPermissionRefId(
-            taskId: taskId, itemId: itemId, questions: questions)
+            taskId: taskId, itemId: itemId, questions: questions
+        )
     }
 
     public var referenceId: String {
         NotificationCenterPolicy.scriptPermissionRefId(
-            taskId: taskId, itemId: itemId, questions: questions)
+            taskId: taskId, itemId: itemId, questions: questions
+        )
     }
 
     public var requiresCaution: Bool {
@@ -552,7 +554,8 @@ public enum NotificationCenterStore {
         }
         let expired = NotificationCenterPolicy.expireSessionBound(
             decoded.items,
-            summary: "Expired (previous session)")
+            summary: "Expired (previous session)"
+        )
         let restored = PersistedNotifications(items: expired, doNotDisturb: decoded.doNotDisturb)
         if expired != decoded.items {
             save(restored, agentId: agentId, defaults: defaults)
@@ -583,7 +586,8 @@ public enum NotificationCenterStore {
     ) -> PersistedNotifications {
         let expired = NotificationCenterPolicy.expireSessionBound(
             state.items,
-            summary: "Expired (logged out)")
+            summary: "Expired (logged out)"
+        )
         let updated = PersistedNotifications(items: expired, doNotDisturb: state.doNotDisturb)
         save(updated, agentId: agentId, defaults: defaults)
         return updated

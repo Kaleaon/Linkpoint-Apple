@@ -174,8 +174,8 @@ struct LodDebugOverlayView: View {
                     .foregroundStyle(.secondary)
             }
             Text(renderingSettingsStore.lodDebugSnapshot != nil
-                 ? "Attached to live Filament 1.81 Metal world view — polled at 1 Hz."
-                 : "Waiting for first frame from the Filament 1.81 Metal world view.")
+                ? "Attached to live Filament 1.81 Metal world view — polled at 1 Hz."
+                : "Waiting for first frame from the Filament 1.81 Metal world view.")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }

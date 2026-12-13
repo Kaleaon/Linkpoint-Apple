@@ -48,7 +48,6 @@ import Foundation
 /// put it in its own core module, not in base, so the other
 /// shells cannot reuse it yet.
 enum LocalRegion {
-
     // MARK: - Grid preset (Android Login.kt: Grid.LOCAL)
 
     /// The grid key Android PR #23 added (`Grid.LOCAL`).
@@ -149,9 +148,9 @@ enum LocalRegion {
         digest[6] = (digest[6] & 0x0F) | 0x30
         digest[8] = (digest[8] & 0x3F) | 0x80
         return UUID(uuid: (digest[0], digest[1], digest[2], digest[3],
-                          digest[4], digest[5], digest[6], digest[7],
-                          digest[8], digest[9], digest[10], digest[11],
-                          digest[12], digest[13], digest[14], digest[15]))
+                           digest[4], digest[5], digest[6], digest[7],
+                           digest[8], digest[9], digest[10], digest[11],
+                           digest[12], digest[13], digest[14], digest[15]))
     }
 
     /// The agent id for a resident (Android `Account.id` =
@@ -244,7 +243,8 @@ enum LocalRegion {
             let itemID = nameUUID(from: "\(folderID.uuidString.lowercased()):\(itemName)")
             return StarterItem(
                 itemID: itemID, folderID: folderID, name: itemName, type: type,
-                assetID: nameUUID(from: "\(itemID.uuidString.lowercased()):asset"))
+                assetID: nameUUID(from: "\(itemID.uuidString.lowercased()):asset")
+            )
         }
     }
 
@@ -310,7 +310,7 @@ enum LocalRegion {
         let octets = host.split(separator: ".").compactMap { Int($0) }
         guard octets.count == 4 else { return false }
         return octets[0] == 10
-            || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 172 && (16 ... 31).contains(octets[1]))
             || (octets[0] == 192 && octets[1] == 168)
     }
 
@@ -351,13 +351,13 @@ enum LocalRegion {
         let bitLength = UInt64(message.count) * 8
         padded.append(0x80)
         while padded.count % 64 != 56 { padded.append(0) }
-        for shift in 0..<8 {
+        for shift in 0 ..< 8 {
             padded.append(UInt8((bitLength >> (shift * 8)) & 0xFF))
         }
 
         for chunkStart in stride(from: 0, to: padded.count, by: 64) {
             var words = [UInt32](repeating: 0, count: 16)
-            for i in 0..<16 {
+            for i in 0 ..< 16 {
                 let base = chunkStart + i * 4
                 words[i] = UInt32(padded[base])
                     | (UInt32(padded[base + 1]) << 8)
@@ -365,7 +365,7 @@ enum LocalRegion {
                     | (UInt32(padded[base + 3]) << 24)
             }
             var a = a0, b = b0, c = c0, d = d0
-            for i in 0..<64 {
+            for i in 0 ..< 64 {
                 var f: UInt32
                 var g: Int
                 switch i / 16 {
@@ -468,16 +468,15 @@ struct LocalRegionSettings {
         keychain.readOrCreate(
             service: Self.inviteService,
             account: Self.inviteAccount,
-            acceptExisting: { !$0.isEmpty }
-        ) {
-            Self.generateInviteCode()
-        }
+            acceptExisting: { !$0.isEmpty },
+            create: { Self.generateInviteCode() }
+        )
     }
 
     /// An 8-digit zero-padded code from the caller's RNG
     /// (Android: `SecureRandom().nextInt(100_000_000)`).
     static func generateInviteCode<RNG: RandomNumberGenerator>(using generator: inout RNG) -> String {
-        let value = Int.random(in: 0..<100_000_000, using: &generator)
+        let value = Int.random(in: 0 ..< 100_000_000, using: &generator)
         return String(format: "%08d", value)
     }
 

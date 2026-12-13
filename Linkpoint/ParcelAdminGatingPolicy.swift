@@ -245,7 +245,7 @@ public enum ParcelAdminGatingPolicy {
         for group in groups where candidates.contains(group.id) {
             powers.formUnion(ParcelGroupPowers(rawValue: group.powers))
         }
-        guard !powers.intersection(.manageParcelMask).isEmpty else { return .none }
+        guard !powers.isDisjoint(with: .manageParcelMask) else { return .none }
         return .groupOfficer(powers: powers)
     }
 
@@ -281,7 +281,7 @@ public enum ParcelAdminGatingPolicy {
         case .owner, .estateOwner, .godlike:
             return true
         case .groupOfficer(let powers):
-            if !powers.intersection(action.requiredPowers).isEmpty { return true }
+            if !powers.isDisjoint(with: action.requiredPowers) { return true }
             return action.isLandSetting && powers.contains(.landAdmin)
         }
     }
@@ -294,7 +294,8 @@ public enum ParcelAdminGatingPolicy {
             flagTogglesEnabled: canManage,
             accessControlsEnabled: canManage,
             returnEnabled: canManage,
-            terraformEnabled: canManage)
+            terraformEnabled: canManage
+        )
     }
 }
 

@@ -109,7 +109,7 @@ struct CalendarEventComposerView: View {
                     }
 
                     TextField("Description & notes (optional)", text: $draft.notes, axis: .vertical)
-                        .lineLimit(3...6)
+                        .lineLimit(3 ... 6)
                         .frame(minHeight: 44)
                         .accessibilityLabel("Event description and notes")
                         .accessibilityIdentifier("calendar_composer_notes_field")

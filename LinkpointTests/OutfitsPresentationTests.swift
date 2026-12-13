@@ -3,20 +3,19 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class OutfitsPresentationTests: XCTestCase {
-
     func testMandatoryBodyPartGuardMatchesShapeSkinHairEyes() {
         XCTAssertTrue(OutfitsPresentationLogic.isMandatoryBodyPart(slotCode: 0)) // Shape
         XCTAssertTrue(OutfitsPresentationLogic.isMandatoryBodyPart(slotCode: 1)) // Skin
         XCTAssertTrue(OutfitsPresentationLogic.isMandatoryBodyPart(slotCode: 2)) // Hair
         XCTAssertTrue(OutfitsPresentationLogic.isMandatoryBodyPart(slotCode: 3)) // Eyes
 
-        for code in 4...16 {
+        for code in 4 ... 16 {
             XCTAssertFalse(
                 OutfitsPresentationLogic.isMandatoryBodyPart(slotCode: code),
                 "Slot \(code) should not be mandatory"

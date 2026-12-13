@@ -118,7 +118,8 @@ struct CanonicalWearable: Equatable {
             copy.parameters[i].value = value
         } else {
             copy.parameters.append(
-                CanonicalWearableParameter(id: paramId, value: value))
+                CanonicalWearableParameter(id: paramId, value: value)
+            )
         }
         return copy
     }
@@ -130,7 +131,8 @@ struct CanonicalWearable: Equatable {
             copy.textures[i].textureId = normalized
         } else {
             copy.textures.append(CanonicalWearableTexture(
-                teIndex: teIndex, textureId: normalized))
+                teIndex: teIndex, textureId: normalized
+            ))
         }
         return copy
     }
@@ -142,7 +144,8 @@ struct CanonicalWearable: Equatable {
             return spec.defaultNormalized
         }
         return BodyShapeEditorPolicy.wearableFloatToNormalized(
-            spec: spec, value: Double(raw))
+            spec: spec, value: Double(raw)
+        )
     }
 
     func withSliderNormalized(
@@ -151,7 +154,9 @@ struct CanonicalWearable: Equatable {
         withParameter(
             spec.resolvedWearableParamId,
             Float(BodyShapeEditorPolicy.normalizedToWearableFloat(
-                spec: spec, normalized: normalized)))
+                spec: spec, normalized: normalized
+            ))
+        )
     }
 
     /// Overlay slider bytes onto this wearable, preserving
@@ -163,7 +168,8 @@ struct CanonicalWearable: Equatable {
         result.version = WearableCodecPolicy.formatVersion
         for entry in specs where visualParams.indices.contains(entry.spec.paramIndex) {
             let normalized = BodyShapeEditorPolicy.readSlider(
-                visualParams: visualParams, spec: entry.spec)
+                visualParams: visualParams, spec: entry.spec
+            )
             result = result.withSliderNormalized(entry.spec, normalized)
         }
         return result
@@ -180,7 +186,8 @@ struct CanonicalWearable: Equatable {
             guard let raw = parameterValue(entry.spec.resolvedWearableParamId),
                   out.indices.contains(entry.spec.paramIndex) else { continue }
             let normalized = BodyShapeEditorPolicy.wearableFloatToNormalized(
-                spec: entry.spec, value: Double(raw))
+                spec: entry.spec, value: Double(raw)
+            )
             out[entry.spec.paramIndex] =
                 ShapeSliderCatalog.normalizedToByte(normalized)
         }
@@ -208,7 +215,8 @@ struct CanonicalWearable: Equatable {
         out += "\tsale_info\t\(saleInfo.version)\n"
         out += "\t{\n"
         let saleType = saleInfo.saleType.trimmingCharacters(
-            in: .whitespaces).isEmpty ? "not" : saleInfo.saleType
+            in: .whitespaces
+        ).isEmpty ? "not" : saleInfo.saleType
         out += "\t\tsale_type\t\(saleType)\n"
         out += "\t\tsale_price\t\(saleInfo.salePrice)\n"
         out += "\t}\n"
@@ -291,13 +299,16 @@ enum WearableCodecPolicy {
             permissions: CanonicalWearablePermissions(
                 creatorId: creatorId.lowercased(),
                 ownerId: ownerId.lowercased(),
-                lastOwnerId: ownerId.lowercased()),
-            typeCode: typeCode)
+                lastOwnerId: ownerId.lowercased()
+            ),
+            typeCode: typeCode
+        )
         for entry in slidersFor(typeCode: typeCode, in: specs) {
             let normalized: Double
             if let seed = seedVisualParams, !seed.isEmpty {
                 normalized = BodyShapeEditorPolicy.readSlider(
-                    visualParams: seed, spec: entry.spec)
+                    visualParams: seed, spec: entry.spec
+                )
             } else {
                 normalized = entry.spec.defaultNormalized
             }
@@ -343,7 +354,7 @@ enum WearableCodecPolicy {
         guard let version = Int(versionText) else {
             throw WearableCodecError.invalidHeader(header)
         }
-        guard (minSupportedVersion...formatVersion).contains(version) else {
+        guard (minSupportedVersion ... formatVersion).contains(version) else {
             throw WearableCodecError.unsupportedVersion(version)
         }
         idx += 1
@@ -362,7 +373,8 @@ enum WearableCodecPolicy {
         var saleInfo = CanonicalWearableSaleInfo()
         var typeCode = 0
         var wearable = CanonicalWearable(
-            version: version, name: name, description: description)
+            version: version, name: name, description: description
+        )
 
         while idx < lines.count {
             let trimmed = lines[idx].trimmingCharacters(in: .whitespaces)
@@ -437,7 +449,8 @@ enum WearableCodecPolicy {
         if abs(value) < 1e-6 { return "\(value)" }
         var formatted = String(
             format: "%.6f", locale: Locale(identifier: "en_US"),
-            Double(value))
+            Double(value)
+        )
         while formatted.hasSuffix("0") { formatted.removeLast() }
         if formatted.hasSuffix(".") { formatted.removeLast() }
         return formatted == "-0" || formatted.isEmpty ? "0" : formatted
@@ -508,7 +521,8 @@ enum WearableCodecPolicy {
         var result = CanonicalWearablePermissions(version: version)
         for line in block {
             let tokens = line.split(
-                maxSplits: 1, whereSeparator: { $0.isWhitespace })
+                maxSplits: 1, whereSeparator: { $0.isWhitespace }
+            )
             guard tokens.count == 2 else { continue }
             let key = String(tokens[0])
             let raw = String(tokens[1]).trimmingCharacters(in: .whitespaces)
@@ -544,7 +558,8 @@ enum WearableCodecPolicy {
         var result = CanonicalWearableSaleInfo(version: version)
         for line in block {
             let tokens = line.split(
-                maxSplits: 1, whereSeparator: { $0.isWhitespace })
+                maxSplits: 1, whereSeparator: { $0.isWhitespace }
+            )
             guard tokens.count == 2 else { continue }
             let raw = String(tokens[1]).trimmingCharacters(in: .whitespaces)
             switch String(tokens[0]) {

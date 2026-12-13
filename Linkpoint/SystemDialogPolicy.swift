@@ -56,14 +56,14 @@ public enum RegionRestartAlertDetector {
 /// notification records, script dialogs, payment target), so
 /// the queue never owns session state.
 public enum SystemDialogMoment: Equatable, Identifiable {
-    case cautionScriptPermission(id: String)   // 0, bypasses DND/zen
-    case regionRestartAlert(id: String)        // 1, bypasses DND/zen
-    case teleportOffer(id: String)             // 2
-    case paymentPrompt(id: String)             // 3, bypasses DND/zen
-    case inventoryOrSocialOffer(id: String)    // 4
-    case scriptPermission(id: String)          // 5
-    case simulatorAlert(id: String)            // 6
-    case scriptDialogPrompt(id: String)        // 7
+    case cautionScriptPermission(id: String) // 0, bypasses DND/zen
+    case regionRestartAlert(id: String) // 1, bypasses DND/zen
+    case teleportOffer(id: String) // 2
+    case paymentPrompt(id: String) // 3, bypasses DND/zen
+    case inventoryOrSocialOffer(id: String) // 4
+    case scriptPermission(id: String) // 5
+    case simulatorAlert(id: String) // 6
+    case scriptDialogPrompt(id: String) // 7
 
     public var priority: Int {
         switch self {
@@ -398,7 +398,7 @@ public struct ThemedSegmentedSubViewBar: View {
                     .frame(maxWidth: scrollable ? nil : .infinity)
                     .padding(.horizontal, 10)
                     .background(selected ? theme.scheme.primary.color.opacity(0.25)
-                                         : Color.clear)
+                        : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)

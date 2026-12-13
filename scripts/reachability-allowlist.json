@@ -125,6 +125,10 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
     },
+    "Linkpoint/InventoryMultiSelectBulkPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "dependency": "Inventory multi-select mode and sequential bulk actions policy (cycle 547)"
+    },
     "Linkpoint/InventoryParentBatchSortPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 batch inventory parent fetch responses"
@@ -248,6 +252,10 @@
     "Linkpoint/SitLatchPauseHandoverPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
+    },
+    "Linkpoint/SplitCockpitHeaderPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Split cockpit ten-pane routing, tab badges, and global voice status header (cycle 548)"
     },
     "Linkpoint/StagedMaterialPreloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",

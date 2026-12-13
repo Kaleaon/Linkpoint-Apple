@@ -134,23 +134,23 @@ struct EepWaterParameters: Equatable, Sendable {
 
 /// Canonical slider ranges shared by `EepDraftState` and `EepEditorDrawerView`.
 enum EepRanges {
-    static let sunAzimuth: ClosedRange<Float> = 0...360
-    static let sunElevation: ClosedRange<Float> = -45...88
-    static let sunlightChannel: ClosedRange<Float> = 0...1.5
-    static let unit: ClosedRange<Float> = 0...1
-    static let horizonChannel: ClosedRange<Float> = 0...1.2
-    static let hazeHorizon: ClosedRange<Float> = 0...2
-    static let hazeDensity: ClosedRange<Float> = 0...3
-    static let cloudScale: ClosedRange<Float> = 0.1...3
-    static let starBrightness: ClosedRange<Float> = 0...500
-    static let moonBrightness: ClosedRange<Float> = 0...2
-    static let gamma: ClosedRange<Float> = 0.4...3
-    static let probeAmbiance: ClosedRange<Float> = 0...2
-    static let waterFogDensity: ClosedRange<Float> = 0...10
-    static let underwaterFogMod: ClosedRange<Float> = 0.05...2
-    static let blurMultiplier: ClosedRange<Float> = 0...0.25
-    static let waveSpeed: ClosedRange<Float> = -3...3
-    static let dayLengthHours: ClosedRange<Float> = 1...24
+    static let sunAzimuth: ClosedRange<Float> = 0 ... 360
+    static let sunElevation: ClosedRange<Float> = -45 ... 88
+    static let sunlightChannel: ClosedRange<Float> = 0 ... 1.5
+    static let unit: ClosedRange<Float> = 0 ... 1
+    static let horizonChannel: ClosedRange<Float> = 0 ... 1.2
+    static let hazeHorizon: ClosedRange<Float> = 0 ... 2
+    static let hazeDensity: ClosedRange<Float> = 0 ... 3
+    static let cloudScale: ClosedRange<Float> = 0.1 ... 3
+    static let starBrightness: ClosedRange<Float> = 0 ... 500
+    static let moonBrightness: ClosedRange<Float> = 0 ... 2
+    static let gamma: ClosedRange<Float> = 0.4 ... 3
+    static let probeAmbiance: ClosedRange<Float> = 0 ... 2
+    static let waterFogDensity: ClosedRange<Float> = 0 ... 10
+    static let underwaterFogMod: ClosedRange<Float> = 0.05 ... 2
+    static let blurMultiplier: ClosedRange<Float> = 0 ... 0.25
+    static let waveSpeed: ClosedRange<Float> = -3 ... 3
+    static let dayLengthHours: ClosedRange<Float> = 1 ... 24
     static let defaultDayLengthHours: Float = 4.0
     static let defaultDayLengthSeconds: Double = 14_400.0
     static let maxAssetNameLength: Int = 63
@@ -432,17 +432,17 @@ struct EepEditorSessionState: Equatable, Sendable {
     var activeTab: EepEditorTab = .sky
     var isCollapsed: Bool = false
     var isWorking: Bool = false
-    var statusMessage: String? = nil
-    var errorMessage: String? = nil
-    var pendingGridApply: EepGridApplyScope? = nil
+    var statusMessage: String?
+    var errorMessage: String?
+    var pendingGridApply: EepGridApplyScope?
     var draft: EepDraftState
     var hasLocalOverride: Bool = false
     var isConnected: Bool = false
     var rlvaEnabled: Bool = false
     var rlvaCanSetEnvironment: Bool = true
-    var parcelLocalId: Int? = nil
-    var parcelName: String? = nil
-    var regionName: String? = nil
+    var parcelLocalId: Int?
+    var parcelName: String?
+    var regionName: String?
 
     init(
         environment: EepEnvironmentSnapshot = .fallback,

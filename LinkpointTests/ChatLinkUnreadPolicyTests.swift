@@ -5,13 +5,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ChatLinkUnreadPolicyTests: XCTestCase {
-
     func testDetectsSecondlifeSlAndHopSlurls() {
         let text = "Meet at secondlife://Ahern/128/128/30 or "
             + "sl://Sandbox%20Cordova/64/64/25 or "
@@ -30,7 +29,8 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
         for span in spans {
             let slice = (text as NSString).substring(with: NSRange(
                 location: span.utf16Start,
-                length: span.utf16EndExclusive - span.utf16Start))
+                length: span.utf16EndExclusive - span.utf16Start
+            ))
             XCTAssertEqual(slice, span.rawText)
         }
     }
@@ -94,7 +94,8 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
 
     func testTapRoutesAndCautionRecord() {
         let spans = InlineChatLinkParser.parse(
-            "Meet at secondlife://Ahern/128/128/30! Guide: https://community.secondlife.com.")
+            "Meet at secondlife://Ahern/128/128/30! Guide: https://community.secondlife.com."
+        )
         XCTAssertEqual(spans.count, 2)
         XCTAssertEqual(InlineChatLinkParser.tapRoute(for: spans[0]),
                        .slurlConfirmation(url: "secondlife://Ahern/128/128/30"))
@@ -103,7 +104,8 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
                                    host: "community.secondlife.com"))
         let record = InlineChatLinkParser.webCautionRecord(
             span: spans[1], senderName: " Alice ", body: "Guide",
-            nextId: 7, nowMs: 1000)
+            nextId: 7, nowMs: 1000
+        )
         XCTAssertEqual(record?.id, "chat_link:7:1000")
         XCTAssertEqual(record?.title, "Web link in chat")
         XCTAssertEqual(record?.subtitle, "Alice")
@@ -113,13 +115,16 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
         // SLURL spans and invalid web spans get no caution record.
         XCTAssertNil(InlineChatLinkParser.webCautionRecord(
             span: spans[0], senderName: nil, body: "",
-            nextId: 8, nowMs: 1000))
+            nextId: 8, nowMs: 1000
+        ))
         let invalid = InlineChatLinkSpan(
             utf16Start: 0, utf16EndExclusive: 8, rawText: "https://",
-            url: "https://", kind: .web, slurl: nil)
+            url: "https://", kind: .web, slurl: nil
+        )
         XCTAssertNil(InlineChatLinkParser.webCautionRecord(
             span: invalid, senderName: nil, body: "",
-            nextId: 9, nowMs: 1000))
+            nextId: 9, nowMs: 1000
+        ))
         XCTAssertNil(InlineChatLinkParser.tapRoute(for: invalid))
         XCTAssertEqual(InlineChatLinkParser.minimumTapTargetPoints, 44)
     }

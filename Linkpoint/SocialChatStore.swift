@@ -52,12 +52,12 @@ final class SocialChatStore {
     private(set) var friendEntries: [FriendEntry] = []
     private(set) var nearbyAvatars: [NearbyResidentEntry] = []
     private(set) var typingPeers: Set<String> = []
-    var residentProfileTarget: ResidentProfile? = nil
-    var imTargetPartner: (id: UUID, name: String)? = nil
+    var residentProfileTarget: ResidentProfile?
+    var imTargetPartner: (id: UUID, name: String)?
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
     var showingNotificationDrawer: Bool = false
-    var pendingWebLinkModal: NotificationRecord? = nil
+    var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
 
@@ -66,24 +66,24 @@ final class SocialChatStore {
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
     @ObservationIgnored private var lastGroupUnreadChatId: Int64 = Int64.min
-    @ObservationIgnored private var notificationAccountId: String? = nil
+    @ObservationIgnored private var notificationAccountId: String?
     @ObservationIgnored private var notificationNextId: Int64 = 1
     @ObservationIgnored private var recordedOfferNotificationIds: Set<String> = []
     @ObservationIgnored private var recordedDialogNotificationIds: Set<String> = []
-    @ObservationIgnored private var signedInAgentId: UUID? = nil
-    @ObservationIgnored private var signedInDisplayName: String? = nil
+    @ObservationIgnored private var signedInAgentId: UUID?
+    @ObservationIgnored private var signedInDisplayName: String?
 
     // MARK: - App-Only Excluded-Type State (UIKit / App Target)
 
-#if canImport(UIKit)
-    private(set) var imChatEntries: [ImChatEntry] = []
-    private(set) var scriptDialogs: [ScriptDialog] = []
-    private(set) var omnifilterPreferences: OmnifilterPreferences = .default
-    private(set) var cmdLinePreferences: CmdLinePreferences = .default
-    private(set) var filterLogEntries: [FilterLogEntryRow] = []
-    private(set) var macroPreferences: MacroPreferences = .default
-    private(set) var textModePreferences: TextModePreferences = .default
-#endif
+    #if canImport(UIKit)
+        private(set) var imChatEntries: [ImChatEntry] = []
+        private(set) var scriptDialogs: [ScriptDialog] = []
+        private(set) var omnifilterPreferences: OmnifilterPreferences = .default
+        private(set) var cmdLinePreferences: CmdLinePreferences = .default
+        private(set) var filterLogEntries: [FilterLogEntryRow] = []
+        private(set) var macroPreferences: MacroPreferences = .default
+        private(set) var textModePreferences: TextModePreferences = .default
+    #endif
 
     // Reactive mention name sources (fed by FlowBridge, no `.value_` polling)
     @ObservationIgnored private var nearbyAvatarNames: [String] = []
@@ -118,17 +118,17 @@ final class SocialChatStore {
     @ObservationIgnored var onRunAutomationScriptText: ((String, @escaping (MacroRunSummary) -> Void) -> Void)?
     @ObservationIgnored var onRunConsoleCommand: ((String, @escaping (MacroRunSummary) -> Void) -> Void)?
     @ObservationIgnored var onRegisteredMacroCallbacks: (() -> [MacroCallbackSummary])?
-#if canImport(UIKit)
-    @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
-    @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
-    @ObservationIgnored var onImportOmnifilterRuleSet: ((String, String, @escaping (OmnifilterImportOutcome) -> Void) -> Void)?
-    @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
-    @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
-    @ObservationIgnored var onApplyTextModeSettings: ((TextModePreferences) -> Void)?
-    @ObservationIgnored var onAnswerScriptDialog: ((ScriptDialog, Int) -> ScriptDialogSendOutcome)?
-    @ObservationIgnored var onAnswerScriptDialogText: ((ScriptDialog, String) -> ScriptDialogSendOutcome)?
-    @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
-#endif
+    #if canImport(UIKit)
+        @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
+        @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
+        @ObservationIgnored var onImportOmnifilterRuleSet: ((String, String, @escaping (OmnifilterImportOutcome) -> Void) -> Void)?
+        @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
+        @ObservationIgnored var onApplyMacroSettings: ((MacroPreferences) -> Void)?
+        @ObservationIgnored var onApplyTextModeSettings: ((TextModePreferences) -> Void)?
+        @ObservationIgnored var onAnswerScriptDialog: ((ScriptDialog, Int) -> ScriptDialogSendOutcome)?
+        @ObservationIgnored var onAnswerScriptDialogText: ((ScriptDialog, String) -> ScriptDialogSendOutcome)?
+        @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
+    #endif
 
     init() {
         let storedPresence = PresenceStore.load()
@@ -154,12 +154,12 @@ final class SocialChatStore {
         chatReadCursors.reset()
         chatUnreadCounts = ChatUnreadCounts485()
         groupSnoozeAccount = (gridKey: gridKey, name: name)
-#if canImport(UIKit)
-        groupSnoozes = GroupSnooze.pruneExpired(
-            GroupSnooze.parse(GroupSnoozeStore.load(gridKey: gridKey, name: name)),
-            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
-        )
-#endif
+        #if canImport(UIKit)
+            groupSnoozes = GroupSnooze.pruneExpired(
+                GroupSnooze.parse(GroupSnoozeStore.load(gridKey: gridKey, name: name)),
+                nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+            )
+        #endif
         if let agentId, !agentId.isEmpty {
             restoreNotificationsForAccount(agentKey: agentId)
         }
@@ -170,16 +170,16 @@ final class SocialChatStore {
         cmdLineAccount = (gridKey: gridKey, name: name)
         textModeAccount = (gridKey: gridKey, name: name)
 
-#if canImport(UIKit)
-        macroPreferences = MacroPreferences.load(gridKey: gridKey, name: name)
-        onApplyMacroSettings?(macroPreferences)
-        textModePreferences = TextModePreferences.load(gridKey: gridKey, name: name)
-        onApplyTextModeSettings?(textModePreferences)
-        omnifilterPreferences = OmnifilterPreferences.load(gridKey: gridKey, name: name)
-        cmdLinePreferences = CmdLinePreferences.load(gridKey: gridKey, name: name)
-        onApplyOmnifilterSettings?(omnifilterPreferences)
-        onApplyCmdLineSettings?(cmdLinePreferences)
-#endif
+        #if canImport(UIKit)
+            macroPreferences = MacroPreferences.load(gridKey: gridKey, name: name)
+            onApplyMacroSettings?(macroPreferences)
+            textModePreferences = TextModePreferences.load(gridKey: gridKey, name: name)
+            onApplyTextModeSettings?(textModePreferences)
+            omnifilterPreferences = OmnifilterPreferences.load(gridKey: gridKey, name: name)
+            cmdLinePreferences = CmdLinePreferences.load(gridKey: gridKey, name: name)
+            onApplyOmnifilterSettings?(omnifilterPreferences)
+            onApplyCmdLineSettings?(cmdLinePreferences)
+        #endif
     }
 
     // MARK: - Reactive StateFlow Intake (Zero `.value_` Polling)
@@ -215,11 +215,11 @@ final class SocialChatStore {
         for entry in rows where entry.id > lastGroupUnreadChatId {
             lastGroupUnreadChatId = entry.id
             let snoozed: Bool = {
-#if canImport(UIKit)
-                return isGroupSnoozed(groupId: entry.groupId)
-#else
-                return false
-#endif
+                #if canImport(UIKit)
+                    return isGroupSnoozed(groupId: entry.groupId)
+                #else
+                    return false
+                #endif
             }()
             if !entry.outgoing, !entry.history, !snoozed {
                 groupUnreadCounts[entry.groupId, default: 0] += 1
@@ -284,57 +284,57 @@ final class SocialChatStore {
         nearbyResidents = FriendsDirectory.sortNearby(tagged)
     }
 
-#if canImport(UIKit)
-    func applyImChatEntries(_ rows: [ImChatEntry]) {
-        imChatEntries = rows
-        var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        for entry in rows where entry.id > lastAutoReplyChatId {
-            lastAutoReplyChatId = entry.id
-            guard !entry.outgoing, !entry.history else { continue }
-            let senderId = entry.fromId ?? entry.partnerId
-            typingPeers = NotificationCenterPolicy.typingPeers(
-                typingPeers,
-                dialog: 0,
-                from: senderId.uuidString.lowercased(),
-                fromGroup: false
-            )
-            if let reply = presenceAutoReplyPolicy.evaluateReply(
-                config: presenceConfig,
-                senderId: senderId,
-                selfId: signedInAgentId,
-                fromGroup: false,
-                isStandardAgentIm: true,
-                nowMs: nowMs
-            ) {
-                pendingAutoReplies.append((partnerId: entry.partnerId, text: reply))
+    #if canImport(UIKit)
+        func applyImChatEntries(_ rows: [ImChatEntry]) {
+            imChatEntries = rows
+            var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            for entry in rows where entry.id > lastAutoReplyChatId {
+                lastAutoReplyChatId = entry.id
+                guard !entry.outgoing, !entry.history else { continue }
+                let senderId = entry.fromId ?? entry.partnerId
+                typingPeers = NotificationCenterPolicy.typingPeers(
+                    typingPeers,
+                    dialog: 0,
+                    from: senderId.uuidString.lowercased(),
+                    fromGroup: false
+                )
+                if let reply = presenceAutoReplyPolicy.evaluateReply(
+                    config: presenceConfig,
+                    senderId: senderId,
+                    selfId: signedInAgentId,
+                    fromGroup: false,
+                    isStandardAgentIm: true,
+                    nowMs: nowMs
+                ) {
+                    pendingAutoReplies.append((partnerId: entry.partnerId, text: reply))
+                }
             }
+            for autoReply in pendingAutoReplies {
+                _ = sendInstantMessage(partnerId: autoReply.partnerId, text: autoReply.text)
+            }
+            var livePartners = Set(rows.map(\.partnerId))
+            if let targetId = imTarget?.partnerId {
+                livePartners.insert(targetId)
+            }
+            if let partnerTargetId = imTargetPartner?.id {
+                livePartners.insert(partnerTargetId)
+            }
+            detachedImPartners = TornOffConversations.prune(
+                detachedImPartners,
+                livePartners: livePartners
+            )
+            recomputeChatUnreadCounts()
         }
-        for autoReply in pendingAutoReplies {
-            _ = sendInstantMessage(partnerId: autoReply.partnerId, text: autoReply.text)
-        }
-        var livePartners = Set(rows.map(\.partnerId))
-        if let targetId = imTarget?.partnerId {
-            livePartners.insert(targetId)
-        }
-        if let partnerTargetId = imTargetPartner?.id {
-            livePartners.insert(partnerTargetId)
-        }
-        detachedImPartners = TornOffConversations.prune(
-            detachedImPartners,
-            livePartners: livePartners
-        )
-        recomputeChatUnreadCounts()
-    }
 
-    func applyFilterLog(_ rows: [FilterLogEntryRow]) {
-        filterLogEntries = rows
-    }
+        func applyFilterLog(_ rows: [FilterLogEntryRow]) {
+            filterLogEntries = rows
+        }
 
-    func applyScriptDialogs(_ dialogs: [ScriptDialog]) {
-        scriptDialogs = dialogs
-    }
-#endif
+        func applyScriptDialogs(_ dialogs: [ScriptDialog]) {
+            scriptDialogs = dialogs
+        }
+    #endif
 
     private func rebuildMentionCandidates() {
         var extraNames = groupChatEntries.map(\.fromName)
@@ -407,9 +407,9 @@ final class SocialChatStore {
         pendingScriptPermissions = []
         presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
-#if canImport(UIKit)
-        imChatEntries = []
-#endif
+        #if canImport(UIKit)
+            imChatEntries = []
+        #endif
     }
 
     @ObservationIgnored private let chatLogStore = ChatLogStore.appStore()
@@ -455,27 +455,27 @@ final class SocialChatStore {
         groupTarget = nil
     }
 
-#if canImport(UIKit)
-    func isGroupSnoozed(groupId: UUID) -> Bool {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        return GroupSnooze.isSnoozed(groupSnoozes, groupId: groupId, nowMs: nowMs)
-    }
-
-    func snoozeGroup(groupId: UUID, durationMs: Int64) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        groupSnoozes = GroupSnooze.snooze(groupSnoozes, groupId: groupId, durationMs: durationMs, nowMs: nowMs)
-        if let account = groupSnoozeAccount {
-            GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
+    #if canImport(UIKit)
+        func isGroupSnoozed(groupId: UUID) -> Bool {
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            return GroupSnooze.isSnoozed(groupSnoozes, groupId: groupId, nowMs: nowMs)
         }
-    }
 
-    func unsnoozeGroup(groupId: UUID) {
-        groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
-        if let account = groupSnoozeAccount {
-            GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
+        func snoozeGroup(groupId: UUID, durationMs: Int64) {
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            groupSnoozes = GroupSnooze.snooze(groupSnoozes, groupId: groupId, durationMs: durationMs, nowMs: nowMs)
+            if let account = groupSnoozeAccount {
+                GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
+            }
         }
-    }
-#endif
+
+        func unsnoozeGroup(groupId: UUID) {
+            groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
+            if let account = groupSnoozeAccount {
+                GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
+            }
+        }
+    #endif
 
     // MARK: - IM Detach / Send
 
@@ -542,11 +542,11 @@ final class SocialChatStore {
         if let nearby = nearbyResidents.first(where: { $0.name.lowercased() == lower }) {
             return nearby.id
         }
-#if canImport(UIKit)
-        if let im = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
-            return im.fromId ?? im.partnerId
-        }
-#endif
+        #if canImport(UIKit)
+            if let im = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+                return im.fromId ?? im.partnerId
+            }
+        #endif
         if let group = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
            let fromId = group.fromId {
             return fromId
@@ -603,11 +603,11 @@ final class SocialChatStore {
     // MARK: - Macros & Automation Script (U-59)
 
     private var automationScriptFileName: String {
-#if canImport(UIKit)
-        macroPreferences.automationScriptName
-#else
-        "automation.macro"
-#endif
+        #if canImport(UIKit)
+            macroPreferences.automationScriptName
+        #else
+            "automation.macro"
+        #endif
     }
 
     func loadAutomationScriptText() -> String? {
@@ -661,134 +661,134 @@ final class SocialChatStore {
 
     // MARK: - App-Only Omnifilter / CmdLine / ScriptDialog / TextMode Verbs
 
-#if canImport(UIKit)
-    func applyMacroSettings() {
-        onApplyMacroSettings?(macroPreferences)
-    }
-
-    func updateMacroPreferences(_ preferences: MacroPreferences) {
-        macroPreferences = preferences
-        if let account = macroAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+    #if canImport(UIKit)
+        func applyMacroSettings() {
+            onApplyMacroSettings?(macroPreferences)
         }
-        applyMacroSettings()
-    }
 
-    func applyTextModeSettings() {
-        onApplyTextModeSettings?(textModePreferences)
-    }
-
-    func updateTextModePreferences(_ preferences: TextModePreferences) {
-        textModePreferences = preferences
-        if let account = textModeAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+        func updateMacroPreferences(_ preferences: MacroPreferences) {
+            macroPreferences = preferences
+            if let account = macroAccount {
+                preferences.save(gridKey: account.gridKey, name: account.name)
+            }
+            applyMacroSettings()
         }
-        applyTextModeSettings()
-    }
 
-    func applyOmnifilterSettings() {
-        onApplyOmnifilterSettings?(omnifilterPreferences)
-    }
-
-    func updateOmnifilterPreferences(_ preferences: OmnifilterPreferences) {
-        omnifilterPreferences = preferences
-        if let account = omnifilterAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+        func applyTextModeSettings() {
+            onApplyTextModeSettings?(textModePreferences)
         }
-        applyOmnifilterSettings()
-    }
 
-    func applyCmdLineSettings() {
-        onApplyCmdLineSettings?(cmdLinePreferences)
-    }
-
-    func updateCmdLinePreferences(_ preferences: CmdLinePreferences) {
-        cmdLinePreferences = preferences
-        if let account = cmdLineAccount {
-            preferences.save(gridKey: account.gridKey, name: account.name)
+        func updateTextModePreferences(_ preferences: TextModePreferences) {
+            textModePreferences = preferences
+            if let account = textModeAccount {
+                preferences.save(gridKey: account.gridKey, name: account.name)
+            }
+            applyTextModeSettings()
         }
-        applyCmdLineSettings()
-    }
 
-    /// No-op compatibility hook: `filterLogEntries` updates reactively via `FlowBridge`.
-    func refreshFilterLog() {}
-
-    func clearFilterLog() {
-        onClearFilterLog?()
-        filterLogEntries = []
-    }
-
-    func importOmnifilterRuleSet(
-        name: String,
-        body: String,
-        completion: @escaping (OmnifilterImportOutcome) -> Void
-    ) {
-        guard let handler = onImportOmnifilterRuleSet else {
-            completion(.rejected(reason: "Not connected"))
-            return
+        func applyOmnifilterSettings() {
+            onApplyOmnifilterSettings?(omnifilterPreferences)
         }
-        handler(name, body, completion)
-    }
 
-    func exportOmnifilterRuleSet(name: String) -> String? {
-        onExportOmnifilterRuleSet?(name)
-    }
-
-    func sendChatLine(
-        _ line: String,
-        mode: LocalChatMode,
-        channel: Int32,
-        completion: @escaping (ChatComposerOutcome) -> Void
-    ) {
-        let range = LocalChatSpeechRange(rawValue: Int(mode.rawValue)) ?? .say
-        sendChatLine(line, speechRange: range, channel: Int(channel), completion: completion)
-    }
-
-    func sendChatLine(
-        _ line: String,
-        speechRange: LocalChatSpeechRange = .say,
-        channel: Int = 0,
-        completion: @escaping (ChatComposerOutcome) -> Void
-    ) {
-        guard let handler = onSendChatLine else {
-            completion(.notConnected)
-            return
+        func updateOmnifilterPreferences(_ preferences: OmnifilterPreferences) {
+            omnifilterPreferences = preferences
+            if let account = omnifilterAccount {
+                preferences.save(gridKey: account.gridKey, name: account.name)
+            }
+            applyOmnifilterSettings()
         }
-        handler(line, speechRange, channel, completion)
-    }
 
-    /// No-op compatibility hook: `scriptDialogs` updates reactively from `session.offers`.
-    func refreshScriptDialogs() {}
-
-    func clearScriptDialogs() {
-        scriptDialogs = []
-    }
-
-    @discardableResult
-    func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
-        guard let handler = onAnswerScriptDialog else {
-            return .refused("Not connected")
+        func applyCmdLineSettings() {
+            onApplyCmdLineSettings?(cmdLinePreferences)
         }
-        let outcome = handler(dialog, buttonIndex)
-        if case .sent = outcome {
+
+        func updateCmdLinePreferences(_ preferences: CmdLinePreferences) {
+            cmdLinePreferences = preferences
+            if let account = cmdLineAccount {
+                preferences.save(gridKey: account.gridKey, name: account.name)
+            }
+            applyCmdLineSettings()
+        }
+
+        /// No-op compatibility hook: `filterLogEntries` updates reactively via `FlowBridge`.
+        func refreshFilterLog() {}
+
+        func clearFilterLog() {
+            onClearFilterLog?()
+            filterLogEntries = []
+        }
+
+        func importOmnifilterRuleSet(
+            name: String,
+            body: String,
+            completion: @escaping (OmnifilterImportOutcome) -> Void
+        ) {
+            guard let handler = onImportOmnifilterRuleSet else {
+                completion(.rejected(reason: "Not connected"))
+                return
+            }
+            handler(name, body, completion)
+        }
+
+        func exportOmnifilterRuleSet(name: String) -> String? {
+            onExportOmnifilterRuleSet?(name)
+        }
+
+        func sendChatLine(
+            _ line: String,
+            mode: LocalChatMode,
+            channel: Int32,
+            completion: @escaping (ChatComposerOutcome) -> Void
+        ) {
+            let range = LocalChatSpeechRange(rawValue: Int(mode.rawValue)) ?? .say
+            sendChatLine(line, speechRange: range, channel: Int(channel), completion: completion)
+        }
+
+        func sendChatLine(
+            _ line: String,
+            speechRange: LocalChatSpeechRange = .say,
+            channel: Int = 0,
+            completion: @escaping (ChatComposerOutcome) -> Void
+        ) {
+            guard let handler = onSendChatLine else {
+                completion(.notConnected)
+                return
+            }
+            handler(line, speechRange, channel, completion)
+        }
+
+        /// No-op compatibility hook: `scriptDialogs` updates reactively from `session.offers`.
+        func refreshScriptDialogs() {}
+
+        func clearScriptDialogs() {
+            scriptDialogs = []
+        }
+
+        @discardableResult
+        func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
+            guard let handler = onAnswerScriptDialog else {
+                return .refused("Not connected")
+            }
+            let outcome = handler(dialog, buttonIndex)
+            if case .sent = outcome {
+                scriptDialogs.removeAll { $0.id == dialog.id }
+            }
+            return outcome
+        }
+
+        @discardableResult
+        func answerScriptDialogText(_ dialog: ScriptDialog, text: String) -> ScriptDialogSendOutcome {
+            guard let handler = onAnswerScriptDialogText else {
+                return .refused("Not connected")
+            }
+            return handler(dialog, text)
+        }
+
+        func dismissScriptDialog(_ dialog: ScriptDialog) {
+            onDismissScriptDialog?(dialog)
             scriptDialogs.removeAll { $0.id == dialog.id }
         }
-        return outcome
-    }
-
-    @discardableResult
-    func answerScriptDialogText(_ dialog: ScriptDialog, text: String) -> ScriptDialogSendOutcome {
-        guard let handler = onAnswerScriptDialogText else {
-            return .refused("Not connected")
-        }
-        return handler(dialog, text)
-    }
-
-    func dismissScriptDialog(_ dialog: ScriptDialog) {
-        onDismissScriptDialog?(dialog)
-        scriptDialogs.removeAll { $0.id == dialog.id }
-    }
-#endif
+    #endif
 
     // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
 
@@ -818,12 +818,12 @@ final class SocialChatStore {
             openResidentProfile(id: nearby.id, fallbackName: nearby.displayName)
             return
         }
-#if canImport(UIKit)
-        if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
-            openResidentProfile(id: entry.fromId ?? entry.partnerId, fallbackName: entry.fromName)
-            return
-        }
-#endif
+        #if canImport(UIKit)
+            if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+                openResidentProfile(id: entry.fromId ?? entry.partnerId, fallbackName: entry.fromName)
+                return
+            }
+        #endif
         if let entry = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
            let fromId = entry.fromId {
             openResidentProfile(id: fromId, fallbackName: entry.fromName)
@@ -863,11 +863,11 @@ final class SocialChatStore {
 
     func visibleGroupUnreadCount(groupId: UUID) -> Int {
         let snoozed: Bool = {
-#if canImport(UIKit)
-            return isGroupSnoozed(groupId: groupId)
-#else
-            return false
-#endif
+            #if canImport(UIKit)
+                return isGroupSnoozed(groupId: groupId)
+            #else
+                return false
+            #endif
         }()
         return GroupSnoozeNotificationFilter.visibleUnreadCount(
             rawUnread: groupUnreadCounts[groupId] ?? 0,
@@ -1013,24 +1013,24 @@ final class SocialChatStore {
             notifications = NotificationCenterPolicy.add(record, to: notifications)
             changed = true
         }
-#if canImport(UIKit)
-        for dialog in scriptDialogs {
-            let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
-            guard recordedDialogNotificationIds.insert(dialog.id).inserted else { continue }
-            let record = NotificationCenterPolicy.scriptDialogRecord(
-                nextId: nextNotificationId(),
-                nowMs: nowMs,
-                objectId: dialog.objectId.uuidString,
-                objectName: dialog.objectName,
-                ownerName: dialog.ownerName,
-                message: dialog.message,
-                channel: dialog.channel,
-                receivedAt: receivedMs
-            )
-            notifications = NotificationCenterPolicy.add(record, to: notifications)
-            changed = true
-        }
-#endif
+        #if canImport(UIKit)
+            for dialog in scriptDialogs {
+                let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+                guard recordedDialogNotificationIds.insert(dialog.id).inserted else { continue }
+                let record = NotificationCenterPolicy.scriptDialogRecord(
+                    nextId: nextNotificationId(),
+                    nowMs: nowMs,
+                    objectId: dialog.objectId.uuidString,
+                    objectName: dialog.objectName,
+                    ownerName: dialog.ownerName,
+                    message: dialog.message,
+                    channel: dialog.channel,
+                    receivedAt: receivedMs
+                )
+                notifications = NotificationCenterPolicy.add(record, to: notifications)
+                changed = true
+            }
+        #endif
         if changed {
             persistNotifications()
         }
@@ -1310,9 +1310,9 @@ final class SocialChatStore {
         cmdLineAccount = nil
         textModeAccount = nil
         lastAutomationResult = nil
-#if canImport(UIKit)
-        clearScriptDialogs()
-        filterLogEntries = []
-#endif
+        #if canImport(UIKit)
+            clearScriptDialogs()
+            filterLogEntries = []
+        #endif
     }
 }

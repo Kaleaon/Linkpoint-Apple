@@ -172,7 +172,8 @@ private struct NotificationCardRowView: View {
             return NotificationCenterPolicy.scriptDialogRefId(
                 objectId: dialog.objectId.uuidString,
                 channel: dialog.channel,
-                receivedAt: receivedMs) == ref
+                receivedAt: receivedMs
+            ) == ref
         }
     }
 
@@ -236,7 +237,7 @@ private struct NotificationCardRowView: View {
         }
         .padding(12)
         .background(
-            (item.requiresCaution ? Color.red.opacity(0.10) : Color.secondary.opacity(0.10)),
+            item.requiresCaution ? Color.red.opacity(0.10) : Color.secondary.opacity(0.10),
             in: RoundedRectangle(cornerRadius: 12)
         )
         .opacity(item.isHistory ? 0.65 : 1.0)

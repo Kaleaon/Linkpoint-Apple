@@ -98,7 +98,6 @@ import Foundation
 /// (c)+(d)) — the Swift mirror of the trunk
 /// underwater.mat V behaviour.
 enum WaterVolumetric {
-
     /// The uniform name the material must satisfy.
     static let uniformName = "uVolumetric"
 
@@ -187,7 +186,8 @@ enum WaterVolumetric {
         volumetric: Float
     ) -> [Float] {
         let factor = 1 + volumetric * gatedVolumetric(
-            view: view, lightDir: lightDir, volumetric: volumetric)
+            view: view, lightDir: lightDir, volumetric: volumetric
+        )
         return fogTerm.map { $0 * factor }
     }
 

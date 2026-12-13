@@ -119,16 +119,16 @@ enum SimulatorConnectionGatePolicy {
         return nil
     }
 
-    struct Banner: Equatable {
-        enum Kind: Equatable {
-            case reconnecting
-            case connecting
-            case disconnected
-            case loggingOut
-            case pausedNotForeground
-        }
+    enum BannerKind: Equatable {
+        case reconnecting
+        case connecting
+        case disconnected
+        case loggingOut
+        case pausedNotForeground
+    }
 
-        var kind: Kind
+    struct Banner: Equatable {
+        var kind: BannerKind
         var localizationKey: String
         var fallbackText: String
         /// Polite live-region announcement (Android
@@ -152,35 +152,35 @@ enum SimulatorConnectionGatePolicy {
             return Banner(
                 kind: .pausedNotForeground,
                 localizationKey: "shell_paused_not_foreground_notice",
-                fallbackText:
-                    "Simulator actions pause while the app is not active.")
+                fallbackText: "Simulator actions pause while the app is not active."
+            )
         case .reconnecting:
             return Banner(
                 kind: .reconnecting,
                 localizationKey: "shell_reconnecting_simulator_notice",
-                fallbackText:
-                    "Reconnecting to simulator. Simulator actions "
-                    + "pause until connected.")
+                fallbackText: "Reconnecting to simulator. Simulator actions "
+                    + "pause until connected."
+            )
         case .connecting:
             return Banner(
                 kind: .connecting,
                 localizationKey: "shell_connecting_simulator_notice",
-                fallbackText:
-                    "Connecting to simulator. Simulator actions "
-                    + "pause until connected.")
+                fallbackText: "Connecting to simulator. Simulator actions "
+                    + "pause until connected."
+            )
         case .disconnected:
             return Banner(
                 kind: .disconnected,
                 localizationKey: "shell_disconnected_simulator_notice",
-                fallbackText:
-                    "Not connected to a simulator. Simulator "
-                    + "actions are unavailable.")
+                fallbackText: "Not connected to a simulator. Simulator "
+                    + "actions are unavailable."
+            )
         case .loggingOut:
             return Banner(
                 kind: .loggingOut,
                 localizationKey: "shell_logging_out_simulator_notice",
-                fallbackText:
-                    "Logging out. Simulator actions are unavailable.")
+                fallbackText: "Logging out. Simulator actions are unavailable."
+            )
         }
     }
 
@@ -235,7 +235,8 @@ enum SimulatorConnectionGatePolicy {
     ) rethrows -> Outcome {
         let outcome = try run(
             state: state, scene: scene,
-            onRefused: onRefused, action: action)
+            onRefused: onRefused, action: action
+        )
         if outcome.didDispatch {
             applyLocal()
         }

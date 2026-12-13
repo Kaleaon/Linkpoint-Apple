@@ -135,9 +135,11 @@ struct InventoryView: View {
         }
         let base = filterVisibleEntries(
             InventoryActionLogic.resolveVisibleEntries(
-                state: snapshot, currentFolderId: current, query: filterQuery),
+                state: snapshot, currentFolderId: current, query: filterQuery
+            ),
             state: snapshot, tab: filterTab,
-            favouriteIds: commerceInventoryStore.inventoryFavouriteIds)
+            favouriteIds: commerceInventoryStore.inventoryFavouriteIds
+        )
         let sortedItems = commerceInventoryStore.filterAndSortInventoryItems(
             base.items,
             selectedAssetTypes: selectedAssetTypes,
@@ -290,7 +292,8 @@ struct InventoryView: View {
                     if OutfitActionPolicy.isAttachableObject(snapshot: snapshot, item: item) {
                         attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
                             itemName: item.name,
-                            addMode: true)
+                            addMode: true
+                        )
                         attachmentPickerItem = item
                     } else {
                         Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
@@ -303,7 +306,8 @@ struct InventoryView: View {
                 onGiveToResident: { item in
                     activeSheetTarget = nil
                     giveTargetItem = item
-                })
+                }
+            )
         }
         .sheet(item: $giveTargetItem) { item in
             InventoryGiveSheetView(
@@ -326,12 +330,14 @@ struct InventoryView: View {
                         _ = await commerceInventoryStore.wearablesController.attachItem(
                             item,
                             pointId: pointId,
-                            add: addMode)
+                            add: addMode
+                        )
                     }
                 },
                 onCancel: {
                     attachmentPickerItem = nil
-                })
+                }
+            )
             .linkpointScreenSurface()
             .presentationDetents([.medium, .large])
         }
@@ -364,11 +370,13 @@ struct InventoryView: View {
                         }
                     }
                 },
-                onCancel: { moveRequest = nil })
+                onCancel: { moveRequest = nil }
+            )
         }
         .alert("New Folder", isPresented: Binding(
             get: { createFolderParentId != nil },
-            set: { if !$0 { createFolderParentId = nil } })) {
+            set: { if !$0 { createFolderParentId = nil } }
+        )) {
             TextField("Folder name", text: $newFolderName)
             Button("Create") {
                 guard let parentId = createFolderParentId else { return }
@@ -389,7 +397,8 @@ struct InventoryView: View {
             renameAlertTitle,
             isPresented: Binding(
                 get: { renamingTarget != nil },
-                set: { if !$0 { renamingTarget = nil } })
+                set: { if !$0 { renamingTarget = nil } }
+            )
         ) {
             TextField("New name", text: $renameText)
             Button("Save") {
@@ -410,7 +419,8 @@ struct InventoryView: View {
         }
         .alert("Delete Permanently?", isPresented: Binding(
             get: { confirmPermanentDelete != nil },
-            set: { if !$0 { confirmPermanentDelete = nil } })) {
+            set: { if !$0 { confirmPermanentDelete = nil } }
+        )) {
             Button("Delete Permanently", role: .destructive) {
                 guard let target = confirmPermanentDelete else { return }
                 confirmPermanentDelete = nil
@@ -431,7 +441,8 @@ struct InventoryView: View {
         }
         .alert("Empty Trash?", isPresented: Binding(
             get: { confirmEmptyTrashFolder != nil },
-            set: { if !$0 { confirmEmptyTrashFolder = nil } })) {
+            set: { if !$0 { confirmEmptyTrashFolder = nil } }
+        )) {
             Button("Empty Trash", role: .destructive) {
                 guard let folder = confirmEmptyTrashFolder else { return }
                 confirmEmptyTrashFolder = nil
@@ -464,7 +475,8 @@ struct InventoryView: View {
         }
         .alert("Teleport to Landmark?", isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
-            set: { if !$0 { confirmLandmarkTeleport = nil } })) {
+            set: { if !$0 { confirmLandmarkTeleport = nil } }
+        )) {
             Button("Teleport") {
                 guard let landmark = confirmLandmarkTeleport else { return }
                 confirmLandmarkTeleport = nil
@@ -500,7 +512,8 @@ struct InventoryView: View {
                     readingNotecard = nil
                     commerceInventoryStore.queueTeleportPrompt(dest)
                 },
-                onClose: { readingNotecard = nil })
+                onClose: { readingNotecard = nil }
+            )
         }
         .sheet(item: $previewingTexture) { item in
             InventoryTexturePreviewView(item: item, loadImage: { assetId in
@@ -519,7 +532,8 @@ struct InventoryView: View {
                     }
                 },
                 onSaved: { _ in notecardEditorMode = nil },
-                onDismiss: { notecardEditorMode = nil })
+                onDismiss: { notecardEditorMode = nil }
+            )
         }
     }
 
@@ -531,7 +545,8 @@ struct InventoryView: View {
                 InventoryUnpackStatusBanner(
                     state: commerceInventoryStore.unpackProgress,
                     onDismiss: { commerceInventoryStore.dismissUnpackProgress() },
-                    onDeleteBox: { commerceInventoryStore.deleteUnpackedBox(localId: $0) })
+                    onDeleteBox: { commerceInventoryStore.deleteUnpackedBox(localId: $0) }
+                )
             }
             InventoryWearablesNoticeBanner(controller: commerceInventoryStore.wearablesController)
             searchField(isGlobalSearch: visible.isGlobalSearch)
@@ -620,7 +635,8 @@ struct InventoryView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .disabled(!InventoryRefreshPolicy.refreshEnabled(
-                    loading: loading, mutationBusy: mutationBusy))
+                    loading: loading, mutationBusy: mutationBusy
+                ))
                 .accessibilityLabel("Refresh folder")
                 .accessibilityIdentifier("inventory_refresh")
             }
@@ -953,7 +969,8 @@ struct InventoryView: View {
                             .frame(minHeight: 44)
                             .background(
                                 filterTab == tab ? Color.accentColor : Color.secondary.opacity(0.12),
-                                in: Capsule())
+                                in: Capsule()
+                            )
                             .foregroundStyle(filterTab == tab ? Color.white : Color.primary)
                     }
                     .buttonStyle(.plain)
@@ -1015,7 +1032,8 @@ struct InventoryView: View {
                         } else {
                             activeSheetTarget = .folder(folder)
                         }
-                    })
+                    }
+                )
             }
             ForEach(visible.items) { item in
                 InventoryItemRow(
@@ -1038,7 +1056,8 @@ struct InventoryView: View {
                         } else {
                             activeSheetTarget = .item(item)
                         }
-                    })
+                    }
+                )
             }
         }
         .listStyle(.plain)
@@ -1202,8 +1221,9 @@ struct InventoryView: View {
         if isForcedRefresh { lastHandledRefreshNonce = forceRefreshNonce }
         guard let current, !loading,
               InventoryRefreshPolicy.shouldFetch(
-                loaded: snapshot.loaded.contains(current),
-                isForcedRefresh: isForcedRefresh) else { return }
+                  loaded: snapshot.loaded.contains(current),
+                  isForcedRefresh: isForcedRefresh
+              ) else { return }
         loading = true
         error = nil
         canRetryInventoryLoad = false
@@ -1309,39 +1329,41 @@ private struct InventoryFolderRow: View {
             onLongPress: {
                 if isSelecting && !isSelectable { return }
                 onOpenActions()
-            }
-        ) {
-            HStack(spacing: 12) {
-                if isSelecting {
-                    if isSelectable {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            .accessibilityHidden(true)
-                    } else {
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
+            },
+            content: {
+                HStack(spacing: 12) {
+                    if isSelecting {
+                        if isSelectable {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "lock.fill")
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }
-                Image(systemName: "folder.fill")
-                    .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(folder.name)
-                        .linkpointFont(.body)
-                        .lineLimit(2)
-                        .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
-                    if showLocation, let parentId = folder.parentId {
-                        Text(snapshot.folderBreadcrumb(parentId))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                    Image(systemName: "folder.fill")
+                        .foregroundStyle(isSelecting && !isSelectable ? .tertiary : .secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(folder.name)
+                            .linkpointFont(.body)
                             .lineLimit(2)
+                            .foregroundStyle(isSelecting && !isSelectable ? .secondary : .primary)
+                        if showLocation, let parentId = folder.parentId {
+                            Text(snapshot.folderBreadcrumb(parentId))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
                     }
                 }
+            },
+            secondaryLabel: {
+                Image(systemName: "ellipsis")
             }
-        } secondaryLabel: {
-            Image(systemName: "ellipsis")
-        }
+        )
     }
 }
 
@@ -1493,12 +1515,14 @@ private struct InventoryActionSheetView: View {
                                 commerceInventoryStore.isInventoryFavourite(itemId: item.id)
                                     ? "Remove from Favourites" : "Favourite",
                                 systemImage: commerceInventoryStore.isInventoryFavourite(itemId: item.id)
-                                    ? "star.slash" : "star")
+                                    ? "star.slash" : "star"
+                            )
                         }
                         let wearableSpec = InventoryWearableActionSpec.evaluate(
                             item: item,
                             snapshot: snapshot,
-                            worn: commerceInventoryStore.wearablesController.wornSorted)
+                            worn: commerceInventoryStore.wearablesController.wornSorted
+                        )
                         if wearableSpec.showsWearRow {
                             Button {
                                 onWear(item)
@@ -1531,8 +1555,10 @@ private struct InventoryActionSheetView: View {
                                             .foregroundStyle(
                                                 wearableSpec.isMandatoryBodyPart
                                                     ? Color.primary.opacity(
-                                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
-                                                    : .secondary)
+                                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                                    )
+                                                    : .secondary
+                                            )
                                     }
                                 } icon: {
                                     Image(systemName: "minus.circle")
@@ -1543,7 +1569,8 @@ private struct InventoryActionSheetView: View {
                             .opacity(
                                 wearableSpec.takeOffEnabled
                                     ? 1.0
-                                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                            )
                             .accessibilityIdentifier("inventory_sheet_take_off")
                         }
                         if wearableSpec.showsAttachRow {
@@ -1727,14 +1754,17 @@ private struct InventoryActionSheetView: View {
                     let wearableSpec = InventoryWearableActionSpec.evaluate(
                         item: item,
                         snapshot: snapshot,
-                        worn: commerceInventoryStore.wearablesController.wornSorted)
+                        worn: commerceInventoryStore.wearablesController.wornSorted
+                    )
                     if wearableSpec.isMandatoryBodyPart {
                         Section {
                             Text(wearableSpec.mandatoryRefusalNotice)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(
                                     Color.primary.opacity(
-                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
+                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                    )
+                                )
                                 .accessibilityIdentifier("inventory_sheet_body_part_notice")
                         }
                     }
@@ -1863,25 +1893,26 @@ private struct InventoryMovePickerView: View {
                                 guard !isCurrentParent else { return }
                                 onPick(dest)
                             },
-                            enabled: !isCurrentParent
-                        ) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "folder.fill")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                        .linkpointFont(.body)
-                                        .lineLimit(2)
-                                    Text(isCurrentParent
-                                         ? "\(breadcrumb) · Current folder"
-                                         : breadcrumb)
-                                        .linkpointFont(.caption)
+                            enabled: !isCurrentParent,
+                            content: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "folder.fill")
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(2)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(dest.name.isEmpty ? "My Inventory" : dest.name)
+                                            .linkpointFont(.body)
+                                            .lineLimit(2)
+                                        Text(isCurrentParent
+                                            ? "\(breadcrumb) · Current folder"
+                                            : breadcrumb)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
                                 }
                             }
-                        }
+                        )
                     }
                     .listStyle(.plain)
                 }

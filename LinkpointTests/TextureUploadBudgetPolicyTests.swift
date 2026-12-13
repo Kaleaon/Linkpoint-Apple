@@ -6,13 +6,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class TextureUploadBudgetPolicyTests: XCTestCase {
-
     /// Mutable fake monotonic clock, shared coordinator/budget.
     private final class FakeClock {
         var nowNanos: Int64 = 1_000_000_000
@@ -22,9 +21,11 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
     func testDefaultsMatchAndroid() {
         XCTAssertEqual(TextureUploadBudget.defaultMaxUploadsPerFrame, 8)
         XCTAssertEqual(
-            TextureUploadBudget.defaultMaxPreloadUploadsPerFrame, 4)
+            TextureUploadBudget.defaultMaxPreloadUploadsPerFrame, 4
+        )
         XCTAssertEqual(
-            TextureUploadBudget.defaultMaxBytesPerFrame, 4 * 1024 * 1024)
+            TextureUploadBudget.defaultMaxBytesPerFrame, 4 * 1024 * 1024
+        )
         XCTAssertEqual(TextureUploadBudget.defaultMaxTimeBudgetNs, 4_000_000)
     }
 
@@ -41,20 +42,24 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
         // returns after the next beginFrameBudget.
         let clock = FakeClock()
         let coordinator = TextureUploadFrameCoordinator(
-            nanoClock: clock.read)
+            nanoClock: clock.read
+        )
         coordinator.beginFrameBudget()
         XCTAssertTrue(
-            coordinator.canAcceptForegroundUpload(estimatedBytes: 1024))
+            coordinator.canAcceptForegroundUpload(estimatedBytes: 1024)
+        )
         coordinator.budget.recordUpload(estimatedBytes: 1024)
         clock.nowNanos +=
             TextureUploadBudget.defaultMaxTimeBudgetNs + 1
         XCTAssertFalse(
-            coordinator.canAcceptForegroundUpload(estimatedBytes: 1024))
+            coordinator.canAcceptForegroundUpload(estimatedBytes: 1024)
+        )
         coordinator.budget.markDeferred()
         XCTAssertTrue(coordinator.budget.deferredThisFrame)
         coordinator.beginFrameBudget()
         XCTAssertTrue(
-            coordinator.canAcceptForegroundUpload(estimatedBytes: 1024))
+            coordinator.canAcceptForegroundUpload(estimatedBytes: 1024)
+        )
         XCTAssertFalse(coordinator.budget.deferredThisFrame)
     }
 
@@ -63,7 +68,8 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
         let budget = TextureUploadBudget(nanoClock: clock.read)
         budget.beginFrame(
             timeBudgetNs: 0, maxUploads: 2, maxPreloadUploads: 1,
-            maxBytes: 1024 * 1024, nowNanos: clock.nowNanos)
+            maxBytes: 1024 * 1024, nowNanos: clock.nowNanos
+        )
         budget.recordUpload(estimatedBytes: 1)
         XCTAssertTrue(budget.canUpload(estimatedBytes: 1))
         budget.recordUpload(estimatedBytes: 1)
@@ -75,7 +81,8 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
         let budget = TextureUploadBudget(nanoClock: clock.read)
         budget.beginFrame(
             timeBudgetNs: 0, maxUploads: 8, maxPreloadUploads: 4,
-            maxBytes: 64 * 1024, nowNanos: clock.nowNanos)
+            maxBytes: 64 * 1024, nowNanos: clock.nowNanos
+        )
         budget.recordUpload(estimatedBytes: 64 * 1024)
         XCTAssertFalse(budget.canUpload(estimatedBytes: 1))
         XCTAssertTrue(budget.canUpload(estimatedBytes: 0))
@@ -86,7 +93,8 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
         let budget = TextureUploadBudget(nanoClock: clock.read)
         budget.beginFrame(
             timeBudgetNs: -5, maxUploads: 0, maxPreloadUploads: -1,
-            maxBytes: 1, nowNanos: clock.nowNanos)
+            maxBytes: 1, nowNanos: clock.nowNanos
+        )
         // maxUploads clamped to 1: first admitted, second not.
         XCTAssertTrue(budget.canUpload(estimatedBytes: 1))
         budget.recordUpload(estimatedBytes: 1)
@@ -156,7 +164,8 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
     func testZeroTimeBudgetDisablesTimeGate() {
         let clock = FakeClock()
         let budget = TextureUploadBudget(
-            maxTimeBudgetNs: 0, nanoClock: clock.read)
+            maxTimeBudgetNs: 0, nanoClock: clock.read
+        )
         budget.beginFrame()
         budget.recordUpload(estimatedBytes: 1024)
         clock.nowNanos += 60_000_000_000

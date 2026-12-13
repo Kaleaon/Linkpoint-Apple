@@ -78,112 +78,113 @@ enum WorldDrawerGeometry {
 }
 
 #if canImport(UIKit)
-// MARK: - The mount (W8)
 
-/// The W8 drawer mount: switches on the cockpit's `activeTool`
-/// and mounts the staged drawers — Quick-Prefs (344), AO
-/// (339), World Tools (this cycle). The world view places this
-/// TopStart; the shell (padding + max width) is here so the
-/// geometry is pinned in one place and tested in one place.
-/// Renders nothing while an object pick is open.
-struct WorldDrawerMount: View {
-    @Binding var cockpit: WorldCockpitState
+    // MARK: - The mount (W8)
 
-    /// The app-level D261 client-side AO store + session adapter
-    /// (wired from `LinkpointApp`'s `@StateObject` instances).
-    var aoStore: ClientAoStore
-    var aoAdapter: ClientAoSessionAdapter
+    /// The W8 drawer mount: switches on the cockpit's `activeTool`
+    /// and mounts the staged drawers — Quick-Prefs (344), AO
+    /// (339), World Tools (this cycle). The world view places this
+    /// TopStart; the shell (padding + max width) is here so the
+    /// geometry is pinned in one place and tested in one place.
+    /// Renders nothing while an object pick is open.
+    struct WorldDrawerMount: View {
+        @Binding var cockpit: WorldCockpitState
 
-    /// An object pick is open (Android `pick != null`): drawers
-    /// stay hidden while picking.
-    var isPickOpen: Bool = false
-    /// Bottom clearance: 70 pt while the chat bar is visible,
-    /// 16 pt when hidden.
-    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+        /// The app-level D261 client-side AO store + session adapter
+        /// (wired from `LinkpointApp`'s `@StateObject` instances).
+        var aoStore: ClientAoStore
+        var aoAdapter: ClientAoSessionAdapter
 
-    /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
-    /// / RLVa / Inspect 3D). Forwarded to the host — see
-    /// `WorldToolsMenu`.
-    var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
-    /// Camera chip tapped: cycle the rig mode. Host callback.
-    var onCycleCameraMode: () -> Void = {}
-    /// Quick-Touch chip tapped. Host callback.
-    var onToggleQuickTouch: () -> Void = {}
-    /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
-    /// taps fall through to `onSelectToolItem`.
-    var onOpenBuildStudio: (() -> Void)? = nil
+        /// An object pick is open (Android `pick != null`): drawers
+        /// stay hidden while picking.
+        var isPickOpen: Bool = false
+        /// Bottom clearance: 70 pt while the chat bar is visible,
+        /// 16 pt when hidden.
+        var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
 
-    var body: some View {
-        Group {
-            if !isPickOpen {
-                switch cockpit.activeTool {
-                case .quickPrefs:
-                    QuickPrefsView()
-                        .linkpointScreenSurface()
-                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
-                case .ao:
-                    ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
-                        .linkpointScreenSurface()
-                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
-                case .toolsMenu:
-                    WorldToolsMenu(
-                        cockpit: cockpit,
-                        onSelectItem: { item in
-                            if item == .buildStudio, let onOpenBuildStudio {
-                                cockpit.closeTool()
-                                onOpenBuildStudio()
-                            } else {
-                                onSelectToolItem(item)
-                            }
-                        },
-                        onCycleCameraMode: onCycleCameraMode,
-                        onToggleQuickTouch: onToggleQuickTouch,
-                        onClose: { cockpit.closeTool() }
-                    )
-                    .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
-                case .eepEditor, .none:
-                    EmptyView()
+        /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
+        /// / RLVa / Inspect 3D). Forwarded to the host — see
+        /// `WorldToolsMenu`.
+        var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+        /// Camera chip tapped: cycle the rig mode. Host callback.
+        var onCycleCameraMode: () -> Void = {}
+        /// Quick-Touch chip tapped. Host callback.
+        var onToggleQuickTouch: () -> Void = {}
+        /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
+        /// taps fall through to `onSelectToolItem`.
+        var onOpenBuildStudio: (() -> Void)?
+
+        var body: some View {
+            Group {
+                if !isPickOpen {
+                    switch cockpit.activeTool {
+                    case .quickPrefs:
+                        QuickPrefsView()
+                            .linkpointScreenSurface()
+                            .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                    case .ao:
+                        ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
+                            .linkpointScreenSurface()
+                            .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                    case .toolsMenu:
+                        WorldToolsMenu(
+                            cockpit: cockpit,
+                            onSelectItem: { item in
+                                if item == .buildStudio, let onOpenBuildStudio {
+                                    cockpit.closeTool()
+                                    onOpenBuildStudio()
+                                } else {
+                                    onSelectToolItem(item)
+                                }
+                            },
+                            onCycleCameraMode: onCycleCameraMode,
+                            onToggleQuickTouch: onToggleQuickTouch,
+                            onClose: { cockpit.closeTool() }
+                        )
+                        .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
+                    case .eepEditor, .none:
+                        EmptyView()
+                    }
                 }
             }
+            .padding(.top, WorldDrawerGeometry.drawerTopOffset)
+            .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
+            .padding(.bottom, bottomClearance)
         }
-        .padding(.top, WorldDrawerGeometry.drawerTopOffset)
-        .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
-        .padding(.bottom, bottomClearance)
     }
-}
 
-/// Trailing-edge non-blocking drawer mount for the EEP Environment Studio
-/// (`Alignment.topTrailing`, bounded to `WorldDrawerGeometry.eepDrawerMaxWidth`).
-/// Renders nothing while an object pick is open or when `cockpit.canOpenEepEditor` is false.
-struct WorldTrailingDrawerMount: View {
-    @Binding var cockpit: WorldCockpitState
-    @Binding var eepSession: EepEditorSessionState
-    var worldInput: WorldInputController? = nil
-    var isPickOpen: Bool = false
-    var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
-    var onPreviewLocal: (EepLocalPreviewPayload) -> Void = { _ in }
-    var onRevert: () -> Void = {}
-    var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
-    var onSaveAsset: (EepDraftState) -> Void = { _ in }
+    /// Trailing-edge non-blocking drawer mount for the EEP Environment Studio
+    /// (`Alignment.topTrailing`, bounded to `WorldDrawerGeometry.eepDrawerMaxWidth`).
+    /// Renders nothing while an object pick is open or when `cockpit.canOpenEepEditor` is false.
+    struct WorldTrailingDrawerMount: View {
+        @Binding var cockpit: WorldCockpitState
+        @Binding var eepSession: EepEditorSessionState
+        var worldInput: WorldInputController?
+        var isPickOpen: Bool = false
+        var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
+        var onPreviewLocal: (EepLocalPreviewPayload) -> Void = { _ in }
+        var onRevert: () -> Void = {}
+        var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
+        var onSaveAsset: (EepDraftState) -> Void = { _ in }
 
-    var body: some View {
-        Group {
-            if !isPickOpen && cockpit.activeTool == .eepEditor && cockpit.canOpenEepEditor {
-                EepEditorDrawerView(
-                    sessionState: $eepSession,
-                    worldInput: worldInput,
-                    onPreviewLocal: onPreviewLocal,
-                    onRevert: onRevert,
-                    onApplyToGrid: onApplyToGrid,
-                    onSaveAsset: onSaveAsset,
-                    onClose: { cockpit.closeTool() }
-                )
-                .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)
+        var body: some View {
+            Group {
+                if !isPickOpen && cockpit.activeTool == .eepEditor && cockpit.canOpenEepEditor {
+                    EepEditorDrawerView(
+                        sessionState: $eepSession,
+                        worldInput: worldInput,
+                        onPreviewLocal: onPreviewLocal,
+                        onRevert: onRevert,
+                        onApplyToGrid: onApplyToGrid,
+                        onSaveAsset: onSaveAsset,
+                        onClose: { cockpit.closeTool() }
+                    )
+                    .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)
+                }
             }
+            .padding(.top, WorldDrawerGeometry.eepDrawerTopOffset)
+            .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
+            .padding(.bottom, bottomClearance)
         }
-        .padding(.top, WorldDrawerGeometry.eepDrawerTopOffset)
-        .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
-        .padding(.bottom, bottomClearance)
     }
-}
 #endif

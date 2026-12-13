@@ -54,45 +54,45 @@ struct GesturesView: View {
     var body: some View {
         List {
             if socialChatStore.textModePreferences.noAssetFetch {
-                    Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if gestures.isEmpty {
-                    Text("No gestures in the loaded inventory yet.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(gestures) { gesture in
-                    HStack {
-                        Text(gesture.name)
-                        Spacer()
-                        Button("Play") {
-                            let played = commerceInventoryStore.playGesture(itemId: gesture.id)
-                            status = played
-                                ? "Playing gesture “\(gesture.name)”."
-                                : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Play gesture \(gesture.name)")
+                Text("Gesture play needs the asset fetch — turn “Skip scene-asset downloads” off to play a gesture.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if gestures.isEmpty {
+                Text("No gestures in the loaded inventory yet.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(gestures) { gesture in
+                HStack {
+                    Text(gesture.name)
+                    Spacer()
+                    Button("Play") {
+                        let played = commerceInventoryStore.playGesture(itemId: gesture.id)
+                        status = played
+                            ? "Playing gesture “\(gesture.name)”."
+                            : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
                     }
-                }
-                if let status {
-                    Text(status)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Play gesture \(gesture.name)")
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Refresh") { gestures = commerceInventoryStore.gestures() }
-                        .accessibilityLabel("Refresh gestures")
-                }
+            if let status {
+                Text(status)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            .onAppear { gestures = commerceInventoryStore.gestures() }
-            .linkpointSheetChrome(title: "Gestures")
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Refresh") { gestures = commerceInventoryStore.gestures() }
+                    .accessibilityLabel("Refresh gestures")
+            }
+        }
+        .onAppear { gestures = commerceInventoryStore.gestures() }
+        .linkpointSheetChrome(title: "Gestures")
     }
 }

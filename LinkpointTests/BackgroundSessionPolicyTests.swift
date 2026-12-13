@@ -2,9 +2,9 @@
 // STAGED). Apple proof pending — no Xcode on this VM.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class BackgroundSessionPolicyTests: XCTestCase {
@@ -40,17 +40,21 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let s = P.Settings()
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: s, jobAlreadyRunning: false,
-            savedPassword: "", scene: .active), .schedule)
+            savedPassword: "", scene: .active
+        ), .schedule)
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: s, jobAlreadyRunning: true,
-            savedPassword: "", scene: .active), .alreadyRunning)
+            savedPassword: "", scene: .active
+        ), .alreadyRunning)
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: s, jobAlreadyRunning: false,
-            savedPassword: "", scene: .background), .deferUntilActive)
+            savedPassword: "", scene: .background
+        ), .deferUntilActive)
         var off = P.Settings(); off.autoReconnect = false
         XCTAssertEqual(P.reloginDecision(
             retained: r, settings: off, jobAlreadyRunning: false,
-            savedPassword: "", scene: .active), .notEligible)
+            savedPassword: "", scene: .active
+        ), .notEligible)
     }
 
     func testAttemptGatesAndGiveUp() {
@@ -59,39 +63,52 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let s = P.Settings()
         XCTAssertEqual(P.attemptGate(
             attempt: 9, retained: r, settings: s,
-            state: .disconnected, scene: .active), .waitDelayThenLogin)
+            state: .disconnected, scene: .active
+        ), .waitDelayThenLogin)
         XCTAssertEqual(P.attemptGate(
             attempt: 10, retained: r, settings: s,
-            state: .disconnected, scene: .active), .giveUp)
+            state: .disconnected, scene: .active
+        ), .giveUp)
         XCTAssertEqual(P.afterDelayGate(
-            retained: r, state: .reconnecting, scene: .active),
-            .stopNotDisconnected)
+            retained: r, state: .reconnecting, scene: .active
+        ),
+        .stopNotDisconnected)
         XCTAssertEqual(P.resolveOutcome(
             state: .disconnected, needsMfa: true, loginFailed: false,
-            waitedMs: 0, userWantsConnected: true), .stopMfa)
+            waitedMs: 0, userWantsConnected: true
+        ), .stopMfa)
         XCTAssertNil(P.resolveOutcome(
             state: .connecting, needsMfa: false, loginFailed: false,
-            waitedMs: 1_000, userWantsConnected: true))
+            waitedMs: 1_000, userWantsConnected: true
+        ))
     }
 
     func testNotificationMatrix() {
         let s = P.Settings()
         XCTAssertTrue(P.shouldNotify(
-            kind: .im, outgoing: false, settings: s, scene: .background))
+            kind: .im, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertTrue(P.shouldNotify(
-            kind: .objectIm, outgoing: false, settings: s, scene: .background))
+            kind: .objectIm, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .local, outgoing: false, settings: s, scene: .background))
+            kind: .local, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .system, outgoing: false, settings: s, scene: .background))
+            kind: .system, outgoing: false, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .im, outgoing: true, settings: s, scene: .background))
+            kind: .im, outgoing: true, settings: s, scene: .background
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .im, outgoing: false, settings: s, scene: .active))
+            kind: .im, outgoing: false, settings: s, scene: .active
+        ))
         XCTAssertFalse(P.shouldNotify(
-            kind: .im, outgoing: false, settings: s, scene: .inactive))
+            kind: .im, outgoing: false, settings: s, scene: .inactive
+        ))
         XCTAssertTrue(P.shouldNotifyGroup(
-            outgoing: false, settings: s, scene: .background))
+            outgoing: false, settings: s, scene: .background
+        ))
     }
 
     func testFreshnessSuppressesHistory() {
@@ -103,9 +120,11 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5]]), [:])
         XCTAssertEqual(
             gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5, 6, 7]]),
-            ["g1": [6, 7]])
+            ["g1": [6, 7]]
+        )
         XCTAssertEqual(
-            gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5, 6, 7]]), [:])
+            gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5, 6, 7]]), [:]
+        )
     }
 
     // Android PR #382: first message of a newly active group and
@@ -118,33 +137,41 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(gf.freshIDs(byGroup: ["g1": [1]]), ["g1": [1]])
         XCTAssertEqual(
             gf.freshIDs(byGroup: ["g1": [1], "g2": [600]]),
-            ["g2": [600]])
+            ["g2": [600]]
+        )
         XCTAssertEqual(gf.freshIDs(byGroup: [:]), [:])
         XCTAssertEqual(
-            gf.freshIDs(byGroup: ["g1": [1], "g2": [600]]), [:])
+            gf.freshIDs(byGroup: ["g1": [1], "g2": [600]]), [:]
+        )
         var capped = P.GroupFreshness()
         XCTAssertEqual(
-            capped.freshIDs(byGroup: ["g": Array(1...500).map(Int64.init)]),
-            [:])
+            capped.freshIDs(byGroup: ["g": Array(1 ... 500).map(Int64.init)]),
+            [:]
+        )
         XCTAssertEqual(
-            capped.freshIDs(byGroup: ["g": Array(2...501).map(Int64.init)]),
-            ["g": [501]])
+            capped.freshIDs(byGroup: ["g": Array(2 ... 501).map(Int64.init)]),
+            ["g": [501]]
+        )
     }
 
     func testDoNotDisturbSuppressesChatAndGroup() {
         let s = P.Settings()
         XCTAssertFalse(P.shouldNotify(
             kind: .im, outgoing: false, settings: s,
-            scene: .background, doNotDisturb: true))
+            scene: .background, doNotDisturb: true
+        ))
         XCTAssertFalse(P.shouldNotify(
             kind: .local, outgoing: false, settings: s,
-            scene: .background, doNotDisturb: true))
+            scene: .background, doNotDisturb: true
+        ))
         XCTAssertFalse(P.shouldNotifyGroup(
             outgoing: false, settings: s, scene: .background,
-            doNotDisturb: true))
+            doNotDisturb: true
+        ))
         XCTAssertTrue(P.shouldNotifyGroup(
             outgoing: false, settings: s, scene: .background,
-            doNotDisturb: false))
+            doNotDisturb: false
+        ))
     }
 
     @MainActor
@@ -161,40 +188,49 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         controller.handleSceneActivityChanged(.background)
         let history = [BackgroundSessionChatInput(
             id: 10, kind: .im, outgoing: false,
-            fromName: "Bob", text: "Old", sessionKey: "sess-bob")]
+            fromName: "Bob", text: "Old", sessionKey: "sess-bob"
+        )]
         let groupHistory: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": [BackgroundSessionGroupInput(
                 id: 20, groupID: "grp-1", outgoing: false,
-                fromName: "Carol", text: "Old group")]
+                fromName: "Carol", text: "Old group"
+            )],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: history, groupEntriesByGroup: groupHistory,
-            groupNames: ["grp-1": "Builders"])
+            groupNames: ["grp-1": "Builders"]
+        )
         XCTAssertTrue(posted.isEmpty)
         let fresh = history + [BackgroundSessionChatInput(
             id: 11, kind: .im, outgoing: false,
-            fromName: "Bob", text: "During DND", sessionKey: "sess-bob")]
+            fromName: "Bob", text: "During DND", sessionKey: "sess-bob"
+        )]
         let freshGroup: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": groupHistory["grp-1"]! + [BackgroundSessionGroupInput(
                 id: 21, groupID: "grp-1", outgoing: false,
-                fromName: "Carol", text: "Group during DND")]
+                fromName: "Carol", text: "Group during DND"
+            )],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: fresh, groupEntriesByGroup: freshGroup,
-            groupNames: ["grp-1": "Builders"], doNotDisturb: true)
+            groupNames: ["grp-1": "Builders"], doNotDisturb: true
+        )
         XCTAssertTrue(posted.isEmpty)
         controller.evaluateIncomingMessages(
             chatEntries: fresh, groupEntriesByGroup: freshGroup,
-            groupNames: ["grp-1": "Builders"], doNotDisturb: false)
+            groupNames: ["grp-1": "Builders"], doNotDisturb: false
+        )
         XCTAssertTrue(posted.isEmpty)
         let newerGroup: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": freshGroup["grp-1"]! + [BackgroundSessionGroupInput(
                 id: 22, groupID: "grp-1", outgoing: false,
-                fromName: "Carol", text: "After DND")]
+                fromName: "Carol", text: "After DND"
+            )],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: fresh, groupEntriesByGroup: newerGroup,
-            groupNames: ["grp-1": "Builders"], doNotDisturb: false)
+            groupNames: ["grp-1": "Builders"], doNotDisturb: false
+        )
         XCTAssertEqual(posted.count, 1)
         XCTAssertEqual(posted[0].body, "After DND")
         XCTAssertEqual(posted[0].threadIdentifier, "group_grp-1")
@@ -203,7 +239,8 @@ final class BackgroundSessionPolicyTests: XCTestCase {
     func testNotificationContentShaping() {
         let c = P.NotificationContent(
             title: "  ", text: String(repeating: "x", count: 500),
-            rawID: 0xFFFF)
+            rawID: 0xFFFF
+        )
         XCTAssertEqual(c.title, "Linkpoint")
         XCTAssertEqual(c.body.count, 240)
         XCTAssertEqual(c.expandedBody.count, 500)
@@ -351,15 +388,15 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             BackgroundSessionChatInput(
                 id: 10, kind: .im, outgoing: false,
                 fromName: "Bob", text: "Old IM", sessionKey: "sess-bob"
-            )
+            ),
         ]
         let groupHistory: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": [
                 BackgroundSessionGroupInput(
                     id: 20, groupID: "grp-1", outgoing: false,
                     fromName: "Carol", text: "Old group msg"
-                )
-            ]
+                ),
+            ],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: history,
@@ -394,8 +431,8 @@ final class BackgroundSessionPolicyTests: XCTestCase {
                 BackgroundSessionGroupInput(
                     id: 21, groupID: "grp-1", outgoing: false,
                     fromName: "Carol", text: "New group alert"
-                )
-            ]
+                ),
+            ],
         ]
         controller.evaluateIncomingMessages(
             chatEntries: freshChat,
@@ -418,7 +455,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             BackgroundSessionChatInput(
                 id: 15, kind: .im, outgoing: false,
                 fromName: "Bob", text: "During Control Center", sessionKey: "sess-bob"
-            )
+            ),
         ]
         controller.evaluateIncomingMessages(
             chatEntries: inactiveChat,
@@ -438,7 +475,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             BackgroundSessionChatInput(
                 id: 16, kind: .local, outgoing: false,
                 fromName: "Dave", text: "Hello nearby", sessionKey: nil
-            )
+            ),
         ]
         controller.evaluateIncomingMessages(
             chatEntries: localChat,

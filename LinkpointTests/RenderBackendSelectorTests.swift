@@ -1,10 +1,10 @@
 import Foundation
-import XCTest
 import simd
+import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 177 — 3D rendering backend selector (Android
@@ -17,7 +17,6 @@ import simd
 /// value in CI; the pure functions take the capability as an
 /// argument so every rule is testable without a device.
 final class RenderBackendSelectorTests: XCTestCase {
-
     // MARK: - Backend enum (trunk `RenderEngineBackend`)
 
     func testBackendByKey() {
@@ -38,6 +37,7 @@ final class RenderBackendSelectorTests: XCTestCase {
     private var capable: MetalCapability {
         MetalCapability(deviceAvailable: true, deviceName: "Apple Test GPU", supportsMetal3Features: true)
     }
+
     private var incapable: MetalCapability {
         MetalCapability(deviceAvailable: true, deviceName: "Old GPU", supportsMetal3Features: false)
     }
@@ -88,7 +88,8 @@ final class RenderBackendSelectorTests: XCTestCase {
 
     func testInitFailureFallsBackToReducedMetal() {
         let status = RenderBackendProbe.buildInitFailureFallback(
-            requested: .metal, capability: capable, error: Boom())
+            requested: .metal, capability: capable, error: Boom()
+        )
         XCTAssertTrue(status.fallbackOccurred)
         XCTAssertEqual(status.activeBackend, .metalReduced)
         XCTAssertTrue(status.fallbackReason?.contains("Reduced Metal") ?? false)
@@ -96,14 +97,16 @@ final class RenderBackendSelectorTests: XCTestCase {
 
     func testInitFailureOnReducedMetalStaysOnPlaceholder() {
         let status = RenderBackendProbe.buildInitFailureFallback(
-            requested: .metalReduced, capability: capable, error: Boom())
+            requested: .metalReduced, capability: capable, error: Boom()
+        )
         XCTAssertEqual(status.activeBackend, .metalReduced)
         XCTAssertTrue(status.fallbackReason?.contains("placeholder") ?? false)
     }
 
     func testCreateEngineSelectionMatchesPreFlight() {
         let (backend, status) = RenderBackendProbe.createEngineSelection(
-            requested: .metal, capability: incapable)
+            requested: .metal, capability: incapable
+        )
         XCTAssertEqual(backend, .metalReduced)
         XCTAssertEqual(status.activeBackend, backend)
     }
@@ -129,7 +132,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             parentId: parentId, attachmentPoint: attachmentPoint,
             isHud: false, position: position,
             rotation: simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1)),
-            scale: SIMD3<Float>(1, 1, 1), sculptKind: .prim)
+            scale: SIMD3<Float>(1, 1, 1), sculptKind: .prim
+        )
     }
 
     private func cullIndex(_ objects: [SceneCullObject]) -> SceneCullOctreeIndex {
@@ -152,7 +156,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             objects: [avatar, attachment], index: index, camera: camera,
             drawDistanceMeters: 128, culler: nil, filter: .allowAll,
             selfLocalId: nil, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         XCTAssertEqual(result.avatarsCount, 1)
         XCTAssertEqual(result.candidates.count, 0)
         XCTAssertEqual(result.culledCount, 1)
@@ -165,7 +170,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             objects: [avatar], index: aloneIndex, camera: camera,
             drawDistanceMeters: 128, culler: nil, filter: .allowAll,
             selfLocalId: nil, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         XCTAssertEqual(alone.culledCount, 0)
         XCTAssertEqual(alone.culledAvatarIds, [1])
     }
@@ -179,8 +185,10 @@ final class RenderBackendSelectorTests: XCTestCase {
         let culler = FrustumCuller.fromCamera(
             pose: CameraPose(
                 eye: camera, center: SIMD3<Float>(10, 0, 0),
-                up: SIMD3<Float>(0, 0, 1), fovYDegrees: 60),
-            aspect: 1.5, near: 0.1, far: 64)
+                up: SIMD3<Float>(0, 0, 1), fovYDegrees: 60
+            ),
+            aspect: 1.5, near: 0.1, far: 64
+        )
         let behind = cullObject(1, avatar: true, position: SIMD3<Float>(-10, 0, 0))
         let near = cullObject(2, avatar: true, position: SIMD3<Float>(6, 0, 0))
         let index = cullIndex([behind, near])
@@ -188,7 +196,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             objects: [behind, near], index: index, camera: camera,
             drawDistanceMeters: 512, culler: culler, filter: .allowAll,
             selfLocalId: nil, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         XCTAssertEqual(result.candidates.map { $0.object.localId }, [2])
         XCTAssertEqual(result.culledCount, 1)
         XCTAssertEqual(result.culledAvatarIds, [1])
@@ -209,7 +218,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             objects: objects, index: index, camera: camera,
             drawDistanceMeters: 512, culler: nil, filter: .allowAll,
             selfLocalId: 1, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         XCTAssertEqual(result.candidates.map { $0.object.localId }, [1, 2, 11, 10])
         XCTAssertEqual(result.candidates.map { $0.priorityTier }, [0, 1, 2, 2])
     }
@@ -224,7 +234,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             objects: [avatar, att2, att3], index: index, camera: camera,
             drawDistanceMeters: 512, culler: nil, filter: .allowAll,
             selfLocalId: nil, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { $0 == 1 })
+            waterHiddenLocalIds: [], isJellyDolled: { $0 == 1 }
+        )
         XCTAssertEqual(result.candidates.map { $0.object.localId }, [1])
         XCTAssertEqual(result.attachmentsCount, 0)
     }
@@ -238,7 +249,8 @@ final class RenderBackendSelectorTests: XCTestCase {
             drawDistanceMeters: 128, culler: nil,
             filter: SceneCullFilter(isolatedLocalId: 7),
             selfLocalId: nil, isMouselook: false,
-            waterHiddenLocalIds: [], isJellyDolled: { _ in false })
+            waterHiddenLocalIds: [], isJellyDolled: { _ in false }
+        )
         XCTAssertEqual(result.candidates.map { $0.object.localId }, [7])
     }
 
@@ -260,7 +272,8 @@ final class RenderBackendSelectorTests: XCTestCase {
         let top = LocalLightBudgeter.selectTopLights(
             candidates: lights, cameraPos: SIMD3<Float>(0, 0, 0), maxLights: 2, maxRangeMeters: 64,
             idOf: { $0.id }, posOf: { $0.pos },
-            radiusOf: { $0.radius }, intensityOf: { $0.intensity })
+            radiusOf: { $0.radius }, intensityOf: { $0.intensity }
+        )
         // Scores: light 2 is 0 (inside the radius bias), light 3
         // is 5 (50 effective distSq / intensity 10), light 1 is
         // 2450 — so the top 2 are [2, 3], light 1 capped out.
@@ -278,7 +291,8 @@ final class RenderBackendSelectorTests: XCTestCase {
         let top = LocalLightBudgeter.selectTopLights(
             candidates: lights, cameraPos: SIMD3<Float>(0, 0, 0), maxLights: 8, maxRangeMeters: 64,
             idOf: { $0.id }, posOf: { $0.pos },
-            radiusOf: { $0.radius }, intensityOf: { $0.intensity })
+            radiusOf: { $0.radius }, intensityOf: { $0.intensity }
+        )
         XCTAssertTrue(top.isEmpty)
     }
 
@@ -318,13 +332,15 @@ final class RenderBackendSelectorTests: XCTestCase {
         let snapshot = SceneDiagnostics.buildSnapshot(
             backend: .metal,
             drawn: [DiagnosticDrawnRecord(localId: 1, geometryKind: "prim", meshLod: nil, skinningMode: "rigid", faceCount: 2)],
-            objectsInRegion: 48, culled: 3, avatars: 2, jellyDolls: 0, fps: 60, vramUsedMb: 128)
+            objectsInRegion: 48, culled: 3, avatars: 2, jellyDolls: 0, fps: 60, vramUsedMb: 128
+        )
         XCTAssertEqual(snapshot.engineLabel, "Metal")
         XCTAssertEqual(snapshot.drawn, 1)
         XCTAssertEqual(snapshot.statsStrip, "[Metal] 1/48 objs · 60 fps · 128MB")
         let reduced = SceneDiagnostics.buildSnapshot(
             backend: .metalReduced, drawn: [], objectsInRegion: 0,
-            culled: 0, avatars: 0, jellyDolls: 0, fps: 30, vramUsedMb: 64)
+            culled: 0, avatars: 0, jellyDolls: 0, fps: 30, vramUsedMb: 64
+        )
         XCTAssertEqual(reduced.statsStrip, "[Reduced] 0/0 objs · 30 fps · 64MB")
     }
 }

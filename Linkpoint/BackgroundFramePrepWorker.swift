@@ -46,7 +46,6 @@ import simd
 /// Background frame-prep worker (Android
 /// `BackgroundFramePrepWorker`, verbatim semantics).
 final class BackgroundFramePrepWorker {
-
     /// One prepared scene snapshot, ready to swap onto the render
     /// thread when the scene version and camera cell still match.
     struct PreparedScene {
@@ -95,7 +94,8 @@ final class BackgroundFramePrepWorker {
 
     init(queueLabel: String = "linkpoint.frame-prep") {
         self.workerQueue = DispatchQueue(
-            label: queueLabel, qos: .userInitiated)
+            label: queueLabel, qos: .userInitiated
+        )
     }
 
     /// Submit an async octree culling job if idle; drops duplicate
@@ -142,7 +142,8 @@ final class BackgroundFramePrepWorker {
                 selfLocalId: selfLocalId,
                 isMouselook: isMouselook,
                 waterHiddenLocalIds: hiddenCopy,
-                isJellyDolled: { id in isJellyDolledSnapshot.contains(id) })
+                isJellyDolled: { id in isJellyDolledSnapshot.contains(id) }
+            )
             self.lock.lock()
             if !self.closed {
                 self.latest = PreparedScene(
@@ -152,7 +153,8 @@ final class BackgroundFramePrepWorker {
                     isMouselook: isMouselook,
                     filter: filter,
                     selfLocalId: selfLocalId,
-                    culling: result)
+                    culling: result
+                )
             }
             self.lock.unlock()
         }
@@ -174,7 +176,8 @@ final class BackgroundFramePrepWorker {
             sceneVersion: sceneVersion, camera: camera,
             drawDistanceMeters: drawDistanceMeters,
             isMouselook: isMouselook, filter: filter,
-            selfLocalId: selfLocalId) else { return nil }
+            selfLocalId: selfLocalId
+        ) else { return nil }
         latest = nil
         return snap.culling
     }

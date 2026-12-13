@@ -6,22 +6,24 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
     private typealias P = AvatarTextureSlotRegistryPolicy
     private let real = UUID(
-        uuidString: "11111111-2222-3333-4444-555555555555")!
+        uuidString: "11111111-2222-3333-4444-555555555555"
+    )!
 
     func testRegistryCoversAll45IndicesWithoutCollisions() {
         XCTAssertEqual(P.wearableSlots.count, 34)
         XCTAssertEqual(P.bakedIndexToSlot.count, 11)
-        XCTAssertEqual(P.allTextureIndices, Set(0...44))
+        XCTAssertEqual(P.allTextureIndices, Set(0 ... 44))
         XCTAssertEqual(
-            Set(P.wearableSlots.map(\.teIndex)).count, 34)
+            Set(P.wearableSlots.map(\.teIndex)).count, 34
+        )
         XCTAssertTrue(Set(P.wearableSlots.map(\.teIndex))
             .isDisjoint(with: P.bakedIndexToSlot))
     }
@@ -47,7 +49,7 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
         XCTAssertEqual(P.slots(kind: .tattoo).map(\.teIndex),
                        [26, 27, 28])
         XCTAssertEqual(P.slots(kind: .universal).map(\.teIndex),
-                       Array(29...39))
+                       Array(29 ... 39))
     }
 
     func testAlphaMaskIsPerSlot() {
@@ -68,7 +70,8 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
         XCTAssertEqual(BakedTextureChannel.allCases.count, 11)
         XCTAssertEqual(
             BakedTextureChannel.allCases.filter(\.isBomOnly)
-                .map(\.rawValue), [6, 7, 8, 9, 10])
+                .map(\.rawValue), [6, 7, 8, 9, 10]
+        )
         XCTAssertEqual(BakedTextureChannel.head.baseRGBA,
                        [224, 184, 152, 255])
         XCTAssertEqual(BakedTextureChannel.eyes.baseRGBA,
@@ -99,25 +102,32 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
         XCTAssertTrue(P.isValidBakeTexture(real))
         XCTAssertFalse(P.isValidBakeTexture(AvatarTextureSlots.nullId))
         XCTAssertFalse(P.isValidBakeTexture(
-            AvatarTextureSlots.imgDefaultAvatar))
+            AvatarTextureSlots.imgDefaultAvatar
+        ))
         XCTAssertFalse(P.isValidBakeTexture(
-            AvatarTextureSlots.imgInvisible))
+            AvatarTextureSlots.imgInvisible
+        ))
     }
 
     func testHasValidUniversalTexture() {
         XCTAssertTrue(P.hasValidUniversalTexture(
-            channel: .aux1, universalTextures: [37: real]))
+            channel: .aux1, universalTextures: [37: real]
+        ))
         XCTAssertFalse(P.hasValidUniversalTexture(
-            channel: .aux1, universalTextures: [:]))
+            channel: .aux1, universalTextures: [:]
+        ))
         XCTAssertFalse(P.hasValidUniversalTexture(
             channel: .aux1,
-            universalTextures: [37: AvatarTextureSlots.imgInvisible]))
+            universalTextures: [37: AvatarTextureSlots.imgInvisible]
+        ))
         // A valid texture on another channel's slot does not count.
         XCTAssertFalse(P.hasValidUniversalTexture(
-            channel: .aux1, universalTextures: [35: real]))
+            channel: .aux1, universalTextures: [35: real]
+        ))
         // Unknown indices are ignored.
         XCTAssertFalse(P.hasValidUniversalTexture(
-            channel: .aux1, universalTextures: [99: real]))
+            channel: .aux1, universalTextures: [99: real]
+        ))
     }
 
     func testHasSkirtViaUniversal() {
@@ -129,36 +139,45 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
                                   universalTextures: [:]))
         XCTAssertFalse(P.hasSkirt(
             skirtWearableWorn: false,
-            universalTextures: [32: AvatarTextureSlots.nullId]))
+            universalTextures: [32: AvatarTextureSlots.nullId]
+        ))
     }
 
     func testBomOnlyBakeDecision() {
         XCTAssertEqual(P.bakeDecision(
             channel: .leftLeg, universalTextures: [:],
-            collectedInputCount: 1), .invisibleNoValidUniversal)
+            collectedInputCount: 1
+        ), .invisibleNoValidUniversal)
         XCTAssertEqual(P.bakeDecision(
             channel: .leftLeg, universalTextures: [36: real],
-            collectedInputCount: 0), .invisibleNoInputs)
+            collectedInputCount: 0
+        ), .invisibleNoInputs)
         XCTAssertEqual(P.bakeDecision(
             channel: .leftLeg, universalTextures: [36: real],
-            collectedInputCount: 1), .bake)
+            collectedInputCount: 1
+        ), .bake)
         // Classic channels bake regardless.
         XCTAssertEqual(P.bakeDecision(
             channel: .head, universalTextures: [:],
-            collectedInputCount: 0), .bake)
+            collectedInputCount: 0
+        ), .bake)
     }
 
     func testUnresolvedFaceAndLifecycleGate() {
         XCTAssertEqual(P.unresolvedFaceTexture(
-            channel: .aux2, hasSkirt: true),
-            AvatarTextureSlots.imgInvisible)
+            channel: .aux2, hasSkirt: true
+        ),
+        AvatarTextureSlots.imgInvisible)
         XCTAssertEqual(P.unresolvedFaceTexture(
-            channel: .skirt, hasSkirt: false),
-            AvatarTextureSlots.imgInvisible)
+            channel: .skirt, hasSkirt: false
+        ),
+        AvatarTextureSlots.imgInvisible)
         XCTAssertNil(P.unresolvedFaceTexture(
-            channel: .skirt, hasSkirt: true))
+            channel: .skirt, hasSkirt: true
+        ))
         XCTAssertNil(P.unresolvedFaceTexture(
-            channel: .upper, hasSkirt: false))
+            channel: .upper, hasSkirt: false
+        ))
         XCTAssertTrue(P.shouldDispatch(decision: .bake,
                                        sceneActive: true))
         XCTAssertFalse(P.shouldDispatch(decision: .bake,

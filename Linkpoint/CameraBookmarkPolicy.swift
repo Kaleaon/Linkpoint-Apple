@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Camera bookmarks codec + store (iOS catch-up,
+
 // cycle 494 slice)
 //
 // Android PR #264 (merge 8fe5468b) unified camera-bookmark
@@ -73,7 +74,7 @@ struct CameraBookmark: Equatable, Identifiable {
     var distance: Float
     var fovDegrees: Float = 60
     var mode: CameraBookmarkMode = .orbit
-    var focusTarget: CameraVec3? = nil
+    var focusTarget: CameraVec3?
     var freeOffset: CameraVec3 = .zero
     var rollDegrees: Float = 0
 }
@@ -138,12 +139,14 @@ enum CameraBookmarkPolicy {
         for b in bookmarks {
             if out.count >= maxSavedBookmarks { break }
             let name = String(b.name.trimmingCharacters(
-                in: .whitespacesAndNewlines).prefix(maxNameLength))
+                in: .whitespacesAndNewlines
+            ).prefix(maxNameLength))
             if name.isEmpty { continue }
             guard b.yaw.isFinite, b.pitch.isFinite,
                   b.distance.isFinite else { continue }
             var id = String(b.id.trimmingCharacters(
-                in: .whitespacesAndNewlines).prefix(maxIdLength))
+                in: .whitespacesAndNewlines
+            ).prefix(maxIdLength))
             if id.isEmpty { id = name }
             if seenIds.contains(id) {
                 var n = 2
@@ -161,7 +164,8 @@ enum CameraBookmarkPolicy {
                 mode: b.mode,
                 focusTarget: b.focusTarget.map(sanitizeVec),
                 freeOffset: sanitizeVec(b.freeOffset),
-                rollDegrees: clampRollDegrees(b.rollDegrees)))
+                rollDegrees: clampRollDegrees(b.rollDegrees)
+            ))
         }
         return out
     }
@@ -181,7 +185,8 @@ enum CameraBookmarkPolicy {
             return obj
         }
         guard let data = try? JSONSerialization.data(
-                withJSONObject: arr, options: [.sortedKeys]),
+                  withJSONObject: arr, options: [.sortedKeys]
+              ),
               let s = String(data: data, encoding: .utf8)
         else { return "[]" }
         return s
@@ -189,9 +194,11 @@ enum CameraBookmarkPolicy {
 
     static func decode(_ raw: String?) -> [CameraBookmark] {
         guard let raw, !raw.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty,
+                  in: .whitespacesAndNewlines
+              ).isEmpty,
               let data = raw.trimmingCharacters(
-                in: .whitespacesAndNewlines).data(using: .utf8),
+                  in: .whitespacesAndNewlines
+              ).data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data)
         else { return [] }
         let arr: [Any]
@@ -218,10 +225,12 @@ enum CameraBookmarkPolicy {
                 fovDegrees: finiteFloat(obj["fovDegrees"])
                     ?? finiteFloat(obj["fov"]) ?? defaultFovDegrees,
                 mode: CameraBookmarkMode(
-                    rawValue: (obj["mode"] as? String) ?? "") ?? .orbit,
+                    rawValue: (obj["mode"] as? String) ?? ""
+                ) ?? .orbit,
                 focusTarget: vecFromJson(obj["focusTarget"]),
                 freeOffset: vecFromJson(obj["freeOffset"]) ?? .zero,
-                rollDegrees: finiteFloat(obj["rollDegrees"]) ?? 0))
+                rollDegrees: finiteFloat(obj["rollDegrees"]) ?? 0
+            ))
         }
         return sanitize(parsed)
     }
@@ -252,7 +261,8 @@ enum CameraBookmarkPolicy {
         -> [CameraBookmark] {
         let rawV1 = defaults.string(forKey: v1Key)
         if let rawV1, !rawV1.trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty {
+            in: .whitespacesAndNewlines
+        ).isEmpty {
             return decode(rawV1)
         }
         return decode(defaults.string(forKey: legacyKey))

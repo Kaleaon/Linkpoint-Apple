@@ -109,7 +109,8 @@ private struct OutfitsContentView: View {
                                     Task {
                                         _ = await controller.takeOffWearable(slot: entry.slot)
                                     }
-                                })
+                                }
+                            )
                         }
                     }
                 } header: {
@@ -132,7 +133,8 @@ private struct OutfitsContentView: View {
                                     Task {
                                         _ = await controller.takeOffOrDetachItem(item)
                                     }
-                                })
+                                }
+                            )
                         }
                     }
                 }
@@ -288,7 +290,8 @@ private struct OutfitsContentView: View {
                     onDelete: {
                         selectedOutfitFolder = nil
                         deletingOutfitFolder = folder
-                    })
+                    }
+                )
                 .linkpointScreenSurface()
                 .presentationDetents([.medium])
             }
@@ -311,7 +314,8 @@ private struct OutfitsContentView: View {
                 "Rename Outfit",
                 isPresented: Binding(
                     get: { renamingOutfitFolder != nil },
-                    set: { if !$0 { renamingOutfitFolder = nil } })
+                    set: { if !$0 { renamingOutfitFolder = nil } }
+                )
             ) {
                 TextField("Outfit name", text: $renameOutfitText)
                 Button("Rename") {
@@ -339,7 +343,8 @@ private struct OutfitsContentView: View {
                 "Delete Outfit",
                 isPresented: Binding(
                     get: { deletingOutfitFolder != nil },
-                    set: { if !$0 { deletingOutfitFolder = nil } }),
+                    set: { if !$0 { deletingOutfitFolder = nil } }
+                ),
                 titleVisibility: .visible
             ) {
                 if let folder = deletingOutfitFolder {
@@ -409,6 +414,7 @@ private struct WornWearableRow: View {
     private var chipActions: SsaShapeSaveBakePolicy.ChipActions {
         SsaShapeSaveBakePolicy.chipActions(slotCode: entry.slot.code)
     }
+
     private var canTakeOff: Bool {
         chipActions.takeOff && AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
     }
@@ -429,7 +435,9 @@ private struct WornWearableRow: View {
                             .background(Color.secondary.opacity(0.16), in: Capsule())
                             .foregroundStyle(
                                 Color.primary.opacity(
-                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha))
+                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                )
+                            )
                     } else if entry.slot.isBomLayer {
                         Text("BoM")
                             .linkpointFont(.caption2)
@@ -450,7 +458,8 @@ private struct WornWearableRow: View {
                 .foregroundStyle(
                     isMandatory
                         ? Color.primary.opacity(AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
-                        : Color.secondary)
+                        : Color.secondary
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -480,7 +489,8 @@ private struct WornWearableRow: View {
                 .opacity(
                     (!canTakeOff || !livePacketsAvailable)
                         ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                        : 1.0)
+                        : 1.0
+                )
                 .accessibilityLabel("Take off \(entry.slot.label)")
                 .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
@@ -519,7 +529,8 @@ private struct WornAttachmentRow: View {
             .opacity(
                 livePacketsAvailable
                     ? 1.0
-                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+            )
             .accessibilityIdentifier("outfits_detach_\(item.id.uuidString)")
         }
         .frame(minHeight: 44)
@@ -567,7 +578,8 @@ private struct OutfitActionSheetView: View {
                     .opacity(
                         livePacketsAvailable
                             ? 1.0
-                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
                     .accessibilityIdentifier("outfits_sheet_replace")
 
                     Button {
@@ -588,7 +600,8 @@ private struct OutfitActionSheetView: View {
                     .opacity(
                         livePacketsAvailable
                             ? 1.0
-                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
                     .accessibilityIdentifier("outfits_sheet_add")
                 }
 

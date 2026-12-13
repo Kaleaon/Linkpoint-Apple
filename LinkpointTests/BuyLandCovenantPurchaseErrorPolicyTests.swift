@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class BuyLandCovenantPurchaseErrorPolicyTests: XCTestCase {
@@ -32,39 +32,46 @@ final class BuyLandCovenantPurchaseErrorPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.timeoutElapsed(current: s, generation: 3,
                              covenantReplyArrived: false),
-            .failed(messageKey: P.timeoutMessageKey, detail: nil))
+            .failed(messageKey: P.timeoutMessageKey, detail: nil)
+        )
     }
 
     func testStaleGenerationTimeoutIsNoOp() {
         let s = P.beginRequest(generation: 4)
         XCTAssertEqual(
             P.timeoutElapsed(current: s, generation: 3,
-                             covenantReplyArrived: false), s)
+                             covenantReplyArrived: false), s
+        )
     }
 
     func testArrivedReplyCancelsTimeout() {
         let s = P.beginRequest(generation: 1)
         XCTAssertEqual(
             P.timeoutElapsed(current: s, generation: 1,
-                             covenantReplyArrived: true), s)
+                             covenantReplyArrived: true), s
+        )
         XCTAssertEqual(
             P.timeoutElapsed(current: .loaded, generation: 1,
-                             covenantReplyArrived: false), .loaded)
+                             covenantReplyArrived: false), .loaded
+        )
     }
 
     func testRequestThrewUsesFallbackAndSanitizes() {
         XCTAssertEqual(
             P.requestThrew(detail: nil),
             .failed(messageKey: P.requestFailedMessageKey,
-                    detail: nil))
+                    detail: nil)
+        )
         XCTAssertEqual(
             P.requestThrew(detail: "   "),
             .failed(messageKey: P.requestFailedMessageKey,
-                    detail: nil))
+                    detail: nil)
+        )
         XCTAssertEqual(
             P.requestThrew(detail: "  boom  "),
             .failed(messageKey: P.requestFailedMessageKey,
-                    detail: "boom"))
+                    detail: "boom")
+        )
         let long = String(repeating: "x", count: 500)
         XCTAssertEqual(P.sanitizedDetail(long)?.count,
                        P.maxErrorDetailCharacters)

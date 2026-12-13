@@ -3,9 +3,9 @@
 // UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class HoverHeightSyncPolicyTests: XCTestCase {
@@ -40,13 +40,16 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
 
     func testBoundingSizeGuard() {
         let scene = P.boundingSize(
-            sceneScale: (0.5, 0.6, 1.8), computed: (1, 1, 1))
+            sceneScale: (0.5, 0.6, 1.8), computed: (1, 1, 1)
+        )
         XCTAssertEqual(scene.z, 1.8)
         let computed = P.boundingSize(
-            sceneScale: (0, 0.6, 1.8), computed: (0.4, 0.5, 1.6))
+            sceneScale: (0, 0.6, 1.8), computed: (0.4, 0.5, 1.6)
+        )
         XCTAssertEqual(computed.z, 1.6)
         let fallback = P.boundingSize(
-            sceneScale: (.nan, 1, 1), computed: (0.01, 1, 1))
+            sceneScale: (.nan, 1, 1), computed: (0.01, 1, 1)
+        )
         XCTAssertEqual(fallback.x, 0.45)
         XCTAssertEqual(fallback.y, 0.6)
         XCTAssertEqual(fallback.z, 1.75)
@@ -57,16 +60,20 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
     func testServerParamsMonotonic() {
         XCTAssertTrue(P.serverVisualParamsReceived(
             previous: false, authoritative: true,
-            visualParamCount: 249))
+            visualParamCount: 249
+        ))
         XCTAssertFalse(P.serverVisualParamsReceived(
             previous: false, authoritative: true,
-            visualParamCount: 0))
+            visualParamCount: 0
+        ))
         XCTAssertFalse(P.serverVisualParamsReceived(
             previous: false, authoritative: false,
-            visualParamCount: 249))
+            visualParamCount: 249
+        ))
         XCTAssertTrue(P.serverVisualParamsReceived(
             previous: true, authoritative: false,
-            visualParamCount: 0))
+            visualParamCount: 0
+        ))
     }
 
     func testDecisionMatrix() {
@@ -74,23 +81,28 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
         XCTAssertEqual(
             gate.setHover(0.2, syncImmediately: false,
                           connected: true, capURL: "https://x"),
-            .localOnly(reason: .syncNotRequested))
+            .localOnly(reason: .syncNotRequested)
+        )
         XCTAssertEqual(gate.localHover, 0.2)
         XCTAssertEqual(
             gate.setHover(0.2, syncImmediately: true,
                           connected: false, capURL: "https://x"),
-            .localOnly(reason: .disconnected))
+            .localOnly(reason: .disconnected)
+        )
         XCTAssertEqual(
             gate.setHover(0.2, syncImmediately: true,
                           connected: true, capURL: nil),
-            .localOnly(reason: .capUnavailable))
+            .localOnly(reason: .capUnavailable)
+        )
         XCTAssertEqual(
             gate.setHover(0.2, syncImmediately: true,
                           connected: true, capURL: ""),
-            .localOnly(reason: .capUnavailable))
+            .localOnly(reason: .capUnavailable)
+        )
         if case .post(let url, let payload, _) = gate.setHover(
             0.2, syncImmediately: true, connected: true,
-            capURL: "https://x") {
+            capURL: "https://x"
+        ) {
             XCTAssertEqual(url, "https://x")
             XCTAssertTrue(payload.contains("hover_height"))
         } else {
@@ -105,7 +117,8 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
         XCTAssertEqual(
             gate.setHover(.nan, syncImmediately: true,
                           connected: true, capURL: "https://x"),
-            .rejected)
+            .rejected
+        )
         XCTAssertEqual(gate.localHover, 0.3)
     }
 
@@ -113,7 +126,8 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
         var gate = HoverSyncGate()
         guard case .post(_, _, let first) = gate.setHover(
             0.1, syncImmediately: true, connected: true,
-            capURL: "https://x") else {
+            capURL: "https://x"
+        ) else {
             return XCTFail("expected post")
         }
         // Touch drag continues: newer change supersedes.
@@ -123,7 +137,8 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
         XCTAssertFalse(gate.complete(ticket: first))
         guard case .post(_, _, let second) = gate.setHover(
             0.15, syncImmediately: true, connected: true,
-            capURL: "https://x") else {
+            capURL: "https://x"
+        ) else {
             return XCTFail("expected post")
         }
         XCTAssertTrue(gate.maySend(ticket: second))
@@ -135,7 +150,8 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
         var gate = HoverSyncGate()
         guard case .post(_, _, let ticket) = gate.setHover(
             -0.4, syncImmediately: true, connected: true,
-            capURL: "https://x") else {
+            capURL: "https://x"
+        ) else {
             return XCTFail("expected post")
         }
         gate.disconnect()

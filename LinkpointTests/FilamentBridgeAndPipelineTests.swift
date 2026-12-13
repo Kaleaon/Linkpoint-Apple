@@ -3,12 +3,12 @@
 // background lifecycle, and the nine wired rendering subsystems.
 
 import Foundation
-import XCTest
 import simd
+import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 private final class ReflectionsEngineSpy {
@@ -83,7 +83,6 @@ private final class RefractionPassEngineSpy {
 }
 
 final class FilamentBridgeAndPipelineTests: XCTestCase {
-
     // MARK: - Pre-Compiled v81 Material Catalog
 
     func testMaterialBundlePolicyRequiresPrecompiledBundlesOnly() {
