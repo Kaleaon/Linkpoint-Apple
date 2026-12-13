@@ -84,5 +84,8 @@ gate duplicate/escalation/reset/blank behaviour).
   `linkpointAlertToastLiveRegion` to the toast host when those
   surfaces wire to live state; verify VoiceOver container
   traversal + announcement ordering on device (Joe-gated).
-- G-539-2 Appetize verdict owed on the landed head.
-- Landed: (record-fill after push)
+- G-539-2 Appetize verdict CLOSED: run 49137687809 on landed head
+  completed/SUCCESS, steps 1-16 (SwiftPM, zip, LinkpointTests,
+  upload) — compile+simulator-test verified.
+- Landed: 142c1a191de7486117d89ddca11c60e1289fef03 (parent
+  ebc5fc61, tree 06e92bd1); record-fill in the following commit.
