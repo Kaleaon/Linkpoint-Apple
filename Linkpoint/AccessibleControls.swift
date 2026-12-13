@@ -1952,26 +1952,6 @@ struct UnavailableCapabilityRow: View {
     }
 }
 
-#elseif canImport(SwiftUI)
-
-// Non-UIKit SwiftUI fallback (e.g. macOS SwiftPM `swift test` builds of
-// `LinkpointCore` where `SharedChatComponents.swift` compiles without UIKit):
-// preserves the `.linkpointPoliteStatus(_:)` signature without posting
-// `UIAccessibility` notifications. The iOS app target keeps the live-region
-// modifier above under `canImport(UIKit)`.
-extension View {
-    @ViewBuilder
-    func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
-        if let announcement, !announcement.isEmpty {
-            self
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(announcement)
-        } else {
-            self
-        }
-    }
-}
-
 #endif
 
 #if canImport(SwiftUI) && !canImport(UIKit)
