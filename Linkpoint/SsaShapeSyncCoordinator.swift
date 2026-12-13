@@ -9,10 +9,10 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 #if canImport(FoundationXML)
-import FoundationXML
+    import FoundationXML
 #endif
 
 /// Parsed key/value fields from an LLSD XML `<map>` response returned by
@@ -285,7 +285,7 @@ final class SsaShapeSyncCoordinator {
 
         do {
             let (data, response) = try await transport.send(request)
-            guard (200...299).contains(response.statusCode),
+            guard (200 ... 299).contains(response.statusCode),
                   let text = String(data: data, encoding: .utf8) else {
                 return nil
             }
@@ -753,7 +753,7 @@ final class SsaShapeSyncCoordinator {
         let uploaderUrlString: String
         do {
             let (data, response) = try await transport.send(step1Req)
-            guard (200...299).contains(response.statusCode) else {
+            guard (200 ... 299).contains(response.statusCode) else {
                 return .failure(UploadFailure(
                     message: "Shape upload authorization failed (HTTP \(response.statusCode)).",
                     retryable: Self.isRetryableStatus(response.statusCode)
@@ -788,7 +788,7 @@ final class SsaShapeSyncCoordinator {
 
         do {
             let (data, response) = try await transport.send(step2Req)
-            guard (200...299).contains(response.statusCode) else {
+            guard (200 ... 299).contains(response.statusCode) else {
                 return .failure(UploadFailure(
                     message: "Shape asset upload failed (HTTP \(response.statusCode)).",
                     retryable: Self.isRetryableStatus(response.statusCode)
@@ -819,9 +819,9 @@ final class SsaShapeSyncCoordinator {
     ) async -> Result<(itemId: UUID, assetId: UUID), UploadFailure> {
         guard let step1Url = URL(string: capUrl),
               let step1Body = SsaLlsdXmlCodec.newFileAgentInventoryStep1(
-                folderId: folderId,
-                name: name,
-                description: description
+                  folderId: folderId,
+                  name: name,
+                  description: description
               ).data(using: .utf8),
               let wearableData = wearableText.data(using: .utf8) else {
             return .failure(UploadFailure(
@@ -839,7 +839,7 @@ final class SsaShapeSyncCoordinator {
         let uploaderUrlString: String
         do {
             let (data, response) = try await transport.send(step1Req)
-            guard (200...299).contains(response.statusCode) else {
+            guard (200 ... 299).contains(response.statusCode) else {
                 return .failure(UploadFailure(
                     message: "New shape upload authorization failed (HTTP \(response.statusCode)).",
                     retryable: Self.isRetryableStatus(response.statusCode)
@@ -874,7 +874,7 @@ final class SsaShapeSyncCoordinator {
 
         do {
             let (data, response) = try await transport.send(step2Req)
-            guard (200...299).contains(response.statusCode) else {
+            guard (200 ... 299).contains(response.statusCode) else {
                 return .failure(UploadFailure(
                     message: "New shape asset upload failed (HTTP \(response.statusCode)).",
                     retryable: Self.isRetryableStatus(response.statusCode)
@@ -979,6 +979,6 @@ final class SsaShapeSyncCoordinator {
     }
 
     private static func isRetryableStatus(_ status: Int) -> Bool {
-        status == 408 || status == 429 || (500...599).contains(status)
+        status == 408 || status == 429 || (500 ... 599).contains(status)
     }
 }

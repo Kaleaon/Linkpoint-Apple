@@ -10,13 +10,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class QuickPrefsTests: XCTestCase {
-
     // MARK: - Hover snap + reset enable (V7, T6)
 
     func testHoverSnapBelowEpsilonGoesToZero() {

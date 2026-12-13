@@ -65,6 +65,7 @@ public enum McpRelayClientPolicy {
     public static func authorizationValue(bearerToken: String) -> String {
         return "Bearer " + bearerToken
     }
+
     // Hello frame sent on open, without credentials (auth verified at
     // upgrade / per-envelope). Protocol version from cycle 445 pins.
     public static func helloFrame() -> String {
@@ -79,12 +80,14 @@ public enum McpRelayClientPolicy {
         case invalid(state: McpRelayConnectionState, throwReason: String)
         case dial(validatedUrl: String)
     }
+
     public static func start(rawRelayUrl: String) -> StartOutcome {
         switch McpRelayProtocol.validateRelayUrl(rawRelayUrl) {
         case .invalid(let reason):
             let state = McpRelayConnectionState(
                 active: false, connected: false,
-                relayUrl: rawRelayUrl, statusText: reason)
+                relayUrl: rawRelayUrl, statusText: reason
+            )
             return .invalid(state: state, throwReason: reason)
         case .valid(let normalizedUrl, _, _, _):
             return .dial(validatedUrl: normalizedUrl)
@@ -97,7 +100,8 @@ public enum McpRelayClientPolicy {
         if closed { return nil }
         return McpRelayConnectionState(
             active: true, connected: false, relayUrl: validatedUrl,
-            statusText: "Connecting to internet relay…")
+            statusText: "Connecting to internet relay…"
+        )
     }
 
     public enum OpenOutcome: Equatable {
@@ -105,6 +109,7 @@ public enum McpRelayClientPolicy {
         case connected(state: McpRelayConnectionState, helloFrame: String,
                        resetReconnectAttempt: Bool)
     }
+
     public static func onOpen(closed: Bool,
                               validatedUrl: String) -> OpenOutcome {
         if closed {
@@ -113,7 +118,8 @@ public enum McpRelayClientPolicy {
         }
         let state = McpRelayConnectionState(
             active: true, connected: true, relayUrl: validatedUrl,
-            statusText: "Connected via encrypted WSS relay")
+            statusText: "Connected via encrypted WSS relay"
+        )
         return .connected(state: state, helloFrame: helloFrame(),
                           resetReconnectAttempt: true)
     }
@@ -125,6 +131,7 @@ public enum McpRelayClientPolicy {
     public static func shouldDispatchMessage(closed: Bool) -> Bool {
         return !closed
     }
+
     public static func replyText(for outcome: McpRelayFrameOutcome) -> String? {
         switch outcome {
         case .replyText(let text): return text
@@ -167,13 +174,16 @@ public enum McpRelayClientPolicy {
         let raw = 1 << max(attempt - 1, 0)
         return min(max(raw, 2), 30)
     }
+
     public static func reconnectState(status: String, attemptAfterIncrement: Int,
                                       validatedUrl: String) -> McpRelayConnectionState {
         let delay = reconnectDelaySeconds(
-            attemptAfterIncrement: attemptAfterIncrement)
+            attemptAfterIncrement: attemptAfterIncrement
+        )
         return McpRelayConnectionState(
             active: true, connected: false, relayUrl: validatedUrl,
-            statusText: "\(status) · retry in \(delay)s")
+            statusText: "\(status) · retry in \(delay)s"
+        )
     }
 
     /// close() is idempotent (first caller wins): close socket
@@ -188,7 +198,8 @@ public enum McpRelayClientPolicy {
     public static func disconnectedState(validatedUrl: String) -> McpRelayConnectionState {
         return McpRelayConnectionState(
             active: false, connected: false, relayUrl: validatedUrl,
-            statusText: "Disconnected")
+            statusText: "Disconnected"
+        )
     }
 }
 
@@ -439,6 +450,7 @@ public enum McpAppTestRunnerPolicy {
     public static func networkingVerdict(hasRecoveryError: Bool) -> McpTestStatus {
         return hasRecoveryError ? .fail : .pass
     }
+
     public static func gridProbeStatus(indicator: String,
                                        description: String) -> String {
         if !indicator.isEmpty { return indicator }
@@ -477,15 +489,18 @@ public enum McpSessionBridgePolicy {
                                        includeMeshScan: Bool?) -> (Bool, Bool) {
         return (includeBreadcrumbs ?? true, includeMeshScan ?? false)
     }
+
     public static func testSuiteArgs(suite: String?,
                                      includeNetworkProbe: Bool?,
                                      restoreOriginalRoute: Bool?) -> (String, Bool, Bool) {
         let trimmed = (suite ?? "").trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return (trimmed.isEmpty ? "all" : trimmed,
                 includeNetworkProbe ?? false,
                 restoreOriginalRoute ?? true)
     }
+
     public static func captureArgs(includeScene: Bool?,
                                    includeSnapshot: Bool?,
                                    resolveMissingNames: Bool?) -> (Bool, Bool, Bool) {
@@ -527,11 +542,13 @@ public enum McpSessionBridgePolicy {
         public var zenMode: Bool?
         public var startupOverlay: String?
     }
+
     private static func upperTrimmed(_ raw: String?) -> String? {
         guard let raw = raw else { return nil }
         return raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .uppercased()
     }
+
     public static func navigate(tab: String?, moreScreen: String?,
                                 worldTool: String?, zenMode: Bool?,
                                 startupOverlay: String?) -> NavigateDecision {
@@ -544,14 +561,16 @@ public enum McpSessionBridgePolicy {
                 error: "Unknown tab '\(rawTab)'. Use one of: "
                     + validTabs.joined(separator: ", "),
                 tab: nil, moreScreen: nil, clearMoreScreen: false,
-                worldTool: nil, zenMode: nil, startupOverlay: nil)
+                worldTool: nil, zenMode: nil, startupOverlay: nil
+            )
         }
         if let rawOverlay = rawOverlay, !validOverlays.contains(rawOverlay) {
             return NavigateDecision(
                 error: "Unknown startupOverlay '\(rawOverlay)'. Use one of: "
                     + validOverlays.joined(separator: ", "),
                 tab: nil, moreScreen: nil, clearMoreScreen: false,
-                worldTool: nil, zenMode: nil, startupOverlay: nil)
+                worldTool: nil, zenMode: nil, startupOverlay: nil
+            )
         }
         let clearMore = rawMore == "NONE"
         let moreBlank = (rawMore ?? "").isEmpty
@@ -560,8 +579,10 @@ public enum McpSessionBridgePolicy {
             error: nil, tab: effectiveTab,
             moreScreen: clearMore ? nil : rawMore,
             clearMoreScreen: clearMore, worldTool: rawTool,
-            zenMode: zenMode, startupOverlay: rawOverlay)
+            zenMode: zenMode, startupOverlay: rawOverlay
+        )
     }
+
     /// navigate_app result JSON keys exact.
     public static let navigateResultKeys: [String] = [
         "navigated", "connectionState", "activeTab", "activeMoreScreen",
@@ -578,6 +599,7 @@ public enum McpSessionBridgePolicy {
     public static func manageSessionError(_ action: String) -> String {
         return "Unsupported manage_session action '\(action)'. Use login_saved, login_credentials, switch_alt, logout, start_local_grid, or stop_local_grid."
     }
+
     // start_local_grid: poll status up to 15 x 100 ms (early Hosting/
     // Failed skips remaining delays); Hosting -> {status,loginUrl,
     // shareable}; Failed -> error "Local grid failed: <message>";
@@ -635,12 +657,15 @@ public enum McpSessionBridgePolicy {
         default: return nil
         }
     }
+
     public static func renderBackendError(_ raw: String) -> String {
         return "Unknown renderBackend '\(raw)'. Use 'filament' or 'opengl_es'."
     }
+
     public static func graphicsPresetError(_ raw: String) -> String {
         return "Unknown graphicsPreset '\(raw)'. Use low, medium, high, ultra, or recommended."
     }
+
     // graphicsPreset matches key/name/label case-insensitively.
     // drawDistanceMeters clamped 32...512, applied as Int.
     // palette/layout applied value is the host's resulting value.
@@ -648,6 +673,7 @@ public enum McpSessionBridgePolicy {
     public static func clampDrawDistance(_ meters: Double) -> Double {
         return min(max(meters, 32), 512)
     }
+
     public static let noSettingsText = "No recognized setting fields were supplied."
 
     // capture_viewport_and_scene payload keys; sceneMarkdown capped
@@ -685,12 +711,14 @@ public enum McpSessionBridgePolicy {
         backendShortLabel: String, backendName: String,
         requireZeroShaderErrors: Bool, failedShaderNames: [String],
         requireNoActiveRecoveryError: Bool,
-        recoveryError: (code: String, message: String)?) -> [String] {
+        recoveryError: (code: String, message: String)?
+    ) -> [String] {
         var failures: [String] = []
         func nonBlank(_ raw: String?) -> String? {
             guard let raw = raw else { return nil }
             let trimmed = raw.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             return trimmed.isEmpty ? nil : trimmed
         }
         if let exp = nonBlank(expectedConnectionState),
@@ -740,10 +768,12 @@ public enum McpSessionBridgePolicy {
         public var fly: Bool
         public var isStop: Bool
     }
+
     public static func movement(action rawAction: String,
                                 flyRequested: Bool) -> MovementDecision {
         let action = rawAction.trimmingCharacters(
-            in: .whitespacesAndNewlines).lowercased()
+            in: .whitespacesAndNewlines
+        ).lowercased()
         var forward = 0
         var strafe = 0
         var up = 0
@@ -768,12 +798,14 @@ public enum McpSessionBridgePolicy {
             return MovementDecision(
                 error: "Unsupported action '\(action)'. Use forward, back, left, right, up, down, turn_left, turn_right, fly_on, fly_off, or stop.",
                 forward: 0, strafe: 0, up: 0, turn: 0, fly: fly,
-                isStop: false)
+                isStop: false
+            )
         }
         return MovementDecision(error: nil, forward: forward,
                                 strafe: strafe, up: up, turn: turn,
                                 fly: fly, isStop: false)
     }
+
     // After mapping: fly && !rlva.canFly -> error. Timed move (any
     // axis non-zero + duration) delays, then zeroes axes keeping
     // fly, "Executed movement '<action>' for <ms>ms (fly=<bool>)";
@@ -801,6 +833,7 @@ public enum McpSessionBridgePolicy {
     public static func teleportHistoryError(_ action: String) -> String {
         return "Unsupported teleport_history_action '\(action)'. Use list, back, forward, home, or teleport_recent."
     }
+
     public static func homeTeleportBlocked(canLandmark: Bool,
                                            canLocation: Bool) -> Bool {
         return !canLandmark && !canLocation
@@ -817,9 +850,11 @@ public enum McpSessionBridgePolicy {
     public static let socialMessageCap = 1024
     public static func cappedSocialMessage(_ raw: String?) -> String {
         let trimmed = (raw ?? "").trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return String(trimmed.prefix(socialMessageCap))
     }
+
     public static func socialModeError(_ mode: String) -> String {
         return "Unsupported social mode '\(mode)'. Use im, group_chat, or presence."
     }
@@ -905,7 +940,8 @@ public enum McpRuntimeStatus: Equatable {
             endpointUrl: endpointUrl, lanEnabled: lanEnabled, port: port,
             scope: lanEnabled ? .lan : .loopback,
             localLoopbackUrl: endpointUrl,
-            publicEndpointUrl: nil, relayUrl: nil)
+            publicEndpointUrl: nil, relayUrl: nil
+        )
     }
 }
 
@@ -961,7 +997,8 @@ public enum McpBridgeServicePolicy {
                                                rawPublicUrl: String) -> Bool {
         return scope == .remotePublic
             && !rawPublicUrl.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty
+                in: .whitespacesAndNewlines
+            ).isEmpty
     }
 
     /// Advertised host / bind address per scope. LAN advertises the
@@ -970,7 +1007,8 @@ public enum McpBridgeServicePolicy {
     /// INTERNET_RELAY stay on 127.0.0.1 for both.
     public static func advertisedAndBind(
         scope: McpAccessScope,
-        lanAddress: String?) -> (advertised: String, bind: String) {
+        lanAddress: String?
+    ) -> (advertised: String, bind: String) {
         let loopback = McpLocalServerPolicy.defaultLoopbackHost
         switch scope {
         case .loopback, .internetRelay:
@@ -981,6 +1019,7 @@ public enum McpBridgeServicePolicy {
             return (lanAddress ?? loopback, "0.0.0.0")
         }
     }
+
     /// LAN with no private address throws this exact message
     /// (WSS Relay added to the remedy in this delta).
     public static let noLanAddressText = "No private Wi-Fi/LAN address found. Connect to Wi-Fi or use Device Only / WSS Relay mode."
@@ -994,10 +1033,13 @@ public enum McpBridgeServicePolicy {
     public static func startsRelay(scope: McpAccessScope) -> Bool {
         return scope == .internetRelay
     }
+
     public static func relayOffState(scope: McpAccessScope) -> McpRelayConnectionState {
         return McpRelayConnectionState(
-            statusText: "Off (\(scope.label))")
+            statusText: "Off (\(scope.label))"
+        )
     }
+
     public static func relayNotificationText(statusText: String) -> String {
         return "Internet Relay · \(statusText)"
     }
@@ -1008,9 +1050,11 @@ public enum McpBridgeServicePolicy {
     public static func lanFlag(scope: McpAccessScope) -> Bool {
         return scope == .lan || scope == .remotePublic
     }
+
     public static func localUrl(advertisedHost: String, port: Int) -> String {
         return "http://\(advertisedHost):\(port)/mcp"
     }
+
     /// Mode label per scope (notification text on Android).
     public static func modeLabel(scope: McpAccessScope,
                                  endpointUrl: String,
@@ -1023,6 +1067,7 @@ public enum McpBridgeServicePolicy {
             return "Internet WSS Relay · \(activeRelayUrl ?? "Connecting")"
         }
     }
+
     /// Starting label carries the scope label.
     public static func startingLabel(scope: McpAccessScope) -> String {
         return "Starting MCP server (\(scope.label))..."
@@ -1081,14 +1126,17 @@ public enum McpViewerHostPolicy {
     public static func lanShimScope(lan: Bool) -> McpAccessScope {
         return lan ? .lan : .loopback
     }
+
     /// Public/relay URL setters trim, persist, re-read pref into the
     /// flow, and restart only when Running AND in the matching scope
     /// (REMOTE_PUBLIC / INTERNET_RELAY respectively).
     public static func shouldRestartOnUrlChange(
         isRunning: Bool, scope: McpAccessScope,
-        forScope: McpAccessScope) -> Bool {
+        forScope: McpAccessScope
+    ) -> Bool {
         return isRunning && scope == forScope
     }
+
     /// applyMcpPermissionProfile: apply (cycle 445) then persist
     /// exported permissions.
     public static let applyProfileEffects: [String] = [
@@ -1113,18 +1161,22 @@ public enum McpViewerHostPolicy {
         public var zenMode: Bool?
         public var startupOverlay: String?
     }
+
     private static func cleanUpper(_ raw: String?) -> String? {
         guard let raw = raw else { return nil }
         let trimmed = raw.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if trimmed.isEmpty { return nil }
         return trimmed.uppercased()
     }
+
     public static func navigationRequest(
         tab: String?, moreScreen: String?, clearMoreScreen: Bool,
         worldTool: String?, zenMode: Bool?,
-        startupOverlay: String?) -> NavigationRequest {
-        var more: String? = nil
+        startupOverlay: String?
+    ) -> NavigationRequest {
+        var more: String?
         if !clearMoreScreen {
             more = cleanUpper(moreScreen)
         }
@@ -1132,8 +1184,10 @@ public enum McpViewerHostPolicy {
             tab: cleanUpper(tab), moreScreen: more,
             clearMoreScreen: clearMoreScreen,
             worldTool: cleanUpper(worldTool), zenMode: zenMode,
-            startupOverlay: cleanUpper(startupOverlay))
+            startupOverlay: cleanUpper(startupOverlay)
+        )
     }
+
     /// Consume clears the pending slot only on stamp match.
     public static func shouldConsume(pendingStamp: Int64?,
                                      requestStamp: Int64) -> Bool {
@@ -1148,9 +1202,11 @@ public enum McpViewerHostPolicy {
     // first, coordinate teleport as fallback. Clear empties prefs
     // for the active grid + the flow.
     public static func shouldMergeTeleportHistory(
-        incomingCount: Int) -> Bool {
+        incomingCount: Int
+    ) -> Bool {
         return incomingCount > 0
     }
+
     public static let teleportHistoryEffects: [String] = [
         "mergeRecent", "saveRecentTeleportLocations", "publishMerged",
     ]

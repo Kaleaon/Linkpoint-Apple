@@ -65,7 +65,6 @@ struct LayoutLook: Equatable {
 }
 
 enum SemanticLookPrimitivesPolicy {
-
     // MARK: - Canonical token sync (PR #345)
 
     /// The 14 canonical packs after PR #345, look tokens
@@ -117,7 +116,8 @@ enum SemanticLookPrimitivesPolicy {
 
     static func resolveCanonicalKey(_ key: String?) -> String? {
         guard let key, !key.trimmingCharacters(
-            in: .whitespaces).isEmpty else { return nil }
+            in: .whitespaces
+        ).isEmpty else { return nil }
         let mapped = canonicalAliases[key] ?? key
         return canonicalLooks.contains { $0.key == mapped }
             ? mapped : nil
@@ -217,7 +217,8 @@ enum SemanticLookPrimitivesPolicy {
             bottomRuleWidth: look.card == .quiet ? 1 : 0,
             contentLeadingInset: accentVisible ? accentWidth : 0,
             minimumHeight: clickable ? 48 : nil,
-            isButton: clickable)
+            isButton: clickable
+        )
     }
 
     // MARK: - ThemedContentColumn
@@ -292,7 +293,8 @@ enum SemanticLookPrimitivesPolicy {
             selectedUnderline: seg != .fill,
             containerBordered: seg == .fill,
             uppercaseLabels: seg == .pivot
-                ? false : uppercaseLabels)
+                ? false : uppercaseLabels
+        )
     }
 
     // MARK: - Chat chip strips

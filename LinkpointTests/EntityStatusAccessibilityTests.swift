@@ -23,62 +23,81 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class EntityStatusAccessibilityTests: XCTestCase {
-
     func testFormatEntityActionLabelPreservesVisibleLabelPrefixAndHandlesFallbacks() {
         // Exact visible label prefix (WCAG 2.5.3 Label in Name).
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Teleport", entity: "Maya Vance"),
-            "Teleport, Maya Vance")
+                action: "Teleport", entity: "Maya Vance"
+            ),
+            "Teleport, Maya Vance"
+        )
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "  Offer TP ", entity: "  Alex Resident "),
-            "Offer TP, Alex Resident")
+                action: "  Offer TP ", entity: "  Alex Resident "
+            ),
+            "Offer TP, Alex Resident"
+        )
         // Placeholder entity falls back cleanly (all dash forms).
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Pay L$", entity: "\u{2014}", fallbackEntity: "resident"),
-            "Pay L$, resident")
+                action: "Pay L$", entity: "\u{2014}", fallbackEntity: "resident"
+            ),
+            "Pay L$, resident"
+        )
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Pay L$", entity: "-", fallbackEntity: "resident"),
-            "Pay L$, resident")
+                action: "Pay L$", entity: "-", fallbackEntity: "resident"
+            ),
+            "Pay L$, resident"
+        )
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Copy UUID", entity: "   "),
-            "Copy UUID")
+                action: "Copy UUID", entity: "   "
+            ),
+            "Copy UUID"
+        )
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Copy UUID", entity: nil),
-            "Copy UUID")
+                action: "Copy UUID", entity: nil
+            ),
+            "Copy UUID"
+        )
         // Dedup only at a word boundary (Android bare-suffix defect).
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Remove Alice", entity: "Alice"),
-            "Remove Alice")
+                action: "Remove Alice", entity: "Alice"
+            ),
+            "Remove Alice"
+        )
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "Remove Alice", entity: "ice"),
-            "Remove Alice, ice")
+                action: "Remove Alice", entity: "ice"
+            ),
+            "Remove Alice, ice"
+        )
         XCTAssertEqual(
             AccessibleControlsDefaults.formatEntityActionLabel(
-                action: "", entity: "Maya Vance"),
-            "Maya Vance")
+                action: "", entity: "Maya Vance"
+            ),
+            "Maya Vance"
+        )
     }
 
     func testStatusSemanticsExposesNameAndStateSeparately() {
         let semantics = AccessibleControlsDefaults.statusSemantics(
-            label: "Mesh health", state: "Flagged")
+            label: "Mesh health", state: "Flagged"
+        )
         XCTAssertEqual(semantics.label, "Mesh health")
         XCTAssertEqual(semantics.value, "Flagged")
         let blank = AccessibleControlsDefaults.statusSemantics(
-            label: "  ", state: " Online ")
+            label: "  ", state: " Online "
+        )
         XCTAssertNil(blank.label)
         XCTAssertEqual(blank.value, "Online")
     }
@@ -109,71 +128,87 @@ final class EntityStatusAccessibilityTests: XCTestCase {
                         error: scheme.error,
                         ok: extra.ok,
                         warn: extra.warn,
-                        outlineVariant: scheme.outlineVariant)
+                        outlineVariant: scheme.outlineVariant
+                    )
                     let textRatio = ColorContrast.contrastRatio(
-                        colors.textTint, colors.effectiveBackground)
+                        colors.textTint, colors.effectiveBackground
+                    )
                     let iconRatio = ColorContrast.contrastRatio(
-                        colors.iconTint, colors.effectiveBackground)
+                        colors.iconTint, colors.effectiveBackground
+                    )
                     let borderSurfaceRatio = ColorContrast.contrastRatio(
-                        colors.borderColor, scheme.surface)
+                        colors.borderColor, scheme.surface
+                    )
                     let borderInnerRatio = ColorContrast.contrastRatio(
-                        colors.borderColor, colors.effectiveBackground)
+                        colors.borderColor, colors.effectiveBackground
+                    )
                     XCTAssertGreaterThanOrEqual(textRatio, 4.45, "\(tag) text \(textRatio)")
                     XCTAssertGreaterThanOrEqual(iconRatio, 2.95, "\(tag) icon \(iconRatio)")
                     XCTAssertGreaterThanOrEqual(
-                        borderSurfaceRatio, 2.95, "\(tag) border/surface \(borderSurfaceRatio)")
+                        borderSurfaceRatio, 2.95, "\(tag) border/surface \(borderSurfaceRatio)"
+                    )
                     XCTAssertGreaterThanOrEqual(
-                        borderInnerRatio, 2.95, "\(tag) border/inner \(borderInnerRatio)")
+                        borderInnerRatio, 2.95, "\(tag) border/inner \(borderInnerRatio)"
+                    )
                 }
             }
         }
     }
 
-#if canImport(UIKit)
-    func testRadarMarkerClassificationAndSummaryExposeFriendAndBlockedStatus() {
-        let friendId = UUID()
-        let blockedId = UUID()
-        let residentId = UUID()
-        let bothId = UUID()
-        let friends: Set<UUID> = [friendId, bothId]
-        let muted: Set<UUID> = [blockedId, bothId]
+    #if canImport(UIKit)
+        func testRadarMarkerClassificationAndSummaryExposeFriendAndBlockedStatus() {
+            let friendId = UUID()
+            let blockedId = UUID()
+            let residentId = UUID()
+            let bothId = UUID()
+            let friends: Set<UUID> = [friendId, bothId]
+            let muted: Set<UUID> = [blockedId, bothId]
 
-        XCTAssertEqual(
-            RadarAccessibility.resolveMarkerKind(
-                avatarId: friendId, friendIds: friends, mutedIds: muted),
-            .friend)
-        XCTAssertEqual(
-            RadarAccessibility.resolveMarkerKind(
-                avatarId: blockedId, friendIds: friends, mutedIds: muted),
-            .blocked)
-        XCTAssertEqual(
-            RadarAccessibility.resolveMarkerKind(
-                avatarId: residentId, friendIds: friends, mutedIds: muted),
-            .resident)
-        // Blocked takes precedence over friend.
-        XCTAssertEqual(
-            RadarAccessibility.resolveMarkerKind(
-                avatarId: bothId, friendIds: friends, mutedIds: muted),
-            .blocked)
-        XCTAssertEqual(RadarMarkerKind.friend.shapeName, "Diamond")
-        XCTAssertEqual(RadarMarkerKind.resident.shapeName, "Circle")
-        XCTAssertEqual(RadarMarkerKind.blocked.shapeName, "Crossed square")
-        XCTAssertTrue(RadarAccessibility.shapeLegendLabel.contains("Diamond is Friend"))
+            XCTAssertEqual(
+                RadarAccessibility.resolveMarkerKind(
+                    avatarId: friendId, friendIds: friends, mutedIds: muted
+                ),
+                .friend
+            )
+            XCTAssertEqual(
+                RadarAccessibility.resolveMarkerKind(
+                    avatarId: blockedId, friendIds: friends, mutedIds: muted
+                ),
+                .blocked
+            )
+            XCTAssertEqual(
+                RadarAccessibility.resolveMarkerKind(
+                    avatarId: residentId, friendIds: friends, mutedIds: muted
+                ),
+                .resident
+            )
+            // Blocked takes precedence over friend.
+            XCTAssertEqual(
+                RadarAccessibility.resolveMarkerKind(
+                    avatarId: bothId, friendIds: friends, mutedIds: muted
+                ),
+                .blocked
+            )
+            XCTAssertEqual(RadarMarkerKind.friend.shapeName, "Diamond")
+            XCTAssertEqual(RadarMarkerKind.resident.shapeName, "Circle")
+            XCTAssertEqual(RadarMarkerKind.blocked.shapeName, "Crossed square")
+            XCTAssertTrue(RadarAccessibility.shapeLegendLabel.contains("Diamond is Friend"))
 
-        let avatars = [
-            RadarAvatar(x: 128, y: 140, z: 25, distance: nil, id: friendId),
-            RadarAvatar(x: 148, y: 128, z: 25, distance: nil, id: blockedId),
-            RadarAvatar(x: 128, y: 98, z: 25, distance: nil, id: residentId),
-        ]
-        let summary = RadarAccessibility.summarizeRadar(
-            avatars: avatars,
-            selfPosition: (x: 128, y: 128, z: 25),
-            friendIds: friends,
-            mutedIds: muted)
-        XCTAssertTrue(summary.contains("1 friend"), summary)
-        XCTAssertTrue(summary.contains("1 blocked"), summary)
-        XCTAssertTrue(summary.contains("nearest 12 meters North"), summary)
-        XCTAssertFalse(summary.contains("["), summary)
-    }
-#endif
+            let avatars = [
+                RadarAvatar(x: 128, y: 140, z: 25, distance: nil, id: friendId),
+                RadarAvatar(x: 148, y: 128, z: 25, distance: nil, id: blockedId),
+                RadarAvatar(x: 128, y: 98, z: 25, distance: nil, id: residentId),
+            ]
+            let summary = RadarAccessibility.summarizeRadar(
+                avatars: avatars,
+                selfPosition: (x: 128, y: 128, z: 25),
+                friendIds: friends,
+                mutedIds: muted
+            )
+            XCTAssertTrue(summary.contains("1 friend"), summary)
+            XCTAssertTrue(summary.contains("1 blocked"), summary)
+            XCTAssertTrue(summary.contains("nearest 12 meters North"), summary)
+            XCTAssertFalse(summary.contains("["), summary)
+        }
+    #endif
 }

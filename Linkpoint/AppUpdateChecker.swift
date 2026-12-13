@@ -26,7 +26,7 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Thin URLSession wrapper over the iTunes Lookup API for this
@@ -34,7 +34,6 @@ import FoundationNetworking
 /// `.invalid` lookup result, never an exception escaping to the
 /// caller.
 struct AppUpdateChecker {
-
     /// The lookup endpoint for this bundle. Built from the live
     /// bundle identifier so the check follows the bundle id.
     static func lookupURL(bundleId: String = Bundle.main.bundleIdentifier ?? "app.linkpoint.viewer") -> URL? {
@@ -56,7 +55,7 @@ struct AppUpdateChecker {
         do {
             let (data, response) = try await URLSession.shared.data(from: url)
             guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode),
+                  (200 ..< 300).contains(http.statusCode),
                   let body = String(data: data, encoding: .utf8)
             else {
                 return .invalid

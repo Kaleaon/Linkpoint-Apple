@@ -2,9 +2,9 @@ import Foundation
 import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests for the decomposed `@MainActor @Observable` domain stores,
@@ -12,7 +12,6 @@ import XCTest
 /// `.pendingBase` capability gateways.
 @MainActor
 final class DomainStoresAndFlowBridgeTests: XCTestCase {
-
     // MARK: - FlowBridge & FlowSubscriptionBag
 
     func testFlowBridgeCollectsAsyncStreamAndCancelsDeterministically() async {
@@ -256,6 +255,7 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
             func pushRecordingConsent(_ consent: Bool, hasSession: Bool) -> RecordingConsentPushResult {
                 hasSession ? .pushed : .noSession
             }
+
             func nearbyRecordingConsent(hasSession: Bool) -> [NearbyAvatarConsent] { [] }
         }
 

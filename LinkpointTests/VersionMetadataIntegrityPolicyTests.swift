@@ -2,9 +2,9 @@
 // integrity. UNVERIFIED-ON-APPLE (no Xcode here).
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class VersionMetadataIntegrityPolicyTests: XCTestCase {
@@ -52,7 +52,8 @@ final class VersionMetadataIntegrityPolicyTests: XCTestCase {
             plistShort: P.shortVersionPlistValue,
             plistBuild: P.buildPlistValue,
             marketingVersions: ["2.0.0", "2.0.1"],
-            buildNumbers: ["1", "2"])
+            buildNumbers: ["1", "2"]
+        )
         XCTAssertEqual(issues,
                        [.marketingVersionDisagreement,
                         .buildNumberDisagreement])

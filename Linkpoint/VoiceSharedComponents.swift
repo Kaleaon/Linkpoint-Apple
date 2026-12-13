@@ -48,7 +48,7 @@ struct VoiceProcessingSectionView<TrailingContent: View>: View {
                     get: { Float(voiceStore.voiceProcessingSettings.noiseSuppressionLevel) },
                     set: { voiceStore.setNoiseSuppressionLevel(Int($0.rounded())) }
                 ),
-                range: Float(VoiceProcessingSettingsValue.nsNone)...Float(VoiceProcessingSettingsValue.nsVeryHigh),
+                range: Float(VoiceProcessingSettingsValue.nsNone) ... Float(VoiceProcessingSettingsValue.nsVeryHigh),
                 unit: .integer,
                 step: 1,
                 formattedValueOverride: voiceStore.voiceProcessingSettings.noiseSuppressionName
@@ -244,7 +244,7 @@ struct VoiceParticipantRowView: View {
             AccessibleLabeledSlider(
                 label: "Volume",
                 value: gainBinding,
-                range: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
+                range: VoiceSpeakerGain.minGain ... VoiceSpeakerGain.maxGain,
                 step: 0.05,
                 accessibilityLabelOverride: "Volume for \(row.displayName)",
                 formatValue: { "\(VoiceSpeakerGain.percent(for: $0))%" }

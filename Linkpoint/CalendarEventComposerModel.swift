@@ -4,10 +4,10 @@
 
 import Foundation
 #if canImport(CoreTransferable)
-import CoreTransferable
+    import CoreTransferable
 #endif
 #if canImport(UniformTypeIdentifiers)
-import UniformTypeIdentifiers
+    import UniformTypeIdentifiers
 #endif
 
 /// Standalone calendar invite draft composed by the user and exported as an
@@ -109,39 +109,39 @@ struct CalendarEventDraft: Equatable, Sendable {
 }
 
 #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
-/// Lazy `Transferable` wrapper for exporting a `CalendarEventDraft` as an
-/// RFC 5545 `.ics` file via native iOS `ShareLink`.
-struct CalendarEventIcsTransferable: Transferable, Sendable, Equatable {
-    let draft: CalendarEventDraft
+    /// Lazy `Transferable` wrapper for exporting a `CalendarEventDraft` as an
+    /// RFC 5545 `.ics` file via native iOS `ShareLink`.
+    struct CalendarEventIcsTransferable: Transferable, Sendable, Equatable {
+        let draft: CalendarEventDraft
 
-    var canExport: Bool {
-        draft.canExport
-    }
-
-    var suggestedFileName: String {
-        draft.suggestedFileName
-    }
-
-    func writeTemporaryIcsFile(
-        now: Date = Date(),
-        directory: URL = FileManager.default.temporaryDirectory
-    ) throws -> URL {
-        guard let text = draft.buildIcs(now: now) else {
-            throw GroupNoticeIcsExportError.unbuildableEvent
+        var canExport: Bool {
+            draft.canExport
         }
-        let url = directory.appendingPathComponent(draft.suggestedFileName)
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        return url
-    }
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .calendarEvent) { item in
-            let url = try item.writeTemporaryIcsFile()
-            return SentTransferredFile(url)
+        var suggestedFileName: String {
+            draft.suggestedFileName
         }
-        .suggestedFileName { item in
-            item.suggestedFileName
+
+        func writeTemporaryIcsFile(
+            now: Date = Date(),
+            directory: URL = FileManager.default.temporaryDirectory
+        ) throws -> URL {
+            guard let text = draft.buildIcs(now: now) else {
+                throw GroupNoticeIcsExportError.unbuildableEvent
+            }
+            let url = directory.appendingPathComponent(draft.suggestedFileName)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(exportedContentType: .calendarEvent) { item in
+                let url = try item.writeTemporaryIcsFile()
+                return SentTransferredFile(url)
+            }
+            .suggestedFileName { item in
+                item.suggestedFileName
+            }
         }
     }
-}
 #endif

@@ -81,6 +81,7 @@ enum CameraSnapPreset: String, CaseIterable, Equatable {
         case .right: return -Float.pi / 2
         }
     }
+
     var pitchRad: Float {
         switch self {
         case .behind: return CameraRigCouplingPolicy.defaultPitch
@@ -89,6 +90,7 @@ enum CameraSnapPreset: String, CaseIterable, Equatable {
         case .overhead: return 1.15
         }
     }
+
     var distanceMeters: Float {
         switch self {
         case .behind: return CameraRigCouplingPolicy.defaultDistance
@@ -98,6 +100,7 @@ enum CameraSnapPreset: String, CaseIterable, Equatable {
         case .overhead: return 12.0
         }
     }
+
     var decouplesAvatar: Bool {
         switch self {
         case .front, .left, .right: return true
@@ -135,8 +138,9 @@ struct CameraSnapAngle: Equatable {
             yawOffsetRad: CameraRigCouplingPolicy.wrapAngle(yaw),
             pitchRad: min(max(pitch, -0.45), 1.42),
             distanceMeters: min(max(dist, CameraRigCouplingPolicy.minDistance),
-                                 CameraRigCouplingPolicy.maxDistance),
-            decouplesAvatar: decouples)
+                                CameraRigCouplingPolicy.maxDistance),
+            decouplesAvatar: decouples
+        )
     }
 }
 
@@ -177,6 +181,7 @@ struct CameraRigCouplingState: Equatable {
             }
         }
     }
+
     var yaw: Float = 0
     var pitch: Float = CameraRigCouplingPolicy.defaultPitch
     var distance: Float = CameraRigCouplingPolicy.defaultDistance
@@ -227,7 +232,8 @@ struct CameraRigCouplingState: Equatable {
             freeOffset = CameraRigOffset(
                 x: freeOffset.x + rightX * deltaRight,
                 y: freeOffset.y + rightY * deltaRight,
-                z: freeOffset.z + deltaUp)
+                z: freeOffset.z + deltaUp
+            )
         } else {
             // One gain for all modes: drag up (deltaY < 0) looks up.
             orbit(deltaYaw: -deltaX * 0.006, deltaPitch: -deltaY * 0.004)
@@ -351,7 +357,8 @@ struct CameraRigCouplingState: Equatable {
             distanceMeters: min(max(distance,
                                     CameraRigCouplingPolicy.minDistance),
                                 CameraRigCouplingPolicy.maxDistance),
-            decouplesAvatar: !mode.couplesAvatarHeading)
+            decouplesAvatar: !mode.couplesAvatarHeading
+        )
     }
 
     /// Pan in cameraPan (entering it converts pitch via the mode
@@ -366,7 +373,8 @@ struct CameraRigCouplingState: Equatable {
         freeOffset = CameraRigOffset(
             x: freeOffset.x + rightX * deltaRight,
             y: freeOffset.y + rightY * deltaRight,
-            z: freeOffset.z + deltaUp)
+            z: freeOffset.z + deltaUp
+        )
     }
 
     /// Raw copy (Android copyFrom analogue): no pitch conversion.

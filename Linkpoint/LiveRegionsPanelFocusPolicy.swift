@@ -202,7 +202,8 @@ final class LiveRegionChatCoalescer {
         }
         if chatEntries.count == snapshot.count {
             return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
-                entries: chatEntries)
+                entries: chatEntries
+            )
         }
         let groupItems: [(GroupChatEntry, String?)] = snapshot.compactMap {
             if case .group(let entry, let name) = $0 { return (entry, name) }
@@ -216,7 +217,8 @@ final class LiveRegionChatCoalescer {
                 }
             }
             return LiveRegionsPanelFocusPolicy.formatCoalescedGroupChatAnnouncement(
-                entries: groupItems.map(\.0), groupNames: names)
+                entries: groupItems.map(\.0), groupNames: names
+            )
         }
         switch snapshot[snapshot.count - 1] {
         case .chat(let entry):
@@ -248,19 +250,22 @@ enum AutoPilotAnnouncementHelper {
             return AutoPilotTransitionSnapshot(
                 key: "autopilot:idle", active: false,
                 activeAnnouncement: nil,
-                stoppedAnnouncement: "Auto-Pilot stopped")
+                stoppedAnnouncement: "Auto-Pilot stopped"
+            )
         case .following(let targetId, let targetName, _):
             return AutoPilotTransitionSnapshot(
                 key: "autopilot:following:\(targetId.uuidString.lowercased())",
                 active: true,
                 activeAnnouncement: "Following \(targetName)",
-                stoppedAnnouncement: "Auto-Pilot stopped")
+                stoppedAnnouncement: "Auto-Pilot stopped"
+            )
         case .walkingTo(let label, let targetX, let targetY, _, _):
             return AutoPilotTransitionSnapshot(
                 key: "autopilot:walking:\(label):\(Int(targetX.rounded())):\(Int(targetY.rounded()))",
                 active: true,
                 activeAnnouncement: "Walking to \(label)",
-                stoppedAnnouncement: "Arrived at \(label)")
+                stoppedAnnouncement: "Arrived at \(label)"
+            )
         }
     }
 
@@ -286,7 +291,8 @@ enum AutoPilotAnnouncementHelper {
             key: "waypoint:\(destLabel):\(Int(waypointX.rounded())):\(Int(waypointY.rounded()))",
             active: true,
             activeAnnouncement: "Walking to waypoint \(destLabel)",
-            stoppedAnnouncement: "Waypoint navigation ended")
+            stoppedAnnouncement: "Waypoint navigation ended"
+        )
     }
 }
 
@@ -348,7 +354,8 @@ final class McpApprovalExpiryTracker {
         }
         warned = true
         return McpHudAnnouncementDefaults.formatExpiryWarningAnnouncement(
-            toolTitle: toolTitle, remainingSec: remainingSec)
+            toolTitle: toolTitle, remainingSec: remainingSec
+        )
     }
 }
 

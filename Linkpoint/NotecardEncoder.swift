@@ -76,7 +76,6 @@ import Foundation
 /// upload verb exists for it on iOS (D354.1). Callers must not assume
 /// an upload follows — there is no `saveNotecardText` to call yet.
 enum NotecardEncoder {
-
     static func encodeLindenTextV2(_ plainText: String) -> Data {
         let normalized = plainText
             .replacingOccurrences(of: "\r\n", with: "\n")

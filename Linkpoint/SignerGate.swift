@@ -70,7 +70,6 @@ import Foundation
 /// certificates is platform work for the future path that needs it;
 /// no such reader exists today because no such path exists.
 enum SignerGate {
-
     /// Lower-case hex SHA-256 of `bytes` — the same digest Android's
     /// `UpdateSigner.sha256Hex` produces (`MessageDigest` SHA-256,
     /// `"%02x"` per byte).

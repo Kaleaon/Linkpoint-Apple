@@ -11,8 +11,8 @@ name: Appetize package
 #
 # On pushes to main / workflow_dispatch, if the optional repository secret
 # APPETIZE_API_TOKEN is set (and, to update an existing app instead of creating
-# a new one, APPETIZE_PUBLIC_KEY), the final step also uploads the zip to
-# Appetize via its REST API.
+# a new one, APPETIZE_PUBLIC_KEY), a dedicated upload job also uploads the zip
+# to Appetize via its REST API.
 
 on:
   workflow_dispatch:
@@ -34,14 +34,11 @@ on:
       - "materials/**"
       - ".github/workflows/appetize.yml"
   pull_request:
-    paths:
-      - "Linkpoint/**"
-      - "LinkpointTests/**"
-      - "Package.swift"
-      - "linkpoint-base.rev"
-      - "scripts/**"
-      - "materials/**"
-      - ".github/workflows/appetize.yml"
+
+permissions:
+  contents: read
+
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -51,10 +48,66 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  detect-changes:
+    name: Detect relevant changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      should_build: ${{ steps.filter.outputs.should_build }}
+    steps:
+      - name: Check out Linkpoint-Apple
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Determine whether macOS build is required
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            echo "Non-PR event (${EVENT_NAME}); running full macOS build and tests."
+            echo "should_build=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          CHANGED_FILES=$(git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")
+          echo "Changed files in pull request:"
+          if [ -n "${CHANGED_FILES}" ]; then
+            printf '%s\n' "${CHANGED_FILES}"
+          else
+            echo "(none)"
+          fi
+
+          should_build="false"
+          if [ -n "${CHANGED_FILES}" ]; then
+            while IFS= read -r file; do
+              case "${file}" in
+                Linkpoint/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
+                  should_build="true"
+                  break
+                  ;;
+              esac
+            done <<< "${CHANGED_FILES}"
+          fi
+
+          echo "should_build=${should_build}"
+          echo "should_build=${should_build}" >> "${GITHUB_OUTPUT}"
+
   package:
     name: Build simulator .app, run tests, and zip for Appetize
+    needs: detect-changes
+    if: needs.detect-changes.outputs.should_build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Check out Linkpoint-Apple
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -293,13 +346,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  upload:
+    name: Upload to Appetize
+    needs: package
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Download Appetize zip artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linkpoint-appetize
+          path: build-appetize
+
       - name: Upload to Appetize (only on main / workflow_dispatch when APPETIZE_API_TOKEN is set)
         # NOTE: no `if: ${{ secrets... }}` here — the secrets context is not
         # allowed in an if conditional and GitHub rejects the whole workflow
         # at startup (run #1, 2026-12-01: completed/failure with 0 jobs).
         # The guard lives in the shell instead.
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
-        working-directory: Linkpoint-Apple
         env:
           APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
           APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
@@ -325,6 +390,42 @@ jobs:
             i=$((i + 1))
           done
           printf 'user = "%s:"\n' "$ESCAPED_TOKEN" | \
-            curl --config - --fail-with-body --location --request POST "$URL" \
+            curl --config - --fail-with-body --request POST "$URL" \
               --form "file=@build-appetize/Linkpoint.appetize.zip" \
               --form "platform=ios"
+
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [detect-changes, package]
+    if: always()
+    steps:
+      - name: Verify required checks
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          SHOULD_BUILD: ${{ needs.detect-changes.outputs.should_build }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+        run: |
+          set -euo pipefail
+          echo "detect-changes result: ${DETECT_RESULT} (should_build=${SHOULD_BUILD})"
+          echo "package result: ${PACKAGE_RESULT}"
+
+          if [ "${DETECT_RESULT}" != "success" ]; then
+            echo "::error::detect-changes did not succeed (${DETECT_RESULT})."
+            exit 1
+          fi
+
+          if [ "${SHOULD_BUILD}" = "false" ] && [ "${PACKAGE_RESULT}" = "skipped" ]; then
+            echo "No build-impacting files changed; package job intentionally skipped."
+            exit 0
+          fi
+
+          if [ "${PACKAGE_RESULT}" = "success" ]; then
+            echo "package job succeeded."
+            exit 0
+          fi
+
+          echo "::error::package job did not succeed (${PACKAGE_RESULT})."
+          exit 1

@@ -104,7 +104,8 @@ enum SitLatchPauseHandoverPolicy {
             pendingUntilMs = now &+ sitTransitionGraceMs
             standUpLatchUntilMs = 0
             sitOnGroundLatchUntilMs = Self.latchDeadline(
-                now: now, durationMs: sitOnGroundLatchMs)
+                now: now, durationMs: sitOnGroundLatchMs
+            )
             pendingRequestDeadlineMs = nil
             isSeated = true
             isGroundSitting = true
@@ -116,7 +117,8 @@ enum SitLatchPauseHandoverPolicy {
             pendingUntilMs = now &+ sitTransitionGraceMs
             sitOnGroundLatchUntilMs = 0
             standUpLatchUntilMs = Self.latchDeadline(
-                now: now, durationMs: standUpLatchMs)
+                now: now, durationMs: standUpLatchMs
+            )
             pendingRequestDeadlineMs = nil
             isSeated = false
             isGroundSitting = false

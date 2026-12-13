@@ -194,22 +194,30 @@ struct ContentView: View {
     @ViewBuilder
     private func connectedShell(for session: ConnectedSession) -> some View {
         if DockedLayoutFlag.isEnabled() {
-            SessionShellContainer(onOpenGroupTarget: {
-                dockedGroupTargetTrigger &+= 1
-            }) {
-                DockedSessionHost(
-                    session: session,
-                    layoutPackKey: renderingSettingsStore.appearanceLayoutKey,
-                    groupTargetTrigger: dockedGroupTargetTrigger)
-            }
+            SessionShellContainer(
+                onOpenGroupTarget: {
+                    dockedGroupTargetTrigger &+= 1
+                },
+                content: {
+                    DockedSessionHost(
+                        session: session,
+                        layoutPackKey: renderingSettingsStore.appearanceLayoutKey,
+                        groupTargetTrigger: dockedGroupTargetTrigger
+                    )
+                }
+            )
         } else {
-            SessionShellContainer(onOpenGroupTarget: {
-                shellGroupTargetTrigger &+= 1
-            }) {
-                SessionShellHost(
-                    session: session,
-                    groupTargetTrigger: shellGroupTargetTrigger)
-            }
+            SessionShellContainer(
+                onOpenGroupTarget: {
+                    shellGroupTargetTrigger &+= 1
+                },
+                content: {
+                    SessionShellHost(
+                        session: session,
+                        groupTargetTrigger: shellGroupTargetTrigger
+                    )
+                }
+            )
         }
     }
 }
@@ -483,7 +491,7 @@ struct SessionShellContainer<Content: View>: View {
                     set: { showing in if !showing { teleportStore.dismissPendingTeleport() } }
                 ),
                 presenting: teleportStore.pendingTeleportPrompt
-            ) { dest in
+            ) { _ in
                 Button("Cancel", role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                 }
@@ -718,7 +726,8 @@ struct DockedSessionHost: View {
         let window = DockedSessionWindow(
             initialState: DockedSessionWindow.loadLayoutState(
                 packKey: layoutPackKey,
-                viewport: LpViewport(widthPx: 390, heightPx: 844)),
+                viewport: LpViewport(widthPx: 390, heightPx: 844)
+            ),
             panelBuilders: Self.panelBuilders(session: session),
             onStateChange: {
                 DockedSessionWindow.saveLayoutState($0)
@@ -739,43 +748,43 @@ struct DockedSessionHost: View {
             DockedSessionView(window: window)
         }
         .linkpointScreenSurface()
-            .onChange(of: renderingSettingsStore.appearanceLayoutKey) { _, key in
-                // O5: the one handler (D-O5-5) — every pack change
-                // (Appearance sheet tile, header quick-switcher)
-                // flows through bridge.setLayout, which publishes
-                // appearanceLayoutKey; the live docked window
-                // follows by switching packs (the geometry half),
-                // while the theme re-resolves from the same key.
-                // switchPack no-ops when the key is already
-                // current, so this cannot loop. The tabbed window
-                // has no host, so the same tap is theme-only there
-                // (V-O5-10); the login window never builds a host
-                // (D-O5-11).
-                if key != window.state.packKey {
-                    _ = window.switchPack(key)
-                }
+        .onChange(of: renderingSettingsStore.appearanceLayoutKey) { _, key in
+            // O5: the one handler (D-O5-5) — every pack change
+            // (Appearance sheet tile, header quick-switcher)
+            // flows through bridge.setLayout, which publishes
+            // appearanceLayoutKey; the live docked window
+            // follows by switching packs (the geometry half),
+            // while the theme re-resolves from the same key.
+            // switchPack no-ops when the key is already
+            // current, so this cannot loop. The tabbed window
+            // has no host, so the same tap is theme-only there
+            // (V-O5-10); the login window never builds a host
+            // (D-O5-11).
+            if key != window.state.packKey {
+                _ = window.switchPack(key)
             }
-            .onChange(of: socialChatStore.imTargetPartner?.id) { _, targetId in
-                if targetId != nil {
-                    window.raisePanel("chat.im")
-                }
+        }
+        .onChange(of: socialChatStore.imTargetPartner?.id) { _, targetId in
+            if targetId != nil {
+                window.raisePanel("chat.im")
             }
-            .onChange(of: groupTargetTrigger) { _, _ in
-                window.raiseGroups()
+        }
+        .onChange(of: groupTargetTrigger) { _, _ in
+            window.raiseGroups()
+        }
+        .onChange(of: socialChatStore.imTarget) { _, target in
+            if target != nil {
+                window.chatMode = .im
+                window.raisePanel("chat")
             }
-            .onChange(of: socialChatStore.imTarget) { _, target in
-                if target != nil {
-                    window.chatMode = .im
-                    window.raisePanel("chat")
-                }
-            }
-            .sheet(item: Binding(
-                get: { socialChatStore.profileTarget },
-                set: { target in if target == nil { socialChatStore.dismissProfile() } }
-            )) { target in
-                ResidentProfileSheet(target: target)
-                    .linkpointScreenSurface()
-            }
+        }
+        .sheet(item: Binding(
+            get: { socialChatStore.profileTarget },
+            set: { target in if target == nil { socialChatStore.dismissProfile() } }
+        )) { target in
+            ResidentProfileSheet(target: target)
+                .linkpointScreenSurface()
+        }
     }
 
     /// The builders map (the `Main.kt:2892` step, iOS form):
@@ -1304,7 +1313,7 @@ private struct SessionToolHubSheetView: View {
         let subtitle: String
         let systemImage: String
         let tool: SessionToolSheet
-        var accessibilityId: String? = nil
+        var accessibilityId: String?
 
         var id: String { tool.id }
     }
@@ -1487,6 +1496,7 @@ private struct IdentifiableNotificationRecord: Identifiable {
     let record: NotificationRecord
     var id: String { record.id }
 }
+
 // MARK: - Categorized Settings Hub
 
 private enum SettingsHubSheet: String, Identifiable {

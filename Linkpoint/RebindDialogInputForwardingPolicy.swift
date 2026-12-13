@@ -70,7 +70,6 @@
 import Foundation
 
 enum RebindDialogInputForwardingPolicy {
-
     // MARK: - Vocabulary
 
     /// What is on screen when the input arrives. iOS has one
@@ -274,6 +273,7 @@ enum RebindDialogInputForwardingPolicy {
         isFirstResponder
             && shouldClearListenerOnRestore(
                 currentOwner: currentOwner,
-                restoringOwner: disappearingOwner)
+                restoringOwner: disappearingOwner
+            )
     }
 }

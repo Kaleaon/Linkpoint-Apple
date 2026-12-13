@@ -4,16 +4,15 @@
 // and `WorldRenderBackendResolver`.
 
 import Foundation
-import XCTest
 import simd
+import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class WorldRenderEngineTests: XCTestCase {
-
     // MARK: - Camera Pose & Projection Math
 
     func testFollowCameraPoseBehindAvatar() {
@@ -74,8 +73,8 @@ final class WorldRenderEngineTests: XCTestCase {
         let vp = simd_mul(proj, view)
         let invVp = simd_inverse(vp)
 
-        for col in 0..<4 {
-            for row in 0..<4 {
+        for col in 0 ..< 4 {
+            for row in 0 ..< 4 {
                 XCTAssertTrue(vp[col][row].isFinite)
                 XCTAssertTrue(invVp[col][row].isFinite)
             }
@@ -492,8 +491,8 @@ final class WorldRenderEngineTests: XCTestCase {
 
     func testHeightfieldTerrainSamplesAndBuildsDynamicElevations() throws {
         var heights = [Float](repeating: 20.0, count: 16)
-        for y in 0..<4 {
-            for x in 0..<4 {
+        for y in 0 ..< 4 {
+            for x in 0 ..< 4 {
                 heights[y * 4 + x] = 20.0 + Float(x) * 2.0 + Float(y) * 4.0
             }
         }

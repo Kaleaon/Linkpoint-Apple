@@ -2,9 +2,9 @@
 // UploadedCpuEvictionPolicy. Apple proof pending (no Xcode).
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class UploadedCpuEvictionPolicyTests: XCTestCase {
@@ -42,15 +42,18 @@ final class UploadedCpuEvictionPolicyTests: XCTestCase {
             pinned: false, present: true, keepCpuFacesForSkinning: true,
             cpuBytes: 100, packedBytes: 50, poolBytes: 150,
             maxGeometryPoolBytes: P.defaultMaxGeometryPoolBytes,
-            maxRiggedGeometryPoolBytes: P.defaultMaxRiggedGeometryPoolBytes)
+            maxRiggedGeometryPoolBytes: P.defaultMaxRiggedGeometryPoolBytes
+        )
         XCTAssertEqual(kept, .keptCpuFaces(
             poolBytes: 100,
-            evictOthersToCap: P.defaultMaxRiggedGeometryPoolBytes))
+            evictOthersToCap: P.defaultMaxRiggedGeometryPoolBytes
+        ))
         XCTAssertEqual(P.consumeGeometry(
             pinned: true, present: true, keepCpuFacesForSkinning: false,
             cpuBytes: 1, packedBytes: 1, poolBytes: 2,
-            maxGeometryPoolBytes: 96, maxRiggedGeometryPoolBytes: 24),
-            .refused)
+            maxGeometryPoolBytes: 96, maxRiggedGeometryPoolBytes: 24
+        ),
+        .refused)
     }
 
     func testReadyQueueEvictsLowestExcludingNew() {
@@ -70,8 +73,8 @@ final class UploadedCpuEvictionPolicyTests: XCTestCase {
         XCTAssertFalse(P.dispatchBlocked(readyBytes: 31, maxReady: 32))
         XCTAssertTrue(P.shouldFlipRows(width: 2, height: 2, level0Bytes: 16))
         XCTAssertFalse(P.shouldFlipRows(width: 2, height: 1, level0Bytes: 8))
-        XCTAssertEqual(P.flippedRows([1,2,3,4, 5,6,7,8], width: 1, height: 2),
-                       [5,6,7,8, 1,2,3,4])
+        XCTAssertEqual(P.flippedRows([1, 2, 3, 4, 5, 6, 7, 8], width: 1, height: 2),
+                       [5, 6, 7, 8, 1, 2, 3, 4])
     }
 
     func testRiggedFillRules() {

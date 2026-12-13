@@ -190,7 +190,8 @@ enum InventoryRecentGivePolicy {
                             query: String = "",
                             sortOrder: InventoryItemSortOrder = .newestFirst) -> [InventoryItemInfo] {
         guard let cutoff = window.cutoffEpochSec(
-            nowEpochSec: nowEpochSec, loginEpochSec: loginEpochSec) else {
+            nowEpochSec: nowEpochSec, loginEpochSec: loginEpochSec
+        ) else {
             return []
         }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class JoinWebViewNavigationPolicyTests: XCTestCase {
-
     // MARK: - HTTPS + Allowed Host Validation
 
     func testAllowsHttpsOnAllowedRootAndSubdomainHosts() throws {
@@ -145,10 +144,10 @@ final class JoinWebViewNavigationPolicyTests: XCTestCase {
         let bridgeURL = try XCTUnwrap(URL(string: "secondlife:///app/floaterjoin/join/alice/secret"))
         let blockedFrames: [(Bool, Bool?)] = [
             (false, false), // subframe navigating itself
-            (false, true),  // subframe targeting _top
-            (true, false),  // main frame targeting a subframe
-            (true, nil),    // target="_blank" (nil targetFrame)
-            (false, nil),   // subframe target="_blank"
+            (false, true), // subframe targeting _top
+            (true, false), // main frame targeting a subframe
+            (true, nil), // target="_blank" (nil targetFrame)
+            (false, nil), // subframe target="_blank"
         ]
 
         for (sourceIsMain, targetIsMain) in blockedFrames {

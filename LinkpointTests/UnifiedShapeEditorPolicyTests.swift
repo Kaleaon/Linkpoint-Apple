@@ -7,13 +7,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class UnifiedShapeEditorPolicyTests: XCTestCase {
-
     private func slider(
         id: Int, label: String, category: String = "Body",
         typeCode: Int = 0, sex: SliderSex = .unisex,
@@ -23,9 +22,12 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
             wearable: WearableSliderSpec(
                 spec: ShapeSliderSpec(
                     id: id, paramIndex: paramIndex,
-                    label: label, category: category),
-                wearableTypeCode: typeCode),
-            sex: sex)
+                    label: label, category: category
+                ),
+                wearableTypeCode: typeCode
+            ),
+            sex: sex
+        )
     }
 
     private var catalog: [SexTaggedSlider] {
@@ -62,9 +64,11 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
 
     func testSexFilterKeepsUnisexAndHover() {
         let female = UnifiedShapeEditorPolicy.filterForSex(
-            catalog, isMale: false).map { $0.spec.id }
+            catalog, isMale: false
+        ).map { $0.spec.id }
         let male = UnifiedShapeEditorPolicy.filterForSex(
-            catalog, isMale: true).map { $0.spec.id }
+            catalog, isMale: true
+        ).map { $0.spec.id }
         XCTAssertTrue(female.contains(507))
         XCTAssertFalse(female.contains(650))
         XCTAssertTrue(male.contains(650))
@@ -78,22 +82,26 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
     func testVisibleSlidersKeyedBySlotCategoryQuerySex() {
         let body = UnifiedShapeEditorPolicy.visibleSliders(
             slotCode: 0, category: "Body", query: "",
-            isMale: false, in: catalog).map { $0.spec.id }
+            isMale: false, in: catalog
+        ).map { $0.spec.id }
         XCTAssertEqual(body, [33, 11001])
         // Query searches whole slot, ignoring category.
         let found = UnifiedShapeEditorPolicy.visibleSliders(
             slotCode: 0, category: "Body", query: "breast",
-            isMale: false, in: catalog).map { $0.spec.id }
+            isMale: false, in: catalog
+        ).map { $0.spec.id }
         XCTAssertEqual(found, [507])
         // Male query never surfaces female-only slider.
         let none = UnifiedShapeEditorPolicy.visibleSliders(
             slotCode: 0, category: "Torso", query: "breast",
-            isMale: true, in: catalog)
+            isMale: true, in: catalog
+        )
         XCTAssertTrue(none.isEmpty)
         // Non-shape slot ignores category, no stale shape.
         let skin = UnifiedShapeEditorPolicy.visibleSliders(
             slotCode: 1, category: "Body", query: "",
-            isMale: true, in: catalog).map { $0.spec.id }
+            isMale: true, in: catalog
+        ).map { $0.spec.id }
         XCTAssertEqual(skin, [900])
     }
 
@@ -101,14 +109,17 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
         let grouped = UnifiedShapeEditorPolicy
             .visibleGroupedSliders(
                 slotCode: 0, category: "Torso", query: "",
-                isMale: true, in: catalog)
+                isMale: true, in: catalog
+            )
         XCTAssertEqual(grouped.map { $0.category }, ["Torso"])
         XCTAssertEqual(
-            grouped.first?.sliders.map { $0.spec.id }, [650])
+            grouped.first?.sliders.map { $0.spec.id }, [650]
+        )
         let empty = UnifiedShapeEditorPolicy
             .visibleGroupedSliders(
                 slotCode: 0, category: "Ears", query: "",
-                isMale: true, in: catalog)
+                isMale: true, in: catalog
+            )
         XCTAssertTrue(empty.isEmpty)
     }
 
@@ -134,23 +145,28 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
         let prev = PreviewHover(x: 0, y: 0, z: 0.35)
         let height = ShapeSliderSpec(
             id: 33, paramIndex: 25, label: "Height",
-            category: "Body")
+            category: "Body"
+        )
         XCTAssertEqual(UnifiedShapeEditorPolicy
             .resolvePreviewHover(
                 edited: height, params: params(hover: 255),
-                previous: prev), prev)
+                previous: prev
+            ), prev)
         let hover = ShapeSliderSpec(
             id: 11001, paramIndex: 248, label: "Hover",
-            category: "Body")
+            category: "Body"
+        )
         XCTAssertEqual(UnifiedShapeEditorPolicy
             .resolvePreviewHover(
                 edited: hover, params: params(hover: 255),
-                previous: prev).z, 2.0, accuracy: 0.001)
+                previous: prev
+            ).z, 2.0, accuracy: 0.001)
         // Reset/revert (nil) recomputes from params.
         XCTAssertEqual(UnifiedShapeEditorPolicy
             .resolvePreviewHover(
                 edited: nil, params: params(hover: 0),
-                previous: prev).z, -2.0, accuracy: 0.001)
+                previous: prev
+            ).z, -2.0, accuracy: 0.001)
         XCTAssertFalse(UnifiedShapeEditorPolicy
             .canApplyPreview(hasPreviousAppearance: false))
         XCTAssertTrue(UnifiedShapeEditorPolicy
@@ -159,47 +175,56 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
 
     func testLoadFailureBlocksInPlaceOnly() {
         let failed = WearableLoadState.loadFailed(
-            reason: "404")
+            reason: "404"
+        )
         XCTAssertFalse(UnifiedShapeEditorPolicy
             .canSaveInPlace(
                 loadState: failed, slotDirty: true,
                 canModify: true, hasRequiredCap: true,
-                saving: false, syncActive: false))
+                saving: false, syncActive: false
+            ))
         let recovery = UnifiedShapeEditorPolicy
             .loadFailureRecovery(loadState: failed)
         XCTAssertTrue(recovery.showBanner)
         XCTAssertTrue(recovery.retry)
         XCTAssertTrue(recovery.saveAsCopy)
         let loaded = WearableLoadState.loaded(
-            CanonicalWearable())
+            CanonicalWearable()
+        )
         XCTAssertTrue(UnifiedShapeEditorPolicy
             .canSaveInPlace(
                 loadState: loaded, slotDirty: true,
                 canModify: true, hasRequiredCap: true,
-                saving: false, syncActive: false))
+                saving: false, syncActive: false
+            ))
         XCTAssertFalse(UnifiedShapeEditorPolicy
             .canSaveInPlace(
                 loadState: loaded, slotDirty: true,
                 canModify: true, hasRequiredCap: true,
-                saving: false, syncActive: true))
+                saving: false, syncActive: true
+            ))
         XCTAssertFalse(UnifiedShapeEditorPolicy
             .canSaveInPlace(
                 loadState: .loading, slotDirty: true,
                 canModify: true, hasRequiredCap: true,
-                saving: false, syncActive: false))
+                saving: false, syncActive: false
+            ))
     }
 
     func testHydrationCleanOnlyAndSexNilUntilHydrated() {
         var state = UnifiedShapeEditorState()
         XCTAssertNil(state.isMale)
         state.onAppearanceUpdate(
-            revision: 1, incomingParams: params(male: 255))
+            revision: 1, incomingParams: params(male: 255)
+        )
         XCTAssertEqual(state.isMale, true)
         state.onWearableEdited(
             slotCode: 0, draft: nil,
-            nextParams: params(male: 0))
+            nextParams: params(male: 0)
+        )
         state.onAppearanceUpdate(
-            revision: 2, incomingParams: params(male: 255))
+            revision: 2, incomingParams: params(male: 255)
+        )
         // Dirty editor is never overwritten.
         XCTAssertEqual(state.isMale, false)
         XCTAssertEqual(state.lastAppearanceRevision, 1)
@@ -210,11 +235,13 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
         let saved = CanonicalWearable(name: "Mine")
         state.onWearableLoaded(
             slotCode: 0, wearable: saved,
-            syncedParams: params())
+            syncedParams: params()
+        )
         state.onWearableEdited(
             slotCode: 0,
             draft: CanonicalWearable(name: "Draft"),
-            nextParams: params(male: 255))
+            nextParams: params(male: 255)
+        )
         state.onWearableLoadFailed(slotCode: 0, reason: "x")
         XCTAssertEqual(state.savedWearables[0]?.name, "Mine")
         XCTAssertEqual(state.draftWearables[0]?.name, "Draft")
@@ -224,14 +251,17 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
     func testLoadedWhileDirtyKeepsBaseline() {
         var state = UnifiedShapeEditorState()
         state.onAppearanceUpdate(
-            revision: 1, incomingParams: params())
+            revision: 1, incomingParams: params()
+        )
         let baseline = state.baselineParams
         state.onWearableEdited(
             slotCode: 1, draft: nil,
-            nextParams: params(male: 255))
+            nextParams: params(male: 255)
+        )
         state.onWearableLoaded(
             slotCode: 0, wearable: CanonicalWearable(),
-            syncedParams: params(male: 255, hover: 255))
+            syncedParams: params(male: 255, hover: 255)
+        )
         XCTAssertEqual(state.baselineParams, baseline)
         XCTAssertTrue(state.canRevert)
     }
@@ -239,19 +269,24 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
     func testSaveOneSlotKeepsOtherDirtyBaseline() {
         var state = UnifiedShapeEditorState()
         state.onAppearanceUpdate(
-            revision: 1, incomingParams: params())
+            revision: 1, incomingParams: params()
+        )
         let baseline = state.baselineParams
         state.onWearableEdited(
-            slotCode: 0, draft: nil, nextParams: params())
+            slotCode: 0, draft: nil, nextParams: params()
+        )
         state.onWearableEdited(
             slotCode: 1, draft: nil,
-            nextParams: params(male: 255))
+            nextParams: params(male: 255)
+        )
         state.onWearableSaved(
-            slotCode: 0, saved: CanonicalWearable())
+            slotCode: 0, saved: CanonicalWearable()
+        )
         XCTAssertEqual(state.dirtySlots, [1])
         XCTAssertEqual(state.baselineParams, baseline)
         state.onWearableSaved(
-            slotCode: 1, saved: CanonicalWearable())
+            slotCode: 1, saved: CanonicalWearable()
+        )
         XCTAssertTrue(state.dirtySlots.isEmpty)
         XCTAssertEqual(state.baselineParams, state.params)
     }
@@ -259,10 +294,12 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
     func testSyncClearsDirtyOnlyOnSucceeded() {
         var state = UnifiedShapeEditorState()
         state.onAppearanceUpdate(
-            revision: 1, incomingParams: params())
+            revision: 1, incomingParams: params()
+        )
         state.onWearableEdited(
             slotCode: 0, draft: nil,
-            nextParams: params(male: 255))
+            nextParams: params(male: 255)
+        )
         // Stale success with no sync in flight: no-op.
         state.onSyncStateChanged(.succeeded)
         XCTAssertTrue(state.hasAnyDirty)
@@ -295,15 +332,18 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
         XCTAssertNil(UnifiedShapeEditorPolicy
             .resolveBaseColorTexture(
                 overridePresent: true, overrideTexture: nil,
-                materialTexture: "mat"))
+                materialTexture: "mat"
+            ))
         XCTAssertEqual(UnifiedShapeEditorPolicy
             .resolveBaseColorTexture(
                 overridePresent: false, overrideTexture: nil,
-                materialTexture: "mat"), "mat")
+                materialTexture: "mat"
+            ), "mat")
         XCTAssertEqual(UnifiedShapeEditorPolicy
             .resolveBaseColorTexture(
                 overridePresent: true, overrideTexture: "ovr",
-                materialTexture: "mat"), "ovr")
+                materialTexture: "mat"
+            ), "ovr")
         let hidden = UnifiedShapeEditorPolicy
             .hiddenClassicSlots(
                 faceTextures: ["a", nil, "b", "a"]
@@ -317,13 +357,16 @@ final class UnifiedShapeEditorPolicyTests: XCTestCase {
         let entries = [
             WornWearableEntry(
                 itemId: "a", slotCode: 10,
-                slotLabel: "Tattoo", itemName: "One"),
+                slotLabel: "Tattoo", itemName: "One"
+            ),
             WornWearableEntry(
                 itemId: "b", slotCode: 10,
-                slotLabel: "Tattoo", itemName: "Two"),
+                slotLabel: "Tattoo", itemName: "Two"
+            ),
             WornWearableEntry(
                 itemId: "a", slotCode: 10,
-                slotLabel: "Tattoo", itemName: "Dup"),
+                slotLabel: "Tattoo", itemName: "Dup"
+            ),
         ]
         let deduped = UnifiedShapeEditorPolicy
             .dedupeWornEntries(entries)

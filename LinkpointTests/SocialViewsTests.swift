@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests covering the pure-Swift social view helpers:
@@ -11,7 +11,6 @@ import XCTest
 /// - 1:1 IM partner thread grouping (`ImThreadGrouper`)
 /// - Friends and Nearby directory search & sort (`FriendsDirectory`)
 final class SocialViewsTests: XCTestCase {
-
     // MARK: - Local chat mention filtering (kind != .system)
 
     func testLocalMentionMatchesOnLocalChat() {

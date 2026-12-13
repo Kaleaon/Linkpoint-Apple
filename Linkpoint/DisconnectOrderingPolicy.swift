@@ -41,6 +41,12 @@ enum DisconnectOrderingPolicy {
         ]
     }
 
+    struct KickDecision: Equatable {
+        let cancelAutoReconnect: Bool
+        let stopBackgroundSession: Bool
+        let clearNotificationFields: Bool
+    }
+
     /// Exactly-once kick gate per generation, order-independent
     /// (notice-first or state-first, same outcome, stop once).
     /// Android tryEmit can drop the notice on a full buffer —
@@ -57,12 +63,6 @@ enum DisconnectOrderingPolicy {
             userWantsConnected = true
             lastDisconnectWasKick = false
             return generation
-        }
-
-        struct KickDecision: Equatable {
-            let cancelAutoReconnect: Bool
-            let stopBackgroundSession: Bool
-            let clearNotificationFields: Bool
         }
 
         mutating func handleKick(generation gen: Int) -> KickDecision? {
@@ -170,10 +170,16 @@ enum DisconnectOrderingPolicy {
                 self.statusText = Self.nonBlank(statusText)
                     ?? DisconnectOrderingPolicy.defaultStatusText
             }
-            if clearNowPlaying { self.nowPlaying = nil }
-            else if let nowPlaying { self.nowPlaying = Self.nonBlank(nowPlaying) }
-            if clearVoiceCallLabel { self.voiceCallLabel = nil }
-            else if let voiceCallLabel { self.voiceCallLabel = Self.nonBlank(voiceCallLabel) }
+            if clearNowPlaying {
+                self.nowPlaying = nil
+            } else if let nowPlaying {
+                self.nowPlaying = Self.nonBlank(nowPlaying)
+            }
+            if clearVoiceCallLabel {
+                self.voiceCallLabel = nil
+            } else if let voiceCallLabel {
+                self.voiceCallLabel = Self.nonBlank(voiceCallLabel)
+            }
             if let gridName, let v = Self.nonBlank(gridName) { self.gridName = v }
             if let regionName, let v = Self.nonBlank(regionName) { self.regionName = v }
         }
@@ -216,8 +222,11 @@ enum DisconnectOrderingPolicy {
         mutating func release(reason: String) -> Bool {
             let key = Self.clean(reason)
             let count = counts[key] ?? 0
-            if count <= 1 { counts.removeValue(forKey: key) }
-            else { counts[key] = count - 1 }
+            if count <= 1 {
+                counts.removeValue(forKey: key)
+            } else {
+                counts[key] = count - 1
+            }
             return counts.isEmpty
         }
     }

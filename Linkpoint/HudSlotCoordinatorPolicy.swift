@@ -120,7 +120,7 @@ enum HudOverlaySlot: Equatable, CaseIterable {
 ///   > sharedMedia > pick > tool.
 /// - Zen mode resets everything.
 struct HudOverlayState: Equatable {
-    var activeTool: HudToolSlot? = nil
+    var activeTool: HudToolSlot?
     var hasSelectedPick = false
     var camControlsExpanded = false
     var showHoverPopover = false

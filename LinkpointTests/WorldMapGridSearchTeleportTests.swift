@@ -4,13 +4,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class WorldMapGridSearchTeleportTests: XCTestCase {
-
     // MARK: - TeleportHistoryStore
 
     func testTeleportHistoryBackForwardAndBranchTruncation() {
@@ -60,7 +59,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
 
     func testTeleportHistoryEnforcesMaxEntriesAndClampsCoordinates() {
         let store = TeleportHistoryStore(maxEntries: 3)
-        for i in 1...5 {
+        for i in 1 ... 5 {
             store.record(TeleportHistoryRecord(
                 regionName: "Region\(i)",
                 regionHandle: UInt64(i),
@@ -133,7 +132,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         let store = WorldMapTileStore() // default 64
         store.setGridContext(gridKey: "agni", rawMapServerURL: "https://map.secondlife.com/")
 
-        for i in 0..<80 {
+        for i in 0 ..< 80 {
             store.storeTileData(Data([UInt8(i % 255), 1, 2, 3]), x: 1000 + i, y: 1000, zoomLevel: 1)
         }
         XCTAssertEqual(store.cachedCount, 64)
@@ -454,7 +453,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
                 category: "Welcome",
                 summary: "OSGrid central hub",
                 slurl: "Wright Plaza/128/128/25"
-            )
+            ),
         ]
         XCTAssertTrue(DestinationGuideCatalog.isSupported(gridKey: "osgrid", customCatalog: custom))
         XCTAssertEqual(DestinationGuideCatalog.destinations(forGridKey: "osgrid", customCatalog: custom), custom)

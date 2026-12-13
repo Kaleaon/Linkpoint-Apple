@@ -137,11 +137,11 @@ public enum WorldMapTerrainRenderer {
             return rgba
         }
 
-        for py in 0..<size {
+        for py in 0 ..< size {
             // Row 0 is north (highest Y in SL region coordinates).
             let normY = 1.0 - (Double(py) + 0.5) / Double(size)
             let hy = min(gridHeight - 1, max(0, Int(normY * Double(gridHeight))))
-            for px in 0..<size {
+            for px in 0 ..< size {
                 let normX = (Double(px) + 0.5) / Double(size)
                 let hx = min(gridWidth - 1, max(0, Int(normX * Double(gridWidth))))
                 let height = heights[hy * gridWidth + hx]

@@ -7,7 +7,7 @@ import Observation
 import SwiftUI
 
 #if canImport(linkpoint_base)
-import linkpoint_base
+    import linkpoint_base
 #endif
 
 // MARK: - Shared Pure-Swift Session Value Types
@@ -221,6 +221,7 @@ final class SessionLifecycleStore {
     var unreadNotificationCount: Int {
         NotificationCenterPolicy.unreadCount(notifications)
     }
+
     @ObservationIgnored private var activeNotificationAgentId: String?
     /// Live presentation coordinator for floating alert toasts, blocking modal alerts,
     /// and queued `LoadURL` caution popups.
@@ -275,9 +276,9 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onPlayAlertFeedback: (() -> Void)?
     @ObservationIgnored var onSyncNotificationRead: ((String) -> Void)?
     @ObservationIgnored var onSyncWebLinkOpened: ((String) -> Void)?
-#if canImport(linkpoint_base)
-    @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool) -> Void)?
-#endif
+    #if canImport(linkpoint_base)
+        @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool) -> Void)?
+    #endif
 
     /// The session backing the connected shell, preserved across
     /// `.connected` and `.disconnected` recovery states so SwiftUI
@@ -330,9 +331,9 @@ final class SessionLifecycleStore {
 
     static var viewerVersion: String { installedAppVersion() }
 
-#if canImport(UIKit)
-    let updates = AppUpdateController()
-#endif
+    #if canImport(UIKit)
+        let updates = AppUpdateController()
+    #endif
     let launchModals = LaunchModalCoordinator()
 
     init(defaults: UserDefaults = .standard) {
@@ -402,19 +403,19 @@ final class SessionLifecycleStore {
         }
     }
 
-#if canImport(linkpoint_base)
-    func login(
-        grid: linkpoint_base.Grid,
-        name: String,
-        password: String,
-        start: String,
-        mfaToken: String,
-        rememberName: Bool? = nil,
-        allowInsecureHTTP: Bool = false
-    ) {
-        onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
-    }
-#endif
+    #if canImport(linkpoint_base)
+        func login(
+            grid: linkpoint_base.Grid,
+            name: String,
+            password: String,
+            start: String,
+            mfaToken: String,
+            rememberName: Bool? = nil,
+            allowInsecureHTTP: Bool = false
+        ) {
+            onLoginRequested?(grid, name, password, start, mfaToken, rememberName ?? self.rememberName, allowInsecureHTTP)
+        }
+    #endif
 
     func logout() {
         onLogoutRequested?()

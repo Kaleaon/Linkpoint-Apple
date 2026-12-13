@@ -545,27 +545,27 @@ final class CommerceInventoryStore {
         }
     }
 
-#if canImport(UIKit)
-    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
-    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
-    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
-        guard hasActiveSession else {
-            return .failure(InventoryBridgeError.noSession)
+    #if canImport(UIKit)
+        /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+        /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+        func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+            guard hasActiveSession else {
+                return .failure(InventoryBridgeError.noSession)
+            }
+            let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+            switch result {
+            case .success(let decoded):
+                return .success(TexturePreviewImage(
+                    cgImage: decoded.cgImage,
+                    width: decoded.width,
+                    height: decoded.height,
+                    hasAlpha: decoded.hasAlpha
+                ))
+            case .failure(let error):
+                return .failure(TexturePreviewLoadError.underlying(error))
+            }
         }
-        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
-        switch result {
-        case .success(let decoded):
-            return .success(TexturePreviewImage(
-                cgImage: decoded.cgImage,
-                width: decoded.width,
-                height: decoded.height,
-                hasAlpha: decoded.hasAlpha
-            ))
-        case .failure(let error):
-            return .failure(TexturePreviewLoadError.underlying(error))
-        }
-    }
-#endif
+    #endif
 
     func unpackBoxItem(item: InventoryItemInfo) {
         guard hasActiveSession else {
@@ -785,7 +785,7 @@ final class CommerceInventoryStore {
 
         let (data, response) = try await urlSession.data(for: httpRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status) else {
+        guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
         }
         let allowLocalHttp = capURL.scheme?.lowercased() == "http"
@@ -818,7 +818,7 @@ final class CommerceInventoryStore {
 
         let (data, response) = try await urlSession.data(for: httpRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status) else {
+        guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
         }
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
@@ -1251,7 +1251,8 @@ extension CommerceInventoryStore: WearablesTransport {
               let cap = inventoryApiV3CapUrl else {
             let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
                 aisSucceeded: false, aisIdExtracted: false,
-                udpSent: false, returnedIdParses: false)
+                udpSent: false, returnedIdParses: false
+            )
             return outcome == .targetIdFallback ? targetId : UUID()
         }
 
@@ -1281,13 +1282,14 @@ extension CommerceInventoryStore: WearablesTransport {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let ok = (200...299).contains(status)
+            let ok = (200 ... 299).contains(status)
             let extracted = Self.extractAisLinkUUID(from: data)
             let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
                 aisSucceeded: ok,
                 aisIdExtracted: extracted != nil,
                 udpSent: false,
-                returnedIdParses: true)
+                returnedIdParses: true
+            )
             switch outcome {
             case .aisReturnedId:
                 return extracted ?? targetId

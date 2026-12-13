@@ -54,7 +54,7 @@ enum PresenceWidgetPolicy {
     /// Compact snapshot (Android SessionPresenceSnapshot).
     struct Snapshot: Equatable {
         var connected = false
-        var regionName: String? = nil
+        var regionName: String?
         var onlineFriendsCount = 0
         var unreadImCount = 0
         var voiceActive = false
@@ -71,7 +71,8 @@ enum PresenceWidgetPolicy {
             if !connected { return .offline }
             var copy = self
             let trimmed = regionName?.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             copy.regionName = (trimmed?.isEmpty == false) ? trimmed : nil
             copy.onlineFriendsCount = max(onlineFriendsCount, 0)
             copy.unreadImCount = max(unreadImCount, 0)
@@ -87,9 +88,9 @@ enum PresenceWidgetPolicy {
     static let maxSnapshotAgeMs: Int64 = 15 * 60 * 1_000
 
     struct Throttler: Equatable {
-        private(set) var lastPublished: Snapshot? = nil
-        private(set) var lastPublishedAtMs: Int64? = nil
-        private(set) var pending: Snapshot? = nil
+        private(set) var lastPublished: Snapshot?
+        private(set) var lastPublishedAtMs: Int64?
+        private(set) var pending: Snapshot?
         var hasPending: Bool { pending != nil }
 
         static func isImmediatePriorityChange(
@@ -204,7 +205,8 @@ enum PresenceWidgetPolicy {
             regionTitle: normalized.regionName ?? "—",
             statusBadge: normalized.presenceStatus.badge,
             friendsSummary: friends, unreadImBadge: badge,
-            isAway: normalized.isAway)
+            isAway: normalized.isAway
+        )
     }
 
     enum Destination: String, Equatable, CaseIterable {
@@ -216,6 +218,7 @@ enum PresenceWidgetPolicy {
             case .people: return "People"
             }
         }
+
         var deepLink: String { "linkpoint://widget/\(rawValue)" }
         static func parse(deepLink url: String) -> Destination? {
             let prefix = "linkpoint://widget/"
@@ -225,6 +228,7 @@ enum PresenceWidgetPolicy {
     }
 
     // MARK: - Controls (Android Quick Settings tiles ->
+
     // iOS Control Center controls)
 
     enum ControlState: Equatable {

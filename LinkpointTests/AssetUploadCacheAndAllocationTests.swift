@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AssetUploadCacheAndAllocationTests: XCTestCase {
-
     // MARK: - Fixtures
 
     private func makeMinimalCrateDae() -> Data {
@@ -97,9 +96,9 @@ final class AssetUploadCacheAndAllocationTests: XCTestCase {
         positions.reserveCapacity(vertCount * 3)
         var uvs: [String] = []
         uvs.reserveCapacity(vertCount * 2)
-        for r in 0..<vertRows {
+        for r in 0 ..< vertRows {
             let v = Float(r) / Float(rows)
-            for c in 0..<vertCols {
+            for c in 0 ..< vertCols {
                 let u = Float(c) / Float(cols)
                 positions.append("\(u) \(v) 0")
                 uvs.append("\(u) \(v)")
@@ -108,8 +107,8 @@ final class AssetUploadCacheAndAllocationTests: XCTestCase {
 
         var indices: [String] = []
         indices.reserveCapacity(triCount * 3)
-        for r in 0..<rows {
-            for c in 0..<cols {
+        for r in 0 ..< rows {
+            for c in 0 ..< cols {
                 let i0 = r * vertCols + c
                 let i1 = i0 + 1
                 let i2 = i0 + vertCols
@@ -174,7 +173,7 @@ final class AssetUploadCacheAndAllocationTests: XCTestCase {
         putU32(UInt32(paddedLen))
         putU32(0x4E4F534A)
         glb.append(jsonChunk)
-        for _ in 0..<padding { glb.append(0x20) }
+        for _ in 0 ..< padding { glb.append(0x20) }
         return glb
     }
 

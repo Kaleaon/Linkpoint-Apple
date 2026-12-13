@@ -98,6 +98,7 @@ enum SnapshotPreviewPolicy {
             case .hiRes2K: return "Hi-Res 2K"
             }
         }
+
         var width: Int {
             switch self {
             case .screen: return 0
@@ -106,6 +107,7 @@ enum SnapshotPreviewPolicy {
             case .hiRes2K: return 2048
             }
         }
+
         var height: Int {
             switch self {
             case .screen: return 0

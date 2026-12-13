@@ -341,21 +341,21 @@ enum WorldHudNodeBuilder {
                 continue
             }
 
-            let cx = ((minX + maxX) / 2).clamped(to: 0...viewWidth)
-            let cy = ((minY + maxY) / 2).clamped(to: 0...viewHeight)
-            var left = Int(minX.rounded()).clamped(to: 0...(Int(viewWidth) - 1))
-            var right = Int(maxX.rounded()).clamped(to: (left + 1)...Int(viewWidth))
-            var top = Int(minY.rounded()).clamped(to: 0...(Int(viewHeight) - 1))
-            var bottom = Int(maxY.rounded()).clamped(to: (top + 1)...Int(viewHeight))
+            let cx = ((minX + maxX) / 2).clamped(to: 0 ... viewWidth)
+            let cy = ((minY + maxY) / 2).clamped(to: 0 ... viewHeight)
+            var left = Int(minX.rounded()).clamped(to: 0 ... (Int(viewWidth) - 1))
+            var right = Int(maxX.rounded()).clamped(to: (left + 1) ... Int(viewWidth))
+            var top = Int(minY.rounded()).clamped(to: 0 ... (Int(viewHeight) - 1))
+            var bottom = Int(maxY.rounded()).clamped(to: (top + 1) ... Int(viewHeight))
 
             if CGFloat(right - left) < minTarget {
                 let halfSpan = Int(minTarget / 2)
-                left = (Int(cx.rounded()) - halfSpan).clamped(to: 0...(max(Int(viewWidth) - Int(minTarget), 0)))
+                left = (Int(cx.rounded()) - halfSpan).clamped(to: 0 ... max(Int(viewWidth) - Int(minTarget), 0))
                 right = min(left + Int(minTarget), Int(viewWidth))
             }
             if CGFloat(bottom - top) < minTarget {
                 let halfSpan = Int(minTarget / 2)
-                top = (Int(cy.rounded()) - halfSpan).clamped(to: 0...(max(Int(viewHeight) - Int(minTarget), 0)))
+                top = (Int(cy.rounded()) - halfSpan).clamped(to: 0 ... max(Int(viewHeight) - Int(minTarget), 0))
                 bottom = min(top + Int(minTarget), Int(viewHeight))
             }
 
@@ -365,7 +365,8 @@ enum WorldHudNodeBuilder {
                 hoverText: placement.hoverText,
                 rootLabel: rootLabel,
                 linkNumber: linkNumber,
-                totalPlacements: placements.count)
+                totalPlacements: placements.count
+            )
             // Child prims outrank the root (HudRenderer.kt:249).
             let priority: Float = (index > 0 ? 10 : 0) + frontZ
             out.append(WorldVirtualNode(
@@ -377,7 +378,8 @@ enum WorldHudNodeBuilder {
                 isHudPrim: true,
                 localId: placement.localId,
                 center: CGPoint(x: cx, y: cy),
-                hitPriority: priority))
+                hitPriority: priority
+            ))
         }
 
         // VoiceOver traversal order (HudRenderer.kt:256):
@@ -505,7 +507,8 @@ enum WorldSceneNodeBuilder {
                     isAvatar: true,
                     distMeters: dist,
                     label: "\(name), Resident, \(distText) meters",
-                    roleDescription: "Resident"))
+                    roleDescription: "Resident"
+                ))
             } else {
                 let baseName = knownName ?? hoverText ?? "Object #\(candidate.localId)"
                 let detail: String
@@ -523,7 +526,8 @@ enum WorldSceneNodeBuilder {
                     isAvatar: false,
                     distMeters: dist,
                     label: "\(detail), \(suffix), \(distText) meters",
-                    roleDescription: suffix)
+                    roleDescription: suffix
+                )
                 if candidate.scripted || knownName != nil || hoverText != nil {
                     prioritized.append(target)
                 } else if fallbackPrims.count < maxVirtualSceneNodes {
@@ -567,7 +571,7 @@ enum WorldSceneNodeBuilder {
         let fwd = SceneMath.normalized(pose.center - pose.eye)
         let right = SceneMath.normalized(simd_cross(fwd, pose.up))
         let camUp = SceneMath.normalized(simd_cross(right, fwd))
-        let halfFov = (pose.fovDegrees * 0.5).clamped(to: 5...85)
+        let halfFov = (pose.fovDegrees * 0.5).clamped(to: 5 ... 85)
         let tanHalfFov = tan(halfFov * .pi / 180)
         let safeAspect = max(Float(viewWidth / viewHeight), 0.2)
         let minTarget = min(minTargetPt, viewWidth, viewHeight)
@@ -583,13 +587,14 @@ enum WorldSceneNodeBuilder {
 
             let half: SIMD3<Float>
             if target.isAvatar {
-                let h = target.scale.z.clamped(to: 0.6...4.0)
+                let h = target.scale.z.clamped(to: 0.6 ... 4.0)
                 half = SIMD3<Float>(0.32, 0.38, h * 0.5)
             } else {
                 half = SIMD3<Float>(
                     max(target.scale.x * 0.5, 0.08),
                     max(target.scale.y * 0.5, 0.08),
-                    max(target.scale.z * 0.5, 0.08))
+                    max(target.scale.z * 0.5, 0.08)
+                )
             }
 
             var minPx = CGFloat.greatestFiniteMagnitude
@@ -629,21 +634,21 @@ enum WorldSceneNodeBuilder {
 
             let cx = CGFloat((centerNdcX + 1) * 0.5) * viewWidth
             let cy = CGFloat((1 - centerNdcY) * 0.5) * viewHeight
-            let clampedCx = cx.clamped(to: 0...viewWidth)
-            let clampedCy = cy.clamped(to: 0...viewHeight)
-            var left = Int(minPx.rounded()).clamped(to: 0...(Int(viewWidth) - 1))
-            var rightPx = Int(maxPx.rounded()).clamped(to: (left + 1)...Int(viewWidth))
-            var top = Int(minPy.rounded()).clamped(to: 0...(Int(viewHeight) - 1))
-            var bottom = Int(maxPy.rounded()).clamped(to: (top + 1)...Int(viewHeight))
+            let clampedCx = cx.clamped(to: 0 ... viewWidth)
+            let clampedCy = cy.clamped(to: 0 ... viewHeight)
+            var left = Int(minPx.rounded()).clamped(to: 0 ... (Int(viewWidth) - 1))
+            var rightPx = Int(maxPx.rounded()).clamped(to: (left + 1) ... Int(viewWidth))
+            var top = Int(minPy.rounded()).clamped(to: 0 ... (Int(viewHeight) - 1))
+            var bottom = Int(maxPy.rounded()).clamped(to: (top + 1) ... Int(viewHeight))
 
             if CGFloat(rightPx - left) < minTarget {
                 let halfSpan = Int(minTarget / 2)
-                left = (Int(clampedCx.rounded()) - halfSpan).clamped(to: 0...(max(Int(viewWidth) - Int(minTarget), 0)))
+                left = (Int(clampedCx.rounded()) - halfSpan).clamped(to: 0 ... max(Int(viewWidth) - Int(minTarget), 0))
                 rightPx = min(left + Int(minTarget), Int(viewWidth))
             }
             if CGFloat(bottom - top) < minTarget {
                 let halfSpan = Int(minTarget / 2)
-                top = (Int(clampedCy.rounded()) - halfSpan).clamped(to: 0...(max(Int(viewHeight) - Int(minTarget), 0)))
+                top = (Int(clampedCy.rounded()) - halfSpan).clamped(to: 0 ... max(Int(viewHeight) - Int(minTarget), 0))
                 bottom = min(top + Int(minTarget), Int(viewHeight))
             }
 
@@ -656,7 +661,8 @@ enum WorldSceneNodeBuilder {
                 isHudPrim: false,
                 localId: target.localId,
                 center: CGPoint(x: clampedCx, y: clampedCy),
-                hitPriority: -target.distMeters))
+                hitPriority: -target.distMeters
+            ))
         }
         return out
     }
@@ -955,15 +961,13 @@ final class WorldSurfaceView: UIView {
     /// or nil when no node covers the point.
     func node(at point: CGPoint) -> WorldVirtualNode? {
         var best: WorldVirtualNode?
-        for node in currentNodes() {
-            if node.frame.contains(point) {
-                if let current = best {
-                    if compareWorldNodeHitPriority(node, current) > 0 {
-                        best = node
-                    }
-                } else {
+        for node in currentNodes() where node.frame.contains(point) {
+            if let current = best {
+                if compareWorldNodeHitPriority(node, current) > 0 {
                     best = node
                 }
+            } else {
+                best = node
             }
         }
         return best
@@ -1017,12 +1021,14 @@ final class WorldSurfaceView: UIView {
         windowObservers = [
             NotificationCenter.default.addObserver(
                 forName: UIWindow.didBecomeKeyNotification, object: window,
-                queue: .main) { [weak self] _ in
+                queue: .main
+            ) { [weak self] _ in
                 self?.onWindowFocusStateChanged?(true)
             },
             NotificationCenter.default.addObserver(
                 forName: UIWindow.didResignKeyNotification, object: window,
-                queue: .main) { [weak self] _ in
+                queue: .main
+            ) { [weak self] _ in
                 self?.onWindowFocusStateChanged?(false)
             },
         ]

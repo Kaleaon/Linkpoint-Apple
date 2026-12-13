@@ -67,6 +67,7 @@ enum ParentFramePolicy {
         var isFinite: Bool {
             x.isFinite && y.isFinite && z.isFinite && w.isFinite
         }
+
         /// Unit form, or nil for non-finite / zero quaternions.
         /// Android rotates with the raw seat quaternion; a
         /// degenerate frame must never scale the sit offsets.
@@ -77,6 +78,7 @@ enum ParentFramePolicy {
             let inv = 1 / lenSq.squareRoot()
             return Quat(x: x * inv, y: y * inv, z: z * inv, w: w * inv)
         }
+
         func rotate(_ v: Vec3) -> Vec3 {
             guard let q = normalized else { return v }
             // v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + w * v)
@@ -86,7 +88,8 @@ enum ParentFramePolicy {
             return Vec3(
                 x: v.x + 2 * (q.y * cz - q.z * cy),
                 y: v.y + 2 * (q.z * cx - q.x * cz),
-                z: v.z + 2 * (q.x * cy - q.y * cx))
+                z: v.z + 2 * (q.x * cy - q.y * cx)
+            )
         }
     }
 
