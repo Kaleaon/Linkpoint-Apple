@@ -101,9 +101,16 @@
 	<string>Linkpoint uses the microphone for spatial and group WebRTC voice chat in Second Life and OpenSimulator regions.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Linkpoint saves Phototools snapshots to your Photos library when you choose Save to Photos.</string>
-	<!-- No UIBackgroundModes are declared in this milestone: voice
-	     runs in foreground-only mode, pausing spatial updates and
-	     closing the peer connection on background suspension. See
-	     docs/LOGIN-IOS.md and VoiceEngineContract.backgroundAudioDecision. -->
+	<!-- Active-call background audio only (App Store Review Guideline 2.5.4):
+	     keeps an active spatial or group WebRTC voice call and its CallKit
+	     audio session alive across screen locks and app switches. No `voip`
+	     (PushKit) mode is declared (Second Life / OpenSimulator grids have no
+	     APNs VoIP push server), and no silent audio is ever played for idle
+	     non-voice sessions. See docs/BACKGROUND-SESSION-IOS.md and
+	     VoiceEngineContract.backgroundAudioDecision. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 </dict>
 </plist>

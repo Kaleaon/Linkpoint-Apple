@@ -238,9 +238,6 @@ private struct MessagesInlineThreadView: View {
     let onBack: () -> Void
     let onDetach: () -> Void
 
-    @State private var replyText = ""
-    @State private var sendError: String?
-
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
@@ -275,102 +272,24 @@ private struct MessagesInlineThreadView: View {
 
             Divider()
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if lines.isEmpty {
-                            Text("No messages with \(partnerName) in this session yet.")
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            ForEach(lines) { line in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 8) {
-                                        Text(line.fromName)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                        Text(
-                                            Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000),
-                                            format: .dateTime.hour().minute()
-                                        )
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                    }
-                                    Text(line.text)
-                                        .fontWeight(line.isMention ? .bold : .regular)
-                                        .padding(line.isMention ? 6 : 0)
-                                        .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    if line.isMention {
-                                        Text("\(line.fromName) mentioned you")
-                                            .linkpointFont(.caption)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(Color.accentColor)
-                                            .accessibilityLabel("\(line.fromName) mentioned you")
-                                    }
-                                }
-                                .id(line.id)
-                                .padding(.horizontal, 12)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-                .accessibilityIdentifier("messages_thread_transcript")
-                .onAppear {
-                    if let last = lines.last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    }
-                }
-                .onChange(of: lines.last?.id) { _, lastId in
-                    guard let lastId else { return }
-                    if UIAccessibility.isReduceMotionEnabled {
-                        proxy.scrollTo(lastId, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(lastId, anchor: .bottom)
-                        }
-                    }
-                }
-            }
+            ChatTranscriptView(
+                lines: lines,
+                emptyMessage: "No messages with \(partnerName) in this session yet.",
+                transcriptAccessibilityIdentifier: "messages_thread_transcript"
+            )
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    TextField("Message \(partnerName)", text: $replyText)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .frame(minHeight: 44)
-                        .onSubmit { send() }
-                        .accessibilityIdentifier("messages_reply_field")
-                    Button("Send") { send() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .disabled(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("messages_reply_send_button")
+            ChatMessageComposerView(
+                hint: "Message \(partnerName)",
+                failureMessage: "Could not send instant message. Check your connection and try again.",
+                textFieldAccessibilityIdentifier: "messages_reply_field",
+                sendButtonAccessibilityIdentifier: "messages_reply_send_button",
+                onSend: { draft in
+                    socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
                 }
-                if let sendError {
-                    Text(sendError)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            )
         }
         .accessibilityIdentifier("messages_inline_thread_view")
-    }
-
-    private func send() {
-        // Transport failures keep unsent text in the composer field for retry.
-        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: replyText) {
-            replyText = ""
-            sendError = nil
-        } else {
-            sendError = "Not connected — message not sent."
-        }
     }
 }
