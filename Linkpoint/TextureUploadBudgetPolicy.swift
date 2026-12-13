@@ -22,7 +22,10 @@ import Foundation
 // (cycle 439 upload seam), SessionBridge.noteTextureUpload.
 // No TextureUploadBudget existed on iOS — that is the gap;
 // this is the pure policy the Filament Metal upload queue
-// wires to. Policy only; no live wiring claimed.
+// wires to. Live wiring (G-525-1, session s1180):
+// MetalWorldRenderer.pumpAndUploadTextures admits via
+// TextureUploadFrameCoordinator, defers by requeue, and
+// pauseForBackground/resumeFromBackground drive isSceneActive.
 //
 // iOS translation (never an Android/macOS copy):
 // - Default clock is DispatchTime uptime nanoseconds:
@@ -247,8 +250,8 @@ final class TextureUploadBudget {
 /// Coordinator seam: owns the ONE monotonic nanoClock and
 /// forwards it into the budget (Android clock-forwarding
 /// parity, defect (2) not copied — coordinator and budget
-/// can never read different clocks). The live texture
-/// cache coordinator adopts this clock when wired.
+/// can never read different clocks). MetalWorldRenderer
+/// owns the live instance (G-525-1).
 final class TextureUploadFrameCoordinator {
     let nanoClock: TextureUploadBudget.NanoClock
     let budget: TextureUploadBudget
