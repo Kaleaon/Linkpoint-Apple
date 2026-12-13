@@ -66,8 +66,10 @@
 // No live VoiceOver leg — Joe-gated.
 
 import Foundation
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
+#if canImport(UIKit)
 import UIKit
 #endif
 
@@ -1950,4 +1952,16 @@ struct UnavailableCapabilityRow: View {
     }
 }
 
+#endif
+
+#if canImport(SwiftUI) && !canImport(UIKit)
+// Non-UIKit fallback for SwiftPM macOS builds (`LinkpointCore`) that compile
+// cross-platform SwiftUI views (such as `SharedChatComponents.swift`). There is
+// no `UIAccessibility.post` off UIKit; the iOS build keeps the polite VoiceOver
+// live-region modifier defined above under `#if canImport(SwiftUI) && canImport(UIKit)`.
+extension View {
+    func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
+        self
+    }
+}
 #endif
