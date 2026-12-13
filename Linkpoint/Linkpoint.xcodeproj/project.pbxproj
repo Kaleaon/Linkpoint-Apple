@@ -387,6 +387,7 @@
 		C534534534534460 /* WorldToolHostPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C534534534534461 /* WorldToolHostPolicy.swift */; };
 		C536536536536460 /* AppearanceBakeCasPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C536536536536461 /* AppearanceBakeCasPolicy.swift */; };
 		C537537537537460 /* VoiceDetachPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C537537537537461 /* VoiceDetachPolicy.swift */; };
+		C539539539539460 /* OverlayAlertAccessibilityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C539539539539461 /* OverlayAlertAccessibilityPolicy.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
 		C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521461 /* RebindDialogInputForwardingPolicy.swift */; };
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
@@ -404,6 +405,7 @@
 		C534534534534462 /* WorldToolHostPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C534534534534463 /* WorldToolHostPolicyTests.swift */; };
 		C536536536536462 /* AppearanceBakeCasPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C536536536536463 /* AppearanceBakeCasPolicyTests.swift */; };
 		C537537537537462 /* VoiceDetachPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C537537537537463 /* VoiceDetachPolicyTests.swift */; };
+		C539539539539462 /* OverlayAlertAccessibilityPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C539539539539463 /* OverlayAlertAccessibilityPolicyTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
 		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
@@ -1004,6 +1006,7 @@
 		C534534534534461 /* WorldToolHostPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolHostPolicy.swift; sourceTree = "<group>"; };
 		C536536536536461 /* AppearanceBakeCasPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceBakeCasPolicy.swift; sourceTree = "<group>"; };
 		C537537537537461 /* VoiceDetachPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDetachPolicy.swift; sourceTree = "<group>"; };
+		C539539539539461 /* OverlayAlertAccessibilityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayAlertAccessibilityPolicy.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
 		C521521521521461 /* RebindDialogInputForwardingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicy.swift; sourceTree = "<group>"; };
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
@@ -1021,6 +1024,7 @@
 		C534534534534463 /* WorldToolHostPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolHostPolicyTests.swift; sourceTree = "<group>"; };
 		C536536536536463 /* AppearanceBakeCasPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceBakeCasPolicyTests.swift; sourceTree = "<group>"; };
 		C537537537537463 /* VoiceDetachPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDetachPolicyTests.swift; sourceTree = "<group>"; };
+		C539539539539463 /* OverlayAlertAccessibilityPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayAlertAccessibilityPolicyTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -1425,6 +1429,7 @@
 				C534534534534461 /* WorldToolHostPolicy.swift */,
 				C536536536536461 /* AppearanceBakeCasPolicy.swift */,
 				C537537537537461 /* VoiceDetachPolicy.swift */,
+				C539539539539461 /* OverlayAlertAccessibilityPolicy.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
 				C521521521521461 /* RebindDialogInputForwardingPolicy.swift */,
 				C511511511511461 /* HoldJoystickAccessibility.swift */,
@@ -1784,6 +1789,7 @@
 				C534534534534463 /* WorldToolHostPolicyTests.swift */,
 				C536536536536463 /* AppearanceBakeCasPolicyTests.swift */,
 				C537537537537463 /* VoiceDetachPolicyTests.swift */,
+				C539539539539463 /* OverlayAlertAccessibilityPolicyTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
 				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
@@ -2143,6 +2149,7 @@
 				C534534534534460 /* WorldToolHostPolicy.swift in Sources */,
 				C536536536536460 /* AppearanceBakeCasPolicy.swift in Sources */,
 				C537537537537460 /* VoiceDetachPolicy.swift in Sources */,
+				C539539539539460 /* OverlayAlertAccessibilityPolicy.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
 				C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */,
 				C511511511511460 /* HoldJoystickAccessibility.swift in Sources */,
@@ -2484,6 +2491,7 @@
 				C534534534534462 /* WorldToolHostPolicyTests.swift in Sources */,
 				C536536536536462 /* AppearanceBakeCasPolicyTests.swift in Sources */,
 				C537537537537462 /* VoiceDetachPolicyTests.swift in Sources */,
+				C539539539539462 /* OverlayAlertAccessibilityPolicyTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
 				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
