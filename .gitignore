@@ -35,6 +35,7 @@ local.properties
 # Appetize packaging (generated, never committed)
 Linkpoint/Frameworks/linkpoint_base.xcframework/
 Linkpoint/Frameworks/filament/
+Linkpoint/Frameworks/Filament/
 build-appetize/
 build-test/
 *.appetize.zip

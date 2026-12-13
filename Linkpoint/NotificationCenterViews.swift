@@ -73,22 +73,17 @@ struct NotificationCenterDrawerView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Toggle(isOn: Binding(
-                    get: { socialChatStore.notificationDoNotDisturb },
-                    set: { socialChatStore.setNotificationDoNotDisturb($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Do Not Disturb")
-                            .linkpointFont(.subheadline)
-                            .fontWeight(.semibold)
-                        Text("Suppresses offer and dialog banners. Security warnings always remain visible.")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                AccessibleSwitchRow(
+                    title: "Do Not Disturb",
+                    isOn: Binding(
+                        get: { socialChatStore.notificationDoNotDisturb },
+                        set: { socialChatStore.setNotificationDoNotDisturb($0) }
+                    ),
+                    summary: "Suppresses offer and dialog banners. Security warnings always remain visible.",
+                    accessibilityIdentifier: "notification_dnd_toggle"
+                )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .accessibilityIdentifier("notification_dnd_toggle")
 
                 Picker("Notification Filter", selection: $selectedTab) {
                     ForEach(tabs, id: \.self) { tab in

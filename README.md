@@ -323,14 +323,22 @@ swift test
 
 ### 2. Full iOS Simulator App & App-Hosted Tests (Xcode 16+)
 
-Building the full `Linkpoint.app` requires a sibling checkout of `Kaleaon/linkpoint-base` (`../linkpoint-base`), Xcode 16+, and JDK 17 (for Gradle / Kotlin/Native):
+Building the full `Linkpoint.app` requires Xcode 16+, JDK 17 (for Gradle / Kotlin/Native), and `Kaleaon/linkpoint-base` at the exact 40-character commit SHA pinned in [`linkpoint-base.rev`](linkpoint-base.rev):
 
 ```bash
-# 1. Build linkpoint_base.xcframework (simulator arm64; add --with-device for ios-arm64)
+# 1. Build linkpoint_base.xcframework (simulator arm64) at the pinned linkpoint-base.rev commit.
+#    With no sibling checkout, this shallow-fetches the pinned commit into build-appetize/linkpoint-base.
+sh scripts/build-linkpoint-base-xcframework.sh
+
+# Or point at an existing sibling checkout (verified against linkpoint-base.rev):
 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
-# 2. Build and package Linkpoint.app into build-appetize/Linkpoint.appetize.zip
-sh scripts/package-appetize.sh ../linkpoint-base
+# For local cross-repo development against an unpinned ../linkpoint-base commit:
+LINKPOINT_BASE_ALLOW_UNPINNED=1 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+# (You can also test a specific upstream commit or ref with LINKPOINT_BASE_REF=<sha-or-ref>.)
+
+# 2. Build and package Linkpoint.app into build-appetize/Linkpoint.appetize.zip and verify it
+sh scripts/package-appetize.sh
 sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
 
 # 3. Run app-hosted iOS Simulator unit & integration tests (LinkpointTests)

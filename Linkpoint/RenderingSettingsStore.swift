@@ -35,8 +35,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         requested: .default,
         capability: RenderBackendProbe.detectMetalCapability()
     )
-    /// Live scene diagnostics snapshot fed by `FilamentMetalRenderEngine`
-    /// via `SceneDiagnostics.buildSnapshot` (~2 Hz while rendering).
+    /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
+    /// active region object updates and queried by the Filament Metal renderer.
+    @ObservationIgnored let sceneStore = SceneStore()
+    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
+    /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
     private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
@@ -528,6 +531,38 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         lodDebugSnapshot = nil
     }
 #endif
+
+    // MARK: - Live Scene Store & Diagnostics (Filament Metal Host)
+
+    /// Ingest a region object into the native iOS `SceneStore`.
+    func ingestSceneObject(_ object: SceneCullObject) {
+        sceneStore.upsert(object)
+    }
+
+    /// Ingest a batch of region objects into the native iOS `SceneStore`.
+    func ingestSceneObjects(_ objects: [SceneCullObject]) {
+        sceneStore.upsertBatch(objects)
+    }
+
+    /// Remove a killed region object from the native iOS `SceneStore`.
+    func removeSceneObject(localId: Int64) {
+        sceneStore.remove(localId: localId)
+    }
+
+    /// Clear all region objects on region change or logout.
+    func clearSceneStore() {
+        sceneStore.clear()
+    }
+
+    /// Record a live `SceneDiagnosticsSnapshot` produced by the Filament Metal renderer.
+    func noteSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot) {
+        sceneDiagnostics = snapshot
+    }
+
+    /// Clear live scene diagnostics on logout.
+    func clearSceneDiagnostics() {
+        sceneDiagnostics = nil
+    }
 
     // MARK: - Streaming Cache
 
@@ -1296,6 +1331,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 #if canImport(UIKit)
         lodDebugSnapshot = nil
 #endif
+        sceneStore.clear()
+        sceneDiagnostics = nil
         cacheAccount = nil
         cacheManager = nil
         streamingCacheController = nil

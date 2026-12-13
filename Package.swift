@@ -71,6 +71,8 @@ let package = Package(
                 "Linkpoint-Bridging-Header.h",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
+                "FilamentMetalView.swift",
+                "IosTextureFetchSource.swift",
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",
                 "AccountCreationView.swift",

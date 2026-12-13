@@ -234,9 +234,6 @@ struct VoiceParticipantRowView: View {
                     }
                 }
                 Spacer()
-                Text("\(VoiceSpeakerGain.percent(for: voiceStore.peerGain(for: row.id)))%")
-                    .linkpointFont(.caption, monospacedDigit: true)
-                    .foregroundStyle(.secondary)
             }
 
             // Speaking level meter
@@ -244,20 +241,14 @@ struct VoiceParticipantRowView: View {
                 .tint(row.speaking ? Color.green : Color.secondary)
 
             // Per-speaker volume slider (server-side gain map, 0%–200%)
-            HStack(spacing: 8) {
-                Image(systemName: "speaker.fill")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                Slider(
-                    value: gainBinding,
-                    in: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
-                    step: 0.05
-                )
-                .accessibilityLabel("Volume for \(row.displayName)")
-                Image(systemName: "speaker.wave.3.fill")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            AccessibleLabeledSlider(
+                label: "Volume",
+                value: gainBinding,
+                range: VoiceSpeakerGain.minGain...VoiceSpeakerGain.maxGain,
+                step: 0.05,
+                accessibilityLabelOverride: "Volume for \(row.displayName)",
+                formatValue: { "\(VoiceSpeakerGain.percent(for: $0))%" }
+            )
 
             // Personal mute buttons (44pt min height) + visible moderator menu
             HStack(spacing: 8) {
