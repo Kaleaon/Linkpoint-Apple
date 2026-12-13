@@ -201,6 +201,44 @@ final class SessionBridge {
         get { renderingSettingsStore.projectionTextureWidthProvider }
         set { renderingSettingsStore.projectionTextureWidthProvider = newValue }
     }
+    /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
+    /// active region object updates and queried by the Filament Metal renderer.
+    var sceneStore: SceneStore { renderingSettingsStore.sceneStore }
+    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport.
+    var sceneDiagnostics: SceneDiagnosticsSnapshot? { renderingSettingsStore.sceneDiagnostics }
+    /// True while `scenePhase == .active`; observed by the Metal `CADisplayLink`
+    /// render loop and background workers to pause GPU submission when backgrounded.
+    var isAppActive: Bool { lifecycleStore.isAppActive }
+
+    /// Ingest a region object into the native iOS `SceneStore`.
+    func ingestSceneObject(_ object: SceneCullObject) {
+        renderingSettingsStore.ingestSceneObject(object)
+    }
+
+    /// Ingest a batch of region objects into the native iOS `SceneStore`.
+    func ingestSceneObjects(_ objects: [SceneCullObject]) {
+        renderingSettingsStore.ingestSceneObjects(objects)
+    }
+
+    /// Remove a killed region object from the native iOS `SceneStore`.
+    func removeSceneObject(localId: Int64) {
+        renderingSettingsStore.removeSceneObject(localId: localId)
+    }
+
+    /// Clear all region objects on region change or logout.
+    func clearSceneStore() {
+        renderingSettingsStore.clearSceneStore()
+    }
+
+    /// Record a live `SceneDiagnosticsSnapshot` produced by the Filament Metal renderer.
+    func noteSceneDiagnostics(_ snapshot: SceneDiagnosticsSnapshot) {
+        renderingSettingsStore.noteSceneDiagnostics(snapshot)
+    }
+
+    /// Clear live scene diagnostics on logout.
+    func clearSceneDiagnostics() {
+        renderingSettingsStore.clearSceneDiagnostics()
+    }
 
     func setPalette(_ key: String) {
         renderingSettingsStore.setPalette(key)
