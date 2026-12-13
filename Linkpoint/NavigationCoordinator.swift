@@ -10,56 +10,7 @@
 import Foundation
 import SwiftUI
 
-// MARK: - Directory search & inspector models
-
-enum DirectorySearchCategory: String, CaseIterable, Identifiable {
-    case places = "Places"
-    case events = "Events"
-    case groups = "Groups"
-
-    var id: String { rawValue }
-}
-
-struct DirectoryPlaceItem: Identifiable, Equatable {
-    var id: UUID
-    var name: String
-    var description: String
-    var simName: String
-    var globalX: Double
-    var globalY: Double
-    var globalZ: Double
-    var flags: Int64
-    var dwell: Float
-    var area: Int
-    var salePrice: Int
-
-    var coords: MapSearchTeleportPolicy.DirectoryCoords {
-        MapSearchTeleportPolicy.directoryCoords(
-            globalX: globalX, globalY: globalY, globalZ: globalZ, flags: flags
-        )
-    }
-}
-
-struct DirectoryEventItem: Identifiable, Equatable {
-    var id: UInt32
-    var name: String
-    var category: String
-    var description: String
-    var dateString: String
-    var durationMinutes: Int
-    var coverCharge: Int
-    var simName: String
-    var globalX: Double
-    var globalY: Double
-    var globalZ: Double
-    var flags: Int64
-
-    var coords: MapSearchTeleportPolicy.DirectoryCoords {
-        MapSearchTeleportPolicy.directoryCoords(
-            globalX: globalX, globalY: globalY, globalZ: globalZ, flags: flags
-        )
-    }
-}
+// MARK: - Group join policy model (retained for NavigationCoordinator tests)
 
 struct DirectoryGroupItem: Identifiable, Equatable {
     var id: UUID
@@ -73,21 +24,11 @@ struct DirectoryGroupItem: Identifiable, Equatable {
     /// Android PR74 rule: require fee confirmation when open enrollment,
     /// membership fee > 0, and resident is not already a member.
     var requiresFeeConfirmation: Bool {
-        openEnrollment && membershipFee > 0 && !isMember
-    }
-}
-
-enum DirectoryInspectorTarget: Identifiable, Equatable {
-    case place(DirectoryPlaceItem)
-    case event(DirectoryEventItem)
-    case group(DirectoryGroupItem)
-
-    var id: String {
-        switch self {
-        case .place(let p): return "place-\(p.id.uuidString)"
-        case .event(let e): return "event-\(e.id)"
-        case .group(let g): return "group-\(g.id.uuidString)"
-        }
+        GridSearchGroupJoinPolicy.requiresFeeConfirmation(
+            openEnrollment: openEnrollment,
+            membershipFee: membershipFee,
+            isMember: isMember
+        )
     }
 }
 
@@ -166,13 +107,7 @@ final class NavigationCoordinator: ObservableObject {
     @Published private(set) var mapServerURL: String?
     let tileLoader: MapTileLoader
 
-    // MARK: Directory search & inspectors
-    @Published var searchQuery: String = ""
-    @Published var searchCategory: DirectorySearchCategory = .places
-    @Published private(set) var placeResults: [DirectoryPlaceItem] = []
-    @Published private(set) var eventResults: [DirectoryEventItem] = []
-    @Published private(set) var groupResults: [DirectoryGroupItem] = []
-    @Published var activeInspector: DirectoryInspectorTarget?
+    // MARK: Inspector notices
     @Published var inspectorError: String?
 
     // MARK: Radar & Auto-Pilot
@@ -258,7 +193,6 @@ final class NavigationCoordinator: ObservableObject {
         pendingHistoryTransition = nil
         mapBlocks.removeAll()
         selectedMapTap = nil
-        activeInspector = nil
         inspectorError = nil
         mapServerURL = nil
     }
@@ -628,17 +562,7 @@ final class NavigationCoordinator: ObservableObject {
         }
     }
 
-    // MARK: - Directory search & group join
-
-    func updateSearchResults(
-        places: [DirectoryPlaceItem]? = nil,
-        events: [DirectoryEventItem]? = nil,
-        groups: [DirectoryGroupItem]? = nil
-    ) {
-        if let places { placeResults = places }
-        if let events { eventResults = events }
-        if let groups { groupResults = groups }
-    }
+    // MARK: - Group join
 
     func joinGroup(_ group: DirectoryGroupItem) -> Bool {
         guard let driver, driver.isConnected else {
@@ -648,13 +572,6 @@ final class NavigationCoordinator: ObservableObject {
             return false
         }
         if driver.dispatchJoinGroup(groupId: group.id, name: group.name) {
-            if let idx = groupResults.firstIndex(where: { $0.id == group.id }) {
-                groupResults[idx].isMember = true
-            }
-            if case .group(var active) = activeInspector, active.id == group.id {
-                active.isMember = true
-                activeInspector = .group(active)
-            }
             lastNavigationNotice = "Joined \(group.name)"
             inspectorError = nil
             return true
@@ -1119,8 +1036,11 @@ final class SessionBridgeNavigationDriver: NavigationSessionDriver {
     }
 
     func dispatchJoinGroup(groupId: UUID, name: String) -> Bool {
-        _ = (groupId, name)
-        return false
+        guard let bridge, isConnected, bridge.teleportStore.joinGroupHandler != nil else {
+            return false
+        }
+        bridge.teleportStore.joinDirectoryGroup(groupId: groupId, name: name) { _, _ in }
+        return true
     }
 }
 #endif

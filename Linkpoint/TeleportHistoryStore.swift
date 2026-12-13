@@ -123,6 +123,23 @@ public final class TeleportHistoryStore {
         return entries[currentIndex]
     }
 
+    /// Selects an arbitrary entry by index from the history list without truncating
+    /// other entries, moving `currentIndex` to that entry.
+    @discardableResult
+    public func select(index: Int) -> TeleportHistoryRecord? {
+        guard index >= 0 && index < entries.count else { return nil }
+        currentIndex = index
+        return entries[index]
+    }
+
+    /// Selects an arbitrary entry by its unique `id` from the history list without
+    /// truncating other entries, moving `currentIndex` to that entry.
+    @discardableResult
+    public func select(id: UUID) -> TeleportHistoryRecord? {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+        return select(index: index)
+    }
+
     /// Clears all recorded history (called on logout or grid switch).
     public func clear() {
         entries.removeAll()

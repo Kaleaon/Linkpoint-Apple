@@ -17,13 +17,17 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AgentSetAppearance / COF wire packets"
     },
-    "Linkpoint/BackgroundFramePrepWorker.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Metal / Filament background frame prep thread integration"
+    "Linkpoint/AudioFocusPolicy.swift": {
+      "owner_wave": "wave-3-voice-audio",
+      "dependency": "AVAudioSession voice/ambient audio focus arbitration hook"
     },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "dependency": "Xcode release build manifest generation script"
+    },
+    "Linkpoint/BuyLandCovenantPurchaseErrorPolicy.swift": {
+      "owner_wave": "wave-3-commerce-land",
+      "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
     },
     "Linkpoint/CachingHttp.swift": {
       "owner_wave": "wave-3-networking",
@@ -49,13 +53,13 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
     },
-    "Linkpoint/DynamicCubemap.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal dynamic cubemap reflection pass"
-    },
     "Linkpoint/DynamicPrimEffects.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal prim particle/ribbon effect pass"
+    },
+    "Linkpoint/EventQueueBackoffWatchdogPolicy.swift": {
+      "owner_wave": "wave-3-networking",
+      "dependency": "linkpoint-base EventQueue backoff and watchdog liveness loop"
     },
     "Linkpoint/FilamentRendererSafetyPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -64,10 +68,6 @@
     "Linkpoint/FilamentUploadGradingPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal texture upload color grading pass"
-    },
-    "Linkpoint/FilamentVersion.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal binary version pin verification"
     },
     "Linkpoint/FocusRingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -105,6 +105,10 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
     },
+    "Linkpoint/LitBlendMaterialPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal lit transparent blend PBR material pipeline"
+    },
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "VoiceOver live-region focus announcer across docked panels"
@@ -116,10 +120,6 @@
     "Linkpoint/LocalizationRestoration486Policy.swift": {
       "owner_wave": "wave-3-localization",
       "dependency": "Localized string catalog restoration contract"
-    },
-    "Linkpoint/MaterialBundlePolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal .filamat bundle loader in native renderer"
     },
     "Linkpoint/McpAppShellPolicy.swift": {
       "owner_wave": "wave-3-automation",
@@ -145,13 +145,13 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Background texture decode offload queue"
     },
-    "Linkpoint/ReflectionsManager.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal planar/cubemap reflections pass"
+    "Linkpoint/PresenceWidgetPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "iOS WidgetKit presence widget and Control Center extension"
     },
-    "Linkpoint/RefractionPass.swift": {
-      "owner_wave": "wave-3-water-rendering",
-      "dependency": "Filament Metal water refraction render pass"
+    "Linkpoint/RebindDialogInputForwardingPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Controller/keyboard key-rebind dialog input forwarding hook"
     },
     "Linkpoint/RefractionPerEye.swift": {
       "owner_wave": "wave-3-water-rendering",
@@ -177,10 +177,6 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Native Filament Metal dirty-object transform sync loop"
     },
-    "Linkpoint/SharedSceneCuller.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Native Filament Metal frustum/distance scene culler"
-    },
     "Linkpoint/ShellChromePanelPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Docked shell panel chrome contract"
@@ -188,14 +184,6 @@
     "Linkpoint/SignerGate.swift": {
       "owner_wave": "wave-3-security-release",
       "dependency": "App release artifact signing verification gate"
-    },
-    "Linkpoint/SnapshotPreviewPolicy.swift": {
-      "owner_wave": "wave-3-camera-media",
-      "dependency": "In-world snapshot capture and preview sheet"
-    },
-    "Linkpoint/SpatialOctree.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Native Filament Metal spatial octree culling index"
     },
     "Linkpoint/StagedMaterialPreloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -213,6 +201,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
     },
+    "Linkpoint/ThemedTextFieldErrorPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "ThemedTextField inline errorMessage semantics adoption"
+    },
     "Linkpoint/UploadedCpuEvictionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Metal GPU texture upload completion callback for CPU buffer eviction"
@@ -224,10 +216,6 @@
     "Linkpoint/WearableLinkFetchPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 wearable inventory link fetch verb"
-    },
-    "Linkpoint/WeatherPrecipMaterial.swift": {
-      "owner_wave": "wave-3-rendering",
-      "dependency": "Filament Metal weather precipitation particle material"
     },
     "Linkpoint/WorldChatBarGeometry.swift": {
       "owner_wave": "wave-3-shell-chrome",

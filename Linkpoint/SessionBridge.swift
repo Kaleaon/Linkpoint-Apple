@@ -169,6 +169,14 @@ final class SessionBridge {
     var worldInputFocusController: WorldInputFocusController { renderingSettingsStore.worldInputFocusController }
     var pendingLoginDestination: SlurlDestination? { lifecycleStore.pendingLoginDestination }
     var startLocation: String { lifecycleStore.startLocation }
+    var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)? {
+        get { teleportStore.directorySearchHandler }
+        set { teleportStore.directorySearchHandler = newValue }
+    }
+    var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)? {
+        get { teleportStore.joinGroupHandler }
+        set { teleportStore.joinGroupHandler = newValue }
+    }
 
     @discardableResult
     func handleExternalSlurl(_ rawUri: String) -> Bool {
@@ -185,9 +193,50 @@ final class SessionBridge {
     var waterUnderwater: Bool { renderingSettingsStore.waterUnderwater }
     var waterFogBinding: WaterFogBinding { renderingSettingsStore.waterFogBinding }
     var projectorMaterialBinding: ProjectorMaterialBinding { renderingSettingsStore.projectorMaterialBinding }
+    var spotShadowWinners: Set<Int64> { renderingSettingsStore.spotShadowWinners }
+    var waterGlintBinding: WaterGlintBinding? { renderingSettingsStore.waterGlintBinding }
+    var waterUnderwaterBinding: WaterUnderwaterBinding? { renderingSettingsStore.waterUnderwaterBinding }
+    var projectionTextureWidthProvider: ((UUID) -> Int?)? {
+        get { renderingSettingsStore.projectionTextureWidthProvider }
+        set { renderingSettingsStore.projectionTextureWidthProvider = newValue }
+    }
 
     func setPalette(_ key: String) {
         renderingSettingsStore.setPalette(key)
+    }
+
+    func setShadowDetail(_ level: Int) {
+        renderingSettingsStore.setShadowDetail(level)
+    }
+
+    func updateWaterSettings(_ settings: WaterFogSettings) {
+        renderingSettingsStore.updateWaterSettings(settings)
+    }
+
+    func updateLight(
+        localId: Int64,
+        position: [Double],
+        params: LightParams,
+        image: LightImageParams? = nil,
+        scale: [Double]? = nil,
+        rotation: CameraQuat = .identity,
+        isMoving: Bool = false,
+        isSelected: Bool = false
+    ) {
+        renderingSettingsStore.updateLight(
+            localId: localId,
+            position: position,
+            params: params,
+            image: image,
+            scale: scale,
+            rotation: rotation,
+            isMoving: isMoving,
+            isSelected: isSelected
+        )
+    }
+
+    func clearLights() {
+        renderingSettingsStore.clearLights()
     }
 
     @discardableResult
@@ -248,12 +297,21 @@ final class SessionBridge {
 
     // MARK: - Init & Store Wiring
 
+    private let directoryGateway: any DirectorySearchGateway
+
+    private struct DirectoryBridgeError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
     init(
         recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway(),
         motionGateway: any MotionInterpolationGateway = PendingBaseMotionInterpolationGateway(),
-        streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway()
+        streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway(),
+        directoryGateway: any DirectorySearchGateway = PendingBaseDirectorySearchGateway()
     ) {
         installDiagnosticsCrashHandlers()
+        self.directoryGateway = directoryGateway
 
         self.lifecycleStore = SessionLifecycleStore()
         self.teleportStore = TeleportStore()
@@ -389,6 +447,70 @@ final class SessionBridge {
         }
         teleportStore.waterHeightProvider = { [weak self] in
             Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
+        }
+        teleportStore.directorySearchHandler = { [weak self] tab, query, completion in
+            guard let self else { return }
+            guard self.session != nil else {
+                let offlineFallback = self.teleportStore.localSessionSearchResults(
+                    query: query,
+                    statusNote: "Offline — showing cached session results."
+                )
+                completion(.success(offlineFallback))
+                return
+            }
+            self.directoryGateway.searchDirectory(tab: tab, query: query, hasSession: true) { [weak self] outcome in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch outcome {
+                    case .live(let page):
+                        completion(.success(page))
+                    case .unsupported:
+                        let fallback = self.teleportStore.localSessionSearchResults(
+                            query: query,
+                            statusNote: "Showing active session results — live directory queries are unavailable on this grid."
+                        )
+                        completion(.success(fallback))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.joinGroupHandler = { [weak self] groupId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.joinGroup(groupId: groupId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let joined):
+                        completion(.success(joined))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Could not join group — JoinGroup (Low \(MapSearchTeleportPolicy.joinGroupRequestLow)/\(MapSearchTeleportPolicy.joinGroupReplyLow)) is not yet supported on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.activateGroupTagHandler = { [weak self] groupId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.activateGroupTag(groupId: groupId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let activated):
+                        completion(.success(activated))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group tag activation is not yet supported on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
         }
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
