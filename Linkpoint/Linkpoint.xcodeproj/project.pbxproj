@@ -381,6 +381,7 @@
 		C528527527527460 /* HudMeasuredSlotPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C528527527527461 /* HudMeasuredSlotPolicy.swift */; };
 		C529529529529460 /* AssetBlacklistPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C529529529529461 /* AssetBlacklistPolicy.swift */; };
 		C530530530530460 /* WearableCodecPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C530530530530461 /* WearableCodecPolicy.swift */; };
+		C531531531531460 /* UnifiedShapeEditorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C531531531531461 /* UnifiedShapeEditorPolicy.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
 		C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521461 /* RebindDialogInputForwardingPolicy.swift */; };
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
@@ -392,6 +393,7 @@
 		C528527527527462 /* HudMeasuredSlotPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C528527527527463 /* HudMeasuredSlotPolicyTests.swift */; };
 		C529529529529462 /* AssetBlacklistPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C529529529529463 /* AssetBlacklistPolicyTests.swift */; };
 		C530530530530462 /* WearableCodecPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C530530530530463 /* WearableCodecPolicyTests.swift */; };
+		C531531531531462 /* UnifiedShapeEditorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
 		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
@@ -985,6 +987,7 @@
 		C528527527527461 /* HudMeasuredSlotPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMeasuredSlotPolicy.swift; sourceTree = "<group>"; };
 		C529529529529461 /* AssetBlacklistPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetBlacklistPolicy.swift; sourceTree = "<group>"; };
 		C530530530530461 /* WearableCodecPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableCodecPolicy.swift; sourceTree = "<group>"; };
+		C531531531531461 /* UnifiedShapeEditorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedShapeEditorPolicy.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
 		C521521521521461 /* RebindDialogInputForwardingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicy.swift; sourceTree = "<group>"; };
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
@@ -996,6 +999,7 @@
 		C528527527527463 /* HudMeasuredSlotPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMeasuredSlotPolicyTests.swift; sourceTree = "<group>"; };
 		C529529529529463 /* AssetBlacklistPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetBlacklistPolicyTests.swift; sourceTree = "<group>"; };
 		C530530530530463 /* WearableCodecPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableCodecPolicyTests.swift; sourceTree = "<group>"; };
+		C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedShapeEditorPolicyTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -1393,6 +1397,7 @@
 				C528527527527461 /* HudMeasuredSlotPolicy.swift */,
 				C529529529529461 /* AssetBlacklistPolicy.swift */,
 				C530530530530461 /* WearableCodecPolicy.swift */,
+				C531531531531461 /* UnifiedShapeEditorPolicy.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
 				C521521521521461 /* RebindDialogInputForwardingPolicy.swift */,
 				C511511511511461 /* HoldJoystickAccessibility.swift */,
@@ -1745,6 +1750,7 @@
 				C528527527527463 /* HudMeasuredSlotPolicyTests.swift */,
 				C529529529529463 /* AssetBlacklistPolicyTests.swift */,
 				C530530530530463 /* WearableCodecPolicyTests.swift */,
+				C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
 				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
@@ -2098,6 +2104,7 @@
 				C528527527527460 /* HudMeasuredSlotPolicy.swift in Sources */,
 				C529529529529460 /* AssetBlacklistPolicy.swift in Sources */,
 				C530530530530460 /* WearableCodecPolicy.swift in Sources */,
+				C531531531531460 /* UnifiedShapeEditorPolicy.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
 				C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */,
 				C511511511511460 /* HoldJoystickAccessibility.swift in Sources */,
@@ -2432,6 +2439,7 @@
 				C528527527527462 /* HudMeasuredSlotPolicyTests.swift in Sources */,
 				C529529529529462 /* AssetBlacklistPolicyTests.swift in Sources */,
 				C530530530530462 /* WearableCodecPolicyTests.swift in Sources */,
+				C531531531531462 /* UnifiedShapeEditorPolicyTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
 				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
