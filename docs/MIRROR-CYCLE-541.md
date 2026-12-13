@@ -41,5 +41,9 @@ counted active by squared magnitude (here inactive).
 Catch-up: G-541-1 live wiring (SceneStore extrapolation gate,
 session resolveAvatarWorldPosition consumers, renderer
 updateSitFrame-before-resolve + scenePhase frame drop);
-G-541-2 Xcode/Appetize verdict. Policy only,
-UNVERIFIED-ON-APPLE.
+G-541-2 Xcode/Appetize verdict: run 49144173794 on
+23ecb040 failed step 8, sole error this test's epsilon
+golden (Float(0.001)^2 > Float(1e-6) in Float32; the
+double-precision replica missed it) — golden corrected
+by Apple session s1197, policy unchanged, re-verdict
+owed on the fix head. Policy only, UNVERIFIED-ON-APPLE.

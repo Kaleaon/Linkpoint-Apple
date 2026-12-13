@@ -64,10 +64,15 @@ final class ParentFramePolicyTests: XCTestCase {
     }
 
     func testEpsilonBoundaryAndNonFinite() {
-        // |v|^2 == 1e-6 exactly is not > eps: inactive.
+        // Below eps^2 1e-6: inactive. (Float(0.001)^2 is
+        // 1.0000001e-6 in Float32, strictly over eps, so the
+        // decimal boundary itself counts as active.)
+        let under = kin(parent: 0, avatar: false,
+                        vel: V(x: 0.0009, y: 0, z: 0))
+        XCTAssertFalse(P.hasActiveLocalLinear(under))
         let at = kin(parent: 0, avatar: false,
                      vel: V(x: 0.001, y: 0, z: 0))
-        XCTAssertFalse(P.hasActiveLocalLinear(at))
+        XCTAssertTrue(P.hasActiveLocalLinear(at))
         let over = kin(parent: 0, avatar: false,
                        vel: V(x: 0.002, y: 0, z: 0))
         XCTAssertTrue(P.hasActiveLocalLinear(over))
