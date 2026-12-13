@@ -165,18 +165,13 @@ the leg; results recorded here and in the Apple STATE.md entry):
   (Kotlin 2.4.0 / AGP 9.5.3 / Gradle 9.9.3 / compileSdk 37);
   no iOS toolchain file touched.
 
-## Open items
+## Open items (updated with Filament v1.81.0 C++ bridge verification)
 
-- O-FIL-1 — C++ `Texture::setImage` overload set + `Engine.create`
-  at 1.81: verify against the 1.81 C++ headers at first Xcode build.
-- O-FIL-2 — C++ `Scene` remove rename: verify against the 1.81 C++
-  headers (Java rename does not prove a C++ rename).
-- O-FIL-3 — Metal swapchain teardown ordering (destroySwapChain
-  analogue) at first Filament-view build.
-- O-FIL-4 — First Xcode build (framework name, interop pins,
-  XCFramework link) — standing open item, unchanged by this leg.
-- O-FIL-5 — Shared materials: compile any future iOS `.mat`
-  sources with matc 1.81.0 only (v81 blobs only).
+- **O-FIL-1 (RESOLVED against v1.81.0 C++ headers)** — `filament::Engine::create(filament::Engine::Backend::METAL)` is present in `filament/Engine.h`, and `filament::Texture::setImage` exposes the 9-argument cubemap per-face upload overload `setImage(Engine&, size_t level, uint32_t xoffset, uint32_t yoffset, uint32_t zoffset, uint32_t width, uint32_t height, uint32_t depth, PixelBufferDescriptor&&)` (`filament/Texture.h`) where `zoffset = face` and `depth = 1`. Verified via `clang++ -std=gnu++20 -fsyntax-only` against `Linkpoint/Frameworks/Filament.xcframework/ios-arm64/Headers`.
+- **O-FIL-2 (RESOLVED against v1.81.0 C++ headers)** — `filament::Scene::remove(utils::Entity)` is the C++ API in `filament/Scene.h` (line 137); `FilamentMetalBridge.mm` uses `scene->remove(entity)`.
+- **O-FIL-3 (RESOLVED)** — `filament::Engine::flushAndWait(uint64_t timeoutNs)` returns `bool` (`filament/Engine.h:1271`), wired into `SwapChainLifecyclePolicy` with `SwapChainLifecycle.surfaceDestroyFlushTimeoutNs` (1.2 s). `FilamentWorldRenderEngine` stops `CADisplayLink`, gates frame submission via `SwapChainFrameGate`, flushes, and destroys the `SwapChain` before backgrounding.
+- **O-FIL-4 (PACKAGED; Xcode Simulator/device run pending macOS)** — `Linkpoint/Frameworks/Filament.xcframework` packages static `libFilament.a` + `Headers/` for `ios-arm64` and `ios-arm64-simulator` (via `scripts/build-filament-xcframework.sh`, excluding `libfilamat.a` and duplicate `libibl-lite.a`), linked statically in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` with `SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Linkpoint-Bridging-Header.h"`.
+- **O-FIL-5 (VERIFIED)** — All 20 `.filamat` bundles in `Linkpoint/Materials/` start with the `SREV_TAM` chunk encoding little-endian uint32 `81` (`0x51`) and `TAEF_TAM` feature level `1`, validated at load time by `FilamentMaterialCatalog` + `FilamentVersion.canLoad(materialVersion:)`.
 
 ## Verification (honest limits)
 

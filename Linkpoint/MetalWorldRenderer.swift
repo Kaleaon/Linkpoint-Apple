@@ -485,11 +485,6 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     private static let maxResidentGpuTextures = 192
     private static let maxGpuTextureUploadsPerFrame = 4
 
-    /// Texture fetch source (e.g. `CommerceInventoryStore.textureFetchSource`) driving `SharedTextureStreamer`.
-    var textureFetchSource: TextureFetchSource?
-    /// Optional cached mesh/sculpt geometry supply shared with `WaterPrimRenderer`.
-    var meshSupply: WaterPrimMeshSupply?
-
     private weak var mtkView: MTKView?
     #if canImport(UIKit)
     private var displayLink: CADisplayLink?
@@ -531,12 +526,6 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     private var fpsWindowStartNs: Int64 = 0
     private var fpsFrameCount: Int = 0
     private var lifecycleObservers: [NSObjectProtocol] = []
-
-    /// Pulls the latest locomotion snapshot each frame so `CADisplayLink` can
-    /// step avatar movement smoothly.
-    var locomotionProvider: (() -> MovementLocomotionState)?
-    /// Reports measured FPS once per second for `SessionBridge.feedAdaptiveFpsSample`.
-    var onFpsSample: ((Int) -> Void)?
 
     init(requestedBackend: RenderBackend = .metalReduced) throws {
         guard let device = MTLCreateSystemDefaultDevice() else {
@@ -1508,77 +1497,6 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         commandBuffer.commit()
     }
 
-    // MARK: - Accessibility Virtual Nodes (Requirement 7)
-
-    func buildVirtualNodes(for viewSize: CGSize) -> [WorldVirtualNode] {
-        var nodes: [WorldVirtualNode] = []
-
-        // 1. Worn HUD nodes first (hit priority beats scene objects)
-        if let hud = hudLayout.displayedHud {
-            let placement = WorldHudA11yPlacement(
-                localId: hud.localId,
-                position: SIMD3<Float>(0, 0, 0),
-                rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
-                scale: SIMD3<Float>(0.5, 0.5, 0.05),
-                knownName: hud.label,
-                hoverText: nil
-            )
-            let hudNodes = WorldHudNodeBuilder.hudNodes(
-                placements: [placement],
-                project: { [weak self] hudPt in
-                    guard let self else { return .zero }
-                    let p = self.hudLayout.projectHudPoint(
-                        hudPt,
-                        viewportWidth: Float(viewSize.width),
-                        viewportHeight: Float(viewSize.height)
-                    )
-                    return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
-                },
-                viewSize: viewSize,
-                rootLabel: hud.label
-            )
-            nodes.append(contentsOf: hudNodes)
-        }
-
-        // 2. Nearby interactive scene nodes (sorted by squared distance ascending)
-        let pose = cameraPose
-        let a11yPose = WorldCameraPose(
-            eye: pose.eye,
-            center: pose.center,
-            up: pose.up,
-            fovDegrees: pose.fovDegrees
-        )
-        let candidates: [WorldSceneA11yCandidate] = scenePrims
-            .map { prim in
-                let d = prim.position - pose.eye
-                let distSq = simd_dot(d, d)
-                return WorldSceneA11yCandidate(
-                    localId: prim.localId,
-                    worldPos: prim.position,
-                    worldRot: prim.rotation,
-                    scale: prim.scale,
-                    isAvatar: prim.isAvatar,
-                    hasParent: false,
-                    isAttachedOrOwned: false,
-                    isSelf: false,
-                    distSq: distSq,
-                    knownName: prim.name,
-                    hoverText: prim.hoverText,
-                    scripted: prim.isScripted
-                )
-            }
-            .sorted { $0.distSq < $1.distSq }
-
-        let selected = WorldSceneNodeBuilder.selectInteractiveTargets(candidates: candidates)
-        let sceneNodes = WorldSceneNodeBuilder.sceneNodes(
-            targets: selected,
-            pose: a11yPose,
-            viewSize: viewSize
-        )
-        nodes.append(contentsOf: sceneNodes)
-        return nodes
-    }
-
     // MARK: - Deferred Drain & App Lifecycle Observers
 
     private func scheduleDeferredSwapChainDrain(delayMs: Int64) {
@@ -1655,22 +1573,108 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
     }
 }
 
-// MARK: - Platform Container (MTKView + WorldSurfaceView)
+// MARK: - Shared Accessibility Virtual Node Projection (any WorldRenderEngine)
+
+extension WorldRenderEngine {
+    func buildVirtualNodes(for viewSize: CGSize) -> [WorldVirtualNode] {
+        var nodes: [WorldVirtualNode] = []
+
+        // 1. Worn HUD nodes first (hit priority beats scene objects)
+        if let hud = hudLayout.displayedHud {
+            let layoutSnapshot = hudLayout
+            let placement = WorldHudA11yPlacement(
+                localId: hud.localId,
+                position: SIMD3<Float>(0, 0, 0),
+                rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                scale: SIMD3<Float>(0.5, 0.5, 0.05),
+                knownName: hud.label,
+                hoverText: nil
+            )
+            let hudNodes = WorldHudNodeBuilder.hudNodes(
+                placements: [placement],
+                project: { hudPt in
+                    let p = layoutSnapshot.projectHudPoint(
+                        hudPt,
+                        viewportWidth: Float(viewSize.width),
+                        viewportHeight: Float(viewSize.height)
+                    )
+                    return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+                },
+                viewSize: viewSize,
+                rootLabel: hud.label
+            )
+            nodes.append(contentsOf: hudNodes)
+        }
+
+        // 2. Nearby interactive scene nodes (sorted by squared distance ascending)
+        let pose = cameraPose
+        let a11yPose = WorldCameraPose(
+            eye: pose.eye,
+            center: pose.center,
+            up: pose.up,
+            fovDegrees: pose.fovDegrees
+        )
+        let candidates: [WorldSceneA11yCandidate] = scenePrims
+            .map { prim in
+                let d = prim.position - pose.eye
+                let distSq = simd_dot(d, d)
+                return WorldSceneA11yCandidate(
+                    localId: prim.localId,
+                    worldPos: prim.position,
+                    worldRot: prim.rotation,
+                    scale: prim.scale,
+                    isAvatar: prim.isAvatar,
+                    hasParent: false,
+                    isAttachedOrOwned: false,
+                    isSelf: false,
+                    distSq: distSq,
+                    knownName: prim.name,
+                    hoverText: prim.hoverText,
+                    scripted: prim.isScripted
+                )
+            }
+            .sorted { $0.distSq < $1.distSq }
+
+        let selected = WorldSceneNodeBuilder.selectInteractiveTargets(candidates: candidates)
+        let sceneNodes = WorldSceneNodeBuilder.sceneNodes(
+            targets: selected,
+            pose: a11yPose,
+            viewSize: viewSize
+        )
+        nodes.append(contentsOf: sceneNodes)
+        return nodes
+    }
+}
+
+// MARK: - Platform Container (Filament CAMetalLayer / MTKView + WorldSurfaceView)
 
 #if canImport(UIKit)
-/// Composite `UIView` hosting the live `MTKView` underneath and the accessible
-/// `WorldSurfaceView` directly above it for touch drags, pinches, and VoiceOver.
+/// Composite `UIView` hosting either a `FilamentMetalLayerView` (for
+/// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`)
+/// underneath the accessible `WorldSurfaceView` for touch drags, pinches, and VoiceOver.
 final class MetalWorldViewportContainerView: UIView {
     let mtkView = MTKView()
+    #if os(iOS)
+    let filamentLayerView = FilamentMetalLayerView()
+    #endif
     let surfaceView = WorldSurfaceView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
 
+        #if os(iOS)
+        filamentLayerView.frame = bounds
+        filamentLayerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        filamentLayerView.isUserInteractionEnabled = false
+        filamentLayerView.isHidden = true
+        addSubview(filamentLayerView)
+        #endif
+
         mtkView.frame = bounds
         mtkView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mtkView.isUserInteractionEnabled = false
+        mtkView.isHidden = true
         addSubview(mtkView)
 
         surfaceView.frame = bounds
@@ -1683,23 +1687,41 @@ final class MetalWorldViewportContainerView: UIView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    func attachEngine(_ engine: any WorldRenderEngine) {
+        #if os(iOS)
+        if let filamentEngine = engine as? FilamentWorldRenderEngine {
+            mtkView.isHidden = true
+            filamentLayerView.isHidden = false
+            filamentEngine.attach(to: filamentLayerView)
+            return
+        }
+        filamentLayerView.isHidden = true
+        #endif
+        if let metalEngine = engine as? MetalWorldRenderEngine {
+            mtkView.isHidden = false
+            metalEngine.attach(to: mtkView)
+        }
+    }
 }
 
-/// SwiftUI `UIViewRepresentable` bridging `MetalWorldRenderEngine` + `WorldSurfaceView`.
+/// SwiftUI `UIViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView`.
 struct MetalWorldViewportRepresentable: UIViewRepresentable {
-    let engine: MetalWorldRenderEngine
+    let engine: any WorldRenderEngine
     let focusController: WorldInputFocusController
     var onPickResult: (WorldPickResult?) -> Void
     var onActivateHudPrim: (Int64) -> Void
 
     func makeUIView(context: Context) -> MetalWorldViewportContainerView {
         let container = MetalWorldViewportContainerView()
-        engine.attach(to: container.mtkView)
+        container.attachEngine(engine)
 
         let surface = container.surfaceView
-        engine.onVirtualNodesInvalidated = { [weak surface] in
-            DispatchQueue.main.async {
-                surface?.invalidateVirtualNodes()
+        if let baseEngine = engine as? BaseWorldRenderEngine {
+            baseEngine.onVirtualNodesInvalidated = { [weak surface] in
+                DispatchQueue.main.async {
+                    surface?.invalidateVirtualNodes()
+                }
             }
         }
 
@@ -1809,21 +1831,25 @@ final class MetalWorldViewportContainerView: NSView {
     }
 }
 
-/// SwiftUI `NSViewRepresentable` bridging `MetalWorldRenderEngine` + `WorldSurfaceView` on macOS.
+/// SwiftUI `NSViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView` on macOS.
 struct MetalWorldViewportRepresentable: NSViewRepresentable {
-    let engine: MetalWorldRenderEngine
+    let engine: any WorldRenderEngine
     let focusController: WorldInputFocusController
     var onPickResult: (WorldPickResult?) -> Void
     var onActivateHudPrim: (Int64) -> Void
 
     func makeNSView(context: Context) -> MetalWorldViewportContainerView {
         let container = MetalWorldViewportContainerView(frame: .zero)
-        engine.attach(to: container.mtkView)
+        if let metalEngine = engine as? MetalWorldRenderEngine {
+            metalEngine.attach(to: container.mtkView)
+        }
 
         let surface = container.surfaceView
-        engine.onVirtualNodesInvalidated = { [weak surface] in
-            DispatchQueue.main.async {
-                surface?.invalidateVirtualNodes()
+        if let baseEngine = engine as? BaseWorldRenderEngine {
+            baseEngine.onVirtualNodesInvalidated = { [weak surface] in
+                DispatchQueue.main.async {
+                    surface?.invalidateVirtualNodes()
+                }
             }
         }
 
