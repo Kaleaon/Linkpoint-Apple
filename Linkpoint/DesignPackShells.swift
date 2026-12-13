@@ -859,7 +859,7 @@ struct AccountHubSheet: View {
                     }
                     Spacer()
                     Button(action: onOpenMyProfile) {
-                        Text("My Profile")
+                        Text(L10n.Shell.Design.myProfile.key)
                             .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                             .padding(.horizontal, 12)
                             .frame(minHeight: Self.actionMinHeight)
@@ -878,7 +878,7 @@ struct AccountHubSheet: View {
                         HStack(spacing: 4) {
                             Image(systemName: "pencil")
                                 .linkpointFont(16)
-                            Text("Auto-Reply")
+                            Text(L10n.Shell.Design.autoReply.key)
                                 .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                         }
                     }
@@ -904,7 +904,7 @@ struct AccountHubSheet: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.backward")
                                     .linkpointFont(18)
-                                Text("TP Back")
+                                Text(L10n.Shell.Design.tpBack.key)
                                     .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                             }
                             .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
@@ -914,7 +914,7 @@ struct AccountHubSheet: View {
                         .accessibilityIdentifier("topbar_teleport_back_button")
                         Button(action: onTeleportForward) {
                             HStack(spacing: 6) {
-                                Text("TP Forward")
+                                Text(L10n.Shell.Design.tpForward.key)
                                     .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                                 Image(systemName: "arrow.forward")
                                     .linkpointFont(18)
@@ -934,7 +934,7 @@ struct AccountHubSheet: View {
                             .linkpointFont(18)
                             .foregroundStyle(scheme.primary.color)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Switch Alt Account")
+                            Text(L10n.Shell.Design.switchAltAccount.key)
                                 .linkpointFont(15, weight: .medium, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurface.color)
                             Text(savedAccountCount > 1
@@ -967,7 +967,7 @@ struct AccountHubSheet: View {
                     HStack(spacing: 8) {
                         Image(systemName: "rectangle.portrait.and.arrow.right")
                             .linkpointFont(18)
-                        Text("Log Out")
+                        Text(L10n.Shell.Design.logOut.key)
                             .linkpointFont(15, weight: .medium, design: layout.bodyDesign)
                     }
                     .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)

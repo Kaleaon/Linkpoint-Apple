@@ -85,7 +85,7 @@ struct VoiceModerationView: View {
                     HStack(alignment: .top) {
                         AccessibleStatusBanner(notice, role: .warning, font: .callout)
                         Spacer()
-                        Button("Dismiss") {
+                        Button(L10n.Common.dismiss.key) {
                             voiceStore.dismissSelfModeratorMuteNotice()
                         }
                         .buttonStyle(.bordered)
@@ -158,7 +158,7 @@ struct VoiceModerationView: View {
 
             Section {
                 if voiceStore.voiceParticipants.isEmpty {
-                    Text("No one is in voice range.")
+                    Text(L10n.Shell.Voice.noOneIsInVoice.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                     Text(
@@ -174,7 +174,7 @@ struct VoiceModerationView: View {
                     }
                 }
             } header: {
-                Text("Nearby voice")
+                Text(L10n.Shell.Voice.nearbyVoice.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -199,11 +199,11 @@ struct VoiceModerationView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
-        .navigationTitle("Voice moderation")
+        .navigationTitle(L10n.Shell.Connected.voiceModeration.key)
         .toolbar {
             if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }

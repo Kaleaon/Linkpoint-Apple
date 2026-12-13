@@ -15,9 +15,12 @@
 #       slice, and an unpinned generic destination links x86_64)
 #   3. zips the resulting Linkpoint.app at the TOP LEVEL of the zip
 #      (no wrapping folder — Appetize looks for the .app in the archive)
-#   4. verifies the zip with scripts/verify-appetize-zip.sh
+#   4. writes build-appetize/Linkpoint.appetize.zip.sha256 with a relative
+#      filename entry (<sha256>  Linkpoint.appetize.zip)
+#   5. verifies the zip and checksum with scripts/verify-appetize-zip.sh
 #
 # Output: build-appetize/Linkpoint.appetize.zip
+#         build-appetize/Linkpoint.appetize.zip.sha256
 #
 # Usage: scripts/package-appetize.sh [path-to-linkpoint-base]
 # Optional environment variables:
@@ -37,6 +40,7 @@ DERIVED="${DERIVED_DATA_PATH:-$OUT_DIR/DerivedData}"
 CLEAN_DERIVED="${CLEAN_DERIVED_DATA:-1}"
 DESTINATION="${XCODE_DESTINATION:-generic/platform=iOS Simulator}"
 ZIP_OUT="$OUT_DIR/Linkpoint.appetize.zip"
+SHA_OUT="$ZIP_OUT.sha256"
 
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "FAIL: Appetize packaging needs macOS + Xcode (xcodebuild) — this host is $(uname -s)." >&2
@@ -83,11 +87,22 @@ rm -rf "$APP/PlugIns"/*.xctest
 rmdir "$APP/PlugIns" 2>/dev/null || true
 
 echo "== Zipping $APP"
-rm -f "$ZIP_OUT"
+rm -f "$ZIP_OUT" "$SHA_OUT"
 mkdir -p "$OUT_DIR"
 # Zip from inside the products dir so the .app sits at the zip's top level.
 ( cd "$(dirname "$APP")" && zip -r -y "$ZIP_OUT" "$(basename "$APP")" >/dev/null )
 echo "Created: $ZIP_OUT ($(wc -c < "$ZIP_OUT" | tr -d ' ') bytes)"
+
+echo "== Writing SHA-256 checksum"
+if command -v shasum >/dev/null 2>&1; then
+  ( cd "$OUT_DIR" && shasum -a 256 "$(basename "$ZIP_OUT")" > "$(basename "$SHA_OUT")" )
+elif command -v sha256sum >/dev/null 2>&1; then
+  ( cd "$OUT_DIR" && sha256sum "$(basename "$ZIP_OUT")" > "$(basename "$SHA_OUT")" )
+else
+  echo "FAIL: neither shasum nor sha256sum found to generate checksum" >&2
+  exit 1
+fi
+echo "Created: $SHA_OUT ($(cat "$SHA_OUT"))"
 
 echo "== Verifying"
 sh "$REPO_ROOT/scripts/verify-appetize-zip.sh" "$ZIP_OUT"

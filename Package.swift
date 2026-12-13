@@ -68,6 +68,7 @@ let package = Package(
             exclude: [
                 "Frameworks",
                 "Info.plist",
+                "Linkpoint-Bridging-Header.h",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
                 "FilamentMetalView.swift",
@@ -103,6 +104,7 @@ let package = Package(
                 "EepEditorDrawerView.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",
+                "FilamentMetalRenderEngine.swift",
                 "FriendsScreenView.swift",
                 "FriendsView.swift",
                 "GamepadMappingView.swift",
@@ -119,7 +121,6 @@ let package = Package(
                 "IosWebRtcVoiceEngine.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
-                "Linkpoint-Bridging-Header.h",
                 "LinkpointApp.swift",
                 "LocalChatView.swift",
                 "LocalRegionView.swift",
@@ -163,6 +164,7 @@ let package = Package(
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
                 "WorldMapView.swift",
+                "WorldViewportView.swift",
                 "Materials",
             ]
         ),

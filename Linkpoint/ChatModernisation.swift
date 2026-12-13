@@ -410,7 +410,7 @@ enum TornOffConversations {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Reattach") {
+                        Button(L10n.Shell.Chat.reattach.key) {
                             socialChatStore.reattachImConversation(partnerId: partnerId)
                             dismiss()
                         }

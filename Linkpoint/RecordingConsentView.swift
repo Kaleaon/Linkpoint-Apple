@@ -33,6 +33,7 @@ struct RecordingConsentView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -46,9 +47,9 @@ struct RecordingConsentView: View {
 
     private var content: some View {
         Form {
-            Section("Privacy") {
+            Section(L10n.Shell.Connected.privacy.key) {
                 AccessibleSwitchRow(
-                    title: "Don't include me in other people's recordings",
+                    title: L10n.Shell.Recording.donTIncludeMeIn.localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.recordingConsentOptOut },
                         set: { voiceStore.setRecordingConsentOptOut($0) }
@@ -65,11 +66,11 @@ struct RecordingConsentView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Privacy")
+        .navigationTitle(L10n.Shell.Connected.privacy.key)
         .toolbar {
             if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }

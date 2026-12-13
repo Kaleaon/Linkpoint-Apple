@@ -51,6 +51,7 @@ struct AccessibilitySettingsView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     /// Staged values — what Apply will save. Seeded from
     /// the bridge on appear and whenever the saved
@@ -107,56 +108,56 @@ struct AccessibilitySettingsView: View {
     private var content: some View {
         Form {
             Section {
-                Picker("Text size", selection: $stagedTextScale) {
+                Picker(L10n.Shell.Accessibility.textSize.key, selection: $stagedTextScale) {
                     ForEach(AccessibilityTextScale.allCases, id: \.self) { scale in
                         Text(scale.displayName).tag(scale)
                     }
                 }
-                .accessibilityLabel("Text size")
+                .accessibilityLabel(L10n.Shell.Accessibility.textSize.key)
                 Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Text size")
+                Text(L10n.Shell.Accessibility.textSize.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
-                Picker("Colourblind preset", selection: $stagedColourblind) {
+                Picker(L10n.Shell.Accessibility.colourblindPreset.key, selection: $stagedColourblind) {
                     ForEach(AccessibilityColourblindPreset.allCases, id: \.self) { preset in
                         Text(preset.displayName).tag(preset)
                     }
                 }
-                .accessibilityLabel("Colourblind preset")
-                Text("One Okabe-Ito cue mapping for every preset — cues are recoloured, never filtered. This shell has no chat screen yet, so no cue is recoloured in this build; the preset is saved and chat name colours will use it when the chat screen lands.")
+                .accessibilityLabel(L10n.Shell.Accessibility.colourblindPreset.key)
+                Text(L10n.Shell.Accessibility.oneOkabeItoCueMapping.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Colourblind preset")
+                Text(L10n.Shell.Accessibility.colourblindPreset.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 AccessibleSwitchRow(
-                    title: "High contrast",
+                    title: L10n.Shell.Accessibility.highContrast.localized(in: locale),
                     isOn: .constant(false),
-                    summary: "High-contrast theme arrives with the Ktheme mint.",
+                    summary: L10n.Shell.Accessibility.highContrastThemeArrivesWith.localized(in: locale),
                     enabled: false,
                     accessibilityLabelOverride: "High contrast (unavailable)"
                 )
             } header: {
-                Text("High contrast")
+                Text(L10n.Shell.Accessibility.highContrast.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 AccessibleSwitchRow(
-                    title: "Reduce motion",
+                    title: L10n.Shell.Accessibility.reduceMotion.localized(in: locale),
                     isOn: $stagedReduceMotion,
-                    summary: "On: UI transitions become crossfades — no parallax, no camera bob. Interaction feedback still shows. The 0.2 s light fade is a light, not UI motion, and is unchanged."
+                    summary: L10n.Shell.Accessibility.onUiTransitionsBecomeCrossfades.localized(in: locale)
                 )
             } header: {
-                Text("Reduce motion")
+                Text(L10n.Shell.Accessibility.reduceMotion.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -165,11 +166,11 @@ struct AccessibilitySettingsView: View {
                     AccessibilityRemapView()
                 }
                 .accessibilityLabel("Remap keys and buttons")
-                Text("Keyboard table with a hold/toggle column and a conflict banner. Rebinding a key needs the keyboard/controller input path — that wiring is a follow-up; hold/toggle choices save now.")
+                Text(L10n.Shell.Accessibility.keyboardTableWithAHold.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Input remapping")
+                Text(L10n.Shell.Accessibility.inputRemapping.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -178,32 +179,32 @@ struct AccessibilitySettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 AccessibleSwitchRow(
-                    title: "Reset to Standard (60°) on Apply",
+                    title: L10n.Shell.Accessibility.resetToStandard60On.localized(in: locale),
                     isOn: $stagedResetFovToStandard,
-                    summary: "Standard is the official 60° field of view. Narrow is not offered until the camera-preset range pins its value.",
+                    summary: L10n.Shell.Accessibility.standardIsTheOfficial60.localized(in: locale),
                     enabled: !fovAlreadyStandard,
                     accessibilityLabelOverride: "Reset field of view to Standard on Apply"
                 )
             } header: {
-                Text("Comfort field of view")
+                Text(L10n.Shell.Accessibility.comfortFieldOfView.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
-                Text("Live captions unavailable — the voice engine has no audio tap. iOS Live Captions (in iOS Settings > Accessibility) covers calls.")
+                Text(L10n.Shell.Accessibility.liveCaptionsUnavailableTheVoice.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Live captions")
+                Text(L10n.Shell.Accessibility.liveCaptions.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
-                Text("Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode — the text client is the screen-reader half (U-60).")
+                Text(L10n.Shell.Accessibility.screenReaderVoiceoverReadsNative.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Screen reader")
+                Text(L10n.Shell.Accessibility.screenReader.key)
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -212,13 +213,13 @@ struct AccessibilitySettingsView: View {
                 // own button, never piggybacked on any SAVE
                 // CHANGES. The pickers + toggles above are
                 // staged until here.
-                Button("Apply") {
+                Button(L10n.Shell.Common.apply.key) {
                     applyStaged()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!hasStagedChange)
                 .accessibilityLabel("Apply accessibility settings")
-                Text("Saved for this account. The grid is told when the U-74 base half lands — there is no session push in this build.")
+                Text(L10n.Shell.Accessibility.savedForThisAccountThe.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if let statusLine {
@@ -228,11 +229,11 @@ struct AccessibilitySettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle("Accessibility")
+        .navigationTitle(L10n.Shell.Connected.accessibility.key)
         .toolbar {
             if !embeddedInNavigationStack {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
                 }
             }
         }
@@ -350,11 +351,11 @@ struct AccessibilityRemapView: View {
                         replaceConflict(first)
                     }
                     .accessibilityLabel("Replace — unbind the other action")
-                    Text("Swap (exchange the two bindings) arrives with key capture — it needs the rebound action's previous key to exchange, and there is no capture yet.")
+                    Text(L10n.Shell.Accessibility.swapExchangeTheTwoBindings.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Conflict")
+                    Text(L10n.Shell.Accessibility.conflict.key)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -375,14 +376,14 @@ struct AccessibilityRemapView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("\(action.label), bound to \(stagedTable.key(for: action) ?? "nothing")")
                     if action.toggleable {
-                        Picker("Hold or toggle", selection: bindingForHoldToggle(action)) {
-                            Text("Hold").tag(AccessibilityHoldToggle.hold)
-                            Text("Toggle").tag(AccessibilityHoldToggle.toggle)
+                        Picker(L10n.Shell.Accessibility.holdOrToggle.key, selection: bindingForHoldToggle(action)) {
+                            Text(L10n.Shell.Accessibility.hold.key).tag(AccessibilityHoldToggle.hold)
+                            Text(L10n.Shell.Accessibility.toggle.key).tag(AccessibilityHoldToggle.toggle)
                         }
                         .pickerStyle(.segmented)
                         .accessibilityLabel("\(action.label) hold or toggle")
                     } else {
-                        Text("Hold only")
+                        Text(L10n.Shell.Accessibility.holdOnly.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -393,13 +394,13 @@ struct AccessibilityRemapView: View {
             }
 
             Section {
-                Button("Apply") {
+                Button(L10n.Shell.Common.apply.key) {
                     applyStaged()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!conflicts.isEmpty || stagedTable == renderingSettingsStore.remapTable)
                 .accessibilityLabel("Apply remap table")
-                Text("Saved for this account, in the input mappings file. The effect waits on the keyboard/controller input path.")
+                Text(L10n.Shell.Accessibility.savedForThisAccountIn.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if let statusLine {

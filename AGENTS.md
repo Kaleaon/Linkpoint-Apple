@@ -126,11 +126,31 @@ xcodebuild test \
   ONLY_ACTIVE_ARCH=YES
 ```
 
-`scripts/package-appetize.sh` accepts three optional environment variables (preserving clean local defaults when unset):
+`scripts/package-appetize.sh` builds `Linkpoint.app` for the arm64 iOS Simulator (unsigned), writes both `build-appetize/Linkpoint.appetize.zip` and `build-appetize/Linkpoint.appetize.zip.sha256` (in relative filename format `<sha256>  Linkpoint.appetize.zip`), and automatically runs `scripts/verify-appetize-zip.sh`. It accepts three optional environment variables (preserving clean local defaults when unset):
 
 - `DERIVED_DATA_PATH` — Xcode `DerivedData` directory (default: `build-appetize/DerivedData`).
 - `CLEAN_DERIVED_DATA` — set to `0` to preserve `DERIVED_DATA_PATH` for incremental builds (default: `1`, clean build).
 - `XCODE_DESTINATION` — `xcodebuild -destination` value (default: `generic/platform=iOS Simulator`).
+
+`scripts/verify-appetize-zip.sh` (works on both macOS and Linux):
+- Computes and prints the SHA-256 digest (`shasum -a 256` on macOS, `sha256sum` on Linux).
+- Verifies the companion `<zip>.sha256` file when present beside the zip and exits with status `1` on mismatch or corruption.
+- Validates archive path containment (rejecting escaping symlinks and traversal in `CFBundleExecutable`), the single top-level `.app` bundle, `Info.plist` keys, executable presence, and (on macOS via `otool`) Mach-O `LC_BUILD_VERSION` platform `7` (iOS Simulator).
+
+### Standalone Checksum & Provenance Verification
+
+Verify a downloaded `linkpoint-appetize` artifact from the directory containing both `Linkpoint.appetize.zip` and `Linkpoint.appetize.zip.sha256`:
+
+```sh
+# macOS
+shasum -a 256 -c Linkpoint.appetize.zip.sha256
+
+# Linux
+sha256sum -c Linkpoint.appetize.zip.sha256
+
+# GitHub build provenance attestation (for main / workflow_dispatch artifacts)
+gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
+```
 
 ## 4. Pure-Swift (`Package.swift`) Scope vs. Full Xcode Simulator Tests
 
@@ -156,13 +176,21 @@ xcodebuild test \
 - **Do not add Xcode shell build-phase scripts** to `Linkpoint/Linkpoint.xcodeproj/project.pbxproj`.
 - **Keep `.swiftlint.yml`, `.swiftformat`, and `.pre-commit-config.yaml` in sync** with `.github/workflows/swift-lint.yml`.
 
+### Workflow Guardrails (`.github/workflows/appetize.yml`)
+
+- Keep top-level workflow `permissions` at `contents: read` so the `package` job holds no write tokens on any trigger (including pull requests).
+- Keep write/attestation permissions (`contents: read`, `id-token: write`, `attestations: write`) scoped exclusively to the `attest-and-publish` job.
+- Preserve the `linkpoint-appetize` artifact name containing both `Linkpoint.appetize.zip` and `Linkpoint.appetize.zip.sha256`.
+- Never reference `secrets.*` inside any job-level or step-level `if:` expression — GitHub Actions rejects the workflow at startup. Guard optional secrets inside the shell step instead.
+- Do not commit generated artifacts (`build-appetize/`, `build-test/`, `*.appetize.zip`, `*.appetize.zip.sha256`, `Linkpoint/Frameworks/linkpoint_base.xcframework/`).
+
 ## 7. `linkpoint-base` Commit Pinning
 
 `Linkpoint-Apple` pins its shared Kotlin Multiplatform core (`Kaleaon/linkpoint-base`) to a single 40-character lowercase hexadecimal commit SHA in `linkpoint-base.rev` at the repository root.
 
 - **Never** put a branch name, tag, short SHA, or blank content in `linkpoint-base.rev`. Both CI (`.github/workflows/appetize.yml`) and `scripts/build-linkpoint-base-xcframework.sh` reject anything other than a 40-character lowercase hex SHA.
 - When bumping `linkpoint-base.rev`, update any affected Swift callers in the same pull request. `.github/workflows/appetize.yml` triggers automatically on `linkpoint-base.rev` changes and uploads `linkpoint_base.h` as the `linkpoint-base-header` artifact for interop verification.
-- Never commit generated XCFramework binaries or Appetize build outputs (`Linkpoint/Frameworks/*.xcframework/`, `build-appetize/`, `build-test/`, `*.appetize.zip`).
+- Never commit generated XCFramework binaries or Appetize build outputs (`Linkpoint/Frameworks/*.xcframework/`, `build-appetize/`, `build-test/`, `*.appetize.zip`, `*.appetize.zip.sha256`).
 
 ### Overriding the Pin for Local Cross-Repo Development
 

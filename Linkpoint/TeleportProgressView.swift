@@ -198,7 +198,7 @@ struct TeleportProgressView: View {
                     // teleport is in flight; the terminal phase label
                     // once it is over.
                     HStack {
-                        Text("Teleport")
+                        Text(L10n.Screen.teleport.key)
                             .linkpointFont(.title2)
                             .linkpointHeading(.h1)
                         Spacer()
@@ -269,7 +269,7 @@ struct TeleportProgressView: View {
                     // the destination (a landmark teleport arriving in
                     // its region).
                     HStack {
-                        Text("Destination")
+                        Text(L10n.Session.teleportDestination.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -280,7 +280,7 @@ struct TeleportProgressView: View {
                     .accessibilityLabel("Destination: \(TeleportProgressLogic.destinationDisplay(for: session))")
                     if let region = session.regionName, region != session.destination {
                         HStack {
-                            Text("Region")
+                            Text(L10n.Shell.Teleport.region.key)
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -314,7 +314,7 @@ struct TeleportProgressView: View {
                     // `completedAt` for a finished attempt, else now.
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         HStack {
-                            Text("Elapsed")
+                            Text(L10n.Shell.Teleport.elapsed.key)
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -338,7 +338,7 @@ struct TeleportProgressView: View {
                             .accessibilityLabel(attemptText)
                     }
                     if !isConnected && session.phase == .failed {
-                        Text("Not connected — retry will fail immediately.")
+                        Text(L10n.Shell.Teleport.notConnectedRetryWillFail.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Not connected. Retry will fail immediately.")
@@ -353,7 +353,7 @@ struct TeleportProgressView: View {
                     // gate); Cancel only while non-terminal; Dismiss
                     // only once terminal.
                     VStack(spacing: 10) {
-                        Button("Retry teleport") {
+                        Button(L10n.Shell.Teleport.retryTeleport.key) {
                             onRetry()
                         }
                         .buttonStyle(.borderedProminent)
@@ -361,7 +361,7 @@ struct TeleportProgressView: View {
                         .frame(maxWidth: .infinity)
                         .disabled(!TeleportProgressLogic.canRetry(session: session))
                         .accessibilityLabel("Retry teleport to \(TeleportProgressLogic.destinationDisplay(for: session))")
-                        Button("Cancel", role: .cancel) {
+                        Button(L10n.Common.cancel.key, role: .cancel) {
                             onCancel()
                         }
                         .buttonStyle(.bordered)
@@ -370,7 +370,7 @@ struct TeleportProgressView: View {
                         .disabled(!TeleportProgressLogic.canCancel(session: session))
                         .accessibilityLabel("Cancel teleport")
                         if TeleportProgressLogic.canDismiss(session: session) {
-                            Button("Dismiss") {
+                            Button(L10n.Common.dismiss.key) {
                                 onDismiss()
                             }
                             .buttonStyle(.bordered)
@@ -383,7 +383,7 @@ struct TeleportProgressView: View {
                 }
                 .background(.bar)
             }
-            .navigationTitle("Teleport")
+            .navigationTitle(L10n.Screen.teleport.key)
             .navigationBarTitleDisplayMode(.inline)
         }
     }

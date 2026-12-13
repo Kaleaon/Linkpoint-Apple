@@ -315,6 +315,7 @@ enum QuickPrefsMath {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
 
         // Movement chips read the 338-staged store directly (the store
         // is the source of truth; the bridge does not mirror it).
@@ -344,11 +345,11 @@ enum QuickPrefsMath {
                 }
                 .linkpointScreenSurface()
                 .linkpointFont(.body)
-                .navigationTitle("Quick-Prefs")
+                .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
                             .accessibilityIdentifier("tool_panel_close")
                     }
                 }
@@ -367,7 +368,7 @@ enum QuickPrefsMath {
 
         private var presenceSection: some View {
             VStack(alignment: .leading, spacing: 8) {
-                AccessibleSectionHeader("Presence")
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.presence.localized(in: locale))
                 HStack(spacing: 8) {
                     ForEach(PresenceStatus.allCases, id: \.self) { status in
                         Button(status.shortLabel) {
@@ -382,7 +383,7 @@ enum QuickPrefsMath {
                 }
                 // T9: the drawer flips status only — the Away/Busy
                 // auto-reply texts live in PresenceSettingsView (343).
-                Text("Status only — auto-reply texts are edited in Presence settings.")
+                Text(L10n.Shell.QuickPrefs.statusOnlyAutoReplyTexts.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -392,7 +393,7 @@ enum QuickPrefsMath {
 
         private var movementSection: some View {
             VStack(alignment: .leading, spacing: 8) {
-                AccessibleSectionHeader("Movement & Controls")
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.movementControls.localized(in: locale))
                 HStack(spacing: 8) {
                     ForEach(MovementControlStyle.allCases, id: \.self) { style in
                         Button(style.shortLabel) {
@@ -423,7 +424,7 @@ enum QuickPrefsMath {
                     }
                 }
                 AccessibleSwitchRow(
-                    title: "Always Run",
+                    title: L10n.Shell.QuickPrefs.alwaysRun.localized(in: locale),
                     isOn: Binding(
                         get: { renderingSettingsStore.quickPrefsAlwaysRun },
                         set: { renderingSettingsStore.setQuickPrefsAlwaysRun($0) }
@@ -431,7 +432,7 @@ enum QuickPrefsMath {
                     accessibilityIdentifier: "quick_prefs_always_run"
                 )
                 AccessibleSwitchRow(
-                    title: "Flight Mode",
+                    title: L10n.Shell.QuickPrefs.flightMode.localized(in: locale),
                     isOn: Binding(
                         get: { renderingSettingsStore.quickPrefsIsFlying },
                         set: { renderingSettingsStore.setQuickPrefsFlying($0) }
@@ -459,7 +460,7 @@ enum QuickPrefsMath {
                 )
                 HStack {
                     Spacer()
-                    Button("Reset 0.00m") {
+                    Button(L10n.Shell.QuickPrefs.reset000m.key) {
                         hoverDraft = 0
                         renderingSettingsStore.setQuickPrefsHoverHeight(0, syncImmediately: true)
                     }
@@ -477,9 +478,9 @@ enum QuickPrefsMath {
         private var cameraSection: some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    AccessibleSectionHeader("Camera Presets")
+                    AccessibleSectionHeader(L10n.Shell.QuickPrefs.cameraPresets.localized(in: locale))
                     Spacer()
-                    Button("Reset") {
+                    Button(L10n.Shell.Common.reset.key) {
                         // T2: Reset is NOT Rear — it applies the Rear
                         // View preset and forces the highlight to Rear.
                         _ = renderingSettingsStore.applyQuickCameraPreset(.rear)
@@ -510,7 +511,7 @@ enum QuickPrefsMath {
                 // Overhead / Mouselook have no iOS application path yet —
                 // say so in the UI rather than shipping a silent no-op.
                 if renderingSettingsStore.quickPrefsCameraPreset == .overhead || renderingSettingsStore.quickPrefsCameraPreset == .mouselook {
-                    Text("This preset is recorded for now — it applies once the camera rig leg lands.")
+                    Text(L10n.Shell.QuickPrefs.thisPresetIsRecordedFor.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -521,7 +522,7 @@ enum QuickPrefsMath {
 
         private var skySection: some View {
             VStack(alignment: .leading, spacing: 8) {
-                AccessibleSectionHeader("Sky & Lighting")
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.skyLighting.localized(in: locale))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
@@ -540,7 +541,7 @@ enum QuickPrefsMath {
                 // fixed environment exists yet (U-67 in flight). The
                 // numbers in QuickSkyPreset are the application payload
                 // for that verb when it lands.
-                Text("Sky choice is saved for now — it applies once the environment verb lands.")
+                Text(L10n.Shell.QuickPrefs.skyChoiceIsSavedFor.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -550,9 +551,9 @@ enum QuickPrefsMath {
 
         private var graphicsSection: some View {
             VStack(alignment: .leading, spacing: 8) {
-                AccessibleSectionHeader("Graphics & Performance")
+                AccessibleSectionHeader(L10n.Settings.graphicsAndPerformance.localized(in: locale))
                 AccessibleLabeledSlider(
-                    label: "Draw Distance",
+                    label: L10n.Settings.drawDistance.localized(in: locale),
                     value: $drawDistanceDraft,
                     range: QuickPrefsMath.drawDistanceMin ... QuickPrefsMath.drawDistanceMax,
                     accessibilityIdentifier: "quick_prefs_draw_distance",
@@ -568,7 +569,7 @@ enum QuickPrefsMath {
                     formatValue: { QuickPrefsMath.drawDistanceLabel($0) }
                 )
                 AccessibleLabeledSlider(
-                    label: "Max Avatar Complexity",
+                    label: L10n.Shell.QuickPrefs.maxAvatarComplexity.localized(in: locale),
                     value: $complexityDraft,
                     range: Float(QuickPrefsMath.complexityMin) ... Float(QuickPrefsMath.complexityMax),
                     accessibilityIdentifier: "quick_prefs_max_complexity",
@@ -583,7 +584,7 @@ enum QuickPrefsMath {
                     formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
                 )
                 AccessibleSwitchRow(
-                    title: "Glow / Bloom",
+                    title: L10n.Shell.QuickPrefs.glowBloom.localized(in: locale),
                     isOn: Binding(
                         get: { renderingSettingsStore.glowOn },
                         set: { renderingSettingsStore.setGlowOn($0) }
@@ -591,7 +592,7 @@ enum QuickPrefsMath {
                     accessibilityIdentifier: "quick_prefs_glow"
                 )
                 AccessibleSwitchRow(
-                    title: "Battery Saver (30 FPS)",
+                    title: L10n.Shell.QuickPrefs.batterySaver30Fps.localized(in: locale),
                     isOn: Binding(
                         get: { renderingSettingsStore.graphicsRenderPreferences.batterySaverEnabled },
                         set: { renderingSettingsStore.setQuickPrefsBatterySaver($0) }

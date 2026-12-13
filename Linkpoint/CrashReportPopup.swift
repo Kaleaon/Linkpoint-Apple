@@ -493,6 +493,7 @@ extension GitHubIssuePayload: Identifiable {
         @State private var sendNotice: String?
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(\.openURL) private var openURL
+        @Environment(\.locale) private var locale
 
         init(report: BugReport, onClose: @escaping () -> Void = {}) {
             self.report = report
@@ -521,7 +522,7 @@ extension GitHubIssuePayload: Identifiable {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.")
+                        Text(L10n.Shell.Crash.linkpointCrashedDuringYourPrevious.key)
                             .linkpointFont(.subheadline)
                         Text(report.title)
                             .linkpointFont(.headline)
@@ -529,7 +530,7 @@ extension GitHubIssuePayload: Identifiable {
                         Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
-                        TextField("What were you doing when it crashed? (optional)", text: $notes, axis: .vertical)
+                        TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
                             .lineLimit(1 ... 4)
                             .disabled(sendNotice != nil)
                             .padding(.horizontal, 12)
@@ -550,7 +551,7 @@ extension GitHubIssuePayload: Identifiable {
                         }
                         if previewPayload?.isTruncated == true {
                             AccessibleStatusBanner(
-                                "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
+                                L10n.Shell.Crash.longStackTraceWillBe.localized(in: locale),
                                 role: .status
                             )
                             .accessibilityIdentifier("crash_dialog_truncation_notice")
@@ -561,7 +562,7 @@ extension GitHubIssuePayload: Identifiable {
                             Button {
                                 onClose()
                             } label: {
-                                Text("Done")
+                                Text(L10n.Shell.Common.done.key)
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.borderedProminent)
@@ -570,7 +571,7 @@ extension GitHubIssuePayload: Identifiable {
                             Button {
                                 sendToGitHub()
                             } label: {
-                                Label("Send bug report", systemImage: "ladybug")
+                                Label(L10n.Shell.Crash.sendBugReport.key, systemImage: "ladybug")
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.borderedProminent)
@@ -581,7 +582,7 @@ extension GitHubIssuePayload: Identifiable {
                                 Button {
                                     sharePayload = currentPayload()
                                 } label: {
-                                    Label("Share", systemImage: "square.and.arrow.up")
+                                    Label(L10n.Shell.Common.share.key, systemImage: "square.and.arrow.up")
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
@@ -592,14 +593,14 @@ extension GitHubIssuePayload: Identifiable {
                                     lifecycleStore.refreshDiagnosticsState()
                                     onClose()
                                 } label: {
-                                    Label("Upload", systemImage: "icloud.and.arrow.up")
+                                    Label(L10n.Shell.Crash.upload.key, systemImage: "icloud.and.arrow.up")
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
                                 .accessibilityIdentifier("crash_dialog_upload")
                             }
                             HStack(spacing: 8) {
-                                Button("Copy Markdown") {
+                                Button(L10n.Shell.Crash.copyMarkdown.key) {
                                     UIPasteboard.general.string = currentPayload().fullMarkdown
                                     AutoBugReporter.shared.dismissCrashPrompt(report.id)
                                     lifecycleStore.refreshDiagnosticsState()
@@ -608,7 +609,7 @@ extension GitHubIssuePayload: Identifiable {
                                 .frame(minHeight: 44)
                                 .accessibilityIdentifier("crash_dialog_copy")
                                 Spacer()
-                                Button("Not now") {
+                                Button(L10n.Shell.Common.notNow.key) {
                                     AutoBugReporter.shared.dismissCrashPrompt(report.id)
                                     lifecycleStore.refreshDiagnosticsState()
                                     onClose()
@@ -620,7 +621,7 @@ extension GitHubIssuePayload: Identifiable {
                         }
                         if launchFailed {
                             AccessibleStatusBanner(
-                                "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way.",
+                                L10n.Shell.Crash.couldnTOpenGithubThe.localized(in: locale),
                                 role: .error
                             )
                         }
@@ -633,7 +634,7 @@ extension GitHubIssuePayload: Identifiable {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
+                        Button(L10n.Common.close.key) {
                             AutoBugReporter.shared.dismissCrashPrompt(report.id)
                             lifecycleStore.refreshDiagnosticsState()
                             onClose()
