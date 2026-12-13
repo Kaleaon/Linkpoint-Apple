@@ -59,5 +59,8 @@ import; python replica of the gate rules PASS. Policy only,
 UNVERIFIED-ON-APPLE (no Xcode on this VM). G-537-1 live wiring
 into VoiceSessionCoordinator/SessionBridge (detach-before-async-
 leave on disconnect, awaited leave + finishLeave, effect
-execution). G-537-2 Appetize verdict owed on the landed head.
-Landed: (record-fill after push)
+execution). G-537-2 closed: Appetize run 49131241666 on 48236218 completed/SUCCESS
+(SwiftPM + LinkpointTests simulator steps green) — cycle-537 iOS slice
+compile+simulator-test verified.
+Landed: 48236218840e98c4d4efd4b704fa8e11381a850b (parent 01979059,
+tree b4852da5); record-fill docs-only.
