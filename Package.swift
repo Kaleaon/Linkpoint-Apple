@@ -54,7 +54,7 @@ let package = Package(
     platforms: [
         .iOS(.v17),
         .macOS(.v14),
-        .visionOS(.v2),
+        .visionOS("2.0"),
     ],
     products: [
         .library(
