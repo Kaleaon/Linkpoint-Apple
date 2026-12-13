@@ -196,6 +196,7 @@ final class LoginTransportSecurityTests: XCTestCase {
             )
         }
 
+        @MainActor
         func testAllNonLoopbackSessionBridgeGridsUseHTTPS() {
             for grid in SessionBridge.grids {
                 guard let components = URLComponents(string: grid.loginUrl),
