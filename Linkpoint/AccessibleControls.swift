@@ -66,10 +66,8 @@
 // No live VoiceOver leg — Joe-gated.
 
 import Foundation
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
-#endif
-#if canImport(UIKit)
 import UIKit
 #endif
 
@@ -1955,17 +1953,19 @@ struct UnavailableCapabilityRow: View {
 #endif
 
 #if canImport(SwiftUI) && !canImport(UIKit)
+import SwiftUI
+
 // MARK: - Live-region announcements (non-UIKit fallback)
 //
 // The UIKit section above defines linkpointPoliteStatus /
 // linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
-// files (e.g. SharedChatComponents) call linkpointPoliteStatus, so the
+// files (e.g. SharedChatComponents) call those helpers, so the
 // macOS SwiftPM build (no UIKit) needs the same surface. This
 // fallback posts through SwiftUI's cross-platform
 // AccessibilityNotification.Announcement (macOS 14+ / iOS 17+),
 // reusing the same pure payload/dedupe resolution as UIKit.
-// Note: linkpointAssertiveAlert(_:) is already defined for non-UIKit
-// SwiftPM builds in ReliabilityPrimitives.swift.
+// Assertive announcements carry .high speech priority; polite
+// announcements post at default priority.
 
 private struct LinkpointLiveRegionModifier: ViewModifier {
     let announcement: String?
@@ -2005,6 +2005,22 @@ extension View {
     func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
         modifier(LinkpointLiveRegionModifier(
             announcement: announcement, priority: .polite))
+    }
+
+    func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
+        modifier(LinkpointLiveRegionModifier(
+            announcement: announcement, priority: .assertive))
+    }
+
+    /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+    /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
+    /// files (FocusRingPolicy) call it on macOS, where the UIKit section
+    /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
+    /// with `.accessibilityHeading(level)`.
+    func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+        self
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHeading(level)
     }
 }
 #endif
