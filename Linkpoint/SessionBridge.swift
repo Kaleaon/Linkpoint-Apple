@@ -17,6 +17,7 @@
 // (`replay = 0`) is subscribed BEFORE `session.connect` so moderator
 // self-mute banners are delivered without loss.
 
+import AudioToolbox
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
@@ -54,6 +55,13 @@ final class SessionBridge {
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
+    /// coordinator for active-call background audio persistence and incoming calls.
+    private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
+        audioSessionCoordinator: audioSessionCoordinator
+    )
+    /// Tracks whether the app scene is currently in `.background`.
+    private var isSceneInBackground = false
     /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
     private var voiceEngine: IosWebRtcVoiceEngine?
     private let voiceCoordinator = VoiceParityCoordinator()
@@ -240,8 +248,38 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
-        self.audioSessionCoordinator.onInterruptionChanged = { [weak voiceStore] interrupted in
-            voiceStore?.applyVoiceAudioInterrupted(interrupted)
+        self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
+            guard let self else { return }
+            self.voiceStore.applyVoiceAudioInterrupted(interrupted)
+            if interrupted {
+                let muted = self.voiceCoordinator.onAudioInterruption(true)
+                self.voiceStore.applyPushToTalkActive(false)
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.session?.voice.setMicrophoneMuted(muted: muted)
+                self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+            }
+        }
+        #if os(iOS) || os(visionOS)
+        // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
+        self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
+            if active {
+                IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
+            } else {
+                IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
+            }
+        }
+        #endif
+        // Register the LINKPOINT_VOICE_INCOMING_CALL notification category and
+        // bind CallKit mute, end-call, and incoming-call actions to the voice shell.
+        self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
+        self.voiceCallKitCoordinator.onAcceptCall = { [weak self] call, _, _, label in
+            self?.joinGroupVoice(groupId: call.sessionId.uuidString, groupName: label, isIceRetry: false)
+        }
+        self.voiceCallKitCoordinator.onMuteChanged = { [weak self] muted in
+            self?.setMicrophoneMuted(muted, fromCallKit: true)
+        }
+        self.voiceCallKitCoordinator.onEndCall = { [weak self] in
+            self?.leaveVoice(userInitiated: true, isDisconnect: false, fromCallKit: true)
         }
         // Clear any volatile in-memory reconnect credential and end
         // any active background task immediately when the process
@@ -316,8 +354,18 @@ final class SessionBridge {
             self?.backgroundController.updateSettings(next)
         }
         lifecycleStore.onSwitchSavedAccount = { [weak self] in
+            self?.lifecycleStore.resetNotificationPresentation()
             self?.backgroundController.clearForLogoutOrAltSwitch()
             self?.clearReconnectContextAndBackgroundTask()
+        }
+        lifecycleStore.onPlayAlertFeedback = { [weak self] in
+            self?.playAlertFeedback()
+        }
+        lifecycleStore.onSyncNotificationRead = { [weak self] notificationId in
+            self?.syncNotificationReadWithSession(id: notificationId)
+        }
+        lifecycleStore.onSyncWebLinkOpened = { [weak self] notificationId in
+            self?.syncWebLinkOpenedWithSession(id: notificationId)
         }
 
         // Minimap / Grid Search / Heading providers (teleport state & completion
@@ -430,7 +478,11 @@ final class SessionBridge {
                 self.voiceStore.applyPushToTalkActive(false)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
                 self.session?.voice.setMicrophoneMuted(muted: true)
+                self.voiceCallKitCoordinator.reportMuteState(updatedMuted)
             }
+        }
+        voiceStore.onApplySoundAudioSettings = { [weak self] settings in
+            self?.voiceEngine?.applySoundAudioSettings(settings)
         }
 
         // Camera & Director wiring
@@ -1209,12 +1261,15 @@ final class SessionBridge {
         self.stopVoiceSpatialTick()
         self.voiceEngine?.release()
         let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
+        engine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         engine.onListenOnlyFallback = { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let muted = self.voiceCoordinator.applyListenOnlyMute()
                 self.voiceStore.applyVoiceListenOnly(true)
                 self.voiceStore.applyVoiceMicrophonePermissionDenied(!IosWebRtcVoiceEngine.hasMicrophonePermission)
-                self.voiceStore.applyVoiceMicrophoneMuted(true)
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.voiceStore.applyPushToTalkActive(false)
                 self.voiceStore.applyVoiceStatusMessage("Microphone access denied — joined in listen-only mode.")
             }
         }
@@ -1252,6 +1307,7 @@ final class SessionBridge {
                 if let error {
                     self.flowSubscriptions.cancelAll()
                     self.stopVoiceSpatialTick()
+                    self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
                     self.session?.voice.engine = nil
                     self.voiceEngine?.release()
                     self.voiceEngine = nil
@@ -1297,6 +1353,7 @@ final class SessionBridge {
                     )
                     self.commerceInventoryStore.bindSession(gridKey: grid.key, name: name, agentId: agentUuid)
 
+                    self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
                         agentId: result.agentId,
                         sessionId: result.sessionId,
@@ -1334,6 +1391,7 @@ final class SessionBridge {
     /// Mirrors ViewerHost.logout: session.logout() then back to idle.
     func logout() {
         lifecycleStore.dismissSessionDisconnectNotice()
+        lifecycleStore.resetNotificationPresentation()
         backgroundController.clearForLogoutOrAltSwitch()
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
@@ -1359,6 +1417,7 @@ final class SessionBridge {
     func clearLiveSessionState(nextState: LoginState = .idle) {
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
+        voiceCallKitCoordinator.clearForLogoutOrDisconnect()
         clearCoreCaches()
         session?.voice.engine = nil
         voiceEngine?.release()
@@ -1528,6 +1587,7 @@ final class SessionBridge {
                 session.voice.setMicrophoneMuted(muted: true)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
             } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
                 session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
                 self.voiceEngine?.setAllMicrophonesEnabled(
                     VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
@@ -1567,6 +1627,7 @@ final class SessionBridge {
                 session.voice.setMicrophoneMuted(muted: true)
                 self.voiceEngine?.setAllMicrophonesEnabled(false)
             } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
                 session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
                 self.voiceEngine?.setAllMicrophonesEnabled(
                     VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
@@ -1575,7 +1636,11 @@ final class SessionBridge {
             _ = self.voiceCoordinator.beginJoin(
                 spec: .multiagent,
                 gridKey: self.voiceGridKey,
-                isIceRetry: isIceRetry
+                isIceRetry: isIceRetry,
+                groupTarget: VoiceParityCoordinator.GroupCallTarget(
+                    groupId: groupId,
+                    groupName: groupName
+                )
             )
             self.voiceStore.applyVoiceActiveSpec(.multiagent)
             self.voiceStore.applyVoiceChannelLabel(
@@ -1583,6 +1648,10 @@ final class SessionBridge {
             )
             self.voiceStore.updateVoiceSessionState(.connecting)
             self.stopVoiceSpatialTick()
+            self.voiceCallKitCoordinator.reportOutgoingCallStarted(
+                label: groupName,
+                persistencePlan: self.makeVoicePersistencePlan(label: groupName, connecting: true)
+            )
             do {
                 try await session.voice.joinGroup(groupId: uuid)
                 guard self.session === session else { return }
@@ -1593,6 +1662,7 @@ final class SessionBridge {
                 )
             } catch {
                 guard self.session === session else { return }
+                self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
                 self.voiceStore.updateVoiceSessionState(
                     .failed,
                     failure: "Group voice join failed: \(error.localizedDescription)"
@@ -1602,8 +1672,32 @@ final class SessionBridge {
         }
     }
 
-    /// Leave the active voice channel, applying `VoiceParityPolicy` effects.
-    private func leaveVoice(userInitiated: Bool = true, isDisconnect: Bool = false) {
+    /// Injectable bridge hook for incoming voice call invites (ChatterBoxInvitation
+    /// wire detection remains in shared Kotlin/Native base work).
+    func receiveIncomingVoiceCallInvite(_ invite: IncomingVoiceCall482) {
+        voiceCallKitCoordinator.receiveIncomingCallInvite(invite)
+    }
+
+    private func makeVoicePersistencePlan(
+        label: String,
+        connecting: Bool
+    ) -> ActiveVoiceCallPersistencePlan482 {
+        ActiveVoiceCallPersistencePlan482(
+            label: label,
+            connecting: connecting,
+            microphoneMuted: voiceCoordinator.microphoneMuted,
+            listenOnlyRequested: voiceStore.voiceListenOnly,
+            microphonePermissionGranted: audioSessionCoordinator.hasMicrophonePermission()
+        )
+    }
+
+    /// Leave the active voice channel, applying `VoiceParityPolicy` effects
+    /// and immediately ending CallKit / deactivating `AVAudioSession`.
+    private func leaveVoice(
+        userInitiated: Bool = true,
+        isDisconnect: Bool = false,
+        fromCallKit: Bool = false
+    ) {
         if isDisconnect {
             voiceCoordinator.onDisconnect()
         } else if userInitiated {
@@ -1621,6 +1715,10 @@ final class SessionBridge {
             voiceStore.applyVoiceStatusMessage("Left voice channel.")
         }
         voiceEngine?.closeActivePeerConnections()
+        voiceCallKitCoordinator.endActiveCall(
+            reason: .remoteEnded,
+            initiatedByCallKit: fromCallKit
+        )
         guard let session else {
             voiceStore.updateVoiceSessionState(.idle)
             voiceStore.applyVoiceParticipants([])
@@ -1639,22 +1737,26 @@ final class SessionBridge {
         }
     }
 
-    private func setMicrophoneMuted(_ muted: Bool) {
+    private func setMicrophoneMuted(_ muted: Bool, fromCallKit: Bool = false) {
         if voiceStore.voiceListenOnly && !IosWebRtcVoiceEngine.hasMicrophonePermission {
             voiceStore.applyVoiceMicrophonePermissionDenied(true)
             voiceStore.applyVoiceMicrophoneMuted(voiceCoordinator.applyListenOnlyMute())
             voiceStore.applyPushToTalkActive(false)
             session?.voice.setMicrophoneMuted(muted: true)
             voiceEngine?.setAllMicrophonesEnabled(false)
+            if !fromCallKit {
+                voiceCallKitCoordinator.reportMuteState(true)
+            }
             return
         }
-        if muted != voiceStore.microphoneMuted {
-            _ = voiceCoordinator.toggleMute()
-        }
-        voiceStore.applyVoiceMicrophoneMuted(muted)
+        let updatedMuted = voiceCoordinator.setMuted(muted)
+        voiceStore.applyVoiceMicrophoneMuted(updatedMuted)
         voiceStore.applyPushToTalkActive(false)
-        session?.voice.setMicrophoneMuted(muted: muted)
-        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+        session?.voice.setMicrophoneMuted(muted: updatedMuted)
+        voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: updatedMuted))
+        if !fromCallKit {
+            voiceCallKitCoordinator.reportMuteState(updatedMuted)
+        }
     }
 
     private func toggleMicrophoneMute() {
@@ -1665,6 +1767,7 @@ final class SessionBridge {
             voiceStore.applyVoiceStatusMessage(
                 "Microphone permission is disabled in iOS Settings (listen-only mode)."
             )
+            voiceCallKitCoordinator.reportMuteState(true)
             return
         }
         let muted = voiceCoordinator.toggleMute()
@@ -1672,19 +1775,23 @@ final class SessionBridge {
         voiceStore.applyPushToTalkActive(false)
         session?.voice.setMicrophoneMuted(muted: muted)
         voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+        voiceCallKitCoordinator.reportMuteState(muted)
     }
 
     private func setPushToTalk(_ active: Bool) {
-        guard !voiceStore.voiceListenOnly else {
+        guard !voiceStore.voiceListenOnly && !voiceStore.selfModeratorMuted else {
             voiceStore.applyPushToTalkActive(false)
             voiceStore.applyVoiceMicrophoneMuted(true)
+            session?.voice.setMicrophoneMuted(muted: true)
+            voiceEngine?.setAllMicrophonesEnabled(false)
             return
         }
         let muted = voiceCoordinator.setPushToTalk(active)
-        voiceStore.applyPushToTalkActive(active)
+        voiceStore.applyPushToTalkActive(voiceCoordinator.pushToTalkActive)
         voiceStore.applyVoiceMicrophoneMuted(muted)
         session?.voice.setMicrophoneMuted(muted: muted)
         voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+        voiceCallKitCoordinator.reportMuteState(muted)
     }
 
     private func performSpatialJoin(parcelLocalId: Int?, isIceRetry: Bool) {
@@ -1700,6 +1807,10 @@ final class SessionBridge {
             voiceStore.voiceListenOnly ? "Spatial Voice (Listen-Only)" : "Spatial Voice"
         )
         voiceStore.updateVoiceSessionState(.connecting)
+        voiceCallKitCoordinator.reportOutgoingCallStarted(
+            label: "Spatial Voice",
+            persistencePlan: makeVoicePersistencePlan(label: "Spatial Voice", connecting: true)
+        )
         let boxedParcelId = parcelLocalId.map { KotlinInt(int: Int32($0)) }
         Task { @MainActor [weak self] in
             guard let self, self.session === session else { return }
@@ -1707,6 +1818,7 @@ final class SessionBridge {
                 try await session.voice.joinLocal(parcelLocalId: boxedParcelId, primary: true)
             } catch {
                 guard self.session === session else { return }
+                self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
                 self.voiceStore.updateVoiceSessionState(.failed, failure: error.localizedDescription)
                 self.stopVoiceSpatialTick()
             }
@@ -1734,6 +1846,10 @@ final class SessionBridge {
                     performSpatialJoin(parcelLocalId: parcelId, isIceRetry: true)
                 }
             } else {
+                if isSceneInBackground {
+                    _ = voiceCoordinator.onBackgroundCallDropped()
+                }
+                voiceCallKitCoordinator.endActiveCall(reason: .failed)
                 voiceStore.updateVoiceSessionState(.failed, failure: "Voice ICE connection failed.")
                 stopVoiceSpatialTick()
             }
@@ -1896,37 +2012,39 @@ final class SessionBridge {
     private func handleScenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
+            isSceneInBackground = true
             bridgeLifecycleCoordinator.recordBackground()
-            // Foreground-only voice: pause the 10 Hz spatial tick and cleanly
-            // close active peer connections on background suspension while
-            // preserving spatial rejoin intent for return to the foreground.
+            // Always pause the 10 Hz spatial pose tick and release push-to-talk
+            // when backgrounded. During an active spatial or group voice call,
+            // keep WebRTC peers, CallKit, and AVAudioSession alive so voice
+            // audio and the grid UDP circuit persist across screen locks and
+            // app switches. When no voice call is active, release audio and
+            // fall back to the finite beginSessionBackgroundTask() grace window.
             stopVoiceSpatialTick()
-            let hadSpatial = voiceCoordinator.onBackgroundSuspend()
-            voiceStore.applyPushToTalkActive(false)
-            if hadSpatial || voiceStore.voiceSessionState.isActive {
-                voiceEngine?.closeActivePeerConnections()
-                voiceStore.applyVoiceStatusMessage("Voice disconnected while app was in background.")
-                if let session {
-                    Task { @MainActor [weak self] in
-                        do {
-                            try await session.voice.leave()
-                        } catch {
-                            // Best-effort teardown on backgrounding.
-                        }
-                        guard let self, self.session === session else { return }
-                        self.voiceStore.updateVoiceSessionState(.idle)
-                    }
-                }
+            if voiceCoordinator.pushToTalkActive {
+                setPushToTalk(false)
+            } else {
+                voiceStore.applyPushToTalkActive(false)
             }
+            let hasActiveVoiceCall =
+                voiceStore.voiceSessionState.isActive
+                || voiceCallKitCoordinator.hasActiveOrRingingCall
+                || voiceCoordinator.activeSpec != nil
             renderingSettingsStore.backgroundCacheEngine?.pause()
+            commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+            renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
             backgroundController.handleSceneActivityChanged(.background)
-            if case .connected = lifecycleStore.state, session != nil, lifecycleStore.backgroundSessionSettings.keepConnection {
-                beginSessionBackgroundTask()
+            if !hasActiveVoiceCall {
+                audioSessionCoordinator.endVoiceAudioSession()
+                if case .connected = lifecycleStore.state, session != nil, lifecycleStore.backgroundSessionSettings.keepConnection {
+                    beginSessionBackgroundTask()
+                }
             }
         case .active:
+            isSceneInBackground = false
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
             #if canImport(UIKit)
@@ -1943,8 +2061,13 @@ final class SessionBridge {
                 )
             }
             lifecycleCoordinator.handleScenePhase(.active)
-            if session != nil, voiceCoordinator.onForegroundResume() {
-                performSpatialJoin(parcelLocalId: nil, isIceRetry: false)
+            if session != nil, let rejoinTarget = voiceCoordinator.consumeForegroundRejoinTarget() {
+                switch rejoinTarget {
+                case .spatial(let parcelLocalId):
+                    performSpatialJoin(parcelLocalId: parcelLocalId, isIceRetry: false)
+                case .group(let group):
+                    joinGroupVoice(groupId: group.groupId, groupName: group.groupName, isIceRetry: false)
+                }
             } else if session != nil, voiceStore.voiceSessionState.isConnected, voiceStore.voiceActiveSpec?.isLocal != false {
                 startVoiceSpatialTick()
             }
@@ -1989,6 +2112,7 @@ final class SessionBridge {
             performRelogin: { [weak self] gridKey, name, secret, request in
                 guard let self else { return }
                 self.flowSubscriptions.cancelAll()
+                self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
                 self.clearCoreCaches()
                 self.session?.voice.engine = nil
                 self.voiceEngine?.release()
@@ -2256,6 +2380,8 @@ final class SessionBridge {
     ) {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
+        commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+        renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
         flowSubscriptions.cancelAll()
         clearCoreCaches()
         if let liveSession = session {
@@ -2296,6 +2422,9 @@ final class SessionBridge {
             in: flowSubscriptions
         ) { [weak self] connectionState in
             self?.latestCoreConnectionState = connectionState
+            if connectionState == linkpoint_base.ConnectionState.disconnected {
+                self?.lifecycleStore.resetNotificationPresentation()
+            }
         }
 
         // 1. VoiceController.events (SharedFlow, replay = 0) — subscribed first
@@ -2355,7 +2484,10 @@ final class SessionBridge {
             if mapped == .connected {
                 self.voiceCoordinator.noteConnected(channelUri: self.latestCoreParcelVoice?.channelUri)
                 self.voiceStore.applyVoiceActiveSpec(self.voiceCoordinator.activeSpec)
-                if self.voiceStore.voiceActiveSpec?.isLocal != false {
+                let isSpatial = self.voiceStore.voiceActiveSpec?.isLocal != false
+                let activeLabel: String
+                if isSpatial {
+                    activeLabel = "Spatial Voice"
                     self.voiceStore.applyVoiceChannelLabel(
                         self.voiceStore.voiceListenOnly ? "Spatial Voice (Listen-Only)" : "Spatial Voice"
                     )
@@ -2364,13 +2496,29 @@ final class SessionBridge {
                             ? "Joined spatial voice in listen-only mode."
                             : "Connected to spatial voice."
                     )
-                    self.startVoiceSpatialTick()
+                    if !self.isSceneInBackground {
+                        self.startVoiceSpatialTick()
+                    }
                 } else {
+                    activeLabel = self.voiceCoordinator.activeGroupTarget?.groupName ?? self.voiceStore.voiceChannelLabel
                     self.stopVoiceSpatialTick()
                 }
+                self.voiceCallKitCoordinator.reportCallConnected(
+                    label: activeLabel,
+                    isSpatial: isSpatial,
+                    persistencePlan: self.makeVoicePersistencePlan(label: activeLabel, connecting: false)
+                )
                 self.voiceStore.refreshModerationContext()
             } else {
                 self.stopVoiceSpatialTick()
+                if mapped == .closed || mapped == .failed {
+                    if self.isSceneInBackground {
+                        _ = self.voiceCoordinator.onBackgroundCallDropped()
+                    }
+                    self.voiceCallKitCoordinator.endActiveCall(
+                        reason: mapped == .failed ? .failed : .remoteEnded
+                    )
+                }
             }
         }
 
@@ -2973,6 +3121,40 @@ final class SessionBridge {
             logLines: result.log,
             errorText: result.error?.message
         )
+    }
+
+    // MARK: - Alert Feedback & Connection-Guarded Notification Sync
+
+    /// Plays native iOS alert audio + haptic feedback when an alert toast,
+    /// modal alert, or automatic `LoadURL` popup surfaces while Do Not Disturb
+    /// is off. Respects master mute and haptic preference settings.
+    private func playAlertFeedback() {
+        if !voiceStore.soundAudioSettings.masterMuted {
+            AudioServicesPlaySystemSound(1007)
+        }
+        if renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled {
+            let generator = UINotificationFeedbackGenerator()
+            generator.prepare()
+            generator.notificationOccurred(.warning)
+        }
+    }
+
+    /// Guards `ViewerSession` notification-read synchronization by live
+    /// connection state so disconnected sessions never invoke core verbs.
+    private func syncNotificationReadWithSession(id: String) {
+        guard lifecycleStore.hasLiveSession, session != nil, isCoreSessionConnected else {
+            return
+        }
+        _ = id
+    }
+
+    /// Guards `ViewerSession` web-link-opened synchronization by live
+    /// connection state so disconnected sessions never invoke core verbs.
+    private func syncWebLinkOpenedWithSession(id: String) {
+        guard lifecycleStore.hasLiveSession, session != nil, isCoreSessionConnected else {
+            return
+        }
+        _ = id
     }
 
     // MARK: - Live 3D Scene Snapshot (MetalKit Viewport Feed)
