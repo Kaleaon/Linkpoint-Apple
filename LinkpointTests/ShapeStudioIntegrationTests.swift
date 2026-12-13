@@ -467,13 +467,19 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(store.quickPrefsHoverHeight, 0.32, accuracy: 0.0001)
         XCTAssertEqual(transport.requests.count, 0)
 
-        try await Task.sleep(nanoseconds: 120_000_000)
+        // Poll for the debounced POST: a fixed sleep flakes on a
+        // loaded runner (Appetize 49060401372) and subscripting
+        // the empty array then trapped, aborting the suite.
+        for _ in 0 ..< 500 where transport.requests.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
 
         XCTAssertEqual(transport.requests.count, 1)
-        XCTAssertEqual(transport.requests[0].url, "https://sim.example/cap/AgentPreferences")
-        XCTAssertEqual(transport.requests[0].contentType, "application/llsd+xml")
-        XCTAssertTrue(transport.requests[0].bodyString.contains("<key>hover_height</key>"))
-        XCTAssertTrue(transport.requests[0].bodyString.contains("<real>0.320000</real>"))
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url, "https://sim.example/cap/AgentPreferences")
+        XCTAssertEqual(request.contentType, "application/llsd+xml")
+        XCTAssertTrue(request.bodyString.contains("<key>hover_height</key>"))
+        XCTAssertTrue(request.bodyString.contains("<real>0.320000</real>"))
     }
 
     @MainActor
@@ -499,10 +505,13 @@ final class ShapeStudioIntegrationTests: XCTestCase {
             HoverHeightSyncPolicy.agentPreferencesCapName: "https://sim.example/cap/AgentPreferences",
         ])
         store.setQuickPrefsHoverHeight(0.0, syncImmediately: true)
-        try await Task.sleep(nanoseconds: 30_000_000)
+        for _ in 0 ..< 500 where transport.requests.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
 
         XCTAssertEqual(transport.requests.count, 1)
-        XCTAssertTrue(transport.requests[0].bodyString.contains("<real>0.000000</real>"))
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertTrue(request.bodyString.contains("<real>0.000000</real>"))
     }
 
     @MainActor
