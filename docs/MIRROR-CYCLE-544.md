@@ -68,9 +68,15 @@ shell to map through the existing contrast machinery.
 
 ## Verification / catch-up
 
-UNVERIFIED-ON-APPLE: no Xcode on this VM; Appetize proof
-owed (G-544-2). Swift balance check and python replica
-pass; pbxproj IDs unique.
+Landed on main as `94889316b77f6f2e36a1799584e5a71a3ee9a098`
+(parent `13002aca`, session 1200's cycle-543 record-fill).
+Appetize run 49155216766 on that head completed/SUCCESS,
+steps 1-16 (step 8 SwiftPM 19:46-19:49Z, step 12 zip
+19:55-19:57Z, step 14 LinkpointTests 19:57-20:04Z,
+steps 15/16 upload) — this slice is compile+simulator-test
+verified and G-544-2 is closed. On-device proof and live
+wiring (G-544-1) remain. Swift balance check and python
+replica pass; pbxproj IDs unique.
 
 Catch-up G-544-1 (live wiring): add the four missing
 canonical packs + `look` field to `Theme.swift` LayoutPack,
