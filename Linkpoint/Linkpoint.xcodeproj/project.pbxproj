@@ -278,6 +278,7 @@
 		A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */; };
 		A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */; };
 		A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */; };
+		A1B2C3D4E5F6F21E /* MoreViewsModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21F /* MoreViewsModelsTests.swift */; };
 		A1B2C3D4E5F60312 /* DesignPackShellsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */; };
 		A1B2C3D4E5F60318 /* NotecardLocomotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */; };
 		A1B2C3D4E5F6031C /* FeaturedDesignComboTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */; };
@@ -534,6 +535,13 @@
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
 		A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20F /* VoiceControlsView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
+		A1B2C3D4E5F6F210 /* CalendarEventComposerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F211 /* CalendarEventComposerModel.swift */; };
+		A1B2C3D4E5F6F212 /* CalendarEventComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F213 /* CalendarEventComposerView.swift */; };
+		A1B2C3D4E5F6F214 /* ContactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F215 /* ContactsView.swift */; };
+		A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */; };
+		A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F219 /* LocalContactsStore.swift */; };
+		A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */; };
+		A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21D /* ParcelInfoView.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
 /* End PBXBuildFile section */
@@ -834,6 +842,7 @@
 		A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystick.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveOptimizationPipelineTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreHubStyleTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F21F /* MoreViewsModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreViewsModelsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignPackShellsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardLocomotionTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedDesignComboTests.swift; sourceTree = "<group>"; };
@@ -1092,6 +1101,13 @@
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20F /* VoiceControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F211 /* CalendarEventComposerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventComposerModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F213 /* CalendarEventComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventComposerView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F215 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperSettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F219 /* LocalContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalContactsStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F21D /* ParcelInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -1482,6 +1498,13 @@
 				A1B2C3D4E5F6F20F /* VoiceControlsView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
 				A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */,
+				A1B2C3D4E5F6F211 /* CalendarEventComposerModel.swift */,
+				A1B2C3D4E5F6F213 /* CalendarEventComposerView.swift */,
+				A1B2C3D4E5F6F215 /* ContactsView.swift */,
+				A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */,
+				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
+				A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */,
+				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1519,6 +1542,7 @@
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
 				A1B2C3D4E5F6F102 /* IndexedLRUCacheTests.swift */,
 				A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */,
+				A1B2C3D4E5F6F21F /* MoreViewsModelsTests.swift */,
 				A1B2C3D4E5F60313 /* DesignPackShellsTests.swift */,
 				A1B2C3D4E5F60319 /* NotecardLocomotionTests.swift */,
 				A1B2C3D4E5F6031D /* FeaturedDesignComboTests.swift */,
@@ -2132,6 +2156,13 @@
 				A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
 				A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */,
+				A1B2C3D4E5F6F210 /* CalendarEventComposerModel.swift in Sources */,
+				A1B2C3D4E5F6F212 /* CalendarEventComposerView.swift in Sources */,
+				A1B2C3D4E5F6F214 /* ContactsView.swift in Sources */,
+				A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */,
+				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
+				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
+				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2160,6 +2191,7 @@
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
 				A1B2C3D4E5F6F103 /* IndexedLRUCacheTests.swift in Sources */,
 				A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */,
+				A1B2C3D4E5F6F21E /* MoreViewsModelsTests.swift in Sources */,
 				A1B2C3D4E5F60312 /* DesignPackShellsTests.swift in Sources */,
 				A1B2C3D4E5F60318 /* NotecardLocomotionTests.swift in Sources */,
 				A1B2C3D4E5F6031C /* FeaturedDesignComboTests.swift in Sources */,

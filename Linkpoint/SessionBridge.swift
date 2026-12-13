@@ -2496,8 +2496,13 @@ final class SessionBridge {
             session.parcel,
             as: linkpoint_base.ParcelInfo.self,
             in: flowSubscriptions
-        ) { [weak self] parcel in
-            guard let self, self.session === session, let parcel else { return }
+        ) { [weak self, weak teleportStore] parcel in
+            guard let self, self.session === session else { return }
+            guard let parcel else {
+                teleportStore?.applyParcelInfo(nil)
+                return
+            }
+            teleportStore?.applyParcelInfo(Self.mapParcelSnapshot(parcel))
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -3011,6 +3016,65 @@ final class SessionBridge {
             regionName: region.name,
             regionHandle: region.handle,
             selfPosition: selfPosition
+        )
+    }
+
+    private static func mapParcelSnapshot(_ parcel: linkpoint_base.ParcelInfo) -> ParcelSnapshot {
+        let obj = parcel as NSObject
+
+        func stringProperty(_ keys: [String]) -> String? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let value = obj.value(forKey: key) as? String {
+                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { return trimmed }
+                }
+            }
+            return nil
+        }
+
+        func intProperty(_ keys: [String]) -> Int? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.intValue
+                }
+            }
+            return nil
+        }
+
+        func boolProperty(_ keys: [String]) -> Bool {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.boolValue
+                }
+            }
+            return false
+        }
+
+        func uuidProperty(_ keys: [String]) -> UUID? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                guard let raw = obj.value(forKey: key) else { continue }
+                let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
+                if let parsed = UUID(uuidString: text) {
+                    return parsed
+                }
+            }
+            return nil
+        }
+
+        return ParcelSnapshot(
+            localId: Int(parcel.localId),
+            name: stringProperty(["name"]) ?? "",
+            descriptionText: stringProperty(["description_", "desc"]) ?? "",
+            ownerId: uuidProperty(["ownerId", "ownerID"]),
+            groupId: uuidProperty(["groupId", "groupID"]),
+            isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
+            area: intProperty(["area"]),
+            flags: intProperty(["flags", "parcelFlags"]),
+            musicUrl: stringProperty(["musicUrl", "musicURL"]),
+            mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
+            maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
+            totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
+            salePrice: intProperty(["salePrice"])
         )
     }
 

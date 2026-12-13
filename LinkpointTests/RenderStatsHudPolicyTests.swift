@@ -88,4 +88,35 @@ final class RenderStatsHudPolicyTests: XCTestCase {
         XCTAssertEqual(RenderStatsHudPolicy.worldToolsSubtitle,
                        "Photo, Stats, Gestures, Search, Camera & Tap Mode")
     }
+
+    func testTogglePersistenceRoundTripAndReset() {
+        let suiteName = "linkpoint.tests.render_stats.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let initial = RenderStatsHudPreferences.load(from: defaults)
+        XCTAssertEqual(initial, RenderStatsHudState(showRenderStats: false, performanceMonitorEnabled: false))
+
+        var state = initial
+        let showEffects = state.setShowRenderStats(true)
+        RenderStatsHudPreferences.apply(showEffects, to: defaults)
+        XCTAssertTrue(defaults.bool(forKey: RenderStatsHudPolicy.defaultsKey))
+        XCTAssertFalse(defaults.bool(forKey: RenderStatsHudPolicy.performanceMonitorDefaultsKey))
+
+        let perfEffects = state.setPerformanceMonitorEnabled(true)
+        RenderStatsHudPreferences.apply(perfEffects, to: defaults)
+        let reloaded = RenderStatsHudPreferences.load(from: defaults)
+        XCTAssertTrue(reloaded.showRenderStats)
+        XCTAssertTrue(reloaded.performanceMonitorEnabled)
+        XCTAssertEqual(reloaded.surface, .performanceMonitorOverlay)
+
+        RenderStatsHudPreferences.reset(in: defaults)
+        let resetState = RenderStatsHudPreferences.load(from: defaults)
+        XCTAssertFalse(resetState.showRenderStats)
+        XCTAssertFalse(resetState.performanceMonitorEnabled)
+        XCTAssertEqual(resetState.surface, .hidden)
+    }
 }
