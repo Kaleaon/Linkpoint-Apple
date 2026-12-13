@@ -38,3 +38,4 @@ Linkpoint/Frameworks/Filament/
 build-appetize/
 build-test/
 *.appetize.zip
+*.appetize.zip.sha256
