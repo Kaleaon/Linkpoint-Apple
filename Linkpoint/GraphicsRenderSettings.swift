@@ -134,6 +134,53 @@ enum SsaoQuality: String, CaseIterable, Codable, Equatable {
     }
 }
 
+// MARK: - Anti-aliasing mode (mirror cycle 515, Android PR #386)
+
+/// Anti-aliasing mode for Filament post-processing / MSAA
+/// (Metal on iOS). Keys, default, and the preset ladder below
+/// mirror Android PR #386 (`AntiAliasingMode`, merge dbda1e28):
+/// none / fxaa (default) / taa / msaa_4x. This is the AA slice
+/// recorded as remainder G-514-1 in docs/MIRROR-CYCLE-514.md;
+/// SSR from the same PR remains the recorded remainder.
+enum AntiAliasingMode: String, CaseIterable, Codable, Equatable {
+    case none
+    case fxaa
+    case taa
+    case msaa4x = "msaa_4x"
+
+    var key: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .none: return "Off"
+        case .fxaa: return "FXAA"
+        case .taa: return "TAA"
+        case .msaa4x: return "MSAA 4x"
+        }
+    }
+
+    /// Ladder rank for nearest-preset scoring (Android `ordinal`).
+    var ordinal: Int {
+        switch self {
+        case .none: return 0
+        case .fxaa: return 1
+        case .taa: return 2
+        case .msaa4x: return 3
+        }
+    }
+
+    /// MSAA sample count this mode requests before gating.
+    var requestedMsaaSamples: Int { self == .msaa4x ? 4 : 1 }
+
+    static let `default`: AntiAliasingMode = .fxaa
+
+    /// Trunk `byKey`: case-insensitive, unknown/nil -> default.
+    static func byKey(_ key: String?) -> AntiAliasingMode {
+        guard let key else { return .default }
+        return AntiAliasingMode.allCases.first { $0.key.lowercased() == key.lowercased() } ?? .default
+    }
+}
+
 // MARK: - Graphics presets (trunk `GraphicsPreset`, verbatim)
 
 /// Second Life–standard 7-step Quality & Speed graphics presets
@@ -296,6 +343,17 @@ enum GraphicsPreset: Int, CaseIterable, Codable, Equatable {
         }
     }
 
+    /// AA rung of the ladder (Android PR #386): FXAA for the
+    /// first four tiers (Low through Mid-High), TAA for the
+    /// top three (High and up). MSAA 4x is a user pick only,
+    /// never a preset rung.
+    var antiAliasingMode: AntiAliasingMode {
+        switch self {
+        case .low, .lowMid, .mid, .midHigh: return .fxaa
+        case .high, .highUltra, .ultra: return .taa
+        }
+    }
+
     var vramBudgetMb: Int {
         switch self {
         case .low: return 128
@@ -333,7 +391,8 @@ enum GraphicsPreset: Int, CaseIterable, Codable, Equatable {
             gpuSkinningEnabled: gpuSkinningEnabled,
             vramBudgetMb: vramBudgetMb,
             maxAvatarComplexity: maxAvatarComplexity,
-            ssaoQuality: ssaoQuality
+            ssaoQuality: ssaoQuality,
+            antiAliasingMode: antiAliasingMode
         )
     }
 
@@ -377,6 +436,10 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
     /// codec defaults a legacy blob without `ssao` to `.medium`,
     /// exactly like Android's `optString` fallback.
     var ssaoQuality: SsaoQuality = .medium
+    /// Anti-aliasing mode (Android PR #386). Defaulted like
+    /// `ssaoQuality`; the codec defaults a legacy blob without
+    /// `aa` to `.fxaa`, Android's `optString` fallback.
+    var antiAliasingMode: AntiAliasingMode = .fxaa
 
     func clamped() -> GraphicsQualitySnapshot {
         GraphicsQualitySnapshot(
@@ -391,7 +454,8 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
             gpuSkinningEnabled: gpuSkinningEnabled,
             vramBudgetMb: min(max(vramBudgetMb, 64), 1024),
             maxAvatarComplexity: min(max(maxAvatarComplexity, 20_000), 350_000),
-            ssaoQuality: ssaoQuality
+            ssaoQuality: ssaoQuality,
+            antiAliasingMode: antiAliasingMode
         )
     }
 
@@ -410,6 +474,7 @@ struct GraphicsQualitySnapshot: Codable, Equatable {
             && vramBudgetMb == other.vramBudgetMb
             && maxAvatarComplexity == other.maxAvatarComplexity
             && ssaoQuality == other.ssaoQuality
+            && antiAliasingMode == other.antiAliasingMode
     }
 }
 
@@ -468,6 +533,7 @@ enum SavedGraphicsPresetCodec {
                 "vram": s.vramBudgetMb,
                 "arc": s.maxAvatarComplexity,
                 "ssao": s.ssaoQuality.key,
+                "aa": s.antiAliasingMode.key,
             ]
         }
         guard
@@ -507,7 +573,8 @@ enum SavedGraphicsPresetCodec {
                 gpuSkinningEnabled: (obj["gpuSkin"] as? Bool) ?? true,
                 vramBudgetMb: (obj["vram"] as? Int) ?? 256,
                 maxAvatarComplexity: (obj["arc"] as? Int) ?? 120_000,
-                ssaoQuality: SsaoQuality.byKey(obj["ssao"] as? String)
+                ssaoQuality: SsaoQuality.byKey(obj["ssao"] as? String),
+                antiAliasingMode: AntiAliasingMode.byKey(obj["aa"] as? String)
             ).clamped()
             out.append(SavedGraphicsPreset(name: clean, snapshot: snap))
         }
@@ -729,6 +796,91 @@ enum WorldRenderOptimization {
         )
     }
 
+    /// Why the effective AA mode differs from the requested
+    /// one (or `.none`). Ordered by the resolver's priority.
+    enum AntiAliasingGateReason: Equatable {
+        case none
+        case userOff
+        case sceneInactive
+        case batterySaver
+        case lowPowerMode
+        case thermalThrottled
+        case thermalPreThrottleCap
+    }
+
+    /// Resolved Filament AA options for one frame configuration:
+    /// FXAA/TAA post-processing flags plus the MSAA sample
+    /// count for the render target. Exactly one of the three
+    /// mechanisms is ever active; `.none` means all three off.
+    struct AntiAliasingProfile: Equatable {
+        var requestedMode: AntiAliasingMode
+        var effectiveMode: AntiAliasingMode
+        var fxaaEnabled: Bool
+        var taaEnabled: Bool
+        var msaaSamples: Int
+        var reason: AntiAliasingGateReason
+        /// AA covers the whole Metal drawable, including under
+        /// the notch/Dynamic Island and home indicator — safe-area
+        /// insets never shrink it (they inset SwiftUI chrome only).
+        var coversFullDrawable: Bool
+    }
+
+    /// Resolve anti-aliasing for the iOS shell. Android PR #386
+    /// gates (exact): thermal throttling forces TAA off, drops
+    /// MSAA to 1 sample, and FXAA stays. Two Android defects
+    /// are NOT copied, by design: (1) its TAA-to-MSAA fallback
+    /// is dead code (the fallback branch can never run), so a
+    /// throttled TAA user silently loses AA — here the fallback
+    /// is live and lands on FXAA, the cheap post pass that
+    /// survives every gate, and a throttled MSAA pick likewise
+    /// falls back to FXAA at 1 sample instead of no AA at all;
+    /// (2) its Phototools path treats Battery Saver
+    /// inconsistently with the throttle path — here battery,
+    /// Low Power Mode, and thermal throttling are one coherent
+    /// gate with identical effect, differing only in the
+    /// reported reason. iOS translations, never copies: OS Low
+    /// Power Mode is a second, system-owned battery gate;
+    /// `ThermalHeadroomTier.preThrottle` (thermalState `.fair`,
+    /// cycle 509) caps TAA to FXAA before throttling (MSAA 4x
+    /// is left alone pre-throttle — it has no temporal history
+    /// buffers to shed); an inactive/background scene resolves
+    /// AA off rather than holding GPU buffers through
+    /// suspension. Single-window touch shell: no per-window or
+    /// pointer parameter exists to honour.
+    static func resolveAntiAliasing(
+        mode: AntiAliasingMode,
+        batterySaverEnabled: Bool = false,
+        lowPowerModeEnabled: Bool = false,
+        thermalTier: ThermalHeadroomTier = .normal,
+        isSceneActive: Bool = true
+    ) -> AntiAliasingProfile {
+        var effective = mode
+        var reason: AntiAliasingGateReason = mode == .none ? .userOff : .none
+        if mode != .none {
+            if !isSceneActive {
+                effective = .none; reason = .sceneInactive
+            } else if batterySaverEnabled || lowPowerModeEnabled || thermalTier == .throttled {
+                // One coherent power/thermal gate: TAA off, MSAA
+                // samples drop to 1, FXAA stays (and is the live
+                // fallback for both expensive modes).
+                if effective == .taa || effective == .msaa4x { effective = .fxaa }
+                reason = batterySaverEnabled ? .batterySaver
+                    : (lowPowerModeEnabled ? .lowPowerMode : .thermalThrottled)
+            } else if thermalTier == .preThrottle && effective == .taa {
+                effective = .fxaa; reason = .thermalPreThrottleCap
+            }
+        }
+        return AntiAliasingProfile(
+            requestedMode: mode,
+            effectiveMode: effective,
+            fxaaEnabled: effective == .fxaa,
+            taaEnabled: effective == .taa,
+            msaaSamples: effective.requestedMsaaSamples,
+            reason: reason,
+            coversFullDrawable: true
+        )
+    }
+
     /// Detect which SL `GraphicsPreset` matches the current
     /// settings, or `nil` if customized.
     static func matchingPreset(_ snapshot: GraphicsQualitySnapshot) -> GraphicsPreset? {
@@ -741,6 +893,7 @@ enum WorldRenderOptimization {
                 && preset.glowOn == snapshot.glowOn
                 && preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
                 && preset.ssaoQuality == snapshot.ssaoQuality
+                && preset.antiAliasingMode == snapshot.antiAliasingMode
         }
     }
 
@@ -763,6 +916,7 @@ enum WorldRenderOptimization {
                 + (preset.glowOn == snapshot.glowOn ? 0 : 0.8)
                 + (preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled ? 0 : 0.6)
                 + Float(abs(preset.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal)) * 0.4
+                + Float(abs(preset.antiAliasingMode.ordinal - snapshot.antiAliasingMode.ordinal)) * 0.4
             if score < bestScore {
                 bestScore = score
                 best = preset
@@ -1381,6 +1535,14 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     var ssaoQualityKey: String? = nil
 
     var ssaoQuality: SsaoQuality { SsaoQuality.byKey(ssaoQualityKey) }
+    /// Anti-aliasing mode key (`none`/`fxaa`/`taa`/`msaa_4x`,
+    /// default `fxaa`). Trunk key `anti_aliasing_mode`
+    /// (Android PR #386). Optional for the same pre-515-blob
+    /// decode reason as `ssaoQualityKey`; nil/unknown reads as
+    /// `.fxaa`. This IS a preset field.
+    var antiAliasingModeKey: String? = nil
+
+    var antiAliasingMode: AntiAliasingMode { AntiAliasingMode.byKey(antiAliasingModeKey) }
     /// NOTE (cycle 181): `skyAuroraForcePreview` is NOT stored
     /// here — on Android `ViewerHost.setAuroraSkyForcePreview`
     /// writes the flow only, never the prefs, and it resets on
@@ -1410,7 +1572,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         auroraFogDensityMultiplier: 1.0,
         auroraBloomStrength: 0.55,
         auroraProgressiveAvatarStreaming: true,
-        ssaoQualityKey: SsaoQuality.default.key
+        ssaoQualityKey: SsaoQuality.default.key,
+        antiAliasingModeKey: AntiAliasingMode.default.key
     )
 
     /// Clamp every ranged field into its trunk range. A stored
@@ -1439,7 +1602,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
             auroraFogDensityMultiplier: min(max(auroraFogDensityMultiplier, 0), 2),
             auroraBloomStrength: min(max(auroraBloomStrength, 0), 1.5),
             auroraProgressiveAvatarStreaming: auroraProgressiveAvatarStreaming,
-            ssaoQualityKey: ssaoQuality.key
+            ssaoQualityKey: ssaoQuality.key,
+            antiAliasingModeKey: antiAliasingMode.key
         )
     }
 
@@ -1472,7 +1636,8 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
             gpuSkinningEnabled: gpuSkinningEnabled,
             vramBudgetMb: vramBudgetMb,
             maxAvatarComplexity: maxAvatarComplexity,
-            ssaoQuality: ssaoQuality
+            ssaoQuality: ssaoQuality,
+            antiAliasingMode: antiAliasingMode
         )
     }
 
@@ -1488,6 +1653,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         next.lodFactor = snap.lodFactor
         next.dynamicResolutionEnabled = snap.dynamicResolutionEnabled
         next.ssaoQualityKey = snap.ssaoQuality.key
+        next.antiAliasingModeKey = snap.antiAliasingMode.key
         return next
     }
 
@@ -1501,6 +1667,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
         next.lodFactor = snap.lodFactor
         next.dynamicResolutionEnabled = snap.dynamicResolutionEnabled
         next.ssaoQualityKey = snap.ssaoQuality.key
+        next.antiAliasingModeKey = snap.antiAliasingMode.key
         return next
     }
 
