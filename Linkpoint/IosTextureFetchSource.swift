@@ -263,12 +263,12 @@ final class IosTextureFetchSource: TextureFetchSource {
 }
 
 /// Uploads decoded textures from `SharedTextureStreamer.readyForGpuQueue` into
-/// `LPFilamentMetalBridge` on the main/render thread and synchronizes `GpuTextureStore`.
+/// `LPFilamentMetalHostBridge` on the main/render thread and synchronizes `GpuTextureStore`.
 final class FilamentTextureUploader {
-    private unowned let metalBridge: LPFilamentMetalBridge
+    private unowned let metalBridge: LPFilamentMetalHostBridge
     private let gpuTextures: GpuTextureStore
 
-    init(metalBridge: LPFilamentMetalBridge, gpuTextures: GpuTextureStore) {
+    init(metalBridge: LPFilamentMetalHostBridge, gpuTextures: GpuTextureStore) {
         self.metalBridge = metalBridge
         self.gpuTextures = gpuTextures
     }

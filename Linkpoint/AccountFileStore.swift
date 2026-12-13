@@ -157,8 +157,9 @@ struct AccountFileStore {
     /// Atomically write a UTF-8 text file to an explicit URL, creating parent
     /// directories as needed and throwing any filesystem error.
     func writeString(_ text: String, to url: URL) throws {
-        try ensureDirectory(url.deletingLastPathComponent())
-        try text.write(to: url, atomically: true, encoding: .utf8)
+        let directory = try ensureDirectory(url.deletingLastPathComponent())
+        let target = directory.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        try text.write(to: target, atomically: true, encoding: .utf8)
     }
 
     /// Create a directory component by component, tolerating an
@@ -174,13 +175,37 @@ struct AccountFileStore {
     /// existing directory at each step — however its case is
     /// spelled on disk — lets the migration save land beside
     /// the legacy folder it replaces.
-    func ensureDirectory(_ directory: URL) throws {
+    /// Returns the directory as it actually exists on disk,
+    /// which may keep a legacy spelling when a case-differing
+    /// directory could not be renamed to the canonical one.
+    /// Callers must write into the returned directory: on the
+    /// simulator filesystem the canonical path does not resolve
+    /// to a case-differing legacy folder at all (fileExists
+    /// misses it, createDirectory for the canonical spelling
+    /// throws EEXIST, and an atomic write to the canonical
+    /// file path fails with CocoaError 4 — Appetize runs
+    /// 49081408152, 49083437416, 49086388037).
+    @discardableResult
+    func ensureDirectory(_ directory: URL) throws -> URL {
         var current = URL(fileURLWithPath: "/", isDirectory: true)
         for component in directory.pathComponents where component != "/" {
+            let parent = current
             current.appendPathComponent(component, isDirectory: true)
             var isDirectory: ObjCBool = false
             if fileManager.fileExists(atPath: current.path, isDirectory: &isDirectory),
                isDirectory.boolValue {
+                continue
+            }
+            // Ask the parent what is actually on disk. A
+            // case-differing legacy directory is renamed to
+            // the canonical spelling — that rename IS the
+            // migration, so canonical loads and writes work
+            // from then on. If the rename fails, adopt the
+            // existing spelling for the rest of the walk.
+            if let actual = caseDifferingDirectory(named: component, in: parent) {
+                current = canonicalizeCaseDifferingDirectory(
+                    actual, to: component, in: parent
+                )
                 continue
             }
             do {
@@ -197,9 +222,76 @@ struct AccountFileStore {
                    retryIsDirectory.boolValue {
                     continue
                 }
+                let nsError = error as NSError
+                if nsError.code == CocoaError.fileWriteFileExists.rawValue
+                    || (nsError.domain == NSPOSIXErrorDomain
+                        && nsError.code == Int(EEXIST)) {
+                    // Something with this name is on disk under
+                    // some spelling even though the checks
+                    // above missed it. Look once more, now
+                    // that the create has proven it exists.
+                    if let actual = caseDifferingDirectory(named: component, in: parent) {
+                        current = canonicalizeCaseDifferingDirectory(
+                            actual, to: component, in: parent
+                        )
+                    }
+                    continue
+                }
                 throw error
             }
         }
+        return current
+    }
+
+    /// Rename a case-differing directory to the canonical
+    /// spelling, returning the directory to descend into:
+    /// the canonical URL when the rename landed, the legacy
+    /// URL when it did not. A direct case-only rename is
+    /// tried first; filesystems that refuse it (the target
+    /// "already exists" as the same directory) get a
+    /// two-step rename through a unique sibling name.
+    private func canonicalizeCaseDifferingDirectory(
+        _ actual: String, to component: String, in parent: URL
+    ) -> URL {
+        let legacy = parent.appendingPathComponent(actual, isDirectory: true)
+        let canonical = parent.appendingPathComponent(component, isDirectory: true)
+        if (try? fileManager.moveItem(at: legacy, to: canonical)) != nil {
+            return canonical
+        }
+        let staging = parent.appendingPathComponent(
+            ".\(actual).linkpoint-case-migration-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        guard (try? fileManager.moveItem(at: legacy, to: staging)) != nil else {
+            return legacy
+        }
+        if (try? fileManager.moveItem(at: staging, to: canonical)) != nil {
+            return canonical
+        }
+        // Put it back rather than strand the data under the
+        // staging name.
+        if (try? fileManager.moveItem(at: staging, to: legacy)) != nil {
+            return legacy
+        }
+        return staging
+    }
+
+    /// Name of an existing directory in `parent` whose name
+    /// differs from `component` only by case, if any.
+    private func caseDifferingDirectory(named component: String, in parent: URL) -> String? {
+        guard let names = try? fileManager.contentsOfDirectory(atPath: parent.path) else {
+            return nil
+        }
+        for name in names where name != component
+            && name.caseInsensitiveCompare(component) == .orderedSame {
+            var isDirectory: ObjCBool = false
+            let candidate = parent.appendingPathComponent(name, isDirectory: true)
+            if fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                return name
+            }
+        }
+        return nil
     }
 
     /// Atomically write a UTF-8 text file for a `<grid>_<name>` account,
@@ -246,8 +338,9 @@ struct AccountFileStore {
             return false
         }
         do {
-            try ensureDirectory(url.deletingLastPathComponent())
-            try data.write(to: url, options: [.atomic])
+            let directory = try ensureDirectory(url.deletingLastPathComponent())
+            let target = directory.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+            try data.write(to: target, options: [.atomic])
             return true
         } catch {
             return false

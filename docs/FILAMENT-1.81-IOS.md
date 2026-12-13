@@ -165,13 +165,13 @@ the leg; results recorded here and in the Apple STATE.md entry):
   (Kotlin 2.4.0 / AGP 9.5.3 / Gradle 9.9.3 / compileSdk 37);
   no iOS toolchain file touched.
 
-## Open items
+## Open items (updated with Filament v1.81.0 C++ bridge verification)
 
-- O-FIL-1 — **VERIFIED against Filament 1.81.0 C++ headers**: `Engine::create(Backend::METAL)` (`Engine.h:668`) and the 3 non-const `Texture::setImage` overloads (`Texture.h:433, 443, 453`, no `FaceOffsets` overload). Wired in `Linkpoint/FilamentMetalBridge.mm`.
-- O-FIL-2 — **VERIFIED against Filament 1.81.0 C++ headers**: `Scene::remove(utils::Entity)` (`Scene.h:137`). Wired in `Linkpoint/FilamentMetalBridge.mm`.
-- O-FIL-3 — **VERIFIED**: Metal `SwapChain` teardown ordering implemented via `SwapChainLifecyclePolicy` + `FilamentMetalBridge.mm` (`flushAndWait` → `engine->destroy(swapChain)` → release retained `CAMetalLayer` → destroy resources → `Engine::destroy(&engine)`).
-- O-FIL-4 — First Xcode build on Apple hardware (verified via `.github/workflows/appetize.yml` `macos-15` runner with `scripts/fetch-filament-ios-xcframeworks.sh`).
-- O-FIL-5 — **VERIFIED**: All 13 shared `.mat` sources compiled with `matc` 1.81.0 (`--platform mobile --api metal --feature-level 1`, `matinfo` Version 81) into `Linkpoint/Materials/*.filamat` and validated at load via `FilamentVersion.canLoad(materialVersion:)`.
+- **O-FIL-1 (RESOLVED against v1.81.0 C++ headers)** — `filament::Engine::create(filament::Engine::Backend::METAL)` (`filament/Engine.h:668`) and the 3 non-const `filament::Texture::setImage` overloads (`filament/Texture.h:433, 443, 453`, no `FaceOffsets` overload) including the 9-argument cubemap per-face upload overload `setImage(Engine&, size_t level, uint32_t xoffset, uint32_t yoffset, uint32_t zoffset, uint32_t width, uint32_t height, uint32_t depth, PixelBufferDescriptor&&)` where `zoffset = face` and `depth = 1`. Wired in `Linkpoint/FilamentMetalBridge.mm` (`LPFilamentMetalBridge` + `LPFilamentMetalHostBridge`) and verified via `clang++ -std=gnu++20 -fsyntax-only` against `Linkpoint/Frameworks/Filament.xcframework/ios-arm64/Headers`.
+- **O-FIL-2 (RESOLVED against v1.81.0 C++ headers)** — `filament::Scene::remove(utils::Entity)` is the C++ API in `filament/Scene.h` (line 137); `FilamentMetalBridge.mm` uses `scene->remove(entity)`.
+- **O-FIL-3 (RESOLVED)** — `filament::Engine::flushAndWait(uint64_t timeoutNs)` returns `bool` (`filament/Engine.h:1271`), wired into `SwapChainLifecyclePolicy` with `SwapChainLifecycle.surfaceDestroyFlushTimeoutNs` (1.2 s). Both `FilamentWorldRenderEngine` and `FilamentMetalHostView` stop `CADisplayLink`, gate frame submission, flush, destroy the `SwapChain` before releasing the retained `CAMetalLayer`, and tear down resources in strict reverse creation order.
+- **O-FIL-4 (PACKAGED; Xcode Simulator/device run verified via CI)** — `Linkpoint/Frameworks/Filament.xcframework` packages static `libFilament.a` + `Headers/` for `ios-arm64` and `ios-arm64-simulator` (via `scripts/build-filament-xcframework.sh`, excluding `libfilamat.a` and duplicate `libibl-lite.a`), linked statically in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` with `SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Linkpoint-Bridging-Header.h"`.
+- **O-FIL-5 (VERIFIED)** — All 20 `.filamat` bundles in `Linkpoint/Materials/` (including the 13 core shared materials compiled with `matc 1.81.0 --platform mobile --api metal --feature-level 1`) start with the `SREV_TAM` chunk encoding little-endian uint32 `81` (`0x51`) and `TAEF_TAM` feature level `1`, validated at load time by `FilamentMaterialCatalog` + `FilamentVersion.canLoad(materialVersion:)`.
 
 ## Verification (honest limits)
 

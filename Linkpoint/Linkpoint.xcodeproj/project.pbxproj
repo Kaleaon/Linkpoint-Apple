@@ -184,6 +184,8 @@
 		C490490490490460 /* ConfirmDestructiveUndoPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C490490490490461 /* ConfirmDestructiveUndoPolicy.swift */; };
 		C491491491491460 /* ParcelAdminGatingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C491491491491461 /* ParcelAdminGatingPolicy.swift */; };
 		C492492492492460 /* SnapshotPreviewPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492461 /* SnapshotPreviewPolicy.swift */; };
+		C492492492492464 /* SnapshotCaptureLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492465 /* SnapshotCaptureLogic.swift */; };
+		C492492492492466 /* SnapshotPreviewSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492467 /* SnapshotPreviewSheetView.swift */; };
 		C494494494494460 /* OutfitActionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C494494494494461 /* OutfitActionPolicy.swift */; };
 		C476476476476460 /* WearableLinkFetchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476461 /* WearableLinkFetchPolicy.swift */; };
 		C466466466466464 /* Materials in Resources */ = {isa = PBXBuildFile; fileRef = C466466466466465 /* Materials */; };
@@ -263,8 +265,8 @@
 		A1B2C3D4E5F602EE /* WorldMovementPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602EF /* WorldMovementPad.swift */; };
 		A1B2C3D4E5F602F0 /* WorldBottomEndCluster.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */; };
 		A1B2C3D4E5F602F2 /* WorldDrawerMounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */; };
-		A1B2C3D4E5F6F210 /* EepEnvironmentStudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F211 /* EepEnvironmentStudioModel.swift */; };
-		A1B2C3D4E5F6F212 /* EepEditorDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F213 /* EepEditorDrawerView.swift */; };
+		A1B2C3D4E5F6F220 /* EepEnvironmentStudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F221 /* EepEnvironmentStudioModel.swift */; };
+		A1B2C3D4E5F6F222 /* EepEditorDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F223 /* EepEditorDrawerView.swift */; };
 		A1B2C3D4E5F602E4 /* MovementDispatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E5 /* MovementDispatch.swift */; };
 		A1B2C3D4E5F602E6 /* DirectionalPadHoldGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E7 /* DirectionalPadHoldGate.swift */; };
 		A1B2C3D4E5F602E0 /* QuickPrefsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E1 /* QuickPrefsViews.swift */; };
@@ -373,9 +375,15 @@
 		C518518518518460 /* PresenceWidgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518461 /* PresenceWidgetPolicy.swift */; };
 		C519519519519460 /* LitBlendMaterialPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C519519519519461 /* LitBlendMaterialPolicy.swift */; };
 		C520520520520460 /* AudioFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C520520520520461 /* AudioFocusPolicy.swift */; };
+		C524524524524460 /* ThemedTextFieldErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C524524524524461 /* ThemedTextFieldErrorPolicy.swift */; };
+		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
+		C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521461 /* RebindDialogInputForwardingPolicy.swift */; };
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
 		C519519519519462 /* LitBlendMaterialPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C519519519519463 /* LitBlendMaterialPolicyTests.swift */; };
 		C520520520520462 /* AudioFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C520520520520463 /* AudioFocusPolicyTests.swift */; };
+		C524524524524462 /* ThemedTextFieldErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */; };
+		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
+		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
 		C513513513513462 /* PictureInPicturePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C513513513513463 /* PictureInPicturePolicyTests.swift */; };
 		C514514514514462 /* SsaoGraphicsSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C514514514514463 /* SsaoGraphicsSettingsTests.swift */; };
@@ -391,6 +399,7 @@
 		C490490490490462 /* ConfirmDestructiveUndoPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C490490490490463 /* ConfirmDestructiveUndoPolicyTests.swift */; };
 		C491491491491462 /* ParcelAdminGatingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C491491491491463 /* ParcelAdminGatingPolicyTests.swift */; };
 		C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492463 /* SnapshotPreviewPolicyTests.swift */; };
+		C492492492492468 /* SnapshotCaptureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492469 /* SnapshotCaptureLogicTests.swift */; };
 		C494494494494462 /* OutfitActionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C494494494494463 /* OutfitActionPolicyTests.swift */; };
 		C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476463 /* WearableLinkFetchPolicyTests.swift */; };
 		A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */; };
@@ -419,7 +428,7 @@
 		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
 		A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */; };
 		A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */; };
-		A1B2C3D4E5F6F214 /* EepDraftStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F215 /* EepDraftStateTests.swift */; };
+		A1B2C3D4E5F6F224 /* EepDraftStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F225 /* EepDraftStateTests.swift */; };
 		A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */; };
 		A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */; };
 		A1B2C3D4E5F602DE /* PresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602DF /* PresenceTests.swift */; };
@@ -562,26 +571,16 @@
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
 		A1B2C3D4E5F60501 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60500 /* Metal.framework */; };
 		A1B2C3D4E5F60503 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60502 /* QuartzCore.framework */; };
-		A1B2C3D4E5F60505 /* libfilament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60504 /* libfilament.xcframework */; };
-		A1B2C3D4E5F60507 /* libbackend.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60506 /* libbackend.xcframework */; };
-		A1B2C3D4E5F60509 /* libfilabridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60508 /* libfilabridge.xcframework */; };
-		A1B2C3D4E5F6050B /* libfilaflat.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6050A /* libfilaflat.xcframework */; };
-		A1B2C3D4E5F6050D /* libutils.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6050C /* libutils.xcframework */; };
-		A1B2C3D4E5F6050F /* libgeometry.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6050E /* libgeometry.xcframework */; };
-		A1B2C3D4E5F60511 /* libsmol-v.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60510 /* libsmol-v.xcframework */; };
-		A1B2C3D4E5F60513 /* libzstd.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60512 /* libzstd.xcframework */; };
-		A1B2C3D4E5F60515 /* libabseil.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60514 /* libabseil.xcframework */; };
-		A1B2C3D4E5F60517 /* libibl-lite.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60516 /* libibl-lite.xcframework */; };
-		A1B2C3D4E5F60519 /* libshaders.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60518 /* libshaders.xcframework */; };
-		A1B2C3D4E5F6051B /* libuberarchive.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6051A /* libuberarchive.xcframework */; };
-		A1B2C3D4E5F6051D /* libuberzlib.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6051C /* libuberzlib.xcframework */; };
-		A1B2C3D4E5F6051F /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6051E /* FilamentMaterialCatalog.swift */; };
 		A1B2C3D4E5F60521 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60520 /* SceneStore.swift */; };
 		A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */; };
 		A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */; };
 		A1B2C3D4E5F60527 /* FilamentMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60526 /* FilamentMetalView.swift */; };
-		A1B2C3D4E5F60529 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60528 /* FilamentMetalBridge.mm */; };
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
+		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; };
+		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; };
+		F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000007 /* FilamentMaterialCatalog.swift */; };
+		F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000009 /* FilamentWorldRenderEngine.swift */; };
+		F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -786,6 +785,8 @@
 		C490490490490461 /* ConfirmDestructiveUndoPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmDestructiveUndoPolicy.swift; sourceTree = "<group>"; };
 		C491491491491461 /* ParcelAdminGatingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAdminGatingPolicy.swift; sourceTree = "<group>"; };
 		C492492492492461 /* SnapshotPreviewPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPreviewPolicy.swift; sourceTree = "<group>"; };
+		C492492492492465 /* SnapshotCaptureLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotCaptureLogic.swift; sourceTree = "<group>"; };
+		C492492492492467 /* SnapshotPreviewSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPreviewSheetView.swift; sourceTree = "<group>"; };
 		C494494494494461 /* OutfitActionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitActionPolicy.swift; sourceTree = "<group>"; };
 		C476476476476461 /* WearableLinkFetchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicy.swift; sourceTree = "<group>"; };
 		C466466466466465 /* Materials */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Materials; sourceTree = "<group>"; };
@@ -865,8 +866,8 @@
 		A1B2C3D4E5F602EF /* WorldMovementPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMovementPad.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldBottomEndCluster.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldDrawerMounts.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F211 /* EepEnvironmentStudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEnvironmentStudioModel.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F213 /* EepEditorDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEditorDrawerView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F221 /* EepEnvironmentStudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEnvironmentStudioModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F223 /* EepEditorDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepEditorDrawerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E5 /* MovementDispatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementDispatch.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E7 /* DirectionalPadHoldGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectionalPadHoldGate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E1 /* QuickPrefsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPrefsViews.swift; sourceTree = "<group>"; };
@@ -975,9 +976,15 @@
 		C518518518518461 /* PresenceWidgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicy.swift; sourceTree = "<group>"; };
 		C519519519519461 /* LitBlendMaterialPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitBlendMaterialPolicy.swift; sourceTree = "<group>"; };
 		C520520520520461 /* AudioFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFocusPolicy.swift; sourceTree = "<group>"; };
+		C524524524524461 /* ThemedTextFieldErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedTextFieldErrorPolicy.swift; sourceTree = "<group>"; };
+		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
+		C521521521521461 /* RebindDialogInputForwardingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicy.swift; sourceTree = "<group>"; };
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
 		C519519519519463 /* LitBlendMaterialPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitBlendMaterialPolicyTests.swift; sourceTree = "<group>"; };
 		C520520520520463 /* AudioFocusPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFocusPolicyTests.swift; sourceTree = "<group>"; };
+		C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedTextFieldErrorPolicyTests.swift; sourceTree = "<group>"; };
+		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
+		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
 		C513513513513463 /* PictureInPicturePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicturePolicyTests.swift; sourceTree = "<group>"; };
 		C514514514514463 /* SsaoGraphicsSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SsaoGraphicsSettingsTests.swift; sourceTree = "<group>"; };
@@ -993,6 +1000,7 @@
 		C490490490490463 /* ConfirmDestructiveUndoPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmDestructiveUndoPolicyTests.swift; sourceTree = "<group>"; };
 		C491491491491463 /* ParcelAdminGatingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAdminGatingPolicyTests.swift; sourceTree = "<group>"; };
 		C492492492492463 /* SnapshotPreviewPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPreviewPolicyTests.swift; sourceTree = "<group>"; };
+		C492492492492469 /* SnapshotCaptureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotCaptureLogicTests.swift; sourceTree = "<group>"; };
 		C494494494494463 /* OutfitActionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitActionPolicyTests.swift; sourceTree = "<group>"; };
 		C476476476476463 /* WearableLinkFetchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicyTests.swift; sourceTree = "<group>"; };
@@ -1021,7 +1029,7 @@
 		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedToolChromeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldCockpitTests.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6F215 /* EepDraftStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepDraftStateTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F225 /* EepDraftStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EepDraftStateTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementDispatchTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPrefsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602DF /* PresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceTests.swift; sourceTree = "<group>"; };
@@ -1166,28 +1174,18 @@
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60500 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60502 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
-		A1B2C3D4E5F60504 /* libfilament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libfilament.xcframework; path = Frameworks/Filament/lib/libfilament.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60506 /* libbackend.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libbackend.xcframework; path = Frameworks/Filament/lib/libbackend.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60508 /* libfilabridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libfilabridge.xcframework; path = Frameworks/Filament/lib/libfilabridge.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F6050A /* libfilaflat.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libfilaflat.xcframework; path = Frameworks/Filament/lib/libfilaflat.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F6050C /* libutils.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libutils.xcframework; path = Frameworks/Filament/lib/libutils.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F6050E /* libgeometry.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libgeometry.xcframework; path = Frameworks/Filament/lib/libgeometry.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60510 /* libsmol-v.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libsmol-v.xcframework; path = Frameworks/Filament/lib/libsmol-v.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60512 /* libzstd.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libzstd.xcframework; path = Frameworks/Filament/lib/libzstd.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60514 /* libabseil.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libabseil.xcframework; path = Frameworks/Filament/lib/libabseil.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60516 /* libibl-lite.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libibl-lite.xcframework; path = Frameworks/Filament/lib/libibl-lite.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F60518 /* libshaders.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libshaders.xcframework; path = Frameworks/Filament/lib/libshaders.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F6051A /* libuberarchive.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libuberarchive.xcframework; path = Frameworks/Filament/lib/libuberarchive.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F6051C /* libuberzlib.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = libuberzlib.xcframework; path = Frameworks/Filament/lib/libuberzlib.xcframework; sourceTree = "<group>"; };
-		A1B2C3D4E5F6051E /* FilamentMaterialCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMaterialCatalog.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60520 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldPipeline.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosTextureFetchSource.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60526 /* FilamentMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60528 /* FilamentMetalBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = FilamentMetalBridge.mm; sourceTree = "<group>"; };
-		A1B2C3D4E5F6052A /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "FilamentMetalBridge.h"; sourceTree = "<group>"; };
-		A1B2C3D4E5F6052B /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Linkpoint-Bridging-Header.h"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMetalHostIntegrationTests.swift; sourceTree = "<group>"; };
+		F18100000000000000000001 /* Filament.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/Filament.xcframework; sourceTree = "<group>"; };
+		F18100000000000000000003 /* FilamentMetalBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilamentMetalBridge.h; sourceTree = "<group>"; };
+		F18100000000000000000004 /* FilamentMetalBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = FilamentMetalBridge.mm; sourceTree = "<group>"; };
+		F18100000000000000000006 /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Linkpoint-Bridging-Header.h"; sourceTree = "<group>"; };
+		F18100000000000000000007 /* FilamentMaterialCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMaterialCatalog.swift; sourceTree = "<group>"; };
+		F18100000000000000000009 /* FilamentWorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentWorldRenderEngine.swift; sourceTree = "<group>"; };
+		F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentBridgeAndPipelineTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1199,19 +1197,7 @@
 				A1B2C3D4E5F603D9 /* WebRTC.xcframework in Frameworks */,
 				A1B2C3D4E5F60501 /* Metal.framework in Frameworks */,
 				A1B2C3D4E5F60503 /* QuartzCore.framework in Frameworks */,
-				A1B2C3D4E5F60505 /* libfilament.xcframework in Frameworks */,
-				A1B2C3D4E5F60507 /* libbackend.xcframework in Frameworks */,
-				A1B2C3D4E5F60509 /* libfilabridge.xcframework in Frameworks */,
-				A1B2C3D4E5F6050B /* libfilaflat.xcframework in Frameworks */,
-				A1B2C3D4E5F6050D /* libutils.xcframework in Frameworks */,
-				A1B2C3D4E5F6050F /* libgeometry.xcframework in Frameworks */,
-				A1B2C3D4E5F60511 /* libsmol-v.xcframework in Frameworks */,
-				A1B2C3D4E5F60513 /* libzstd.xcframework in Frameworks */,
-				A1B2C3D4E5F60515 /* libabseil.xcframework in Frameworks */,
-				A1B2C3D4E5F60517 /* libibl-lite.xcframework in Frameworks */,
-				A1B2C3D4E5F60519 /* libshaders.xcframework in Frameworks */,
-				A1B2C3D4E5F6051B /* libuberarchive.xcframework in Frameworks */,
-				A1B2C3D4E5F6051D /* libuberzlib.xcframework in Frameworks */,
+				F18100000000000000000002 /* Filament.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1397,6 +1383,9 @@
 				C518518518518461 /* PresenceWidgetPolicy.swift */,
 				C519519519519461 /* LitBlendMaterialPolicy.swift */,
 				C520520520520461 /* AudioFocusPolicy.swift */,
+				C524524524524461 /* ThemedTextFieldErrorPolicy.swift */,
+				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
+				C521521521521461 /* RebindDialogInputForwardingPolicy.swift */,
 				C511511511511461 /* HoldJoystickAccessibility.swift */,
 				C513513513513461 /* PictureInPicturePolicy.swift */,
 				C481481481481461 /* MonotonicCircuitPingPolicy.swift */,
@@ -1409,6 +1398,8 @@
 				C490490490490461 /* ConfirmDestructiveUndoPolicy.swift */,
 				C491491491491461 /* ParcelAdminGatingPolicy.swift */,
 				C492492492492461 /* SnapshotPreviewPolicy.swift */,
+				C492492492492465 /* SnapshotCaptureLogic.swift */,
+				C492492492492467 /* SnapshotPreviewSheetView.swift */,
 				C494494494494461 /* OutfitActionPolicy.swift */,
 				C476476476476461 /* WearableLinkFetchPolicy.swift */,
 				C466466466466465 /* Materials */,
@@ -1551,8 +1542,8 @@
 				A1B2C3D4E5F602EF /* WorldMovementPad.swift */,
 				A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */,
 				A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */,
-				A1B2C3D4E5F6F211 /* EepEnvironmentStudioModel.swift */,
-				A1B2C3D4E5F6F213 /* EepEditorDrawerView.swift */,
+				A1B2C3D4E5F6F221 /* EepEnvironmentStudioModel.swift */,
+				A1B2C3D4E5F6F223 /* EepEditorDrawerView.swift */,
 				A1B2C3D4E5F602E5 /* MovementDispatch.swift */,
 				A1B2C3D4E5F602E7 /* DirectionalPadHoldGate.swift */,
 				A1B2C3D4E5F602E1 /* QuickPrefsViews.swift */,
@@ -1589,6 +1580,7 @@
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
 				D113100000000001 /* WebRTC.xcframework */,
+				F18100000000000000000001 /* Filament.xcframework */,
 				D113100000000005 /* AvAudioSessionCoordinator.swift */,
 				C482C4110000000000000002 /* VoiceCallKitCoordinator.swift */,
 				D113100000000009 /* IosWebRtcVoiceEngine.swift */,
@@ -1607,27 +1599,15 @@
 				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
 				A1B2C3D4E5F60500 /* Metal.framework */,
 				A1B2C3D4E5F60502 /* QuartzCore.framework */,
-				A1B2C3D4E5F60504 /* libfilament.xcframework */,
-				A1B2C3D4E5F60506 /* libbackend.xcframework */,
-				A1B2C3D4E5F60508 /* libfilabridge.xcframework */,
-				A1B2C3D4E5F6050A /* libfilaflat.xcframework */,
-				A1B2C3D4E5F6050C /* libutils.xcframework */,
-				A1B2C3D4E5F6050E /* libgeometry.xcframework */,
-				A1B2C3D4E5F60510 /* libsmol-v.xcframework */,
-				A1B2C3D4E5F60512 /* libzstd.xcframework */,
-				A1B2C3D4E5F60514 /* libabseil.xcframework */,
-				A1B2C3D4E5F60516 /* libibl-lite.xcframework */,
-				A1B2C3D4E5F60518 /* libshaders.xcframework */,
-				A1B2C3D4E5F6051A /* libuberarchive.xcframework */,
-				A1B2C3D4E5F6051C /* libuberzlib.xcframework */,
-				A1B2C3D4E5F6051E /* FilamentMaterialCatalog.swift */,
 				A1B2C3D4E5F60520 /* SceneStore.swift */,
 				A1B2C3D4E5F60522 /* FilamentWorldPipeline.swift */,
 				A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */,
 				A1B2C3D4E5F60526 /* FilamentMetalView.swift */,
-				A1B2C3D4E5F60528 /* FilamentMetalBridge.mm */,
-				A1B2C3D4E5F6052A /* FilamentMetalBridge.h */,
-				A1B2C3D4E5F6052B /* Linkpoint-Bridging-Header.h */,
+				F18100000000000000000003 /* FilamentMetalBridge.h */,
+				F18100000000000000000004 /* FilamentMetalBridge.mm */,
+				F18100000000000000000006 /* Linkpoint-Bridging-Header.h */,
+				F18100000000000000000007 /* FilamentMaterialCatalog.swift */,
+				F18100000000000000000009 /* FilamentWorldRenderEngine.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -1757,6 +1737,9 @@
 				C518518518518463 /* PresenceWidgetPolicyTests.swift */,
 				C519519519519463 /* LitBlendMaterialPolicyTests.swift */,
 				C520520520520463 /* AudioFocusPolicyTests.swift */,
+				C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */,
+				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
+				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
 				C513513513513463 /* PictureInPicturePolicyTests.swift */,
 				C514514514514463 /* SsaoGraphicsSettingsTests.swift */,
@@ -1772,6 +1755,7 @@
 				C490490490490463 /* ConfirmDestructiveUndoPolicyTests.swift */,
 				C491491491491463 /* ParcelAdminGatingPolicyTests.swift */,
 				C492492492492463 /* SnapshotPreviewPolicyTests.swift */,
+				C492492492492469 /* SnapshotCaptureLogicTests.swift */,
 				C494494494494463 /* OutfitActionPolicyTests.swift */,
 				C476476476476463 /* WearableLinkFetchPolicyTests.swift */,
 				A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */,
@@ -1800,7 +1784,7 @@
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
 				A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */,
-				A1B2C3D4E5F6F215 /* EepDraftStateTests.swift */,
+				A1B2C3D4E5F6F225 /* EepDraftStateTests.swift */,
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
 				A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */,
@@ -1821,6 +1805,7 @@
 				A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
+				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -2100,6 +2085,9 @@
 				C518518518518460 /* PresenceWidgetPolicy.swift in Sources */,
 				C519519519519460 /* LitBlendMaterialPolicy.swift in Sources */,
 				C520520520520460 /* AudioFocusPolicy.swift in Sources */,
+				C524524524524460 /* ThemedTextFieldErrorPolicy.swift in Sources */,
+				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
+				C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */,
 				C511511511511460 /* HoldJoystickAccessibility.swift in Sources */,
 				C513513513513460 /* PictureInPicturePolicy.swift in Sources */,
 				C481481481481460 /* MonotonicCircuitPingPolicy.swift in Sources */,
@@ -2112,6 +2100,8 @@
 				C490490490490460 /* ConfirmDestructiveUndoPolicy.swift in Sources */,
 				C491491491491460 /* ParcelAdminGatingPolicy.swift in Sources */,
 				C492492492492460 /* SnapshotPreviewPolicy.swift in Sources */,
+				C492492492492464 /* SnapshotCaptureLogic.swift in Sources */,
+				C492492492492466 /* SnapshotPreviewSheetView.swift in Sources */,
 				C494494494494460 /* OutfitActionPolicy.swift in Sources */,
 				C476476476476460 /* WearableLinkFetchPolicy.swift in Sources */,
 				A1B2C3D4E5F603E8 /* SearchActionsViews.swift in Sources */,
@@ -2253,8 +2243,8 @@
 				A1B2C3D4E5F602EE /* WorldMovementPad.swift in Sources */,
 				A1B2C3D4E5F602F0 /* WorldBottomEndCluster.swift in Sources */,
 				A1B2C3D4E5F602F2 /* WorldDrawerMounts.swift in Sources */,
-				A1B2C3D4E5F6F210 /* EepEnvironmentStudioModel.swift in Sources */,
-				A1B2C3D4E5F6F212 /* EepEditorDrawerView.swift in Sources */,
+				A1B2C3D4E5F6F220 /* EepEnvironmentStudioModel.swift in Sources */,
+				A1B2C3D4E5F6F222 /* EepEditorDrawerView.swift in Sources */,
 				A1B2C3D4E5F602E4 /* MovementDispatch.swift in Sources */,
 				A1B2C3D4E5F602E6 /* DirectionalPadHoldGate.swift in Sources */,
 				A1B2C3D4E5F602E0 /* QuickPrefsViews.swift in Sources */,
@@ -2303,12 +2293,13 @@
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
 				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
 				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
-				A1B2C3D4E5F6051F /* FilamentMaterialCatalog.swift in Sources */,
 				A1B2C3D4E5F60521 /* SceneStore.swift in Sources */,
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
 				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
 				A1B2C3D4E5F60527 /* FilamentMetalView.swift in Sources */,
-				A1B2C3D4E5F60529 /* FilamentMetalBridge.mm in Sources */,
+				F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */,
+				F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */,
+				F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2428,6 +2419,9 @@
 				C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */,
 				C519519519519462 /* LitBlendMaterialPolicyTests.swift in Sources */,
 				C520520520520462 /* AudioFocusPolicyTests.swift in Sources */,
+				C524524524524462 /* ThemedTextFieldErrorPolicyTests.swift in Sources */,
+				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
+				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
 				C513513513513462 /* PictureInPicturePolicyTests.swift in Sources */,
 				C514514514514462 /* SsaoGraphicsSettingsTests.swift in Sources */,
@@ -2443,6 +2437,7 @@
 				C490490490490462 /* ConfirmDestructiveUndoPolicyTests.swift in Sources */,
 				C491491491491462 /* ParcelAdminGatingPolicyTests.swift in Sources */,
 				C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */,
+				C492492492492468 /* SnapshotCaptureLogicTests.swift in Sources */,
 				C494494494494462 /* OutfitActionPolicyTests.swift in Sources */,
 				C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */,
@@ -2471,7 +2466,7 @@
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
 				A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */,
-				A1B2C3D4E5F6F214 /* EepDraftStateTests.swift in Sources */,
+				A1B2C3D4E5F6F224 /* EepDraftStateTests.swift in Sources */,
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,
 				A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */,
@@ -2493,6 +2488,7 @@
 				A1B2C3D4E5F6F322 /* AppearanceWire148PolicyTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
+				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2527,17 +2523,28 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
+				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
-					"$(PROJECT_DIR)/Frameworks/Filament/include",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64/Headers",
+				);
+				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator/Headers",
 				);
 				INFOPLIST_FILE = Info.plist;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
 				);
-				SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator",
+				);
 				LOCALIZATION_PREFS = "";
 				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
@@ -2551,6 +2558,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Linkpoint-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -2577,17 +2585,28 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
+				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
-					"$(PROJECT_DIR)/Frameworks/Filament/include",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64/Headers",
+				);
+				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator/Headers",
 				);
 				INFOPLIST_FILE = Info.plist;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
 				);
-				SWIFT_OBJC_BRIDGING_HEADER = "Linkpoint-Bridging-Header.h";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator",
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2599,6 +2618,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Linkpoint-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

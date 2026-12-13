@@ -23,7 +23,7 @@ final class FilamentMetalHostView: UIView {
         layer as! CAMetalLayer
     }
 
-    private var metalBridge: LPFilamentMetalBridge?
+    private var metalBridge: LPFilamentMetalHostBridge?
     private var swapChainPolicy: SwapChainLifecyclePolicy<LPFilamentSwapChainHandle>?
     private var pipeline: FilamentWorldPipeline?
     private var textureFetchSource: IosTextureFetchSource?
@@ -87,9 +87,9 @@ final class FilamentMetalHostView: UIView {
         var resolvedBackend = selection.backend
         var resolvedStatus = selection.status
 
-        var createdBridge: LPFilamentMetalBridge?
+        var createdBridge: LPFilamentMetalHostBridge?
         do {
-            createdBridge = try LPFilamentMetalBridge(
+            createdBridge = try LPFilamentMetalHostBridge(
                 reducedQuality: resolvedBackend == .metalReduced
             )
         } catch let firstError {
@@ -101,7 +101,7 @@ final class FilamentMetalHostView: UIView {
             if resolvedBackend == .metal {
                 resolvedBackend = .metalReduced
                 do {
-                    createdBridge = try LPFilamentMetalBridge(reducedQuality: true)
+                    createdBridge = try LPFilamentMetalHostBridge(reducedQuality: true)
                 } catch let secondError {
                     resolvedStatus = RenderBackendProbe.buildInitFailureFallback(
                         requested: .metalReduced,
@@ -268,7 +268,7 @@ final class FilamentMetalHostView: UIView {
 
     // MARK: - Private helpers
 
-    private func loadBundledMaterials(into engineBridge: LPFilamentMetalBridge) {
+    private func loadBundledMaterials(into engineBridge: LPFilamentMetalHostBridge) {
         guard let materials = try? FilamentMaterialCatalog.loadBundledMaterials(from: .main) else {
             return
         }
@@ -388,7 +388,7 @@ final class FilamentMetalHostView: UIView {
 
     private func applyLightActions(
         _ actions: [FilamentLightSyncAction],
-        to engineBridge: LPFilamentMetalBridge
+        to engineBridge: LPFilamentMetalHostBridge
     ) {
         for action in actions {
             switch action {
