@@ -547,8 +547,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     var title: String
     var subtitle: String? = nil
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
-    var headerActions: [ReflowOverflowAction] = []
-    var onHeaderAction: ((String) -> Void)? = nil
+    var overflowActions: [ReflowOverflowAction] = []
+    var onOverflowAction: ((String) -> Void)? = nil
     var scrollableBody: Bool = false
     var hasNestedVerticalScroller: Bool = false
     var onClose: (() -> Void)? = nil
@@ -561,6 +561,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         title: String,
         subtitle: String? = nil,
         accentSlot: LinkpointTheme.LinkpointAccent = .primary,
+        overflowActions: [ReflowOverflowAction] = [],
+        onOverflowAction: ((String) -> Void)? = nil,
+        scrollableBody: Bool = false,
+        hasNestedVerticalScroller: Bool = false,
         onClose: (() -> Void)? = nil,
         closeTestTag: String? = nil,
         showBody: Bool = true,
@@ -570,6 +574,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         self.title = title
         self.subtitle = subtitle
         self.accentSlot = accentSlot
+        self.overflowActions = overflowActions
+        self.onOverflowAction = onOverflowAction
+        self.scrollableBody = scrollableBody
+        self.hasNestedVerticalScroller = hasNestedVerticalScroller
         self.onClose = onClose
         self.closeTestTag = closeTestTag
         self.showBody = showBody
@@ -655,16 +663,16 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// on compact widths or large Dynamic Type scales (44pt touch floor).
     @ViewBuilder
     private func headerActionControls(tint: Color) -> some View {
-        if !headerActions.isEmpty {
+        if !overflowActions.isEmpty {
             let collapsed = ReflowOverflowPolicy.shouldCollapseHeaderActions(
                 availableWidth: Double(measuredWidth),
                 textScale: Double(textScale)
             )
-            let partition = ReflowOverflowPolicy.partition(headerActions, collapsed: collapsed)
+            let partition = ReflowOverflowPolicy.partition(overflowActions, collapsed: collapsed)
             HStack(spacing: 4) {
                 ForEach(partition.inline, id: \.identifier) { action in
                     Button(role: action.isDestructive ? .destructive : nil) {
-                        onHeaderAction?(action.identifier)
+                        onOverflowAction?(action.identifier)
                     } label: {
                         Text(LocalizedStringKey(action.titleKey))
                             .linkpointFont(.caption)
@@ -681,7 +689,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                     Menu {
                         ForEach(partition.overflow, id: \.identifier) { action in
                             Button(role: action.isDestructive ? .destructive : nil) {
-                                onHeaderAction?(action.identifier)
+                                onOverflowAction?(action.identifier)
                             } label: {
                                 Text(LocalizedStringKey(action.titleKey))
                             }
@@ -1095,6 +1103,10 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
         title: String,
         subtitle: String? = nil,
         accentSlot: LinkpointTheme.LinkpointAccent = .primary,
+        overflowActions: [ReflowOverflowAction] = [],
+        onOverflowAction: ((String) -> Void)? = nil,
+        scrollableBody: Bool = false,
+        hasNestedVerticalScroller: Bool = false,
         onClose: (() -> Void)? = nil,
         closeTestTag: String? = nil,
         showBody: Bool = true,
@@ -1103,6 +1115,10 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
         self.title = title
         self.subtitle = subtitle
         self.accentSlot = accentSlot
+        self.overflowActions = overflowActions
+        self.onOverflowAction = onOverflowAction
+        self.scrollableBody = scrollableBody
+        self.hasNestedVerticalScroller = hasNestedVerticalScroller
         self.onClose = onClose
         self.closeTestTag = closeTestTag
         self.showBody = showBody
