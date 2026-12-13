@@ -53,6 +53,10 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
     },
+    "Linkpoint/DockedTierOnePanels.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Legacy tier-one docked panel views superseded by DockedPanelHostViews (PR #120)"
+    },
     "Linkpoint/DynamicPrimEffects.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal prim particle/ribbon effect pass"
@@ -112,6 +116,10 @@
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "VoiceOver live-region focus announcer across docked panels"
+    },
+    "Linkpoint/LocalChatView.swift": {
+      "owner_wave": "wave-2-social-chat",
+      "dependency": "Standalone local chat view superseded in primary shell by DockedPanelHostViews (PR #120)"
     },
     "Linkpoint/LocalizationCatalogPolicy.swift": {
       "owner_wave": "wave-3-localization",
@@ -177,6 +185,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Native Filament Metal dirty-object transform sync loop"
     },
+    "Linkpoint/SessionPromptRouter.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Legacy session prompt router superseded by SystemDialogPolicy in LinkpointApp (PR #120)"
+    },
     "Linkpoint/ShellChromePanelPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Docked shell panel chrome contract"
@@ -193,13 +205,13 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Sub-chunk E rendering verification contract"
     },
-    "Linkpoint/SystemDialogPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Unified system dialog modal queue"
-    },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
+    },
+    "Linkpoint/TextureUploadBudgetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal texture upload frame-budget nanoClock scheduler (cycle 525)"
     },
     "Linkpoint/ThemedTextFieldErrorPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
