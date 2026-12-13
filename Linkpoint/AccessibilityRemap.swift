@@ -273,29 +273,22 @@ struct AccessibilityRemapLatch {
 /// Fail-safe parse: an unknown action label is dropped
 /// (a stale label must not resurrect a dead binding);
 /// a missing section is exactly the defaults.
-enum AccessibilityRemapStore {
+enum AccessibilityRemapStore: AccountSingleFileStore {
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "input"
+
     /// The file name inside the account directory.
     static let fileName = "input-mappings.json"
-
-    private static let store = AccountFileStore(
-        category: "input",
-        sanitizationPolicy: .preserveUnderscoreRuns
-    )
 
     /// The account's input directory:
     /// Application Support/linkpoint/input/<grid>_<name>/.
     static func mappingsDirectory(gridKey: String, name: String) -> URL? {
-        store.directory(gridKey: gridKey, name: name)
+        settingsDirectory(gridKey: gridKey, name: name)
     }
 
     /// The account's mappings file URL.
     static func mappingsURL(gridKey: String, name: String) -> URL? {
-        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// True when the account has a mappings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        store.exists(fileName: fileName, gridKey: gridKey, name: name)
+        settingsURL(gridKey: gridKey, name: name)
     }
 
     /// Load the account's remap table, or the viewer
@@ -304,7 +297,7 @@ enum AccessibilityRemapStore {
     /// shape, is treated as absent — the defaults stand.
     /// Unknown labels are dropped on read.
     static func load(gridKey: String, name: String) -> AccessibilityRemapTable {
-        guard let data = store.loadData(fileName: fileName, gridKey: gridKey, name: name),
+        guard let data = fileStore.loadData(fileName: fileName, gridKey: gridKey, name: name),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             return .default
@@ -342,12 +335,6 @@ enum AccessibilityRemapStore {
         ) else {
             return false
         }
-        return store.saveData(data, fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive,
-    /// anything else (including `/` and `\`) becomes `_`.
-    static func sanitize(_ raw: String) -> String {
-        store.sanitize(raw)
+        return fileStore.saveData(data, fileName: fileName, gridKey: gridKey, name: name)
     }
 }

@@ -97,9 +97,6 @@
     import CryptoKit
 #endif
 import Foundation
-#if canImport(FoundationNetworking)
-    import FoundationNetworking
-#endif
 #if canImport(UIKit)
     import UIKit
 #endif

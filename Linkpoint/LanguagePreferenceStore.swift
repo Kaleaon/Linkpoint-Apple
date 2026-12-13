@@ -33,59 +33,13 @@ import Foundation
 /// no base calls, no session needed, so the settings view can
 /// load and save before any login (the apply itself needs a
 /// session).
-enum LanguagePreferenceStore {
+enum LanguagePreferenceStore: AccountTextFileStore {
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "language"
+
     /// The file name inside the account directory. The format
     /// version lives inside the file (`#
     /// linkpoint-language-preference v1`), not in the name — a
     /// v2 format, if one ever lands, reuses this file.
     static let fileName = "language-preference.txt"
-
-    private static let store = AccountFileStore(
-        category: "language",
-        sanitizationPolicy: .preserveUnderscoreRuns
-    )
-
-    /// The account's language directory:
-    /// Application Support/linkpoint/language/<grid>_<name>/.
-    /// The name is sanitized the same way as the file name.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        store.directory(gridKey: gridKey, name: name)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// True when the account has a settings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        store.exists(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// Load the account's settings file text, or nil when there is
-    /// no file (the bridge then uses the viewer defaults). A file
-    /// that cannot be decoded as UTF-8 is treated as absent — the
-    /// core parser works on text, and a binary file is never a
-    /// settings file.
-    static func load(gridKey: String, name: String) -> String? {
-        store.loadString(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// Save settings text as the account's settings file, creating
-    /// the account directory when needed. Returns false when the
-    /// save failed (no Application Support directory, or the write
-    /// threw) — the bridge reports it instead of pretending the
-    /// save landed.
-    @discardableResult
-    static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        store.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive, anything
-    /// else (including `/` and `\`) becomes `_`. This is what stops
-    /// a grid key or avatar name like `../../x` from escaping the
-    /// account directory.
-    static func sanitize(_ raw: String) -> String {
-        store.sanitize(raw)
-    }
 }

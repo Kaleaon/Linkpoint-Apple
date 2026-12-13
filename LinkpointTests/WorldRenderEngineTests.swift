@@ -221,4 +221,311 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(reduced.backend, .metalReduced)
         XCTAssertFalse(reduced.status.fallbackOccurred)
     }
+
+    func testMetalKitBackendResolverRunsFullMetalOnMetal3WithoutFallback() {
+        let metal3 = MetalCapability(deviceAvailable: true, deviceName: "Apple A17 Pro", supportsMetal3Features: true)
+        let resolved = WorldRenderBackendResolver.resolveForMetalKit(requested: .metal, capability: metal3)
+        XCTAssertEqual(resolved.backend, .metal)
+        XCTAssertEqual(resolved.status.activeBackend, .metal)
+        XCTAssertFalse(resolved.status.fallbackOccurred)
+        XCTAssertFalse(resolved.status.showFallbackBanner)
+        XCTAssertNil(resolved.status.fallbackReason)
+
+        let preMetal3 = MetalCapability(deviceAvailable: true, deviceName: "Apple A12", supportsMetal3Features: false)
+        let downgraded = WorldRenderBackendResolver.resolveForMetalKit(requested: .metal, capability: preMetal3)
+        XCTAssertEqual(downgraded.backend, .metalReduced)
+        XCTAssertEqual(downgraded.status.activeBackend, .metalReduced)
+        XCTAssertTrue(downgraded.status.fallbackOccurred)
+        XCTAssertNotNil(downgraded.status.fallbackReason)
+        XCTAssertTrue(downgraded.status.showFallbackBanner)
+    }
+
+    // MARK: - Live Session Scene Sync & Starter Cube Removal
+
+    func testConnectedLiveSceneWithZeroPrimsRemovesStarterCubes() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        XCTAssertFalse(engine.hasLiveSceneSnapshot)
+        XCTAssertFalse(engine.scenePrims.isEmpty)
+
+        let emptyConnected = WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [],
+            wornHuds: [],
+            terrainHeights: [],
+            waterState: .default
+        )
+        engine.syncLiveScene(emptyConnected)
+
+        XCTAssertTrue(engine.hasLiveSceneSnapshot)
+        XCTAssertTrue(engine.scenePrims.isEmpty)
+        XCTAssertEqual(engine.diagnosticsSnapshot.drawn, 0)
+    }
+
+    func testWaterStateAndWaterPrimsSyncIntoEngine() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let customWater = WorldWaterSurfaceState(
+            waterHeight: 24.5,
+            fogColor: SIMD3<Float>(0.1, 0.3, 0.5),
+            fogDensity: 0.25,
+            blurMultiplier: 0.06,
+            waveDir1: SIMD2<Float>(0.8, 0.2),
+            waveDir2: SIMD2<Float>(-0.2, 0.7)
+        )
+        let waterId = UUID()
+        let hudTexId = UUID()
+        let waterPrim = WorldRenderPrim(
+            localId: 901,
+            name: "Pond Water",
+            position: SIMD3<Float>(128, 128, 25),
+            scale: SIMD3<Float>(8, 8, 0.2),
+            fullId: waterId,
+            isWaterPrim: true
+        )
+        let waterSurface = WorldWaterPrimSurface(
+            localId: 901,
+            fullId: waterId,
+            waterHeight: 25.0,
+            positions: [124, 124, 25, 132, 124, 25, 132, 132, 25, 124, 132, 25],
+            indices: [0, 1, 2, 0, 2, 3]
+        )
+        let snapshot = WorldLiveSceneSnapshot(
+            isConnected: true,
+            prims: [waterPrim],
+            wornHuds: [WorldHudRef(localId: 77, label: "Live HUD")],
+            hudTextureIds: [77: hudTexId],
+            terrainHeights: [],
+            waterState: customWater,
+            waterPrims: [waterSurface],
+            animeshRecords: [WorldAnimeshRecord(objectId: waterId.uuidString, rootLocalId: 500, rigResolved: true)]
+        )
+
+        engine.syncLiveScene(snapshot)
+        XCTAssertEqual(engine.waterState.waterHeight, 24.5, accuracy: 1e-4)
+        XCTAssertEqual(engine.waterPrims.count, 1)
+        XCTAssertEqual(engine.scenePrims.count, 1)
+        XCTAssertEqual(engine.scenePrims.first?.isWaterPrim, true)
+        XCTAssertEqual(engine.hudTextureIds[77], hudTexId)
+        XCTAssertEqual(engine.animeshRecords.count, 1)
+    }
+
+    // MARK: - Dynamic Heightfield Terrain
+
+    func testHeightfieldTerrainSamplesAndBuildsDynamicElevations() throws {
+        var heights = [Float](repeating: 20.0, count: 16)
+        for y in 0 ..< 4 {
+            for x in 0 ..< 4 {
+                heights[y * 4 + x] = 20.0 + Float(x) * 2.0 + Float(y) * 4.0
+            }
+        }
+
+        let lowCorner = WorldProceduralGeometry.sampleHeightfield(heights: heights, x: 0, y: 0) ?? -1
+        let highCorner = WorldProceduralGeometry.sampleHeightfield(heights: heights, x: 256, y: 256) ?? -1
+        XCTAssertEqual(lowCorner, 20.0, accuracy: 1e-3)
+        XCTAssertEqual(highCorner, 38.0, accuracy: 1e-3)
+        XCTAssertGreaterThan(highCorner, lowCorner)
+
+        let mesh = try XCTUnwrap(WorldProceduralGeometry.buildHeightfieldTerrainMesh(heights: heights, maxCellsPerSide: 8))
+        XCTAssertEqual(mesh.vertices.count, 4 * 4)
+        XCTAssertEqual(mesh.indices.count, 3 * 3 * 6)
+        let zValues: [Float] = mesh.vertices.map { $0.position.z }
+        let minZ: Float = zValues.min() ?? 0
+        let maxZ: Float = zValues.max() ?? 0
+        XCTAssertGreaterThan(maxZ - minZ, 10.0)
+        for vertex in mesh.vertices {
+            XCTAssertGreaterThanOrEqual(vertex.uv.x, 0)
+            XCTAssertLessThanOrEqual(vertex.uv.x, 1)
+            XCTAssertGreaterThanOrEqual(vertex.uv.y, 0)
+            XCTAssertLessThanOrEqual(vertex.uv.y, 1)
+        }
+
+        // Larger 16x16 heightfield downsamples cleanly to maxCellsPerSide = 8.
+        let largeHeights = [Float](repeating: 25.0, count: 16 * 16)
+        let largeMesh = try XCTUnwrap(WorldProceduralGeometry.buildHeightfieldTerrainMesh(heights: largeHeights, maxCellsPerSide: 8))
+        XCTAssertEqual(largeMesh.vertices.count, 9 * 9)
+        XCTAssertEqual(largeMesh.indices.count, 8 * 8 * 6)
+    }
+
+    // MARK: - Per-Prim Geometry Builder (PrimVolume + WaterPrimMeshSupply)
+
+    func testPrimGeometryBuilderGeneratesDistinctShapesAndUsesCachedMesh() {
+        var boxParams = PrimParams()
+        boxParams.profileCurve = 1 // square
+        boxParams.pathCurve = 0x10 // line
+
+        var cylParams = PrimParams()
+        cylParams.profileCurve = 0 // circle
+        cylParams.pathCurve = 0x10 // line
+
+        var sphereParams = PrimParams()
+        sphereParams.profileCurve = 5 // half-circle
+        sphereParams.pathCurve = 0x20 // circle
+
+        let boxPrim = WorldRenderPrim(
+            localId: 1,
+            name: "Box",
+            position: .zero,
+            scale: SIMD3<Float>(1, 1, 1),
+            primParams: boxParams
+        )
+        let cylinderPrim = WorldRenderPrim(
+            localId: 2,
+            name: "Cylinder",
+            position: .zero,
+            scale: SIMD3<Float>(1, 1, 1),
+            primParams: cylParams
+        )
+        let spherePrim = WorldRenderPrim(
+            localId: 3,
+            name: "Sphere",
+            position: .zero,
+            scale: SIMD3<Float>(1, 1, 1),
+            primParams: sphereParams
+        )
+
+        let boxSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: boxPrim, meshSupply: nil)
+        let cylSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: cylinderPrim, meshSupply: nil)
+        let sphereSubmeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: spherePrim, meshSupply: nil)
+
+        XCTAssertFalse(boxSubmeshes.isEmpty)
+        XCTAssertFalse(cylSubmeshes.isEmpty)
+        XCTAssertFalse(sphereSubmeshes.isEmpty)
+        let boxVerts = boxSubmeshes.reduce(0) { $0 + $1.vertices.count }
+        let cylVerts = cylSubmeshes.reduce(0) { $0 + $1.vertices.count }
+        let sphereVerts = sphereSubmeshes.reduce(0) { $0 + $1.vertices.count }
+        XCTAssertNotEqual(boxVerts, cylVerts)
+        XCTAssertNotEqual(cylVerts, sphereVerts)
+
+        // Verify cached mesh from WaterPrimMeshSupply takes precedence over PrimVolume.
+        let supply = WaterPrimMeshSupply()
+        let meshId = UUID()
+        let cachedFace = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2]
+        )
+        supply.noteSupplied(assetId: meshId, mesh: PrimMesh(faces: [cachedFace]))
+        let meshPrim = WorldRenderPrim(
+            localId: 4,
+            name: "Custom Mesh",
+            position: .zero,
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptAssetId: meshId,
+            sculptKind: .mesh
+        )
+        let builtFromCache = WorldPrimGeometryBuilder.buildSubmeshes(for: meshPrim, meshSupply: supply)
+        XCTAssertEqual(builtFromCache.count, 1)
+        XCTAssertEqual(builtFromCache[0].vertices.count, 3)
+        XCTAssertEqual(builtFromCache[0].indices, [0, 1, 2])
+    }
+
+    // MARK: - Avatar & Animesh Rig Builder (MeshSkinner + PoseRiggedUnifyPolicy)
+
+    func testAvatarRigBuilderUsesMeshSkinnerAndPoseRiggedUnifyPolicy() {
+        let rig = WorldAvatarRigBuilder.buildArticulatedAvatarRig(
+            heightMeters: 1.85,
+            isAnimesh: false,
+            isFlying: false,
+            accentColor: SIMD4<Float>(0.2, 0.5, 0.8, 1.0)
+        )
+        XCTAssertGreaterThan(rig.vertices.count, 24)
+        XCTAssertFalse(rig.indices.isEmpty)
+        for idx in rig.indices {
+            XCTAssertLessThan(Int(idx), rig.vertices.count)
+        }
+
+        // Exercise MeshSkinner through WorldAvatarRigBuilder.skinFace.
+        let face = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+            skinJoints: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        )
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+        let skin = MeshSkin(
+            jointNames: ["mPelvis"],
+            bindShape: identity,
+            inverseBind: [identity]
+        )
+        let translatedPelvis = MeshSkinner.translation(0, 0, 5)
+        let skinned = WorldAvatarRigBuilder.skinFace(
+            face,
+            skin: skin,
+            pelvisMatrix: translatedPelvis,
+            jointMatrices: [0: translatedPelvis]
+        )
+        XCTAssertNotNil(skinned)
+        XCTAssertEqual(skinned?.vertices.count, 3)
+        XCTAssertEqual(skinned?.vertices[0].position.z ?? 0, 5.0, accuracy: 1e-4)
+
+        // Exercise PoseRiggedUnifyPolicy through WorldAvatarRigBuilder.riggedDecision.
+        let meshAnimesh = WorldRenderPrim(
+            localId: 700,
+            name: "Mesh Animesh",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1.6),
+            sculptKind: .mesh,
+            isAnimesh: true
+        )
+        let unified = WorldAvatarRigBuilder.riggedDecision(
+            for: meshAnimesh,
+            selfLocalId: nil,
+            cameraPosition: SIMD3<Float>(120, 128, 22)
+        )
+        XCTAssertNotNil(unified)
+
+        let nonMeshAnimesh = WorldRenderPrim(
+            localId: 701,
+            name: "Non-Mesh Animesh",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1.6),
+            sculptKind: .other,
+            isAnimesh: true
+        )
+        let skipped = WorldAvatarRigBuilder.riggedDecision(
+            for: nonMeshAnimesh,
+            selfLocalId: nil,
+            cameraPosition: SIMD3<Float>(120, 128, 22)
+        )
+        XCTAssertNil(skipped)
+    }
+
+    // MARK: - Ray Picking Face & UV
+
+    func testRayPickerComputesExactHitFaceAndUv() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let prim = WorldRenderPrim(
+            localId: 55,
+            name: "UV Cube",
+            position: SIMD3<Float>(138, 128, engine.avatarPosition.z + WorldCameraMath.avatarEyeHeightMeters),
+            scale: SIMD3<Float>(2, 2, 2)
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(isConnected: true, prims: [prim]))
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        let centerHit = engine.pickObject(at: SIMD2<Float>(200, 150), viewportSize: SIMD2<Float>(400, 300))
+        XCTAssertNotNil(centerHit)
+        XCTAssertEqual(centerHit?.localId, 55)
+        XCTAssertGreaterThanOrEqual(centerHit?.face ?? -1, 0)
+        XCTAssertLessThan(centerHit?.face ?? 99, 6)
+        XCTAssertEqual(centerHit?.uv.x ?? -1, 0.5, accuracy: 0.05)
+        XCTAssertEqual(centerHit?.uv.y ?? -1, 0.5, accuracy: 0.05)
+        XCTAssertEqual(centerHit?.st.x ?? -1, centerHit?.uv.x ?? -2, accuracy: 1e-5)
+        XCTAssertEqual(centerHit?.st.y ?? -1, centerHit?.uv.y ?? -2, accuracy: 1e-5)
+
+        let offsetHit = engine.pickObject(at: SIMD2<Float>(212, 142), viewportSize: SIMD2<Float>(400, 300))
+        XCTAssertNotNil(offsetHit)
+        XCTAssertNotEqual(offsetHit?.uv.x ?? 0.5, centerHit?.uv.x ?? 0.5)
+    }
 }

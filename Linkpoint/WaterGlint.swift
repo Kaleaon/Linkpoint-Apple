@@ -288,7 +288,7 @@ enum WaterGlint {
         let alphaRoughness = rough * rough
         let reflectance = max(max(specularColor[0], specularColor[1]), specularColor[2])
         let reflectance90 = min(max(reflectance * 25.0, 0.0), 1.0)
-        let h = normalized([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+        let h = SceneMath.normalized([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
         let nDotL = min(max(dot(n, l), 0.001), 1.0)
         let nDotV = min(max(abs(dot(n, v)), 0.001), 1.0)
         let nDotH = min(max(dot(n, h), 0.0), 1.0)
@@ -311,11 +311,6 @@ enum WaterGlint {
 
     private static func dot(_ a: [Double], _ b: [Double]) -> Double {
         a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-    }
-
-    private static func normalized(_ v: [Double]) -> [Double] {
-        let len = sqrt(dot(v, v))
-        return [v[0] / len, v[1] / len, v[2] / len]
     }
 }
 

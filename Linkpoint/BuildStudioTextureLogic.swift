@@ -1,0 +1,581 @@
+// Linkpoint for iOS — Pure-Swift Build Studio texture/PBR logic & Inventory Asset Picker logic.
+//
+// Brings parity with Linkpoint-Android PR #306 ("Add Build Studio inventory asset picker and
+// transactional batch PBR commits") using native Apple/Swift idioms:
+// - Face count resolution (prim/mesh/sculpt, DEFAULT_MAX_FACES = 8), face targeting, labels
+// - Strict UUID validation for Legacy texture & PBR base material inputs
+// - Transactional batch PBR commit helper with optimistic update & snapshot rollback
+// - InventoryAssetPickerLogic (Texture/Material filtering, default folder lookup, AT_LINK
+//   resolution, loaded-inventory search, cycle-safe breadcrumbs, and display names)
+
+import Foundation
+
+/// Editing mode in Build Studio's Texture/Material inspector.
+enum BuildStudioTextureMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case legacy
+    case pbr
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .legacy: return "Legacy Texture"
+        case .pbr: return "PBR Material"
+        }
+    }
+}
+
+/// The four editable glTF PBR texture slots exposed in Build Studio.
+enum PbrTextureSlot: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case baseColor
+    case normal
+    case metallicRoughness
+    case emissive
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .baseColor: return "Base Color"
+        case .normal: return "Normal Map"
+        case .metallicRoughness: return "Metallic-Roughness"
+        case .emissive: return "Emissive"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .baseColor: return "paintpalette"
+        case .normal: return "square.stack.3d.up"
+        case .metallicRoughness: return "sparkles"
+        case .emissive: return "sun.max"
+        }
+    }
+
+    var textureSlot: TextureSlot {
+        switch self {
+        case .baseColor: return .baseColor
+        case .normal: return .normal
+        case .metallicRoughness: return .metallicRoughness
+        case .emissive: return .emissive
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        "build_pbr_slot_\(rawValue)"
+    }
+}
+
+/// High-level PBR material state on the inspected face.
+enum BuildStudioPbrFaceState: Equatable, Sendable {
+    case noMaterial
+    case baseOnly
+    case override
+
+    var label: String {
+        switch self {
+        case .noMaterial: return "No Material"
+        case .baseOnly: return "Base Material"
+        case .override: return "PBR Override"
+        }
+    }
+}
+
+/// Immutable snapshot of the PBR material editor state for transactional updates and rollback.
+struct BuildStudioPbrEditorState: Equatable, Sendable {
+    var baseMaterialId: UUID?
+    var metallicFactor: Float
+    var roughnessFactor: Float
+    var alpha: Float
+    var baseColorTextureId: UUID?
+    var normalTextureId: UUID?
+    var metallicRoughnessTextureId: UUID?
+    var emissiveTextureId: UUID?
+    var hasOverrides: Bool
+
+    init(
+        baseMaterialId: UUID? = nil,
+        metallicFactor: Float = 0.0,
+        roughnessFactor: Float = 0.5,
+        alpha: Float = 1.0,
+        baseColorTextureId: UUID? = nil,
+        normalTextureId: UUID? = nil,
+        metallicRoughnessTextureId: UUID? = nil,
+        emissiveTextureId: UUID? = nil,
+        hasOverrides: Bool = false
+    ) {
+        let sanitizedBase = baseMaterialId == BuildStudioAssetPickerPolicy.nilUuid ? nil : baseMaterialId
+        self.baseMaterialId = sanitizedBase
+        self.metallicFactor = Self.clampUnit(metallicFactor)
+        self.roughnessFactor = Self.clampUnit(roughnessFactor)
+        self.alpha = Self.clampUnit(alpha)
+        self.baseColorTextureId = baseColorTextureId == BuildStudioAssetPickerPolicy.nilUuid ? nil : baseColorTextureId
+        self.normalTextureId = normalTextureId == BuildStudioAssetPickerPolicy.nilUuid ? nil : normalTextureId
+        self.metallicRoughnessTextureId = metallicRoughnessTextureId == BuildStudioAssetPickerPolicy.nilUuid ? nil : metallicRoughnessTextureId
+        self.emissiveTextureId = emissiveTextureId == BuildStudioAssetPickerPolicy.nilUuid ? nil : emissiveTextureId
+        self.hasOverrides = sanitizedBase != nil && hasOverrides
+    }
+
+    /// True when a valid non-NIL base material is assigned, unlocking PBR override controls.
+    var hasBaseMaterial: Bool {
+        guard let baseMaterialId else { return false }
+        return baseMaterialId != BuildStudioAssetPickerPolicy.nilUuid
+    }
+
+    var faceState: BuildStudioPbrFaceState {
+        if !hasBaseMaterial { return .noMaterial }
+        return hasOverrides ? .override : .baseOnly
+    }
+
+    func textureId(for slot: PbrTextureSlot) -> UUID? {
+        switch slot {
+        case .baseColor: return baseColorTextureId
+        case .normal: return normalTextureId
+        case .metallicRoughness: return metallicRoughnessTextureId
+        case .emissive: return emissiveTextureId
+        }
+    }
+
+    func updatingTexture(_ assetId: UUID?, for slot: PbrTextureSlot) -> BuildStudioPbrEditorState {
+        let sanitized = assetId == BuildStudioAssetPickerPolicy.nilUuid ? nil : assetId
+        var copy = self
+        switch slot {
+        case .baseColor: copy.baseColorTextureId = sanitized
+        case .normal: copy.normalTextureId = sanitized
+        case .metallicRoughness: copy.metallicRoughnessTextureId = sanitized
+        case .emissive: copy.emissiveTextureId = sanitized
+        }
+        copy.hasOverrides = copy.hasBaseMaterial
+        return copy
+    }
+
+    private static func clampUnit(_ value: Float) -> Float {
+        guard value.isFinite else { return 0.0 }
+        return min(max(value, 0.0), 1.0)
+    }
+}
+
+/// Atomic PBR material edit dispatched through Build Studio's transactional commit pipeline.
+enum BuildStudioPbrEdit: Equatable, Sendable {
+    case setBaseMaterial(UUID)
+    case setMetallic(Float)
+    case setRoughness(Float)
+    case setAlpha(Float)
+    case setTexture(slot: PbrTextureSlot, assetId: UUID?)
+    case clearOverrides
+}
+
+/// Reason a PBR commit cannot proceed.
+enum BuildStudioPbrCommitBlockReason: Equatable, Sendable {
+    case noBaseMaterial
+    case missingCapability
+    case commitInFlight
+}
+
+/// Result of preparing a PBR edit before sending a batched simulator request.
+enum BuildStudioPbrCommitPlan: Equatable, Sendable {
+    case blocked(BuildStudioPbrCommitBlockReason)
+    case ready(nextState: BuildStudioPbrEditorState, targetFaces: [Int])
+}
+
+/// Outcome of a transactional batched PBR commit.
+struct BuildStudioPbrTransactionResult: Equatable {
+    let state: BuildStudioPbrEditorState
+    let status: BuildStudioStatus
+    let committed: Bool
+    let targetFaces: [Int]
+}
+
+// MARK: - BuildStudioTextureLogic
+
+/// Pure-Swift, unit-testable Build Studio texture & transactional PBR commit logic.
+enum BuildStudioTextureLogic {
+    static let defaultMaxFaces: Int = BuildStudioAssetPickerPolicy.defaultMaxFaces
+    static let modifyMaterialParamsCap: String = BuildStudioAssetPickerPolicy.modifyMaterialParamsCap
+    static let nilUuid: UUID = BuildStudioAssetPickerPolicy.nilUuid
+    static let invalidUuidGuidance = "Enter a valid UUID (e.g. 5748decc-f629-461c-9a36-a35a221fe21f)."
+    static let capabilityUnavailableMessage = "ModifyMaterialParams capability is unavailable in this region."
+
+    /// Resolves the valid face count for a prim, sculpt, or mesh object.
+    static func resolvedFaceCount(
+        meshFaceCount: Int? = nil,
+        sculptKind: BuildStudioAssetPickerPolicy.SculptKind = .none,
+        materialIdCount: Int = 0,
+        explicitFaces: [Int] = [],
+        primFaceCount: Int = defaultMaxFaces
+    ) -> Int {
+        BuildStudioAssetPickerPolicy.resolvedFaceCount(
+            meshFaceCount: meshFaceCount,
+            sculptKind: sculptKind,
+            materialIdCount: materialIdCount,
+            explicitFaces: explicitFaces,
+            primFaceCount: primFaceCount
+        )
+    }
+
+    /// Expands `All Faces` (`faceIndex < 0`) into `0..<faceCount` or clamps a specific face index.
+    static func resolveTargetFaces(
+        faceIndex: Int,
+        faceCount: Int = defaultMaxFaces
+    ) -> [Int] {
+        BuildStudioAssetPickerPolicy.resolveTargetFaces(
+            faceIndex: faceIndex,
+            faceCount: faceCount
+        )
+    }
+
+    /// Resolves which face index to inspect when `All Faces` is selected: prefers the first
+    /// face within `0..<faceCount` that has a non-NIL material UUID, otherwise `0`.
+    static func resolveInspectionFaceIndex(
+        faceIndex: Int,
+        materialIds: [UUID],
+        faceCount: Int = defaultMaxFaces
+    ) -> Int {
+        BuildStudioAssetPickerPolicy.resolveInspectionFaceIndex(
+            faceIndex: faceIndex,
+            materialIds: materialIds,
+            faceCount: faceCount
+        )
+    }
+
+    /// Returns the face's assigned base material UUID, or `nil` if absent or NIL UUID.
+    static func resolveFaceMaterialId(
+        materialIds: [UUID],
+        faceIndex: Int
+    ) -> UUID? {
+        guard materialIds.indices.contains(faceIndex) else { return nil }
+        let id = materialIds[faceIndex]
+        return id == nilUuid ? nil : id
+    }
+
+    /// Formats a human-readable target face label (`All Faces (6 faces)` or `Face F2`).
+    static func formatTargetFaceLabel(
+        faceIndex: Int,
+        faceCount: Int? = nil
+    ) -> String {
+        BuildStudioAssetPickerPolicy.formatTargetFaceLabel(
+            faceIndex: faceIndex,
+            faceCount: faceCount
+        )
+    }
+
+    /// Strict UUID parser for Legacy Texture & PBR Base Material inputs.
+    /// Rejects blank strings and malformed/non-canonical UUIDs.
+    static func parseRequiredUuid(_ input: String) -> UUID? {
+        BuildStudioAssetPickerPolicy.parseRequiredUuid(input)
+    }
+
+    /// Validates a Legacy texture UUID input and returns either the parsed UUID or a typed error status.
+    static func validateLegacyTextureUuid(_ input: String) -> Result<UUID, BuildStudioStatus> {
+        guard let uuid = parseRequiredUuid(input) else {
+            return .failure(BuildStudioStatus(
+                message: "Invalid Texture UUID. \(invalidUuidGuidance)",
+                isError: true
+            ))
+        }
+        return .success(uuid)
+    }
+
+    /// True when the region advertises a non-empty `ModifyMaterialParams` capability URL.
+    static func hasModifyMaterialCapability(_ capabilities: [String: String]) -> Bool {
+        guard let url = capabilities[modifyMaterialParamsCap] else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when PBR override controls should be enabled for the current editor state.
+    static func canCommitPbrEdit(
+        state: BuildStudioPbrEditorState,
+        hasModifyCapability: Bool,
+        commitInFlight: Bool
+    ) -> Bool {
+        state.hasBaseMaterial && hasModifyCapability && !commitInFlight
+    }
+
+    /// Applies an atomic edit to produce the next immutable editor state.
+    static func applyEdit(
+        _ edit: BuildStudioPbrEdit,
+        to state: BuildStudioPbrEditorState
+    ) -> BuildStudioPbrEditorState {
+        switch edit {
+        case .setBaseMaterial(let uuid):
+            return BuildStudioPbrEditorState(
+                baseMaterialId: uuid,
+                metallicFactor: state.metallicFactor,
+                roughnessFactor: state.roughnessFactor,
+                alpha: state.alpha,
+                baseColorTextureId: state.baseColorTextureId,
+                normalTextureId: state.normalTextureId,
+                metallicRoughnessTextureId: state.metallicRoughnessTextureId,
+                emissiveTextureId: state.emissiveTextureId,
+                hasOverrides: false
+            )
+        case .setMetallic(let value):
+            var next = state
+            next.metallicFactor = min(max(value.isFinite ? value : 0, 0), 1)
+            next.hasOverrides = next.hasBaseMaterial
+            return next
+        case .setRoughness(let value):
+            var next = state
+            next.roughnessFactor = min(max(value.isFinite ? value : 0, 0), 1)
+            next.hasOverrides = next.hasBaseMaterial
+            return next
+        case .setAlpha(let value):
+            var next = state
+            next.alpha = min(max(value.isFinite ? value : 1, 0), 1)
+            next.hasOverrides = next.hasBaseMaterial
+            return next
+        case .setTexture(let slot, let assetId):
+            return state.updatingTexture(assetId, for: slot)
+        case .clearOverrides:
+            return BuildStudioPbrEditorState(
+                baseMaterialId: state.baseMaterialId,
+                metallicFactor: 0.0,
+                roughnessFactor: 0.5,
+                alpha: 1.0,
+                baseColorTextureId: nil,
+                normalTextureId: nil,
+                metallicRoughnessTextureId: nil,
+                emissiveTextureId: nil,
+                hasOverrides: false
+            )
+        }
+    }
+
+    /// Validates preconditions and computes the target face list + next state for a PBR edit.
+    static func preparePbrCommit(
+        state: BuildStudioPbrEditorState,
+        edit: BuildStudioPbrEdit,
+        faceIndex: Int,
+        faceCount: Int = defaultMaxFaces,
+        hasModifyCapability: Bool,
+        commitInFlight: Bool
+    ) -> BuildStudioPbrCommitPlan {
+        if commitInFlight {
+            return .blocked(.commitInFlight)
+        }
+        if !hasModifyCapability {
+            return .blocked(.missingCapability)
+        }
+        let isApplyingBase: Bool
+        if case .setBaseMaterial(let id) = edit, id != nilUuid {
+            isApplyingBase = true
+        } else {
+            isApplyingBase = false
+        }
+        if !isApplyingBase && !state.hasBaseMaterial {
+            return .blocked(.noBaseMaterial)
+        }
+        let targetFaces = resolveTargetFaces(faceIndex: faceIndex, faceCount: faceCount)
+        let nextState = applyEdit(edit, to: state)
+        return .ready(nextState: nextState, targetFaces: targetFaces)
+    }
+
+    /// Keeps `nextState` when the simulator confirmed the commit, otherwise restores `previousState`.
+    static func resolvePbrCommitOutcome<State>(
+        previousState: State,
+        nextState: State,
+        succeeded: Bool
+    ) -> State {
+        BuildStudioAssetPickerPolicy.resolvePbrCommitOutcome(
+            previousState: previousState,
+            nextState: nextState,
+            succeeded: succeeded
+        )
+    }
+
+    /// Executes a transactional batched multi-face PBR commit:
+    /// 1. Validates capability, base material presence, and in-flight status.
+    /// 2. Snapshots `currentState` prior to optimistic update.
+    /// 3. Emits the optimistic state via `onOptimisticUpdate`.
+    /// 4. Invokes `commitBatch` once with all deduplicated valid target faces.
+    /// 5. Restores the snapshot via `onOptimisticUpdate` on failure or thrown error.
+    static func executeTransactionalBatchPbrCommit(
+        currentState: BuildStudioPbrEditorState,
+        edit: BuildStudioPbrEdit,
+        faceIndex: Int,
+        faceCount: Int = defaultMaxFaces,
+        hasModifyCapability: Bool,
+        commitInFlight: Bool,
+        onOptimisticUpdate: (BuildStudioPbrEditorState) -> Void = { _ in },
+        commitBatch: (_ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool
+    ) async -> BuildStudioPbrTransactionResult {
+        let plan = preparePbrCommit(
+            state: currentState,
+            edit: edit,
+            faceIndex: faceIndex,
+            faceCount: faceCount,
+            hasModifyCapability: hasModifyCapability,
+            commitInFlight: commitInFlight
+        )
+        switch plan {
+        case .blocked(let reason):
+            let message: String
+            switch reason {
+            case .missingCapability:
+                message = capabilityUnavailableMessage
+            case .noBaseMaterial:
+                message = "Apply a PBR base material before editing overrides."
+            case .commitInFlight:
+                message = "A material update is already in progress."
+            }
+            return BuildStudioPbrTransactionResult(
+                state: currentState,
+                status: BuildStudioStatus(message: message, isError: true),
+                committed: false,
+                targetFaces: []
+            )
+        case .ready(let nextState, let rawFaces):
+            let validSides = BuildStudioAssetPickerPolicy.validBatchSides(rawFaces)
+            let targetLabel = formatTargetFaceLabel(faceIndex: faceIndex, faceCount: faceCount)
+            guard !validSides.isEmpty else {
+                return BuildStudioPbrTransactionResult(
+                    state: currentState,
+                    status: BuildStudioStatus(message: "No valid target faces for \(targetLabel).", isError: true),
+                    committed: false,
+                    targetFaces: []
+                )
+            }
+
+            let previousState = currentState
+            onOptimisticUpdate(nextState)
+
+            let succeeded: Bool
+            do {
+                succeeded = try await commitBatch(validSides, nextState)
+            } catch {
+                succeeded = false
+            }
+
+            let finalState = resolvePbrCommitOutcome(
+                previousState: previousState,
+                nextState: nextState,
+                succeeded: succeeded
+            )
+            if !succeeded {
+                onOptimisticUpdate(previousState)
+                return BuildStudioPbrTransactionResult(
+                    state: finalState,
+                    status: BuildStudioStatus(
+                        message: "Commit failed for \(targetLabel). Reverted to last saved values.",
+                        isError: true
+                    ),
+                    committed: false,
+                    targetFaces: validSides
+                )
+            }
+
+            let successMessage: String
+            if case .setBaseMaterial = edit {
+                successMessage = "Applied base material to \(targetLabel)"
+            } else {
+                successMessage = "Committed PBR override to \(targetLabel)"
+            }
+            return BuildStudioPbrTransactionResult(
+                state: finalState,
+                status: BuildStudioStatus(message: successMessage, isError: false),
+                committed: true,
+                targetFaces: validSides
+            )
+        }
+    }
+
+    /// Converts radians (e.g. `FaceAppearance.rotation`) to degrees in `[0, 360)`.
+    static func radiansToDegrees(_ radians: Float) -> Float {
+        guard radians.isFinite else { return 0 }
+        let raw = (radians * 180.0 / Float.pi).truncatingRemainder(dividingBy: 360.0)
+        return raw < 0 ? raw + 360.0 : raw
+    }
+
+    /// Converts degrees to radians.
+    static func degreesToRadians(_ degrees: Float) -> Float {
+        guard degrees.isFinite else { return 0 }
+        return degrees * Float.pi / 180.0
+    }
+}
+
+// MARK: - InventoryAssetPickerLogic
+
+/// Pure-Swift, unit-testable logic for the reusable Inventory Asset Picker sheet.
+enum InventoryAssetPickerLogic {
+    static let assetTexture: Int = BuildStudioAssetPickerPolicy.assetTexture // 0
+    static let assetMaterial: Int = BuildStudioAssetPickerPolicy.assetMaterial // 57
+    static let assetLink: Int = BuildStudioAssetPickerPolicy.assetLink // 24
+
+    /// Picks the default folder for `assetType` (Textures `0` / Materials `57`), else root.
+    static func defaultFolderId(
+        in snapshot: InventorySnapshot,
+        assetType: Int
+    ) -> UUID? {
+        BuildStudioAssetPickerPolicy.defaultFolderId(in: snapshot, assetType: assetType)
+    }
+
+    /// Resolves the real asset UUID for `item`, unwrapping loaded `AT_LINK` items.
+    static func resolveAssetId(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> UUID? {
+        BuildStudioAssetPickerPolicy.resolvePickerAssetId(in: snapshot, item: item)
+    }
+
+    /// Filters folders and matching items for `currentFolderId`, or searches across all loaded
+    /// items by name/description when `query` is non-empty.
+    static func filterEntries(
+        in snapshot: InventorySnapshot,
+        currentFolderId: UUID,
+        assetType: Int,
+        query: String
+    ) -> InventoryVisibleEntries {
+        BuildStudioAssetPickerPolicy.filterPickerEntries(
+            in: snapshot,
+            currentFolderId: currentFolderId,
+            assetType: assetType,
+            query: query
+        )
+    }
+
+    /// Resolves a human-readable display name for `assetId` from loaded inventory (or "Blank Texture").
+    static func resolveDisplayName(
+        in snapshot: InventorySnapshot,
+        assetId: UUID?
+    ) -> String? {
+        BuildStudioAssetPickerPolicy.resolveAssetDisplayName(in: snapshot, assetId: assetId)
+    }
+
+    /// Returns the cycle-safe breadcrumb trail from root down to `folderId`.
+    static func breadcrumbPath(
+        in snapshot: InventorySnapshot,
+        folderId: UUID
+    ) -> [InventoryFolderInfo] {
+        BuildStudioAssetPickerPolicy.breadcrumbPath(in: snapshot, folderId: folderId)
+    }
+
+    /// Formats the breadcrumb path as `"My Inventory / Textures"` (falling back to `"Inventory"`).
+    static func formattedBreadcrumbText(
+        in snapshot: InventorySnapshot,
+        folderId: UUID
+    ) -> String {
+        let path = breadcrumbPath(in: snapshot, folderId: folderId)
+        let joined = path
+            .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Folder" : $0.name }
+            .joined(separator: " / ")
+        return joined.isEmpty ? "Inventory" : joined
+    }
+
+    /// Returns the parent folder UUID if `folderId` is not the inventory root.
+    static func parentFolderId(
+        in snapshot: InventorySnapshot,
+        folderId: UUID
+    ) -> UUID? {
+        guard folderId != snapshot.rootId else { return nil }
+        return snapshot.folders[folderId]?.parentId
+    }
+
+    /// Human-readable asset type label for VoiceOver and picker subtitles.
+    static func assetTypeLabel(for assetType: Int) -> String {
+        switch assetType {
+        case assetTexture: return "Texture"
+        case assetMaterial: return "PBR Material"
+        default: return "Asset"
+        }
+    }
+}

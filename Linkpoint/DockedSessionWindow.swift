@@ -340,6 +340,7 @@ public final class DockedSessionWindow: ObservableObject {
     /// here: it stays in the strip (pass 3 migrates it later).
     public static let migratedIds: Set<String> = [
         "world_3d", "chat", "chat.im", "friends", "radar", "map",
+        "teleport", "parcel", "objects", "notices",
         "offers", "settings", "camera", "voice",
         "profile", "groups", "transactions", "search", "inventory",
         "mute_list", "area_search", "blacklist", "animation_override",
@@ -368,9 +369,24 @@ public final class DockedSessionWindow: ObservableObject {
         if let builder = panelBuilders[id] {
             view = builder()
         } else {
+            let reason = def?.availability.unavailableReason
+            let message = if let reason, !reason.isEmpty {
+                "The \(title) panel is not available in this build. \(reason)."
+            } else {
+                "The \(title) panel is not available in this build."
+            }
             view = AnyView(
-                Text("The \(title) panel is not available in this build.")
-                    .accessibilityLabel("\(title) panel not available")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title)
+                        .linkpointFont(.headline)
+                    Text(message)
+                        .linkpointFont(.body)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(message)
             )
         }
         built[id] = view
@@ -446,8 +462,11 @@ public final class DockedSessionWindow: ObservableObject {
     public static func legacyStripIds(
         builders: [String: () -> AnyView]
     ) -> [String] {
+        // Include every unmigrated registry panel AND every registry panel
+        // without a registered builder so no registered panel silently
+        // disappears from both PANELS and MORE · LEGACY.
         let registryIds = LpLayoutModel.registry
-            .filter { !migratedIds.contains($0.id) }
+            .filter { !migratedIds.contains($0.id) || builders[$0.id] == nil }
             .map { $0.id }
         let extraIds = builders.keys.filter { id in
             !migratedIds.contains(id) && LpLayoutModel.def(id) == nil
@@ -1374,16 +1393,20 @@ public struct DockedSessionView: View {
                 if !unavailableIds.isEmpty {
                     Section("Not yet available in this build") {
                         ForEach(unavailableIds, id: \.self) { id in
-                            HStack {
-                                Text(LpLayoutModel.def(id)?.title ?? id)
+                            let def = LpLayoutModel.def(id)
+                            let title = def?.title ?? id
+                            let reason = def?.availability.unavailableReason ?? "Not wired in this build"
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(title)
+                                    .linkpointFont(.body)
                                     .foregroundStyle(.secondary)
-                                Spacer()
-                                Text("Not wired")
+                                Text(reason)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.tertiary)
                             }
-                            .frame(minHeight: 44)
-                            .accessibilityLabel("\(LpLayoutModel.def(id)?.title ?? id), not wired in this build")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("\(title), unavailable: \(reason)")
                         }
                     }
                 }

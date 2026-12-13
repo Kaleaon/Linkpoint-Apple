@@ -1321,7 +1321,7 @@ final class AssetCacheManager: @unchecked Sendable {
 /// pattern (LodPreferences). `isEnabled` is the iOS global
 /// enable/disable: when false the bridge applies a 0-byte total
 /// limit, so every bucket refuses puts and reports 0.
-struct CachePreferences: Codable, Equatable {
+struct CachePreferences: Codable, Equatable, AccountJSONPreferences {
     var totalLimitMb: Int
     var isEnabled: Bool
     var bucketEnabled: [String: Bool]
@@ -1359,38 +1359,10 @@ struct CachePreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    private static let prefsDomain = "cache"
+    static let prefsDomain = "cache"
 
-    /// One key per account: the grid key and the avatar name
-    /// the bridge logged in with. No password or token ever
-    /// lives here — the cache holds asset bytes only (D75.4).
-    static func prefsKey(gridKey: String, name: String) -> String {
-        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
-    }
-
-    /// Load the stored preferences for an account, or the
-    /// defaults when nothing was ever stored. A stored value
-    /// outside its range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> CachePreferences {
-        AccountUserDefaults.loadJSON(
-            CachePreferences.self,
-            domain: prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaultValue: .default,
-            defaults: defaults
-        ).clamped()
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
-        AccountUserDefaults.saveJSON(
-            self,
-            domain: Self.prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaults: defaults
-        )
+    func normalizedForPersistence() -> CachePreferences {
+        clamped()
     }
 }
 

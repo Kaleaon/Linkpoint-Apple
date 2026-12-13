@@ -42,74 +42,6 @@ import Foundation
         }
     }
 
-    // MARK: - AVAudioSession save / restore
-
-    /// Saves the app's active `AVAudioSession` category/mode/options on join,
-    /// switches to `.playAndRecord` + `.voiceChat`, and restores the saved state
-    /// exactly once on idempotent `close()`.
-    final class IosVoiceAdapterAudioSession: VoiceAdapterAudioSession {
-        private let lock = NSLock()
-        private var isVoiceSessionActive = false
-        private var savedCategory: AVAudioSession.Category?
-        private var savedMode: AVAudioSession.Mode?
-        private var savedOptions: AVAudioSession.CategoryOptions = []
-
-        func beginVoiceAudioSession() {
-            lock.lock()
-            if isVoiceSessionActive {
-                lock.unlock()
-                return
-            }
-            let session = AVAudioSession.sharedInstance()
-            savedCategory = session.category
-            savedMode = session.mode
-            savedOptions = session.categoryOptions
-            isVoiceSessionActive = true
-            lock.unlock()
-
-            do {
-                try session.setCategory(
-                    .playAndRecord,
-                    mode: .voiceChat,
-                    options: [.allowBluetooth, .defaultToSpeaker]
-                )
-                try session.setActive(true)
-            } catch {
-                // Best-effort: never crash join if another audio route interrupts.
-            }
-        }
-
-        func endVoiceAudioSession() {
-            lock.lock()
-            guard isVoiceSessionActive else {
-                lock.unlock()
-                return
-            }
-            isVoiceSessionActive = false
-            let category = savedCategory
-            let mode = savedMode
-            let options = savedOptions
-            savedCategory = nil
-            savedMode = nil
-            savedOptions = []
-            lock.unlock()
-
-            let session = AVAudioSession.sharedInstance()
-            if let category, let mode {
-                do {
-                    try session.setCategory(category, mode: mode, options: options)
-                } catch {
-                    // Best-effort restore on teardown.
-                }
-            }
-            do {
-                try session.setActive(false, options: .notifyOthersOnDeactivation)
-            } catch {
-                // Best-effort deactivation on teardown.
-            }
-        }
-    }
-
     // MARK: - Ordered "SLData" data channel adapter
 
     final class IosWebRtcDataChannelAdapter: NSObject, VoiceDataChannelAdapter, RTCDataChannelDelegate {
@@ -252,6 +184,8 @@ import Foundation
         private var appliedCachedIceBeforeRemote = false
         private var microphoneEnabled = true
         private var currentProcessingSettings: VoiceProcessingSettingsValue
+        private var remoteOutputGain: Double = 1.0
+        private var remoteOutputMuted: Bool = false
 
         private var _listener: VoicePeerListenerAdapter?
         private var _coreListener: linkpoint_base.VoicePeerListener?
@@ -259,6 +193,7 @@ import Foundation
         private var audioSource: RTCAudioSource?
         private var audioTrack: RTCAudioTrack?
         private var audioSender: RTCRtpSender?
+        private var remoteAudioTracks: [String: RTCAudioTrack] = [:]
 
         var listener: VoicePeerListenerAdapter? {
             get {
@@ -292,13 +227,18 @@ import Foundation
             processingSettings: VoiceProcessingSettingsValue,
             audioSession: VoiceAdapterAudioSession,
             cachedIceServersProvider: @escaping () -> [VoiceParityPolicy.IceServer],
-            onListenOnlyFallback: (() -> Void)? = nil
+            onListenOnlyFallback: (() -> Void)? = nil,
+            remoteOutputGain: Double = 1.0,
+            remoteOutputMuted: Bool = false
         ) throws {
             self.factory = factory
             self.currentProcessingSettings = processingSettings
             self.audioSession = audioSession
             self.cachedIceServersProvider = cachedIceServersProvider
             self.onListenOnlyFallback = onListenOnlyFallback
+            let clampedGain = SoundAudioSettings.clampRemoteOutputGain(remoteOutputGain)
+            self.remoteOutputGain = remoteOutputMuted ? 0.0 : clampedGain
+            self.remoteOutputMuted = remoteOutputMuted
 
             let config = Self.makeConfiguration(iceServers: iceServers)
             let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -491,6 +431,68 @@ import Foundation
             track?.isEnabled = enabled
         }
 
+        func setRemoteOutputGain(_ gain: Double, muted: Bool) {
+            let clampedGain = SoundAudioSettings.clampRemoteOutputGain(gain)
+            let effectiveGain = muted ? 0.0 : clampedGain
+            lock.lock()
+            remoteOutputGain = effectiveGain
+            remoteOutputMuted = muted
+            let isClosed = closed
+            let tracked = Array(remoteAudioTracks.values)
+            lock.unlock()
+            guard !isClosed else { return }
+            applyRemoteOutputGain(effectiveGain, muted: muted, trackedTracks: tracked)
+        }
+
+        private func applyRemoteOutputGain(
+            _ gain: Double,
+            muted: Bool,
+            trackedTracks: [RTCAudioTrack]
+        ) {
+            var tracksById: [String: RTCAudioTrack] = [:]
+            for track in trackedTracks {
+                tracksById[track.trackId] = track
+            }
+            for receiver in peerConnection.receivers {
+                if let audioTrack = receiver.track as? RTCAudioTrack {
+                    tracksById[audioTrack.trackId] = audioTrack
+                }
+            }
+            for track in tracksById.values {
+                track.source.volume = gain
+                track.isEnabled = !muted
+            }
+        }
+
+        private func trackRemoteAudioTracks(_ tracks: [RTCAudioTrack]) {
+            guard !tracks.isEmpty else { return }
+            lock.lock()
+            guard !closed else {
+                lock.unlock()
+                return
+            }
+            for track in tracks {
+                remoteAudioTracks[track.trackId] = track
+            }
+            let gain = remoteOutputGain
+            let muted = remoteOutputMuted
+            lock.unlock()
+
+            for track in tracks {
+                track.source.volume = gain
+                track.isEnabled = !muted
+            }
+        }
+
+        private func removeRemoteAudioTracks(_ tracks: [RTCAudioTrack]) {
+            guard !tracks.isEmpty else { return }
+            lock.lock()
+            for track in tracks {
+                remoteAudioTracks.removeValue(forKey: track.trackId)
+            }
+            lock.unlock()
+        }
+
         @discardableResult
         func swapMicrophoneTrack(settings: VoiceProcessingSettingsValue) -> Bool {
             lock.lock()
@@ -560,6 +562,7 @@ import Foundation
             audioTrack = nil
             audioSource = nil
             audioSender = nil
+            remoteAudioTracks.removeAll()
             lock.unlock()
 
             // 2. Data channel.
@@ -612,10 +615,37 @@ import Foundation
             core?.onIceConnectionFailed()
         }
 
+        func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+            trackRemoteAudioTracks(stream.audioTracks)
+        }
+
+        func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {
+            removeRemoteAudioTracks(stream.audioTracks)
+        }
+
+        func peerConnection(
+            _ peerConnection: RTCPeerConnection,
+            didAdd rtpReceiver: RTCRtpReceiver,
+            streams mediaStreams: [RTCMediaStream]
+        ) {
+            var tracks: [RTCAudioTrack] = []
+            if let audioTrack = rtpReceiver.track as? RTCAudioTrack {
+                tracks.append(audioTrack)
+            }
+            for stream in mediaStreams {
+                tracks.append(contentsOf: stream.audioTracks)
+            }
+            trackRemoteAudioTracks(tracks)
+        }
+
+        func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {
+            if let audioTrack = rtpReceiver.track as? RTCAudioTrack {
+                removeRemoteAudioTracks([audioTrack])
+            }
+        }
+
         // Intentional no-ops (VoiceAdapterObserverMapping.peerObserverNoOps).
         func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
-        func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
-        func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
         func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
         func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
         func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
@@ -683,9 +713,8 @@ import Foundation
             if let existing = factory {
                 return existing
             }
-            // App owns AVAudioSession via AvAudioSessionCoordinator /
-            // IosVoiceAdapterAudioSession; disable automatic audio-session
-            // takeover in WebRTC's ADM.
+            // App owns AVAudioSession via AvAudioSessionCoordinator; disable
+            // automatic audio-session takeover in WebRTC's ADM.
             let rtcAudio = RTCAudioSession.sharedInstance()
             rtcAudio.useManualAudio = true
             rtcAudio.isAudioEnabled = true
@@ -719,6 +748,8 @@ import Foundation
         private let lock = NSLock()
 
         private var processingSettings: VoiceProcessingSettingsValue = .default
+        private var remoteOutputGain: Double = 1.0
+        private var remoteOutputMuted: Bool = false
         private var cachedProvisionedIceServers: [VoiceParityPolicy.IceServer] = []
         private var activePeers: [WeakPeerBox] = []
         private var _onListenOnlyFallback: (() -> Void)?
@@ -745,7 +776,7 @@ import Foundation
 
         init(
             factoryHolder: IosWebRtcEngineFactory = IosWebRtcEngineFactory(),
-            audioSessionProvider: @escaping () -> VoiceAdapterAudioSession = { IosVoiceAdapterAudioSession() }
+            audioSessionProvider: @escaping () -> VoiceAdapterAudioSession = { AvAudioSessionCoordinator() }
         ) {
             self.factoryHolder = factoryHolder
             self.audioSessionProvider = audioSessionProvider
@@ -872,12 +903,68 @@ import Foundation
             }
         }
 
+        func setRemoteOutputGain(_ gain: Double, muted: Bool) {
+            let clampedGain = SoundAudioSettings.clampRemoteOutputGain(gain)
+            let effectiveGain = muted ? 0.0 : clampedGain
+            lock.lock()
+            remoteOutputGain = effectiveGain
+            remoteOutputMuted = muted
+            activePeers.removeAll { $0.peer == nil }
+            let livePeers = activePeers.compactMap { $0.peer }
+            lock.unlock()
+
+            for peer in livePeers {
+                peer.setRemoteOutputGain(effectiveGain, muted: muted)
+            }
+        }
+
+        func applySoundAudioSettings(_ settings: SoundAudioSettings) {
+            setRemoteOutputGain(
+                settings.effectiveVoiceOutputGain,
+                muted: settings.masterMuted
+            )
+        }
+
         func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
             cacheProvisionedIceServers(servers)
         }
 
         func disconnectAllForBackground() {
             closeActivePeerConnections()
+        }
+
+        // MARK: - CallKit / AVAudioSession coordination
+
+        /// Forwards `AVAudioSession` activation (from CallKit's
+        /// `CXProviderDelegate.provider(_:didActivate:)` or direct activation)
+        /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
+        /// CallKit's delegate queue.
+        static func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+            let rtcAudio = RTCAudioSession.sharedInstance()
+            rtcAudio.lockForConfiguration()
+            rtcAudio.audioSessionDidActivate(audioSession)
+            rtcAudio.isAudioEnabled = true
+            rtcAudio.unlockForConfiguration()
+        }
+
+        /// Forwards `AVAudioSession` deactivation (from CallKit's
+        /// `CXProviderDelegate.provider(_:didDeactivate:)` or call teardown)
+        /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
+        /// CallKit's delegate queue.
+        static func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+            let rtcAudio = RTCAudioSession.sharedInstance()
+            rtcAudio.lockForConfiguration()
+            rtcAudio.isAudioEnabled = false
+            rtcAudio.audioSessionDidDeactivate(audioSession)
+            rtcAudio.unlockForConfiguration()
+        }
+
+        func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+            Self.handleAudioSessionDidActivate(audioSession)
+        }
+
+        func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+            Self.handleAudioSessionDidDeactivate(audioSession)
         }
 
         // MARK: - Internal peer construction
@@ -887,6 +974,8 @@ import Foundation
             let cached = cachedProvisionedIceServers
             let settings = processingSettings
             let listenOnlyCallback = _onListenOnlyFallback
+            let outputGain = remoteOutputGain
+            let outputMuted = remoteOutputMuted
             lock.unlock()
 
             let initialServers = VoiceParityPolicy.initialIceServers(
@@ -906,7 +995,9 @@ import Foundation
                         defer { self.lock.unlock() }
                         return self.cachedProvisionedIceServers
                     },
-                    onListenOnlyFallback: listenOnlyCallback
+                    onListenOnlyFallback: listenOnlyCallback,
+                    remoteOutputGain: outputGain,
+                    remoteOutputMuted: outputMuted
                 )
                 lock.lock()
                 activePeers.removeAll { $0.peer == nil }

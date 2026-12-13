@@ -495,35 +495,8 @@ struct GraphicsSettingsView: View {
             }
 
             Section {
-                Picker("Shadow detail", selection: Binding(
-                    get: { renderingSettingsStore.shadowDetail },
-                    set: { renderingSettingsStore.setShadowDetail($0) }
-                )) {
-                    ForEach(shadowDetailLevels, id: \.value) { level in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(level.label)
-                                .linkpointFont(.body)
-                            Text(level.note)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        .tag(level.value)
-                    }
-                }
-                .pickerStyle(.inline)
-                .accessibilityLabel("Shadow detail")
-                .accessibilityIdentifier("settings_shadow_detail_picker")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Spot shadow maps in use")
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h3)
-                    Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                ShadowDetailPicker()
+                SpotShadowMapsStatusView()
             } header: {
                 Text("Lighting & Shadows")
                     .accessibilityAddTraits(.isHeader)
@@ -745,83 +718,7 @@ struct GraphicsSettingsView: View {
 
     @ViewBuilder
     private var motionSmoothingRows: some View {
-        let motion = MotionInterpolationSettings.default
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle("Velocity interpolate", isOn: .constant(motion.velocityInterpolate))
-                .disabled(true)
-                .accessibilityLabel("Velocity interpolate, disabled")
-            Text(MotionInterpolation.velocityInterpolateHelpLine)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle("Ping interpolate", isOn: .constant(motion.pingInterpolate))
-                .disabled(true)
-                .accessibilityLabel("Ping interpolate, disabled")
-            Text("Advances a freshly received position along its velocity by ping delay. Off by default — the viewer never enables it silently.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Interpolation time")
-                Spacer()
-                Text("\(MotionInterpolation.jsonNumber(motion.interpolationTime)) s")
-                    .linkpointFont(.body, monospacedDigit: true)
-                    .accessibilityLabel("Interpolation time \(MotionInterpolation.jsonNumber(motion.interpolationTime)) seconds")
-            }
-            Stepper(
-                "",
-                value: .constant(motion.interpolationTime),
-                in: 0 ... Double.greatestFiniteMagnitude,
-                step: 0.1
-            )
-            .disabled(true)
-            .accessibilityLabel("Interpolation time, disabled")
-            Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Interpolation phase out")
-                Spacer()
-                Text("\(MotionInterpolation.jsonNumber(motion.phaseOut)) s")
-                    .linkpointFont(.body, monospacedDigit: true)
-                    .accessibilityLabel("Interpolation phase out \(MotionInterpolation.jsonNumber(motion.phaseOut)) seconds")
-            }
-            Stepper(
-                "",
-                value: .constant(motion.phaseOut),
-                in: 0 ... Double.greatestFiniteMagnitude,
-                step: 0.1
-            )
-            .disabled(true)
-            .accessibilityLabel("Interpolation phase out, disabled")
-            Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Region crossing interpolation time")
-                Spacer()
-                Text("\(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) s")
-                    .linkpointFont(.body, monospacedDigit: true)
-                    .accessibilityLabel("Region crossing interpolation time \(MotionInterpolation.jsonNumber(motion.regionCrossingTime)) seconds")
-            }
-            Stepper(
-                "",
-                value: .constant(motion.regionCrossingTime),
-                in: 0 ... Double.greatestFiniteMagnitude,
-                step: 0.1
-            )
-            .disabled(true)
-            .accessibilityLabel("Region crossing interpolation time, disabled")
-            Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        MotionSmoothingControlRows()
         VStack(alignment: .leading, spacing: 4) {
             Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
                 .linkpointFont(.footnote)

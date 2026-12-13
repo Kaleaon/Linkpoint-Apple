@@ -22,6 +22,25 @@
 // freeOrbit<->orbit, cameraPan<->flycam; do not merge the enums
 // without that mapping review.
 
+//
+// Mirror cycle 504: Android PR #324 (merge fad2e07f, feature
+// b81f166e5b22724d9d080a19e2242627731d46e1) normalized CameraRig
+// pitch: orbit(deltaPitch:) now means "tilt look up" in every mode
+// (stored pitch sign flips outside mouselook), touch drag feeds a
+// single -deltaY gain, and crossing the mouselook boundary in
+// either direction negates+clamps pitch exactly once, centrally
+// in the mode setter — helpers no longer hand-convert (the old
+// double-negation / missed-path class). Raw restore (copyPose /
+// restoreRawPose, the copyFrom/applyBookmark analogue) bypasses
+// the setter so persisted mode+pitch round-trip unflipped, and
+// captureCustomAngle negates mouselook pitch into orbit space.
+// iOS translation: same value-type policy, touch points, no
+// mouse capture; direct `mode =` assignment now converts too,
+// matching Android's PhototoolsDrawer direct-mutation path.
+// Defects not copied: non-finite pitch/deltas are guarded here
+// (Android coerceIn on NaN is unspecified); Android zoom-accum,
+// sit-camera and bookmark wiring remain separate catch-up.
+
 import Foundation
 
 /// Android `CameraMode` after 96331384: labels renamed, coupling added.
@@ -143,7 +162,26 @@ struct CameraRigOffset: Equatable {
 /// Pose resolution (resolveMono/stereo/cubemap) is NOT in this chunk
 /// — it stays with the renderer leg / base (see LANDING-NOTE gap).
 struct CameraRigCouplingState: Equatable {
-    var mode: CameraRigMode = .follow
+    private var _mode: CameraRigMode = .follow
+    /// Setting mode across the mouselook boundary negates pitch
+    /// (orbit pitch is elevation, mouselook pitch is look angle)
+    /// and clamps to the destination range, exactly once.
+    /// Same-mode assignment is a no-op (idempotent re-entry).
+    var mode: CameraRigMode {
+        get { _mode }
+        set {
+            let prev = _mode
+            guard prev != newValue else { return }
+            _mode = newValue
+            let safePitch = pitch.isFinite ? pitch : 0
+            if prev == .mouselook {
+                pitch = min(max(-safePitch, -0.45), 1.42)
+            } else if newValue == .mouselook {
+                pitch = min(max(-safePitch, -1.2), 1.2)
+            }
+        }
+    }
+
     var yaw: Float = 0
     var pitch: Float = CameraRigCouplingPolicy.defaultPitch
     var distance: Float = CameraRigCouplingPolicy.defaultDistance
@@ -152,10 +190,34 @@ struct CameraRigCouplingState: Equatable {
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
 
+    /// Raw init: mode+pitch are stored verbatim (no boundary
+    /// conversion), for persisted/bookmark restore.
+    init(mode: CameraRigMode = .follow, yaw: Float = 0,
+         pitch: Float = CameraRigCouplingPolicy.defaultPitch,
+         distance: Float = CameraRigCouplingPolicy.defaultDistance,
+         hasFocusTarget: Bool = false,
+         freeOffset: CameraRigOffset = .zero,
+         lockedYawOffset: Float = 0) {
+        _mode = mode
+        self.yaw = yaw
+        self.pitch = pitch
+        self.distance = distance
+        self.hasFocusTarget = hasFocusTarget
+        self.freeOffset = freeOffset
+        self.lockedYawOffset = lockedYawOffset
+    }
+
+    /// Positive deltaPitch tilts the look direction up in every
+    /// mode; stored pitch therefore moves opposite outside
+    /// mouselook. Non-finite components are ignored, not stored.
     mutating func orbit(deltaYaw: Float, deltaPitch: Float) {
-        yaw = CameraRigCouplingPolicy.wrapAngle(yaw + deltaYaw)
+        if deltaYaw.isFinite {
+            yaw = CameraRigCouplingPolicy.wrapAngle(yaw + deltaYaw)
+        }
+        guard deltaPitch.isFinite, pitch.isFinite else { return }
+        let signedDelta = mode == .mouselook ? deltaPitch : -deltaPitch
         let minPitch: Float = mode == .mouselook ? -1.42 : -0.45
-        pitch = min(max(pitch + deltaPitch, minPitch), 1.42)
+        pitch = min(max(pitch + signedDelta, minPitch), 1.42)
     }
 
     /// Single-finger drag: cameraPan pans (yaw untouched), else orbits.
@@ -173,7 +235,8 @@ struct CameraRigCouplingState: Equatable {
                 z: freeOffset.z + deltaUp
             )
         } else {
-            orbit(deltaYaw: -deltaX * 0.006, deltaPitch: deltaY * 0.004)
+            // One gain for all modes: drag up (deltaY < 0) looks up.
+            orbit(deltaYaw: -deltaX * 0.006, deltaPitch: -deltaY * 0.004)
         }
     }
 
@@ -225,13 +288,11 @@ struct CameraRigCouplingState: Equatable {
             hasFocusTarget = false
             freeOffset = .zero
             distance = max(distance, 4.5)
-            pitch = min(max(pitch, -0.45), 1.42)
         } else {
             mode = .mouselook
             lockedYawOffset = 0
             hasFocusTarget = false
             freeOffset = .zero
-            pitch = min(max(pitch, -1.2), 1.2)
         }
     }
 
@@ -250,7 +311,6 @@ struct CameraRigCouplingState: Equatable {
             lockedYawOffset = 0
             if let avatarYaw { yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw) }
         }
-        if mode == .mouselook { pitch = min(max(pitch, -1.2), 1.2) }
     }
 
     mutating func snapToPreset(_ preset: CameraSnapPreset, avatarYaw: Float) {
@@ -288,14 +348,53 @@ struct CameraRigCouplingState: Equatable {
     }
 
     func captureCustomAngle(avatarYaw: Float) -> CameraSnapAngle {
-        CameraSnapAngle(
+        // Snap angles live in orbit space; negate mouselook pitch
+        // so snapToCustomAngle restores the same look direction.
+        let orbitPitch = mode == .mouselook ? -pitch : pitch
+        return CameraSnapAngle(
             yawOffsetRad: CameraRigCouplingPolicy.wrapAngle(yaw - avatarYaw),
-            pitchRad: min(max(pitch, -0.45), 1.42),
+            pitchRad: min(max(orbitPitch, -0.45), 1.42),
             distanceMeters: min(max(distance,
                                     CameraRigCouplingPolicy.minDistance),
                                 CameraRigCouplingPolicy.maxDistance),
             decouplesAvatar: !mode.couplesAvatarHeading
         )
+    }
+
+    /// Pan in cameraPan (entering it converts pitch via the mode
+    /// setter); right/up basis matches handleTouchDrag's pan.
+    mutating func pan(deltaRight: Float, deltaUp: Float) {
+        guard deltaRight.isFinite, deltaUp.isFinite else { return }
+        if mode != .cameraPan {
+            mode = .cameraPan
+            freeOffset = .zero
+        }
+        let rightX = sin(yaw), rightY = -cos(yaw)
+        freeOffset = CameraRigOffset(
+            x: freeOffset.x + rightX * deltaRight,
+            y: freeOffset.y + rightY * deltaRight,
+            z: freeOffset.z + deltaUp
+        )
+    }
+
+    /// Raw copy (Android copyFrom analogue): no pitch conversion.
+    mutating func copyPose(from other: CameraRigCouplingState) {
+        _mode = other.mode
+        yaw = other.yaw
+        pitch = other.pitch
+        distance = other.distance
+        hasFocusTarget = other.hasFocusTarget
+        freeOffset = other.freeOffset
+        lockedYawOffset = other.lockedYawOffset
+    }
+
+    /// Raw persisted-pose restore (applyBookmark analogue).
+    mutating func restoreRawPose(mode: CameraRigMode, yaw: Float,
+                                 pitch: Float, distance: Float) {
+        _mode = mode
+        self.yaw = yaw
+        self.pitch = pitch
+        self.distance = distance
     }
 
     func avatarHeadingForMovement(currentAvatarYaw: Float) -> Float {

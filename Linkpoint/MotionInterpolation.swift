@@ -366,7 +366,10 @@ enum MotionTickResult: Equatable {
 /// persists the values in this store + pushes them to the core
 /// once per login (the U-67 push pattern: once, always, even
 /// when default).
-enum MotionInterpolationStore {
+enum MotionInterpolationStore: AccountSingleFileStore {
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "motion"
+
     /// The file name inside the account directory. The format
     /// version lives inside the file (`#
     /// linkpoint-motion-interpolation v1`), not in the name — a
@@ -386,29 +389,6 @@ enum MotionInterpolationStore {
     static let phaseOutKey = "phase_out"
     static let regionCrossingTimeKey = "region_crossing_time"
 
-    private static let store = AccountFileStore(
-        category: "motion",
-        sanitizationPolicy: .preserveUnderscoreRuns
-    )
-
-    /// The account's motion directory:
-    /// Application Support/linkpoint/motion/<grid>_<name>/.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        store.directory(gridKey: gridKey, name: name)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// True when the account has a settings file on disk. In M2
-    /// this is always false — no file is ever written — and the
-    /// view never calls it to justify a control.
-    static func exists(gridKey: String, name: String) -> Bool {
-        store.exists(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
     /// Load the account's settings file, or nil when there is no
     /// file (the bridge then uses the shipped defaults). A file
     /// that cannot be decoded as UTF-8, or whose values are
@@ -416,7 +396,7 @@ enum MotionInterpolationStore {
     /// defaults — a bad file can never silently turn motion
     /// smoothing off or stretch the cap.
     static func load(gridKey: String, name: String) -> MotionInterpolationSettings? {
-        guard let text = store.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
+        guard let text = fileStore.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
             return nil
         }
         return settings(from: text)
@@ -469,14 +449,6 @@ enum MotionInterpolationStore {
     /// save landed. M2 NOTE: no caller — see the enum header.
     @discardableResult
     static func save(_ settings: MotionInterpolationSettings, gridKey: String, name: String) -> Bool {
-        store.saveString(serialize(settings), fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive, anything
-    /// else (including `/` and `\`) becomes `_`. This is what stops
-    /// a grid key or avatar name like `../../x` from escaping the
-    /// account directory.
-    static func sanitize(_ raw: String) -> String {
-        store.sanitize(raw)
+        fileStore.saveString(serialize(settings), fileName: fileName, gridKey: gridKey, name: name)
     }
 }

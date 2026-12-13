@@ -106,6 +106,9 @@ enum WorldDrawerGeometry {
         var onCycleCameraMode: () -> Void = {}
         /// Quick-Touch chip tapped. Host callback.
         var onToggleQuickTouch: () -> Void = {}
+        /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
+        /// taps fall through to `onSelectToolItem`.
+        var onOpenBuildStudio: (() -> Void)?
 
         var body: some View {
             Group {
@@ -122,7 +125,14 @@ enum WorldDrawerGeometry {
                     case .toolsMenu:
                         WorldToolsMenu(
                             cockpit: cockpit,
-                            onSelectItem: onSelectToolItem,
+                            onSelectItem: { item in
+                                if item == .buildStudio, let onOpenBuildStudio {
+                                    cockpit.closeTool()
+                                    onOpenBuildStudio()
+                                } else {
+                                    onSelectToolItem(item)
+                                }
+                            },
                             onCycleCameraMode: onCycleCameraMode,
                             onToggleQuickTouch: onToggleQuickTouch,
                             onClose: { cockpit.closeTool() }

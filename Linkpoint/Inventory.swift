@@ -306,6 +306,22 @@ struct InventorySnapshot: Equatable {
         folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits }?.id
     }
 
+    /// Returns the Body Parts system folder (`FT_BODYPART = 13`),
+    /// if present in the folder skeleton.
+    func bodyPartsFolderId() -> UUID? {
+        folders.values.first { $0.typeDefault == SsaShapeSaveBakePolicy.newTypeDefaultFolder }?.id
+    }
+
+    /// Looks up an `InventoryItemInfo` by item UUID across all loaded folders.
+    func findItem(id: UUID) -> InventoryItemInfo? {
+        for list in items.values {
+            if let match = list.first(where: { $0.id == id }) {
+                return match
+            }
+        }
+        return nil
+    }
+
     /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
     /// across all loaded folders so `AT_LINK` chains resolve consistently.
     func toWearablePolicyInventory() -> WearableResolutionPolicy.Inventory {

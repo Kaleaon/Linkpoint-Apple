@@ -158,6 +158,50 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
             listenOnlyRequested: true, microphonePermissionGranted: true
         )
         XCTAssertEqual(connecting.captureMode, .listenOnly)
+        XCTAssertEqual(connecting.audioSessionCategory, "playback")
+        XCTAssertEqual(connecting.audioSessionMode, "voiceChat")
         XCTAssertEqual(connecting.statusText, "Connecting")
+    }
+
+    func testGroupInviteAcceptAndActiveCallLifecycle() {
+        var life = IncomingVoiceCallLifecycle482()
+        let groupInvite = call(
+            id: "g1",
+            caller: "Ada Resident",
+            session: "Builders Group",
+            uri: "https://voice.example/group-1",
+            creds: "tok-1",
+            group: true,
+            at: 200
+        )
+        let ringEvents = life.onInvite(groupInvite)
+        XCTAssertEqual(ringEvents, [.ringing(groupInvite)])
+        XCTAssertEqual(RingingCallSurfacePlan482(call: groupInvite).title, "Builders Group")
+
+        let acceptEvents = life.accept(callId: "g1")
+        XCTAssertEqual(
+            acceptEvents,
+            [.accepted(groupInvite, channelUri: "https://voice.example/group-1", credentials: "tok-1", label: "Builders Group")]
+        )
+        XCTAssertNil(life.ringing)
+        XCTAssertNil(life.activeCallLabel)
+
+        life.onJoinSucceeded(label: "Builders Group", isSpatial: false)
+        XCTAssertEqual(life.activeCallLabel, "Builders Group")
+
+        let persistence = ActiveVoiceCallPersistencePlan482(
+            label: "Builders Group",
+            connecting: false,
+            microphoneMuted: false,
+            listenOnlyRequested: false,
+            microphonePermissionGranted: true
+        )
+        XCTAssertEqual(persistence.audioSessionCategory, "playAndRecord")
+        XCTAssertEqual(persistence.audioSessionMode, "voiceChat")
+        XCTAssertTrue(persistence.requiresAudioBackgroundMode)
+        XCTAssertEqual(persistence.statusText, "Connected")
+
+        life.onCallEnded()
+        XCTAssertNil(life.activeCallLabel)
     }
 }

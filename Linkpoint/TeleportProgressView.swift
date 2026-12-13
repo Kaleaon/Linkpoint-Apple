@@ -398,7 +398,6 @@ struct TeleportProgressView: View {
 /// the presenter.
 struct TeleportProgressOverlayModifier: ViewModifier {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
 
     private var isConnected: Bool {
@@ -409,7 +408,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
     func body(content: Content) -> some View {
         ZStack {
             content
-            if let teleportSession = teleportStore.teleportSession {
+            if let teleportSession = navigation.teleportSession {
                 Color.black.opacity(0.45)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
@@ -426,18 +425,15 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                 .padding()
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 .zIndex(100)
-                .onAppear {
-                    navigation.observeTeleportUpdate(teleportSession)
-                }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: teleportStore.teleportSession != nil)
+        .animation(.easeInOut(duration: 0.2), value: navigation.teleportSession != nil)
     }
 }
 
 extension View {
     /// Mounts the non-conflicting `TeleportProgressView` overlay above
-    /// this view whenever `SessionBridge.teleportSession` is active.
+    /// this view whenever `NavigationCoordinator.teleportSession` is active.
     func teleportProgressOverlay() -> some View {
         modifier(TeleportProgressOverlayModifier())
     }

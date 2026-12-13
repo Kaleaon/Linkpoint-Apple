@@ -131,7 +131,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoBack)
+                .disabled(!navigation.canGoBack)
                 .accessibilityLabel("Teleport back to previous location")
 
                 Button {
@@ -141,7 +141,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoForward)
+                .disabled(!navigation.canGoForward)
                 .accessibilityLabel("Teleport forward to next location")
 
                 Button {
@@ -448,7 +448,7 @@ struct WorldMapView: View {
         HStack(spacing: 8) {
             TextField("Region/128/128/25 or SLurl", text: $slurlInput)
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -489,7 +489,7 @@ struct DirectorySearchSheet: View {
                 HStack(spacing: 8) {
                     TextField("Search \(navigation.searchCategory.rawValue.lowercased())…", text: $navigation.searchQuery)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))

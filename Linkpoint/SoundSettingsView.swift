@@ -103,20 +103,15 @@ struct SoundSettingsView: View {
                     HStack {
                         Text("Parcel media stream")
                         Spacer()
-                        Text("\(Int((voiceStore.soundAudioSettings.parcelStreamVolume * 100).rounded()))%")
-                            .linkpointFont(.caption, monospacedDigit: true)
+                        Text("Unavailable")
+                            .linkpointFont(.caption, weight: .semibold)
                             .foregroundStyle(.secondary)
                     }
-                    Slider(
-                        value: Binding(
-                            get: { voiceStore.soundAudioSettings.parcelStreamVolume },
-                            set: { voiceStore.setParcelStreamVolume($0) }
-                        ),
-                        in: 0.0 ... 1.0,
-                        step: 0.05
-                    )
-                    .disabled(voiceStore.soundAudioSettings.masterMuted)
+                    Text("Parcel media stream playback is not yet available on iOS.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                 }
+                .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
 
                 AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
                     get: { voiceStore.soundAudioSettings.earsAtCamera },
@@ -125,27 +120,9 @@ struct SoundSettingsView: View {
             }
 
             // Voice processing settings (persisted per account + mid-session track swap)
-            Section("Voice processing") {
-                AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                    get: { voiceStore.voiceProcessingSettings.echoCancellation },
-                    set: { voiceStore.setEchoCancellation($0) }
-                ))
-                AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                    get: { voiceStore.voiceProcessingSettings.automaticGainControl },
-                    set: { voiceStore.setAutomaticGainControl($0) }
-                ))
-                Stepper(
-                    "Noise suppression: \(voiceStore.voiceProcessingSettings.noiseSuppressionName)",
-                    value: Binding(
-                        get: { voiceStore.voiceProcessingSettings.noiseSuppressionLevel },
-                        set: { voiceStore.setNoiseSuppressionLevel($0) }
-                    ),
-                    in: VoiceProcessingSettingsValue.nsNone ... VoiceProcessingSettingsValue.nsVeryHigh
-                )
-                Text("Settings are saved per account and applied immediately during active WebRTC voice calls.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            VoiceProcessingSectionView(
+                footerText: "Settings are saved per account and applied immediately during active WebRTC voice calls."
+            )
         }
         .linkpointFormSurface()
         .linkpointFont(.body)

@@ -149,6 +149,7 @@ private struct GroupConversationListView: View {
                             .filter { $0.groupId == conversation.id }.last,
                         isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
                         noticeCount: socialChatStore.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) }
                     )
@@ -175,6 +176,7 @@ private struct GroupConversationRowView: View {
     let lastMessage: GroupChatEntry?
     let isActive: Bool
     let noticeCount: Int
+    let unreadCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
 
@@ -208,6 +210,17 @@ private struct GroupConversationRowView: View {
                         .truncationMode(.tail)
                 }
                 Spacer()
+                if unreadCount > 0 {
+                    Text("\(unreadCount)")
+                        .linkpointFont(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor)
+                        .clipShape(Capsule())
+                        .accessibilityLabel("\(unreadCount) unread messages")
+                }
                 if noticeCount > 0 {
                     Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
                         .linkpointFont(.caption)
@@ -408,26 +421,41 @@ private struct GroupSessionView: View {
                 Divider()
             }
 
-            GroupTranscriptView(lines: lines, onOpenProfile: { line in
-                let targetId = line.fromId
-                    ?? (line.outgoing
-                        ? lifecycleStore.selfId
-                        : socialChatStore.resolveResidentId(
-                            name: line.fromName,
-                            selfId: lifecycleStore.selfId,
-                            signedInDisplayName: lifecycleStore.signedInDisplayName
-                        ))
-                guard let targetId else { return }
-                let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
-                socialChatStore.openProfile(id: targetId, name: displayName)
-            })
-            GroupSessionComposerView(
+            ChatTranscriptView(
+                lines: lines,
+                emptyMessage: "Group session joined. Messages sent while you are connected appear here.",
+                onOpenProfile: { line in
+                    let targetId = line.fromId
+                        ?? (line.outgoing
+                            ? lifecycleStore.selfId
+                            : socialChatStore.resolveResidentId(
+                                name: line.fromName,
+                                selfId: lifecycleStore.selfId,
+                                signedInDisplayName: lifecycleStore.signedInDisplayName
+                            ))
+                    guard let targetId else { return }
+                    let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+                    socialChatStore.openProfile(id: targetId, name: displayName)
+                }
+            )
+            ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
+                mentionCandidatesProvider: { draft in
+                    guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
+                        return []
+                    }
+                    return MentionCompletion.candidates(
+                        prefix: prefix,
+                        names: socialChatStore.mentionCandidateNames,
+                        excluding: lifecycleStore.signedInDisplayName
+                    )
+                },
                 onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
             )
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
+            socialChatStore.markGroupRead(groupId: groupId)
             socialChatStore.openGroupChat(groupId: groupId)
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
@@ -463,189 +491,6 @@ private struct GroupSessionNoticeListView: View {
             }
         }
         .background(Color.secondary.opacity(0.08))
-    }
-}
-
-/// The transcript: one plain row per line (sender + time, then
-/// text — the trunk's GroupTranscript, no bubbles invented),
-/// auto-scrolled to the newest line. Outgoing lines use the
-/// accent colour for the name, incoming the secondary colour —
-/// the trunk's primary / tertiary split, translated to the iOS
-/// theme (no palette values invented).
-private struct GroupTranscriptView: View {
-    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    let lines: [GroupChatEntry]
-    let onOpenProfile: (GroupChatEntry) -> Void
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    if lines.isEmpty {
-                        Text("Group session joined. Messages sent while you are connected appear here.")
-                            .linkpointFont(.body)
-                            .foregroundStyle(.secondary)
-                            .padding(12)
-                    } else {
-                        ForEach(lines) { line in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 8) {
-                                    Button {
-                                        onOpenProfile(line)
-                                    } label: {
-                                        Text(line.fromName)
-                                            .linkpointFont(.subheadline)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                            .frame(minHeight: 44, alignment: .leading)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Open profile for \(line.fromName)")
-                                    Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                // Mirror cycle 139 (chat
-                                // modernisation): a mention of the
-                                // signed-in resident reads as
-                                // addressed-to-you at a glance —
-                                // bold, on the accent colour (the
-                                // pc's mentionAttrs: bold +
-                                // accent text + surf2 background,
-                                // in iOS form).
-                                Text(line.text)
-                                    .linkpointFont(.body)
-                                    .fontWeight(line.isMention ? .bold : .regular)
-                                    .padding(6)
-                                    .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                                if line.isMention {
-                                    Button {
-                                        onOpenProfile(line)
-                                    } label: {
-                                        Text("\(line.fromName) mentioned you")
-                                            .linkpointFont(.caption)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(Color.accentColor)
-                                            .frame(minHeight: 44, alignment: .leading)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
-                                    .linkpointPoliteStatus("\(line.fromName) mentioned you")
-                                }
-                            }
-                            .id(line.id)
-                            .padding(.horizontal, 12)
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-            .onAppear {
-                if let last = lines.last {
-                    proxy.scrollTo(last.id, anchor: .bottom)
-                }
-            }
-            .onChange(of: lines.count) { _, _ in
-                if let last = lines.last {
-                    if AccessibilityMotion.shouldReduceMotion(
-                        inApp: linkpointReduceMotion,
-                        system: systemReduceMotion
-                    ) {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The session composer: a text field + Send button. The field
-/// clears only when the bridge accepts the line (empty lines
-/// and no-session sends return false and leave the text in place
-/// for retry — the local composer's rule, same as ChatComposer).
-/// Mirror cycle 139 (chat modernisation): when the text ends in
-/// an "@<partial>" token, a chip row offers the matching names
-/// (nearby avatars, friends, group-chat senders); tapping one
-/// completes the mention.
-private struct GroupSessionComposerView: View {
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(SocialChatStore.self) private var socialChatStore
-
-    let hint: String
-    let onSend: (String) -> Bool
-
-    @State private var text = ""
-    @StateObject private var errorFeedback = ActionErrorFeedbackState()
-
-    private var mentionCandidates: [String] {
-        guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
-            return []
-        }
-        return MentionCompletion.candidates(
-            prefix: prefix, names: socialChatStore.mentionCandidateNames,
-            excluding: lifecycleStore.signedInDisplayName
-        )
-    }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            if let currentError = errorFeedback.currentError {
-                ActionErrorBanner(
-                    message: currentError.message,
-                    retryLabel: currentError.retryLabel,
-                    onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
-                    onDismiss: { errorFeedback.dismiss() }
-                )
-            }
-            if !mentionCandidates.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(mentionCandidates, id: \.self) { name in
-                            Button("@\(name)") {
-                                text = MentionCompletion.completed(text: text, fullName: name)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityLabel("Mention \(name)")
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                }
-            }
-            HStack(spacing: 8) {
-                TextField(hint, text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .submitLabel(.send)
-                    .onSubmit { send() }
-                Button("Send") { send() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(minHeight: 48)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private func send() {
-        let draft = text
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if onSend(draft) {
-            text = ""
-            errorFeedback.dismiss()
-        } else {
-            errorFeedback.show(
-                "Could not send message. Check your connection and try again.",
-                onRetry: { send() }
-            )
-        }
     }
 }
 
@@ -821,7 +666,8 @@ struct PendingOffersBannerView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
 
     var body: some View {
-        if let first = socialChatStore.pendingOffers.first {
+        if GroupSnoozeNotificationFilter.shouldShowOfferBanner(doNotDisturb: socialChatStore.notificationDoNotDisturb),
+           let first = socialChatStore.pendingOffers.first {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if first.assetTypeChip != nil {

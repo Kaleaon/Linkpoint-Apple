@@ -1106,7 +1106,7 @@ final class AdaptiveVSyncController {
 /// NOT `LodPreferences`' viewer defaults (192 m / 1.0x). See the
 /// file header: the renderer leg must reconcile the two iOS
 /// stores (O116.1).
-struct GraphicsRenderPreferences: Codable, Equatable {
+struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     /// 3D viewport draw distance in metres (32–512 m, default 128).
     /// Trunk key `draw_distance_meters`.
     var drawDistanceMeters: Float
@@ -1322,37 +1322,9 @@ struct GraphicsRenderPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    private static let prefsDomain = "graphicsRender"
+    static let prefsDomain = "graphicsRender"
 
-    /// One key per account: the grid key and the avatar name the
-    /// bridge logged in with. No password or token ever lives here.
-    static func prefsKey(gridKey: String, name: String) -> String {
-        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
-    }
-
-    /// Load the stored preferences for an account, or the trunk
-    /// defaults when nothing was ever stored. A stored value
-    /// outside its range is clamped, never trusted as-is; an
-    /// unknown stored vsync key resolves to Adaptive.
-    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> GraphicsRenderPreferences {
-        AccountUserDefaults.loadJSON(
-            GraphicsRenderPreferences.self,
-            domain: prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaultValue: .default,
-            defaults: defaults
-        ).clamped()
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
-        AccountUserDefaults.saveJSON(
-            clamped(),
-            domain: Self.prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaults: defaults
-        )
+    func normalizedForPersistence() -> GraphicsRenderPreferences {
+        clamped()
     }
 }

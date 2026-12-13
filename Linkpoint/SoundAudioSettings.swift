@@ -56,6 +56,29 @@ struct SoundAudioSettings: Equatable {
         guard value.isFinite else { return fallback }
         return min(max(value, 0.0), 1.0)
     }
+
+    /// Maximum remote audio gain accepted by WebRTC `RTCAudioSource.volume` (`[0, 10]`).
+    static let maxRemoteOutputGain: Double = 10.0
+
+    /// Clamps a WebRTC remote output gain value to `[0.0, 10.0]`, falling back
+    /// to unity (`1.0`) for non-finite values.
+    static func clampRemoteOutputGain(_ value: Double) -> Double {
+        guard value.isFinite else { return 1.0 }
+        return min(max(value, 0.0), maxRemoteOutputGain)
+    }
+
+    /// Effective remote WebRTC voice output gain in `[0.0, 1.0]`.
+    /// Returns `0.0` when `masterMuted` is enabled; otherwise scales
+    /// `masterVolume * voiceVolume` after clamping both to `[0.0, 1.0]`.
+    var effectiveVoiceOutputGain: Double {
+        let safe = clamped()
+        return safe.masterMuted ? 0.0 : Double(safe.masterVolume * safe.voiceVolume)
+    }
+
+    /// Whether remote WebRTC voice tracks should be enabled (`!masterMuted`).
+    var remoteVoiceTracksEnabled: Bool {
+        !masterMuted
+    }
 }
 
 /// `UserDefaults` persistence for `SoundAudioSettings`.

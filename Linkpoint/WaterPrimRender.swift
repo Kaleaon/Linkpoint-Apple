@@ -700,18 +700,6 @@ enum WaterPrimRender {
         return e2.dot(q) * invDet > 1e-4
     }
 
-    /// One mesh vertex in world space (local → scaled → rotated →
-    /// translated).
-    private static func worldVertex(
-        face: MeshFace, vi: Int, scale: CameraVec3,
-        worldPosition: CameraVec3, worldRotation: CameraQuat
-    ) -> CameraVec3 {
-        let local = CameraVec3(x: face.positions[vi * 3],
-                               y: face.positions[vi * 3 + 1],
-                               z: face.positions[vi * 3 + 2])
-        return worldPosition + worldRotation.rotate(scaled(local, scale: scale))
-    }
-
     /// World-space AABB of the mesh: the 8 corners of the local
     /// bounds, scaled, rotated, translated.
     static func worldBounds(

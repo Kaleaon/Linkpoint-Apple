@@ -45,7 +45,7 @@ import linkpoint_base
 
 /// The shell's macro preferences: the same five fields as the base
 /// `MacroSettings`, in Swift types, persisted per account.
-struct MacroPreferences: Codable, Equatable {
+struct MacroPreferences: Codable, Equatable, AccountJSONPreferences {
     var automationScriptName: String
     var commandPrefix: String
     var acceptLslCommands: Bool
@@ -126,37 +126,10 @@ struct MacroPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    private static let prefsDomain = "macros"
+    static let prefsDomain = "macros"
 
-    /// One key per account: the grid key and the avatar name the
-    /// bridge logged in with. No password or token ever lives here.
-    static func prefsKey(gridKey: String, name: String) -> String {
-        AccountUserDefaults.key(domain: prefsDomain, gridKey: gridKey, name: name)
-    }
-
-    /// Load the stored preferences for an account, or the viewer
-    /// defaults when nothing was ever stored. A stored value outside
-    /// the budget range is clamped, never trusted as-is.
-    static func load(gridKey: String, name: String, defaults: UserDefaults = .standard) -> MacroPreferences {
-        AccountUserDefaults.loadJSON(
-            MacroPreferences.self,
-            domain: prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaultValue: .default,
-            defaults: defaults
-        ).clamped()
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String, defaults: UserDefaults = .standard) {
-        AccountUserDefaults.saveJSON(
-            clamped(),
-            domain: Self.prefsDomain,
-            gridKey: gridKey,
-            name: name,
-            defaults: defaults
-        )
+    func normalizedForPersistence() -> MacroPreferences {
+        clamped()
     }
 }
 

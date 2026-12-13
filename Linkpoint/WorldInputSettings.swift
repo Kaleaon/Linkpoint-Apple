@@ -109,37 +109,15 @@ import SwiftUI
 /// allowed without an entitlement, the diagnostics
 /// precedent). The file format is the config's own `v=1`
 /// key=value text (D-WC-IOS-2).
-enum WorldInputSettingsStore {
+enum WorldInputSettingsStore: AccountSingleFileStore {
+    static let category = "world-input"
     static let fileName = "world-input-settings.txt"
-
-    private static let store = AccountFileStore(
-        category: "world-input",
-        sanitizationPolicy: .preserveUnderscoreRuns
-    )
-
-    /// The account's world-input directory:
-    /// Application Support/linkpoint/world-input/
-    /// <grid>_<name>/. The name is sanitized the same way
-    /// as the accessibility settings' file name.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        store.directory(gridKey: gridKey, name: name)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// True when the account has a settings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        store.exists(fileName: fileName, gridKey: gridKey, name: name)
-    }
 
     /// The account's stored config, or nil when no file
     /// exists (the caller falls back to the viewer
     /// defaults — a missing file is not an error).
     static func load(gridKey: String, name: String) -> WorldInputConfig? {
-        guard let text = store.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
+        guard let text = fileStore.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
             return nil
         }
         return WorldInputConfig.parse(text)
@@ -150,7 +128,7 @@ enum WorldInputSettingsStore {
     /// in-memory value — the write-then-update rule).
     @discardableResult
     static func save(_ config: WorldInputConfig, gridKey: String, name: String) -> Bool {
-        store.saveString(config.serialize(), fileName: fileName, gridKey: gridKey, name: name)
+        fileStore.saveString(config.serialize(), fileName: fileName, gridKey: gridKey, name: name)
     }
 }
 

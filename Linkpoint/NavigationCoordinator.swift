@@ -134,6 +134,11 @@ protocol NavigationSessionDriver: AnyObject {
     func dispatchAutoPilotMovement(_ movement: AutoPilotMovement)
     func dispatchLookAt(yaw: Float)
     func dispatchJoinGroup(groupId: UUID, name: String) -> Bool
+    func notifyTeleportCompleted()
+}
+
+extension NavigationSessionDriver {
+    func notifyTeleportCompleted() {}
 }
 
 struct NavigationTeleportError: Error, Equatable {
@@ -151,6 +156,9 @@ final class NavigationCoordinator: ObservableObject {
     @Published private(set) var teleportSession: TeleportSessionState?
     @Published private(set) var teleportHistory = TeleportHistoryState()
     @Published var lastNavigationNotice: String?
+
+    var canGoBack: Bool { teleportHistory.canGoBack }
+    var canGoForward: Bool { teleportHistory.canGoForward }
 
     // MARK: Map & tile state
 
@@ -418,6 +426,9 @@ final class NavigationCoordinator: ObservableObject {
     /// Commits deferred `TeleportHistoryState` transition ONLY when phase transitions to `.completed`.
     func observeTeleportUpdate(_ updated: TeleportSessionState?) {
         let previousPhase = teleportSession?.phase
+        if updated == nil, TeleportSessionStore.shouldPreserveWhenCoreIsNil(teleportSession) {
+            return
+        }
         teleportStore.adoptCoreSession(updated)
         teleportSession = teleportStore.session
 
@@ -427,6 +438,7 @@ final class NavigationCoordinator: ObservableObject {
                     teleportHistory.commit(transition)
                     pendingHistoryTransition = nil
                 }
+                driver?.notifyTeleportCompleted()
                 stopTeleportObservation()
             } else if current.phase == .failed || current.phase == .cancelled {
                 pendingHistoryTransition = nil
@@ -436,6 +448,11 @@ final class NavigationCoordinator: ObservableObject {
             pendingHistoryTransition = nil
             stopTeleportObservation()
         }
+    }
+
+    /// Epoch-guarded async dispatch failure hook (e.g. slash-command teleport rejection).
+    func failTeleportAttempt(attemptId: Int64, reason: String) {
+        failAttempt(attemptId: attemptId, reason: reason)
     }
 
     /// Poll the core teleport session once (called by the continuous foreground observer).
@@ -657,10 +674,17 @@ final class NavigationCoordinator: ObservableObject {
 
     // MARK: - Radar actions & Auto-Pilot
 
-    func teleportToAvatar(_ avatar: RadarNearbyAvatar, terrainHeight: Float? = nil) {
-        guard let myPos = driver?.currentPosition else {
-            lastNavigationNotice = "Current position unavailable."
-            return
+    @discardableResult
+    func teleportToAvatar(_ avatar: RadarNearbyAvatar, terrainHeight: Float? = nil) -> RadarActionDispatchResult {
+        guard let driver, driver.isConnected else {
+            let reason = "Not connected to a session."
+            lastNavigationNotice = reason
+            return .disabled(reason: reason)
+        }
+        guard let myPos = driver.currentPosition else {
+            let reason = "Current position unavailable."
+            lastNavigationNotice = reason
+            return .disabled(reason: reason)
         }
         let dest = RadarMapGeometry.teleportToAvatarDestination(
             target: (Float(avatar.x), Float(avatar.y), Float(avatar.z)),
@@ -668,15 +692,29 @@ final class NavigationCoordinator: ObservableObject {
             targetIsCoarse: true,
             terrainHeight: terrainHeight
         )
-        if let regionName = driver?.currentRegionName, !regionName.isEmpty {
-            teleport(to: .namedRegion(regionName: regionName, x: dest.x, y: dest.y, z: dest.z, gridHost: nil))
-        } else if let handle = driver?.currentRegionHandle, handle != 0 {
+        let regionLabel = driver.currentRegionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let avatarLabel = avatar.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let destinationLabel: String
+        if let regionLabel, !regionLabel.isEmpty {
+            teleport(to: .namedRegion(regionName: regionLabel, x: dest.x, y: dest.y, z: dest.z, gridHost: nil))
+            destinationLabel = "\(regionLabel) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        } else if driver.currentRegionHandle != 0 {
+            let prefix = (avatarLabel?.isEmpty == false) ? avatarLabel! : "Resident"
             teleport(to: .regionHandle(
-                handle: UInt64(bitPattern: handle),
+                handle: UInt64(bitPattern: driver.currentRegionHandle),
                 x: dest.x, y: dest.y, z: dest.z,
-                label: avatar.name ?? "Resident"
+                label: prefix
             ))
+            destinationLabel = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        } else {
+            let reason = "Current region is unavailable."
+            lastNavigationNotice = reason
+            return .disabled(reason: reason)
         }
+        return .startedTeleport(
+            destination: destinationLabel,
+            coords: RadarCoords(x: dest.x, y: dest.y, z: dest.z)
+        )
     }
 
     func walkToAvatar(_ avatar: RadarNearbyAvatar) {
@@ -916,9 +954,11 @@ final class NavigationCoordinator: ObservableObject {
     @MainActor
     final class SessionBridgeNavigationDriver: NavigationSessionDriver {
         private weak var bridge: SessionBridge?
+        private weak var coordinator: NavigationCoordinator?
 
-        init(bridge: SessionBridge) {
+        init(bridge: SessionBridge, coordinator: NavigationCoordinator? = nil) {
             self.bridge = bridge
+            self.coordinator = coordinator
         }
 
         var isConnected: Bool {
@@ -968,22 +1008,21 @@ final class NavigationCoordinator: ObservableObject {
         }
 
         func currentTeleportSession() -> TeleportSessionState? {
-            bridge?.teleportStore.teleportSession
+            bridge?.latestCoreTeleportSession
         }
 
         func refreshCoreTeleportSession() -> TeleportSessionState? {
-            bridge?.teleportStore.teleportSession
+            bridge?.latestCoreTeleportSession
         }
 
         func dispatchTeleportHome() -> Bool {
             guard let bridge, isConnected else { return false }
-            return bridge.teleportStore.teleportHome()
+            return bridge.transportTeleportHome()
         }
 
         func dispatchTeleportLandmark(id: String) -> Bool {
             guard let bridge, isConnected else { return false }
-            let name = bridge.commerceInventoryStore.landmarks().first { $0.id == id }?.name ?? id
-            return bridge.teleportStore.teleportToLandmark(itemId: id, name: name)
+            return bridge.transportTeleportLandmark(id: id)
         }
 
         func dispatchTeleportNamedRegion(
@@ -996,19 +1035,17 @@ final class NavigationCoordinator: ObservableObject {
             guard let bridge, isConnected else {
                 return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
             }
-            let dest = SlurlDestination(
-                region: regionName,
-                x: Int(x.rounded()),
-                y: Int(y.rounded()),
-                z: Int(z.rounded()),
+            let attemptId = coordinator?.teleportSession?.attemptId ?? 0
+            return bridge.transportTeleportNamedRegion(
+                regionName: regionName,
+                x: x,
+                y: y,
+                z: z,
                 gridHost: gridHost
-            )
-            bridge.teleportStore.teleportToSlurlDestination(dest)
-            if let err = bridge.teleportStore.teleportSession?.error,
-               bridge.teleportStore.teleportSession?.phase == .failed {
-                return .failure(NavigationTeleportError(message: err))
+            ) { [weak coordinator] reason in
+                guard attemptId > 0 else { return }
+                coordinator?.failTeleportAttempt(attemptId: attemptId, reason: reason)
             }
-            return .success(())
         }
 
         func dispatchTeleportRegionHandle(
@@ -1021,16 +1058,25 @@ final class NavigationCoordinator: ObservableObject {
             guard let bridge, isConnected else {
                 return .failure(NavigationTeleportError(message: "Not connected to Second Life"))
             }
-            bridge.teleportStore.teleportToRegionHandle(handle: handle, x: x, y: y, z: z, label: label)
-            if let err = bridge.teleportStore.teleportSession?.error,
-               bridge.teleportStore.teleportSession?.phase == .failed {
-                return .failure(NavigationTeleportError(message: err))
+            let attemptId = coordinator?.teleportSession?.attemptId ?? 0
+            return bridge.transportTeleportRegionHandle(
+                handle: handle,
+                x: x,
+                y: y,
+                z: z,
+                label: label
+            ) { [weak coordinator] reason in
+                guard attemptId > 0 else { return }
+                coordinator?.failTeleportAttempt(attemptId: attemptId, reason: reason)
             }
-            return .success(())
         }
 
         func dispatchCancelTeleport() {
-            bridge?.teleportStore.cancelTeleportSession()
+            bridge?.transportCancelTeleport()
+        }
+
+        func notifyTeleportCompleted() {
+            bridge?.cameraDirectorStore.directorEndForTeleport()
         }
 
         func dispatchSetHome(

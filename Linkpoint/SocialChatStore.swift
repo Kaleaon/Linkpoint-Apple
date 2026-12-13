@@ -34,6 +34,30 @@ final class SocialChatStore {
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
 
+    // MARK: - Layer A Social Suite & Notification Center
+
+    private(set) var friendEntries: [FriendEntry] = []
+    private(set) var nearbyAvatars: [NearbyResidentEntry] = []
+    private(set) var typingPeers: Set<String> = []
+    var residentProfileTarget: ResidentProfile?
+    var imTargetPartner: (id: UUID, name: String)?
+    private(set) var notifications: [NotificationRecord] = []
+    private(set) var notificationDoNotDisturb: Bool = false
+    var showingNotificationDrawer: Bool = false
+    var pendingWebLinkModal: NotificationRecord?
+    private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
+    private(set) var groupUnreadCounts: [UUID: Int] = [:]
+
+    @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
+    @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
+    @ObservationIgnored private var lastGroupUnreadChatId: Int64 = Int64.min
+    @ObservationIgnored private var notificationAccountId: String?
+    @ObservationIgnored private var notificationNextId: Int64 = 1
+    @ObservationIgnored private var recordedOfferNotificationIds: Set<String> = []
+    @ObservationIgnored private var recordedDialogNotificationIds: Set<String> = []
+    @ObservationIgnored private var signedInAgentId: UUID?
+    @ObservationIgnored private var signedInDisplayName: String?
+
     // MARK: - App-Only Excluded-Type State (UIKit / App Target)
 
     #if canImport(UIKit)
@@ -103,8 +127,15 @@ final class SocialChatStore {
 
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String) {
+    func bindSession(
+        gridKey: String,
+        name: String,
+        agentId: String? = nil,
+        displayName: String? = nil
+    ) {
         hasActiveSession = true
+        signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
+        signedInDisplayName = displayName ?? name
         groupSnoozeAccount = (gridKey: gridKey, name: name)
         #if canImport(UIKit)
             groupSnoozes = GroupSnooze.pruneExpired(
@@ -112,6 +143,9 @@ final class SocialChatStore {
                 nowMs: Int64(Date().timeIntervalSince1970 * 1000)
             )
         #endif
+        if let agentId, !agentId.isEmpty {
+            restoreNotificationsForAccount(agentKey: agentId)
+        }
         chatLogAccount = (gridKey: gridKey, name: name)
         lastRecordedChatId = Int64.min
         macroAccount = (gridKey: gridKey, name: name)
@@ -160,9 +194,34 @@ final class SocialChatStore {
 
     func applyGroupChatEntries(_ rows: [GroupChatEntry], logRecords: [ChatLogRecord] = []) {
         groupChatEntries = rows
+        for entry in rows where entry.id > lastGroupUnreadChatId {
+            lastGroupUnreadChatId = entry.id
+            let snoozed: Bool = {
+                #if canImport(UIKit)
+                    return isGroupSnoozed(groupId: entry.groupId)
+                #else
+                    return false
+                #endif
+            }()
+            if !entry.outgoing, !entry.history, !snoozed {
+                groupUnreadCounts[entry.groupId, default: 0] += 1
+            }
+        }
         if !logRecords.isEmpty {
             recordChatLogEntries(logRecords)
         }
+        rebuildMentionCandidates()
+    }
+
+    func applyNearbyAvatars(_ rows: [NearbyResidentEntry]) {
+        nearbyAvatars = PeopleListHelper.sortedNearby(rows)
+        nearbyAvatarNames = nearbyAvatars.map(\.name).filter { !$0.isEmpty }
+        rebuildMentionCandidates()
+    }
+
+    func applyFriendsList(_ rows: [FriendEntry]) {
+        friendEntries = PeopleListHelper.sortedFriends(rows)
+        friendNames = friendEntries.map(\.name).filter { !$0.isEmpty }
         rebuildMentionCandidates()
     }
 
@@ -209,9 +268,38 @@ final class SocialChatStore {
     #if canImport(UIKit)
         func applyImChatEntries(_ rows: [ImChatEntry]) {
             imChatEntries = rows
+            var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            for entry in rows where entry.id > lastAutoReplyChatId {
+                lastAutoReplyChatId = entry.id
+                guard !entry.outgoing, !entry.history else { continue }
+                let senderId = entry.fromId ?? entry.partnerId
+                typingPeers = NotificationCenterPolicy.typingPeers(
+                    typingPeers,
+                    dialog: 0,
+                    from: senderId.uuidString.lowercased(),
+                    fromGroup: false
+                )
+                if let reply = presenceAutoReplyPolicy.evaluateReply(
+                    config: presenceConfig,
+                    senderId: senderId,
+                    selfId: signedInAgentId,
+                    fromGroup: false,
+                    isStandardAgentIm: true,
+                    nowMs: nowMs
+                ) {
+                    pendingAutoReplies.append((partnerId: entry.partnerId, text: reply))
+                }
+            }
+            for autoReply in pendingAutoReplies {
+                _ = sendInstantMessage(partnerId: autoReply.partnerId, text: autoReply.text)
+            }
             var livePartners = Set(rows.map(\.partnerId))
             if let targetId = imTarget?.partnerId {
                 livePartners.insert(targetId)
+            }
+            if let partnerTargetId = imTargetPartner?.id {
+                livePartners.insert(partnerTargetId)
             }
             detachedImPartners = TornOffConversations.prune(
                 detachedImPartners,
@@ -229,16 +317,16 @@ final class SocialChatStore {
     #endif
 
     private func rebuildMentionCandidates() {
-        var names = Set<String>()
-        for n in nearbyAvatarNames where !n.isEmpty { names.insert(n) }
-        for n in friendNames where !n.isEmpty { names.insert(n) }
-        for entry in groupChatEntries where !entry.fromName.isEmpty { names.insert(entry.fromName) }
-        for entry in localChatEntries where entry.kind != .system && !entry.fromName.isEmpty {
-            names.insert(entry.fromName)
-        }
-        mentionCandidateNames = names.sorted {
-            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-        }
+        var extraNames = groupChatEntries.map(\.fromName)
+            + localChatEntries.filter { $0.kind != .system }.map(\.fromName)
+        if friendEntries.isEmpty { extraNames += friendNames }
+        if nearbyAvatars.isEmpty { extraNames += nearbyAvatarNames }
+        mentionCandidateNames = PeopleListHelper.mentionCandidates(
+            friends: friendEntries,
+            nearby: nearbyAvatars,
+            extraNames: extraNames,
+            excluding: signedInDisplayName
+        )
     }
 
     // MARK: - Presence (mirror cycle 343)
@@ -286,6 +374,18 @@ final class SocialChatStore {
         detachedImPartners = []
         nearbyAvatarNames = []
         friendNames = []
+        friendEntries = []
+        nearbyAvatars = []
+        typingPeers = []
+        residentProfileTarget = nil
+        imTargetPartner = nil
+        groupUnreadCounts = [:]
+        lastAutoReplyChatId = Int64.min
+        lastGroupUnreadChatId = Int64.min
+        recordedOfferNotificationIds = []
+        recordedDialogNotificationIds = []
+        pendingScriptPermissions = []
+        presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
         #if canImport(UIKit)
             imChatEntries = []
@@ -315,10 +415,12 @@ final class SocialChatStore {
 
     func acceptPendingOffer(_ offer: PendingOfferRow) {
         onAcceptPendingOffer?(offer)
+        resolveNotificationByReference(offer.id.uuidString, status: .resolved, summary: "Accepted")
     }
 
     func declinePendingOffer(_ offer: PendingOfferRow) {
         onDeclinePendingOffer?(offer)
+        resolveNotificationByReference(offer.id.uuidString, status: .dismissed, summary: "Declined")
     }
 
     func acceptGroupChatInvite(_ invite: GroupChatInviteRow) {
@@ -374,11 +476,13 @@ final class SocialChatStore {
     /// `FriendsView` or `ResidentProfileSheet`).
     func openIm(partnerId: UUID, partnerName: String) {
         imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
+        imTargetPartner = (id: partnerId, name: partnerName)
     }
 
-    /// Clear `imTarget` once `MessagesView` has opened the thread.
+    /// Clear `imTarget` and `imTargetPartner` once `MessagesView` has opened the thread.
     func consumeImTarget() {
         imTarget = nil
+        imTargetPartner = nil
     }
 
     /// Present `ResidentProfileSheet` for the given resident.
@@ -612,6 +716,16 @@ final class SocialChatStore {
 
         func sendChatLine(
             _ line: String,
+            mode: LocalChatMode,
+            channel: Int32,
+            completion: @escaping (ChatComposerOutcome) -> Void
+        ) {
+            let range = LocalChatSpeechRange(rawValue: Int(mode.rawValue)) ?? .say
+            sendChatLine(line, speechRange: range, channel: Int(channel), completion: completion)
+        }
+
+        func sendChatLine(
+            _ line: String,
             speechRange: LocalChatSpeechRange = .say,
             channel: Int = 0,
             completion: @escaping (ChatComposerOutcome) -> Void
@@ -656,10 +770,372 @@ final class SocialChatStore {
         }
     #endif
 
+    // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
+
+    func openResidentProfile(id: UUID, fallbackName: String) {
+        residentProfileTarget = ResidentProfileBuilder.build(
+            id: id,
+            fallbackName: fallbackName,
+            friends: friendEntries,
+            nearby: nearbyAvatars,
+            sharedGroups: [],
+            bio: nil,
+            loadState: hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life.")
+        )
+    }
+
+    func openResidentProfile(named name: String, knownId: UUID? = nil) {
+        if let knownId {
+            openResidentProfile(id: knownId, fallbackName: name)
+            return
+        }
+        let lower = name.lowercased()
+        if let friend = friendEntries.first(where: { $0.name.lowercased() == lower }) {
+            openResidentProfile(id: friend.id, fallbackName: friend.displayName)
+            return
+        }
+        if let nearby = nearbyAvatars.first(where: { $0.name.lowercased() == lower }) {
+            openResidentProfile(id: nearby.id, fallbackName: nearby.displayName)
+            return
+        }
+        #if canImport(UIKit)
+            if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
+                openResidentProfile(id: entry.fromId ?? entry.partnerId, fallbackName: entry.fromName)
+                return
+            }
+        #endif
+        if let entry = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = entry.fromId {
+            openResidentProfile(id: fromId, fallbackName: entry.fromName)
+            return
+        }
+        if let entry = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
+           let fromId = entry.fromId {
+            openResidentProfile(id: fromId, fallbackName: entry.fromName)
+            return
+        }
+        residentProfileTarget = ResidentProfile(
+            id: UUID(),
+            displayName: name,
+            isFriend: false,
+            isOnline: nil,
+            distanceMeters: nil,
+            sharedGroups: [],
+            bio: nil,
+            loadState: .unavailable("Resident UUID not available in current session.")
+        )
+    }
+
+    func dismissResidentProfile() {
+        residentProfileTarget = nil
+    }
+
+    func openImConversation(partnerId: UUID, partnerName: String) {
+        imTargetPartner = (id: partnerId, name: partnerName)
+        imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
+    }
+
+    func markGroupRead(groupId: UUID) {
+        groupUnreadCounts[groupId] = 0
+    }
+
+    func visibleGroupUnreadCount(groupId: UUID) -> Int {
+        let snoozed: Bool = {
+            #if canImport(UIKit)
+                return isGroupSnoozed(groupId: groupId)
+            #else
+                return false
+            #endif
+        }()
+        return GroupSnoozeNotificationFilter.visibleUnreadCount(
+            rawUnread: groupUnreadCounts[groupId] ?? 0,
+            isSnoozed: snoozed
+        )
+    }
+
+    func noteTypingEvent(dialog: Int, from: String, fromGroup: Bool) {
+        typingPeers = NotificationCenterPolicy.typingPeers(
+            typingPeers,
+            dialog: dialog,
+            from: from.lowercased(),
+            fromGroup: fromGroup
+        )
+    }
+
+    func clearTypingPeers() {
+        typingPeers = []
+    }
+
+    func typingIndicatorText(for partnerId: UUID, partnerName: String) -> String? {
+        guard typingPeers.contains(partnerId.uuidString.lowercased()) else { return nil }
+        return NotificationCenterPolicy.typingIndicatorLabel(
+            name: partnerName.isEmpty ? "Resident" : partnerName
+        )
+    }
+
+    var unreadNotificationCount: Int {
+        NotificationCenterPolicy.unreadCount(notifications)
+    }
+
+    var hasCautionNotification: Bool {
+        pendingScriptPermissions.contains(where: { $0.requiresCaution })
+            || notifications.contains(where: { $0.isActive && $0.requiresCaution })
+    }
+
+    var firstCautionPermissionPrompt: ScriptPermissionPrompt? {
+        pendingScriptPermissions.first(where: { $0.requiresCaution })
+    }
+
+    func restoreNotificationsForAccount(agentKey: String) {
+        notificationAccountId = agentKey
+        let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
+        notifications = restored.items
+        notificationDoNotDisturb = restored.doNotDisturb
+        showingNotificationDrawer = false
+        pendingWebLinkModal = nil
+    }
+
+    func expireAndResetNotificationsOnLogout() {
+        if let agentKey = notificationAccountId {
+            _ = NotificationCenterStore.expireAndPersistOnLogout(
+                PersistedNotifications(items: notifications, doNotDisturb: notificationDoNotDisturb),
+                agentId: agentKey
+            )
+        }
+        notificationAccountId = nil
+        notifications = []
+        notificationDoNotDisturb = false
+        showingNotificationDrawer = false
+        pendingWebLinkModal = nil
+        pendingScriptPermissions = []
+        typingPeers = []
+    }
+
+    private func persistNotifications() {
+        guard let agentKey = notificationAccountId else { return }
+        NotificationCenterStore.save(
+            PersistedNotifications(items: notifications, doNotDisturb: notificationDoNotDisturb),
+            agentId: agentKey
+        )
+    }
+
+    private func nextNotificationId() -> Int64 {
+        let id = notificationNextId
+        notificationNextId += 1
+        return id
+    }
+
+    func recordBusyAutoDeclinedLure(
+        offerId: String,
+        fromId: String,
+        fromName: String,
+        text: String,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .lure,
+            fromName: fromName,
+            text: text,
+            senderId: fromId
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func syncLiveOffersAndDialogsToNotifications(nowMs: Int64) {
+        var changed = false
+        let groupNamesById = Dictionary(uniqueKeysWithValues: groupMemberships.map { ($0.id, $0.name) })
+        for offer in pendingOffers {
+            let ref = offer.id.uuidString
+            guard recordedOfferNotificationIds.insert(ref).inserted else { continue }
+            let record: NotificationRecord
+            switch offer {
+            case .lure(_, let fromId, let fromName, let text):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .lure,
+                    fromName: fromName, text: text, senderId: fromId.uuidString
+                )
+            case .friend(_, let fromId, let fromName, let text):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .friend,
+                    fromName: fromName, text: text, senderId: fromId.uuidString
+                )
+            case .inventory(_, let fromId, let fromName, let text, let assetType, _, let fromTask):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .inventoryOffer,
+                    fromName: fromName, text: text, senderId: fromId.uuidString,
+                    assetTypeLabel: assetTypeLabel(for: assetType), isTaskOffer: fromTask
+                )
+            case .groupInvite(_, let fromId, let fromName, let text, let fee, _, _, _):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .groupInvitation,
+                    fromName: fromName, text: text, senderId: fromId.uuidString,
+                    groupName: groupNamesById[fromId] ?? fromName, membershipFee: fee
+                )
+            }
+            notifications = NotificationCenterPolicy.add(record, to: notifications)
+            changed = true
+        }
+        #if canImport(UIKit)
+            for dialog in scriptDialogs {
+                let receivedMs = Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+                guard recordedDialogNotificationIds.insert(dialog.id).inserted else { continue }
+                let record = NotificationCenterPolicy.scriptDialogRecord(
+                    nextId: nextNotificationId(),
+                    nowMs: nowMs,
+                    objectId: dialog.objectId.uuidString,
+                    objectName: dialog.objectName,
+                    ownerName: dialog.ownerName,
+                    message: dialog.message,
+                    channel: dialog.channel,
+                    receivedAt: receivedMs
+                )
+                notifications = NotificationCenterPolicy.add(record, to: notifications)
+                changed = true
+            }
+        #endif
+        if changed {
+            persistNotifications()
+        }
+    }
+
+    func recordSimulatorAlert(
+        message: String,
+        modal: Bool = false,
+        senderName: String = "",
+        senderId: String? = nil,
+        senderIsObject: Bool = false
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        guard let record = NotificationCenterPolicy.alertRecord(
+            nextId: nextNotificationId(),
+            nowMs: nowMs,
+            message: message,
+            modal: modal,
+            senderName: senderName,
+            senderId: senderId,
+            senderIsObject: senderIsObject
+        ) else { return }
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+    }
+
+    func recordWebLink(
+        objectName: String,
+        objectId: String,
+        message: String,
+        url: String,
+        presentModal: Bool = true
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let record = NotificationCenterPolicy.webLinkRecord(
+            nextId: nextNotificationId(),
+            nowMs: nowMs,
+            objectName: objectName,
+            objectId: objectId,
+            message: message,
+            url: url
+        )
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+        if presentModal && !notificationDoNotDisturb {
+            pendingWebLinkModal = record
+        }
+    }
+
+    func recordScriptPermission(
+        taskId: String,
+        itemId: String,
+        objectName: String,
+        objectOwner: String,
+        questions: Int,
+        receivedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let prompt = ScriptPermissionPrompt(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAtMs: receivedAtMs
+        )
+        if !pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+            pendingScriptPermissions.append(prompt)
+        }
+        let record = NotificationCenterPolicy.scriptPermissionRecord(
+            nextId: nextNotificationId(),
+            nowMs: nowMs,
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAt: receivedAtMs
+        )
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+    }
+
+    func answerScriptPermission(_ prompt: ScriptPermissionPrompt, grant: Bool) {
+        pendingScriptPermissions.removeAll { $0.id == prompt.id }
+        let summary = grant ? "Granted" : "Denied"
+        resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+    }
+
+    func markNotificationRead(id: String) {
+        notifications = NotificationCenterPolicy.markRead(id: id, in: notifications)
+        persistNotifications()
+    }
+
+    func markAllNotificationsRead() {
+        notifications = NotificationCenterPolicy.markAllRead(notifications)
+        persistNotifications()
+    }
+
+    func dismissNotification(id: String) {
+        notifications = NotificationCenterPolicy.dismiss(id: id, in: notifications)
+        persistNotifications()
+    }
+
+    func clearReadNotifications() {
+        notifications = NotificationCenterPolicy.clearRead(notifications)
+        persistNotifications()
+    }
+
+    func setNotificationDoNotDisturb(_ enabled: Bool) {
+        notificationDoNotDisturb = enabled
+        persistNotifications()
+    }
+
+    func markWebLinkOpened(id: String) {
+        notifications = NotificationCenterPolicy.markWebLinkOpened(id: id, in: notifications)
+        persistNotifications()
+    }
+
+    func resolveNotificationByReference(_ referenceId: String, status: NotificationStatus, summary: String) {
+        notifications = NotificationCenterPolicy.resolveByReference(
+            referenceId: referenceId,
+            status: status,
+            summary: summary,
+            in: notifications
+        )
+        persistNotifications()
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
         hasActiveSession = false
+        signedInAgentId = nil
+        signedInDisplayName = nil
+        expireAndResetNotificationsOnLogout()
         clearGroupChat()
         groupSnoozeAccount = nil
         groupSnoozes = [:]
