@@ -62,3 +62,12 @@ disconnect-banner reconnect; embedded engine BF-180-2
 still gates real hosting); G-543-2 Xcode/Appetize verdict.
 Policy only, UNVERIFIED-ON-APPLE. Base candidate post-U-67:
 password-optional/resolve contract in commonMain.
+
+Appetize 49151026050 on f73171ed completed/failure at step 8
+(SwiftPM), steps 9-16 skipped: sole cause was the two new
+login.password_optional / login.password_optional_hint keys
+shipping en-only, failing AppLocalizationTests en/fr/ja parity
+and LocalizationCatalogPolicyTests fr/ja coverage. Fixed by
+adding fr/ja localizations for both keys (catalog parity
+re-verified locally: every dotted key has non-empty en/fr/ja).
+Policy unchanged; G-543-2 re-verdict owed on the fix head.
