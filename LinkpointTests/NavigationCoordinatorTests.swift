@@ -25,6 +25,8 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     var namedRegionCalls: [(String, Float, Float, Float, String?)] = []
     var regionHandleCalls: [(UInt64, Float, Float, Float, String)] = []
     var cancelCalls = 0
+    var refreshCoreCalls = 0
+    var completedNotifications = 0
     var movements: [AutoPilotMovement] = []
     var lookAtYaws: [Float] = []
     var createdLandmarks: [(String, String)] = []
@@ -35,7 +37,10 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     var coreTeleportSession: TeleportSessionState?
 
     func currentTeleportSession() -> TeleportSessionState? { coreTeleportSession }
-    func refreshCoreTeleportSession() -> TeleportSessionState? { coreTeleportSession }
+    func refreshCoreTeleportSession() -> TeleportSessionState? {
+        refreshCoreCalls += 1
+        return coreTeleportSession
+    }
 
     func dispatchTeleportHome() -> Bool {
         homeCalls += 1
@@ -90,6 +95,10 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     func dispatchJoinGroup(groupId: UUID, name: String) -> Bool {
         joinedGroups.append((groupId, name))
         return true
+    }
+
+    func notifyTeleportCompleted() {
+        completedNotifications += 1
     }
 }
 
@@ -293,7 +302,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         }
         let stalled = engine.step(myPosition: (128, 128, 25), bodyYaw: 0)
         if case .stalled(let msg) = stalled {
-            XCTAssertTrue(msg.contains("stalled"))
+            XCTAssertTrue(msg.contains("unable to reach"))
         } else {
             XCTFail("Expected .stalled outcome, got \(stalled)")
         }
@@ -411,5 +420,89 @@ final class NavigationCoordinatorTests: XCTestCase {
             openEnrollment: true, membershipFee: 0, isMember: false
         )
         XCTAssertFalse(freeGroup.requiresFeeConfirmation)
+    }
+
+    // MARK: - Consolidated State: Completion Hook, CanGoBack/Forward, Epoch Guard & Foreground Polling
+
+    func testTeleportCompletionNotifiesDriverOnceAndUpdatesCanGoBackForward() {
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        XCTAssertFalse(coordinator.canGoBack)
+        XCTAssertFalse(coordinator.canGoForward)
+        XCTAssertEqual(driver.completedNotifications, 0)
+
+        coordinator.teleport(to: .namedRegion(regionName: "Morris", x: 128, y: 128, z: 25, gridHost: nil))
+        let attemptId = coordinator.teleportSession?.attemptId ?? 1
+
+        // Non-terminal update must not fire completion callback or mutate history.
+        coordinator.observeTeleportUpdate(TeleportSessionState(
+            destination: "Morris", regionName: "Morris", phase: .contacting, stepPercent: 40, attemptId: attemptId
+        ))
+        XCTAssertEqual(driver.completedNotifications, 0)
+        XCTAssertFalse(coordinator.canGoBack)
+
+        // Transition into .completed fires notifyTeleportCompleted() once and commits history.
+        let completed = TeleportSessionState(
+            destination: "Morris", regionName: "Morris", phase: .completed, stepPercent: 100, attemptId: attemptId
+        )
+        coordinator.observeTeleportUpdate(completed)
+        XCTAssertEqual(driver.completedNotifications, 1)
+        XCTAssertTrue(coordinator.canGoBack)
+        XCTAssertFalse(coordinator.canGoForward)
+
+        // Repeated .completed update must not double-notify.
+        coordinator.observeTeleportUpdate(completed)
+        XCTAssertEqual(driver.completedNotifications, 1)
+    }
+
+    func testFailTeleportAttemptHonorsEpochGuardAndPreservesHistory() {
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        coordinator.teleport(to: .namedRegion(regionName: "Morris", x: 128, y: 128, z: 25, gridHost: nil))
+        let firstAttemptId = coordinator.teleportSession?.attemptId ?? 1
+
+        coordinator.teleport(to: .namedRegion(regionName: "Sandbox", x: 64, y: 64, z: 25, gridHost: nil))
+        let secondAttemptId = coordinator.teleportSession?.attemptId ?? 2
+        XCTAssertGreaterThan(secondAttemptId, firstAttemptId)
+
+        // Stale async failure from attempt 1 must be ignored.
+        coordinator.failTeleportAttempt(attemptId: firstAttemptId, reason: "Stale slash failure")
+        XCTAssertEqual(coordinator.teleportSession?.attemptId, secondAttemptId)
+        XCTAssertEqual(coordinator.teleportSession?.phase, .initiating)
+
+        // Matching attempt failure transitions to .failed and does not corrupt history.
+        coordinator.failTeleportAttempt(attemptId: secondAttemptId, reason: "Region unreachable")
+        XCTAssertEqual(coordinator.teleportSession?.phase, .failed)
+        XCTAssertEqual(coordinator.teleportSession?.error, "Region unreachable")
+        XCTAssertFalse(coordinator.canGoBack)
+        XCTAssertEqual(driver.completedNotifications, 0)
+    }
+
+    func testBackgroundSuspendsTeleportObservationAndForegroundResumesSingleLoop() async {
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        // Start in background: launching a teleport must not poll while backgrounded.
+        coordinator.setForegroundActive(false)
+        coordinator.teleportHome()
+        let attemptId = coordinator.teleportSession?.attemptId ?? 1
+        driver.coreTeleportSession = TeleportSessionState(
+            destination: "Home", regionName: "Ahern", phase: .contacting, stepPercent: 50, attemptId: attemptId
+        )
+
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        XCTAssertEqual(driver.refreshCoreCalls, 0)
+
+        // Return to foreground: single 250ms polling task queries core and completes cleanly.
+        driver.coreTeleportSession = TeleportSessionState(
+            destination: "Home", regionName: "Ahern", phase: .completed, stepPercent: 100, attemptId: attemptId
+        )
+        coordinator.setForegroundActive(true)
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        XCTAssertEqual(driver.refreshCoreCalls, 1)
+        XCTAssertEqual(coordinator.teleportSession?.phase, .completed)
+        XCTAssertEqual(driver.completedNotifications, 1)
     }
 }

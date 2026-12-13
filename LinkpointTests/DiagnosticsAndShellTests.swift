@@ -255,7 +255,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "liquid_glass": ("Liquid Glass", true, 0xFF0E64F3, 0xFFFFFFFF),
             "liquid_glass_dark": ("Liquid Glass Dark", false, 0xFF0091FF, 0xFF000000),
         ]
-        XCTAssertEqual(Palettes.all.count, 51)
+        XCTAssertEqual(Palettes.all.count, 56)
         for (key, want) in d220 {
             let palette = Palettes.byKey(key)
             XCTAssertEqual(palette.key, key, "D220: \(key) missing")
@@ -273,15 +273,15 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(names.count, Set(names).count, "D220: duplicate display names")
 
         // Family partition per the design FAMILIES table (s500),
-        // as extended by mirror cycle 337 (10 new palettes).
+        // as extended by mirror cycle 337 (+10) and cycle 370 (+5).
         var counts: [PaletteFamily: Int] = [:]
         for palette in Palettes.all {
             counts[palette.family, default: 0] += 1
         }
-        XCTAssertEqual(counts[.terminalNeon], 16, "D220: Terminal & Neon")
-        XCTAssertEqual(counts[.consoleAmber], 12, "D220: Console & Amber")
-        XCTAssertEqual(counts[.metalJewel], 12, "D220: Metal & Jewel")
-        XCTAssertEqual(counts[.daylight], 11, "D220: Daylight")
+        XCTAssertEqual(counts[.terminalNeon], 17, "D220: Terminal & Neon")
+        XCTAssertEqual(counts[.consoleAmber], 13, "D220: Console & Amber")
+        XCTAssertEqual(counts[.metalJewel], 13, "D220: Metal & Jewel")
+        XCTAssertEqual(counts[.daylight], 13, "D220: Daylight")
         XCTAssertEqual(Palettes.byKey("metro_cyan").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("metro_zune").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("material_design_dark").family, .terminalNeon)
@@ -320,9 +320,9 @@ final class DiagnosticsAndShellTests: XCTestCase {
             "pipboy_manual": ("Pip-Boy Field Manual", true, 0xFF166B3B, 0xFFF5F2E6),
             "liquid_sky": ("Liquid Sky Daylight", true, 0xFF0E66D4, 0xFFF2F7FC),
         ]
-        XCTAssertEqual(Palettes.all.count, 51)
-        XCTAssertEqual(LayoutPacks.all.count, 12)
-        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 612)
+        XCTAssertEqual(Palettes.all.count, 56)
+        XCTAssertEqual(LayoutPacks.all.count, 17)
+        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 952)
         for (key, want) in newPalettes {
             let palette = Palettes.byKey(key)
             XCTAssertEqual(palette.key, key, "cycle 337: \(key) missing")
@@ -1038,6 +1038,24 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.25, unit: .multiplier), "1.25x")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(120_000, unit: .integer), "120000")
         XCTAssertEqual(AccessibleControlsDefaults.formatSliderValue(1.5, unit: .seconds), "1.5 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(0.0), "0.0 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(1.26), "1.3 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSeconds(2.7), "2.7 s")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(0.5, places: 3), "0.500")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(1.2346, places: 3), "1.235")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDegreesDecimal(60.0), "60.0°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatDegreesDecimal(45.3), "45.3°")
+        XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(128.4), "128 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(128.6), "129 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.0), "+0.00 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.25), "+0.25 m")
+        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(-0.15), "-0.15 m")
+        XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: nil), "Reduce motion")
+        XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: ""), "Reduce motion")
+        XCTAssertEqual(
+            AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: "Crossfades only"),
+            "Reduce motion, Crossfades only"
+        )
         XCTAssertEqual(AccessibleControlsDefaults.copyButtonLabel(subject: "login URL"), "Copy login URL")
         XCTAssertEqual(AccessibleControlsDefaults.copyButtonAnnouncement(subject: "login URL"), "Copied login URL")
         XCTAssertEqual(AccessibleControlsDefaults.errorBannerText("Network unavailable"), "Error: Network unavailable")
@@ -1214,9 +1232,9 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
         XCTAssertNotNil(info["UILaunchScreen"])
 
-        // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
-        XCTAssertEqual(LayoutPacks.all.count, 12)
-        XCTAssertEqual(Palettes.all.count, 51)
+        // Mirror Cycle 80/337/370 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
+        XCTAssertEqual(LayoutPacks.all.count, 17)
+        XCTAssertEqual(Palettes.all.count, 56)
         let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
         for reached in [false, true] {
             let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
@@ -1667,6 +1685,112 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(restored.panels["asset_upload"]?.open, true)
         XCTAssertEqual(restored.panels["asset_upload"]?.slot, .floating)
     }
+
+    func testRegistryAvailabilityMetadataAndGridConsoleFloatingDefault() {
+        XCTAssertEqual(LpLayoutModel.registry.count, 33)
+
+        let wiredDefs = LpLayoutModel.registry.filter { $0.availability.isWired }
+        let unavailableDefs = LpLayoutModel.registry.filter { !$0.availability.isWired }
+        XCTAssertEqual(wiredDefs.count, 33)
+        XCTAssertEqual(unavailableDefs.count, 0)
+
+        let expectedTier1Wired = [
+            "animation_override", "profile", "notices", "teleport", "objects", "parcel",
+            "mute_list", "grid_console", "area_search", "blacklist",
+            "poser", "photo_tools", "material_editor",
+        ]
+        for id in expectedTier1Wired {
+            let def = LpLayoutModel.def(id)
+            XCTAssertNotNil(def, "\(id) must exist in LpLayoutModel.registry")
+            XCTAssertEqual(def?.availability, .wired, "\(id) must be marked .wired")
+        }
+
+        // grid_console defaults to .floating (matching mute_list) so opening never no-ops.
+        XCTAssertEqual(LpLayoutModel.def("grid_console")?.defaultSlot, .floating)
+        let vp = LpViewport(widthPx: 1024, heightPx: 768)
+        let base = LpLayoutModel.defaultState("polished", viewport: vp)
+        let openedConsole = LpLayoutModel.openPanel(base, "grid_console")
+        XCTAssertEqual(openedConsole.panels["grid_console"]?.open, true)
+        XCTAssertEqual(openedConsole.panels["grid_console"]?.slot, .floating)
+        XCTAssertNotNil(openedConsole.panels["grid_console"]?.floatRectDp)
+
+        // All 6 newly wired Tier-1 panels open and close cleanly in the layout model.
+        for id in expectedTier1Wired {
+            let opened = LpLayoutModel.openPanel(base, id)
+            XCTAssertEqual(opened.panels[id]?.open, true, "\(id) should open")
+            XCTAssertNotEqual(opened.panels[id]?.slot, .hidden, "\(id) should not stay hidden on open")
+            let closed = LpLayoutModel.closePanel(opened, id)
+            XCTAssertEqual(closed.panels[id]?.open, false, "\(id) should close")
+            XCTAssertEqual(closed.panels[id]?.slot, .hidden, "\(id) should return to hidden on close")
+        }
+    }
+
+    #if !canImport(LinkpointCore)
+    @MainActor
+    func testDockedSessionHostPanelBuilderAndMenuParity() {
+        let session = ConnectedSession(
+            agentId: "00000000-0000-0000-0000-000000000001",
+            sessionId: "00000000-0000-0000-0000-000000000002",
+            displayName: "Test Resident",
+            regionName: "Sandbox"
+        )
+        let builders = DockedSessionHost.panelBuilders(session: session)
+
+        // Strict parity: every .wired registry entry has a builder; no .unavailable entry does.
+        for def in LpLayoutModel.registry {
+            if def.availability.isWired {
+                XCTAssertNotNil(
+                    builders[def.id],
+                    "Wired registry panel \(def.id) is missing a builder in DockedSessionHost.panelBuilders(session:)")
+            } else {
+                XCTAssertNil(
+                    builders[def.id],
+                    "Unavailable registry panel \(def.id) should not register a builder until marked .wired")
+            }
+        }
+
+        let vp = LpViewport(widthPx: 1024, heightPx: 768)
+        let window = DockedSessionWindow(
+            initialState: LpLayoutModel.defaultState("polished", viewport: vp),
+            panelBuilders: builders
+        )
+
+        let launcherSet = Set(window.panelLauncherEntries())
+        let legacySet = Set(window.legacyStripIds)
+
+        // Zero duplicates between PANELS and MORE · LEGACY, and every registry panel appears in one.
+        XCTAssertTrue(
+            launcherSet.isDisjoint(with: legacySet),
+            "PANELS and MORE · LEGACY must be disjoint: overlap=\(launcherSet.intersection(legacySet))")
+
+        let allVisibleInMenus = launcherSet.union(legacySet)
+        for def in LpLayoutModel.registry {
+            XCTAssertTrue(
+                allVisibleInMenus.contains(def.id),
+                "Registry panel \(def.id) disappeared from both PANELS and MORE · LEGACY")
+        }
+
+        // All 6 Tier-1 panels are wired, in PANELS, and open/close cleanly.
+        let tier1Ids = [
+            "animation_override", "profile", "notices", "teleport", "objects", "parcel",
+        ]
+        for id in tier1Ids {
+            XCTAssertTrue(launcherSet.contains(id), "\(id) should be offered in PANELS")
+            XCTAssertTrue(window.hasBuilder(for: id), "\(id) should have a builder")
+            window.raisePanel(id)
+            XCTAssertEqual(window.state.panels[id]?.open, true, "\(id) should open via raisePanel")
+            window.closePanel(id)
+            XCTAssertEqual(window.state.panels[id]?.open, false, "\(id) should close via closePanel")
+        }
+
+        // Every unavailable panel appears in MORE · LEGACY without a builder and renders safely if requested.
+        for def in LpLayoutModel.registry where !def.availability.isWired {
+            XCTAssertTrue(legacySet.contains(def.id), "\(def.id) should appear in MORE · LEGACY")
+            XCTAssertFalse(window.hasBuilder(for: def.id), "\(def.id) should not have a builder")
+            _ = window.panelView(id: def.id)
+        }
+    }
+    #endif
 
     // MARK: - Equatable Theme & LinkpointThemeCache
 

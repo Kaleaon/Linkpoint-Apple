@@ -1,54 +1,75 @@
 // WorldMapView.swift — Touch-first World Map, MapTabView mode switcher,
-// and Places / Events / Groups directory search & inspector sheets.
+// and Landmarks, Destination Guide, and Teleport History map hub sections.
 //
-// Backed by `NavigationCoordinator`, `MapTileLoader`, and
-// `MapSearchTeleportPolicy`. Respects 44 pt minimum tap targets, safe
-// areas, Dynamic Type, VoiceOver labels, and foreground-only tile fetches.
+// Backed by `NavigationCoordinator`, `MapTileLoader`, `TeleportStore`,
+// `CommerceInventoryStore`, and `MapSearchTeleportPolicy`. Respects 44 pt
+// minimum tap targets, safe areas, Dynamic Type, VoiceOver labels, and
+// foreground-only tile fetches.
 
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
 
-/// Mode switch for the `.map` tab: World Map vs live Minimap.
+/// Mode switch for the `.map` tab: World Map, Minimap, Landmarks,
+/// Destination Guide, and Teleport History.
 enum MapTabMode: String, CaseIterable, Identifiable {
     case worldMap = "World Map"
     case minimap = "Minimap"
+    case landmarks = "Landmarks"
+    case destinations = "Destinations"
+    case history = "History"
 
     var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .worldMap: return "map"
+        case .minimap: return "location.north.circle"
+        case .landmarks: return "mappin.and.ellipse"
+        case .destinations: return "sparkles"
+        case .history: return "clock.arrow.circlepath"
+        }
+    }
 }
 
-/// Top-level `.map` tab surface hosting both the touch-first World Map
-/// and the live Minimap strip behind a segmented mode switcher, plus a
-/// Search button opening the Places / Events / Groups directory sheet.
+/// Top-level `.map` tab surface hosting World Map, Minimap, Landmarks,
+/// Destination Guide, and Teleport History behind a touch-friendly mode
+/// switcher, plus a Search button opening the unified `GridSearchView`.
 struct MapTabView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
 
     @State private var mode: MapTabMode = .worldMap
     @State private var showingSearch = false
 
+    private var activeGridKey: String {
+        let tileGrid = teleportStore.worldMapTileStore.currentGridKey
+        return tileGrid.isEmpty ? lifecycleStore.lastGridKey : tileGrid
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Picker("Map mode", selection: $mode) {
-                        ForEach(MapTabMode.allCases) { item in
-                            Text(item.rawValue).tag(item)
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(MapTabMode.allCases) { item in
+                                modeButton(for: item)
+                            }
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Map view mode")
 
                     Button {
                         showingSearch = true
                     } label: {
                         Label("Search", systemImage: "magnifyingglass")
-                            .frame(minHeight: 44)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Search places, events, and groups")
+                    .accessibilityLabel("Search places, people, events, and groups")
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 8)
@@ -60,6 +81,12 @@ struct MapTabView: View {
                     WorldMapView(onOpenSearch: { showingSearch = true })
                 case .minimap:
                     MinimapView(isStandaloneSheet: false)
+                case .landmarks:
+                    MapLandmarksSectionView()
+                case .destinations:
+                    MapDestinationGuideSectionView(gridKey: activeGridKey)
+                case .history:
+                    MapTeleportHistorySectionView()
                 }
             }
             .linkpointScreenSurface()
@@ -69,16 +96,44 @@ struct MapTabView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .frame(minWidth: 44, minHeight: 44)
                 }
             }
             .sheet(isPresented: $showingSearch) {
-                DirectorySearchSheet()
-                    .environment(bridge)
-                    .environmentObject(navigation)
+                GridSearchView()
                     .linkpointScreenSurface()
             }
         }
         .teleportProgressOverlay()
+    }
+
+    @ViewBuilder
+    private func modeButton(for item: MapTabMode) -> some View {
+        let isSelected = mode == item
+        if isSelected {
+            Button {
+                mode = item
+            } label: {
+                Label(item.rawValue, systemImage: item.systemImage)
+                    .linkpointFont(.subheadline)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityLabel("\(item.rawValue) view")
+            .accessibilityAddTraits(.isSelected)
+        } else {
+            Button {
+                mode = item
+            } label: {
+                Label(item.rawValue, systemImage: item.systemImage)
+                    .linkpointFont(.subheadline)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("\(item.rawValue) view")
+        }
     }
 }
 
@@ -86,7 +141,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
 
@@ -133,7 +188,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoBack)
+                .disabled(!navigation.canGoBack)
                 .accessibilityLabel("Teleport back to previous location")
 
                 Button {
@@ -143,7 +198,7 @@ struct WorldMapView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!navigation.teleportHistory.canGoForward)
+                .disabled(!navigation.canGoForward)
                 .accessibilityLabel("Teleport forward to next location")
 
                 Button {
@@ -156,7 +211,7 @@ struct WorldMapView: View {
                 .accessibilityLabel("Center map on current region")
 
                 Button {
-                    navigation.worldMapViewport = navigation.worldMapViewport.zoomOut()
+                    navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 0.8)
                 } label: {
                     Image(systemName: "minus.magnifyingglass")
                         .frame(minWidth: 44, minHeight: 44)
@@ -165,7 +220,7 @@ struct WorldMapView: View {
                 .accessibilityLabel("Zoom out world map")
 
                 Button {
-                    navigation.worldMapViewport = navigation.worldMapViewport.zoomIn()
+                    navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 1.25)
                 } label: {
                     Image(systemName: "plus.magnifyingglass")
                         .frame(minWidth: 44, minHeight: 44)
@@ -199,91 +254,9 @@ struct WorldMapView: View {
 
             ZStack {
                 Self.waterColor
-
-                // Grid-aware tiles & region cells
-                ForEach(render.minX...render.maxX, id: \.self) { gx in
-                    ForEach(render.minY...render.maxY, id: \.self) { gy in
-                        let origin = viewport.gridToScreen(
-                            gridX: Float(gx),
-                            gridY: Float(gy + 1),
-                            width: width,
-                            height: height
-                        )
-                        let key = "\(gx),\(gy)"
-                        let block = navigation.mapBlocks[key]
-
-                        ZStack(alignment: .bottomLeading) {
-                            #if canImport(UIKit)
-                            if let server = navigation.mapServerURL,
-                               let uiImage = navigation.tileLoader.cachedImage(
-                                   x: gx, y: gy, mapServerURL: server, zoomLevel: 1
-                               ) {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .interpolation(.medium)
-                                    .frame(width: tileSize, height: tileSize)
-                            } else if block != nil {
-                                Color.teal.opacity(0.35)
-                            } else {
-                                Self.waterColor
-                            }
-                            #else
-                            Self.waterColor
-                            #endif
-
-                            if let block, !block.name.isEmpty {
-                                Text(block.name)
-                                    .linkpointFont(.caption2)
-                                    .lineLimit(1)
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 2)
-                                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
-                                    .padding(3)
-                            }
-                        }
-                        .frame(width: tileSize, height: tileSize)
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
-                        .position(
-                            x: CGFloat(origin.x) + tileSize / 2,
-                            y: CGFloat(origin.y) + tileSize / 2
-                        )
-                    }
-                }
-
-                // Current self position pin
-                if let snapshot = bridge.minimapSnapshot,
-                   snapshot.regionHandle != 0,
-                   let selfPos = snapshot.selfPosition {
-                    let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
-                    let pos = viewport.gridToScreen(
-                        gridX: Float(grid.x) + Float(selfPos.x / 256.0),
-                        gridY: Float(grid.y) + Float(selfPos.y / 256.0),
-                        width: width,
-                        height: height
-                    )
-                    Circle()
-                        .fill(Color.yellow)
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
-                        .position(x: CGFloat(pos.x), y: CGFloat(pos.y))
-                        .accessibilityHidden(true)
-                }
-
-                // Selected tap indicator
-                if let tap = navigation.selectedMapTap {
-                    let pos = viewport.gridToScreen(
-                        gridX: Float(tap.gridX) + Float(tap.localX) / 256.0,
-                        gridY: Float(tap.gridY) + Float(tap.localY) / 256.0,
-                        width: width,
-                        height: height
-                    )
-                    Circle()
-                        .stroke(Color.red, lineWidth: 2.5)
-                        .frame(width: 18, height: 18)
-                        .position(x: CGFloat(pos.x), y: CGFloat(pos.y))
-                        .accessibilityHidden(true)
-                }
+                tileGrid(viewport: viewport, render: render, tileSize: tileSize, width: width, height: height)
+                selfPin(viewport: viewport, width: width, height: height)
+                tapPin(viewport: viewport, width: width, height: height)
             }
             .clipped()
             .contentShape(Rectangle())
@@ -292,9 +265,9 @@ struct WorldMapView: View {
                     .onChanged { value in
                         let base = dragStartViewport ?? navigation.worldMapViewport
                         if dragStartViewport == nil { dragStartViewport = base }
-                        navigation.worldMapViewport = base.panned(
-                            deltaX: Float(value.translation.width),
-                            deltaY: Float(value.translation.height)
+                        navigation.worldMapViewport = base.panByPoints(
+                            panX: Float(value.translation.width),
+                            panY: Float(value.translation.height)
                         )
                     }
                     .onEnded { _ in
@@ -339,21 +312,147 @@ struct WorldMapView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    @ViewBuilder
+    private func tileGrid(viewport: WorldMapViewport, render: GridBounds,
+                          tileSize: CGFloat, width: Float, height: Float) -> some View {
+        ForEach(render.minX...render.maxX, id: \.self) { gx in
+            ForEach(render.minY...render.maxY, id: \.self) { gy in
+                tileCell(gx: gx, gy: gy, viewport: viewport,
+                         tileSize: tileSize, width: width, height: height)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tileCell(gx: Int, gy: Int, viewport: WorldMapViewport,
+                          tileSize: CGFloat, width: Float, height: Float) -> some View {
+        let origin = viewport.gridToScreen(
+            worldX: Float(gx), worldY: Float(gy + 1), width: width, height: height
+        )
+        let block = navigation.mapBlocks["\(gx),\(gy)"]
+        ZStack(alignment: .bottomLeading) {
+            #if canImport(UIKit)
+            if let server = navigation.mapServerURL,
+               let uiImage = navigation.tileLoader.cachedImage(
+                   x: gx, y: gy, mapServerURL: server, zoomLevel: 1
+               ) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .interpolation(.medium)
+                    .frame(width: tileSize, height: tileSize)
+            } else if block != nil {
+                Color.teal.opacity(0.35)
+            } else {
+                Self.waterColor
+            }
+            #else
+            Self.waterColor
+            #endif
+
+            if let block, !block.name.isEmpty {
+                Text(block.name)
+                    .linkpointFont(.caption2)
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+                    .padding(3)
+            }
+        }
+        .frame(width: tileSize, height: tileSize)
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+        .position(
+            x: CGFloat(origin.0) + tileSize / 2,
+            y: CGFloat(origin.1) + tileSize / 2
+        )
+    }
+
+    @ViewBuilder
+    private func selfPin(viewport: WorldMapViewport, width: Float, height: Float) -> some View {
+        if let snapshot = teleportStore.minimapSnapshot,
+           snapshot.regionHandle != 0,
+           let selfPos = snapshot.selfPosition {
+            let grid = MinimapGeometry.regionGridXY(handle: snapshot.regionHandle)
+            let pos = viewport.gridToScreen(
+                worldX: Float(grid.x) + Float(selfPos.x / 256.0),
+                worldY: Float(grid.y) + Float(selfPos.y / 256.0),
+                width: width, height: height
+            )
+            Circle()
+                .fill(Color.yellow)
+                .frame(width: 12, height: 12)
+                .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func tapWorldPoint(_ tap: MapTapResult) -> (Float, Float) {
+        switch tap {
+        case .onlineRegion(let gx, let gy, let localX, let localY, _, _, _):
+            return (Float(gx) + localX / 256.0, Float(gy) + localY / 256.0)
+        case .offlineWater(let gx, let gy):
+            return (Float(gx) + 0.5, Float(gy) + 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private func tapPin(viewport: WorldMapViewport, width: Float, height: Float) -> some View {
+        if let tap = navigation.selectedMapTap {
+            let point = tapWorldPoint(tap)
+            let pos = viewport.gridToScreen(
+                worldX: point.0, worldY: point.1, width: width, height: height
+            )
+            Circle()
+                .stroke(Color.red, lineWidth: 2.5)
+                .frame(width: 18, height: 18)
+                .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
+                .accessibilityHidden(true)
+        }
+    }
+
     private var worldMapAccessibilitySummary: String {
         var parts = ["World map"]
-        if let region = bridge.minimapSnapshot?.regionName {
+        if let region = teleportStore.minimapSnapshot?.regionName {
             parts.append("current region \(region)")
         }
         if let tap = navigation.selectedMapTap {
-            let name = tap.block?.name ?? "grid \(tap.gridX), \(tap.gridY)"
-            parts.append("selected \(name) at \(tap.localX), \(tap.localY)")
+            switch tap {
+            case .onlineRegion(_, _, let localX, let localY, let name, _, _):
+                parts.append("selected \(name) at \(Int(localX)), \(Int(localY))")
+            case .offlineWater(let gx, let gy):
+                parts.append("selected offline water at grid \(gx), \(gy)")
+            }
         }
         return parts.joined(separator: ". ")
     }
 
     private func selectedRegionCard(_ tap: MapTapResult) -> some View {
-        let regionName = tap.block?.name ?? "Grid (\(tap.gridX), \(tap.gridY))"
-        let rating = tap.block.map { MapSearchTeleportPolicy.ratingName(access: $0.access) }
+        let regionName: String
+        let coordsText: String
+        let rating: String?
+        let agents: Int?
+        let teleportTarget: TeleportTarget?
+        switch tap {
+        case .onlineRegion(let gx, let gy, let localX, let localY, let name, let access, let handle):
+            regionName = name
+            coordsText = "(\(Int(localX)), \(Int(localY)), 25)"
+            rating = MapSearchTeleportPolicy.ratingName(access: access)
+            agents = navigation.mapBlocks["\(gx),\(gy)"]?.agents
+            teleportTarget = name.isEmpty
+                ? TeleportTarget.regionHandle(
+                    handle: handle, x: localX, y: localY, z: 25,
+                    label: "Grid (\(gx), \(gy))")
+                : TeleportTarget.namedRegion(
+                    regionName: name, x: localX, y: localY, z: 25, gridHost: nil)
+        case .offlineWater(let gx, let gy):
+            regionName = "Grid (\(gx), \(gy))"
+            coordsText = "Offline / water"
+            rating = nil
+            agents = nil
+            teleportTarget = nil
+        }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -361,7 +460,7 @@ struct WorldMapView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     HStack(spacing: 8) {
-                        Text("(\(tap.localX), \(tap.localY), 25)")
+                        Text(coordsText)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let rating {
@@ -371,7 +470,7 @@ struct WorldMapView: View {
                                 .padding(.vertical, 2)
                                 .background(.quaternary, in: Capsule())
                         }
-                        if let agents = tap.block?.agents, agents > 0 {
+                        if let agents, agents > 0 {
                             Text("\(agents) online")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
@@ -380,28 +479,14 @@ struct WorldMapView: View {
                 }
                 Spacer()
                 Button("Teleport") {
-                    if let name = tap.block?.name, !name.isEmpty {
-                        navigation.teleport(to: .namedRegion(
-                            regionName: name,
-                            x: Float(tap.localX),
-                            y: Float(tap.localY),
-                            z: 25,
-                            gridHost: nil
-                        ))
-                    } else {
-                        let handle = MapSearchTeleportPolicy.regionHandle(gridX: tap.gridX, gridY: tap.gridY)
-                        navigation.teleport(to: .regionHandle(
-                            handle: handle,
-                            x: Float(tap.localX),
-                            y: Float(tap.localY),
-                            z: 25,
-                            label: regionName
-                        ))
+                    if let teleportTarget {
+                        navigation.teleport(to: teleportTarget)
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
                 .frame(minHeight: 44)
+                .disabled(teleportTarget == nil)
                 .accessibilityLabel("Teleport to \(regionName)")
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
@@ -418,7 +503,7 @@ struct WorldMapView: View {
         HStack(spacing: 8) {
             TextField("Region/128/128/25 or SLurl", text: $slurlInput)
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -438,366 +523,340 @@ struct WorldMapView: View {
     }
 }
 
-// MARK: - Directory Search & Inspectors (Places, Events, Groups)
+// MARK: - Map Hub Sections (Landmarks, Destination Guide, Teleport History)
 
-struct DirectorySearchSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+/// Landmarks browser and one-tap landmark creation inside `MapTabView`,
+/// backed by `CommerceInventoryStore` without altering `TextModeView` or
+/// `InventoryView` landmark workflows.
+struct MapLandmarksSectionView: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @EnvironmentObject private var navigation: NavigationCoordinator
-    @Environment(\.dismiss) private var dismiss
+
+    @State private var landmarkName = ""
+    @State private var landmarkDescription = ""
+    @State private var statusMessage: String?
+
+    private var landmarks: [TextModeLandmark] {
+        commerceInventoryStore.landmarks()
+    }
+
+    private var defaultLandmarkName: String {
+        switch lifecycleStore.state {
+        case .connected(let session):
+            if let region = session.regionName, !region.isEmpty {
+                return region
+            }
+        case .disconnected(let disconnected):
+            if let region = disconnected.session.regionName, !region.isEmpty {
+                return region
+            }
+        default:
+            break
+        }
+        if case .onlineRegion(_, _, _, _, let regionName, _, _) = navigation.selectedMapTap,
+           !regionName.isEmpty {
+            return regionName
+        }
+        return "Current Location"
+    }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                Picker("Category", selection: $navigation.searchCategory) {
-                    ForEach(DirectorySearchCategory.allCases) { category in
-                        Text(category.rawValue).tag(category)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .accessibilityLabel("Directory search category")
+        List {
+            Section("Create Landmark Here") {
+                TextField("Landmark name (default: \(defaultLandmarkName))", text: $landmarkName)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Landmark name")
 
-                HStack(spacing: 8) {
-                    TextField("Search \(navigation.searchCategory.rawValue.lowercased())…", text: $navigation.searchQuery)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                        .padding(.horizontal, 12)
+                TextField("Description (optional)", text: $landmarkDescription)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Landmark description")
+
+                Button {
+                    let trimmedName = landmarkName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let targetName = trimmedName.isEmpty ? defaultLandmarkName : trimmedName
+                    let trimmedDesc = landmarkDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let created = commerceInventoryStore.createLandmark(
+                        name: targetName,
+                        description: trimmedDesc
+                    )
+                    if created {
+                        statusMessage = "Created landmark \"\(targetName)\"."
+                        landmarkName = ""
+                        landmarkDescription = ""
+                    } else {
+                        statusMessage = "Unable to create landmark right now. Connect to a region first."
+                    }
+                } label: {
+                    Label("Create Landmark Here", systemImage: "mappin.and.ellipse")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Create landmark at current location")
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Saved Landmarks (\(landmarks.count))") {
+                if landmarks.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No landmarks saved yet.")
+                            .linkpointFont(.headline)
+                        Text("Create a landmark here or fetch your Landmarks folder in Inventory.")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
+                } else {
+                    ForEach(landmarks) { landmark in
+                        HStack(spacing: 12) {
+                            Image(systemName: "mappin.circle.fill")
+                                .foregroundStyle(.tint)
+                                .accessibilityHidden(true)
+                            Text(landmark.name)
+                                .linkpointFont(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Teleport") {
+                                commerceInventoryStore.teleportToLandmark(id: landmark.id)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityLabel("Teleport to landmark \(landmark.name)")
+                        }
                         .frame(minHeight: 44)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Search query")
-                }
-                .padding(.horizontal)
-
-                List {
-                    switch navigation.searchCategory {
-                    case .places:
-                        placesSection
-                    case .events:
-                        eventsSection
-                    case .groups:
-                        groupsSection
                     }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .linkpointFormSurface()
+    }
+}
+
+/// Grid-aware Destination Guide inside `MapTabView`.
+/// Second Life destinations are shown only on Second Life grids (`agni`/`aditi`);
+/// OpenSim, Local Region, and custom grids show an honest empty state and never
+/// emit hardcoded Second Life URLs.
+struct MapDestinationGuideSectionView: View {
+    @EnvironmentObject private var navigation: NavigationCoordinator
+
+    let gridKey: String
+    var customCatalog: [DestinationGuideItem] = []
+
+    @State private var selectedCategory: String = "All"
+
+    private var isSupported: Bool {
+        DestinationGuideCatalog.isSupported(gridKey: gridKey, customCatalog: customCatalog)
+    }
+
+    private var allDestinations: [DestinationGuideItem] {
+        DestinationGuideCatalog.destinations(forGridKey: gridKey, customCatalog: customCatalog)
+    }
+
+    private var categories: [String] {
+        ["All"] + DestinationGuideCatalog.categories(forGridKey: gridKey, customCatalog: customCatalog)
+    }
+
+    private var filteredDestinations: [DestinationGuideItem] {
+        guard selectedCategory != "All" else { return allDestinations }
+        return allDestinations.filter { $0.category == selectedCategory }
+    }
+
+    var body: some View {
+        if !isSupported || allDestinations.isEmpty {
+            VStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .linkpointFont(.largeTitle)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("Destination Guide Unavailable")
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+                Text("No destination guide catalog is configured for this grid. Use Search or enter a region SLurl on the World Map.")
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding()
+            .accessibilityElement(children: .combine)
+        } else {
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(categories, id: \.self) { category in
+                            categoryChip(category)
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                }
+
+                Divider()
+
+                List(filteredDestinations) { destination in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(destination.name)
+                                    .linkpointFont(.headline)
+                                Text(destination.category)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(destination.maturity)
+                                .linkpointFont(.caption2)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.quaternary, in: Capsule())
+                        }
+
+                        if !destination.summary.isEmpty {
+                            Text(destination.summary)
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        HStack {
+                            Spacer()
+                            Button("Teleport") {
+                                if let parsed = destination.parsedDestination {
+                                    navigation.teleportToSlurl(parsed)
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .disabled(destination.parsedDestination == nil)
+                            .accessibilityLabel("Teleport to \(destination.name)")
+                        }
+                    }
+                    .padding(.vertical, 4)
                 }
                 .listStyle(.insetGrouped)
                 .linkpointFormSurface()
             }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Directory Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .sheet(item: $navigation.activeInspector) { target in
-                switch target {
-                case .place(let place):
-                    PlaceInspectorSheet(place: place)
-                        .environmentObject(navigation)
-                        .environment(bridge)
-                        .linkpointScreenSurface()
-                case .event(let event):
-                    EventInspectorSheet(event: event)
-                        .environmentObject(navigation)
-                        .environment(bridge)
-                        .linkpointScreenSurface()
-                case .group(let group):
-                    GroupInspectorSheet(group: group)
-                        .environmentObject(navigation)
-                        .environment(bridge)
-                        .linkpointScreenSurface()
-                }
-            }
-        }
-        .teleportProgressOverlay()
-    }
-
-    private var filteredPlaces: [DirectoryPlaceItem] {
-        let q = navigation.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return navigation.placeResults }
-        return navigation.placeResults.filter {
-            $0.name.localizedCaseInsensitiveContains(q) || $0.simName.localizedCaseInsensitiveContains(q)
-        }
-    }
-
-    private var filteredEvents: [DirectoryEventItem] {
-        let q = navigation.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return navigation.eventResults }
-        return navigation.eventResults.filter {
-            $0.name.localizedCaseInsensitiveContains(q) || $0.simName.localizedCaseInsensitiveContains(q)
-        }
-    }
-
-    private var filteredGroups: [DirectoryGroupItem] {
-        let q = navigation.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return navigation.groupResults }
-        return navigation.groupResults.filter {
-            $0.name.localizedCaseInsensitiveContains(q) || $0.charter.localizedCaseInsensitiveContains(q)
         }
     }
 
     @ViewBuilder
-    private var placesSection: some View {
-        if filteredPlaces.isEmpty {
-            Text("No places found.")
-                .foregroundStyle(.secondary)
-        } else {
-            ForEach(filteredPlaces) { place in
-                Button {
-                    navigation.activeInspector = .place(place)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(place.name)
-                            .linkpointFont(.headline)
-                        HStack(spacing: 8) {
-                            Text(place.simName.isEmpty ? "Unknown region" : place.simName)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(MapSearchTeleportPolicy.ratingName(access: place.coords.access))
-                                .linkpointFont(.caption2)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(.quaternary, in: Capsule())
-                        }
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
-                }
-                .accessibilityLabel("\(place.name), \(place.simName), \(MapSearchTeleportPolicy.ratingName(access: place.coords.access))")
+    private func categoryChip(_ category: String) -> some View {
+        if selectedCategory == category {
+            Button(category) {
+                selectedCategory = category
             }
-        }
-    }
-
-    @ViewBuilder
-    private var eventsSection: some View {
-        if filteredEvents.isEmpty {
-            Text("No events found.")
-                .foregroundStyle(.secondary)
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: 44)
+            .accessibilityLabel("\(category) category")
+            .accessibilityAddTraits(.isSelected)
         } else {
-            ForEach(filteredEvents) { event in
-                Button {
-                    navigation.activeInspector = .event(event)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(event.name)
-                            .linkpointFont(.headline)
-                        Text("\(event.dateString) · \(event.simName)")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
-                }
-                .accessibilityLabel("\(event.name), \(event.dateString), \(event.simName)")
+            Button(category) {
+                selectedCategory = category
             }
-        }
-    }
-
-    @ViewBuilder
-    private var groupsSection: some View {
-        if filteredGroups.isEmpty {
-            Text("No groups found.")
-                .foregroundStyle(.secondary)
-        } else {
-            ForEach(filteredGroups) { group in
-                Button {
-                    navigation.activeInspector = .group(group)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(group.name)
-                            .linkpointFont(.headline)
-                        Text("\(group.memberCount) members\(group.membershipFee > 0 ? " · L$\(group.membershipFee)" : " · Free")")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
-                }
-                .accessibilityLabel("\(group.name), \(group.memberCount) members")
-            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .accessibilityLabel("\(category) category")
         }
     }
 }
 
-struct PlaceInspectorSheet: View {
+/// Browsable Teleport History inside `MapTabView`, backed by
+/// `NavigationCoordinator.teleportHistory` Back/Forward controls and stacks so
+/// residents can revisit any recently visited location in one tap.
+struct MapTeleportHistorySectionView: View {
     @EnvironmentObject private var navigation: NavigationCoordinator
-    @Environment(\.dismiss) private var dismiss
-    let place: DirectoryPlaceItem
 
-    var body: some View {
-        let coords = place.coords
-        NavigationStack {
-            Form {
-                Section("Place") {
-                    Text(place.name)
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h2)
-                    if !place.description.isEmpty {
-                        Text(place.description).linkpointFont(.body)
-                    }
-                    LabeledContent("Region", value: place.simName.isEmpty ? "Unknown" : place.simName)
-                    LabeledContent("Maturity", value: MapSearchTeleportPolicy.ratingName(access: coords.access))
-                    if coords.hasGlobalCoords {
-                        LabeledContent("Coordinates", value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))")
-                    }
-                    LabeledContent("Area", value: "\(place.area) m²")
-                    LabeledContent("Traffic", value: "\(Int(place.dwell.rounded()))")
-                    if place.salePrice > 0 {
-                        LabeledContent("For Sale", value: "L$ \(place.salePrice)")
-                    }
-                }
-                if let err = navigation.inspectorError {
-                    Section {
-                        Text(err).foregroundStyle(.red)
-                    }
-                }
-                Section {
-                    Button("Teleport to Place") {
-                        navigation.teleportFromInspector(
-                            name: place.name,
-                            simName: place.simName,
-                            coords: coords
-                        )
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityLabel("Teleport to \(place.name)")
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Place Info")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .teleportProgressOverlay()
+    private var historyEntries: [TeleportHistoryEntry] {
+        Array(navigation.teleportHistory.backStack.reversed())
+            + navigation.teleportHistory.forwardStack
     }
-}
-
-struct EventInspectorSheet: View {
-    @EnvironmentObject private var navigation: NavigationCoordinator
-    @Environment(\.dismiss) private var dismiss
-    let event: DirectoryEventItem
 
     var body: some View {
-        let coords = event.coords
-        NavigationStack {
-            Form {
-                Section("Event") {
-                    Text(event.name)
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h2)
-                    if !event.description.isEmpty {
-                        Text(event.description).linkpointFont(.body)
+        List {
+            Section("Quick Navigation") {
+                HStack(spacing: 12) {
+                    Button {
+                        navigation.teleportBack()
+                    } label: {
+                        Label("Back", systemImage: "chevron.backward")
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    LabeledContent("Category", value: event.category)
-                    LabeledContent("When", value: event.dateString)
-                    LabeledContent("Duration", value: "\(event.durationMinutes) min")
-                    LabeledContent("Cover", value: event.coverCharge > 0 ? "L$ \(event.coverCharge)" : "Free")
-                    LabeledContent("Region", value: event.simName.isEmpty ? "Unknown" : event.simName)
-                    LabeledContent("Maturity", value: MapSearchTeleportPolicy.ratingName(access: coords.access))
-                }
-                if let err = navigation.inspectorError {
-                    Section {
-                        Text(err).foregroundStyle(.red)
-                    }
-                }
-                Section {
-                    Button("Teleport to Event") {
-                        navigation.teleportFromInspector(
-                            name: event.name,
-                            simName: event.simName,
-                            coords: coords
-                        )
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityLabel("Teleport to \(event.name)")
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Event Info")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .teleportProgressOverlay()
-    }
-}
+                    .buttonStyle(.bordered)
+                    .disabled(!navigation.teleportHistory.canGoBack)
+                    .accessibilityLabel("Teleport back")
 
-struct GroupInspectorSheet: View {
-    @EnvironmentObject private var navigation: NavigationCoordinator
-    @Environment(\.dismiss) private var dismiss
-    let group: DirectoryGroupItem
-    @State private var showingFeeConfirm = false
+                    Button {
+                        navigation.teleportForward()
+                    } label: {
+                        Label("Forward", systemImage: "chevron.forward")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!navigation.teleportHistory.canGoForward)
+                    .accessibilityLabel("Teleport forward")
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            }
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Group") {
-                    Text(group.name)
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h2)
-                    if !group.charter.isEmpty {
-                        Text(group.charter).linkpointFont(.body)
-                    }
-                    LabeledContent("Members", value: "\(group.memberCount)")
-                    LabeledContent("Enrollment", value: group.openEnrollment ? "Open" : "Invite only")
-                    LabeledContent("Fee", value: group.membershipFee > 0 ? "L$ \(group.membershipFee)" : "Free")
-                }
-                if let err = navigation.inspectorError {
-                    Section {
-                        Text(err).foregroundStyle(.red)
-                    }
-                }
-                Section {
-                    if group.isMember {
-                        Label("Member", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Button(group.openEnrollment ? "Join Group" : "Invite Only") {
-                            if group.requiresFeeConfirmation {
-                                showingFeeConfirm = true
+            Section("Visited Locations") {
+                if !historyEntries.isEmpty {
+                    ForEach(Array(historyEntries.enumerated()), id: \.offset) { _, entry in
+                        Button {
+                            if entry.regionHandle != 0 {
+                                navigation.teleport(to: .regionHandle(
+                                    handle: UInt64(bitPattern: entry.regionHandle),
+                                    x: entry.x,
+                                    y: entry.y,
+                                    z: entry.z,
+                                    label: entry.regionName
+                                ))
                             } else {
-                                _ = navigation.joinGroup(group)
+                                navigation.teleport(to: .namedRegion(
+                                    regionName: entry.regionName,
+                                    x: entry.x,
+                                    y: entry.y,
+                                    z: entry.z
+                                ))
                             }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.regionName)
+                                        .linkpointFont(.headline)
+                                        .foregroundStyle(.primary)
+                                    Text("(\(Int(entry.x)), \(Int(entry.y)), \(Int(entry.z)))")
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .frame(minHeight: 44)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .disabled(!group.openEnrollment)
-                        .accessibilityLabel(group.openEnrollment ? "Join \(group.name)" : "\(group.name) is invite only")
+                        .accessibilityLabel(
+                            "Teleport to \(entry.regionName) at \(Int(entry.x)), \(Int(entry.y)), \(Int(entry.z))"
+                        )
                     }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No teleport history yet.")
+                            .linkpointFont(.headline)
+                        Text("Regions you visit during this session will appear here for one-tap return.")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Group Info")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .confirmationDialog(
-                "Join \(group.name) for L$\(group.membershipFee)?",
-                isPresented: $showingFeeConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Pay L$\(group.membershipFee) and Join") {
-                    _ = navigation.joinGroup(group)
-                }
-                Button("Cancel", role: .cancel) {}
             }
         }
-        .teleportProgressOverlay()
+        .listStyle(.insetGrouped)
+        .linkpointFormSurface()
     }
 }

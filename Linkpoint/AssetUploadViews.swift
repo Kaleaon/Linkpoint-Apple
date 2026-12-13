@@ -31,7 +31,8 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct AssetUploadView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     @State private var kind: UploadAssetKind = .mesh
     @State private var fileName: String?
@@ -103,8 +104,11 @@ struct AssetUploadView: View {
                             .accessibilityIdentifier("upload_status_notice")
                     }
                     if let errorText {
-                        AccessibleStatusBanner(errorText, role: .error, font: .body)
-                            .accessibilityIdentifier("upload_error_text")
+                        ActionErrorBanner(
+                            message: errorText,
+                            onDismiss: { self.errorText = nil },
+                            messageAccessibilityIdentifier: "upload_error_text"
+                        )
                     }
                 }
                 .padding(16)
@@ -119,18 +123,37 @@ struct AssetUploadView: View {
         )
         .accessibilityIdentifier("asset_upload_screen")
         .sheet(isPresented: $showPhotoPicker) {
-            PhotoPickerView { data, fileName in
-                loadFile(data: data, fileName: fileName)
-            }
+            PhotoPickerView(
+                onPick: { data, fileName in
+                    errorText = nil
+                    loadFile(data: data, fileName: fileName)
+                },
+                onError: { message in
+                    errorText = message
+                }
+            )
         }
         .sheet(isPresented: $showDocumentPicker) {
-            DocumentPickerView { data, fileName in
-                loadFile(data: data, fileName: fileName)
-            }
+            DocumentPickerView(
+                onPick: { data, fileName in
+                    errorText = nil
+                    loadFile(data: data, fileName: fileName)
+                },
+                onError: { message in
+                    errorText = message
+                }
+            )
         }
         .sheet(isPresented: $showGlbSaver) {
             if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
-                GlbSaverView(data: glb, fileName: "\(mesh.conversionResult?.modelName ?? "model").glb")
+                GlbSaverView(
+                    data: glb,
+                    fileName: "\(mesh.conversionResult?.modelName ?? "model").glb",
+                    onError: { message in
+                        showGlbSaver = false
+                        errorText = message
+                    }
+                )
             }
         }
     }
@@ -174,10 +197,10 @@ struct AssetUploadView: View {
 
     private var capabilityPill: some View {
         HStack(spacing: 6) {
-            Image(systemName: bridge.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(bridge.hasUploadCapability ? .green : .orange)
+            Image(systemName: commerceInventoryStore.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(commerceInventoryStore.hasUploadCapability ? .green : .orange)
                 .accessibilityHidden(true)
-            Text(bridge.hasUploadCapability
+            Text(commerceInventoryStore.hasUploadCapability
                  ? "Grid upload capability available"
                  : "This region does not advertise NewFileAgentInventory — uploads are disabled")
                 .linkpointFont(.callout)
@@ -206,8 +229,12 @@ struct AssetUploadView: View {
     private var kindHint: some View {
         VStack(alignment: .leading, spacing: 2) {
             AccessibleSectionHeader(kind.title)
-            Text(kind.extensionsLabel).linkpointFont(.subheadline).foregroundStyle(.secondary)
-            Text(kind.hint).linkpointFont(.callout).foregroundStyle(.secondary)
+            Text(kind.extensionsLabel)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(kind.hint)
+                .linkpointFont(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -247,20 +274,32 @@ struct AssetUploadView: View {
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader("Next-owner permissions")
-            AccessibleSwitchRow(title: "Modify", isOn: $permModify)
-                .accessibilityIdentifier("upload_perm_modify")
-            AccessibleSwitchRow(title: "Copy", isOn: $permCopy)
-                .accessibilityIdentifier("upload_perm_copy")
-            AccessibleSwitchRow(title: "Transfer", isOn: $permTransfer)
-                .accessibilityIdentifier("upload_perm_transfer")
+            AccessibleSwitchRow(
+                title: "Modify",
+                isOn: $permModify,
+                accessibilityIdentifier: "upload_perm_modify"
+            )
+            AccessibleSwitchRow(
+                title: "Copy",
+                isOn: $permCopy,
+                accessibilityIdentifier: "upload_perm_copy"
+            )
+            AccessibleSwitchRow(
+                title: "Transfer",
+                isOn: $permTransfer,
+                accessibilityIdentifier: "upload_perm_transfer"
+            )
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader("Destination folder")
-            AccessibleSwitchRow(title: "Use current folder", isOn: $useCurrentFolder)
-                .accessibilityIdentifier("upload_folder_current")
+            AccessibleSwitchRow(
+                title: "Use current folder",
+                isOn: $useCurrentFolder,
+                accessibilityIdentifier: "upload_folder_current"
+            )
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
                     .linkpointFont(.callout)
@@ -275,7 +314,7 @@ struct AssetUploadView: View {
             Button("Upload (\(costLabel))") { Task { await runUpload() } }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .disabled(!payloadReady || uploading || !bridge.hasUploadCapability)
+                .disabled(!payloadReady || uploading || !commerceInventoryStore.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
             if uploading {
                 AccessibleLoadingRow("Uploading asset…", font: .footnote)
@@ -363,7 +402,7 @@ struct AssetUploadView: View {
         // warned the await was a no-op). The hoist itself stays: inside
         // Task.detached the access is nonisolated and the compiler rejects
         // it (Appetize run 134).
-        let gltfCache = bridge.backgroundCacheEngine?.gltfAssets
+        let gltfCache = renderingSettingsStore.backgroundCacheEngine?.gltfAssets
         do {
             let prepared = try await Task.detached {
                 try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
@@ -395,7 +434,7 @@ struct AssetUploadView: View {
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
             let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
-            let assetId = try await bridge.uploadAsset(
+            let assetId = try await commerceInventoryStore.uploadAsset(
                 kind: kind,
                 name: String(nameText.prefix(63)),
                 description: String(descriptionText.prefix(127)),
@@ -626,6 +665,7 @@ struct UploadReceiptsCard: View {
                             valueToCopy: receipt.assetId.uuidString
                         )
                         .controlSize(.small)
+                        .accessibilityLabel("Copy UUID for \(receipt.name)")
                         .accessibilityIdentifier("upload_copy_uuid_\(receipt.assetId.uuidString)")
                     }
                 }
@@ -640,6 +680,7 @@ struct UploadReceiptsCard: View {
 
 struct PhotoPickerView: UIViewControllerRepresentable {
     let onPick: (Data, String) -> Void
+    var onError: (String) -> Void = { _ in }
 
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var config = PHPickerConfiguration(photoLibrary: .shared())
@@ -652,19 +693,34 @@ struct PhotoPickerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
 
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
         let onPick: (Data, String) -> Void
-        init(onPick: @escaping (Data, String) -> Void) { self.onPick = onPick }
+        let onError: (String) -> Void
+        init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
+            self.onPick = onPick
+            self.onError = onError
+        }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             picker.dismiss(animated: true)
             guard let item = results.first else { return }
             let provider = item.itemProvider
             let fileName = provider.suggestedName ?? "image"
-            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick] data, _ in
-                guard let data else { return }
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick, onError] data, error in
+                if let error {
+                    DispatchQueue.main.async {
+                        onError("Could not read selected photo \"\(fileName)\": \(error.localizedDescription)")
+                    }
+                    return
+                }
+                guard let data else {
+                    DispatchQueue.main.async {
+                        onError("Could not read selected photo \"\(fileName)\": no image data was returned.")
+                    }
+                    return
+                }
                 DispatchQueue.main.async { onPick(data, fileName) }
             }
         }
@@ -673,6 +729,7 @@ struct PhotoPickerView: UIViewControllerRepresentable {
 
 struct DocumentPickerView: UIViewControllerRepresentable {
     let onPick: (Data, String) -> Void
+    var onError: (String) -> Void = { _ in }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let types: [UTType] = [.data, .item]
@@ -684,16 +741,25 @@ struct DocumentPickerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         let onPick: (Data, String) -> Void
-        init(onPick: @escaping (Data, String) -> Void) { self.onPick = onPick }
+        let onError: (String) -> Void
+        init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
+            self.onPick = onPick
+            self.onError = onError
+        }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let url = urls.first,
-                  let data = try? Data(contentsOf: url) else { return }
-            onPick(data, url.lastPathComponent)
+            guard let url = urls.first else { return }
+            let fileName = url.lastPathComponent
+            do {
+                let data = try Data(contentsOf: url)
+                onPick(data, fileName)
+            } catch {
+                onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+            }
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}
@@ -703,13 +769,24 @@ struct DocumentPickerView: UIViewControllerRepresentable {
 struct GlbSaverView: UIViewControllerRepresentable {
     let data: Data
     let fileName: String
+    var onError: (String) -> Void = { _ in }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        try? data.write(to: tmp)
-        let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
-        picker.delegate = context.coordinator
-        return picker
+        do {
+            try data.write(to: tmp)
+            let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
+            picker.delegate = context.coordinator
+            return picker
+        } catch {
+            let message = "Could not prepare \"\(fileName)\" for export: \(error.localizedDescription)"
+            DispatchQueue.main.async { [onError] in
+                onError(message)
+            }
+            let fallback = UIDocumentPickerViewController(forExporting: [], asCopy: true)
+            fallback.delegate = context.coordinator
+            return fallback
+        }
     }
 
     func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}

@@ -57,40 +57,93 @@ import SwiftUI
 /// serial form (the format owner is the trunk's
 /// `AoCodec`; this enum owns only the file location).
 enum ClientAoFile {
+    /// Canonical lowercase category under `Application Support/linkpoint/`.
+    static let category = "client-ao"
+    /// Legacy uppercase folder name under `Application Support/Linkpoint/`.
     static let folderName = "ClientAo"
     static let fileName = "ao_profile.txt"
 
-    /// The account's ClientAo directory. Nil when the
-    /// account is nil (signed out) — the shell writes
-    /// nothing then.
+    static func makeStore(
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) -> AccountFileStore {
+        AccountFileStore(
+            category: category,
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: rootDirectory,
+            fileManager: fileManager
+        )
+    }
+
+    /// The account's canonical client-ao directory:
+    /// `Application Support/linkpoint/client-ao/<sanitizedAccount>/`.
+    /// Nil when the account is nil or empty (signed out) — the shell
+    /// writes nothing then.
     static func directory(for account: String?) -> URL? {
+        directory(for: account, rootDirectory: nil)
+    }
+
+    /// Canonical client-ao directory with an optional injected root directory
+    /// (used by unit tests instead of `Application Support`).
+    static func directory(
+        for account: String?,
+        rootDirectory: URL?,
+        fileManager: FileManager = .default
+    ) -> URL? {
         guard let account, !account.isEmpty else { return nil }
-        guard let base = FileManager.default.urls(
+        return makeStore(rootDirectory: rootDirectory, fileManager: fileManager)
+            .directory(account: account)
+    }
+
+    /// The canonical profile file for an account. Nil when signed out.
+    static func fileURL(for account: String?) -> URL? {
+        fileURL(for: account, rootDirectory: nil)
+    }
+
+    /// Canonical profile file URL with an optional injected root directory.
+    static func fileURL(
+        for account: String?,
+        rootDirectory: URL?,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard let account, !account.isEmpty else { return nil }
+        return makeStore(rootDirectory: rootDirectory, fileManager: fileManager)
+            .fileURL(fileName: fileName, account: account)
+    }
+
+    /// Legacy uppercase directory (`Linkpoint/ClientAo/<sanitizedAccount>/`)
+    /// checked as a read fallback so existing user profiles survive migration.
+    static func legacyDirectory(
+        for account: String?,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard let account, !account.isEmpty else { return nil }
+        let base = rootDirectory ?? fileManager.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else { return nil }
+        ).first
+        guard let base else { return nil }
         return base
             .appendingPathComponent("Linkpoint", isDirectory: true)
             .appendingPathComponent(folderName, isDirectory: true)
             .appendingPathComponent(sanitizeAccount(account), isDirectory: true)
     }
 
-    /// The profile file for an account. Nil when signed
-    /// out.
-    static func fileURL(for account: String?) -> URL? {
-        guard let dir = directory(for: account) else { return nil }
-        return dir.appendingPathComponent(fileName)
+    /// Legacy uppercase profile file URL (`Linkpoint/ClientAo/<sanitizedAccount>/ao_profile.txt`).
+    static func legacyFileURL(
+        for account: String?,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        legacyDirectory(for: account, rootDirectory: rootDirectory, fileManager: fileManager)?
+            .appendingPathComponent(fileName, isDirectory: false)
     }
 
-    /// The shared sanitizer, ported from the macOS leg's
-    /// `MacAoSetFile.sanitizedAccount` rule onto the iOS
-    /// precedent (`CameraPresetStore.sanitize`,
-    /// `CameraPresetStore.swift`): letters / digits /
-    /// `-_.` survive, anything else becomes `_`. This is
-    /// what stops an account name like `../../x` from
-    /// escaping the account directory.
+    /// The shared sanitizer via `AccountFileStore`: letters / digits /
+    /// `-_.` survive, anything else becomes `_`. This is what stops an
+    /// account name like `../../x` from escaping the account directory.
     static func sanitizeAccount(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        AccountFileStore.sanitize(raw, policy: .preserveUnderscoreRuns)
     }
 }
 
@@ -116,9 +169,19 @@ final class ClientAoStore: ObservableObject {
     /// account.
     @Published private(set) var lastError: String?
 
-    init(account: String? = nil) {
+    private let store: AccountFileStore
+    private let fileManager: FileManager
+
+    init(
+        account: String? = nil,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
+        let store = ClientAoFile.makeStore(rootDirectory: rootDirectory, fileManager: fileManager)
+        self.store = store
+        self.fileManager = fileManager
         self.account = account
-        self.profile = Self.loadProfile(account: account)
+        self.profile = Self.loadProfile(account: account, store: store, fileManager: fileManager)
     }
 
     /// Point the store at another account (called when
@@ -130,7 +193,7 @@ final class ClientAoStore: ObservableObject {
     func setAccount(_ account: String?) {
         guard account != self.account else { return }
         self.account = account
-        profile = Self.loadProfile(account: account)
+        profile = Self.loadProfile(account: account, store: store, fileManager: fileManager)
         lastError = nil
     }
 
@@ -234,22 +297,35 @@ final class ClientAoStore: ObservableObject {
         update(.viewerDefaults)
     }
 
-    private static func loadProfile(account: String?) -> ClientAoProfile {
-        guard let url = ClientAoFile.fileURL(for: account) else {
+    private static func loadProfile(
+        account: String?,
+        store: AccountFileStore,
+        fileManager: FileManager
+    ) -> ClientAoProfile {
+        guard let account, !account.isEmpty else {
             return .viewerDefaults
         }
-        guard let raw = try? String(contentsOf: url, encoding: .utf8) else {
-            return .viewerDefaults
+        if let raw = store.loadString(fileName: ClientAoFile.fileName, account: account) {
+            return ClientAoCodec.decode(raw)
         }
-        return ClientAoCodec.decode(raw)
+        if let legacyURL = ClientAoFile.legacyFileURL(
+            for: account,
+            rootDirectory: store.rootDirectory,
+            fileManager: fileManager
+        ), let raw = try? String(contentsOf: legacyURL, encoding: .utf8) {
+            return ClientAoCodec.decode(raw)
+        }
+        return .viewerDefaults
     }
 
     private func save() {
-        guard let url = ClientAoFile.fileURL(for: account) else { return }
+        guard let account, !account.isEmpty else { return }
         do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try ClientAoCodec.encode(profile).write(to: url, atomically: true, encoding: .utf8)
+            try store.saveStringThrowing(
+                ClientAoCodec.encode(profile),
+                fileName: ClientAoFile.fileName,
+                account: account
+            )
             lastError = nil
         } catch {
             lastError = "Could not save the AO profile (\(error.localizedDescription))."

@@ -455,13 +455,14 @@ enum PaymentSubmissionResult {
 }
 
 /// Outcome of `SessionBridge.requestObjectPayPrice`. The base has
-/// no pay-price request verb yet (O-PAY-1), so today the only
-/// outcome is `.pendingCoreVerb` — the sheet shows the honest
-/// load-failed state with a retry, and the object presets stay
-/// hidden until the verb lands.
-enum PaymentPayPriceOutcome {
+/// no pay-price request verb yet (O-PAY-1), so today the outcome
+/// is `.pendingCoreVerb` — the sheet displays an unavailable notice
+/// with only a Close action (no dead-end Retry loop). `.loadFailed`
+/// represents a retryable transport/read failure once the verb lands.
+enum PaymentPayPriceOutcome: Equatable {
     case loaded(ObjectPayPrice)
     case pendingCoreVerb
+    case loadFailed(reason: String? = nil)
 }
 
 struct PaymentDraftEvaluation {
@@ -473,6 +474,30 @@ struct PaymentDraftEvaluation {
 /// Pure presentation & guardrail rules for `LindenPaymentView`,
 /// mirroring official viewer `llfloaterpay.cpp` / `llpayinfo.h`.
 enum LindenPaymentModalDefaults {
+    /// Presentation state for an object pay-price request, distinguishing
+    /// an unsupported capability (`.unavailable`, Close only) from a
+    /// retryable load error (`.loadFailed`, Close + Retry).
+    enum PaymentPayPricePresentation: Equatable {
+        case loaded(ObjectPayPrice)
+        case unavailable
+        case loadFailed
+
+        var showsRetryAction: Bool {
+            self == .loadFailed
+        }
+    }
+
+    static func payPricePresentation(for outcome: PaymentPayPriceOutcome) -> PaymentPayPricePresentation {
+        switch outcome {
+        case .loaded(let reply):
+            return .loaded(reply)
+        case .pendingCoreVerb:
+            return .unavailable
+        case .loadFailed:
+            return .loadFailed
+        }
+    }
+
     /// LindeX Buy L$ web portal — opened externally via `openURL`,
     /// never inside an in-app WKWebView.
     static let buyLindenUrl = URL(string: "https://secondlife.com/my/lindex/buy.php")!
@@ -589,14 +614,16 @@ private extension Array {
 /// confirmation review showing recipient name, object owner name,
 /// and exact L$ amount before transmitting `MoneyTransferRequest`.
 struct LindenPaymentView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     let target: PaymentTarget
     let onDismiss: () -> Void
 
     @State private var step: PaymentModalStep = .entry
     @State private var payPrice: ObjectPayPrice?
     @State private var loadingPayPrice = false
-    @State private var payPriceLoadFailed = false
+    @State private var payPricePresentation: LindenPaymentModalDefaults.PaymentPayPricePresentation?
     @State private var retryToken = 0
     @State private var selectedPreset: Int?
     @State private var customInput = ""
@@ -612,10 +639,10 @@ struct LindenPaymentView: View {
         LindenPaymentModalDefaults.evaluateDraft(
             selectedPreset: selectedPreset,
             customInput: customInput,
-            currentBalance: bridge.lindenBalance,
+            currentBalance: commerceInventoryStore.lindenBalance,
             isResident: target.isResident,
             targetId: target.targetId,
-            selfId: bridge.selfId,
+            selfId: lifecycleStore.selfId,
             payPrice: payPrice
         )
     }
@@ -637,7 +664,7 @@ struct LindenPaymentView: View {
         guard target.isResident == false else { return nil }
         // Nil when unknown — the view shows "—" and the submit
         // passes nil; never invent an owner name (O-PAY-2).
-        return bridge.paymentOwnerName(for: target)
+        return commerceInventoryStore.paymentOwnerName(for: target)
     }
 
     private var validationText: String? {
@@ -670,15 +697,15 @@ struct LindenPaymentView: View {
                                 Text("Your Balance")
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(bridge.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
+                                Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
                                     .linkpointFont(.headline)
                                     .accessibilityLabel(
-                                        bridge.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
+                                        commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
                                     )
                                     .accessibilityIdentifier("payment_current_balance")
                             }
                             Button("Refresh") {
-                                bridge.refreshLindenBalance()
+                                commerceInventoryStore.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -708,9 +735,23 @@ struct LindenPaymentView: View {
                         // + custom input stay HIDDEN (loading state).
                         AccessibleLoadingRow("Loading pay prices…")
                             .accessibilityIdentifier("payment_pay_price_loading")
-                    } else if target.isResident == false && payPriceLoadFailed && payPrice == nil {
+                    } else if target.isResident == false && payPricePresentation == .unavailable && payPrice == nil {
+                        // O-PAY-1: core has no pay-price request verb yet; hide Retry
+                        // so users are not trapped in a dead-end retry loop.
+                        Text(LocalizedStringKey("payment.object.unavailable"))
+                            .linkpointFont(.body)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("payment_object_unavailable_message")
+                        HStack {
+                            Spacer()
+                            Button("Close", action: onDismiss)
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        }
+                    } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
                         AccessibleStatusBanner(
-                            "The core has no pay-price request verb yet — the object’s prices cannot be read. Nothing was sent.",
+                            String(localized: "payment.object.load_failed", locale: locale),
                             role: .error,
                             font: .body
                         )
@@ -766,6 +807,7 @@ struct LindenPaymentView: View {
         .onChange(of: target) { _, _ in
             step = .entry
             payPrice = nil
+            payPricePresentation = nil
             selectedPreset = nil
             customInput = ""
             paymentNote = ""
@@ -892,8 +934,8 @@ struct LindenPaymentView: View {
                 )
                 confirmationRow(
                     label: "Balance After",
-                    value: bridge.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —",
-                    spokenValue: bridge.lindenBalance.map { "\($0 - confirmedAmount) Linden dollars" } ?? "Balance unavailable"
+                    value: commerceInventoryStore.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —",
+                    spokenValue: commerceInventoryStore.lindenBalance.map { "\($0 - confirmedAmount) Linden dollars" } ?? "Balance unavailable"
                 )
                 if target.isResident && !cleanNote.isEmpty {
                     confirmationRow(label: "Note", value: cleanNote)
@@ -949,30 +991,31 @@ struct LindenPaymentView: View {
     }
 
     private func load() {
-        bridge.refreshLindenBalance()
+        commerceInventoryStore.refreshLindenBalance()
         switch target {
         case .resident:
             loadingPayPrice = false
-            payPriceLoadFailed = false
+            payPricePresentation = nil
         case .inWorldObject:
             loadingPayPrice = true
-            payPriceLoadFailed = false
-            switch bridge.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId) {
+            payPricePresentation = nil
+            let outcome = commerceInventoryStore.requestObjectPayPrice(objectId: target.targetId, ownerId: target.ownerId)
+            let presentation = LindenPaymentModalDefaults.payPricePresentation(for: outcome)
+            payPricePresentation = presentation
+            loadingPayPrice = false
+            switch presentation {
             case .loaded(let reply):
                 payPrice = reply
-                loadingPayPrice = false
                 customInput = LindenPaymentModalDefaults.initialCustomInput(isResident: false, payPrice: reply)
                 selectedPreset = nil
-            case .pendingCoreVerb:
+            case .unavailable, .loadFailed:
                 payPrice = nil
-                loadingPayPrice = false
-                payPriceLoadFailed = true
             }
         }
     }
 
     private func confirmSend(amount: Int, note: String) {
-        let result = bridge.submitConfirmedPayment(
+        let result = commerceInventoryStore.submitConfirmedPayment(
             target: target,
             amount: amount,
             isResident: target.isResident,
@@ -989,7 +1032,8 @@ struct LindenPaymentView: View {
         case .disconnected:
             submitError = "Disconnected from simulator. Payment was not sent."
         case .transferGated:
-            submitError = "Live L$ transfers are Joe-gated — this payment was validated but NOT sent. Nothing moved."
+            // D77.5: live transfers are gated in this build.
+            submitError = String(localized: "payment.transfer.disabled", locale: locale)
         }
     }
 }
@@ -1002,7 +1046,7 @@ struct LindenPaymentView: View {
 /// target; notices with no target are rows, not buttons.
 struct BalanceAndPaymentsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
@@ -1025,7 +1069,7 @@ struct BalanceAndPaymentsView: View {
                 }
             }
         }
-        .onAppear { bridge.refreshLindenBalance() }
+        .onAppear { commerceInventoryStore.refreshLindenBalance() }
     }
 
     private var balanceContent: some View {
@@ -1037,18 +1081,19 @@ struct BalanceAndPaymentsView: View {
                                 Text(AppLocalization.string(.paymentBalanceCurrent, locale: locale))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(LindenPaymentModalDefaults.balancePillLabel(for: bridge.lindenBalance))
+                                Text(LindenPaymentModalDefaults.balancePillLabel(for: commerceInventoryStore.lindenBalance))
                                     .linkpointFont(.title3)
                                     .bold()
                                     .accessibilityIdentifier("balance_dialog_amount")
                             }
                             Spacer()
                             Button(AppLocalization.string(.paymentBalanceRefresh, locale: locale)) {
-                                bridge.refreshLindenBalance()
+                                commerceInventoryStore.refreshLindenBalance()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: 44)
+                            .accessibilityLabel("Refresh Linden dollar balance")
                             .accessibilityIdentifier("balance_dialog_refresh_button")
                         }
                         Button {
@@ -1069,13 +1114,13 @@ struct BalanceAndPaymentsView: View {
                         AppLocalization.string(
                             .paymentBalanceNoticesHeader,
                             locale: locale,
-                            placeholders: ["count": "\(bridge.paymentNotices.count)"]
+                            placeholders: ["count": "\(commerceInventoryStore.paymentNotices.count)"]
                         )
                     )
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
 
-                    if bridge.paymentNotices.isEmpty {
+                    if commerceInventoryStore.paymentNotices.isEmpty {
                         Text(AppLocalization.string(.paymentBalanceNoPayments, locale: locale))
                             .linkpointFont(.body)
                             .foregroundStyle(.secondary)
@@ -1083,7 +1128,7 @@ struct BalanceAndPaymentsView: View {
                             .accessibilityIdentifier("balance_dialog_empty_notices")
                     } else {
                         VStack(spacing: 8) {
-                            ForEach(bridge.paymentNotices) { notice in
+                            ForEach(commerceInventoryStore.paymentNotices) { notice in
                                 paymentNoticeRow(notice)
                             }
                         }
@@ -1165,10 +1210,12 @@ struct BalanceAndPaymentsView: View {
         }
         .padding(12)
         .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
         if let target = notice.paymentTarget {
             return AnyView(
                 Button { noticeTarget = target } label: { row }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Opens payment sheet for \(notice.targetName.isEmpty ? "this recipient" : notice.targetName)")
                     .accessibilityIdentifier("payment_notice_\(notice.id)")
             )
         }

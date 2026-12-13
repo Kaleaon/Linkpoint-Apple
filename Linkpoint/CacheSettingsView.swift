@@ -92,13 +92,13 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 /// an account is bound (D75.1).
 struct CacheSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
     @State private var confirmClearAll = false
 
-    private var overview: CacheOverview? { bridge.cacheOverview }
-    private var totalLimitMb: Int { bridge.cachePreferences.totalLimitMb }
-    private var isEnabled: Bool { bridge.cachePreferences.isEnabled }
+    private var overview: CacheOverview? { renderingSettingsStore.cacheOverview }
+    private var totalLimitMb: Int { renderingSettingsStore.cachePreferences.totalLimitMb }
+    private var isEnabled: Bool { renderingSettingsStore.cachePreferences.isEnabled }
 
     var body: some View {
         Form {
@@ -124,37 +124,28 @@ struct CacheSettingsView: View {
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Max Total")
-                            Spacer()
-                            Text(AssetCacheManager.formatMbBudget(sliderMb))
-                                .linkpointFont(.body, monospacedDigit: true)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { cacheSliderPosition(forMb: sliderMb) },
-                                set: { sliderMb = cacheSliderMb(forPosition: $0) }
-                            ),
-                            in: 0...1,
-                            onEditingChanged: { editing in
-                                if !editing { bridge.setCacheTotalLimitMb(sliderMb) }
-                            }
-                        )
-                        .accessibilityIdentifier("settings_cache_budget_slider")
-                        .accessibilityLabel("Maximum total cache size")
-                        .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
-                        .disabled(!bridge.cacheReady)
-                        Text("256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleLabeledSlider(
+                        label: "Max Total",
+                        value: Binding(
+                            get: { cacheSliderPosition(forMb: sliderMb) },
+                            set: { sliderMb = cacheSliderMb(forPosition: $0) }
+                        ),
+                        range: 0...1,
+                        summary: "256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.",
+                        enabled: renderingSettingsStore.cacheReady,
+                        accessibilityLabelOverride: "Maximum total cache size",
+                        accessibilityIdentifier: "settings_cache_budget_slider",
+                        onEditingChanged: { editing in
+                            if !editing { renderingSettingsStore.setCacheTotalLimitMb(sliderMb) }
+                        },
+                        formatValue: { _ in AssetCacheManager.formatMbBudget(sliderMb) }
+                    )
                     // Presets — the trunk's FlowRow of chips, as
                     // full-width rows of buttons (touch targets).
                     ForEach(cacheBudgetPresetsMb, id: \.mb) { preset in
                         Button {
                             sliderMb = preset.mb
-                            bridge.setCacheTotalLimitMb(preset.mb)
+                            renderingSettingsStore.setCacheTotalLimitMb(preset.mb)
                         } label: {
                             HStack {
                                 Text(preset.label)
@@ -165,21 +156,24 @@ struct CacheSettingsView: View {
                             }
                         }
                         .accessibilityIdentifier("settings_cache_preset_\(preset.mb)")
-                        .disabled(!bridge.cacheReady)
+                        .disabled(!renderingSettingsStore.cacheReady)
                     }
                     // Global enable / disable (iOS addition — the
                     // trunk has per-bucket toggles only; the global
                     // switch applies a 0-byte total limit).
-                    Toggle("Enable disk cache", isOn: Binding(
-                        get: { isEnabled },
-                        set: { bridge.setCacheEnabled($0) }
-                    ))
-                    .disabled(!bridge.cacheReady)
+                    AccessibleSwitchRow(
+                        title: "Enable disk cache",
+                        isOn: Binding(
+                            get: { isEnabled },
+                            set: { renderingSettingsStore.setCacheEnabled($0) }
+                        ),
+                        enabled: renderingSettingsStore.cacheReady
+                    )
                     Button("Clear All Caches") {
                         confirmClearAll = true
                     }
                     .accessibilityIdentifier("settings_cache_clear_all")
-                    .disabled(!bridge.cacheReady)
+                    .disabled(!renderingSettingsStore.cacheReady)
                     Text("Per-account cache in the iOS Caches directory — never backed up to iCloud, never shared with another account. Cached bytes are asset data only; no password, token, or session key is ever cached.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
@@ -196,17 +190,21 @@ struct CacheSettingsView: View {
                     ForEach(CacheBucket.allCases, id: \.self) { bucket in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Toggle(bucket.label, isOn: Binding(
-                                    get: { bridge.isCacheBucketEnabled(bucket) },
-                                    set: { bridge.setCacheBucketEnabled(bucket, enabled: $0) }
-                                ))
-                                .accessibilityIdentifier("settings_cache_toggle_\(bucket.dirName)")
-                                .disabled(!bridge.cacheReady)
+                                AccessibleInlineToggle(
+                                    title: bucket.label,
+                                    isOn: Binding(
+                                        get: { renderingSettingsStore.isCacheBucketEnabled(bucket) },
+                                        set: { renderingSettingsStore.setCacheBucketEnabled(bucket, enabled: $0) }
+                                    ),
+                                    accessibilityLabel: bucket.label,
+                                    enabled: renderingSettingsStore.cacheReady,
+                                    accessibilityIdentifier: "settings_cache_toggle_\(bucket.dirName)"
+                                )
                                 Button("Clear") {
-                                    bridge.clearCacheBucket(bucket)
+                                    renderingSettingsStore.clearCacheBucket(bucket)
                                 }
                                 .accessibilityIdentifier("settings_cache_clear_\(bucket.dirName)")
-                                .disabled(!bridge.cacheReady)
+                                .disabled(!renderingSettingsStore.cacheReady)
                             }
                             Text(bucket.description)
                                 .linkpointFont(.footnote)
@@ -227,14 +225,14 @@ struct CacheSettingsView: View {
             .linkpointFont(.body)
             .toolbar {
                 ToolbarItem(placement: embeddedInNavigationStack ? .confirmationAction : .topBarLeading) {
-                    Button("Refresh") { bridge.refreshCacheOverview() }
+                    Button("Refresh") { renderingSettingsStore.refreshCacheOverview() }
                         .accessibilityIdentifier("settings_cache_refresh")
-                        .disabled(!bridge.cacheReady)
+                        .disabled(!renderingSettingsStore.cacheReady)
                 }
             }
             .alert("Clear all caches?", isPresented: $confirmClearAll) {
                 Button("Clear All", role: .destructive) {
-                    bridge.clearAllCaches()
+                    renderingSettingsStore.clearAllCaches()
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
@@ -242,7 +240,7 @@ struct CacheSettingsView: View {
             }
             .onAppear {
                 sliderMb = totalLimitMb
-                bridge.refreshCacheOverview()
+                renderingSettingsStore.refreshCacheOverview()
             }
             .onChange(of: totalLimitMb) { _, newValue in
                 sliderMb = newValue

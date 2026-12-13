@@ -10,24 +10,28 @@
 import SwiftUI
 
 struct OutfitsView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     var body: some View {
-        OutfitsContentView(controller: bridge.wearablesController)
-            .environment(bridge)
+        OutfitsContentView(controller: commerceInventoryStore.wearablesController)
     }
 }
 
 private struct OutfitsContentView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @ObservedObject var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedOutfitFolder: InventoryFolderInfo?
     @State private var showingSaveOutfitAlert = false
     @State private var newOutfitName = ""
+    @State private var renamingOutfitFolder: InventoryFolderInfo?
+    @State private var renameOutfitText = ""
+    @State private var deletingOutfitFolder: InventoryFolderInfo?
+    @State private var showingShapeStudio = false
+    @State private var openShapeStudioInSaveAs = false
 
-    private var snapshot: InventorySnapshot { bridge.inventorySnapshot }
+    private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
     private var wornEntries: [WearableResolutionPolicy.Worn] { controller.wornSorted }
     private var attachments: [InventoryItemInfo] { controller.wornAttachments(in: snapshot) }
     private var outfits: [InventoryFolderInfo] { controller.myOutfitFolders(in: snapshot) }
@@ -48,6 +52,24 @@ private struct OutfitsContentView: View {
                         }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("outfits_capability_banner")
+                    }
+                }
+
+                if commerceInventoryStore.appearanceSyncState != .idle {
+                    Section {
+                        SsaAppearanceSyncBannerView(
+                            state: commerceInventoryStore.appearanceSyncState,
+                            onRetry: {
+                                Task { await commerceInventoryStore.retryLastAppearanceSync() }
+                            },
+                            onSaveAsNew: {
+                                openShapeStudioInSaveAs = true
+                                showingShapeStudio = true
+                            },
+                            onDismiss: {
+                                commerceInventoryStore.clearAppearanceSyncStatus()
+                            }
+                        )
                     }
                 }
 
@@ -79,6 +101,10 @@ private struct OutfitsContentView: View {
                             WornWearableRow(
                                 entry: entry,
                                 livePacketsAvailable: controller.supportsLiveWearablePackets,
+                                onEditShape: {
+                                    openShapeStudioInSaveAs = false
+                                    showingShapeStudio = true
+                                },
                                 onTakeOff: {
                                     Task {
                                         _ = await controller.takeOffWearable(slot: entry.slot)
@@ -133,6 +159,33 @@ private struct OutfitsContentView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    deletingOutfitFolder = folder
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                Button {
+                                    renameOutfitText = folder.name
+                                    renamingOutfitFolder = folder
+                                } label: {
+                                    Label("Rename", systemImage: "pencil")
+                                }
+                                .tint(.accentColor)
+                            }
+                            .contextMenu {
+                                Button {
+                                    renameOutfitText = folder.name
+                                    renamingOutfitFolder = folder
+                                } label: {
+                                    Label("Rename Outfit", systemImage: "pencil")
+                                }
+                                Button(role: .destructive) {
+                                    deletingOutfitFolder = folder
+                                } label: {
+                                    Label("Delete Outfit", systemImage: "trash")
+                                }
+                            }
                             .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
                         }
                     }
@@ -154,6 +207,20 @@ private struct OutfitsContentView: View {
                         ProgressView()
                             .accessibilityLabel("Updating outfit")
                     }
+                    Button {
+                        Task { _ = await commerceInventoryStore.requestManualRebake() }
+                    } label: {
+                        Text(String(localized: "settings_outfit_bom_dialogs_rebake"))
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(
+                        !SsaShapeSaveBakePolicy.rebakeEnabled(
+                            state: commerceInventoryStore.appearanceSyncState
+                        ) || !commerceInventoryStore.isConnected
+                    )
+                    .accessibilityLabel(String(localized: "settings_outfit_bom_dialogs_rebake"))
+                    .accessibilityIdentifier("outfits_rebake_button")
+
                     Button {
                         Task { await controller.refreshOutfitsInventory() }
                     } label: {
@@ -189,9 +256,22 @@ private struct OutfitsContentView: View {
                     onAdd: {
                         selectedOutfitFolder = nil
                         Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
+                    },
+                    onRename: {
+                        selectedOutfitFolder = nil
+                        renameOutfitText = folder.name
+                        renamingOutfitFolder = folder
+                    },
+                    onDelete: {
+                        selectedOutfitFolder = nil
+                        deletingOutfitFolder = folder
                     })
                 .linkpointScreenSurface()
                 .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showingShapeStudio) {
+                ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
+                    .environment(commerceInventoryStore)
             }
             .alert("Save Current Outfit", isPresented: $showingSaveOutfitAlert) {
                 TextField("Outfit name", text: $newOutfitName)
@@ -204,6 +284,71 @@ private struct OutfitsContentView: View {
             } message: {
                 Text("Creates a new folder in My Outfits with links to your currently worn items.")
             }
+            .alert(
+                "Rename Outfit",
+                isPresented: Binding(
+                    get: { renamingOutfitFolder != nil },
+                    set: { if !$0 { renamingOutfitFolder = nil } })
+            ) {
+                TextField("Outfit name", text: $renameOutfitText)
+                Button("Rename") {
+                    guard let folder = renamingOutfitFolder else { return }
+                    let trimmed = renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    renamingOutfitFolder = nil
+                    guard !trimmed.isEmpty else { return }
+                    commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: trimmed) { error in
+                        if let error {
+                            controller.recordNotice("Could not rename outfit: \(error.localizedDescription)")
+                        } else {
+                            controller.recordNotice("Renamed outfit to \"\(trimmed)\".")
+                            Task { await controller.refreshOutfitsInventory() }
+                        }
+                    }
+                }
+                .disabled(renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) { renamingOutfitFolder = nil }
+            } message: {
+                if let folder = renamingOutfitFolder {
+                    Text("Enter a new name for \"\(folder.name)\".")
+                }
+            }
+            .confirmationDialog(
+                "Delete Outfit",
+                isPresented: Binding(
+                    get: { deletingOutfitFolder != nil },
+                    set: { if !$0 { deletingOutfitFolder = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let folder = deletingOutfitFolder {
+                    Button("Move to Trash") {
+                        deletingOutfitFolder = nil
+                        commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { error in
+                            if let error {
+                                controller.recordNotice("Could not move outfit to Trash: \(error.localizedDescription)")
+                            } else {
+                                controller.recordNotice("Moved \"\(folder.name)\" to Trash.")
+                                Task { await controller.refreshOutfitsInventory() }
+                            }
+                        }
+                    }
+                    Button("Delete Permanently", role: .destructive) {
+                        deletingOutfitFolder = nil
+                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id) { error in
+                            if let error {
+                                controller.recordNotice("Could not delete outfit: \(error.localizedDescription)")
+                            } else {
+                                controller.recordNotice("Deleted outfit \"\(folder.name)\".")
+                                Task { await controller.refreshOutfitsInventory() }
+                            }
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) { deletingOutfitFolder = nil }
+            } message: {
+                if let folder = deletingOutfitFolder {
+                    Text("Choose whether to move \"\(folder.name)\" to Trash or delete it permanently.")
+                }
+            }
         }
     }
 }
@@ -211,11 +356,15 @@ private struct OutfitsContentView: View {
 private struct WornWearableRow: View {
     let entry: WearableResolutionPolicy.Worn
     let livePacketsAvailable: Bool
+    let onEditShape: () -> Void
     let onTakeOff: () -> Void
 
     private var isMandatory: Bool { entry.isMandatoryBodyPart }
+    private var chipActions: SsaShapeSaveBakePolicy.ChipActions {
+        SsaShapeSaveBakePolicy.chipActions(slotCode: entry.slot.code)
+    }
     private var canTakeOff: Bool {
-        AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
+        chipActions.takeOff && AgentWearablesFoundationPolicy.takeOffRowEnabled(isMandatory: isMandatory)
     }
 
     var body: some View {
@@ -225,7 +374,7 @@ private struct WornWearableRow: View {
                     Text(entry.slot.label)
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                     if isMandatory {
                         Text("Required")
                             .linkpointFont(.caption2)
@@ -255,25 +404,40 @@ private struct WornWearableRow: View {
                 .foregroundStyle(
                     isMandatory
                         ? Color.primary.opacity(AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
-                        : .secondary)
+                        : Color.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                onTakeOff()
-            } label: {
-                Text("Take Off")
-                    .linkpointFont(.subheadline)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .padding(.horizontal, 8)
+            if chipActions.editInShapeStudio {
+                Button {
+                    onEditShape()
+                } label: {
+                    Text("Edit")
+                        .linkpointFont(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Edit Shape in Shape Studio")
+                .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
+            } else {
+                Button {
+                    onTakeOff()
+                } label: {
+                    Text("Take Off")
+                        .linkpointFont(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canTakeOff)
+                .opacity(
+                    (!canTakeOff || !livePacketsAvailable)
+                        ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                        : 1.0)
+                .accessibilityLabel("Take off \(entry.slot.label)")
+                .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
-            .buttonStyle(.bordered)
-            .disabled(!canTakeOff)
-            .opacity(
-                (!canTakeOff || !livePacketsAvailable)
-                    ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                    : 1.0)
-            .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
         }
         .frame(minHeight: 44)
     }
@@ -321,6 +485,8 @@ private struct OutfitActionSheetView: View {
     let livePacketsAvailable: Bool
     let onReplace: () -> Void
     let onAdd: () -> Void
+    let onRename: () -> Void
+    let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -369,6 +535,24 @@ private struct OutfitActionSheetView: View {
                             ? 1.0
                             : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha)
                     .accessibilityIdentifier("outfits_sheet_add")
+                }
+
+                Section("Manage Folder") {
+                    Button {
+                        onRename()
+                    } label: {
+                        Label("Rename Outfit", systemImage: "pencil")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("outfits_sheet_rename")
+
+                    Button(role: .destructive) {
+                        onDelete()
+                    } label: {
+                        Label("Delete Outfit", systemImage: "trash")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("outfits_sheet_delete")
                 }
             }
             .linkpointFormSurface()

@@ -109,6 +109,8 @@ final class AccountFileStoreTests: XCTestCase {
 
     func testStoreSanitizersMatchDeclaredPolicies() {
         // Legacy stores preserve consecutive underscores.
+        XCTAssertEqual(AccessibilitySettingsStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(GroupSnoozeStore.sanitize("First  Last"), "First__Last")
         XCTAssertEqual(CameraPresetStore.sanitize("First  Last"), "First__Last")
         XCTAssertEqual(LanguagePreferenceStore.sanitize("First  Last"), "First__Last")
         XCTAssertEqual(AppearanceStore.sanitize("First  Last"), "First__Last")
@@ -118,6 +120,7 @@ final class AccountFileStoreTests: XCTestCase {
         XCTAssertEqual(MotionInterpolationStore.sanitize("First  Last"), "First__Last")
         XCTAssertEqual(RecordingConsentStore.sanitize("First  Last"), "First__Last")
         XCTAssertEqual(WaypointStore.sanitize("First  Last"), "First__Last")
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("First  Last"), "First__Last")
 
         // MacroScriptStore and DiagnosticsStore collapse consecutive underscores.
         XCTAssertEqual(MacroScriptStore.sanitize("First  Last"), "First_Last")
@@ -248,5 +251,67 @@ final class AccountFileStoreTests: XCTestCase {
             store.listFileNames(gridKey: grid, name: name),
             ["beta.director.json"]
         )
+    }
+
+    func testSingleSegmentAccountAndThrowingWrite() throws {
+        let store = AccountFileStore(
+            category: "client-ao",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let dir = store.directory(account: "../../Test  Resident")
+        let expectedDir = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("client-ao", isDirectory: true)
+            .appendingPathComponent(".._.._Test__Resident", isDirectory: true)
+        XCTAssertEqual(dir, expectedDir)
+
+        let url = store.fileURL(fileName: "ao_profile.txt", account: "../../Test  Resident")
+        XCTAssertEqual(url, expectedDir.appendingPathComponent("ao_profile.txt", isDirectory: false))
+
+        XCTAssertNil(store.loadString(fileName: "ao_profile.txt", account: "Test  Resident"))
+        try store.saveStringThrowing("v=1\nenabled=true\n", fileName: "ao_profile.txt", account: "Test  Resident")
+        XCTAssertEqual(
+            store.loadString(fileName: "ao_profile.txt", account: "Test  Resident"),
+            "v=1\nenabled=true\n"
+        )
+
+        // Writing under a non-directory root throws a real filesystem error.
+        let blockingFile = tempRoot.appendingPathComponent("not-a-directory", isDirectory: false)
+        try Data("block".utf8).write(to: blockingFile)
+        let failingStore = AccountFileStore(
+            category: "client-ao",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: blockingFile
+        )
+        XCTAssertThrowsError(
+            try failingStore.saveStringThrowing("v=1\n", fileName: "ao_profile.txt", account: "Test Resident")
+        )
+    }
+
+    func testEnsureDirectoryToleratesCaseDifferingExistingDirectory() throws {
+        // Legacy uppercase layout already on disk; the canonical
+        // lowercase save must land beside it, not throw EEXIST
+        // at the `linkpoint` component (Appetize 49083437416).
+        let legacy = tempRoot
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+            .appendingPathComponent("ClientAo", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        let store = AccountFileStore(category: "client-ao", rootDirectory: tempRoot)
+        try store.saveStringThrowing(
+            "v=1\n", fileName: "ao_profile.txt", account: "Legacy Resident"
+        )
+        XCTAssertEqual(
+            store.loadString(fileName: "ao_profile.txt", account: "Legacy Resident"),
+            "v=1\n"
+        )
+        // The save migrates the legacy folders to the canonical
+        // spelling, so the canonical path itself resolves.
+        let canonical = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("client-ao", isDirectory: true)
+            .appendingPathComponent("Legacy_Resident", isDirectory: true)
+            .appendingPathComponent("ao_profile.txt", isDirectory: false)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: canonical.path))
     }
 }

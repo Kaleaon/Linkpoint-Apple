@@ -52,7 +52,7 @@ struct ChatLogTextDocument: FileDocument {
 
 /// Searchable, per-account app-private chat & IM log history.
 struct ChatLogHistoryView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var allRecords: [ChatLogRecord] = []
@@ -93,14 +93,14 @@ struct ChatLogHistoryView: View {
     private var exportText: String {
         ChatLogStore.formatPlainTextExport(
             records: filteredChronological,
-            accountLabel: bridge.chatLogAccountLabel,
+            accountLabel: socialChatStore.chatLogAccountLabel,
             channelLabel: selectedChannelLabel)
     }
 
     /// The save filename (Android's rule verbatim: the account
     /// label with `[^A-Za-z0-9._-]` → `_`, blank → `"linkpoint"`).
     private var exportFileName: String {
-        let safe = bridge.chatLogAccountLabel
+        let safe = socialChatStore.chatLogAccountLabel
             .unicodeScalars
             .map { scalar -> Character in
                 let v = scalar.value
@@ -126,19 +126,16 @@ struct ChatLogHistoryView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 headerRow
-                Toggle(isOn: Binding(
-                    get: { bridge.chatLogsEnabled },
-                    set: { bridge.setChatLogsEnabled($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Record Local Chat, IMs & Group Chat")
-                        Text("Saved privately on this device per resident account")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("chat_logs_enable_switch")
-                .accessibilityLabel("Record Local Chat, IMs and Group Chat")
+                AccessibleSwitchRow(
+                    title: "Record Local Chat, IMs & Group Chat",
+                    isOn: Binding(
+                        get: { socialChatStore.chatLogsEnabled },
+                        set: { socialChatStore.setChatLogsEnabled($0) }
+                    ),
+                    summary: "Saved privately on this device per resident account",
+                    accessibilityLabelOverride: "Record Local Chat, IMs and Group Chat",
+                    accessibilityIdentifier: "chat_logs_enable_switch"
+                )
                 searchField
                 if channels.count > 1 {
                     channelChips
@@ -163,13 +160,13 @@ struct ChatLogHistoryView: View {
             }
             .alert("Clear Chat Logs?", isPresented: $confirmClear) {
                 Button("Clear", role: .destructive) {
-                    bridge.clearChatLogs()
+                    socialChatStore.clearChatLogs()
                     allRecords = []
                     statusMessage = "Cleared saved logs."
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Delete all stored local chat, IM, and group transcripts for \(bridge.chatLogAccountLabel)? This cannot be undone.")
+                Text("Delete all stored local chat, IM, and group transcripts for \(socialChatStore.chatLogAccountLabel)? This cannot be undone.")
             }
             .fileExporter(
                 isPresented: $showingSaveExporter,
@@ -188,7 +185,7 @@ struct ChatLogHistoryView: View {
         .accessibilityIdentifier("chat_log_history_sheet")
         .task {
             loading = true
-            allRecords = bridge.loadChatLogs()
+            allRecords = socialChatStore.loadChatLogs()
             loading = false
         }
     }
@@ -200,7 +197,7 @@ struct ChatLogHistoryView: View {
                 Text("Chat & IM Logs")
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
-                Text("\(bridge.chatLogAccountLabel) · \(allRecords.count) stored lines")
+                Text("\(socialChatStore.chatLogAccountLabel) · \(allRecords.count) stored lines")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -215,7 +212,7 @@ struct ChatLogHistoryView: View {
             ShareLink(
                 "Share",
                 item: exportText,
-                subject: Text("Linkpoint Chat Log — \(bridge.chatLogAccountLabel)")
+                subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)")
             )
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -291,7 +288,7 @@ struct ChatLogHistoryView: View {
                         Text(entry.senderName)
                             .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
-                            .foregroundStyle(entry.outgoing ? .accentColor : .primary)
+                            .foregroundStyle(entry.outgoing ? Color.accentColor : Color.primary)
                             .lineLimit(1)
                         Spacer()
                         Text("\(entry.channelLabel) · \(Self.rowDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(entry.timestampMs) / 1000)))")

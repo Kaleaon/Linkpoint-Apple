@@ -376,10 +376,14 @@ final class IndexedLRUCacheTests: XCTestCase {
         var storePerOpNs: [Int: Double] = [:]
         var baselinePerOpNs: [Int: Double] = [:]
 
+        // Best-of-3 (min) per size: a single 400-op wall-clock sample flakes
+        // under parallel runner load (57.7us/op observed vs a 31.2us threshold
+        // on an O(1) store); the min keeps the scaling guard honest, since a
+        // linear scan still regresses ~40x in its best sample.
         for n in sizes {
-            baselinePerOpNs[n] = measureLinearPoolHitNs(residentCount: n, ops: ops)
-            poolPerOpNs[n] = measureIndexedPoolOpsNs(residentCount: n, ops: ops)
-            storePerOpNs[n] = measureGpuStoreUploadNs(residentCount: n, ops: ops)
+            baselinePerOpNs[n] = (0..<3).map { _ in measureLinearPoolHitNs(residentCount: n, ops: ops) }.min() ?? 0
+            poolPerOpNs[n] = (0..<3).map { _ in measureIndexedPoolOpsNs(residentCount: n, ops: ops) }.min() ?? 0
+            storePerOpNs[n] = (0..<3).map { _ in measureGpuStoreUploadNs(residentCount: n, ops: ops) }.min() ?? 0
         }
 
         // Record before-and-after timings in test output for visibility.

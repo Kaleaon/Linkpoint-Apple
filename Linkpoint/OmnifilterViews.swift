@@ -37,7 +37,7 @@ import SwiftUI
 /// placeholder pattern as Camera and Text Mode.
 struct OmnifilterSettingsView: View {
     var embeddedInNavigationStack: Bool = false
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var tab: Tab = .rules
@@ -52,6 +52,7 @@ struct OmnifilterSettingsView: View {
     @State private var importBody = ""
     @State private var exportBody: String?
     @State private var cmdLineDraft: CmdLinePreferences?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private enum Tab: String, CaseIterable {
         case rules = "Rules"
@@ -107,10 +108,11 @@ struct OmnifilterSettingsView: View {
                 }
             }
             .onAppear {
-                if draft == nil { draft = bridge.omnifilterPreferences }
-                if cmdLineDraft == nil { cmdLineDraft = bridge.cmdLinePreferences }
-                bridge.refreshFilterLog()
+                if draft == nil { draft = socialChatStore.omnifilterPreferences }
+                if cmdLineDraft == nil { cmdLineDraft = socialChatStore.cmdLinePreferences }
+                socialChatStore.refreshFilterLog()
             }
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Rules tab
@@ -143,7 +145,7 @@ struct OmnifilterSettingsView: View {
                             var copy = draft
                             copy.enabled = newValue
                             self.draft = copy
-                            bridge.updateOmnifilterPreferences(copy)
+                            socialChatStore.updateOmnifilterPreferences(copy)
                         }
                     ),
                     summary: draft.enabled
@@ -156,6 +158,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Rules ship OFF. An auto-reply fires only on a rule you wrote or imported by hand — there is no suggested rule, no built-in rule, no rule imported silently.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -170,7 +173,7 @@ struct OmnifilterSettingsView: View {
                         self.draft = copy
                         selectedRuleName = nil
                         ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                        socialChatStore.updateOmnifilterPreferences(copy)
                     }
                 )) {
                     ForEach(draft.ruleSets) { set in
@@ -197,19 +200,28 @@ struct OmnifilterSettingsView: View {
                         self.draft = copy
                         newSetName = ""
                         errorText = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                        socialChatStore.updateOmnifilterPreferences(copy)
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(newSetName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if draft.selectedRuleSet != OmnifilterPreferences.defaultSetName {
-                    Button("Delete set '\(draft.selectedRuleSet)'", role: .destructive) {
-                        var copy = draft
-                        copy = copy.withoutRuleSet(draft.selectedRuleSet)
-                        self.draft = copy
-                        selectedRuleName = nil
-                        ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(copy)
+                    let setName = draft.selectedRuleSet
+                    Button("Delete set '\(setName)'", role: .destructive) {
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Delete rule set '\(setName)'?",
+                            message: "This permanently deletes the rule set '\(setName)' and every rule inside it.",
+                            confirmLabel: "Delete set",
+                            confirmAccessibilityLabel: "Delete rule set \(setName)",
+                            onConfirm: {
+                                guard var copy = self.draft else { return }
+                                copy = copy.withoutRuleSet(setName)
+                                self.draft = copy
+                                selectedRuleName = nil
+                                ruleDraft = nil
+                                socialChatStore.updateOmnifilterPreferences(copy)
+                            }
+                        )
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 } else {
@@ -235,18 +247,18 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("", isOn: Binding(
-                            get: { rule.enabled },
-                            set: { newValue in
-                                var copy = draft
-                                copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
-                                self.draft = copy
-                                bridge.updateOmnifilterPreferences(copy)
-                            }
-                        ))
-                        .labelsHidden()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Enable rule \(rule.displayName)")
+                        AccessibleInlineToggle(
+                            isOn: Binding(
+                                get: { rule.enabled },
+                                set: { newValue in
+                                    var copy = draft
+                                    copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
+                                    self.draft = copy
+                                    socialChatStore.updateOmnifilterPreferences(copy)
+                                }
+                            ),
+                            accessibilityLabel: "Enable rule \(rule.displayName)"
+                        )
                         Button {
                             selectedRuleName = rule.name
                             ruleDraft = rule
@@ -267,6 +279,7 @@ struct OmnifilterSettingsView: View {
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(selectedRuleName == rule.name ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityHint("Edits this message rule")
                         Spacer()
                         if rule.order > 0 {
                             Button("Up") { moveRule(rule, by: -1) }
@@ -295,14 +308,22 @@ struct OmnifilterSettingsView: View {
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 if let selected = selectedRuleName, !selected.isEmpty {
                     Button("Delete rule '\(selected)'", role: .destructive) {
-                        var draft = draft
-                        var set = draft.selected()
-                        set.rules.removeAll { $0.name == selected }
-                        draft = draft.withRuleSet(set)
-                        self.draft = draft
-                        selectedRuleName = nil
-                        ruleDraft = nil
-                        bridge.updateOmnifilterPreferences(draft)
+                        pendingDestructiveAction = PendingDestructiveAction(
+                            title: "Delete rule '\(selected)'?",
+                            message: "This removes rule '\(selected)' from the active rule set.",
+                            confirmLabel: "Delete rule",
+                            confirmAccessibilityLabel: "Delete rule \(selected)",
+                            onConfirm: {
+                                guard var updated = self.draft else { return }
+                                var set = updated.selected()
+                                set.rules.removeAll { $0.name == selected }
+                                updated = updated.withRuleSet(set)
+                                self.draft = updated
+                                selectedRuleName = nil
+                                ruleDraft = nil
+                                socialChatStore.updateOmnifilterPreferences(updated)
+                            }
+                        )
                     }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
@@ -312,6 +333,7 @@ struct OmnifilterSettingsView: View {
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up.")
+                .linkpointFont(.footnote)
         }
     }
 
@@ -341,7 +363,7 @@ struct OmnifilterSettingsView: View {
         set.rules = rules
         draft = draft.withRuleSet(set)
         self.draft = draft
-        bridge.updateOmnifilterPreferences(draft)
+        socialChatStore.updateOmnifilterPreferences(draft)
     }
 
     private func actionFor(_ rule: OmnifilterRuleValue) -> RuleAction {
@@ -404,11 +426,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
                     set: { ruleDraft?.senderCaseInsensitive = !$0 }
                 ),
-                summary: "Sender match case sensitivity"
+                summary: "Regex matches the whole sender name.",
+                accessibilityLabelOverride: "Sender case sensitive"
             )
-            Text("Regex matches the whole sender name.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
             TextField("Content", text: Binding(
                 get: { ruleDraft?.content ?? "" },
@@ -428,11 +448,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
                     set: { ruleDraft?.contentCaseInsensitive = !$0 }
                 ),
-                summary: "Content match case sensitivity"
+                summary: "Regex matches anywhere in the message. Empty content matches anything.",
+                accessibilityLabelOverride: "Content case sensitive"
             )
-            Text("Regex matches anywhere in the message. Empty content matches anything.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             TextField("Region (exact, empty = any)", text: Binding(
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
@@ -514,17 +532,12 @@ struct OmnifilterSettingsView: View {
             if ruleAction != .chatReplace {
                 AccessibleLabeledSlider(
                     label: "Reply delay",
-                    value: Binding(
-                        get: { Float(delaySeconds) },
-                        set: { delaySeconds = Double($0) }
-                    ),
+                    value: $delaySeconds,
                     range: 0...3,
                     step: 0.1,
-                    unit: .seconds
+                    unit: .seconds,
+                    summary: "A Chat Replace has no delay — the rewrite is synchronous with delivery."
                 )
-                Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
                 AccessibleErrorBanner(message: "This rule matches everything.")
@@ -581,7 +594,7 @@ struct OmnifilterSettingsView: View {
         self.draft = draft
         selectedRuleName = rule.name
         errorText = nil
-        bridge.updateOmnifilterPreferences(draft)
+        socialChatStore.updateOmnifilterPreferences(draft)
     }
 
     // MARK: - Import / export (notecards)
@@ -593,7 +606,7 @@ struct OmnifilterSettingsView: View {
                 .foregroundStyle(.secondary)
             if let draft {
                 Button("Export '\(draft.selectedRuleSet)' as notecard text") {
-                    exportBody = bridge.exportOmnifilterRuleSet(name: draft.selectedRuleSet)
+                    exportBody = socialChatStore.exportOmnifilterRuleSet(name: draft.selectedRuleSet)
                     if exportBody == nil {
                         errorText = "No rule set named '\(draft.selectedRuleSet)'."
                     }
@@ -625,10 +638,10 @@ struct OmnifilterSettingsView: View {
                     errorText = "Name the rule set to import as."
                     return
                 }
-                bridge.importOmnifilterRuleSet(name: name, body: importBody) { result in
+                socialChatStore.importOmnifilterRuleSet(name: name, body: importBody) { result in
                     switch result {
                     case .imported:
-                        draft = bridge.omnifilterPreferences
+                        draft = socialChatStore.omnifilterPreferences
                         importName = ""
                         importBody = ""
                         errorText = nil
@@ -653,19 +666,29 @@ struct OmnifilterSettingsView: View {
                 Text("Every rule action is logged here, visibly: drop, replace, button reply, text-box reply. A dropped line appears here even though it never reaches chat history — the log is the audit trail for drops. A replaced line's original text is NOT logged.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Refresh") { bridge.refreshFilterLog() }
+                Button("Refresh") { socialChatStore.refreshFilterLog() }
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Refresh filter log")
-                Button("Clear log", role: .destructive) { bridge.clearFilterLog() }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                Button("Clear log", role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction(
+                        title: "Clear filter log?",
+                        message: "This removes all logged filter actions from this session's audit trail.",
+                        confirmLabel: "Clear log",
+                        confirmAccessibilityLabel: "Clear filter log",
+                        onConfirm: {
+                            socialChatStore.clearFilterLog()
+                        }
+                    )
+                }
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
             }
             Section {
-                if bridge.filterLogEntries.isEmpty {
+                if socialChatStore.filterLogEntries.isEmpty {
                     Text("No filter actions yet this session.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(bridge.filterLogEntries) { entry in
+                ForEach(socialChatStore.filterLogEntries) { entry in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Text(entry.timeText).linkpointFont(.caption).monospacedDigit()
@@ -698,7 +721,7 @@ struct OmnifilterSettingsView: View {
                                 var copy = cmdLineDraft
                                 copy.enabled = newValue
                                 self.cmdLineDraft = copy
-                                bridge.updateCmdLinePreferences(copy)
+                                socialChatStore.updateCmdLinePreferences(copy)
                             }
                         ),
                         summary: cmdLineDraft.enabled
@@ -711,6 +734,7 @@ struct OmnifilterSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text("Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb).")
+                    .linkpointFont(.footnote)
             }
             Section {
                 ForEach(CmdLineCommandValue.allCases, id: \.self) { command in

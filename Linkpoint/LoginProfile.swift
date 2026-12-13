@@ -31,11 +31,13 @@
 
 import Foundation
 
-/// The login screen's canonical title (O3 spec §3, LCARS study):
-/// the screen names itself — LOGIN · 4010. On iOS the logo
-/// lockup stays the visual title (PR #7); this code sits under
-/// the version line so the screen still carries its own code.
+#if DEBUG
+/// The login screen's internal reference code (O3 spec §3, LCARS
+/// study): scoped to DEBUG builds only and not rendered in
+/// production UI (the logo lockup and version line stay the
+/// user-visible header in `LoginView`).
 let loginScreenTitle = "LOGIN · 4010"
+#endif
 
 /// The login form's centred-column cap in points (O3 spec §7):
 /// at any viewport width the form column never stretches past
@@ -49,6 +51,20 @@ func loginFormColumnWidth(viewportWidth: Int) -> Int {
     min(max(viewportWidth, 0), loginFormColumnMaxWidth)
 }
 
+extension LoginProfile {
+    // s1127: synthesized Codable does not use property defaults
+    // for missing keys — an old blob without lastLoginMs failed
+    // the whole decode and every saved profile vanished.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        gridKey = try c.decode(String.self, forKey: .gridKey)
+        customUrl = try c.decodeIfPresent(String.self, forKey: .customUrl) ?? ""
+        start = try c.decodeIfPresent(String.self, forKey: .start) ?? "last"
+        lastLoginMs = try c.decodeIfPresent(Int64.self, forKey: .lastLoginMs) ?? 0
+    }
+}
+
 /// One saved login profile (O3 login screen spec §6): avatar
 /// name + grid + start location. NEVER a password.
 struct LoginProfile: Codable, Equatable {
@@ -60,6 +76,10 @@ struct LoginProfile: Codable, Equatable {
     /// `SavedAccountProfile.lastLoginMs`, a60b1d1c). Old blobs
     /// decode as 0 — they sort last, never first.
     var lastLoginMs: Int64 = 0
+
+    private enum CodingKeys: String, CodingKey {
+        case name, gridKey, customUrl, start, lastLoginMs
+    }
 
     init(name: String, gridKey: String, customUrl: String = "", start: String = "last", lastLoginMs: Int64 = 0) {
         self.name = name

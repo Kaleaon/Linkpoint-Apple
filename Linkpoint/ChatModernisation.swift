@@ -297,49 +297,15 @@ enum GroupSnooze {
 /// <grid>_<name>/`, one `group-snooze.txt` per account,
 /// sanitized account pieces, atomic writes. The shell owns the
 /// file; the format version lives inside it.
-enum GroupSnoozeStore {
+enum GroupSnoozeStore: AccountTextFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "group-snooze"
 
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-group-snooze
     /// v1`), not in the name.
     static let fileName = "group-snooze.txt"
-
-    private static let store = AccountFileStore(
-        category: "group-snooze",
-        sanitizationPolicy: .preserveUnderscoreRuns
-    )
-
-    /// The account's snooze directory:
-    /// Application Support/linkpoint/group-snooze/<grid>_<name>/.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        store.directory(gridKey: gridKey, name: name)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        store.fileURL(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// True when the account has a settings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        store.exists(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// Load the account's settings file text, or nil when there
-    /// is no file (the bridge then snoozes nothing). A file that
-    /// cannot be decoded as UTF-8 is treated as absent.
-    static func load(gridKey: String, name: String) -> String? {
-        store.loadString(fileName: fileName, gridKey: gridKey, name: name)
-    }
-
-    /// Save settings text as the account's settings file,
-    /// creating the account directory when needed. Returns false
-    /// when the save failed — the bridge reports it instead of
-    /// pretending the save landed.
-    @discardableResult
-    static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        store.saveString(text, fileName: fileName, gridKey: gridKey, name: name)
-    }
 }
 
 // MARK: - Torn-off IM conversations (Firestorm pattern)
@@ -370,6 +336,7 @@ enum TornOffConversations {
 // `ImChatEntry` lives in `LocalChatModel.swift` so both `LinkpointCore`
 // (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
+#if canImport(UIKit)
 // MARK: - Detached conversation sheet
 
 /// A torn-off IM conversation, in iOS form: a sheet (never a
@@ -378,78 +345,61 @@ enum TornOffConversations {
 /// verb (`SessionBridge.sendInstantMessage`). Reattach returns
 /// the conversation to the pane only — the pc's windowClosed
 /// arm, in sheet form.
-///
-/// Host: none yet — the Messages view does not exist on iOS
-/// (LinkpointApp.swift: the chat.im builder is deliberately
-/// unwired), so nothing presents this sheet today (O-139-4).
-/// The sheet, the registry and the verbs are the landable
-/// shell-side piece; the host lands with the Messages view.
 struct DetachedConversationSheet: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
     let partnerId: UUID
     let partnerName: String
-
-    @State private var text = ""
+    var onOpenProfile: ((UUID, String) -> Void)? = nil
 
     private var lines: [ImChatEntry] {
-        bridge.imChatEntries.filter { $0.partnerId == partnerId }
+        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
+    }
+
+    private func openSenderProfile(for line: ImChatEntry) {
+        let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
+        guard let targetId else { return }
+        let name = line.fromName.isEmpty ? partnerName : line.fromName
+        if let onOpenProfile {
+            onOpenProfile(targetId, name)
+        } else {
+            socialChatStore.openProfile(id: targetId, name: name)
+        }
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if lines.isEmpty {
-                            Text("No messages with \(partnerName) in this session yet.")
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                        } else {
-                            ForEach(lines) { line in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 8) {
-                                        Text(line.fromName)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(line.text)
-                                        .fontWeight(line.isMention ? .bold : .regular)
-                                        .padding(6)
-                                        .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    if line.isMention {
-                                        Text("\(line.fromName) mentioned you")
-                                            .linkpointFont(.caption)
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(Color.accentColor)
-                                            .accessibilityLabel("\(line.fromName) mentioned you")
-                                    }
-                                }
-                                .id(line.id)
-                                .padding(.horizontal, 12)
-                            }
-                        }
+                ChatTranscriptView(
+                    lines: lines,
+                    emptyMessage: "No messages with \(partnerName) in this session yet.",
+                    onOpenProfile: { line in openSenderProfile(for: line) }
+                )
+                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "ellipsis.bubble")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(typing)
+                            .linkpointFont(.caption)
+                            .italic()
+                            .foregroundStyle(.secondary)
+                        Spacer()
                     }
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("detached_im_typing_indicator")
                 }
-                HStack(spacing: 8) {
-                    TextField("Message \(partnerName)", text: $text)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .onSubmit { send() }
-                    Button("Send") { send() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                ChatMessageComposerView(
+                    hint: "Message \(partnerName)",
+                    failureMessage: "Could not send instant message. Check your connection and try again.",
+                    onSend: { draft in
+                        socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
+                    }
+                )
             }
             .linkpointScreenSurface()
             .linkpointFont(.body)
@@ -458,20 +408,25 @@ struct DetachedConversationSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Reattach") {
-                        bridge.reattachImConversation(partnerId: partnerId)
+                        socialChatStore.reattachImConversation(partnerId: partnerId)
                         dismiss()
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("detached_conversation_profile_button")
+                    .accessibilityLabel("Open profile for \(partnerName)")
+                }
             }
         }
         .accessibilityIdentifier("detached_conversation_sheet")
     }
-
-    private func send() {
-        if bridge.sendInstantMessage(partnerId: partnerId, text: text) {
-            text = ""
-        }
-    }
 }
+#endif
