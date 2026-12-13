@@ -87,12 +87,20 @@
 // docs/WATER-FOG-IOS.md (:215) record what those surveys were
 // captured against. They are not pins and not stale.
 //
-// OPEN ITEMS: O-FIL-1 (C++ setImage / Engine.create overloads at
-// first Xcode build), O-FIL-2 (C++ Scene remove rename),
-// O-FIL-3 (Metal swapchain teardown ordering), O-FIL-4 (first
-// Xcode build: framework name, interop pins, XCFramework link),
-// O-FIL-5 (shared materials: when the iOS tree gains .mat
-// sources, compile them with matc 1.81.0 only — v81 blobs only).
+// OPEN ITEMS — verified against Filament 1.81.0 C++ headers:
+// - O-FIL-1 (VERIFIED): Engine::create(Backend::METAL) (Engine.h:668);
+//   Texture::setImage exposes 3 non-const overloads (Texture.h:433, 443,
+//   453) with no FaceOffsets overload — FilamentMetalBridge.mm uses
+//   level-0 + generateMipmaps for 2D textures and 9-arg per-face
+//   setImage(zoffset=face, depth=1) for cubemaps.
+// - O-FIL-2 (VERIFIED): C++ Scene::remove(utils::Entity) (Scene.h:137).
+// - O-FIL-3 (VERIFIED): SwapChainLifecyclePolicy + FilamentMetalBridge.mm
+//   flushAndWait -> Engine::destroy(swapChain) -> release CAMetalLayer ->
+//   destroy resources -> Engine::destroy(&engine) in strict reverse order.
+// - O-FIL-4: First Xcode build on Apple hardware (CI macos-15 runner).
+// - O-FIL-5 (VERIFIED): All 13 shared .mat sources compiled with matc
+//   1.81.0 (--platform mobile --api metal --feature-level 1) into v81
+//   .filamat bundles in Linkpoint/Materials/.
 // See docs/FILAMENT-1.81-IOS.md.
 
 /// Pinned Filament target for the iOS renderer (future Metal backend).

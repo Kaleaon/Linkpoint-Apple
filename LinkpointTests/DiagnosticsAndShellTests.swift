@@ -273,7 +273,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(names.count, Set(names).count, "D220: duplicate display names")
 
         // Family partition per the design FAMILIES table (s500),
-        // as extended by mirror cycle 337 (10 new palettes).
+        // as extended by mirror cycle 337 (+10) and cycle 370 (+5).
         var counts: [PaletteFamily: Int] = [:]
         for palette in Palettes.all {
             counts[palette.family, default: 0] += 1
@@ -1214,7 +1214,7 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.0")
         XCTAssertNotNil(info["UILaunchScreen"])
 
-        // Mirror Cycle 80 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
+        // Mirror Cycle 80/337/370 layout pack and palette catalog parity + Cycle 90 milestone WCAG contrast.
         XCTAssertEqual(LayoutPacks.all.count, 17)
         XCTAssertEqual(Palettes.all.count, 56)
         let sampleTheme = LinkpointTheme.resolve(paletteKey: "emerald", layoutKey: "polished")
