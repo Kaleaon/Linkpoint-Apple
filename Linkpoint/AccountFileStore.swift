@@ -177,10 +177,22 @@ struct AccountFileStore {
     func ensureDirectory(_ directory: URL) throws {
         var current = URL(fileURLWithPath: "/", isDirectory: true)
         for component in directory.pathComponents where component != "/" {
+            let parent = current
             current.appendPathComponent(component, isDirectory: true)
             var isDirectory: ObjCBool = false
             if fileManager.fileExists(atPath: current.path, isDirectory: &isDirectory),
                isDirectory.boolValue {
+                continue
+            }
+            // fileExists does not reliably see a case-differing
+            // twin on the simulator filesystem (Appetize run
+            // 49083437416: the check missed the existing
+            // `Linkpoint` folder, then createDirectory for
+            // `linkpoint` threw EEXIST). Ask the parent what is
+            // actually on disk and adopt its spelling, so the
+            // rest of the walk descends into the real folder.
+            if let actual = caseDifferingDirectory(named: component, in: parent) {
+                current = parent.appendingPathComponent(actual, isDirectory: true)
                 continue
             }
             do {
@@ -197,9 +209,38 @@ struct AccountFileStore {
                    retryIsDirectory.boolValue {
                     continue
                 }
+                // EEXIST here means something with this name is
+                // on disk under some spelling even though both
+                // checks above missed it. Descending further
+                // (or the write itself) still surfaces a real
+                // error if it is not a usable directory.
+                let nsError = error as NSError
+                if nsError.code == CocoaError.fileWriteFileExists.rawValue
+                    || (nsError.domain == NSPOSIXErrorDomain
+                        && nsError.code == Int(EEXIST)) {
+                    continue
+                }
                 throw error
             }
         }
+    }
+
+    /// Name of an existing directory in `parent` whose name
+    /// differs from `component` only by case, if any.
+    private func caseDifferingDirectory(named component: String, in parent: URL) -> String? {
+        guard let names = try? fileManager.contentsOfDirectory(atPath: parent.path) else {
+            return nil
+        }
+        for name in names where name != component
+            && name.caseInsensitiveCompare(component) == .orderedSame {
+            var isDirectory: ObjCBool = false
+            let candidate = parent.appendingPathComponent(name, isDirectory: true)
+            if fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                return name
+            }
+        }
+        return nil
     }
 
     /// Atomically write a UTF-8 text file for a `<grid>_<name>` account,
