@@ -841,9 +841,9 @@ final class SessionBridge {
                 return
             }
             switch session.importOmnifilterRuleSet(name: name, body: body) {
-            case is linkpoint_base.OmnifilterImportResultImported:
+            case is linkpoint_base.OmnifilterImportResult.Imported:
                 completion(.imported)
-            case let rejected as linkpoint_base.OmnifilterImportResultRejected:
+            case let rejected as linkpoint_base.OmnifilterImportResult.Rejected:
                 completion(.rejected(reason: rejected.reason))
             default:
                 completion(.rejected(reason: "Import returned no result"))
@@ -937,7 +937,7 @@ final class SessionBridge {
                 MacroCallbackSummary(
                     kind: cb.kind.name.lowercased(),
                     fromText: cb.fromId.map { "from \($0.description)" } ?? "from anyone",
-                    commandWord: cb.command.description.split(separator: " ").first.map(String.init) ?? "",
+                    commandWord: String(describing: type(of: cb.command)).components(separatedBy: "MacroCommand").last?.lowercased() ?? "",
                     sourceText: cb.source.name.lowercased()
                 )
             }
@@ -2567,7 +2567,7 @@ final class SessionBridge {
         ) { [weak teleportStore, weak socialChatStore] friends in
             let list = friends ?? []
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
-            let mappedFriends: [FriendEntry] = list.compactMap { friend in
+            let mappedFriends: [FriendEntry] = list.compactMap { friend -> FriendEntry? in
                 guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
                 return FriendEntry(
                     id: id,
@@ -2577,7 +2577,7 @@ final class SessionBridge {
             }
             socialChatStore?.applyFriendsList(mappedFriends)
             socialChatStore?.applyFriendNames(list.compactMap { $0.name })
-            let friendRows: [FriendRow] = list.compactMap { friend in
+            let friendRows: [FriendRow] = list.compactMap { friend -> FriendRow? in
                 guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
                 let resolvedName = (friend.name?.isEmpty == false) ? (friend.name ?? id.uuidString) : id.uuidString
                 return FriendRow(
@@ -2597,14 +2597,13 @@ final class SessionBridge {
             as: [linkpoint_base.GroupInfo].self,
             in: flowSubscriptions
         ) { [weak socialChatStore] groups in
-            let rows = (groups ?? []).compactMap { info -> GroupMembership? in
+            let groupList: [linkpoint_base.GroupInfo] = groups ?? []
+            let rows = groupList.compactMap { info -> GroupMembership? in
                 guard let id = UUID(uuidString: "\(info.id)") else { return nil }
                 return GroupMembership(
                     id: id,
                     name: info.name,
-                    title: info.title,
-                    inSigniaId: info.insigniaId.flatMap { UUID(uuidString: "\($0)") },
-                    powers: Int64(info.powers)
+                    acceptNotices: info.acceptNotices
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
@@ -2615,12 +2614,13 @@ final class SessionBridge {
             as: [linkpoint_base.Uuid: linkpoint_base.GroupChatSession].self,
             in: flowSubscriptions
         ) { [weak socialChatStore] chats in
-            let rows = (chats ?? [:]).compactMap { key, val -> GroupChatSessionRow? in
+            let chatMap: [linkpoint_base.Uuid: linkpoint_base.GroupChatSession] = chats ?? [:]
+            let rows = chatMap.compactMap { key, val -> GroupChatSessionRow? in
                 guard let id = UUID(uuidString: "\(key)") else { return nil }
                 return GroupChatSessionRow(
                     id: id,
-                    groupName: val.groupName,
-                    isJoined: val.joined
+                    name: val.name,
+                    joined: val.joined
                 )
             }
             socialChatStore?.applyGroupChatSessions(rows)
@@ -2632,17 +2632,26 @@ final class SessionBridge {
             in: flowSubscriptions
         ) { [weak self, weak socialChatStore] notices in
             var map: [UUID: linkpoint_base.GroupNotice] = [:]
-            let rows = (notices ?? [:]).compactMap { key, val -> GroupNoticeRow? in
+            let membershipNames = Dictionary(
+                uniqueKeysWithValues: (socialChatStore?.groupMemberships ?? []).map { ($0.id, $0.name) }
+            )
+            let noticeMap: [linkpoint_base.Uuid: linkpoint_base.GroupNotice] = notices ?? [:]
+            let rows = noticeMap.compactMap { key, val -> GroupNoticeRow? in
                 guard let id = UUID(uuidString: "\(key)") else { return nil }
                 map[id] = val
+                let groupId = UUID(uuidString: "\(val.groupId)") ?? UUID()
                 return GroupNoticeRow(
                     id: id,
-                    groupId: UUID(uuidString: "\(val.groupId)") ?? UUID(),
+                    groupId: groupId,
+                    groupName: membershipNames[groupId] ?? "—",
+                    fromName: val.fromName,
                     subject: val.subject,
-                    message: val.message,
-                    senderName: val.senderName,
-                    hasAttachment: val.hasAttachment,
-                    attachmentName: val.attachmentName
+                    body: val.body,
+                    timestampMs: val.timestampSec * 1000,
+                    hasAttachment: val.attachment != nil,
+                    attachmentAssetType: val.attachment.map { Int($0.assetType) },
+                    attachmentName: val.attachment?.name,
+                    attachmentState: .available
                 )
             }
             self?.latestCoreNoticesById = map
@@ -2655,14 +2664,18 @@ final class SessionBridge {
             in: flowSubscriptions
         ) { [weak self, weak socialChatStore] invites in
             var map: [UUID: linkpoint_base.GroupChatInvite] = [:]
-            let rows = (invites ?? []).compactMap { val -> GroupChatInviteRow? in
-                guard let id = UUID(uuidString: "\(val.sessionId)") else { return nil }
+            let inviteList: [linkpoint_base.GroupChatInvite] = invites ?? []
+            let rows = inviteList.compactMap { val -> GroupChatInviteRow? in
+                guard let id = UUID(uuidString: "\(val.sessionId)"),
+                      let fromId = UUID(uuidString: "\(val.fromId)") else { return nil }
                 map[id] = val
                 return GroupChatInviteRow(
                     id: id,
-                    groupId: UUID(uuidString: "\(val.groupId)") ?? id,
-                    groupName: val.groupName,
-                    inviterName: val.inviterName
+                    sessionId: id,
+                    fromId: fromId,
+                    fromName: val.fromName,
+                    text: val.text,
+                    voice: val.voice
                 )
             }
             self?.latestCoreInvitesById = map
