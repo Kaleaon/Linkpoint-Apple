@@ -184,38 +184,9 @@ struct VoiceModerationView: View {
                 // Stored per account, applied at join and on update.
                 // The APM itself is the engine's (U-32) — these
                 // controls set the stored values, they do not run DSP.
-                Section {
-                    // Mirror cycle 90 (PR #12): the trunk's voice
-                    // switches are ThemedSwitchRow — one merged
-                    // Role.Switch stop, >= 48dp. The iOS rows are
-                    // the native-Toggle equivalent (44pt floor,
-                    // combined label + value).
-                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.echoCancellation },
-                        set: { voiceStore.setEchoCancellation($0) }
-                    ))
-                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                        get: { voiceStore.voiceProcessingSettings.automaticGainControl },
-                        set: { voiceStore.setAutomaticGainControl($0) }
-                    ))
-                    AccessibleLabeledSlider(
-                        label: "Noise suppression",
-                        value: Binding<Float>(
-                            get: { Float(voiceStore.voiceProcessingSettings.noiseSuppressionLevel) },
-                            set: { voiceStore.setNoiseSuppressionLevel(Int($0.rounded())) }
-                        ),
-                        range: Float(VoiceProcessingSettingsValue.nsNone)...Float(VoiceProcessingSettingsValue.nsVeryHigh),
-                        unit: .integer,
-                        step: 1,
-                        formattedValueOverride: voiceStore.voiceProcessingSettings.noiseSuppressionName
-                    )
-                    Text(L10n.Shell.Voice.viewerDefaultsOnOnVery.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text(L10n.Shell.Voice.voiceProcessing.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                VoiceProcessingSectionView(
+                    footerText: "Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change."
+                )
 
                 // Status line (D-VMM-7): the last moderation
                 // action's report — success or failure reason.
@@ -243,117 +214,5 @@ struct VoiceModerationView: View {
                 // (group powers may have populated since login).
                 voiceStore.refreshModerationContext()
             }
-    }
-}
-
-/// One Nearby-voice participant row: name, speaking indicator,
-/// level meter readout, the "muted" tag (unattributed — K3), the
-/// personal-mute button (separate affordance, D-VMM-5), and the
-/// moderation context menu (hidden when not a moderator, D-VMM-3).
-private struct VoiceParticipantRowView: View {
-    @Environment(VoiceStore.self) private var voiceStore
-    let row: VoiceParticipantRow
-
-    /// The row's trust rank for the menu header — display-only.
-    /// `ageDays` is nil until a profile fetch lands (follow-up):
-    /// unknown age never promotes above Visitor on its own.
-    private var rankLabel: String {
-        voiceStore.trustRankLabel(for: row.id)
-    }
-
-    @ViewBuilder
-    private var moderationMenuItems: some View {
-        Text("\(row.displayName) — \(rankLabel)")
-        Button(L10n.Shell.Voice.muteVoice.key) {
-            voiceStore.moderateMute(agentId: row.id, displayName: row.displayName)
-        }
-        Button(L10n.Shell.Voice.unmuteVoice.key) {
-            voiceStore.moderateUnmute(agentId: row.id, displayName: row.displayName)
-        }
-        Divider()
-        Button(L10n.Shell.Voice.muteAllVoices.key) {
-            voiceStore.moderateMuteAll()
-        }
-        Button(L10n.Shell.Voice.unmuteAllVoices.key) {
-            voiceStore.moderateUnmuteAll()
-        }
-    }
-
-    var body: some View {
-        AccessibleActionRow {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.displayName)
-                        .linkpointFont(.body)
-                    HStack(spacing: 8) {
-                        if let speaking = row.speakingText {
-                            Text(speaking)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("Level \(row.levelPercent)%")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                        if let muted = row.mutedTag {
-                            Text(muted)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Spacer()
-                // Personal mute (D-VMM-5): separate row buttons, never
-                // inside "Moderation options". They send the SLData `"m"`
-                // frame (local only) via `setPeerMuted` — they are NOT
-                // moderator actions and share no label with one. They
-                // are plain buttons, not a toggle: the `muted` flag
-                // conflates moderator mute with the personal-mute echo
-                // (K3), so no on/off state can be read back honestly —
-                // both directions are always offered, the D-VMM-4
-                // no-toggle rule applied to the personal affordance.
-                Button(L10n.Shell.Voice.muteForMeOnly.key) {
-                    voiceStore.setPeerMuted(agentId: row.id, muted: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                Button(L10n.Shell.Voice.unmuteForMe.key) {
-                    voiceStore.setPeerMuted(agentId: row.id, muted: false)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                // Visible moderation menu (D-VMM-3, D-VMM-4, D-VMM-5):
-                // present ONLY when the local user is a moderator right
-                // now, never disabled/greyed out when absent, offering
-                // all four moderator verbs without toggle state.
-                if voiceStore.isVoiceModerator {
-                    Menu {
-                        moderationMenuItems
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .frame(
-                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
-                                minHeight: AccessibleControlsDefaults.minControlRowHeight
-                            )
-                    }
-                    .accessibilityLabel("Moderation options")
-                    .accessibilityHint("Opens moderator voice controls for \(row.displayName) and the room.")
-                }
-            }
-        }
-        // The moderation context menu (long-press on iOS): the
-        // "Moderation options" submenu is present ONLY when the
-        // local user is a moderator right now (D-VMM-3) — otherwise
-        // the row has no context menu at all. All four verbs are
-        // always offered when shown (D-VMM-4); the header names the
-        // avatar and its trust rank (display-only).
-        .contextMenu {
-            if voiceStore.isVoiceModerator {
-                Menu(L10n.Shell.Voice.moderationOptions.key) {
-                    moderationMenuItems
-                }
-            }
-        }
     }
 }

@@ -25,6 +25,8 @@ final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
     private let lock = NSLock()
     private var savedState: SavedSessionState?
     private var isVoiceActive = false
+    private var isManagedByCallKit = false
+    private var currentCaptureMode: ActiveVoiceCallPersistencePlan482.CaptureMode = .microphone
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
 
@@ -36,49 +38,110 @@ final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
     /// Bluetooth headset connected/disconnected).
     var onRouteChanged: (@MainActor (AVAudioSession.RouteChangeReason) -> Void)?
 
+    /// Called synchronously when CallKit (or direct non-CallKit activation)
+    /// activates (`true`) or deactivates (`false`) the `AVAudioSession`, so
+    /// `IosWebRtcVoiceEngine` can forward to `RTCAudioSession`.
+    var onAudioSessionActivationChanged: ((Bool, AVAudioSession) -> Void)?
+
     deinit {
         endVoiceAudioSession()
     }
 
     // MARK: - VoiceAdapterAudioSession
 
-    /// Save the current `AVAudioSession` configuration and switch to
-    /// `.playAndRecord` / `.voiceChat`. Safe to call from any thread;
-    /// idempotent while already active so the original state is never
-    /// overwritten by the voice category.
-    func beginVoiceAudioSession() {
+    /// Save the current `AVAudioSession` configuration and configure the
+    /// category/mode per `ActiveVoiceCallPersistencePlan482`:
+    /// - `.microphone`: `.playAndRecord` + `.voiceChat`
+    /// - `.listenOnly`: `.playback` + `.voiceChat`
+    ///
+    /// When `managedByCallKit` is `true`, category/mode are configured here
+    /// and activation (`setActive(true)`) is owned by CallKit's
+    /// `CXProviderDelegate.provider(_:didActivate:)`. Safe to call from any
+    /// thread; saves prior state only once while active.
+    func configureForVoiceCall(
+        captureMode: ActiveVoiceCallPersistencePlan482.CaptureMode,
+        managedByCallKit: Bool
+    ) {
         lock.lock()
-        guard !isVoiceActive else {
-            lock.unlock()
-            return
-        }
-
         let session = AVAudioSession.sharedInstance()
-        savedState = SavedSessionState(
-            category: session.category,
-            mode: session.mode,
-            options: session.categoryOptions
-        )
-        isVoiceActive = true
-        installNotificationObserversLocked()
+        if !isVoiceActive {
+            savedState = SavedSessionState(
+                category: session.category,
+                mode: session.mode,
+                options: session.categoryOptions
+            )
+            isVoiceActive = true
+            installNotificationObserversLocked()
+        }
+        currentCaptureMode = captureMode
+        isManagedByCallKit = managedByCallKit
+        let activationHandler = onAudioSessionActivationChanged
         lock.unlock()
 
-        do {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .voiceChat,
-                options: [.allowBluetooth, .defaultToSpeaker]
-            )
-            try session.setActive(true)
-        } catch {
-            // Best-effort activation: if iOS rejects category/active
-            // (e.g. another high-priority call owns audio), keep the
-            // saved state so `endVoiceAudioSession()` still restores cleanly.
+        applyCategory(for: captureMode, on: session)
+        if !managedByCallKit {
+            do {
+                try session.setActive(true)
+                activationHandler?(true, session)
+            } catch {
+                // Best-effort activation: if iOS rejects category/active
+                // (e.g. another high-priority call owns audio), keep the
+                // saved state so `endVoiceAudioSession()` still restores cleanly.
+            }
         }
     }
 
-    /// Restore the saved `AVAudioSession` configuration. Strictly
-    /// idempotent: subsequent calls after the first restore are no-ops.
+    /// Save the current `AVAudioSession` configuration and switch to the
+    /// appropriate voice category/mode (`.playAndRecord`/`.voiceChat` when
+    /// microphone capture is permitted, `.playback`/`.voiceChat` otherwise).
+    /// Idempotent while already active (including when configured by CallKit)
+    /// so the original state is never overwritten.
+    func beginVoiceAudioSession() {
+        lock.lock()
+        let alreadyActive = isVoiceActive
+        lock.unlock()
+        guard !alreadyActive else { return }
+
+        let captureMode: ActiveVoiceCallPersistencePlan482.CaptureMode =
+            hasMicrophonePermission() ? .microphone : .listenOnly
+        configureForVoiceCall(captureMode: captureMode, managedByCallKit: false)
+    }
+
+    /// Called synchronously from `CXProviderDelegate.provider(_:didActivate:)`
+    /// when CallKit activates the audio session for an active voice call or
+    /// resumes audio after a cellular call interruption ends.
+    func handleCallKitDidActivate(_ audioSession: AVAudioSession) {
+        lock.lock()
+        let captureMode = currentCaptureMode
+        let activationHandler = onAudioSessionActivationChanged
+        lock.unlock()
+
+        applyCategory(for: captureMode, on: audioSession)
+        activationHandler?(true, audioSession)
+        Task { @MainActor [weak self] in
+            self?.onInterruptionChanged?(false)
+        }
+    }
+
+    /// Called synchronously from `CXProviderDelegate.provider(_:didDeactivate:)`
+    /// when CallKit pauses audio (e.g., incoming cellular call) or ends the call.
+    func handleCallKitDidDeactivate(_ audioSession: AVAudioSession) {
+        lock.lock()
+        let stillActiveCall = isVoiceActive
+        let activationHandler = onAudioSessionActivationChanged
+        lock.unlock()
+
+        activationHandler?(false, audioSession)
+        if stillActiveCall {
+            Task { @MainActor [weak self] in
+                self?.onInterruptionChanged?(true)
+            }
+        }
+    }
+
+    /// Restore the saved `AVAudioSession` configuration and deactivate audio
+    /// immediately so idle sessions comply with App Store Review Guideline 2.5.4.
+    /// Strictly idempotent: subsequent calls after the first restore are no-ops.
     func endVoiceAudioSession() {
         lock.lock()
         guard isVoiceActive else {
@@ -86,12 +149,15 @@ final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
             return
         }
         isVoiceActive = false
+        isManagedByCallKit = false
         let previous = savedState
         savedState = nil
+        let activationHandler = onAudioSessionActivationChanged
         removeNotificationObserversLocked()
         lock.unlock()
 
         let session = AVAudioSession.sharedInstance()
+        activationHandler?(false, session)
         if let previous {
             do {
                 try session.setCategory(
@@ -107,6 +173,30 @@ final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
             // Best-effort deactivation.
+        }
+    }
+
+    private func applyCategory(
+        for captureMode: ActiveVoiceCallPersistencePlan482.CaptureMode,
+        on session: AVAudioSession
+    ) {
+        do {
+            switch captureMode {
+            case .microphone:
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .voiceChat,
+                    options: [.allowBluetooth, .defaultToSpeaker]
+                )
+            case .listenOnly:
+                try session.setCategory(
+                    .playback,
+                    mode: .voiceChat,
+                    options: []
+                )
+            }
+        } catch {
+            // Best-effort category configuration.
         }
     }
 

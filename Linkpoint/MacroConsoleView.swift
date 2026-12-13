@@ -63,8 +63,8 @@ struct MacroConsoleView: View {
                     TextEditor(text: $scriptText)
                         .linkpointFont(.body, design: .monospaced)
                         .frame(minHeight: 180)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .accessibilityLabel("Automation script editor")
                     HStack {
                         Button(L10n.Shell.Macro.saveScript.key) {
@@ -105,8 +105,8 @@ struct MacroConsoleView: View {
                 Section {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .accessibilityLabel("Single macro command")
                         Button(L10n.Shell.Macro.run.key) {
@@ -184,13 +184,13 @@ struct MacroConsoleView: View {
 
                 Section {
                     TextField(L10n.Shell.Macro.commandPrefix.key, text: $settings.commandPrefix)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel(L10n.Shell.Macro.commandPrefix.key)
                     TextField(L10n.Shell.Macro.scriptFileName.key, text: $settings.automationScriptName)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Script file name")
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
@@ -203,8 +203,8 @@ struct MacroConsoleView: View {
                             : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
                     )
                     TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("LSL command prefix")
                     Button(L10n.Shell.Macro.saveSettings.key) {

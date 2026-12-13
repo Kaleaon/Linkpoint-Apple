@@ -120,6 +120,7 @@ enum InventoryBridgeError: LocalizedError {
     case notecardFetchFailed(Int)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
+    case unsupportedVerb
 
     var errorDescription: String? {
         switch self {
@@ -137,6 +138,8 @@ enum InventoryBridgeError: LocalizedError {
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
             return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
+        case .unsupportedVerb:
+            return "That inventory action is not available in this build yet (the shared core has no verb for it)."
         }
     }
 }
@@ -198,6 +201,35 @@ final class SessionLifecycleStore {
     var textModeErrorNotice: ViewerNoticeItem? {
         viewerNotices.first { $0.category == .textMode }
     }
+
+    // MARK: - Simulator Alerts, Modals & LoadURL Presentation (Android PR #305 parity)
+
+    /// Unified per-account notification feed (newest first, capped at `NotificationCenterPolicy.maxHistory`).
+    private(set) var notifications: [NotificationRecord] = []
+    /// Per-account Do Not Disturb flag: suppresses non-modal toasts, alert chimes/haptics,
+    /// and automatic `LoadURL` popups while critical `modal == true` alerts still surface silently.
+    private(set) var doNotDisturb: Bool = false
+    /// Unread notification count for badges and VoiceOver summaries.
+    var unreadNotificationCount: Int {
+        NotificationCenterPolicy.unreadCount(notifications)
+    }
+    @ObservationIgnored private var activeNotificationAgentId: String?
+    /// Live presentation coordinator for floating alert toasts, blocking modal alerts,
+    /// and queued `LoadURL` caution popups.
+    @ObservationIgnored lazy var notificationPresentation: NotificationPresentationCoordinator = NotificationPresentationCoordinator(
+        isDoNotDisturb: { [weak self] in
+            self?.doNotDisturb ?? false
+        },
+        onPlayAlertFeedback: { [weak self] in
+            self?.onPlayAlertFeedback?()
+        },
+        onMarkNotificationRead: { [weak self] id in
+            self?.markNotificationRead(id: id)
+        },
+        onMarkWebLinkOpened: { [weak self] id in
+            self?.markWebLinkOpened(id: id)
+        }
+    )
     private(set) var backgroundSessionSettings: BackgroundSessionPolicy.Settings = BackgroundSessionSettingsStore.load()
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectingStatusText: String = BackgroundSessionPolicy.statusReconnecting
@@ -232,6 +264,9 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onCapabilitiesChanged: (([String: String]) -> Void)?
     @ObservationIgnored var onBackgroundSessionSettingsChanged: ((BackgroundSessionPolicy.Settings) -> Void)?
     @ObservationIgnored var onSwitchSavedAccount: (() -> Void)?
+    @ObservationIgnored var onPlayAlertFeedback: (() -> Void)?
+    @ObservationIgnored var onSyncNotificationRead: ((String) -> Void)?
+    @ObservationIgnored var onSyncWebLinkOpened: ((String) -> Void)?
 #if canImport(linkpoint_base)
     @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool) -> Void)?
 #endif
@@ -310,6 +345,12 @@ final class SessionLifecycleStore {
 
     func updateState(_ newState: LoginState) {
         state = newState
+        switch newState {
+        case .disconnected, .idle, .failed:
+            resetNotificationPresentation()
+        case .working, .needsMfa, .connected:
+            break
+        }
     }
 
     func setSessionDisconnectNotice(_ notice: String?) {
@@ -404,6 +445,7 @@ final class SessionLifecycleStore {
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {
+        resetNotificationPresentation()
         onSwitchSavedAccount?()
         defaults.set(profile.gridKey, forKey: Prefs.gridKey)
         defaults.set(profile.name, forKey: Prefs.rememberedName)
@@ -415,8 +457,11 @@ final class SessionLifecycleStore {
         startLocation = profile.start
         if hasLiveSession {
             logout()
-        } else if state != .idle {
-            state = .idle
+        } else {
+            clearNotificationsForSessionEnd(summary: "Expired (switched account)")
+            if state != .idle {
+                state = .idle
+            }
         }
     }
 
@@ -629,9 +674,90 @@ final class SessionLifecycleStore {
         viewerNotices = []
     }
 
+    // MARK: - Live Notifications, Restored History & Read Sync
+
+    /// Restores persisted notifications for `agentId` on login/reconnect without
+    /// replaying historical items as toasts, modals, or alert chimes.
+    func restoreNotificationsForAgent(agentId: String) {
+        activeNotificationAgentId = agentId
+        let key = NotificationCenterPolicy.storageKey(agentId: agentId)
+        let persisted = defaults.string(forKey: key).flatMap(NotificationCenterPolicy.decode)
+            ?? PersistedNotifications()
+        let restoredItems = NotificationCenterPolicy.expireSessionBound(
+            persisted.items,
+            summary: "Expired (previous session)"
+        )
+        notifications = restoredItems
+        doNotDisturb = persisted.doNotDisturb
+        notificationPresentation.reset()
+        notificationPresentation.ingestRestoredHistory(restoredItems)
+        persistNotifications()
+    }
+
+    /// Ingests a newly arrived live notification into the persistent feed and
+    /// routes it through `notificationPresentation` for on-screen display.
+    func receiveLiveNotification(_ record: NotificationRecord) {
+        notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+        notificationPresentation.onLiveNotification(record)
+    }
+
+    /// Updates Do Not Disturb mode and persists it for the active account.
+    func setDoNotDisturb(_ enabled: Bool) {
+        guard doNotDisturb != enabled else { return }
+        doNotDisturb = enabled
+        persistNotifications()
+    }
+
+    /// Marks a notification as read in the local feed and forwards read-state
+    /// sync to the session bridge (which guards `ViewerSession` calls by
+    /// connection state).
+    func markNotificationRead(id: String) {
+        notifications = NotificationCenterPolicy.markRead(id: id, in: notifications)
+        persistNotifications()
+        onSyncNotificationRead?(id)
+    }
+
+    /// Marks a `LoadURL` / `IM_GOTO_URL` notification as opened/resolved and
+    /// forwards the update to the session bridge (guarded by connection state).
+    func markWebLinkOpened(id: String) {
+        notifications = NotificationCenterPolicy.markWebLinkOpened(id: id, in: notifications)
+        persistNotifications()
+        onSyncWebLinkOpened?(id)
+    }
+
+    /// Resets all active toasts, auto-dismiss timers, and queued modals.
+    func resetNotificationPresentation() {
+        notificationPresentation.reset()
+    }
+
+    private func persistNotifications() {
+        guard let agentId = activeNotificationAgentId, !agentId.isEmpty else { return }
+        let key = NotificationCenterPolicy.storageKey(agentId: agentId)
+        let state = PersistedNotifications(items: notifications, doNotDisturb: doNotDisturb)
+        if let encoded = NotificationCenterPolicy.encode(state) {
+            defaults.set(encoded, forKey: key)
+        }
+    }
+
+    private func clearNotificationsForSessionEnd(summary: String) {
+        if activeNotificationAgentId != nil {
+            notifications = NotificationCenterPolicy.expireSessionBound(
+                notifications,
+                summary: summary
+            )
+            persistNotifications()
+        }
+        resetNotificationPresentation()
+        notifications = []
+        doNotDisturb = false
+        activeNotificationAgentId = nil
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
+        clearNotificationsForSessionEnd(summary: "Expired (logged out)")
         clearViewerNotices()
         sessionCapabilities = [:]
         state = .idle

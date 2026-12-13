@@ -48,55 +48,82 @@ struct SpotShadowView: View {
 
     var body: some View {
         Form {
-                Section {
-                    // The three levels under their viewer labels,
-                    // in viewer order — the rows are verbatim from
-                    // `shadowDetailLevels`, never paraphrased here.
-                    Picker(L10n.Shell.Connected.shadowDetail.key, selection: Binding(
-                        get: { renderingSettingsStore.shadowDetail },
-                        set: { renderingSettingsStore.setShadowDetail($0) }
-                    )) {
-                        ForEach(shadowDetailLevels, id: \.value) { level in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(level.label)
-                                Text(level.note)
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .tag(level.value)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .accessibilityLabel(L10n.Shell.Connected.shadowDetail.key)
-                } header: {
-                    Text(L10n.Shell.SpotShadow.shadowDetail.key)
-                } footer: {
-                    Text(L10n.Shell.SpotShadow.theViewerSRendershadowdetail0.key)
-                }
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.Shell.SpotShadow.spotShadowMapsInUse.key)
-                            .linkpointFont(.headline)
-                            .linkpointHeading(.h3)
-                        Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text(L10n.Shell.SpotShadow.slotChangesSnapTheViewer.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text(L10n.Shell.SpotShadow.shadowMaps.key)
-                } footer: {
-                    if let options = renderingSettingsStore.sunShadowOptions {
-                        Text("Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
-                    } else {
-                        Text(L10n.Shell.SpotShadow.sunShadowsApplyAtThe.key)
-                    }
+            Section {
+                ShadowDetailPicker()
+            } header: {
+                Text(L10n.Shell.SpotShadow.shadowDetail.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.SpotShadow.theViewerSRendershadowdetail0.key)
+                    .linkpointFont(.footnote)
+            }
+            Section {
+                SpotShadowMapsStatusView()
+            } header: {
+                Text(L10n.Shell.SpotShadow.shadowMaps.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                if let options = renderingSettingsStore.sunShadowOptions {
+                    Text("Sun shadows \(renderingSettingsStore.sunShadowsActive ? "on" : "off") — 4-split map \(options.mapSize)×\(options.mapSize), fractions \(options.splitFractions.map { String(format: "%.3f", $0) }.joined(separator: ", ")). The environment dome (sky / water / clouds / stars) never casts or receives.")
+                        .linkpointFont(.footnote)
+                } else {
+                    Text(L10n.Shell.SpotShadow.sunShadowsApplyAtThe.key)
+                        .linkpointFont(.footnote)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointSheetChrome(title: "Shadow Detail")
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(title: "Shadow Detail")
+    }
+}
+
+/// Shared inline shadow-detail picker used by both `SpotShadowView`
+/// and `GraphicsSettingsView`.
+struct ShadowDetailPicker: View {
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
+    var body: some View {
+        // The three levels under their viewer labels,
+        // in viewer order — the rows are verbatim from
+        // `shadowDetailLevels`, never paraphrased here.
+        Picker("Shadow detail", selection: Binding(
+            get: { renderingSettingsStore.shadowDetail },
+            set: { renderingSettingsStore.setShadowDetail($0) }
+        )) {
+            ForEach(shadowDetailLevels, id: \.value) { level in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(level.label)
+                        .linkpointFont(.body)
+                    Text(level.note)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .tag(level.value)
+            }
+        }
+        .pickerStyle(.inline)
+        .accessibilityLabel("Shadow detail")
+        .accessibilityIdentifier("settings_shadow_detail_picker")
+    }
+}
+
+/// Shared spot-shadow winner readout used by both `SpotShadowView`
+/// and `GraphicsSettingsView`.
+struct SpotShadowMapsStatusView: View {
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Spot shadow maps in use")
+                .linkpointFont(.headline)
+                .linkpointHeading(.h3)
+            Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+            Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 }

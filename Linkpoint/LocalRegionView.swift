@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// Mirror cycle 180 — Android PR #23 (merge b9b7629c):
 /// the iOS "Your Local Region" settings panel, in iOS

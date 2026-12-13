@@ -1,0 +1,257 @@
+// SharedChatComponents.swift — reusable SwiftUI chat transcript and
+// message composer views shared across GroupChatView, MessagesPanelView,
+// and DetachedConversationSheet.
+//
+// Pure SwiftUI + Foundation (no UIKit or SessionBridge imports) so both
+// LinkpointCore (SwiftPM macOS unit tests) and Linkpoint.app (Xcode iOS)
+// compile these components directly.
+
+import Foundation
+import SwiftUI
+
+// MARK: - Shared chat transcript
+
+/// Reusable chat transcript view for both 1-on-1 IM (`ImChatEntry`) and
+/// group chat (`GroupChatEntry`).
+///
+/// Renders plain sender + timestamp + message rows with mention
+/// highlighting, polite VoiceOver mention announcements
+/// (`.linkpointPoliteStatus`), explicit `.linkpointFont(_:)` typography,
+/// optional sender profile tap targets (44 pt minimum height), and
+/// reduce-motion-aware `ScrollViewReader` auto-scroll on appear and on
+/// new incoming or outgoing messages.
+struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    let lines: [Entry]
+    let emptyMessage: String
+    var transcriptAccessibilityIdentifier: String? = nil
+    var onOpenProfile: ((Entry) -> Void)? = nil
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            transcriptScrollView
+                .onAppear {
+                    if let last = lines.last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
+                }
+                .onChange(of: lines.last?.id) { _, lastId in
+                    guard let lastId else { return }
+                    if AccessibilityMotion.shouldReduceMotion(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
+                        proxy.scrollTo(lastId, anchor: .bottom)
+                    } else {
+                        withAnimation {
+                            proxy.scrollTo(lastId, anchor: .bottom)
+                        }
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var transcriptScrollView: some View {
+        let scrollView = ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                if lines.isEmpty {
+                    Text(emptyMessage)
+                        .linkpointFont(.body)
+                        .foregroundStyle(.secondary)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(lines) { line in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                senderHeader(for: line)
+                                Text(
+                                    Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000),
+                                    format: .dateTime.hour().minute()
+                                )
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                            }
+                            Text(line.text)
+                                .linkpointFont(.body)
+                                .fontWeight(line.isMention ? .bold : .regular)
+                                .padding(6)
+                                .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            if line.isMention {
+                                mentionBadge(for: line)
+                            }
+                        }
+                        .id(line.id)
+                        .padding(.horizontal, 12)
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+        }
+
+        if let transcriptAccessibilityIdentifier {
+            scrollView.accessibilityIdentifier(transcriptAccessibilityIdentifier)
+        } else {
+            scrollView
+        }
+    }
+
+    @ViewBuilder
+    private func senderHeader(for line: Entry) -> some View {
+        let senderText = Text(line.fromName)
+            .linkpointFont(.subheadline)
+            .fontWeight(.bold)
+            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+
+        if let onOpenProfile {
+            Button {
+                onOpenProfile(line)
+            } label: {
+                senderText
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open profile for \(line.fromName)")
+        } else {
+            senderText
+        }
+    }
+
+    @ViewBuilder
+    private func mentionBadge(for line: Entry) -> some View {
+        let badgeText = Text("\(line.fromName) mentioned you")
+            .linkpointFont(.caption)
+            .fontWeight(.bold)
+            .foregroundStyle(Color.accentColor)
+
+        if let onOpenProfile {
+            Button {
+                onOpenProfile(line)
+            } label: {
+                badgeText
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+            .linkpointPoliteStatus("\(line.fromName) mentioned you")
+        } else {
+            badgeText
+                .accessibilityLabel("\(line.fromName) mentioned you")
+                .linkpointPoliteStatus("\(line.fromName) mentioned you")
+        }
+    }
+}
+
+// MARK: - Shared chat message composer
+
+/// Reusable message composer shared by group chat, inline IM threads, and
+/// detached IM sheets.
+///
+/// Decoupled from `SessionBridge` and domain stores via `onSend` and an
+/// optional `mentionCandidatesProvider` closure. Enforces a whitespace-only
+/// send guard, retains unsent drafts on failure with a retryable
+/// `ActionErrorBanner`, and preserves 44 pt text field / 48 pt Send button
+/// minimum touch targets.
+struct ChatMessageComposerView: View {
+    let hint: String
+    var failureMessage: String = "Could not send message. Check your connection and try again."
+    var mentionCandidatesProvider: ((String) -> [String])? = nil
+    var textFieldAccessibilityIdentifier: String? = nil
+    var sendButtonAccessibilityIdentifier: String? = nil
+    let onSend: (String) -> Bool
+
+    @State private var text = ""
+    @StateObject private var errorFeedback = ActionErrorFeedbackState()
+
+    /// Pure send guard: rejects empty or whitespace/newline-only drafts.
+    static func canSend(_ draft: String) -> Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var mentionCandidates: [String] {
+        mentionCandidatesProvider?(text) ?? []
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if let currentError = errorFeedback.currentError {
+                ActionErrorBanner(
+                    message: currentError.message,
+                    retryLabel: currentError.retryLabel,
+                    onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
+                    onDismiss: { errorFeedback.dismiss() }
+                )
+            }
+            if !mentionCandidates.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(mentionCandidates, id: \.self) { name in
+                            Button("@\(name)") {
+                                text = MentionCompletion.completed(text: text, fullName: name)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Mention \(name)")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+            }
+            HStack(spacing: 8) {
+                composerTextField
+                sendButton
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private var composerTextField: some View {
+        let field = TextField(hint, text: $text)
+            .textFieldStyle(.roundedBorder)
+            .submitLabel(.send)
+            .frame(minHeight: 44)
+            .onSubmit { send() }
+
+        if let textFieldAccessibilityIdentifier {
+            field.accessibilityIdentifier(textFieldAccessibilityIdentifier)
+        } else {
+            field
+        }
+    }
+
+    @ViewBuilder
+    private var sendButton: some View {
+        let button = Button("Send") { send() }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(minHeight: 48)
+            .disabled(!Self.canSend(text))
+
+        if let sendButtonAccessibilityIdentifier {
+            button.accessibilityIdentifier(sendButtonAccessibilityIdentifier)
+        } else {
+            button
+        }
+    }
+
+    private func send() {
+        let draft = text
+        guard Self.canSend(draft) else { return }
+        if onSend(draft) {
+            text = ""
+            errorFeedback.dismiss()
+        } else {
+            errorFeedback.show(
+                failureMessage,
+                onRetry: { send() }
+            )
+        }
+    }
+}

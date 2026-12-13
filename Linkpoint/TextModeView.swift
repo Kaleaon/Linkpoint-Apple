@@ -37,6 +37,7 @@ struct TextModeView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -417,7 +418,7 @@ struct TextModeView: View {
                         .linkpointFont(.body)
                     Spacer()
                     Button(L10n.Screen.teleport.key) {
-                        commerceInventoryStore.teleportToLandmark(id: landmark.id)
+                        navigation.teleportToLandmark(id: landmark.id, name: landmark.name)
                         status = "Teleporting to “\(landmark.name)”."
                     }
                     .buttonStyle(.bordered)
@@ -525,7 +526,7 @@ struct TextModeView: View {
                 }
                 .buttonStyle(.bordered)
                 Button(L10n.Teleport.teleportHome.key) {
-                    commerceInventoryStore.teleportHome()
+                    navigation.teleportHome()
                     status = "Teleporting home."
                 }
                 .buttonStyle(.bordered)
