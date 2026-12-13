@@ -1,0 +1,244 @@
+// XCTest goldens for SemanticLookPrimitivesPolicy.swift
+// (mirror cycle 544, Android PR #345 semantic look
+// primitives + canonical layout token sync).
+// UNVERIFIED-ON-APPLE: no Xcode on this VM; goldens
+// cross-checked by python replica.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class SemanticLookPrimitivesPolicyTests: XCTestCase {
+    private typealias P = SemanticLookPrimitivesPolicy
+
+    func testCanonicalTableCountsAndMissingPacks() {
+        XCTAssertEqual(P.canonicalLooks.count, 14)
+        XCTAssertEqual(
+            Set(P.canonicalLooks.map(\.key)).count, 14)
+        XCTAssertEqual(P.canonicalPacksMissingOnIOS,
+                       ["swiss", "brutalist",
+                        "skeuomorph", "cyberpunk"])
+        // 10 canonical on iOS + 7 extension = 17 shipped.
+        XCTAssertEqual(LayoutPacks.all.count, 17)
+        for pack in P.canonicalPacksMissingOnIOS {
+            XCTAssertFalse(
+                LayoutPacks.all.contains { $0.key == pack })
+        }
+    }
+
+    func testPr345TokenSyncValues() {
+        let swiss = P.canonicalLook(forKey: "swiss")
+        XCTAssertEqual(swiss?.head, .stack)
+        XCTAssertEqual(swiss?.card, .rule)
+        XCTAssertEqual(swiss?.seg, .text)
+        XCTAssertEqual(swiss?.chips, false)
+        XCTAssertEqual(swiss?.gap, 16)
+        let brutalist = P.canonicalLook(forKey: "brutalist")
+        XCTAssertEqual(brutalist?.seg, .text)
+        XCTAssertEqual(brutalist?.chips, false)
+        XCTAssertEqual(brutalist?.gap, 4)
+        XCTAssertEqual(
+            P.canonicalLook(forKey: "cyberpunk")?.gap, 4)
+        XCTAssertTrue(P.metroUseVoidBackground)
+        let win95 = P.canonicalLook(forKey: "win95")
+        XCTAssertEqual(win95?.head, .sweep)
+        XCTAssertEqual(win95?.card, .box)
+        XCTAssertEqual(win95?.seg, .fill)
+        XCTAssertEqual(win95?.chips, false)
+        XCTAssertEqual(win95?.gap, 8)
+        XCTAssertEqual(
+            P.canonicalLook(forKey: "press")?.measure, 520)
+    }
+
+    func testRetroOsAliasResolution() {
+        XCTAssertEqual(P.resolveCanonicalKey("retro_os"),
+                       "win95")
+        XCTAssertEqual(P.canonicalLook(forKey: "retro_os"),
+                       P.canonicalLook(forKey: "win95"))
+        XCTAssertTrue(P.isCanonical("retro_os"))
+        XCTAssertTrue(P.isCanonical("win95"))
+        XCTAssertTrue(P.isCanonical("art_deco"))
+        XCTAssertFalse(P.isCanonical("unknown"))
+        XCTAssertFalse(P.isCanonical(nil))
+        XCTAssertFalse(P.isCanonical(""))
+        XCTAssertFalse(P.isCanonical("  "))
+        XCTAssertNil(P.resolveCanonicalKey("polished"))
+    }
+
+    func testListSpacingVerbatim() {
+        func spacing(_ card: CardStyle, _ gap: Double)
+            -> Double {
+            P.listSpacing(for: LayoutLook(
+                head: .stack, card: card, seg: .fill,
+                chips: true, gap: gap))
+        }
+        XCTAssertEqual(spacing(.box, 8), 10)
+        XCTAssertEqual(spacing(.box, 9), 11)
+        XCTAssertEqual(spacing(.box, 16), 12)
+        XCTAssertEqual(spacing(.chamfer, 4), 12)
+        XCTAssertEqual(spacing(.cap, 6), 12)
+        XCTAssertEqual(spacing(.rule, 16), 12)
+        XCTAssertEqual(spacing(.quiet, 0), 14)
+        XCTAssertEqual(spacing(.flat, 2), 14)
+        XCTAssertEqual(spacing(.tonal, 10), 14)
+        XCTAssertEqual(spacing(.soft, 11), 14)
+        XCTAssertEqual(spacing(.soft, 10), 12)
+    }
+
+    func testCardChromeAccentRulesElevation() {
+        let cap = P.cardChrome(
+            look: P.canonicalLook(forKey: "lcars")!,
+            cornerMedium: 20, borderWidth: 0,
+            clickable: false)
+        XCTAssertEqual(cap.accentBarWidth, 10)
+        XCTAssertTrue(cap.leadingCornersSquare)
+        XCTAssertFalse(cap.hasBorder)
+        XCTAssertEqual(cap.contentLeadingInset, 10)
+        XCTAssertNil(cap.minimumHeight)
+        XCTAssertFalse(cap.isButton)
+
+        let flat = P.cardChrome(
+            look: P.canonicalLook(forKey: "metro")!,
+            cornerMedium: 0, borderWidth: 0,
+            clickable: true)
+        XCTAssertEqual(flat.accentBarWidth, 4)
+        XCTAssertNil(flat.cornerRadius)
+        XCTAssertEqual(flat.minimumHeight, 48)
+        XCTAssertTrue(flat.isButton)
+
+        let rule = P.cardChrome(
+            look: P.canonicalLook(forKey: "swiss")!,
+            cornerMedium: 2, borderWidth: 1,
+            clickable: false)
+        XCTAssertEqual(rule.topRuleWidth, 1)
+        XCTAssertEqual(rule.bottomRuleWidth, 0)
+        XCTAssertTrue(rule.hasBorder)
+
+        let quiet = P.cardChrome(
+            look: P.canonicalLook(forKey: "press")!,
+            cornerMedium: 2, borderWidth: 1,
+            clickable: false)
+        XCTAssertEqual(quiet.bottomRuleWidth, 1)
+        XCTAssertEqual(quiet.topRuleWidth, 0)
+
+        let soft = P.cardChrome(
+            look: P.canonicalLook(forKey: "liquid_glass")!,
+            cornerMedium: 22, borderWidth: 1,
+            clickable: false)
+        XCTAssertEqual(soft.elevation, 4)
+        let box = P.cardChrome(
+            look: P.canonicalLook(forKey: "win95")!,
+            cornerMedium: 0, borderWidth: 0,
+            clickable: false)
+        XCTAssertEqual(box.elevation, 0)
+        // BOX border width floors at 1 in the resolver.
+        XCTAssertTrue(box.hasBorder)
+        XCTAssertNil(box.cornerRadius)
+    }
+
+    func testCardChromeHiddenAccentInsetsZero() {
+        // Defect not copied: Android pads content by the
+        // bar width even when the bar is transparent.
+        let hidden = P.cardChrome(
+            look: P.canonicalLook(forKey: "lcars")!,
+            cornerMedium: 20, borderWidth: 0,
+            clickable: false, accentVisible: false)
+        XCTAssertEqual(hidden.accentBarWidth, 10)
+        XCTAssertEqual(hidden.contentLeadingInset, 0)
+        let borderless = P.cardChrome(
+            look: P.canonicalLook(forKey: "swiss")!,
+            cornerMedium: 2, borderWidth: 1,
+            clickable: false, useDefaultBorder: false)
+        XCTAssertFalse(borderless.hasBorder)
+    }
+
+    func testContentColumnMeasureAndSpacing() {
+        let press = P.contentColumn(
+            look: P.canonicalLook(forKey: "press")!)
+        XCTAssertEqual(press.maximumWidth, 520)
+        XCTAssertEqual(press.spacing, 14)
+        XCTAssertTrue(press.centered)
+        let terminal = P.contentColumn(
+            look: P.canonicalLook(forKey: "terminal")!)
+        XCTAssertNil(terminal.maximumWidth)
+        XCTAssertEqual(terminal.spacing, 11)
+        let overridden = P.contentColumn(
+            look: P.canonicalLook(forKey: "press")!,
+            spacingOverride: 6)
+        XCTAssertEqual(overridden.spacing, 6)
+        // Sanitised overrides/measures never collapse.
+        let bad = P.contentColumn(
+            look: LayoutLook(head: .stack, card: .box,
+                             seg: .fill, chips: true, gap: 8,
+                             measure: -10),
+            spacingOverride: .nan)
+        XCTAssertNil(bad.maximumWidth)
+        XCTAssertEqual(bad.spacing, 10)
+    }
+
+    func testSegmentedBarDispatchesOnSegStyle() {
+        func bar(_ key: String, lcars: Bool = false,
+                 hide: Bool = true) -> P.SegmentedBar {
+            P.segmentedBar(
+                look: P.canonicalLook(forKey: key)!,
+                isLcarsChrome: lcars, hideOnLcars: hide,
+                scrollable: false, uppercaseLabels: true)
+        }
+        let fill = bar("terminal")
+        XCTAssertEqual(fill.outerHorizontalPadding, 8)
+        XCTAssertEqual(fill.outerVerticalPadding, 4)
+        XCTAssertEqual(fill.innerPadding, 4)
+        XCTAssertEqual(fill.itemSpacing, 4)
+        XCTAssertTrue(fill.containerBordered)
+        XCTAssertFalse(fill.selectedUnderline)
+        XCTAssertFalse(fill.scrollable)
+
+        let pivot = bar("metro")
+        XCTAssertEqual(pivot.outerHorizontalPadding, 12)
+        XCTAssertEqual(pivot.outerVerticalPadding, 2)
+        XCTAssertEqual(pivot.itemSpacing, 16)
+        XCTAssertTrue(pivot.scrollable)
+        XCTAssertTrue(pivot.displayLowercase)
+        XCTAssertTrue(pivot.accessibilityLabelKeepsCase)
+        XCTAssertTrue(pivot.selectedUnderline)
+        XCTAssertFalse(pivot.uppercaseLabels)
+
+        let text = bar("swiss")
+        XCTAssertEqual(text.outerVerticalPadding, 0)
+        XCTAssertEqual(text.itemSpacing, 8)
+        XCTAssertTrue(text.selectedUnderline)
+        XCTAssertFalse(text.containerBordered)
+        XCTAssertTrue(text.uppercaseLabels)
+
+        for style in [fill, pivot, text] {
+            XCTAssertEqual(style.minimumItemHeight, 48)
+            XCTAssertEqual(style.minimumItemWidth, 64)
+            XCTAssertFalse(style.hidden)
+        }
+        XCTAssertTrue(bar("lcars", lcars: true).hidden)
+        XCTAssertFalse(
+            bar("lcars", lcars: true, hide: false).hidden)
+    }
+
+    func testThreadSwitcherChipsGating() {
+        let chipsOn = P.canonicalLook(forKey: "terminal")!
+        let chipsOff = P.canonicalLook(forKey: "brutalist")!
+        XCTAssertEqual(
+            P.threadSwitcher(look: chipsOn, threadCount: 3),
+            .chipStrip)
+        // Defect not copied: chips-off keeps a switcher.
+        XCTAssertEqual(
+            P.threadSwitcher(look: chipsOff, threadCount: 3),
+            .listFallback)
+        XCTAssertEqual(
+            P.threadSwitcher(look: chipsOn, threadCount: 0),
+            .hidden)
+        XCTAssertEqual(
+            P.threadSwitcher(look: chipsOff, threadCount: 0),
+            .hidden)
+    }
+}
