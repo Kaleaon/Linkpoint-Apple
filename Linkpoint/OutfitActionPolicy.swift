@@ -230,6 +230,83 @@ enum OutfitActionPolicy {
         }
     }
 
+    /// One canonical Second Life attachment point (`0...55`) for the
+    /// iOS attachment picker sheet. Matches `linkpoint-base` `AttachmentPoint`.
+    struct AttachmentPointOption: Identifiable, Equatable, Hashable {
+        let id: Int
+        let label: String
+        let isHud: Bool
+    }
+
+    /// Canonical attachment points ordered for touch selection:
+    /// Default (`0`), world body points (`1...30`, `39...55`), and HUD (`31...38`).
+    static let attachmentPoints: [AttachmentPointOption] = [
+        AttachmentPointOption(id: 0, label: "Default (Last Used)", isHud: false),
+        AttachmentPointOption(id: 1, label: "Chest", isHud: false),
+        AttachmentPointOption(id: 2, label: "Skull", isHud: false),
+        AttachmentPointOption(id: 3, label: "Left Shoulder", isHud: false),
+        AttachmentPointOption(id: 4, label: "Right Shoulder", isHud: false),
+        AttachmentPointOption(id: 5, label: "Left Hand", isHud: false),
+        AttachmentPointOption(id: 6, label: "Right Hand", isHud: false),
+        AttachmentPointOption(id: 7, label: "Left Foot", isHud: false),
+        AttachmentPointOption(id: 8, label: "Right Foot", isHud: false),
+        AttachmentPointOption(id: 9, label: "Spine", isHud: false),
+        AttachmentPointOption(id: 10, label: "Pelvis", isHud: false),
+        AttachmentPointOption(id: 11, label: "Mouth", isHud: false),
+        AttachmentPointOption(id: 12, label: "Chin", isHud: false),
+        AttachmentPointOption(id: 13, label: "Left Ear", isHud: false),
+        AttachmentPointOption(id: 14, label: "Right Ear", isHud: false),
+        AttachmentPointOption(id: 15, label: "Left Eyeball", isHud: false),
+        AttachmentPointOption(id: 16, label: "Right Eyeball", isHud: false),
+        AttachmentPointOption(id: 17, label: "Nose", isHud: false),
+        AttachmentPointOption(id: 18, label: "R Upper Arm", isHud: false),
+        AttachmentPointOption(id: 19, label: "R Forearm", isHud: false),
+        AttachmentPointOption(id: 20, label: "L Upper Arm", isHud: false),
+        AttachmentPointOption(id: 21, label: "L Forearm", isHud: false),
+        AttachmentPointOption(id: 22, label: "Right Hip", isHud: false),
+        AttachmentPointOption(id: 23, label: "R Upper Leg", isHud: false),
+        AttachmentPointOption(id: 24, label: "R Lower Leg", isHud: false),
+        AttachmentPointOption(id: 25, label: "Left Hip", isHud: false),
+        AttachmentPointOption(id: 26, label: "L Upper Leg", isHud: false),
+        AttachmentPointOption(id: 27, label: "L Lower Leg", isHud: false),
+        AttachmentPointOption(id: 28, label: "Stomach", isHud: false),
+        AttachmentPointOption(id: 29, label: "Left Pec", isHud: false),
+        AttachmentPointOption(id: 30, label: "Right Pec", isHud: false),
+        AttachmentPointOption(id: 39, label: "Neck", isHud: false),
+        AttachmentPointOption(id: 40, label: "Avatar Center", isHud: false),
+        AttachmentPointOption(id: 41, label: "Left Ring Finger", isHud: false),
+        AttachmentPointOption(id: 42, label: "Right Ring Finger", isHud: false),
+        AttachmentPointOption(id: 43, label: "Tail Base", isHud: false),
+        AttachmentPointOption(id: 44, label: "Tail Tip", isHud: false),
+        AttachmentPointOption(id: 45, label: "Left Wing", isHud: false),
+        AttachmentPointOption(id: 46, label: "Right Wing", isHud: false),
+        AttachmentPointOption(id: 47, label: "Jaw", isHud: false),
+        AttachmentPointOption(id: 48, label: "Alt Left Ear", isHud: false),
+        AttachmentPointOption(id: 49, label: "Alt Right Ear", isHud: false),
+        AttachmentPointOption(id: 50, label: "Alt Left Eye", isHud: false),
+        AttachmentPointOption(id: 51, label: "Alt Right Eye", isHud: false),
+        AttachmentPointOption(id: 52, label: "Tongue", isHud: false),
+        AttachmentPointOption(id: 53, label: "Groin", isHud: false),
+        AttachmentPointOption(id: 54, label: "Left Hind Foot", isHud: false),
+        AttachmentPointOption(id: 55, label: "Right Hind Foot", isHud: false),
+        AttachmentPointOption(id: 31, label: "HUD Center 2", isHud: true),
+        AttachmentPointOption(id: 32, label: "HUD Top Right", isHud: true),
+        AttachmentPointOption(id: 33, label: "HUD Top", isHud: true),
+        AttachmentPointOption(id: 34, label: "HUD Top Left", isHud: true),
+        AttachmentPointOption(id: 35, label: "HUD Center", isHud: true),
+        AttachmentPointOption(id: 36, label: "HUD Bottom Left", isHud: true),
+        AttachmentPointOption(id: 37, label: "HUD Bottom", isHud: true),
+        AttachmentPointOption(id: 38, label: "HUD Bottom Right", isHud: true),
+    ]
+
+    static var bodyAttachmentPoints: [AttachmentPointOption] {
+        attachmentPoints.filter { !$0.isHud }
+    }
+
+    static var hudAttachmentPoints: [AttachmentPointOption] {
+        attachmentPoints.filter(\.isHud)
+    }
+
     enum BomChipKind: Equatable {
         case removable(slotCode: Int)
         case mandatoryBadge(slotCode: Int)
