@@ -72,6 +72,7 @@ struct BackgroundSessionChatInput: Equatable {
 /// `BackgroundSessionLifecycleController` for group-chat freshness and
 /// background notification evaluation.
 struct BackgroundSessionGroupInput: Equatable {
+    let id: Int64
     let groupID: String
     let outgoing: Bool
     let fromName: String
@@ -283,7 +284,8 @@ final class BackgroundSessionLifecycleController {
     func evaluateIncomingMessages(
         chatEntries: [BackgroundSessionChatInput],
         groupEntriesByGroup: [String: [BackgroundSessionGroupInput]],
-        groupNames: [String: String]
+        groupNames: [String: String],
+        doNotDisturb: Bool = false
     ) {
         // 1. Non-group chat stream (1-to-1 IM, object IM, local, system).
         let freshChatIDs = Set(chatFreshness.freshIDs(chatEntries.map(\.id)))
@@ -293,7 +295,8 @@ final class BackgroundSessionLifecycleController {
                     kind: entry.kind,
                     outgoing: entry.outgoing,
                     settings: settings,
-                    scene: sceneActivity
+                    scene: sceneActivity,
+                    doNotDisturb: doNotDisturb
                 ) else { continue }
 
                 let rawID: Int
@@ -329,19 +332,24 @@ final class BackgroundSessionLifecycleController {
             }
         }
 
-        // 2. Group chat stream (per-group seen counts).
-        for groupID in groupEntriesByGroup.keys.sorted() {
-            let messages = groupEntriesByGroup[groupID] ?? []
-            let range = groupFreshness.freshRange(groupID: groupID, size: messages.count)
-            guard !range.isEmpty else { continue }
+        // 2. Group chat stream (per-group last-ID watermarks,
+        // Android PR #382; freshness advances before the DND /
+        // scene / toggle gates so suppressed mail never
+        // re-notifies).
+        let freshByGroup = groupFreshness.freshIDs(
+            byGroup: groupEntriesByGroup.mapValues { $0.map(\.id) })
+        for groupID in freshByGroup.keys.sorted() {
+            let freshIDs = Set(freshByGroup[groupID] ?? [])
+            let messages = (groupEntriesByGroup[groupID] ?? [])
+                .filter { freshIDs.contains($0.id) }
             let groupName = groupNames[groupID]
             let rawID = backgroundSessionStableHash(groupID)
-            for idx in range {
-                let entry = messages[idx]
+            for entry in messages {
                 guard BackgroundSessionPolicy.shouldNotifyGroup(
                     outgoing: entry.outgoing,
                     settings: settings,
-                    scene: sceneActivity
+                    scene: sceneActivity,
+                    doNotDisturb: doNotDisturb
                 ) else { continue }
                 let title = BackgroundSessionPolicy.groupTitle(
                     groupName: groupName,

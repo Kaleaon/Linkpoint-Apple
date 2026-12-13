@@ -100,9 +100,104 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(cf.freshIDs([1, 2, 3, 4, 5]), [4, 5])
         XCTAssertEqual(cf.freshIDs([4, 5]), [])
         var gf = P.GroupFreshness()
-        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 5), 5..<5)
-        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 7), 5..<7)
-        XCTAssertEqual(gf.freshRange(groupID: "g1", size: 7), 7..<7)
+        XCTAssertEqual(gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5]]), [:])
+        XCTAssertEqual(
+            gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5, 6, 7]]),
+            ["g1": [6, 7]])
+        XCTAssertEqual(
+            gf.freshIDs(byGroup: ["g1": [1, 2, 3, 4, 5, 6, 7]]), [:])
+    }
+
+    // Android PR #382: first message of a newly active group and
+    // messages past the 500-entry cap must notify; an empty
+    // snapshot must not reset watermarks (Android clears them,
+    // re-notifying re-emitted history — not copied).
+    func testGroupFreshnessFirstMessagePastCapAndEmptyRetains() {
+        var gf = P.GroupFreshness()
+        XCTAssertEqual(gf.freshIDs(byGroup: [:]), [:])
+        XCTAssertEqual(gf.freshIDs(byGroup: ["g1": [1]]), ["g1": [1]])
+        XCTAssertEqual(
+            gf.freshIDs(byGroup: ["g1": [1], "g2": [600]]),
+            ["g2": [600]])
+        XCTAssertEqual(gf.freshIDs(byGroup: [:]), [:])
+        XCTAssertEqual(
+            gf.freshIDs(byGroup: ["g1": [1], "g2": [600]]), [:])
+        var capped = P.GroupFreshness()
+        XCTAssertEqual(
+            capped.freshIDs(byGroup: ["g": Array(1...500).map(Int64.init)]),
+            [:])
+        XCTAssertEqual(
+            capped.freshIDs(byGroup: ["g": Array(2...501).map(Int64.init)]),
+            ["g": [501]])
+    }
+
+    func testDoNotDisturbSuppressesChatAndGroup() {
+        let s = P.Settings()
+        XCTAssertFalse(P.shouldNotify(
+            kind: .im, outgoing: false, settings: s,
+            scene: .background, doNotDisturb: true))
+        XCTAssertFalse(P.shouldNotify(
+            kind: .local, outgoing: false, settings: s,
+            scene: .background, doNotDisturb: true))
+        XCTAssertFalse(P.shouldNotifyGroup(
+            outgoing: false, settings: s, scene: .background,
+            doNotDisturb: true))
+        XCTAssertTrue(P.shouldNotifyGroup(
+            outgoing: false, settings: s, scene: .background,
+            doNotDisturb: false))
+    }
+
+    @MainActor
+    func testDndSuppressesButAdvancesWatermarks() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var posted: [BackgroundSessionNotificationPayload] = []
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            postNotification: { posted.append($0) },
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+        controller.handleSceneActivityChanged(.background)
+        let history = [BackgroundSessionChatInput(
+            id: 10, kind: .im, outgoing: false,
+            fromName: "Bob", text: "Old", sessionKey: "sess-bob")]
+        let groupHistory: [String: [BackgroundSessionGroupInput]] = [
+            "grp-1": [BackgroundSessionGroupInput(
+                id: 20, groupID: "grp-1", outgoing: false,
+                fromName: "Carol", text: "Old group")]
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: history, groupEntriesByGroup: groupHistory,
+            groupNames: ["grp-1": "Builders"])
+        XCTAssertTrue(posted.isEmpty)
+        let fresh = history + [BackgroundSessionChatInput(
+            id: 11, kind: .im, outgoing: false,
+            fromName: "Bob", text: "During DND", sessionKey: "sess-bob")]
+        let freshGroup: [String: [BackgroundSessionGroupInput]] = [
+            "grp-1": groupHistory["grp-1"]! + [BackgroundSessionGroupInput(
+                id: 21, groupID: "grp-1", outgoing: false,
+                fromName: "Carol", text: "Group during DND")]
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: fresh, groupEntriesByGroup: freshGroup,
+            groupNames: ["grp-1": "Builders"], doNotDisturb: true)
+        XCTAssertTrue(posted.isEmpty)
+        controller.evaluateIncomingMessages(
+            chatEntries: fresh, groupEntriesByGroup: freshGroup,
+            groupNames: ["grp-1": "Builders"], doNotDisturb: false)
+        XCTAssertTrue(posted.isEmpty)
+        let newerGroup: [String: [BackgroundSessionGroupInput]] = [
+            "grp-1": freshGroup["grp-1"]! + [BackgroundSessionGroupInput(
+                id: 22, groupID: "grp-1", outgoing: false,
+                fromName: "Carol", text: "After DND")]
+        ]
+        controller.evaluateIncomingMessages(
+            chatEntries: fresh, groupEntriesByGroup: newerGroup,
+            groupNames: ["grp-1": "Builders"], doNotDisturb: false)
+        XCTAssertEqual(posted.count, 1)
+        XCTAssertEqual(posted[0].body, "After DND")
+        XCTAssertEqual(posted[0].threadIdentifier, "group_grp-1")
     }
 
     func testNotificationContentShaping() {
@@ -261,7 +356,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let groupHistory: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": [
                 BackgroundSessionGroupInput(
-                    groupID: "grp-1", outgoing: false,
+                    id: 20, groupID: "grp-1", outgoing: false,
                     fromName: "Carol", text: "Old group msg"
                 )
             ]
@@ -297,7 +392,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let freshGroup: [String: [BackgroundSessionGroupInput]] = [
             "grp-1": groupHistory["grp-1"]! + [
                 BackgroundSessionGroupInput(
-                    groupID: "grp-1", outgoing: false,
+                    id: 21, groupID: "grp-1", outgoing: false,
                     fromName: "Carol", text: "New group alert"
                 )
             ]
