@@ -1,0 +1,517 @@
+// Unit tests for Phototools Snapshot Capture Logic, LLSD upload codec,
+// JP2->J2C codestream extraction, and SnapshotPreviewState two-step state
+// machine (parity with Linkpoint-Android PR #301).
+
+import Foundation
+import XCTest
+
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class SnapshotCaptureLogicTests: XCTestCase {
+    // MARK: - Framing Geometry (Crop & Fit)
+
+    func testComputeTargetDimensionsForAllPresets() {
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: 1179,
+                sourceHeight: 2556,
+                resolution: .screen
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1179, height: 2556)
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: 1179,
+                sourceHeight: 2556,
+                resolution: .hd1080p
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1920, height: 1080)
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: 1179,
+                sourceHeight: 2556,
+                resolution: .square1080
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1080, height: 1080)
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: 1179,
+                sourceHeight: 2556,
+                resolution: .hiRes2K
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 2048, height: 2048)
+        )
+        // Non-positive screen dimensions clamp safely to 1x1.
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: 0,
+                sourceHeight: -10,
+                resolution: .screen
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1, height: 1)
+        )
+    }
+
+    func testComputeCenterCropRectAspectPreserving() {
+        // 16:9 landscape cropped to 1:1 square -> centered 1080x1080.
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeCenterCropRect(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                targetWidth: 1080,
+                targetHeight: 1080
+            ),
+            SnapshotPreviewPolicy.Rect(left: 420, top: 0, width: 1080, height: 1080)
+        )
+        // Portrait 1080x2400 cropped to 16:9 -> centered 1080x608.
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeCenterCropRect(
+                sourceWidth: 1080,
+                sourceHeight: 2400,
+                targetWidth: 1920,
+                targetHeight: 1080
+            ),
+            SnapshotPreviewPolicy.Rect(left: 0, top: 896, width: 1080, height: 608)
+        )
+        // Equal aspect ratio returns full source bounds.
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeCenterCropRect(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                targetWidth: 1280,
+                targetHeight: 720
+            ),
+            SnapshotPreviewPolicy.Rect(left: 0, top: 0, width: 1920, height: 1080)
+        )
+        // Non-positive input fails closed with nil.
+        XCTAssertNil(
+            SnapshotCaptureLogic.computeCenterCropRect(
+                sourceWidth: 0,
+                sourceHeight: 1080,
+                targetWidth: 1080,
+                targetHeight: 1080
+            )
+        )
+        XCTAssertNil(
+            SnapshotCaptureLogic.computeCenterCropRect(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                targetWidth: -1,
+                targetHeight: 1080
+            )
+        )
+    }
+
+    func testComputeFitPlacementLetterboxAndPillarbox() {
+        // Portrait 1080x2400 fitted inside 1920x1080 -> pillarboxed 486x1080 at x=717.
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeFitPlacement(
+                sourceWidth: 1080,
+                sourceHeight: 2400,
+                targetWidth: 1920,
+                targetHeight: 1080
+            ),
+            SnapshotPreviewPolicy.Rect(left: 717, top: 0, width: 486, height: 1080)
+        )
+        // Landscape 1920x1080 fitted inside 1080x1080 -> letterboxed 1080x608 at y=236.
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeFitPlacement(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                targetWidth: 1080,
+                targetHeight: 1080
+            ),
+            SnapshotPreviewPolicy.Rect(left: 0, top: 236, width: 1080, height: 608)
+        )
+        // Non-positive input returns nil.
+        XCTAssertNil(
+            SnapshotCaptureLogic.computeFitPlacement(
+                sourceWidth: 1920,
+                sourceHeight: 0,
+                targetWidth: 1080,
+                targetHeight: 1080
+            )
+        )
+    }
+
+    // MARK: - Power-of-Two Upload Sizing (<= 1024x1024)
+
+    func testComputeUploadDimensionsPowerOfTwoAndClamped() {
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .hd1080p
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1024, height: 512)
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .square1080
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1024, height: 1024)
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .hiRes2K
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 1024, height: 1024)
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: 1080,
+                sourceHeight: 2400,
+                resolution: .screen
+            ),
+            SnapshotPreviewPolicy.Dimensions(width: 512, height: 1024)
+        )
+        // Ties resolve toward the lower power of two.
+        XCTAssertEqual(SnapshotCaptureLogic.nearestPowerOfTwoClamped(768), 512)
+        XCTAssertEqual(SnapshotCaptureLogic.nearestPowerOfTwoClamped(769), 1024)
+        XCTAssertEqual(SnapshotCaptureLogic.nearestPowerOfTwoClamped(1), 4)
+        XCTAssertEqual(SnapshotCaptureLogic.nearestPowerOfTwoClamped(4096), 1024)
+    }
+
+    // MARK: - Name & Description Clamping + Timestamped Defaults
+
+    func testNameAndDescriptionClampingAndDefaults() {
+        let longName = String(repeating: "A", count: 80)
+        XCTAssertEqual(SnapshotCaptureLogic.clampName(longName).count, 63)
+
+        let longDesc = String(repeating: "B", count: 160)
+        XCTAssertEqual(SnapshotCaptureLogic.clampDescription(longDesc).count, 127)
+
+        // Grapheme safety: emoji are not split mid-scalar.
+        let emojiName = String(repeating: "📸", count: 70)
+        let clampedEmoji = SnapshotCaptureLogic.clampName(emojiName)
+        XCTAssertEqual(clampedEmoji.count, 63)
+        XCTAssertTrue(clampedEmoji.allSatisfy { $0 == "📸" })
+
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let epoch = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(
+            SnapshotCaptureLogic.defaultSnapshotName(now: epoch, timeZone: utc),
+            "Linkpoint Snapshot 19700101_000000"
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.resolvedUploadName("   \n ", now: epoch, timeZone: utc),
+            "Linkpoint Snapshot 19700101_000000"
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.resolvedUploadName("  Harbor Sunset  ", now: epoch, timeZone: utc),
+            "Harbor Sunset"
+        )
+        XCTAssertEqual(
+            SnapshotCaptureLogic.resolvedUploadDescription("  Taken at dusk  "),
+            "Taken at dusk"
+        )
+    }
+
+    // MARK: - JP2 -> J2C Codestream Extraction
+
+    func testExtractJ2kCodestreamFromRawAndJp2Box() {
+        let rawJ2c = Data([0xFF, 0x4F, 0xFF, 0x51, 0x00, 0x2F, 0x01, 0x02])
+        XCTAssertEqual(SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: rawJ2c), rawJ2c)
+        XCTAssertTrue(SnapshotCaptureLogic.isValidJ2kPayload(bytes: rawJ2c, width: 1024, height: 512))
+
+        // Build a minimal JP2 container: 12-byte signature box + jp2c box wrapping rawJ2c.
+        var jp2 = Data([
+            0x00, 0x00, 0x00, 0x0C, // length = 12
+            0x6A, 0x50, 0x20, 0x20, // 'jP  '
+            0x0D, 0x0A, 0x87, 0x0A, // signature payload
+        ])
+        let jp2cLen = UInt32(8 + rawJ2c.count)
+        jp2.append(contentsOf: [
+            UInt8((jp2cLen >> 24) & 0xFF),
+            UInt8((jp2cLen >> 16) & 0xFF),
+            UInt8((jp2cLen >> 8) & 0xFF),
+            UInt8(jp2cLen & 0xFF),
+            0x6A, 0x70, 0x32, 0x63, // 'jp2c'
+        ])
+        jp2.append(rawJ2c)
+
+        XCTAssertEqual(SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: jp2), rawJ2c)
+
+        // Reject JPEG/PNG bytes.
+        XCTAssertNil(SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: Data([0xFF, 0xD8, 0xFF, 0xE0])))
+        XCTAssertNil(SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: Data([0x89, 0x50, 0x4E, 0x47])))
+    }
+
+    // MARK: - LLSD XML Quote & Confirm Codec
+
+    func testLlsdQuoteRequestTargetsPhotoAlbumAndEscapesXml() {
+        let folderId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let req = SnapshotCaptureLogic.makePhotoAlbumQuoteRequest(
+            name: "Sun & <Sea>",
+            description: "Quote \"test\" 'ok'"
+        )
+        XCTAssertEqual(req.typeDefaultFolder, 15)
+        XCTAssertEqual(req.inventoryType, "snapshot")
+        XCTAssertEqual(req.assetType, "texture")
+
+        let xmlData = SnapshotLlsdCodec.encodeQuoteRequest(folderId: folderId, request: req)
+        let xml = String(decoding: xmlData, as: UTF8.self)
+        XCTAssertTrue(xml.contains("<key>asset_type</key><string>texture</string>"))
+        XCTAssertTrue(xml.contains("<key>inventory_type</key><string>snapshot</string>"))
+        XCTAssertTrue(xml.contains("<key>folder_id</key><uuid>11111111-2222-3333-4444-555555555555</uuid>"))
+        XCTAssertTrue(xml.contains("<key>next_owner_mask</key><integer>581632</integer>"))
+        XCTAssertTrue(xml.contains("Sun &amp; &lt;Sea&gt;"))
+        XCTAssertTrue(xml.contains("Quote &quot;test&quot; &apos;ok&apos;"))
+    }
+
+    func testLlsdQuoteAndConfirmResponseParsing() {
+        let quoteXml = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>state</key><string>upload</string>
+            <key>uploader</key><string>https://sim.secondlife.com/cap/upload-123</string>
+            <key>upload_price</key><integer>10</integer>
+        </map></llsd>
+        """.utf8)
+        let quoteResult = SnapshotLlsdCodec.parseQuoteResponse(quoteXml)
+        XCTAssertEqual(
+            quoteResult,
+            .success(
+                SnapshotQuoteServerResponse(
+                    uploaderURL: URL(string: "https://sim.secondlife.com/cap/upload-123")!,
+                    uploadPrice: 10
+                )
+            )
+        )
+
+        let confirmXml = Data("""
+        <llsd><map>
+            <key>state</key><string>complete</string>
+            <key>new_asset</key><uuid>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</uuid>
+            <key>new_inventory_item</key><uuid>ffffffff-1111-2222-3333-444444444444</uuid>
+        </map></llsd>
+        """.utf8)
+        let confirmResult = SnapshotLlsdCodec.parseConfirmResponse(confirmXml)
+        XCTAssertEqual(
+            confirmResult,
+            .success(
+                SnapshotConfirmServerResponse(
+                    assetID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                    inventoryItemID: "ffffffff-1111-2222-3333-444444444444"
+                )
+            )
+        )
+
+        let errorXml = Data("""
+        <llsd><map>
+            <key>state</key><string>error</string>
+            <key>message</key><string>Insufficient funds</string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            SnapshotLlsdCodec.parseQuoteResponse(errorXml),
+            .failure(.serverError("Insufficient funds"))
+        )
+    }
+
+    // MARK: - Two-Step State Machine & Stale Quote Invalidation
+
+    func testTwoStepQuoteConfirmFlowChargesOnlyOnExplicitSecondTap() {
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile",
+            now: now,
+            timeZone: utc
+        )
+
+        XCTAssertTrue(state.canUpload)
+        XCTAssertTrue(state.canDismiss)
+        XCTAssertNil(state.inlineNotice)
+        XCTAssertEqual(state.feeText, "Fee: Quote on upload")
+        XCTAssertEqual(state.primaryButtonTitle, "Upload to SL")
+        // Cannot confirm before a quote exists.
+        XCTAssertNil(state.confirmUpload())
+
+        // Step 1: begin quote.
+        let gen = state.beginQuote()
+        XCTAssertNotNil(gen)
+        XCTAssertTrue(state.isBusy)
+        XCTAssertTrue(state.canDismiss) // Dismiss allowed while quoting.
+        XCTAssertNil(state.beginQuote()) // Re-entrant quote blocked.
+
+        let quote = SnapshotUploadQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/uploader-1")!,
+            fee: 10,
+            generation: gen!,
+            payloadDimensions: .init(width: 1024, height: 512),
+            payloadByteCount: 42_000
+        )
+        XCTAssertTrue(state.completeQuote(generation: gen!, quote: quote))
+        XCTAssertTrue(state.hasActiveQuote)
+        XCTAssertEqual(state.feeText, "Fee: L$10")
+        XCTAssertEqual(state.primaryButtonTitle, "Confirm Upload (L$10)")
+
+        // Step 2: explicit second-tap confirm fires exactly once.
+        let confirmed = state.confirmUpload()
+        XCTAssertEqual(confirmed, quote)
+        XCTAssertNil(state.confirmUpload()) // Second confirm refused.
+        XCTAssertFalse(state.canDismiss) // Dismiss blocked only while uploading.
+        XCTAssertEqual(state.primaryButtonTitle, "Uploading snapshot to Photo Album…")
+
+        // Complete upload.
+        XCTAssertTrue(state.completeUpload(assetID: "asset-uuid-1"))
+        XCTAssertTrue(state.canDismiss)
+        XCTAssertNil(state.pendingQuote)
+        XCTAssertEqual(state.feeText, "Paid: L$10")
+    }
+
+    func testStaleQuoteInvalidatedOnEditPresetFramingFormatAndRetake() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile"
+        )
+
+        func establishQuote() -> Int {
+            let g = state.beginQuote()!
+            let q = SnapshotUploadQuote(
+                uploaderURL: URL(string: "https://sim.secondlife.com/cap/uploader-\(g)")!,
+                fee: 10,
+                generation: g,
+                payloadDimensions: state.uploadDimensions,
+                payloadByteCount: 10_000
+            )
+            XCTAssertTrue(state.completeQuote(generation: g, quote: q))
+            return g
+        }
+
+        // 1. Name edit invalidates quote & clamps to 63 chars.
+        _ = establishQuote()
+        state.updateName(String(repeating: "X", count: 80))
+        XCTAssertEqual(state.name.count, 63)
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertNil(state.pendingQuote)
+        XCTAssertEqual(state.primaryButtonTitle, "Upload to SL")
+
+        // 2. Description edit invalidates quote & clamps to 127 chars.
+        _ = establishQuote()
+        state.updateDescription(String(repeating: "Y", count: 150))
+        XCTAssertEqual(state.description.count, 127)
+        XCTAssertFalse(state.hasActiveQuote)
+
+        // 3. Resolution preset change invalidates quote.
+        _ = establishQuote()
+        state.selectResolution(.square1080)
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertEqual(state.uploadDimensions, .init(width: 1024, height: 1024))
+
+        // 4. Framing mode toggle invalidates quote.
+        _ = establishQuote()
+        state.selectFramingMode(.fit)
+        XCTAssertFalse(state.hasActiveQuote)
+
+        // 5. Local format toggle invalidates quote.
+        _ = establishQuote()
+        state.selectLocalFormat(.png)
+        XCTAssertFalse(state.hasActiveQuote)
+
+        // 6. Retake invalidates quote & updates source dimensions.
+        _ = establishQuote()
+        state.applyRetake(newSourceDimensions: .init(width: 1080, height: 2400))
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertEqual(state.sourceDimensions, .init(width: 1080, height: 2400))
+
+        // 7. Late quote response from an invalidated generation is refused.
+        let staleGen = state.beginQuote()!
+        state.updateName("Edited mid-quote")
+        let staleQuote = SnapshotUploadQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/stale")!,
+            fee: 10,
+            generation: staleGen,
+            payloadDimensions: .init(width: 1024, height: 1024),
+            payloadByteCount: 5_000
+        )
+        XCTAssertFalse(state.completeQuote(generation: staleGen, quote: staleQuote))
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertNil(state.confirmUpload())
+    }
+
+    func testDisconnectAndMissingCapabilityResetStateCleanly() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile"
+        )
+        let gen = state.beginQuote()!
+        let quote = SnapshotUploadQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/uploader")!,
+            fee: 10,
+            generation: gen,
+            payloadDimensions: .init(width: 1024, height: 512),
+            payloadByteCount: 12_345
+        )
+        XCTAssertTrue(state.completeQuote(generation: gen, quote: quote))
+        state.setLocalSaveStatus(.saved("Saved"))
+
+        // Disconnect resets gate, quote, capability, and surfaces inline notice.
+        state.resetForDisconnect()
+        XCTAssertFalse(state.canUpload)
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertNil(state.pendingQuote)
+        XCTAssertEqual(state.uploadGate.state, .idle)
+        XCTAssertEqual(state.localSaveStatus, .idle)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.unavailableMessage)
+        XCTAssertNil(state.beginQuote())
+        XCTAssertNil(state.confirmUpload())
+
+        // Reconnect without capability stays disabled.
+        state.updateConnection(isConnected: true, capabilityURL: nil)
+        XCTAssertFalse(state.canUpload)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.unavailableMessage)
+    }
+
+    func testNoOpEditMutatorsReturnFalseAndPreserveActiveQuote() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile"
+        )
+        let maxName = String(repeating: "N", count: SnapshotCaptureLogic.maxNameLength)
+        let maxDesc = String(repeating: "D", count: SnapshotCaptureLogic.maxDescriptionLength)
+        state.updateName(maxName)
+        state.updateDescription(maxDesc)
+
+        let gen = state.beginQuote()!
+        let quote = SnapshotUploadQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/uploader-noop")!,
+            fee: 10,
+            generation: gen,
+            payloadDimensions: state.uploadDimensions,
+            payloadByteCount: 8_192
+        )
+        XCTAssertTrue(state.completeQuote(generation: gen, quote: quote))
+        XCTAssertTrue(state.hasActiveQuote)
+
+        // No-op taps and typing past max length return false and keep the quote intact.
+        XCTAssertFalse(state.selectFramingMode(.crop))
+        XCTAssertFalse(state.selectResolution(.screen))
+        XCTAssertFalse(state.selectLocalFormat(.jpeg))
+        XCTAssertFalse(state.updateName(maxName + "EXTRA"))
+        XCTAssertFalse(state.updateDescription(maxDesc + "EXTRA"))
+        XCTAssertTrue(state.hasActiveQuote)
+        XCTAssertEqual(state.pendingQuote, quote)
+
+        // An actual value change returns true and invalidates the pending quote.
+        XCTAssertTrue(state.selectFramingMode(.fit))
+        XCTAssertFalse(state.hasActiveQuote)
+        XCTAssertNil(state.pendingQuote)
+    }
+}

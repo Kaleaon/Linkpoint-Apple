@@ -411,6 +411,8 @@ protocol WorldRenderEngine: AnyObject {
     var waterPrims: [WorldWaterPrimSurface] { get }
     var animeshRecords: [WorldAnimeshRecord] { get }
     var hudTextureIds: [Int64: UUID] { get }
+    var textureFetchSource: TextureFetchSource? { get set }
+    var meshSupply: WaterPrimMeshSupply? { get set }
     var cameraPose: WorldEngineCameraPose { get }
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot { get }
 
@@ -1388,11 +1390,28 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfAvatarLocalId: Int64?
     private(set) var lastSyncedSceneVersion: Int64 = -1
 
+    /// Texture fetch source (e.g. `CommerceInventoryStore.textureFetchSource`) driving `SharedTextureStreamer`.
+    var textureFetchSource: TextureFetchSource?
+    /// Optional cached mesh/sculpt geometry supply shared with `WaterPrimRenderer`.
+    var meshSupply: WaterPrimMeshSupply?
+
     /// Measured FPS supplied by the concrete renderer subclass.
     var measuredFps: Int = 0
     /// Measured VRAM MB supplied by the concrete renderer subclass.
     var measuredVramMb: Int = 0
+    /// Measured culled object count from the active culling pipeline.
+    var measuredCulledCount: Int = 0
+    /// Optional per-frame drawn records supplied by the active culling pipeline.
+    var measuredDrawnRecords: [DiagnosticDrawnRecord]?
+    /// Optional per-frame visible avatar count supplied by the active culling pipeline.
+    var measuredAvatarCount: Int?
+    /// Optional render-pipeline & post-processing telemetry supplied by the active engine.
+    var pipelineTelemetry: RenderPipelineTelemetry?
 
+    /// Optional locomotion snapshot provider polled once per frame by active engines.
+    var locomotionProvider: (() -> MovementLocomotionState)?
+    /// Optional callback fired with measured FPS (~1 Hz) for adaptive quality.
+    var onFpsSample: ((Int) -> Void)?
     /// Optional callback fired whenever camera coupling updates the avatar heading.
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
@@ -1412,7 +1431,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = scenePrims.map { prim -> DiagnosticDrawnRecord in
+        let records = measuredDrawnRecords ?? scenePrims.map { prim -> DiagnosticDrawnRecord in
             let kind: String
             let skinning: String
             if prim.isAvatar {
@@ -1433,16 +1452,17 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 faceCount: max(prim.faceAppearances.count, 1)
             )
         }
-        let avatarCount = scenePrims.filter(\.isAvatar).count
+        let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
             drawn: records,
             objectsInRegion: scenePrims.count,
-            culled: 0,
+            culled: measuredCulledCount,
             avatars: avatarCount,
             jellyDolls: 0,
             fps: measuredFps,
-            vramUsedMb: measuredVramMb
+            vramUsedMb: measuredVramMb,
+            pipelineTelemetry: pipelineTelemetry
         )
     }
 
@@ -1648,14 +1668,15 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 // MARK: - Backend Selection Helper
 
 /// Resolves the effective backend + `RenderBackendStatus` when constructing a
-/// native MetalKit engine. Metal 3 devices requesting `.metal` run at full
-/// 60 FPS native resolution without fallback; pre-Metal-3 or Metal-unavailable
-/// devices downgrade to `.metalReduced` with `fallbackOccurred = true` and a
-/// populated `fallbackReason` so `renderFallbackBanner` displays accurately.
+/// 3D world render engine. On Metal 3 devices, `.metal` selects the native
+/// Filament Metal backend (`FilamentWorldRenderEngine`) with
+/// `fallbackOccurred == false`; on pre-Metal-3 devices or when Filament is
+/// unavailable, it falls back cleanly to `.metalReduced` (`MetalWorldRenderEngine`).
 enum WorldRenderBackendResolver {
-    static func resolveForMetalKit(
+    static func resolve(
         requested: RenderBackend,
-        capability: MetalCapability = RenderBackendProbe.detectMetalCapability()
+        capability: MetalCapability = RenderBackendProbe.detectMetalCapability(),
+        filamentAvailable: Bool = true
     ) -> (backend: RenderBackend, status: RenderBackendStatus) {
         let preFlight = RenderBackendProbe.evaluatePreFlight(
             requested: requested,
@@ -1665,8 +1686,26 @@ enum WorldRenderBackendResolver {
             return (preFlight.activeBackend, preFlight)
         }
         if requested == .metal {
-            return (.metal, preFlight)
+            if filamentAvailable {
+                return (.metal, preFlight)
+            }
+            let status = RenderBackendStatus(
+                requestedBackend: .metal,
+                activeBackend: .metalReduced,
+                capability: capability,
+                fallbackOccurred: true,
+                fallbackReason: "Filament Metal backend unavailable on this build. Running on Reduced Metal.",
+                noticeDismissed: false
+            )
+            return (.metalReduced, status)
         }
         return (.metalReduced, preFlight)
+    }
+
+    static func resolveForMetalKit(
+        requested: RenderBackend,
+        capability: MetalCapability = RenderBackendProbe.detectMetalCapability()
+    ) -> (backend: RenderBackend, status: RenderBackendStatus) {
+        resolve(requested: requested, capability: capability, filamentAvailable: true)
     }
 }
