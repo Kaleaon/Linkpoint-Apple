@@ -1788,6 +1788,7 @@ struct SettingsHubView: View {
         }
     }
 }
+
 /// Persistent notification center sheet backed by `SocialChatStore` and
 /// `NotificationCenterPolicy` (Wave 2 wiring).
 private struct NotificationCenterSheetView: View {

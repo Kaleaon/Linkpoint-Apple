@@ -407,10 +407,12 @@ private struct WornWearableRow: View {
     private var bomChipKind: OutfitActionPolicy.BomChipKind {
         OutfitActionPolicy.bomChipKind(slotCode: entry.slot.code)
     }
+
     private var isMandatory: Bool {
         if case .mandatoryBadge = bomChipKind { return true }
         return entry.isMandatoryBodyPart
     }
+
     private var chipActions: SsaShapeSaveBakePolicy.ChipActions {
         SsaShapeSaveBakePolicy.chipActions(slotCode: entry.slot.code)
     }

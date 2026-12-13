@@ -1,16 +1,15 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests verifying Wave 1–3 policy wiring and honest capability gating
 /// across the `@MainActor @Observable` domain stores.
 @MainActor
 final class WaveStoreWiringTests: XCTestCase {
-
     // MARK: - Wave 1: CommerceInventoryStore
 
     func testCommerceInventoryStoreCapabilityGatesDefaultFalse() {

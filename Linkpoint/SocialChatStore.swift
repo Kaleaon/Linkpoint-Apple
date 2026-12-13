@@ -1233,17 +1233,17 @@ final class SocialChatStore {
                 countsTowardUnread: true
             ))
         }
-#if canImport(UIKit)
-        for line in imChatEntries {
-            entries.append(ChatUnreadEntry(
-                id: line.id,
-                channel: .im(sessionId: line.partnerId),
-                outgoing: line.outgoing,
-                senderId: line.fromId ?? line.partnerId,
-                countsTowardUnread: true
-            ))
-        }
-#endif
+        #if canImport(UIKit)
+            for line in imChatEntries {
+                entries.append(ChatUnreadEntry(
+                    id: line.id,
+                    channel: .im(sessionId: line.partnerId),
+                    outgoing: line.outgoing,
+                    senderId: line.fromId ?? line.partnerId,
+                    countsTowardUnread: true
+                ))
+            }
+        #endif
         return entries
     }
 
