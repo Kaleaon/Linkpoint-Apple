@@ -121,3 +121,84 @@ struct PendingBaseAssetStreamingGateway: AssetStreamingGateway {
         return .unsupported
     }
 }
+
+// MARK: - Directory Search & Group Enrollment Gateway
+
+/// Outcome returned by `DirectorySearchGateway` operations.
+enum DirectoryGatewayOutcome<Value> {
+    case live(Value)
+    case unsupported
+    case failed(String)
+}
+
+/// Protocol-typed gateway for live directory search (`DirFindQuery` / `ParcelInfo` 54-55 /
+/// `EventInfo` 179-180) and group enrollment (`JoinGroup` 343-344 / `ActivateGroup`).
+protocol DirectorySearchGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func searchDirectory(
+        tab: GridSearchTab,
+        query: String,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
+    )
+
+    func joinGroup(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    )
+
+    func activateGroupTag(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    )
+}
+
+/// Default gateway when `linkpoint_base` has not yet exported live directory or
+/// `JoinGroup` endpoints; signals `.unsupported` so `SessionBridge` cleanly falls
+/// back to session caches without fabricating directory responses.
+struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func searchDirectory(
+        tab: GridSearchTab,
+        query: String,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
+    ) {
+        _ = (tab, query)
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        completion(.unsupported)
+    }
+
+    func joinGroup(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        _ = groupId
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        completion(.unsupported)
+    }
+
+    func activateGroupTag(
+        groupId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        _ = groupId
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        completion(.unsupported)
+    }
+}
