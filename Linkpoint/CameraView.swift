@@ -322,34 +322,26 @@ struct CameraView: View {
             }
             AccessibleLabeledSlider(
                 label: L10n.Shell.Camera.zoom.localized(in: locale),
-                value: Binding<Float>(
-                    get: { Float(draftZoomFraction) },
-                    set: { draftZoomFraction = Double($0) }
-                ),
-                range: Float(CameraFloaterSliderRanges.zoomFraction.lowerBound)...Float(CameraFloaterSliderRanges.zoomFraction.upperBound),
-                unit: .multiplier,
+                value: $draftZoomFraction,
+                range: CameraFloaterSliderRanges.zoomFraction,
                 step: 0.001,
-                formattedValueOverride: String(format: "%.3f", draftZoomFraction),
+                accessibilityHint: "Edits the selected preset's zoom fraction. Save persists it.",
                 onEditingChanged: { _ in
                     hasUnsavedEdits = true
-                }
+                },
+                formatValue: { AccessibleControlsDefaults.formatDecimal(Double($0), places: 3) }
             )
-            .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
             AccessibleLabeledSlider(
                 label: L10n.Shell.Camera.fieldOfView.localized(in: locale),
-                value: Binding<Float>(
-                    get: { Float(draftFovDegrees) },
-                    set: { draftFovDegrees = Double($0) }
-                ),
-                range: Float(CameraFloaterSliderRanges.fovDegrees.lowerBound)...Float(CameraFloaterSliderRanges.fovDegrees.upperBound),
-                unit: .degrees,
+                value: $draftFovDegrees,
+                range: CameraFloaterSliderRanges.fovDegrees,
                 step: 0.1,
-                formattedValueOverride: String(format: "%.1f°", draftFovDegrees),
+                accessibilityHint: "Edits the selected preset's field of view. Save persists it.",
                 onEditingChanged: { _ in
                     hasUnsavedEdits = true
-                }
+                },
+                formatValue: { AccessibleControlsDefaults.formatDegreesDecimal(Double($0)) }
             )
-            .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
             Button(L10n.Common.save.key) {
                 saveDraft(applyAfter: false)
             }

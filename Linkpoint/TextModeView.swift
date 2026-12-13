@@ -149,9 +149,9 @@ struct TextModeView: View {
                             : "Text mode off: scene assets download normally."
                     }
                 ),
-                summary: L10n.Shell.TextMode.takesEffectAtOnceNo.localized(in: locale)
+                summary: L10n.Shell.TextMode.takesEffectAtOnceNo.localized(in: locale),
+                accessibilityHint: "When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working."
             )
-            .accessibilityHint("When on, the viewer downloads no textures, meshes, materials, animations, sounds or gestures. Nearby objects and chat keep working.")
         } header: {
             Text(L10n.Shell.Connected.textMode.key)
                 .accessibilityAddTraits(.isHeader)

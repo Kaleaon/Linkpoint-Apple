@@ -142,7 +142,8 @@ struct AccessibilitySettingsView: View {
                         title: L10n.Shell.Accessibility.highContrast.localized(in: locale),
                         isOn: .constant(false),
                         summary: L10n.Shell.Accessibility.highContrastThemeArrivesWith.localized(in: locale),
-                        enabled: false
+                        enabled: false,
+                        accessibilityLabelOverride: "High contrast (unavailable)"
                     )
                 } header: {
                     Text(L10n.Shell.Accessibility.highContrast.key)
@@ -181,7 +182,8 @@ struct AccessibilitySettingsView: View {
                         title: L10n.Shell.Accessibility.resetToStandard60On.localized(in: locale),
                         isOn: $stagedResetFovToStandard,
                         summary: L10n.Shell.Accessibility.standardIsTheOfficial60.localized(in: locale),
-                        enabled: !fovAlreadyStandard
+                        enabled: !fovAlreadyStandard,
+                        accessibilityLabelOverride: "Reset field of view to Standard on Apply"
                     )
                 } header: {
                     Text(L10n.Shell.Accessibility.comfortFieldOfView.key)

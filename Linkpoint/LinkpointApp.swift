@@ -793,7 +793,7 @@ struct DockedSessionHost: View {
     static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
+                AnyView(FilamentWorldViewportView().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())

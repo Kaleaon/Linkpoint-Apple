@@ -28,14 +28,18 @@ import SwiftUI
 /// description in its words, and the applied status line.
 struct DockedLayoutSettingsView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.locale) private var locale
     @State private var dockedEnabled = DockedLayoutFlag.isEnabled()
     @State private var statusText: String?
 
     var body: some View {
         Form {
             Section {
-                Toggle(L10n.Shell.Docked.dockedLayoutExperimentalTakesEffect.key,
-                    isOn: $dockedEnabled
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.dockedLayoutExperimentalTakesEffect.localized(in: locale),
+                    isOn: $dockedEnabled,
+                    summary: L10n.Shell.Docked.replacesTheSessionWindowS.localized(in: locale),
+                    accessibilityLabelOverride: "Docked layout (experimental)"
                 )
                 .onChange(of: dockedEnabled) { _, next in
                     DockedLayoutFlag.setEnabled(next)
@@ -43,10 +47,6 @@ struct DockedLayoutSettingsView: View {
                         ? "Docked layout on — the docked layout applies at your next login."
                         : "Docked layout off — the tabbed window returns at your next login."
                 }
-                .accessibilityLabel("Docked layout (experimental)")
-                Text(L10n.Shell.Docked.replacesTheSessionWindowS.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
                 if let statusText {
                     Text(statusText)
                         .linkpointFont(.footnote)

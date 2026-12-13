@@ -181,6 +181,10 @@ final class SessionLifecycleStore {
     /// when foreground reconciliation detects that a backgrounded
     /// session died or expired.
     private(set) var sessionDisconnectNotice: String?
+    /// True while `scenePhase == .active`; observed by the Filament Metal
+    /// `CADisplayLink` render loop and background workers to pause GPU
+    /// submission when backgrounded.
+    private(set) var isAppActive: Bool = true
     /// General `ViewerNotice` consumer (U-63 O-U63-5): surfaces all 20
     /// previously unwired core notice keys (session disconnect/circuit/caps,
     /// chat session/invite, group invite, camera preset, gesture, and
@@ -534,6 +538,7 @@ final class SessionLifecycleStore {
     // MARK: - Scene Lifecycle
 
     func scenePhaseChanged(_ phase: ScenePhase) {
+        isAppActive = (phase == .active)
         onScenePhaseChanged?(phase)
         if phase == .active {
             onSceneBecameActive?()

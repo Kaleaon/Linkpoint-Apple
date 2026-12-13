@@ -275,20 +275,32 @@ struct AssetUploadView: View {
     private var permissionsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader(L10n.Shell.Upload.nextOwnerPermissions.localized(in: locale))
-            AccessibleSwitchRow(title: L10n.Shell.Upload.modify.localized(in: locale), isOn: $permModify)
-                .accessibilityIdentifier("upload_perm_modify")
-            AccessibleSwitchRow(title: L10n.Shell.Common.copy.localized(in: locale), isOn: $permCopy)
-                .accessibilityIdentifier("upload_perm_copy")
-            AccessibleSwitchRow(title: L10n.Shell.Upload.transfer.localized(in: locale), isOn: $permTransfer)
-                .accessibilityIdentifier("upload_perm_transfer")
+            AccessibleSwitchRow(
+                title: L10n.Shell.Upload.modify.localized(in: locale),
+                isOn: $permModify,
+                accessibilityIdentifier: "upload_perm_modify"
+            )
+            AccessibleSwitchRow(
+                title: L10n.Shell.Common.copy.localized(in: locale),
+                isOn: $permCopy,
+                accessibilityIdentifier: "upload_perm_copy"
+            )
+            AccessibleSwitchRow(
+                title: L10n.Shell.Upload.transfer.localized(in: locale),
+                isOn: $permTransfer,
+                accessibilityIdentifier: "upload_perm_transfer"
+            )
         }
     }
 
     private var folderRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             AccessibleSectionHeader(L10n.Shell.Upload.destinationFolder.localized(in: locale))
-            AccessibleSwitchRow(title: L10n.Shell.Upload.useCurrentFolder.localized(in: locale), isOn: $useCurrentFolder)
-                .accessibilityIdentifier("upload_folder_current")
+            AccessibleSwitchRow(
+                title: L10n.Shell.Upload.useCurrentFolder.localized(in: locale),
+                isOn: $useCurrentFolder,
+                accessibilityIdentifier: "upload_folder_current"
+            )
             if !useCurrentFolder {
                 Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
                     .linkpointFont(.callout)

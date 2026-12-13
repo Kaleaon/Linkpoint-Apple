@@ -51,6 +51,7 @@ import SwiftUI
 /// The Director timeline sheet.
 struct DirectorView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(\.locale) private var locale
 
     /// The selected keyframe's id, or nil when none is selected.
     @State private var selectedKeyframeId: String?
@@ -210,18 +211,16 @@ struct DirectorView: View {
                         }
                     }
                 }
-                Slider(
+                AccessibleLabeledSlider(
+                    label: "Playhead",
                     value: Binding(
                         get: { cameraDirectorStore.directorPlayheadSeconds },
                         set: { cameraDirectorStore.directorScrub(to: $0) }
                     ),
-                    in: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
-                    step: 0.1
+                    range: 0...(track.totalDuration() > 0 ? track.totalDuration() : 1),
+                    step: 0.1,
+                    formatValue: { "\(formatTime($0)) / \(formatTime(track.totalDuration()))" }
                 )
-                .accessibilityLabel("Playhead, \(formatTime(cameraDirectorStore.directorPlayheadSeconds)) of \(formatTime(track.totalDuration()))")
-                Text("\(formatTime(cameraDirectorStore.directorPlayheadSeconds)) / \(formatTime(track.totalDuration()))")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
             } else {
                 Text(L10n.Shell.Director.noKeyframesYetCaptureThe.key)
                     .linkpointFont(.caption)
@@ -339,15 +338,16 @@ struct DirectorView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Slider(
+                    AccessibleLabeledSlider(
+                        label: "Keyframe time",
                         value: Binding(
                             get: { kf.timeSeconds },
                             set: { cameraDirectorStore.directorMoveKeyframe(id: kf.id, to: $0) }
                         ),
-                        in: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
-                        step: 0.1
+                        range: (prevTime ?? 0) + 0.001...(nextTime ?? kf.timeSeconds + 60),
+                        step: 0.1,
+                        formatValue: { formatTime($0) }
                     )
-                    .accessibilityLabel("Keyframe time, \(formatTime(kf.timeSeconds))")
                 }
                 HStack {
                     Text(L10n.Shell.Director.segmentDuration.key)
@@ -363,27 +363,23 @@ struct DirectorView: View {
                     )
                     .accessibilityLabel("Segment duration, \(formatTime(kf.durationSeconds))")
                 }
-                Toggle(L10n.Shell.Director.holdHereUntilResume.key, isOn: Binding(
-                    get: { kf.stop },
-                    set: { cameraDirectorStore.directorSetKeyframeStop(id: kf.id, stop: $0) }
-                ))
-                .accessibilityLabel(L10n.Shell.Director.holdHereUntilResume.key)
-                HStack {
-                    Text(L10n.Shell.Director.viewAngle.key)
-                    Spacer()
-                    Slider(
-                        value: Binding(
-                            get: { Double(kf.fovRadians) * 180.0 / Double.pi },
-                            set: { cameraDirectorStore.directorSetKeyframeFov(id: kf.id, degrees: $0) }
-                        ),
-                        in: 30...120,
-                        step: 1
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Director.holdHereUntilResume.localized(in: locale),
+                    isOn: Binding(
+                        get: { kf.stop },
+                        set: { cameraDirectorStore.directorSetKeyframeStop(id: kf.id, stop: $0) }
                     )
-                    .frame(width: 160)
-                    .accessibilityLabel("View angle, \(Int(Double(kf.fovRadians) * 180.0 / Double.pi)) degrees")
-                    Text("\(Int(Double(kf.fovRadians) * 180.0 / Double.pi))°")
-                        .linkpointFont(.caption)
-                }
+                )
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Director.viewAngle.localized(in: locale),
+                    value: Binding(
+                        get: { Double(kf.fovRadians) * 180.0 / Double.pi },
+                        set: { cameraDirectorStore.directorSetKeyframeFov(id: kf.id, degrees: $0) }
+                    ),
+                    range: 30...120,
+                    step: 1,
+                    unit: .degrees
+                )
                 if let lock = kf.lock {
                     HStack {
                         Text("Locked: \(lock.kind.rawValue) · \(lock.joint?.rawValue ?? "—")")
@@ -442,16 +438,21 @@ struct DirectorView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityLabel(L10n.Shell.Director.pictureFormat.key)
-                Toggle(L10n.Shell.Director.evenSpeed.key, isOn: Binding(
-                    get: { track.evenSpeed },
-                    set: { cameraDirectorStore.directorSetEvenSpeed($0) }
-                ))
-                .accessibilityLabel(L10n.Shell.Director.evenSpeed.key)
-                Toggle(L10n.Shell.Director.easeFirstLastSegment.key, isOn: Binding(
-                    get: { track.smoothStartEnd },
-                    set: { cameraDirectorStore.directorSetSmoothStartEnd($0) }
-                ))
-                .accessibilityLabel("Ease first and last segment")
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Director.evenSpeed.localized(in: locale),
+                    isOn: Binding(
+                        get: { track.evenSpeed },
+                        set: { cameraDirectorStore.directorSetEvenSpeed($0) }
+                    )
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Director.easeFirstLastSegment.localized(in: locale),
+                    isOn: Binding(
+                        get: { track.smoothStartEnd },
+                        set: { cameraDirectorStore.directorSetSmoothStartEnd($0) }
+                    ),
+                    accessibilityLabelOverride: "Ease first and last segment"
+                )
                 HStack {
                     Text(L10n.Shell.Director.totalDuration.key)
                     Spacer()

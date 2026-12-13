@@ -44,6 +44,7 @@ struct ClientAoSettingsView: View {
     @ObservedObject var store: ClientAoStore
     @ObservedObject var adapter: ClientAoSessionAdapter
     var embeddedInNavigationStack: Bool = false
+    @Environment(\.locale) private var locale
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
@@ -64,15 +65,17 @@ struct ClientAoSettingsView: View {
         let activeSet = store.profile.activeSet()
         return Form {
                 Section(L10n.Shell.Ao.animationOverrider.key) {
-                    Toggle(L10n.Shell.Ao.enableClientSideAo.key, isOn: Binding(
-                        get: { store.profile.enabled },
-                        set: { newValue in
-                            store.setEnabled(newValue)
-                            adapter.reevaluate(profile: store.profile)
-                        }
-                    ))
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Ao.enableClientSideAo.localized(in: locale),
+                        isOn: Binding(
+                            get: { store.profile.enabled },
+                            set: { newValue in
+                                store.setEnabled(newValue)
+                                adapter.reevaluate(profile: store.profile)
+                            }
+                        )
+                    )
                     .help("Replace the built-in locomotion animations with this set's (D261, the trunk's client-side AO). Off by default; a fresh account plays the Linden animations until the user opts in.")
-                    .frame(minHeight: 48)
                     Text(liveSubtitle)
                         .linkpointFont(.callout)
                         .foregroundStyle(.secondary)
@@ -126,14 +129,17 @@ struct ClientAoSettingsView: View {
                         .frame(minHeight: 48)
                         .disabled(!store.profile.enabled || activeSet.animationsFor(.stand).count <= 1)
                         .help("Advance to the next stand animation now (only while standing with more than one stand animation).")
-                        Toggle(L10n.Shell.Ao.shuffleStands.key, isOn: Binding(
-                            get: { activeSet.randomizeStands },
-                            set: { newValue in
-                                store.updateActiveSetOptions(randomizeStands: newValue)
-                                adapter.reevaluate(profile: store.profile)
-                            }
-                        ))
-                        .frame(minHeight: 48)
+                        AccessibleInlineToggle(
+                            title: L10n.Shell.Ao.shuffleStands.localized(in: locale),
+                            isOn: Binding(
+                                get: { activeSet.randomizeStands },
+                                set: { newValue in
+                                    store.updateActiveSetOptions(randomizeStands: newValue)
+                                    adapter.reevaluate(profile: store.profile)
+                                }
+                            ),
+                            accessibilityLabel: L10n.Shell.Ao.shuffleStands.localized(in: locale)
+                        )
                         .help("Pick the next stand animation at random instead of in order.")
                     }
                     Stepper(value: Binding(
@@ -147,14 +153,16 @@ struct ClientAoSettingsView: View {
                     }
                     .frame(minHeight: 48)
                     .help("How long each stand animation plays before cycling to the next (5–180 seconds, the trunk drawer's slider range).")
-                    Toggle(L10n.Shell.Ao.overrideFurnitureSits.key, isOn: Binding(
-                        get: { activeSet.overrideSits },
-                        set: { newValue in
-                            store.updateActiveSetOptions(overrideSits: newValue)
-                            adapter.reevaluate(profile: store.profile)
-                        }
-                    ))
-                    .frame(minHeight: 48)
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
+                        isOn: Binding(
+                            get: { activeSet.overrideSits },
+                            set: { newValue in
+                                store.updateActiveSetOptions(overrideSits: newValue)
+                                adapter.reevaluate(profile: store.profile)
+                            }
+                        )
+                    )
                     .help("On, your SIT animation plays when seated. Off, the AO yields cleanly to chairs and poseballs when seated.")
                 }
 

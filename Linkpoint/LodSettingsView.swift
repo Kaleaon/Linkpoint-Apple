@@ -43,6 +43,7 @@ import SwiftUI
 /// frame — no relog, no rebuild.
 struct LodSettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.locale) private var locale
     @State private var lodFactorDraft: Float = LodPreferences.defaultLodFactor
     @State private var drawDistanceDraft: Double = Double(LodPreferences.defaultDrawDistance)
     @State private var showLodDebugDraft: Bool = false
@@ -51,26 +52,16 @@ struct LodSettingsView: View {
         Form {
                 Section {
                     // lodFactor — RenderVolumeLODFactor (spec §3.1).
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(L10n.Shell.Lod.lodFactor.key)
-                            Spacer()
-                            Text(LodDebugFormat.lodFactorText(lodFactorDraft))
-                                .linkpointFont(.body, monospacedDigit: true)
-                                .accessibilityLabel("L O D factor \(LodDebugFormat.lodFactorText(lodFactorDraft))")
-                        }
-                        Slider(
-                            value: $lodFactorDraft,
-                            in: LodPreferences.minLodFactor...LodPreferences.maxLodFactor,
-                            step: 0.01,
-                            onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) }
-                        )
-                        .accessibilityLabel("L O D factor")
-                        .accessibilityValue(LodDebugFormat.lodFactorText(lodFactorDraft))
-                        Text(L10n.Shell.Lod.raisesHowLongObjectsHold.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Lod.lodFactor.localized(in: locale),
+                        value: $lodFactorDraft,
+                        range: LodPreferences.minLodFactor...LodPreferences.maxLodFactor,
+                        step: 0.01,
+                        summary: L10n.Shell.Lod.raisesHowLongObjectsHold.localized(in: locale),
+                        accessibilityLabelOverride: "L O D factor",
+                        onEditingChanged: { _ in renderingSettingsStore.setLodFactor(lodFactorDraft) },
+                        formatValue: { LodDebugFormat.lodFactorText($0) }
+                    )
                     Button(L10n.Shell.Lod.reset.key) {
                         lodFactorDraft = LodPreferences.defaultLodFactor
                         renderingSettingsStore.setLodFactor(lodFactorDraft)
@@ -80,57 +71,41 @@ struct LodSettingsView: View {
                     // an avatar-LOD resolver exists. The 0.5 default
                     // is shown, NOT persisted, NOT wired to the mesh
                     // lodFactor.
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(L10n.Shell.Lod.avatarLodFactor.key)
-                            Spacer()
-                            Text(LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor))
-                                .linkpointFont(.body, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(value: .constant(Double(LodPreferences.defaultAvatarLodFactor)), in: 0.01...4.0)
-                            .disabled(true)
-                            .accessibilityLabel("Avatar L O D factor, disabled")
-                        Text(L10n.Shell.Lod.avatarLodIsNotModelled.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Lod.avatarLodFactor.localized(in: locale),
+                        value: .constant(Double(LodPreferences.defaultAvatarLodFactor)),
+                        range: 0.01...4.0,
+                        summary: L10n.Shell.Lod.avatarLodIsNotModelled.localized(in: locale),
+                        enabled: false,
+                        accessibilityLabelOverride: "Avatar L O D factor, disabled",
+                        formatValue: { LodDebugFormat.lodFactorText(Float($0)) }
+                    )
                     // Draw distance (spec §3.3) — the trunk's
                     // distance cull, NOT lodFactor (K-LOD-2).
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(L10n.Settings.drawDistance.key)
-                            Spacer()
-                            Text("\(Int(drawDistanceDraft)) m")
-                                .linkpointFont(.body, monospacedDigit: true)
-                                .accessibilityLabel("Draw distance \(Int(drawDistanceDraft)) metres")
-                        }
-                        Slider(
-                            value: $drawDistanceDraft,
-                            in: Double(LodPreferences.minDrawDistance)...Double(LodPreferences.maxDrawDistance),
-                            step: 1,
-                            onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) }
-                        )
-                        .accessibilityLabel(L10n.Settings.drawDistance.key)
-                        .accessibilityValue("\(Int(drawDistanceDraft)) metres")
-                        Text(L10n.Shell.Lod.distanceCullOnlyFrustumCulling.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleLabeledSlider(
+                        label: L10n.Settings.drawDistance.localized(in: locale),
+                        value: $drawDistanceDraft,
+                        range: Double(LodPreferences.minDrawDistance)...Double(LodPreferences.maxDrawDistance),
+                        step: 1,
+                        summary: L10n.Shell.Lod.distanceCullOnlyFrustumCulling.localized(in: locale),
+                        onEditingChanged: { _ in renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft)) },
+                        formatValue: { AccessibleControlsDefaults.formatWholeMeters($0) }
+                    )
                 } header: {
                     Text("LOD")
                 } footer: {
                     Text(L10n.Shell.Lod.settings4030NoQualityPreset.key)
                 }
                 Section {
-                    Toggle(L10n.Shell.Lod.showLodDebug.key, isOn: $showLodDebugDraft)
-                        .onChange(of: showLodDebugDraft) { _, newValue in
-                            renderingSettingsStore.setShowLodDebug(newValue)
-                        }
-                        .accessibilityLabel("Show L O D debug overlay")
-                    Text(L10n.Shell.Lod.aDebugOverlayNotA.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
+                        isOn: $showLodDebugDraft,
+                        summary: L10n.Shell.Lod.aDebugOverlayNotA.localized(in: locale),
+                        accessibilityLabelOverride: "Show L O D debug overlay"
+                    )
+                    .onChange(of: showLodDebugDraft) { _, newValue in
+                        renderingSettingsStore.setShowLodDebug(newValue)
+                    }
                 }
                 if showLodDebugDraft {
                     Section {

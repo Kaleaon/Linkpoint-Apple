@@ -173,7 +173,9 @@ struct LodDebugOverlayView: View {
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             }
-            Text(L10n.Shell.Lod.notAttachedToALive.key)
+            Text(renderingSettingsStore.lodDebugSnapshot != nil
+                 ? "Attached to live Filament 1.81 Metal world view — polled at 1 Hz."
+                 : "Waiting for first frame from the Filament 1.81 Metal world view.")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }

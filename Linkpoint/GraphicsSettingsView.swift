@@ -196,9 +196,9 @@ struct GraphicsSettingsView: View {
                         ),
                         summary: prefs.batterySaverEnabled
                             ? "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend battery life."
-                            : "Off — reduces 3D render resolution and caps framerate to 30 FPS for power efficiency."
+                            : "Off — reduces 3D render resolution and caps framerate to 30 FPS for power efficiency.",
+                        accessibilityIdentifier: "settings_battery_saver_toggle"
                     )
-                    .accessibilityIdentifier("settings_battery_saver_toggle")
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.Shell.Graphics.vSyncFramePacing.key)
                             .linkpointFont(.headline)
@@ -238,10 +238,10 @@ struct GraphicsSettingsView: View {
                         label: L10n.Shell.Graphics.performanceVsQuality.localized(in: locale),
                         value: $qualityLevelDraft,
                         range: 0...Float(GraphicsPreset.allCases.count - 1),
-                        unit: .integer,
                         step: 1,
-                        formattedValueOverride: exactPreset?.label ?? "Custom (\(GraphicsPreset.byLevel(sliderLevel).label))",
                         summary: exactPreset?.summary ?? "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile.",
+                        accessibilityLabelOverride: "Graphics quality",
+                        accessibilityIdentifier: "settings_graphics_quality_slider",
                         onEditingChanged: { editing in
                             if !editing {
                                 let picked = GraphicsPreset.byLevel(Int(qualityLevelDraft.rounded()))
@@ -252,9 +252,11 @@ struct GraphicsSettingsView: View {
                                 renderingSettingsStore.noteUserPreset(picked)
                                 qualityLevelDraft = Float(sliderLevel)
                             }
+                        },
+                        formatValue: { level in
+                            exactPreset?.label ?? "Custom (\(GraphicsPreset.byLevel(Int(level.rounded())).label))"
                         }
                     )
-                    .accessibilityIdentifier("settings_graphics_quality_slider")
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(GraphicsPreset.allCases, id: \.self) { preset in
@@ -292,9 +294,9 @@ struct GraphicsSettingsView: View {
                                 updated.adaptiveQualityEnabled = next
                                 commit(updated)
                             }
-                        )
+                        ),
+                        accessibilityIdentifier: "settings_adaptive_quality_toggle"
                     )
-                    .accessibilityIdentifier("settings_adaptive_quality_toggle")
                     Text(prefs.adaptiveQualityEnabled
                         ? "\(renderingSettingsStore.adaptiveQualityStatus). \(L10n.Shell.Graphics.adaptiveEnabledDetail.localized(in: locale))"
                         : L10n.Shell.Graphics.adaptiveDisabledDetail.localized(in: locale))
@@ -362,26 +364,28 @@ struct GraphicsSettingsView: View {
                         label: L10n.Settings.drawDistance.localized(in: locale),
                         value: $drawDistanceDraft,
                         range: WorldRenderOptimization.minDrawDistanceMeters...WorldRenderOptimization.maxDrawDistanceMeters,
-                        unit: .meters,
                         step: 1,
                         summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard, default 128m). Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.",
+                        accessibilityLabelOverride: "Draw distance",
+                        accessibilityIdentifier: "settings_draw_distance_slider",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
                                 updated.drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceDraft)
                                 commit(updated)
                             }
-                        }
+                        },
+                        formatValue: { AccessibleControlsDefaults.formatWholeMeters(Double($0)) }
                     )
-                    .accessibilityLabel(L10n.Settings.drawDistance.key)
-                    .accessibilityIdentifier("settings_draw_distance_slider")
                     AccessibleLabeledSlider(
                         label: L10n.Shell.Graphics.maxRenderedObjects.localized(in: locale),
                         value: $maxObjectsDraft,
                         range: Float(WorldRenderOptimization.minDrawnObjects)...Float(WorldRenderOptimization.maxDrawnObjects),
-                        unit: .integer,
                         step: 10,
+                        unit: .integer,
                         summary: L10n.Shell.Graphics.capsSimultaneousVisibleObjectsClosest.localized(in: locale),
+                        accessibilityLabelOverride: "Max rendered objects",
+                        accessibilityIdentifier: "settings_max_objects_slider",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -390,7 +394,6 @@ struct GraphicsSettingsView: View {
                             }
                         }
                     )
-                    .accessibilityIdentifier("settings_max_objects_slider")
                     AccessibleSwitchRow(
                         title: L10n.Shell.Graphics.dynamicResolutionScaling.localized(in: locale),
                         isOn: Binding(
@@ -406,9 +409,9 @@ struct GraphicsSettingsView: View {
                             : prefs.dynamicResolutionEnabled
                                 ? "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS."
                                 : "Off — always renders at native viewport resolution.",
-                        enabled: !prefs.batterySaverEnabled
+                        enabled: !prefs.batterySaverEnabled,
+                        accessibilityIdentifier: "settings_dynamic_res_toggle"
                     )
-                    .accessibilityIdentifier("settings_dynamic_res_toggle")
                     AccessibleSwitchRow(
                         title: L10n.Shell.Graphics.predictiveTexturePreloading.localized(in: locale),
                         isOn: Binding(
@@ -421,9 +424,9 @@ struct GraphicsSettingsView: View {
                         ),
                         summary: prefs.predictiveTexturePreloading
                             ? "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view."
-                            : "Off — textures load only after objects enter the active viewport."
+                            : "Off — textures load only after objects enter the active viewport.",
+                        accessibilityIdentifier: "settings_predictive_preload_toggle"
                     )
-                    .accessibilityIdentifier("settings_predictive_preload_toggle")
                 } header: {
                     Text(L10n.Shell.Graphics.general.key)
                         .accessibilityAddTraits(.isHeader)
@@ -436,9 +439,11 @@ struct GraphicsSettingsView: View {
                         label: L10n.Shell.Graphics.objectMeshDetailLodFactor.localized(in: locale),
                         value: $lodFactorDraft,
                         range: WorldRenderOptimization.minLodFactor...WorldRenderOptimization.maxLodFactor,
-                        unit: .multiplier,
                         step: 0.05,
+                        unit: .multiplier,
                         summary: LocalizedStrings.resolve(L10nKey(rawValue: "settings.graphics.lod.description"), locale: locale),
+                        accessibilityLabelOverride: "Object and mesh detail L O D factor",
+                        accessibilityIdentifier: "settings_lod_factor_slider",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -447,18 +452,15 @@ struct GraphicsSettingsView: View {
                             }
                         }
                     )
-                    .accessibilityLabel("Object and mesh detail L O D factor")
-                    .accessibilityIdentifier("settings_lod_factor_slider")
                     AccessibleLabeledSlider(
                         label: "Avatar LOD factor",
                         value: .constant(LodPreferences.defaultAvatarLodFactor),
                         range: 0.01...4.0,
-                        unit: .multiplier,
-                        formattedValueOverride: LodDebugFormat.lodFactorText(LodPreferences.defaultAvatarLodFactor),
                         summary: "Avatar LOD is not modelled yet — no avatar LOD resolver exists (design §6).",
-                        enabled: false
+                        enabled: false,
+                        accessibilityLabelOverride: "Avatar L O D factor, disabled",
+                        formatValue: { LodDebugFormat.lodFactorText($0) }
                     )
-                    .accessibilityLabel("Avatar L O D factor, disabled")
                     AccessibleSwitchRow(
                         title: L10n.Shell.Graphics.hapticFeedback.localized(in: locale),
                         isOn: Binding(
@@ -469,9 +471,10 @@ struct GraphicsSettingsView: View {
                                 commit(updated)
                             }
                         ),
-                        summary: "Controls tactile haptic feedback across Linkpoint controls, HUD chips, appearance pickers, and the virtual movement joystick."
+                        summary: "Controls tactile haptic feedback across Linkpoint controls, HUD chips, appearance pickers, and the virtual movement joystick.",
+                        accessibilityLabelOverride: "Haptic feedback",
+                        accessibilityIdentifier: "settings_haptic_feedback_toggle"
                     )
-                    .accessibilityIdentifier("settings_haptic_feedback_toggle")
                     AccessibleSwitchRow(
                         title: L10n.Shell.Graphics.progressiveAvatarLoadIn.localized(in: locale),
                         isOn: Binding(
@@ -482,9 +485,9 @@ struct GraphicsSettingsView: View {
                                 commit(updated)
                             }
                         ),
-                        summary: L10n.Shell.Graphics.streamsYourAvatarNearbyResidents.localized(in: locale)
+                        summary: L10n.Shell.Graphics.streamsYourAvatarNearbyResidents.localized(in: locale),
+                        accessibilityIdentifier: "settings_progressive_avatar_toggle"
                     )
-                    .accessibilityIdentifier("settings_progressive_avatar_toggle")
                 } header: {
                     Text(L10n.Shell.Graphics.meshAvatars.key)
                         .accessibilityAddTraits(.isHeader)
@@ -522,16 +525,18 @@ struct GraphicsSettingsView: View {
                                 commit(updated)
                             }
                         ),
-                        summary: L10n.Shell.Graphics.crepuscularRadialLightShaftsAround.localized(in: locale)
+                        summary: L10n.Shell.Graphics.crepuscularRadialLightShaftsAround.localized(in: locale),
+                        accessibilityIdentifier: "settings_god_rays_toggle"
                     )
-                    .accessibilityIdentifier("settings_god_rays_toggle")
                     if prefs.auroraGodRaysEnabled {
                         AccessibleLabeledSlider(
                             label: L10n.Shell.Graphics.godRayIntensity.localized(in: locale),
                             value: $godRaysIntensityDraft,
                             range: 0...1,
-                            unit: .percent,
                             step: 0.01,
+                            unit: .percent,
+                            accessibilityLabelOverride: "God-ray intensity",
+                            accessibilityIdentifier: "settings_god_rays_intensity",
                             onEditingChanged: { editing in
                                 if !editing {
                                     var updated = prefs
@@ -540,7 +545,6 @@ struct GraphicsSettingsView: View {
                                 }
                             }
                         )
-                        .accessibilityIdentifier("settings_god_rays_intensity")
                     }
                     AccessibleSwitchRow(
                         title: L10n.Shell.Graphics.nightTwilightSkyAurora.localized(in: locale),
@@ -552,16 +556,18 @@ struct GraphicsSettingsView: View {
                                 commit(updated)
                             }
                         ),
-                        summary: L10n.Shell.Graphics.animatedNorthernLightsCurtainsAcross.localized(in: locale)
+                        summary: L10n.Shell.Graphics.animatedNorthernLightsCurtainsAcross.localized(in: locale),
+                        accessibilityIdentifier: "settings_sky_aurora_toggle"
                     )
-                    .accessibilityIdentifier("settings_sky_aurora_toggle")
                     if prefs.auroraSkyEnabled {
                         AccessibleLabeledSlider(
                             label: L10n.Shell.Graphics.skyAuroraIntensity.localized(in: locale),
                             value: $skyAuroraIntensityDraft,
                             range: 0...1,
-                            unit: .percent,
                             step: 0.01,
+                            unit: .percent,
+                            accessibilityLabelOverride: "Sky aurora intensity",
+                            accessibilityIdentifier: "settings_sky_aurora_intensity",
                             onEditingChanged: { editing in
                                 if !editing {
                                     var updated = prefs
@@ -570,15 +576,16 @@ struct GraphicsSettingsView: View {
                                 }
                             }
                         )
-                        .accessibilityIdentifier("settings_sky_aurora_intensity")
                     }
                     AccessibleLabeledSlider(
                         label: L10n.Shell.Graphics.atmosphericFogDensity.localized(in: locale),
                         value: $fogDensityDraft,
                         range: 0...2,
-                        unit: .multiplier,
                         step: 0.01,
+                        unit: .multiplier,
                         summary: L10n.Shell.Graphics.scalesHeightAwareAtmosphericHaze.localized(in: locale),
+                        accessibilityLabelOverride: "Atmospheric fog density",
+                        accessibilityIdentifier: "settings_fog_density_slider",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -587,7 +594,6 @@ struct GraphicsSettingsView: View {
                             }
                         }
                     )
-                    .accessibilityIdentifier("settings_fog_density_slider")
                     VStack(alignment: .leading, spacing: 4) {
                         AccessibleSwitchRow(
                             title: L10n.Shell.QuickPrefs.glowBloom.localized(in: locale),
@@ -597,9 +603,9 @@ struct GraphicsSettingsView: View {
                             ),
                             summary: renderingSettingsStore.glowOn
                                 ? "Glowing faces bloom — bright faces soften into the scene"
-                                : "Off — no bloom post-processing"
+                                : "Off — no bloom post-processing",
+                            accessibilityIdentifier: "settings_glow_toggle"
                         )
-                        .accessibilityIdentifier("settings_glow_toggle")
                         Text(L10n.Shell.Glow.bloomFiresOnAnyPixel.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -608,12 +614,14 @@ struct GraphicsSettingsView: View {
                         label: L10n.Shell.Graphics.bloomGlowStrength.localized(in: locale),
                         value: $bloomStrengthDraft,
                         range: 0...1.5,
-                        unit: .multiplier,
                         step: 0.01,
+                        unit: .multiplier,
                         summary: renderingSettingsStore.glowOn
                             ? "Adjusts bloom intensity in Filament on Metal."
                             : "Enable Glow / Bloom above to apply bloom strength.",
                         enabled: renderingSettingsStore.glowOn,
+                        accessibilityLabelOverride: "Bloom glow strength",
+                        accessibilityIdentifier: "settings_bloom_strength_slider",
                         onEditingChanged: { editing in
                             if !editing {
                                 var updated = prefs
@@ -622,7 +630,6 @@ struct GraphicsSettingsView: View {
                             }
                         }
                     )
-                    .accessibilityIdentifier("settings_bloom_strength_slider")
                 } header: {
                     Text(L10n.Shell.Graphics.auroraAtmosphereShaders.key)
                         .accessibilityAddTraits(.isHeader)
@@ -636,15 +643,16 @@ struct GraphicsSettingsView: View {
 
                 Section {
                     DisclosureGroup("LOD Debug Overlay", isExpanded: $showLodDebugDisclosure) {
-                        Toggle("Show LOD debug", isOn: Binding(
-                            get: { renderingSettingsStore.showLodDebug },
-                            set: { renderingSettingsStore.setShowLodDebug($0) }
-                        ))
-                        .accessibilityLabel("Show L O D debug overlay")
-                        .accessibilityIdentifier("settings_lod_debug_toggle")
-                        Text("A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                        AccessibleSwitchRow(
+                            title: "Show LOD debug",
+                            isOn: Binding(
+                                get: { renderingSettingsStore.showLodDebug },
+                                set: { renderingSettingsStore.setShowLodDebug($0) }
+                            ),
+                            summary: "A debug overlay, not a default HUD element. Telemetry verbosity does not toggle it — the two are independent.",
+                            accessibilityLabelOverride: "Show L O D debug overlay",
+                            accessibilityIdentifier: "settings_lod_debug_toggle"
+                        )
                         if renderingSettingsStore.showLodDebug {
                             LodDebugOverlayView()
                             Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")

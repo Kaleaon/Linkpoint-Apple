@@ -248,18 +248,18 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("Enable \(rule.displayName)", isOn: Binding(
-                            get: { rule.enabled },
-                            set: { newValue in
-                                var copy = draft
-                                copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
-                                self.draft = copy
-                                socialChatStore.updateOmnifilterPreferences(copy)
-                            }
-                        ))
-                        .labelsHidden()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Enable rule \(rule.displayName)")
+                        AccessibleInlineToggle(
+                            isOn: Binding(
+                                get: { rule.enabled },
+                                set: { newValue in
+                                    var copy = draft
+                                    copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
+                                    self.draft = copy
+                                    socialChatStore.updateOmnifilterPreferences(copy)
+                                }
+                            ),
+                            accessibilityLabel: "Enable rule \(rule.displayName)"
+                        )
                         Button {
                             selectedRuleName = rule.name
                             ruleDraft = rule
@@ -427,11 +427,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
                     set: { ruleDraft?.senderCaseInsensitive = !$0 }
                 ),
-                summary: "Sender match case sensitivity"
+                summary: L10n.Shell.Omnifilter.regexMatchesTheWholeSender.localized(in: locale),
+                accessibilityLabelOverride: "Sender case sensitive"
             )
-            Text(L10n.Shell.Omnifilter.regexMatchesTheWholeSender.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
             TextField(L10n.Shell.Omnifilter.content.key, text: Binding(
                 get: { ruleDraft?.content ?? "" },
@@ -451,11 +449,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
                     set: { ruleDraft?.contentCaseInsensitive = !$0 }
                 ),
-                summary: "Content match case sensitivity"
+                summary: L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.localized(in: locale),
+                accessibilityLabelOverride: "Content case sensitive"
             )
-            Text(L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             TextField(L10n.Shell.Omnifilter.regionExactEmptyAny.key, text: Binding(
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
@@ -537,17 +533,12 @@ struct OmnifilterSettingsView: View {
             if ruleAction != .chatReplace {
                 AccessibleLabeledSlider(
                     label: L10n.Shell.Omnifilter.replyDelay.localized(in: locale),
-                    value: Binding(
-                        get: { Float(delaySeconds) },
-                        set: { delaySeconds = Double($0) }
-                    ),
+                    value: $delaySeconds,
                     range: 0...3,
+                    step: 0.1,
                     unit: .seconds,
-                    step: 0.1
+                    summary: L10n.Shell.Omnifilter.aChatReplaceHasNo.localized(in: locale)
                 )
-                Text(L10n.Shell.Omnifilter.aChatReplaceHasNo.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
                 AccessibleErrorBanner(message: L10n.Shell.Omnifilter.thisRuleMatchesEverything.localized(in: locale))

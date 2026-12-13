@@ -54,6 +54,7 @@ struct ChatLogTextDocument: FileDocument {
 struct ChatLogHistoryView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var allRecords: [ChatLogRecord] = []
     @State private var loading = true
@@ -126,19 +127,16 @@ struct ChatLogHistoryView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 headerRow
-                Toggle(isOn: Binding(
-                    get: { socialChatStore.chatLogsEnabled },
-                    set: { socialChatStore.setChatLogsEnabled($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.Shell.Chat.recordLocalChatImsGroup.key)
-                        Text(L10n.Shell.Chat.savedPrivatelyOnThisDevice.key)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("chat_logs_enable_switch")
-                .accessibilityLabel("Record Local Chat, IMs and Group Chat")
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Chat.recordLocalChatImsGroup.localized(in: locale),
+                    isOn: Binding(
+                        get: { socialChatStore.chatLogsEnabled },
+                        set: { socialChatStore.setChatLogsEnabled($0) }
+                    ),
+                    summary: L10n.Shell.Chat.savedPrivatelyOnThisDevice.localized(in: locale),
+                    accessibilityLabelOverride: "Record Local Chat, IMs and Group Chat",
+                    accessibilityIdentifier: "chat_logs_enable_switch"
+                )
                 searchField
                 if channels.count > 1 {
                     channelChips

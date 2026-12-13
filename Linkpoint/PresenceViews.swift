@@ -156,6 +156,26 @@ struct PresenceConfig: Codable, Equatable {
     static let defaultBusyMessage =
         "I am in Busy mode right now and cannot respond to messages."
 
+    init(
+        status: PresenceStatus = .online,
+        awayMessage: String = PresenceConfig.defaultAwayMessage,
+        busyMessage: String = PresenceConfig.defaultBusyMessage,
+        busyAutoDeclineTp: Bool = true
+    ) {
+        self.status = status
+        self.awayMessage = awayMessage
+        self.busyMessage = busyMessage
+        self.busyAutoDeclineTp = busyAutoDeclineTp
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.status = try container.decodeIfPresent(PresenceStatus.self, forKey: .status) ?? .online
+        self.awayMessage = try container.decodeIfPresent(String.self, forKey: .awayMessage) ?? Self.defaultAwayMessage
+        self.busyMessage = try container.decodeIfPresent(String.self, forKey: .busyMessage) ?? Self.defaultBusyMessage
+        self.busyAutoDeclineTp = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+    }
+
     /// Android `activeAutoReplyText()`: nil when Online, else
     /// the message with a blank falling back to the default.
     func activeAutoReplyText() -> String? {
@@ -299,6 +319,7 @@ struct PresenceSettingsView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var awayDraft: String
     @State private var busyDraft: String
@@ -335,15 +356,12 @@ struct PresenceSettingsView: View {
                         .accessibilityLabel(L10n.Shell.Presence.busyAutoReply.key)
                 }
                 Section {
-                    Toggle(isOn: $autoDeclineTp) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.Shell.Presence.autoDeclineTeleportsWhenBusy.key)
-                            Text(L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.key)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("presence_busy_decline_tp_switch")
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Presence.autoDeclineTeleportsWhenBusy.localized(in: locale),
+                        isOn: $autoDeclineTp,
+                        summary: L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.localized(in: locale),
+                        accessibilityIdentifier: "presence_busy_decline_tp_switch"
+                    )
                 }
             }
             .navigationTitle("Presence & Auto-Response")

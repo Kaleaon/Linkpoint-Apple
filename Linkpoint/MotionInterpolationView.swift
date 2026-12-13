@@ -95,6 +95,7 @@ struct MotionInterpolationView: View {
 /// Shared disabled M2 motion-smoothing control rows used by both
 /// `MotionInterpolationView` and `GraphicsSettingsView`.
 struct MotionSmoothingControlRows: View {
+    @Environment(\.locale) private var locale
     /// The display values: the shipped defaults, always — in M2
     /// there is no stored value to read, and no edit to stage.
     private var settings: MotionInterpolationSettings {
@@ -103,23 +104,21 @@ struct MotionSmoothingControlRows: View {
 
     var body: some View {
         // VelocityInterpolate — Toggle, default ON (1).
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(L10n.Shell.Motion.velocityInterpolate.key, isOn: .constant(settings.velocityInterpolate))
-                .disabled(true)
-                .accessibilityLabel("Velocity interpolate, disabled")
-            Text(MotionInterpolation.velocityInterpolateHelpLine)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        AccessibleSwitchRow(
+            title: L10n.Shell.Motion.velocityInterpolate.localized(in: locale),
+            isOn: .constant(settings.velocityInterpolate),
+            summary: MotionInterpolation.velocityInterpolateHelpLine,
+            enabled: false,
+            accessibilityLabelOverride: "Velocity interpolate, disabled"
+        )
         // PingInterpolate — Toggle, default OFF (0).
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(L10n.Shell.Motion.pingInterpolate.key, isOn: .constant(settings.pingInterpolate))
-                .disabled(true)
-                .accessibilityLabel("Ping interpolate, disabled")
-            Text(L10n.Shell.Motion.advancesAFreshlyReceivedPosition.key)
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        AccessibleSwitchRow(
+            title: L10n.Shell.Motion.pingInterpolate.localized(in: locale),
+            isOn: .constant(settings.pingInterpolate),
+            summary: L10n.Shell.Motion.advancesAFreshlyReceivedPosition.localized(in: locale),
+            enabled: false,
+            accessibilityLabelOverride: "Ping interpolate, disabled"
+        )
         // InterpolationTime — Stepper, seconds, 1 decimal,
         // default 3.
         VStack(alignment: .leading, spacing: 4) {

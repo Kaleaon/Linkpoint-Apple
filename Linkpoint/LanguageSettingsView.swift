@@ -154,14 +154,11 @@ struct LanguageSettingsView: View {
                     Text(L10n.Shell.Language.savedChoiceHint.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Toggle(
-                        L10n.Shell.Language.shareWithScripts.key,
-                        isOn: $stagedIsPublic
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Language.shareWithScripts.localized(in: locale),
+                        isOn: $stagedIsPublic,
+                        summary: L10n.Shell.Language.shareExplainer.localized(in: locale)
                     )
-                    .accessibilityLabel(L10n.Shell.Language.shareWithScripts.key)
-                    Text(L10n.Shell.Language.shareExplainer.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
                     // APPLY (D-LANG-3): the section's own button,
                     // never piggybacked on any SAVE CHANGES. The
                     // picker + toggle above are staged until here.
