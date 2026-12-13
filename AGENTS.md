@@ -1,6 +1,8 @@
 # AGENTS.md — Contributor & Coding Agent Guide
 
-This repository uses versioned Git hooks, `.editorconfig`, CI lint workflows, and a strict local CI parity script so pure-Swift compile errors, unit-test failures, and shell/workflow defects are caught locally before reaching `main` or breaking `.github/workflows/appetize.yml`.
+Guidance for contributors and coding agents working in `Kaleaon/Linkpoint-Apple`.
+
+This repository uses versioned Git hooks, `.editorconfig`, `.swiftlint.yml`, `.swiftformat`, `.pre-commit-config.yaml`, CI lint workflows, and a strict local CI parity script so pure-Swift compile errors, unit-test failures, shell/workflow defects, and Swift lint/format regressions are caught locally before reaching `main` or breaking CI (`.github/workflows/appetize.yml`, `.github/workflows/lint.yml`, and `.github/workflows/swift-lint.yml`).
 
 ## 1. One-Command Local Hook Setup
 
@@ -15,7 +17,39 @@ This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scr
 - **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs `sh -n` on staged `*.sh` and `.githooks/*` files, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
 - **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (`sh -n`, whitespace/conflict-marker checks, `swift build`, and `swift test`).
 
-## 2. Exact Local CI Parity Commands
+### Pre-commit Framework Hooks (SwiftFormat & SwiftLint)
+
+This repository also configures `.pre-commit-config.yaml` to run `swiftformat --lint` and `swiftlint lint --strict` on staged Swift files:
+
+```sh
+# Install the pre-commit framework hook (optional if using pre-commit)
+pre-commit install
+
+# Run all pre-commit hooks across the entire repository
+pre-commit run --all-files
+```
+
+## 2. Pinned Swift Code-Quality Tool Versions & Local Commands
+
+CI (`.github/workflows/swift-lint.yml`) enforces strict Swift formatting and linting on `macos-15` using pinned releases:
+
+- **SwiftFormat:** `0.64.8` (`.swiftformat`, `--swiftversion 5.9`)
+- **SwiftLint:** `0.65.1` (`.swiftlint.yml`)
+
+Run these commands from the repository root to reproduce the exact Swift lint/format CI checks locally:
+
+```sh
+# Check formatting without modifying files (must exit 0)
+swiftformat --lint .
+
+# Auto-format all Swift files in place
+swiftformat .
+
+# Run strict SwiftLint checks (must exit 0; warnings fail the build)
+swiftlint lint --strict
+```
+
+## 3. Exact Local CI Parity Commands
 
 ### Shell & Workflow Lint Checks (Linux & macOS)
 
@@ -52,17 +86,21 @@ swift build
 swift test
 ```
 
-### Full macOS Xcode Simulator & Appetize checks (macOS + Xcode 16+ + JDK 17 + `../linkpoint-base`)
+### Full macOS Xcode Simulator & Appetize checks (macOS + Xcode 16+ + JDK 17)
 
-Mirrors `.github/workflows/appetize.yml` (`Build linkpoint_base XCFramework`, `Build and zip for Appetize`, `Verify the zip`, and `Run Xcode simulator unit tests (LinkpointTests)`):
+Mirrors `.github/workflows/appetize.yml` (`Build linkpoint_base XCFramework`, `Build and zip for Appetize`, `Verify the zip`, and `Run Xcode simulator unit tests (LinkpointTests)`). The XCFramework build uses the commit pinned in `linkpoint-base.rev` (see Section 7):
 
 ```sh
 # Run SwiftPM checks + XCFramework build (if needed) + Xcode simulator unit tests:
 sh scripts/local-ci-check.sh --simulator ../linkpoint-base
 
 # Or run each CI packaging / simulator step directly:
+# Fetch the pinned linkpoint-base.rev commit into build-appetize/linkpoint-base and build the XCFramework:
+sh scripts/build-linkpoint-base-xcframework.sh
+# Or build from a sibling checkout (HEAD must match linkpoint-base.rev):
 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
-sh scripts/package-appetize.sh ../linkpoint-base
+
+sh scripts/package-appetize.sh
 sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
 
 xcodebuild test \
@@ -101,24 +139,26 @@ sha256sum -c Linkpoint.appetize.zip.sha256
 gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 ```
 
-## 3. Pure-Swift (`Package.swift`) Scope vs. Full Xcode Simulator Tests
+## 4. Pure-Swift (`Package.swift`) Scope vs. Full Xcode Simulator Tests
 
 - **SwiftPM (`Package.swift`)**: defines the `LinkpointCore` library (compiling pure-Swift sources from `Linkpoint/`, automatically excluding bundle metadata and app-only SwiftUI/UIKit/`linkpoint_base` views and bridges listed in `Package.swift`) and the `LinkpointTests` test target. This runs fast on both Linux and macOS without booting a simulator.
   - When adding a new app-only SwiftUI/UIKit/`linkpoint_base` file under `Linkpoint/`, either guard UIKit-only code with `#if canImport(UIKit)` (if referenced by `LinkpointCore` or `LinkpointTests`) or add it to the `exclude` list in `Package.swift` — then verify with `sh scripts/local-ci-check.sh`.
-- **Xcode Project (`Linkpoint/Linkpoint.xcodeproj`)**: builds the full `Linkpoint.app` (SwiftUI + `Linkpoint/Frameworks/linkpoint_base.xcframework`) and runs app-hosted simulator tests in `LinkpointTests`. This requires macOS, Xcode 16+, JDK 17, and a sibling checkout of `Kaleaon/linkpoint-base` at `../linkpoint-base`.
+- **Xcode Project (`Linkpoint/Linkpoint.xcodeproj`)**: builds the full `Linkpoint.app` (SwiftUI + `Linkpoint/Frameworks/linkpoint_base.xcframework`) and runs app-hosted simulator tests in `LinkpointTests`. This requires macOS, Xcode 16+, JDK 17, and `Kaleaon/linkpoint-base` at the commit pinned in `linkpoint-base.rev` (either fetched automatically or as a sibling checkout at `../linkpoint-base`).
 
-## 4. Formatting & Shell Conventions
+## 5. Formatting & Shell Conventions
 
 - Follow `.editorconfig` at the repository root: UTF-8 encoding, LF line endings, final newline, no trailing whitespace, 4-space indentation for `.swift` files, and 2-space indentation for `.yml`, `.yaml`, `.sh`, and `.githooks/*` files.
 - All repository scripts and hooks must use POSIX `#!/bin/sh` with strict mode (`set -eu`, plus `set -o pipefail` when supported) so they run cleanly on both Linux VMs and macOS runners without Python, Homebrew, or third-party hook managers.
 - Quote variable expansions and use POSIX flags (for example, `head -n 40` instead of `head -40`).
 - Avoid fragile `find | head -1` pipelines without verifying match counts and file existence.
 
-## 5. Non-Negotiable Guardrails
+## 6. Non-Negotiable Guardrails
 
 - **Never bypass Git hooks** or unset `core.hooksPath` to force a commit or push through.
-- **Never suppress errors or disable/skip tests** to make a check pass. Fix the underlying compile error, failing test, or shell syntax issue.
+- **Never suppress errors or disable/skip tests** to make a check pass. Do **not** mask lint or format failures with `|| true`, `continue-on-error: true`, or ad-hoc `swiftlint:disable` suppressions. Fix the underlying compile error, failing test, lint violation, or shell syntax issue.
 - **Never allow missing toolchains to pass silently**: if `swift` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
+- **Do not add Xcode shell build-phase scripts** to `Linkpoint/Linkpoint.xcodeproj/project.pbxproj`.
+- **Keep `.swiftlint.yml`, `.swiftformat`, and `.pre-commit-config.yaml` in sync** with `.github/workflows/swift-lint.yml`.
 
 ### Workflow Guardrails (`.github/workflows/appetize.yml`)
 
@@ -127,3 +167,28 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 - Preserve the `linkpoint-appetize` artifact name containing both `Linkpoint.appetize.zip` and `Linkpoint.appetize.zip.sha256`.
 - Never reference `secrets.*` inside any job-level or step-level `if:` expression — GitHub Actions rejects the workflow at startup. Guard optional secrets inside the shell step instead.
 - Do not commit generated artifacts (`build-appetize/`, `build-test/`, `*.appetize.zip`, `*.appetize.zip.sha256`, `Linkpoint/Frameworks/linkpoint_base.xcframework/`).
+
+## 7. `linkpoint-base` Commit Pinning
+
+`Linkpoint-Apple` pins its shared Kotlin Multiplatform core (`Kaleaon/linkpoint-base`) to a single 40-character lowercase hexadecimal commit SHA in `linkpoint-base.rev` at the repository root.
+
+- **Never** put a branch name, tag, short SHA, or blank content in `linkpoint-base.rev`. Both CI (`.github/workflows/appetize.yml`) and `scripts/build-linkpoint-base-xcframework.sh` reject anything other than a 40-character lowercase hex SHA.
+- When bumping `linkpoint-base.rev`, update any affected Swift callers in the same pull request. `.github/workflows/appetize.yml` triggers automatically on `linkpoint-base.rev` changes and uploads `linkpoint_base.h` as the `linkpoint-base-header` artifact for interop verification.
+- Never commit generated XCFramework binaries or Appetize build outputs (`Linkpoint/Frameworks/*.xcframework/`, `build-appetize/`, `build-test/`, `*.appetize.zip`, `*.appetize.zip.sha256`).
+
+### Overriding the Pin for Local Cross-Repo Development
+
+If you are testing unreleased edits in a sibling checkout whose `HEAD` differs from `linkpoint-base.rev`:
+
+```sh
+LINKPOINT_BASE_ALLOW_UNPINNED=1 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+LINKPOINT_BASE_ALLOW_UNPINNED=1 sh scripts/package-appetize.sh ../linkpoint-base
+```
+
+To test a specific upstream commit or ref without editing `linkpoint-base.rev`:
+
+```sh
+LINKPOINT_BASE_REF=<40-char-sha-or-ref> sh scripts/build-linkpoint-base-xcframework.sh
+```
+
+In GitHub Actions, run `.github/workflows/appetize.yml` manually (`workflow_dispatch`) with the optional `linkpoint_base_ref` input to test a candidate upstream commit before updating `linkpoint-base.rev`.

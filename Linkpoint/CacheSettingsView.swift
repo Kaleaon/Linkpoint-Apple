@@ -39,7 +39,7 @@
 
 import Foundation
 #if canImport(SwiftUI) && canImport(linkpoint_base)
-import SwiftUI
+    import SwiftUI
 #endif
 
 /// The budget slider curve (trunk `SLIDER_CURVE` 2.2): the
@@ -68,8 +68,8 @@ func cacheSliderMb(forPosition pos: Double) -> Int {
     let step: Double = raw < 4096 ? 64 : 512
     let snapped = Int((raw / step).rounded(.toNearestOrAwayFromZero)) * Int(step)
     return Swift.min(Swift.max(snapped,
-        AssetCacheManager.minTotalCacheMb),
-        AssetCacheManager.maxTotalCacheMb)
+                               AssetCacheManager.minTotalCacheMb),
+                     AssetCacheManager.maxTotalCacheMb)
 }
 
 /// The cache budget presets (trunk `CACHE_PRESETS_MB`).
@@ -83,25 +83,25 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
 ]
 
 #if canImport(SwiftUI) && canImport(linkpoint_base)
-/// Settings → Cache section. Edits the bridge's cache
-/// preferences live: every change is clamped, persisted under
-/// the logged-in account, and applied to the cache manager
-/// immediately — no relog, no rebuild. Before login the sheet
-/// shows the defaults with the controls disabled: the cache
-/// root is per-account, so there is nothing to manage until
-/// an account is bound (D75.1).
-struct CacheSettingsView: View {
-    var embeddedInNavigationStack: Bool = false
-    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
-    @State private var confirmClearAll = false
+    /// Settings → Cache section. Edits the bridge's cache
+    /// preferences live: every change is clamped, persisted under
+    /// the logged-in account, and applied to the cache manager
+    /// immediately — no relog, no rebuild. Before login the sheet
+    /// shows the defaults with the controls disabled: the cache
+    /// root is per-account, so there is nothing to manage until
+    /// an account is bound (D75.1).
+    struct CacheSettingsView: View {
+        var embeddedInNavigationStack: Bool = false
+        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @State private var sliderMb: Int = CachePreferences.defaultTotalLimitMb
+        @State private var confirmClearAll = false
 
-    private var overview: CacheOverview? { renderingSettingsStore.cacheOverview }
-    private var totalLimitMb: Int { renderingSettingsStore.cachePreferences.totalLimitMb }
-    private var isEnabled: Bool { renderingSettingsStore.cachePreferences.isEnabled }
+        private var overview: CacheOverview? { renderingSettingsStore.cacheOverview }
+        private var totalLimitMb: Int { renderingSettingsStore.cachePreferences.totalLimitMb }
+        private var isEnabled: Bool { renderingSettingsStore.cachePreferences.isEnabled }
 
-    var body: some View {
-        Form {
+        var body: some View {
+            Form {
                 Section {
                     // Budget — used / limit + free space, the
                     // trunk's "Cache Budget & Location" panel
@@ -124,31 +124,22 @@ struct CacheSettingsView: View {
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Max Total")
-                            Spacer()
-                            Text(AssetCacheManager.formatMbBudget(sliderMb))
-                                .linkpointFont(.body, monospacedDigit: true)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { cacheSliderPosition(forMb: sliderMb) },
-                                set: { sliderMb = cacheSliderMb(forPosition: $0) }
-                            ),
-                            in: 0...1,
-                            onEditingChanged: { editing in
-                                if !editing { renderingSettingsStore.setCacheTotalLimitMb(sliderMb) }
-                            }
-                        )
-                        .accessibilityIdentifier("settings_cache_budget_slider")
-                        .accessibilityLabel("Maximum total cache size")
-                        .accessibilityValue(AssetCacheManager.formatMbBudget(sliderMb))
-                        .disabled(!renderingSettingsStore.cacheReady)
-                        Text("256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    AccessibleLabeledSlider(
+                        label: "Max Total",
+                        value: Binding(
+                            get: { cacheSliderPosition(forMb: sliderMb) },
+                            set: { sliderMb = cacheSliderMb(forPosition: $0) }
+                        ),
+                        range: 0 ... 1,
+                        summary: "256 MB to 100 GB. The cache never grows past this cap — least-recently-used entries are evicted first.",
+                        enabled: renderingSettingsStore.cacheReady,
+                        accessibilityLabelOverride: "Maximum total cache size",
+                        accessibilityIdentifier: "settings_cache_budget_slider",
+                        onEditingChanged: { editing in
+                            if !editing { renderingSettingsStore.setCacheTotalLimitMb(sliderMb) }
+                        },
+                        formatValue: { _ in AssetCacheManager.formatMbBudget(sliderMb) }
+                    )
                     // Presets — the trunk's FlowRow of chips, as
                     // full-width rows of buttons (touch targets).
                     ForEach(cacheBudgetPresetsMb, id: \.mb) { preset in
@@ -170,11 +161,14 @@ struct CacheSettingsView: View {
                     // Global enable / disable (iOS addition — the
                     // trunk has per-bucket toggles only; the global
                     // switch applies a 0-byte total limit).
-                    Toggle("Enable disk cache", isOn: Binding(
-                        get: { isEnabled },
-                        set: { renderingSettingsStore.setCacheEnabled($0) }
-                    ))
-                    .disabled(!renderingSettingsStore.cacheReady)
+                    AccessibleSwitchRow(
+                        title: "Enable disk cache",
+                        isOn: Binding(
+                            get: { isEnabled },
+                            set: { renderingSettingsStore.setCacheEnabled($0) }
+                        ),
+                        enabled: renderingSettingsStore.cacheReady
+                    )
                     Button("Clear All Caches") {
                         confirmClearAll = true
                     }
@@ -196,12 +190,16 @@ struct CacheSettingsView: View {
                     ForEach(CacheBucket.allCases, id: \.self) { bucket in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Toggle(bucket.label, isOn: Binding(
-                                    get: { renderingSettingsStore.isCacheBucketEnabled(bucket) },
-                                    set: { renderingSettingsStore.setCacheBucketEnabled(bucket, enabled: $0) }
-                                ))
-                                .accessibilityIdentifier("settings_cache_toggle_\(bucket.dirName)")
-                                .disabled(!renderingSettingsStore.cacheReady)
+                                AccessibleInlineToggle(
+                                    title: bucket.label,
+                                    isOn: Binding(
+                                        get: { renderingSettingsStore.isCacheBucketEnabled(bucket) },
+                                        set: { renderingSettingsStore.setCacheBucketEnabled(bucket, enabled: $0) }
+                                    ),
+                                    accessibilityLabel: bucket.label,
+                                    enabled: renderingSettingsStore.cacheReady,
+                                    accessibilityIdentifier: "settings_cache_toggle_\(bucket.dirName)"
+                                )
                                 Button("Clear") {
                                     renderingSettingsStore.clearCacheBucket(bucket)
                                 }
@@ -236,7 +234,7 @@ struct CacheSettingsView: View {
                 Button("Clear All", role: .destructive) {
                     renderingSettingsStore.clearAllCaches()
                 }
-                Button("Cancel", role: .cancel) { }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This deletes cached local sounds, streaming segments, textures, meshes, animations, and downloads (\(usedText)).")
             }
@@ -251,39 +249,39 @@ struct CacheSettingsView: View {
                 title: "Cache",
                 embeddedInNavigationStack: embeddedInNavigationStack
             )
-    }
-
-    private var usedText: String {
-        guard let overview else { return "—" }
-        return "\(AssetCacheManager.formatBytes(overview.totalBytesUsed)) used of \(AssetCacheManager.formatMbBudget(totalLimitMb))"
-    }
-
-    private var freeText: String {
-        guard let overview else { return "—" }
-        return AssetCacheManager.formatBytes(overview.freeDiskBytes)
-    }
-
-    private var cacheExceedsFreeSpace: Bool {
-        guard let overview else { return false }
-        let limitBytes = Int64(totalLimitMb) * AssetCacheManager.bytesPerMib
-        return overview.freeDiskBytes >= 1 && overview.freeDiskBytes < limitBytes
-    }
-
-    private func bucketStats(for bucket: CacheBucket) -> BucketStats? {
-        overview?.buckets.first { $0.bucket == bucket }
-    }
-
-    private func bucketStatsLine(_ bucket: CacheBucket) -> String {
-        guard let stats = bucketStats(for: bucket) else { return "—" }
-        var line = "\(AssetCacheManager.formatBytes(stats.bytesUsed)) / "
-        line += stats.enabled ? AssetCacheManager.formatBytes(stats.limitBytes) : "Disabled"
-        if stats.entryCount > 0 {
-            line += " · \(stats.entryCount) items"
         }
-        if stats.hits + stats.misses > 0 {
-            line += " · \(stats.hits) hits / \(stats.misses) misses"
+
+        private var usedText: String {
+            guard let overview else { return "—" }
+            return "\(AssetCacheManager.formatBytes(overview.totalBytesUsed)) used of \(AssetCacheManager.formatMbBudget(totalLimitMb))"
         }
-        return line
+
+        private var freeText: String {
+            guard let overview else { return "—" }
+            return AssetCacheManager.formatBytes(overview.freeDiskBytes)
+        }
+
+        private var cacheExceedsFreeSpace: Bool {
+            guard let overview else { return false }
+            let limitBytes = Int64(totalLimitMb) * AssetCacheManager.bytesPerMib
+            return overview.freeDiskBytes >= 1 && overview.freeDiskBytes < limitBytes
+        }
+
+        private func bucketStats(for bucket: CacheBucket) -> BucketStats? {
+            overview?.buckets.first { $0.bucket == bucket }
+        }
+
+        private func bucketStatsLine(_ bucket: CacheBucket) -> String {
+            guard let stats = bucketStats(for: bucket) else { return "—" }
+            var line = "\(AssetCacheManager.formatBytes(stats.bytesUsed)) / "
+            line += stats.enabled ? AssetCacheManager.formatBytes(stats.limitBytes) : "Disabled"
+            if stats.entryCount > 0 {
+                line += " · \(stats.entryCount) items"
+            }
+            if stats.hits + stats.misses > 0 {
+                line += " · \(stats.hits) hits / \(stats.misses) misses"
+            }
+            return line
+        }
     }
-}
 #endif

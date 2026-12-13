@@ -254,8 +254,8 @@ private struct GroupConversationRowView: View {
 /// One unanswered ChatterBox invitation: Join sends the accept
 /// through the ChatSessionRequest capability (the base's
 /// `acceptGroupChatInvite`); Dismiss removes it locally —
-//  the protocol has no decline form for a session invitation,
-//  so dismiss sends nothing (the base's own comment).
+/// the protocol has no decline form for a session invitation,
+/// so dismiss sends nothing (the base's own comment).
 private struct GroupChatInviteRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     let invite: GroupChatInviteRow
@@ -266,8 +266,8 @@ private struct GroupChatInviteRowView: View {
                 .linkpointFont(.body)
                 .fontWeight(.semibold)
             Text(invite.fromName.isEmpty
-                 ? "From an unknown resident"
-                 : "From \(invite.fromName)")
+                ? "From an unknown resident"
+                : "From \(invite.fromName)")
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             if !invite.text.isEmpty {
@@ -352,10 +352,10 @@ private struct GroupSessionView: View {
                     Spacer(minLength: 0)
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                    Button(action: { showNotices.toggle() }) {
+                    Button(action: { showNotices.toggle() }, label: {
                         Label("Notices (\(sessionNotices.count))", systemImage: "megaphone")
                             .labelStyle(.titleAndIcon)
-                    }
+                    })
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 48)

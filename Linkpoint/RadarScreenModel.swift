@@ -535,7 +535,8 @@ enum RadarScreenModel {
 
         guard let nearest = avatars.min(
             by: { (effectiveDistance($0) ?? Double.greatestFiniteMagnitude)
-                < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude) }
+                < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude)
+            }
         ) else {
             return "Region radar: \(countLabel)"
         }

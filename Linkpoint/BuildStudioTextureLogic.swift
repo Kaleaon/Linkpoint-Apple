@@ -497,9 +497,9 @@ enum BuildStudioTextureLogic {
 
 /// Pure-Swift, unit-testable logic for the reusable Inventory Asset Picker sheet.
 enum InventoryAssetPickerLogic {
-    static let assetTexture: Int = BuildStudioAssetPickerPolicy.assetTexture   // 0
+    static let assetTexture: Int = BuildStudioAssetPickerPolicy.assetTexture // 0
     static let assetMaterial: Int = BuildStudioAssetPickerPolicy.assetMaterial // 57
-    static let assetLink: Int = BuildStudioAssetPickerPolicy.assetLink         // 24
+    static let assetLink: Int = BuildStudioAssetPickerPolicy.assetLink // 24
 
     /// Picks the default folder for `assetType` (Textures `0` / Materials `57`), else root.
     static func defaultFolderId(

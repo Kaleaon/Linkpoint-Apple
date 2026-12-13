@@ -97,8 +97,8 @@ struct NoticesPanelView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: notice.isDisconnect
-                                      ? "wifi.slash"
-                                      : "exclamationmark.triangle.fill")
+                                    ? "wifi.slash"
+                                    : "exclamationmark.triangle.fill")
                                     .foregroundStyle(notice.isDisconnect ? .red : .orange)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
@@ -107,8 +107,8 @@ struct NoticesPanelView: View {
                                             ? "shell.notice.disconnected_title"
                                             : "shell.notice.banner_title"
                                     ))
-                                        .linkpointFont(.subheadline)
-                                        .fontWeight(.semibold)
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(.semibold)
                                     Text(notice.message)
                                         .linkpointFont(.body)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -299,11 +299,11 @@ struct TeleportPanelView: View {
                     .accessibilityLabel("Destination region name or SLurl")
                     .onSubmit { submitDestination() }
 
-                Stepper("X: \(coordX)", value: $coordX, in: 0...255)
+                Stepper("X: \(coordX)", value: $coordX, in: 0 ... 255)
                     .frame(minHeight: 44)
-                Stepper("Y: \(coordY)", value: $coordY, in: 0...255)
+                Stepper("Y: \(coordY)", value: $coordY, in: 0 ... 255)
                     .frame(minHeight: 44)
-                Stepper("Z: \(coordZ)", value: $coordZ, in: 0...4096)
+                Stepper("Z: \(coordZ)", value: $coordZ, in: 0 ... 4096)
                     .frame(minHeight: 44)
 
                 Button {
@@ -490,8 +490,8 @@ struct ObjectsPanelView: View {
             Section {
                 if filteredObjects.isEmpty {
                     Text(objects.isEmpty
-                         ? "No nearby objects reported yet. Objects appear as ObjectUpdate traffic arrives from the region."
-                         : "No objects match the \(filter.rawValue.lowercased()) filter.")
+                        ? "No nearby objects reported yet. Objects appear as ObjectUpdate traffic arrives from the region."
+                        : "No objects match the \(filter.rawValue.lowercased()) filter.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)

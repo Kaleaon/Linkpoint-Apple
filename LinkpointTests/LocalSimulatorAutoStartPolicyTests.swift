@@ -6,9 +6,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
@@ -16,7 +16,8 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
 
     private let hosting = LocalRegionStatus.hosting(
         loginURL: "http://127.0.0.1:19000/login",
-        shareable: false, inviteCode: nil)
+        shareable: false, inviteCode: nil
+    )
 
     func testPasswordOptionalOnlyForBuiltInLocal() {
         XCTAssertTrue(P.isPasswordOptional(gridKey: "local", origin: .builtIn))
@@ -38,44 +39,54 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
         // PR #363: local + blank password + no ToS submits.
         XCTAssertNil(P.submitBlocker(
             isWorking: false, avatarName: "Alex Resident", password: "",
-            tosAccepted: false, gridKey: "local", origin: .builtIn))
+            tosAccepted: false, gridKey: "local", origin: .builtIn
+        ))
         XCTAssertTrue(P.canSubmit(
             isWorking: false, avatarName: "Alex Resident", password: "",
-            tosAccepted: false, gridKey: "local", origin: .builtIn))
+            tosAccepted: false, gridKey: "local", origin: .builtIn
+        ))
         // External still blocks blank (and whitespace-only).
         XCTAssertEqual(P.submitBlocker(
             isWorking: false, avatarName: "Alex Resident", password: "",
-            tosAccepted: true, gridKey: "agni", origin: .builtIn),
-            .emptyPassword)
+            tosAccepted: true, gridKey: "agni", origin: .builtIn
+        ),
+        .emptyPassword)
         XCTAssertEqual(P.submitBlocker(
             isWorking: false, avatarName: "Alex Resident", password: "   ",
-            tosAccepted: true, gridKey: "agni", origin: .builtIn),
-            .emptyPassword)
+            tosAccepted: true, gridKey: "agni", origin: .builtIn
+        ),
+        .emptyPassword)
         XCTAssertEqual(P.submitBlocker(
             isWorking: false, avatarName: "Alex Resident", password: "secret",
-            tosAccepted: false, gridKey: "agni", origin: .builtIn),
-            .tosNotAccepted)
+            tosAccepted: false, gridKey: "agni", origin: .builtIn
+        ),
+        .tosNotAccepted)
         // Working and name blockers still apply locally.
         XCTAssertEqual(P.submitBlocker(
             isWorking: true, avatarName: "Alex Resident", password: "",
-            tosAccepted: false, gridKey: "local", origin: .builtIn),
-            .working)
+            tosAccepted: false, gridKey: "local", origin: .builtIn
+        ),
+        .working)
         XCTAssertEqual(P.submitBlocker(
             isWorking: false, avatarName: "  ", password: "",
-            tosAccepted: false, gridKey: "local", origin: .builtIn),
-            .emptyAvatarName)
+            tosAccepted: false, gridKey: "local", origin: .builtIn
+        ),
+        .emptyAvatarName)
     }
 
     func testReconnectSharesExemptions() {
         XCTAssertTrue(P.canReconnect(
             isWorking: false, avatarName: "Alex Resident", password: "",
-            tosAccepted: false, gridKey: "local", origin: .builtIn))
+            tosAccepted: false, gridKey: "local", origin: .builtIn
+        ))
         XCTAssertFalse(P.canReconnect(
             isWorking: false, avatarName: "Alex Resident", password: "",
-            tosAccepted: true, gridKey: "agni", origin: .builtIn))
+            tosAccepted: true, gridKey: "agni", origin: .builtIn
+        ))
         XCTAssertFalse(P.canReconnect(
             isWorking: true, avatarName: "Alex Resident", password: "",
-            tosAccepted: false, gridKey: "local", origin: .builtIn))
+            tosAccepted: false, gridKey: "local", origin: .builtIn
+        ))
     }
 
     func testAutoStartPlanByStatusAndScene() {
@@ -88,19 +99,23 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
         for (status, plan) in statuses {
             XCTAssertEqual(P.autoStartPlan(
                 gridKey: "local", origin: .builtIn,
-                status: status, scene: .active), plan)
+                status: status, scene: .active
+            ), plan)
             // iOS cannot host backgrounded: defer, never start.
             XCTAssertEqual(P.autoStartPlan(
                 gridKey: "local", origin: .builtIn,
-                status: status, scene: .background),
-                .deferUntilForeground)
+                status: status, scene: .background
+            ),
+            .deferUntilForeground)
             XCTAssertEqual(P.autoStartPlan(
                 gridKey: "local", origin: .builtIn,
-                status: status, scene: .inactive),
-                .deferUntilForeground)
+                status: status, scene: .inactive
+            ),
+            .deferUntilForeground)
             XCTAssertEqual(P.autoStartPlan(
                 gridKey: "agni", origin: .builtIn,
-                status: status, scene: .active), .notLocal)
+                status: status, scene: .active
+            ), .notLocal)
         }
     }
 
@@ -111,11 +126,13 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
             gridKey: "local", origin: .builtIn,
             presetLoginURL: LocalRegion.localLoginURL,
             enteredPassword: "", readyStatus: hosting,
-            activeSecret: "generated-local-secret"),
-            .resolved(P.ResolvedTarget(
-                loginURL: "http://127.0.0.1:19000/login",
-                password: "generated-local-secret",
-                usedActiveSecret: true)))
+            activeSecret: "generated-local-secret"
+        ),
+        .resolved(P.ResolvedTarget(
+            loginURL: "http://127.0.0.1:19000/login",
+            password: "generated-local-secret",
+            usedActiveSecret: true
+        )))
         // Nil or empty secret falls back to the entered
         // invite code (Android falls back only on nil).
         for secret in [nil, ""] as [String?] {
@@ -123,11 +140,13 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
                 gridKey: "local", origin: .builtIn,
                 presetLoginURL: LocalRegion.localLoginURL,
                 enteredPassword: "lan-invite-code",
-                readyStatus: hosting, activeSecret: secret),
-                .resolved(P.ResolvedTarget(
-                    loginURL: "http://127.0.0.1:19000/login",
-                    password: "lan-invite-code",
-                    usedActiveSecret: false)))
+                readyStatus: hosting, activeSecret: secret
+            ),
+            .resolved(P.ResolvedTarget(
+                loginURL: "http://127.0.0.1:19000/login",
+                password: "lan-invite-code",
+                usedActiveSecret: false
+            )))
         }
     }
 
@@ -138,10 +157,12 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
             gridKey: "agni", origin: .builtIn,
             presetLoginURL: "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
             enteredPassword: "user-pass", readyStatus: hosting,
-            activeSecret: "generated-local-secret"),
-            .resolved(P.ResolvedTarget(
-                loginURL: "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
-                password: "user-pass", usedActiveSecret: false)))
+            activeSecret: "generated-local-secret"
+        ),
+        .resolved(P.ResolvedTarget(
+            loginURL: "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            password: "user-pass", usedActiveSecret: false
+        )))
         // Local but not Hosting: typed refusal, never a
         // silent login to the stale preset URL.
         for status in [LocalRegionStatus.stopped, .starting,
@@ -150,15 +171,17 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
                 gridKey: "local", origin: .builtIn,
                 presetLoginURL: LocalRegion.localLoginURL,
                 enteredPassword: "", readyStatus: status,
-                activeSecret: "generated-local-secret"),
-                .notHosting(status: status))
+                activeSecret: "generated-local-secret"
+            ),
+            .notHosting(status: status))
         }
         XCTAssertEqual(P.resolveTarget(
             gridKey: "local", origin: .builtIn,
             presetLoginURL: LocalRegion.localLoginURL,
             enteredPassword: "", readyStatus: nil,
-            activeSecret: nil),
-            .notHosting(status: .stopped))
+            activeSecret: nil
+        ),
+        .notHosting(status: .stopped))
     }
 
     func testResolveRejectsUntrustedHostingURL() {
@@ -167,24 +190,28 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
                     "http://10.0.0.999/login",
                     "ftp://127.0.0.1/login", "not a url"] {
             let status = LocalRegionStatus.hosting(
-                loginURL: url, shareable: true, inviteCode: nil)
+                loginURL: url, shareable: true, inviteCode: nil
+            )
             XCTAssertEqual(P.resolveTarget(
                 gridKey: "local", origin: .builtIn,
                 presetLoginURL: LocalRegion.localLoginURL,
                 enteredPassword: "lan-invite-code",
-                readyStatus: status, activeSecret: nil),
-                .untrustedLoginURL(url), url)
+                readyStatus: status, activeSecret: nil
+            ),
+            .untrustedLoginURL(url), url)
         }
         // Private-LAN hosting (shareable) is trusted.
         let lan = LocalRegionStatus.hosting(
             loginURL: "http://192.168.1.20:19000/login",
-            shareable: true, inviteCode: "12345678")
+            shareable: true, inviteCode: "12345678"
+        )
         XCTAssertTrue(P.isTrustedLocalLoginURL("http://192.168.1.20:19000/login"))
         if case .resolved = P.resolveTarget(
             gridKey: "local", origin: .builtIn,
             presetLoginURL: LocalRegion.localLoginURL,
             enteredPassword: "12345678", readyStatus: lan,
-            activeSecret: nil) {
+            activeSecret: nil
+        ) {
         } else {
             XCTFail("LAN hosting URL must resolve")
         }
@@ -196,7 +223,8 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
                 let plan = P.credentialPlan(
                     gridKey: "local", origin: .builtIn,
                     enteredPassword: "lan-invite-code",
-                    savePassword: save, remember: remember)
+                    savePassword: save, remember: remember
+                )
                 XCTAssertEqual(plan.retainedSecret, "")
                 XCTAssertEqual(plan.persistence, .leaveSavedPasswordUntouched)
                 XCTAssertFalse(plan.savePasswordToggleEnabled)
@@ -205,20 +233,23 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
         let saved = P.credentialPlan(
             gridKey: "agni", origin: .builtIn,
             enteredPassword: "user-pass",
-            savePassword: true, remember: true)
+            savePassword: true, remember: true
+        )
         XCTAssertEqual(saved.retainedSecret, "user-pass")
         XCTAssertEqual(saved.persistence, .saveEnteredPassword)
         XCTAssertTrue(saved.savePasswordToggleEnabled)
         XCTAssertEqual(P.credentialPlan(
             gridKey: "agni", origin: .builtIn,
             enteredPassword: "user-pass",
-            savePassword: true, remember: false).persistence,
-            .clearSavedPassword)
+            savePassword: true, remember: false
+        ).persistence,
+        .clearSavedPassword)
         XCTAssertEqual(P.credentialPlan(
             gridKey: "agni", origin: .builtIn,
             enteredPassword: "user-pass",
-            savePassword: false, remember: true).persistence,
-            .clearSavedPassword)
+            savePassword: false, remember: true
+        ).persistence,
+        .clearSavedPassword)
     }
 
     func testPresentationKeysAndRedaction() {
@@ -231,7 +262,8 @@ final class LocalSimulatorAutoStartPolicyTests: XCTestCase {
         XCTAssertNil(P.passwordHintKey(gridKey: "agni", origin: .builtIn))
         let target = P.ResolvedTarget(
             loginURL: "http://127.0.0.1:19000/login",
-            password: "generated-local-secret", usedActiveSecret: true)
+            password: "generated-local-secret", usedActiveSecret: true
+        )
         XCTAssertFalse(target.description.contains("generated-local-secret"))
         XCTAssertTrue(target.description.contains("<redacted>"))
     }

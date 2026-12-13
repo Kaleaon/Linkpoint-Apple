@@ -1,16 +1,15 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Regression guardrails for user-facing copy hygiene across the localized
 /// SwiftUI screens and `Localizable.xcstrings`, plus payment pay-price
 /// availability gating.
 final class UiCopyHygieneTests: XCTestCase {
-
     private static let affectedSwiftUIViewFiles: [String] = [
         "Linkpoint/AssetStreamingView.swift",
         "Linkpoint/GraphicsSettingsView.swift",
@@ -181,10 +180,8 @@ final class UiCopyHygieneTests: XCTestCase {
                 }
             }
 
-            for key in Self.extractReferencedLocalizationKeys(from: stripped) {
-                if catalogStrings[key] == nil {
-                    missingKeys.append("\(relativePath): missing localization key '\(key)'")
-                }
+            for key in Self.extractReferencedLocalizationKeys(from: stripped) where catalogStrings[key] == nil {
+                missingKeys.append("\(relativePath): missing localization key '\(key)'")
             }
         }
 
@@ -242,7 +239,7 @@ final class UiCopyHygieneTests: XCTestCase {
 
     private static func findBannedMatches(in text: String) -> [String] {
         var found: [String] = []
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
         for (label, pattern) in bannedPatterns {
             guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
             if regex.firstMatch(in: text, range: range) != nil {
@@ -396,7 +393,7 @@ final class UiCopyHygieneTests: XCTestCase {
     private static func extractReferencedLocalizationKeys(from code: String) -> [String] {
         let pattern = #"(?:LocalizedStringKey|String\(localized:)\s*\(?\s*"([^"]+)""#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let range = NSRange(code.startIndex..<code.endIndex, in: code)
+        let range = NSRange(code.startIndex ..< code.endIndex, in: code)
         return regex.matches(in: code, range: range).compactMap { match in
             guard let keyRange = Range(match.range(at: 1), in: code) else { return nil }
             return String(code[keyRange])

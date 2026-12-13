@@ -81,6 +81,14 @@ struct CameraVec3: Equatable {
         CameraVec3(x: v.x * s, y: v.y * s, z: v.z * s)
     }
 
+    static func += (lhs: inout CameraVec3, rhs: CameraVec3) {
+        lhs = lhs + rhs
+    }
+
+    static func *= (lhs: inout CameraVec3, rhs: Float) {
+        lhs = lhs * rhs
+    }
+
     func dot(_ o: CameraVec3) -> Float {
         x * o.x + y * o.y + z * o.z
     }
@@ -501,7 +509,7 @@ private extension String {
         guard let first = firstIndex(of: "\"") else { return "" }
         let afterFirst = index(after: first)
         guard let second = self[afterFirst...].firstIndex(of: "\"") else { return "" }
-        return String(self[afterFirst..<second])
+        return String(self[afterFirst ..< second])
     }
 }
 

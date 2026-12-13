@@ -82,37 +82,37 @@ struct OmnifilterSettingsView: View {
     }
 
     private var content: some View {
-            VStack(spacing: 0) {
-                Picker("Section", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Message rules section")
-                .padding()
-                switch tab {
-                case .rules: rulesTab
-                case .filterLog: filterLogTab
-                case .chatCommands: chatCommandsTab
+        VStack(spacing: 0) {
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityLabel("Message rules section")
+            .padding()
+            switch tab {
+            case .rules: rulesTab
+            case .filterLog: filterLogTab
+            case .chatCommands: chatCommandsTab
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle("Message Rules")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embeddedInNavigationStack {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle("Message Rules")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embeddedInNavigationStack {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
-                }
-            }
-            .onAppear {
-                if draft == nil { draft = socialChatStore.omnifilterPreferences }
-                if cmdLineDraft == nil { cmdLineDraft = socialChatStore.cmdLinePreferences }
-                socialChatStore.refreshFilterLog()
-            }
-            .destructiveConfirmation($pendingDestructiveAction)
+        }
+        .onAppear {
+            if draft == nil { draft = socialChatStore.omnifilterPreferences }
+            if cmdLineDraft == nil { cmdLineDraft = socialChatStore.cmdLinePreferences }
+            socialChatStore.refreshFilterLog()
+        }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Rules tab
@@ -247,18 +247,18 @@ struct OmnifilterSettingsView: View {
                 }
                 ForEach(rules) { rule in
                     HStack {
-                        Toggle("Enable \(rule.displayName)", isOn: Binding(
-                            get: { rule.enabled },
-                            set: { newValue in
-                                var copy = draft
-                                copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
-                                self.draft = copy
-                                socialChatStore.updateOmnifilterPreferences(copy)
-                            }
-                        ))
-                        .labelsHidden()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Enable rule \(rule.displayName)")
+                        AccessibleInlineToggle(
+                            isOn: Binding(
+                                get: { rule.enabled },
+                                set: { newValue in
+                                    var copy = draft
+                                    copy = copyByReplacingRule(in: copy, rule, enabled: newValue)
+                                    self.draft = copy
+                                    socialChatStore.updateOmnifilterPreferences(copy)
+                                }
+                            ),
+                            accessibilityLabel: "Enable rule \(rule.displayName)"
+                        )
                         Button {
                             selectedRuleName = rule.name
                             ruleDraft = rule
@@ -359,7 +359,7 @@ struct OmnifilterSettingsView: View {
         let target = index + delta
         guard rules.indices.contains(target) else { return }
         rules.swapAt(index, target)
-        for (i, _) in rules.enumerated() { rules[i].order = i }
+        for i in rules.indices { rules[i].order = i }
         set.rules = rules
         draft = draft.withRuleSet(set)
         self.draft = draft
@@ -426,11 +426,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.senderCaseInsensitive ?? true) },
                     set: { ruleDraft?.senderCaseInsensitive = !$0 }
                 ),
-                summary: "Sender match case sensitivity"
+                summary: "Regex matches the whole sender name.",
+                accessibilityLabelOverride: "Sender case sensitive"
             )
-            Text("Regex matches the whole sender name.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             // Content — content regex is a partial/search match (K-U65-4).
             TextField("Content", text: Binding(
                 get: { ruleDraft?.content ?? "" },
@@ -450,11 +448,9 @@ struct OmnifilterSettingsView: View {
                     get: { !(ruleDraft?.contentCaseInsensitive ?? true) },
                     set: { ruleDraft?.contentCaseInsensitive = !$0 }
                 ),
-                summary: "Content match case sensitivity"
+                summary: "Regex matches anywhere in the message. Empty content matches anything.",
+                accessibilityLabelOverride: "Content case sensitive"
             )
-            Text("Regex matches anywhere in the message. Empty content matches anything.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
             TextField("Region (exact, empty = any)", text: Binding(
                 get: { ruleDraft?.region ?? "" },
                 set: { ruleDraft?.region = $0 }
@@ -527,8 +523,8 @@ struct OmnifilterSettingsView: View {
                     get: { ruleDraft?.textBoxReply ?? "" },
                     set: { ruleDraft?.textBoxReply = $0 }
                 ), axis: .vertical)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Text box reply text, empty submits blank")
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityLabel("Text box reply text, empty submits blank")
                 Text("Empty submits blank (not Ignore) — the wire carries it as boolean true, so submitted-blank differs from ignored.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -536,17 +532,12 @@ struct OmnifilterSettingsView: View {
             if ruleAction != .chatReplace {
                 AccessibleLabeledSlider(
                     label: "Reply delay",
-                    value: Binding(
-                        get: { Float(delaySeconds) },
-                        set: { delaySeconds = Double($0) }
-                    ),
-                    range: 0...3,
+                    value: $delaySeconds,
+                    range: 0 ... 3,
+                    step: 0.1,
                     unit: .seconds,
-                    step: 0.1
+                    summary: "A Chat Replace has no delay — the rewrite is synchronous with delivery."
                 )
-                Text("A Chat Replace has no delay — the rewrite is synchronous with delivery.")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
             }
             if let draft = ruleDraft, draft.matchesEverything {
                 AccessibleErrorBanner(message: "This rule matches everything.")
@@ -754,7 +745,7 @@ struct OmnifilterSettingsView: View {
                                 .monospaced()
                             Spacer()
                             Text(cmdLineDraft.word(for: command) == command.defaultWord
-                                 ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
+                                ? command.rawValue : "renamed: \(cmdLineDraft.word(for: command))")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }

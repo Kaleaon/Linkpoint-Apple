@@ -80,7 +80,6 @@ import Foundation
 /// TRUE. Inverting this would grey every Linkpoint user out of
 /// every other Linkpoint user's recordings on first run.
 enum RecordingConsent {
-
     /// Consent for a toggle position: ON (opted out) ⇔ `false`.
     static func consent(forOptOutToggle isOn: Bool) -> Bool {
         isOn ? false : true
@@ -254,7 +253,6 @@ enum RecordingConsentPushResult: Equatable {
 /// toggle is disabled (D-U67-6) — the file appears the first time
 /// the toggle is live and flipped.
 enum RecordingConsentStore: AccountSingleFileStore {
-
     /// Subdirectory under `Application Support/linkpoint/`.
     static let category = "privacy"
 

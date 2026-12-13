@@ -112,7 +112,7 @@ struct RenderStatsHudState: Equatable {
 
     init(showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats,
          performanceMonitorEnabled: Bool =
-            RenderStatsHudPolicy.defaultPerformanceMonitorEnabled) {
+             RenderStatsHudPolicy.defaultPerformanceMonitorEnabled) {
         self.showRenderStats = showRenderStats
         self.performanceMonitorEnabled = performanceMonitorEnabled
     }

@@ -86,8 +86,8 @@ struct FriendsScreenView: View {
         List {
             if filteredFriends.isEmpty {
                 Text(socialChatStore.friendEntries.isEmpty
-                     ? "No friends reported by the grid yet."
-                     : "No friends match \"\(searchText)\".")
+                    ? "No friends reported by the grid yet."
+                    : "No friends match \"\(searchText)\".")
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
             } else {
@@ -157,8 +157,8 @@ struct FriendsScreenView: View {
         List {
             if filteredNearby.isEmpty {
                 Text(socialChatStore.nearbyAvatars.isEmpty
-                     ? "No nearby avatars reported in this region yet."
-                     : "No nearby avatars match \"\(searchText)\".")
+                    ? "No nearby avatars reported in this region yet."
+                    : "No nearby avatars match \"\(searchText)\".")
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
             } else {

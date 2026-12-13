@@ -8,13 +8,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class RenderStatsHudPolicyTests: XCTestCase {
-
     func testDefaultsOffAndKeyPinned() {
         // DeveloperSettingsTest: both default off.
         let state = RenderStatsHudState()
@@ -29,17 +28,21 @@ final class RenderStatsHudPolicyTests: XCTestCase {
         // DeclutterUiContractTest: `else if (showRenderStats)`
         // gating `world_render_stats_overlay`.
         XCTAssertEqual(RenderStatsHudSurface.resolve(
-            perfMonitorEnabled: true, showRenderStats: true),
-            .performanceMonitorOverlay)
+            perfMonitorEnabled: true, showRenderStats: true
+        ),
+        .performanceMonitorOverlay)
         XCTAssertEqual(RenderStatsHudSurface.resolve(
-            perfMonitorEnabled: true, showRenderStats: false),
-            .performanceMonitorOverlay)
+            perfMonitorEnabled: true, showRenderStats: false
+        ),
+        .performanceMonitorOverlay)
         XCTAssertEqual(RenderStatsHudSurface.resolve(
-            perfMonitorEnabled: false, showRenderStats: true),
-            .compactStrip)
+            perfMonitorEnabled: false, showRenderStats: true
+        ),
+        .compactStrip)
         XCTAssertEqual(RenderStatsHudSurface.resolve(
-            perfMonitorEnabled: false, showRenderStats: false),
-            .hidden)
+            perfMonitorEnabled: false, showRenderStats: false
+        ),
+        .hidden)
         XCTAssertEqual(RenderStatsHudPolicy.overlayIdentifier,
                        "world_render_stats_overlay")
         XCTAssertEqual(RenderStatsHudPolicy.toggleChipIdentifier,
@@ -78,10 +81,12 @@ final class RenderStatsHudPolicyTests: XCTestCase {
     func testDeveloperSettingsCopy() {
         XCTAssertEqual(
             RenderStatsHudPolicy.developerSettingsSubtitle(perfMonitorEnabled: false),
-            "Uses World Tools Stats toggle (hidden by default)")
+            "Uses World Tools Stats toggle (hidden by default)"
+        )
         XCTAssertEqual(
             RenderStatsHudPolicy.developerSettingsSubtitle(perfMonitorEnabled: true),
-            "Live renderer & memory HUD enabled on World view")
+            "Live renderer & memory HUD enabled on World view"
+        )
         XCTAssertTrue(RenderStatsHudPolicy
             .developerSettingsSummary(perfMonitorEnabled: false)
             .contains("World Tools → Stats"))

@@ -96,7 +96,7 @@ public enum CapsGonePolicy {
         if isGone(status: status) {
             return .gone(CapabilityGoneError(status: status, what: what))
         }
-        if (200...299).contains(status) {
+        if (200 ... 299).contains(status) {
             return .ok
         }
         return .httpFailure(status: status, what: what)

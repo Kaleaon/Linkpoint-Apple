@@ -53,7 +53,6 @@ enum AppUpdateState: Equatable {
 /// `Prefs` holds, renamed to the iOS version string).
 @MainActor
 final class AppUpdateController: ObservableObject {
-
     /// Automatic checks hit the network at most once per 6 hours
     /// (the Android `AUTO_CHECK_INTERVAL_MS` rule, unchanged).
     static let autoCheckIntervalSeconds: TimeInterval = 6 * 60 * 60

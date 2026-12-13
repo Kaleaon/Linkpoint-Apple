@@ -114,7 +114,7 @@ enum InventoryBatchFetchPolicy {
         let ids = normalized(folderIds)
         if ids.isEmpty { return [] }
         return stride(from: 0, to: ids.count, by: batchSize).map {
-            Array(ids[$0..<min($0 + batchSize, ids.count)])
+            Array(ids[$0 ..< min($0 + batchSize, ids.count)])
         }
     }
 
@@ -274,10 +274,8 @@ struct InventoryBfsHydrationPlanner: Equatable {
                 let id = queue.removeFirst()
                 if !expanded.insert(id.lowercased()).inserted { continue }
                 wave.append(id)
-                for child in children[id] ?? [] {
-                    if discovered.insert(child.lowercased()).inserted {
-                        queue.append(child)
-                    }
+                for child in children[id] ?? [] where discovered.insert(child.lowercased()).inserted {
+                    queue.append(child)
                 }
             }
         }
@@ -286,17 +284,16 @@ struct InventoryBfsHydrationPlanner: Equatable {
         let unloaded = wave.filter { !loadedKeys.contains($0.lowercased()) }
         return InventoryBfsWave(
             folderIds: wave, unloadedIds: unloaded,
-            batches: InventoryBatchFetchPolicy.chunks(unloaded))
+            batches: InventoryBatchFetchPolicy.chunks(unloaded)
+        )
     }
 
     mutating func finishWave(childrenAfterFetch: [String: [String]]) {
         var next: [String] = []
         if includeDescendants {
             for id in pendingWave {
-                for child in childrenAfterFetch[id] ?? [] {
-                    if discovered.insert(child.lowercased()).inserted {
-                        next.append(child)
-                    }
+                for child in childrenAfterFetch[id] ?? [] where discovered.insert(child.lowercased()).inserted {
+                    next.append(child)
                 }
             }
         }

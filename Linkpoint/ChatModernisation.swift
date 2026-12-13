@@ -72,7 +72,6 @@ struct MentionMatch: Equatable {
 /// (word boundaries, case-insensitive) against the resident's
 /// name forms, `@`-prefixed or bare.
 enum MentionDetector {
-
     /// The name forms that count as addressing `fullName`: the
     /// full name, the first name, and the last name when it is
     /// not the generic "Resident" (pc-verbatim, order kept).
@@ -121,12 +120,13 @@ enum MentionDetector {
             if atBoundary {
                 for form in lowerForms {
                     guard i + form.count <= lowered.count else { continue }
-                    if Array(lowered[i..<(i + form.count)]) == form {
+                    if Array(lowered[i ..< (i + form.count)]) == form {
                         let end = i + form.count
                         if end >= lowered.count || !isWordChar(lowered[end]) {
                             out.append(MentionMatch(
                                 start: i, endExclusive: end,
-                                token: String(chars[i..<end])))
+                                token: String(chars[i ..< end])
+                            ))
                             i = end
                             matched = true
                             break
@@ -298,7 +298,6 @@ enum GroupSnooze {
 /// sanitized account pieces, atomic writes. The shell owns the
 /// file; the format version lives inside it.
 enum GroupSnoozeStore: AccountTextFileStore {
-
     /// Subdirectory under `Application Support/linkpoint/`.
     static let category = "group-snooze"
 
@@ -320,12 +319,15 @@ enum TornOffConversations {
     static func detach(_ detached: Set<UUID>, partner: UUID) -> Set<UUID> {
         detached.union([partner])
     }
+
     static func reattach(_ detached: Set<UUID>, partner: UUID) -> Set<UUID> {
         detached.subtracting([partner])
     }
+
     static func isDetached(_ detached: Set<UUID>, partner: UUID) -> Bool {
         detached.contains(partner)
     }
+
     /// Detached partners that still have a conversation (prune on
     /// rebuild).
     static func prune(_ detached: Set<UUID>, livePartners: Set<UUID>) -> Set<UUID> {
@@ -337,96 +339,97 @@ enum TornOffConversations {
 // (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
 #if canImport(UIKit)
-// MARK: - Detached conversation sheet
 
-/// A torn-off IM conversation, in iOS form: a sheet (never a
-/// floating desktop window) rendering the same stitched entries
-/// as the Messages pane and sending through the same session
-/// verb (`SessionBridge.sendInstantMessage`). Reattach returns
-/// the conversation to the pane only — the pc's windowClosed
-/// arm, in sheet form.
-struct DetachedConversationSheet: View {
-    @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(\.dismiss) private var dismiss
+    // MARK: - Detached conversation sheet
 
-    let partnerId: UUID
-    let partnerName: String
-    var onOpenProfile: ((UUID, String) -> Void)? = nil
+    /// A torn-off IM conversation, in iOS form: a sheet (never a
+    /// floating desktop window) rendering the same stitched entries
+    /// as the Messages pane and sending through the same session
+    /// verb (`SessionBridge.sendInstantMessage`). Reattach returns
+    /// the conversation to the pane only — the pc's windowClosed
+    /// arm, in sheet form.
+    struct DetachedConversationSheet: View {
+        @Environment(SocialChatStore.self) private var socialChatStore
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(\.dismiss) private var dismiss
 
-    private var lines: [ImChatEntry] {
-        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
-    }
+        let partnerId: UUID
+        let partnerName: String
+        var onOpenProfile: ((UUID, String) -> Void)?
 
-    private func openSenderProfile(for line: ImChatEntry) {
-        let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
-        guard let targetId else { return }
-        let name = line.fromName.isEmpty ? partnerName : line.fromName
-        if let onOpenProfile {
-            onOpenProfile(targetId, name)
-        } else {
-            socialChatStore.openProfile(id: targetId, name: name)
+        private var lines: [ImChatEntry] {
+            socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
         }
-    }
 
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ChatTranscriptView(
-                    lines: lines,
-                    emptyMessage: "No messages with \(partnerName) in this session yet.",
-                    onOpenProfile: { line in openSenderProfile(for: line) }
-                )
-                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "ellipsis.bubble")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityHidden(true)
-                        Text(typing)
-                            .linkpointFont(.caption)
-                            .italic()
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .accessibilityIdentifier("detached_im_typing_indicator")
-                }
-                ChatMessageComposerView(
-                    hint: "Message \(partnerName)",
-                    failureMessage: "Could not send instant message. Check your connection and try again.",
-                    onSend: { draft in
-                        socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
-                    }
-                )
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle(partnerName.isEmpty ? "—" : partnerName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Reattach") {
-                        socialChatStore.reattachImConversation(partnerId: partnerId)
-                        dismiss()
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("detached_conversation_reattach_button")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
-                    } label: {
-                        Image(systemName: "person.crop.circle")
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityIdentifier("detached_conversation_profile_button")
-                    .accessibilityLabel("Open profile for \(partnerName)")
-                }
+        private func openSenderProfile(for line: ImChatEntry) {
+            let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
+            guard let targetId else { return }
+            let name = line.fromName.isEmpty ? partnerName : line.fromName
+            if let onOpenProfile {
+                onOpenProfile(targetId, name)
+            } else {
+                socialChatStore.openProfile(id: targetId, name: name)
             }
         }
-        .accessibilityIdentifier("detached_conversation_sheet")
+
+        var body: some View {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    ChatTranscriptView(
+                        lines: lines,
+                        emptyMessage: "No messages with \(partnerName) in this session yet.",
+                        onOpenProfile: { line in openSenderProfile(for: line) }
+                    )
+                    if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "ellipsis.bubble")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
+                            Text(typing)
+                                .linkpointFont(.caption)
+                                .italic()
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .accessibilityIdentifier("detached_im_typing_indicator")
+                    }
+                    ChatMessageComposerView(
+                        hint: "Message \(partnerName)",
+                        failureMessage: "Could not send instant message. Check your connection and try again.",
+                        onSend: { draft in
+                            socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
+                        }
+                    )
+                }
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
+                .navigationTitle(partnerName.isEmpty ? "—" : partnerName)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Reattach") {
+                            socialChatStore.reattachImConversation(partnerId: partnerId)
+                            dismiss()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("detached_conversation_reattach_button")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                        } label: {
+                            Image(systemName: "person.crop.circle")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("detached_conversation_profile_button")
+                        .accessibilityLabel("Open profile for \(partnerName)")
+                    }
+                }
+            }
+            .accessibilityIdentifier("detached_conversation_sheet")
+        }
     }
-}
 #endif

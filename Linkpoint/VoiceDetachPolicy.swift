@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - VoiceController detachActiveSession (cycle 537)
+
 //
 // Android PR #381 bundled slice, VoiceController.kt +27/-7
 // (head d7ea1814, base 5486102b, merge 3bb6ed93; split out
@@ -162,7 +163,8 @@ final class VoiceDetachGate {
             listenOnly: false, moderatorMuted: false,
             spatialJoinDesired: false, pendingParcelForRejoin: nil,
             pendingMultiagentForRejoin: nil, iceRetryTaskId: nil,
-            mirrorTaskIds: [])
+            mirrorTaskIds: []
+        )
     }
 
     func currentSnapshot() -> VoiceDetachSnapshot {
@@ -186,7 +188,8 @@ final class VoiceDetachGate {
         guard nextGeneration < UInt64.max else { return nil }
         nextGeneration += 1
         let identity = VoiceMirrorIdentity(
-            sessionId: sessionId, generation: nextGeneration)
+            sessionId: sessionId, generation: nextGeneration
+        )
         snapshot.identity = identity
         snapshot.activeSpec = spec
         snapshot.activeChannelUri =
@@ -230,7 +233,8 @@ final class VoiceDetachGate {
         if let expected, snapshot.identity != expected {
             return VoiceDetachOutcome(
                 detached: nil, refusedStale: true,
-                effects: [], snapshot: snapshot)
+                effects: [], snapshot: snapshot
+            )
         }
         var effects: [VoiceDetachEffect] = []
         if clearSpatialIntent {
@@ -271,11 +275,13 @@ final class VoiceDetachGate {
         if let detached {
             awaitingLeave = detached
             effects.append(.leaveSession(
-                detached, mode: mode == .none ? .awaited : mode))
+                detached, mode: mode == .none ? .awaited : mode
+            ))
         }
         return VoiceDetachOutcome(
             detached: detached, refusedStale: false,
-            effects: effects, snapshot: snapshot)
+            effects: effects, snapshot: snapshot
+        )
     }
 
     /// onDisconnected: detach NOW on the caller's thread;
@@ -289,7 +295,8 @@ final class VoiceDetachGate {
         detach(
             clearSpatialIntent: !preserveIntent,
             callerTaskId: nil, mode: .fireAndForget,
-            expected: expected)
+            expected: expected
+        )
     }
 
     /// Explicit leave(): detach with the caller's task id
@@ -298,7 +305,8 @@ final class VoiceDetachGate {
     func beginLeave(callerTaskId: UInt64?) -> VoiceDetachOutcome {
         detach(
             clearSpatialIntent: true,
-            callerTaskId: callerTaskId, mode: .awaited)
+            callerTaskId: callerTaskId, mode: .awaited
+        )
     }
 
     /// Post-leave re-assert, origin rule: only if still

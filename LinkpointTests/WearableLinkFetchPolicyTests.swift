@@ -2,9 +2,9 @@
 // link-target fetch policy. Behaviour tests only.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class WearableLinkFetchPolicyTests: XCTestCase {
@@ -27,7 +27,8 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
         XCTAssertEqual(inv.resolveWearableType(link), .shape)
         XCTAssertEqual(
             W.resolveWearableSlot(link, inventory: inv, worn: []),
-            .shape)
+            .shape
+        )
         // Direct clothing flags 0 stays clothing/Shirt.
         let shirt = item(id2, 5, inv: 18, flags: 0, assetId: id9)
         XCTAssertEqual(inv.effectiveAssetType(shirt), 5)
@@ -35,37 +36,47 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
         // Guarded: clothing with skin code -> Shirt, body part
         // with shirt code -> Shape.
         XCTAssertEqual(
-            inv.resolveWearableType(item(id2, 5, flags: 1)), .shirt)
+            inv.resolveWearableType(item(id2, 5, flags: 1)), .shirt
+        )
         XCTAssertEqual(
-            inv.resolveWearableType(item(id2, 13, flags: 4)), .shape)
+            inv.resolveWearableType(item(id2, 13, flags: 4)), .shape
+        )
         XCTAssertNil(inv.resolveWearableType(
-            item(id1, 24, inv: 18, flags: 17, assetId: id9)))
+            item(id1, 24, inv: 18, flags: 17, assetId: id9)
+        ))
     }
 
     func testNeedsLinkTargetFetchGate() {
         let link = item(id1, 24, inv: 18, flags: 0, assetId: id9)
         XCTAssertTrue(P.needsLinkTargetFetch(
-            link, inventory: W.Inventory(), worn: []))
+            link, inventory: W.Inventory(), worn: []
+        ))
         // Loaded target, object/attachment links, null target,
         // and worn-with-real-asset all suppress the fetch.
         XCTAssertFalse(P.needsLinkTargetFetch(
             link, inventory: W.Inventory(items: [item(id9, 13)]),
-            worn: []))
+            worn: []
+        ))
         XCTAssertFalse(P.needsLinkTargetFetch(
             item(id1, 24, inv: 6, assetId: id9),
-            inventory: W.Inventory(), worn: []))
+            inventory: W.Inventory(), worn: []
+        ))
         XCTAssertFalse(P.needsLinkTargetFetch(
             item(id1, 24, inv: 17, assetId: id9),
-            inventory: W.Inventory(), worn: []))
+            inventory: W.Inventory(), worn: []
+        ))
         XCTAssertFalse(P.needsLinkTargetFetch(
             item(id1, 24, inv: 18, assetId: P.nullUuid),
-            inventory: W.Inventory(), worn: []))
+            inventory: W.Inventory(), worn: []
+        ))
         XCTAssertFalse(P.needsLinkTargetFetch(
             link, inventory: W.Inventory(),
-            worn: [W.Worn(slot: .shape, itemId: id9, assetId: id2)]))
+            worn: [W.Worn(slot: .shape, itemId: id9, assetId: id2)]
+        ))
         XCTAssertTrue(P.needsLinkTargetFetch(
             link, inventory: W.Inventory(),
-            worn: [W.Worn(slot: .shape, itemId: id9)]))
+            worn: [W.Worn(slot: .shape, itemId: id9)]
+        ))
     }
 
     func testWearDecisionOrder() {
@@ -76,18 +87,22 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
             P.wearDecision(link, inventory: inv, worn: [],
                            capabilities: ["FetchInventory2": "https://x"],
                            rlvaCanAddOutfit: false),
-            .blockedRlva(notice: P.rlvaNotice))
+            .blockedRlva(notice: P.rlvaNotice)
+        )
         XCTAssertEqual(
             P.wearDecision(link, inventory: inv, worn: [],
                            capabilities: ["InventoryAPIv3": "https://x"],
                            rlvaCanAddOutfit: true),
-            .fetchThenWear(targetId: id9))
+            .fetchThenWear(targetId: id9)
+        )
         XCTAssertEqual(
             P.wearDecision(link, inventory: inv, worn: [],
                            capabilities: ["FetchInventory2": "  "],
                            rlvaCanAddOutfit: true),
             .couldNotLoad(
-                notice: "Could not load linked item \"Classic Shape\""))
+                notice: "Could not load linked item \"Classic Shape\""
+            )
+        )
         // Post-fetch: resolved target proceeds, still-link fails.
         let loaded = W.Inventory(items: [item(id9, 13, flags: 0)])
         XCTAssertEqual(P.postFetchWearDecision(link, inventory: loaded),
@@ -103,44 +118,57 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
             P.resolvedWearDecision(
                 resolved: resolved, replacedCount: 1,
                 rlvaCanAddLayer: true, rlvaCanRemoveLayer: false,
-                matchingWorn: nil),
-            .blockedRlva(notice: P.rlvaNotice))
+                matchingWorn: nil
+            ),
+            .blockedRlva(notice: P.rlvaNotice)
+        )
         XCTAssertEqual(
             P.resolvedWearDecision(
                 resolved: resolved, replacedCount: 0,
                 rlvaCanAddLayer: true, rlvaCanRemoveLayer: true,
-                matchingWorn: nil),
-            .couldNotLoad(notice: "Could not load linked item \"Shape\""))
+                matchingWorn: nil
+            ),
+            .couldNotLoad(notice: "Could not load linked item \"Shape\"")
+        )
         XCTAssertEqual(
             P.resolvedWearDecision(
                 resolved: resolved, replacedCount: 0,
                 rlvaCanAddLayer: true, rlvaCanRemoveLayer: true,
                 matchingWorn: W.Worn(slot: .shape, itemId: id9,
-                                     assetId: id2)),
-            .proceed(assetId: id2))
+                                     assetId: id2)
+            ),
+            .proceed(assetId: id2)
+        )
         XCTAssertTrue(P.transmitNeedsWearablesRequest(
-            worn: [W.Worn(slot: .shape, itemId: id9)]))
+            worn: [W.Worn(slot: .shape, itemId: id9)]
+        ))
         XCTAssertFalse(P.transmitNeedsWearablesRequest(
-            worn: [W.Worn(slot: .shape, itemId: id9, assetId: id2)]))
+            worn: [W.Worn(slot: .shape, itemId: id9, assetId: id2)]
+        ))
     }
 
     func testFetchRoundsAndBatches() {
         let link = item(id1, 24, inv: 18, assetId: id9)
         let first = P.missingTargetIds(
             current: [link, link], inventory: W.Inventory(),
-            visited: [])
+            visited: []
+        )
         XCTAssertEqual(first.missing, [id9])
         let second = P.missingTargetIds(
             current: [link], inventory: W.Inventory(),
-            visited: first.visited)
+            visited: first.visited
+        )
         XCTAssertTrue(second.missing.isEmpty)
         XCTAssertTrue(P.shouldContinueFetchRounds(
-            round: 0, fetchedCount: 1))
+            round: 0, fetchedCount: 1
+        ))
         XCTAssertFalse(P.shouldContinueFetchRounds(
-            round: 2, fetchedCount: 1))
+            round: 2, fetchedCount: 1
+        ))
         XCTAssertFalse(P.shouldContinueFetchRounds(
-            round: 0, fetchedCount: 0))
-        let ids = (0..<51).map { _ in UUID() }
+            round: 0, fetchedCount: 0
+        ))
+        let ids = (0 ..< 51).map { _ in UUID() }
         let batches = P.fetchBatches(missing: ids + [ids[0]],
                                      agentId: id1)
         XCTAssertEqual(batches.map { $0.items.count }, [50, 1])
@@ -158,7 +186,8 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
                 P.LocatedItem(parentId: folderB, item: fetched),
                 P.LocatedItem(parentId: folderB,
                               item: item(P.nullUuid, 13)),
-            ])
+            ]
+        )
         XCTAssertEqual(merged[folderA]?.count, 0)
         XCTAssertEqual(merged[folderB]?.map { $0.name },
                        ["Alpha", "beta"])
@@ -171,21 +200,27 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.folderOutfitDecision(
                 rawItems: [link, obj], inventory: inv, worn: [],
-                capabilities: ["FetchInventory2": "https://x"]),
-            .fetchThenApply(estimatedCount: 2))
+                capabilities: ["FetchInventory2": "https://x"]
+            ),
+            .fetchThenApply(estimatedCount: 2)
+        )
         XCTAssertEqual(
             P.folderOutfitDecision(
                 rawItems: [link, obj], inventory: inv, worn: [],
-                capabilities: [:]),
-            .applyNow)
+                capabilities: [:]
+            ),
+            .applyNow
+        )
         XCTAssertEqual(
             P.outfitPrefetchLinks(folderItems: [link, obj],
                                   cofItems: [link], replace: true)
-                .count, 2)
+                .count, 2
+        )
         XCTAssertEqual(
             P.outfitPrefetchLinks(folderItems: [link, obj],
                                   cofItems: [link], replace: false)
-                .count, 1)
+                .count, 1
+        )
     }
 
     func testUnresolvedNoticesAndSkipRules() {
@@ -193,25 +228,33 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
                                         kind: .brokenOutfitLink))
         XCTAssertEqual(
             P.unresolvedNotice(count: 1, kind: .brokenOutfitLink),
-            "Skipped 1 broken outfit link")
+            "Skipped 1 broken outfit link"
+        )
         XCTAssertEqual(
             P.unresolvedNotice(count: 3,
                                kind: .unresolvedWearableLink),
-            "Skipped 3 unresolved wearable links")
+            "Skipped 3 unresolved wearable links"
+        )
         XCTAssertTrue(P.outfitNullAssetSkips(
             hasFetchCapability: true, slot: .shirt,
-            existingHasRealAsset: false, matchingHasRealAsset: false))
+            existingHasRealAsset: false, matchingHasRealAsset: false
+        ))
         XCTAssertFalse(P.outfitNullAssetSkips(
             hasFetchCapability: false, slot: .shirt,
-            existingHasRealAsset: true, matchingHasRealAsset: false))
+            existingHasRealAsset: true, matchingHasRealAsset: false
+        ))
         XCTAssertTrue(P.outfitNullAssetSkips(
             hasFetchCapability: false, slot: .physics,
-            existingHasRealAsset: true, matchingHasRealAsset: false))
+            existingHasRealAsset: true, matchingHasRealAsset: false
+        ))
         XCTAssertTrue(P.shouldRequestAfterReplaceOutfit(
-            appliedCount: 0, removedCount: 0, unresolvedCount: 1))
+            appliedCount: 0, removedCount: 0, unresolvedCount: 1
+        ))
         XCTAssertFalse(P.shouldRequestAfterReplaceOutfit(
-            appliedCount: 1, removedCount: 0, unresolvedCount: 1))
+            appliedCount: 1, removedCount: 0, unresolvedCount: 1
+        ))
         XCTAssertTrue(P.shouldRequestAfterFolderOutfit(
-            appliedWearableCount: 0, unresolvedCount: 2))
+            appliedWearableCount: 0, unresolvedCount: 2
+        ))
     }
 }

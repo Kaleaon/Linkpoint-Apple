@@ -313,7 +313,7 @@ struct WorldHudLayoutState: Equatable {
     static let offsetMax: Float = 1.5
 
     var wornHuds: [WorldHudRef] = []
-    var displayedHudId: Int64? = nil
+    var displayedHudId: Int64?
     var scale: Float = 1.0
     var offsetX: Float = 0.0
     var offsetY: Float = 0.0
@@ -635,8 +635,8 @@ enum WorldProceduralGeometry {
         var vertices: [WorldLitVertex] = []
         vertices.reserveCapacity(vertsPerSide * vertsPerSide)
 
-        for iy in 0..<vertsPerSide {
-            for ix in 0..<vertsPerSide {
+        for iy in 0 ..< vertsPerSide {
+            for ix in 0 ..< vertsPerSide {
                 let x = startX + Float(ix) * step
                 let y = startY + Float(iy) * step
                 let z = terrainHeight(x: x, y: y)
@@ -676,8 +676,8 @@ enum WorldProceduralGeometry {
 
         var indices: [UInt32] = []
         indices.reserveCapacity(n * n * 6)
-        for iy in 0..<n {
-            for ix in 0..<n {
+        for iy in 0 ..< n {
+            for ix in 0 ..< n {
                 let row0 = UInt32(iy * vertsPerSide + ix)
                 let row1 = UInt32((iy + 1) * vertsPerSide + ix)
                 indices.append(row0)
@@ -755,8 +755,8 @@ enum WorldProceduralGeometry {
         var vertices: [WorldLitVertex] = []
         vertices.reserveCapacity(vertsPerSide * vertsPerSide)
 
-        for iy in 0..<vertsPerSide {
-            for ix in 0..<vertsPerSide {
+        for iy in 0 ..< vertsPerSide {
+            for ix in 0 ..< vertsPerSide {
                 let x = Float(ix) * stepMeters
                 let y = Float(iy) * stepMeters
                 let z = heightAt(ix, iy)
@@ -795,8 +795,8 @@ enum WorldProceduralGeometry {
 
         var indices: [UInt32] = []
         indices.reserveCapacity(cells * cells * 6)
-        for iy in 0..<cells {
-            for ix in 0..<cells {
+        for iy in 0 ..< cells {
+            for ix in 0 ..< cells {
                 let row0 = UInt32(iy * vertsPerSide + ix)
                 let row1 = UInt32((iy + 1) * vertsPerSide + ix)
                 indices.append(row0)
@@ -929,7 +929,7 @@ enum WorldPrimGeometryBuilder {
             guard vCount > 0 else { continue }
             var vertices: [WorldLitVertex] = []
             vertices.reserveCapacity(vCount)
-            for i in 0..<vCount {
+            for i in 0 ..< vCount {
                 let px = face.positions[i * 3]
                 let py = face.positions[i * 3 + 1]
                 let pz = face.positions[i * 3 + 2]
@@ -948,7 +948,7 @@ enum WorldPrimGeometryBuilder {
 
             let indices: [UInt32]
             if face.indices.isEmpty {
-                indices = (0..<vCount).map { UInt32($0) }
+                indices = (0 ..< vCount).map { UInt32($0) }
             } else {
                 indices = face.indices.compactMap { idx in
                     (idx >= 0 && idx < vCount) ? UInt32(idx) : nil
@@ -1016,7 +1016,7 @@ enum WorldAvatarRigBuilder {
         let jointCount = skin.inverseBind.count
         var palette: [[Float]] = []
         palette.reserveCapacity(jointCount)
-        for j in 0..<jointCount {
+        for j in 0 ..< jointCount {
             if let known = jointMatrices[j], known.count >= 16 {
                 palette.append(MeshSkinner.mul4(known, MeshSkinner.mul4(skin.inverseBind[j], skin.bindShape)))
             } else {
@@ -1034,7 +1034,7 @@ enum WorldAvatarRigBuilder {
         vertices.reserveCapacity(vCount)
         let white = SIMD4<Float>(1, 1, 1, 1)
 
-        for i in 0..<vCount {
+        for i in 0 ..< vCount {
             let px = face.positions[i * 3]
             let py = face.positions[i * 3 + 1]
             let pz = face.positions[i * 3 + 2]
@@ -1049,7 +1049,7 @@ enum WorldAvatarRigBuilder {
             var totalWeight: Float = 0
 
             if let weights, let joints, i * 4 + 3 < weights.count, i * 4 + 3 < joints.count {
-                for inf in 0..<4 {
+                for inf in 0 ..< 4 {
                     let w = weights[i * 4 + inf]
                     guard w > 1e-5 else { continue }
                     let jIdx = min(max(joints[i * 4 + inf], 0), jointCount - 1)
@@ -1076,7 +1076,7 @@ enum WorldAvatarRigBuilder {
         }
 
         let indices: [UInt32] = face.indices.isEmpty
-            ? (0..<vCount).map { UInt32($0) }
+            ? (0 ..< vCount).map { UInt32($0) }
             : face.indices.compactMap { ($0 >= 0 && $0 < vCount) ? UInt32($0) : nil }
         guard indices.count >= 3 else { return nil }
         return WorldBuiltSubmesh(faceIndex: face.faceIndex, vertices: vertices, indices: indices)
@@ -1142,7 +1142,7 @@ enum WorldAvatarRigBuilder {
             for face in partMesh.faces {
                 let baseVertex = UInt32(allVertices.count)
                 let vCount = face.vertexCount
-                for i in 0..<vCount {
+                for i in 0 ..< vCount {
                     let lx = face.positions[i * 3] * part.scale.x
                     let ly = face.positions[i * 3 + 1] * part.scale.y
                     let lz = face.positions[i * 3 + 2] * part.scale.z
@@ -1160,7 +1160,7 @@ enum WorldAvatarRigBuilder {
                     ))
                 }
                 if face.indices.isEmpty {
-                    for i in 0..<vCount {
+                    for i in 0 ..< vCount {
                         allIndices.append(baseVertex + UInt32(i))
                     }
                 } else {
@@ -1310,7 +1310,7 @@ enum WorldSceneRayPicker {
         var hitAxis = 2
         var hitSign: Float = 1.0
 
-        for axis in 0..<3 {
+        for axis in 0 ..< 3 {
             let o = origin[axis]
             let d = dir[axis]
             let h = halfExtents[axis]
@@ -1387,7 +1387,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var waterPrims: [WorldWaterPrimSurface] = []
     private(set) var animeshRecords: [WorldAnimeshRecord] = []
     private(set) var hudTextureIds: [Int64: UUID] = [:]
-    private(set) var selfAvatarLocalId: Int64? = nil
+    private(set) var selfAvatarLocalId: Int64?
     private(set) var lastSyncedSceneVersion: Int64 = -1
 
     /// Texture fetch source (e.g. `CommerceInventoryStore.textureFetchSource`) driving `SharedTextureStreamer`.

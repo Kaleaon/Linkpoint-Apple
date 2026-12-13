@@ -29,107 +29,93 @@ struct SoundSettingsView: View {
     }
 
     private var settingsList: some View {
-            List {
-                // Direct entry to VoiceMixerView
-                Section("Voice") {
-                    Button {
-                        showingVoiceMixer = true
-                    } label: {
-                        HStack {
-                            Label("Open Voice Mixer", systemImage: "waveform")
-                            Spacer()
-                            Text(voiceStore.voiceConnected ? voiceStore.voiceChannelLabel : "Disconnected")
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("sound_settings_open_voice_mixer")
-
+        List {
+            // Direct entry to VoiceMixerView
+            Section("Voice") {
+                Button {
+                    showingVoiceMixer = true
+                } label: {
                     HStack {
-                        Text("Microphone")
+                        Label("Open Voice Mixer", systemImage: "waveform")
                         Spacer()
-                        Text(voiceStore.microphoneMuted ? "Muted" : "Live")
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
-                    }
-                }
-
-                // Master audio toggles and volume sliders
-                Section("Master audio") {
-                    AccessibleSwitchRow(title: "Mute all audio", isOn: Binding(
-                        get: { voiceStore.soundAudioSettings.masterMuted },
-                        set: { voiceStore.setMasterMuted($0) }
-                    ))
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Master volume")
-                            Spacer()
-                            Text("\(Int((voiceStore.soundAudioSettings.masterVolume * 100).rounded()))%")
-                                .linkpointFont(.caption, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { voiceStore.soundAudioSettings.masterVolume },
-                                set: { voiceStore.setMasterVolume($0) }
-                            ),
-                            in: 0.0...1.0,
-                            step: 0.05
-                        )
-                        .disabled(voiceStore.soundAudioSettings.masterMuted)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Voice volume")
-                            Spacer()
-                            Text("\(Int((voiceStore.soundAudioSettings.voiceVolume * 100).rounded()))%")
-                                .linkpointFont(.caption, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { voiceStore.soundAudioSettings.voiceVolume },
-                                set: { voiceStore.setVoiceVolume($0) }
-                            ),
-                            in: 0.0...1.0,
-                            step: 0.05
-                        )
-                        .disabled(voiceStore.soundAudioSettings.masterMuted)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Parcel media stream")
-                            Spacer()
-                            Text("Unavailable")
-                                .linkpointFont(.caption, weight: .semibold)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("Parcel media stream playback is not yet available on iOS.")
+                        Text(voiceStore.voiceConnected ? voiceStore.voiceChannelLabel : "Disconnected")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
-
-                    AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
-                        get: { voiceStore.soundAudioSettings.earsAtCamera },
-                        set: { voiceStore.setEarsAtCamera($0) }
-                    ))
                 }
+                .accessibilityIdentifier("sound_settings_open_voice_mixer")
 
-                // Voice processing settings (persisted per account + mid-session track swap)
-                VoiceProcessingSectionView(
-                    footerText: "Settings are saved per account and applied immediately during active WebRTC voice calls."
+                HStack {
+                    Text("Microphone")
+                    Spacer()
+                    Text(voiceStore.microphoneMuted ? "Muted" : "Live")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
+                }
+            }
+
+            // Master audio toggles and volume sliders
+            Section("Master audio") {
+                AccessibleSwitchRow(title: "Mute all audio", isOn: Binding(
+                    get: { voiceStore.soundAudioSettings.masterMuted },
+                    set: { voiceStore.setMasterMuted($0) }
+                ))
+
+                AccessibleLabeledSlider(
+                    label: "Master volume",
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.masterVolume },
+                        set: { voiceStore.setMasterVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.masterMuted
                 )
+
+                AccessibleLabeledSlider(
+                    label: "Voice volume",
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.voiceVolume },
+                        set: { voiceStore.setVoiceVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.masterMuted
+                )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Parcel media stream")
+                        Spacer()
+                        Text("Unavailable")
+                            .linkpointFont(.caption, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Parcel media stream playback is not yet available on iOS.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
+
+                AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
+                    get: { voiceStore.soundAudioSettings.earsAtCamera },
+                    set: { voiceStore.setEarsAtCamera($0) }
+                ))
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(MoreScreen.sound.label)
-            .sheet(isPresented: $showingVoiceMixer) {
-                VoiceMixerView()
-                    .linkpointScreenSurface()
-            }
+
+            // Voice processing settings (persisted per account + mid-session track swap)
+            VoiceProcessingSectionView(
+                footerText: "Settings are saved per account and applied immediately during active WebRTC voice calls."
+            )
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(MoreScreen.sound.label)
+        .sheet(isPresented: $showingVoiceMixer) {
+            VoiceMixerView()
+                .linkpointScreenSurface()
+        }
     }
 }

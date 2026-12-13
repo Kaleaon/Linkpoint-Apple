@@ -30,7 +30,6 @@ import Foundation
 /// no base calls, no session needed, so the settings view can load
 /// and save before any login (the apply itself needs a session).
 enum VoiceProcessingSettingsStore: AccountTextFileStore {
-
     /// Subdirectory under `Application Support/linkpoint/`.
     static let category = "voice"
 

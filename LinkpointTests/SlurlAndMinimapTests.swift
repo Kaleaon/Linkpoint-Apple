@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SlurlAndMinimapTests: XCTestCase {
-
     // MARK: - SLurl Parser (Mirror Cycle 74 / docs/SLURL-IOS.md)
 
     func testSlurlParseSecondLifeAndLegacySchemes() {

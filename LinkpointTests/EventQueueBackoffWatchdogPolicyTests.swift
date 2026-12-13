@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 517 vectors for Android PR #378
@@ -16,11 +16,13 @@ final class EventQueueBackoffWatchdogPolicyTests: XCTestCase {
             XCTAssertEqual(
                 P.pollDecision(status: status, activeElapsedMs: 5_000,
                                failuresBefore: 7, isOnline: true),
-                .heldPollContinue)
+                .heldPollContinue
+            )
             XCTAssertEqual(
                 P.pollDecision(status: status, activeElapsedMs: 44_000,
                                failuresBefore: 7, isOnline: true),
-                .heldPollContinue)
+                .heldPollContinue
+            )
         }
     }
 
@@ -29,7 +31,8 @@ final class EventQueueBackoffWatchdogPolicyTests: XCTestCase {
             XCTAssertEqual(
                 P.pollDecision(status: status, activeElapsedMs: 4_999,
                                failuresBefore: 0, isOnline: true),
-                .transientFailure(failures: 1, backoffMs: 1_000))
+                .transientFailure(failures: 1, backoffMs: 1_000)
+            )
         }
     }
 
@@ -38,7 +41,8 @@ final class EventQueueBackoffWatchdogPolicyTests: XCTestCase {
             XCTAssertEqual(
                 P.pollDecision(status: status, activeElapsedMs: 60_000,
                                failuresBefore: 1, isOnline: true),
-                .transientFailure(failures: 2, backoffMs: 2_000))
+                .transientFailure(failures: 2, backoffMs: 2_000)
+            )
         }
     }
 
@@ -86,37 +90,44 @@ final class EventQueueBackoffWatchdogPolicyTests: XCTestCase {
             P.seedDecision(failuresBefore: 0, isOnline: false,
                            seedConsumed: false, hasEventQueueCap: false,
                            isNonRetryable: false),
-            .pauseOffline)
+            .pauseOffline
+        )
         XCTAssertEqual(
             P.seedDecision(failuresBefore: 0, isOnline: true,
                            seedConsumed: false, hasEventQueueCap: false,
                            isNonRetryable: true),
-            .permanentGoneDisconnect)
+            .permanentGoneDisconnect
+        )
         XCTAssertEqual(
             P.seedDecision(failuresBefore: 0, isOnline: true,
                            seedConsumed: false, hasEventQueueCap: false,
                            isNonRetryable: false),
-            .retry(attempt: 1, backoffMs: 1_000, shouldLogRetry: true))
+            .retry(attempt: 1, backoffMs: 1_000, shouldLogRetry: true)
+        )
         XCTAssertEqual(
             P.seedDecision(failuresBefore: 4, isOnline: true,
                            seedConsumed: false, hasEventQueueCap: false,
                            isNonRetryable: false),
-            .retry(attempt: 5, backoffMs: 16_000, shouldLogRetry: true))
+            .retry(attempt: 5, backoffMs: 16_000, shouldLogRetry: true)
+        )
         XCTAssertEqual(
             P.seedDecision(failuresBefore: 14, isOnline: true,
                            seedConsumed: false, hasEventQueueCap: false,
                            isNonRetryable: false),
-            .exhausted(attempt: 15))
+            .exhausted(attempt: 15)
+        )
         XCTAssertEqual(
             P.seedDecision(failuresBefore: 0, isOnline: true,
                            seedConsumed: true, hasEventQueueCap: true,
                            isNonRetryable: false),
-            .reuseExistingCap(delayMs: 1_000))
+            .reuseExistingCap(delayMs: 1_000)
+        )
         XCTAssertEqual(
             P.seedDecision(failuresBefore: 0, isOnline: true,
                            seedConsumed: true, hasEventQueueCap: false,
                            isNonRetryable: false),
-            .consumedNoCapSurfaceError)
+            .consumedNoCapSurfaceError
+        )
     }
 
     private func watchdog(
@@ -133,7 +144,8 @@ final class EventQueueBackoffWatchdogPolicyTests: XCTestCase {
             hasEventQueueCap: hasCap, seedBlank: seedBlank,
             seedConsumed: seedConsumed, capsActive: capsActive,
             nowMs: now, lastOkAtMs: lastOk, startedAtMs: started,
-            attemptsBefore: attempts)
+            attemptsBefore: attempts
+        )
     }
 
     func testWatchdogStalledInactiveAndExhausted() {

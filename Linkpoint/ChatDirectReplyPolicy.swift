@@ -69,11 +69,13 @@ public enum ChatDirectReplyTarget: Equatable {
         switch self {
         case .privateIm(_, _, let peerName):
             let clean = peerName.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             return clean.isEmpty ? residentFallback : clean
         case .groupChat(_, let groupName):
             let clean = groupName.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             return clean.isEmpty ? groupFallback : clean
         }
     }
@@ -139,20 +141,23 @@ public struct ChatDirectReplyRequest: Equatable {
     ) -> ChatDirectReplyDeepLink {
         let title = target.conversationTitle(
             residentFallback: residentFallback,
-            groupFallback: groupFallback)
+            groupFallback: groupFallback
+        )
         switch target {
         case .privateIm(let peerId, let sessionId, _):
             return ChatDirectReplyDeepLink(
                 destination: ChatDirectReplyPolicy
                     .destinationPrivateIm,
                 targetId: peerId ?? sessionId,
-                displayName: title, reconnect: reconnect)
+                displayName: title, reconnect: reconnect
+            )
         case .groupChat(let groupId, _):
             return ChatDirectReplyDeepLink(
                 destination: ChatDirectReplyPolicy
                     .destinationGroupChat,
                 targetId: groupId,
-                displayName: title, reconnect: reconnect)
+                displayName: title, reconnect: reconnect
+            )
         }
     }
 }
@@ -250,7 +255,8 @@ public enum ChatDirectReplyPolicy {
     ) -> String? {
         guard let raw = raw else { return nil }
         let clean = raw.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return clean.isEmpty ? nil : clean
     }
 
@@ -304,7 +310,8 @@ public enum ChatDirectReplyPolicy {
                     sessionId.uuidString.lowercased()
             }
             let clean = name.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             if !clean.isEmpty {
                 map[extraConversationTitle] = clean
             }
@@ -313,7 +320,8 @@ public enum ChatDirectReplyPolicy {
             map[extraGroupId] =
                 groupId.uuidString.lowercased()
             let clean = name.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             if !clean.isEmpty {
                 map[extraConversationTitle] = clean
             }
@@ -324,7 +332,8 @@ public enum ChatDirectReplyPolicy {
     private static func parseUuid(_ raw: String?) -> UUID? {
         guard let raw = raw else { return nil }
         let clean = raw.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if clean.isEmpty { return nil }
         return UUID(uuidString: clean)
     }
@@ -334,7 +343,8 @@ public enum ChatDirectReplyPolicy {
     ) -> String? {
         guard let raw = raw else { return nil }
         let clean = raw.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return clean.isEmpty ? nil : clean
     }
 
@@ -346,7 +356,8 @@ public enum ChatDirectReplyPolicy {
         guard let replyText = sanitizeReplyText(rawReplyText)
         else { return nil }
         let title = trimmedOrNil(
-            userInfo[extraConversationTitle]) ?? ""
+            userInfo[extraConversationTitle]
+        ) ?? ""
         let target: ChatDirectReplyTarget
         switch userInfo[extraTargetType] {
         case typePrivateIm:
@@ -355,12 +366,15 @@ public enum ChatDirectReplyPolicy {
             if peer == nil && session == nil { return nil }
             target = .privateIm(
                 peerId: peer, sessionId: session,
-                peerName: title)
+                peerName: title
+            )
         case typeGroupChat:
             guard let group = parseUuid(
-                userInfo[extraGroupId]) else { return nil }
+                userInfo[extraGroupId]
+            ) else { return nil }
             target = .groupChat(
-                groupId: group, groupName: title)
+                groupId: group, groupName: title
+            )
         default:
             return nil
         }
@@ -370,7 +384,8 @@ public enum ChatDirectReplyPolicy {
         let groupKey = trimmedOrNil(userInfo[extraGroupKey])
             ?? defaultGroupKey
         let rawId = Int(
-            trimmedOrNil(userInfo[extraNotificationId]) ?? "")
+            trimmedOrNil(userInfo[extraNotificationId]) ?? ""
+        )
             ?? -1
         let notificationId: Int
         if rawId > 0 {
@@ -384,7 +399,8 @@ public enum ChatDirectReplyPolicy {
         return ChatDirectReplyRequest(
             target: target, replyText: replyText,
             notificationId: notificationId,
-            channelId: channel, groupKey: groupKey)
+            channelId: channel, groupKey: groupKey
+        )
     }
 
     /// Reply eligibility for a tracked conversation card:
@@ -399,12 +415,14 @@ public enum ChatDirectReplyPolicy {
             && destination == destinationPrivateIm {
             return .privateIm(
                 peerId: targetId, sessionId: nil,
-                peerName: title)
+                peerName: title
+            )
         }
         if channelId == channelGroupChat
             && destination == destinationGroupChat {
             return .groupChat(
-                groupId: targetId, groupName: title)
+                groupId: targetId, groupName: title
+            )
         }
         return nil
     }
@@ -423,17 +441,21 @@ public enum ChatDirectReplyPolicy {
             notificationId: request.notificationId,
             threadIdentifier: request.target.conversationKey,
             categoryIdentifier: categoryIdentifier(
-                for: request.target),
+                for: request.target
+            ),
             title: request.target.conversationTitle(
                 residentFallback: residentFallback,
-                groupFallback: groupFallback),
+                groupFallback: groupFallback
+            ),
             body: request.replyText,
             onlyAlertOnce: true,
             deepLink: request.deepLink(
                 reconnect: false,
                 residentFallback: residentFallback,
-                groupFallback: groupFallback),
-            bodyLocalizationKey: nil)
+                groupFallback: groupFallback
+            ),
+            bodyLocalizationKey: nil
+        )
     }
 
     /// Failure update: no text-input action (replying
@@ -450,14 +472,17 @@ public enum ChatDirectReplyPolicy {
             categoryIdentifier: categoryDisconnected,
             title: request.target.conversationTitle(
                 residentFallback: residentFallback,
-                groupFallback: groupFallback),
+                groupFallback: groupFallback
+            ),
             body: failureBody,
             onlyAlertOnce: true,
             deepLink: request.deepLink(
                 reconnect: true,
                 residentFallback: residentFallback,
-                groupFallback: groupFallback),
-            bodyLocalizationKey: disconnectedTextKey)
+                groupFallback: groupFallback
+            ),
+            bodyLocalizationKey: disconnectedTextKey
+        )
     }
 
     public static func parseReconnectFlag(
@@ -514,18 +539,22 @@ public struct ChatDirectReplyConversation: Equatable {
         text: String, timestampMs: Int64
     ) -> Bool {
         let clean = text.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if clean.isEmpty { return false }
         let sender = senderName.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         lines.append(Line(
             text: String(clean.prefix(
                 ChatDirectReplyPolicy
-                    .maxNotificationLineLength)),
+                    .maxNotificationLineLength
+            )),
             timestampMs: timestampMs,
             senderName: sender.isEmpty
                 ? selfFallback : sender,
-            outgoing: true))
+            outgoing: true
+        ))
         while lines.count
             > ChatDirectReplyPolicy.maxInboxLines {
             lines.removeFirst()
@@ -552,14 +581,11 @@ public struct ChatDirectReplyDispatcher {
     public init(
         isConnected: @escaping () -> Bool,
         resolvePeerIdForSession: @escaping (UUID) -> UUID?,
-        sendPrivateIm: @escaping
-            (UUID, String, String?) throws -> Void,
+        sendPrivateIm: @escaping (UUID, String, String?) throws -> Void,
         sendGroupChat: @escaping (UUID, String) throws -> Void,
         onReplySent: @escaping (ChatDirectReplyRequest) -> Void,
-        onReplyDisconnected: @escaping
-            (ChatDirectReplyRequest) -> Void,
-        onReplyUnresolved: @escaping
-            (ChatDirectReplyRequest) -> Void
+        onReplyDisconnected: @escaping (ChatDirectReplyRequest) -> Void,
+        onReplyUnresolved: @escaping (ChatDirectReplyRequest) -> Void
     ) {
         self.isConnected = isConnected
         self.resolvePeerIdForSession = resolvePeerIdForSession
@@ -589,10 +615,12 @@ public struct ChatDirectReplyDispatcher {
                     return .unresolved(request)
                 }
                 let cleanName = peerName.trimmingCharacters(
-                    in: .whitespacesAndNewlines)
+                    in: .whitespacesAndNewlines
+                )
                 try sendPrivateIm(
                     resolvedPeer, request.replyText,
-                    cleanName.isEmpty ? nil : cleanName)
+                    cleanName.isEmpty ? nil : cleanName
+                )
             case .groupChat(let groupId, _):
                 try sendGroupChat(groupId, request.replyText)
             }

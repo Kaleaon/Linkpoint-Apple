@@ -2,9 +2,9 @@
 // Behaviour tests only; UNVERIFIED-ON-APPLE, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AisBatchCofSyncPolicyTests: XCTestCase {
@@ -19,7 +19,7 @@ final class AisBatchCofSyncPolicyTests: XCTestCase {
         XCTAssertEqual(req("a").invType, 18)
         XCTAssertEqual(req("a").description, "")
         XCTAssertTrue(P.chunks([]).isEmpty)
-        let many = (0..<120).map { req("t\($0)") }
+        let many = (0 ..< 120).map { req("t\($0)") }
         XCTAssertEqual(P.chunks(many).map(\.count), [50, 50, 20])
         XCTAssertEqual(P.chunks(many, maxPerBatch: 0).count, 120)
         XCTAssertEqual(P.categoryPath(folderId: "f1"), "/category/f1")
@@ -72,7 +72,7 @@ final class AisBatchCofSyncPolicyTests: XCTestCase {
                        .udpSequential)
         XCTAssertEqual(P.transport(aisAvailable: true, aisStatus: nil), .ais)
         XCTAssertNil(P.transport(aisAvailable: true, aisStatus: 500))
-        let ids = (0..<13).map { "i\($0)" }
+        let ids = (0 ..< 13).map { "i\($0)" }
         XCTAssertEqual(P.deleteWaves(itemIds: ids, transport: .ais).map(\.count),
                        [6, 6, 1])
         XCTAssertEqual(P.deleteWaves(itemIds: ids, transport: .udpSequential)

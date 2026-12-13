@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class BodyShapeEditorPolicyTests: XCTestCase {
@@ -18,7 +18,8 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
     ) -> ShapeSliderSpec {
         ShapeSliderSpec(
             id: id, paramIndex: index, label: "Egg Head",
-            category: category, valueMin: min, valueMax: max)
+            category: category, valueMin: min, valueMax: max
+        )
     }
 
     func testCategoriesPinnedNineInOrder() {
@@ -58,28 +59,36 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         let s = spec(min: -2, max: 2)
         XCTAssertEqual(
             P.normalizedToWearableFloat(spec: s, normalized: 0.5),
-            0, accuracy: 0.0001)
+            0, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.normalizedToWearableFloat(spec: s, normalized: 2),
-            2, accuracy: 0.0001)
+            2, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.normalizedToWearableFloat(spec: s, normalized: -1),
-            -2, accuracy: 0.0001)
+            -2, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.wearableFloatToNormalized(spec: s, value: 0),
-            0.5, accuracy: 0.0001)
+            0.5, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.wearableFloatToNormalized(spec: s, value: 99),
-            1, accuracy: 0.0001)
+            1, accuracy: 0.0001
+        )
         // Degenerate span / non-finite -> defaultNormalized.
         let flat = spec(min: 1, max: 1)
         XCTAssertEqual(
-            P.wearableFloatToNormalized(spec: flat, value: 1), 0.5)
+            P.wearableFloatToNormalized(spec: flat, value: 1), 0.5
+        )
         XCTAssertEqual(
-            P.wearableFloatToNormalized(spec: s, value: .nan), 0.5)
+            P.wearableFloatToNormalized(spec: s, value: .nan), 0.5
+        )
         XCTAssertEqual(
             P.wearableFloatToNormalized(spec: s, value: .infinity),
-            0.5)
+            0.5
+        )
     }
 
     func testDirtyTracksEditableBytesOnlyOobMinusOne() {
@@ -87,50 +96,63 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         var baseline = [UInt8](repeating: 128, count: 249)
         XCTAssertFalse(P.hasUnsavedChanges(
             current: baseline, savedBaseline: baseline,
-            sliders: sliders))
+            sliders: sliders
+        ))
         var edited = baseline
         edited[102] = 217 // 0.85 * 255
         XCTAssertTrue(P.hasUnsavedChanges(
             current: edited, savedBaseline: baseline,
-            sliders: sliders))
+            sliders: sliders
+        ))
         // Non-slider byte change is not dirty.
         var other = baseline
         other[0] = 0
         XCTAssertFalse(P.hasUnsavedChanges(
             current: other, savedBaseline: baseline,
-            sliders: sliders))
+            sliders: sliders
+        ))
         // OOB (-1) vs present byte is dirty; both OOB is not.
         baseline = []
         XCTAssertTrue(P.hasUnsavedChanges(
             current: edited, savedBaseline: baseline,
-            sliders: sliders))
+            sliders: sliders
+        ))
         XCTAssertFalse(P.hasUnsavedChanges(
-            current: [], savedBaseline: [], sliders: sliders))
+            current: [], savedBaseline: [], sliders: sliders
+        ))
         XCTAssertEqual(P.readSlider(visualParams: [], spec: spec()), 0.5)
         XCTAssertEqual(
             P.readSlider(visualParams: edited, spec: spec()),
-            217.0 / 255.0, accuracy: 0.0001)
+            217.0 / 255.0, accuracy: 0.0001
+        )
     }
 
     func testSaveEnableAndHighlightRules() {
         XCTAssertTrue(P.canSaveInPlace(
             hasUnsavedChanges: true, canModifyWornShape: true,
-            saving: false))
+            saving: false
+        ))
         XCTAssertFalse(P.canSaveInPlace(
             hasUnsavedChanges: false, canModifyWornShape: true,
-            saving: false))
+            saving: false
+        ))
         XCTAssertFalse(P.canSaveInPlace(
             hasUnsavedChanges: true, canModifyWornShape: false,
-            saving: false))
+            saving: false
+        ))
         XCTAssertFalse(P.canSaveInPlace(
             hasUnsavedChanges: true, canModifyWornShape: true,
-            saving: true))
+            saving: true
+        ))
         XCTAssertTrue(P.shouldHighlightSaveAs(
-            canModifyWornShape: false, hasUnsavedChanges: true))
+            canModifyWornShape: false, hasUnsavedChanges: true
+        ))
         XCTAssertTrue(P.shouldHighlightSaveAs(
-            canModifyWornShape: true, hasUnsavedChanges: false))
+            canModifyWornShape: true, hasUnsavedChanges: false
+        ))
         XCTAssertFalse(P.shouldHighlightSaveAs(
-            canModifyWornShape: true, hasUnsavedChanges: true))
+            canModifyWornShape: true, hasUnsavedChanges: true
+        ))
     }
 
     func testSaveAsNamesAndDescriptionCaps() {
@@ -145,68 +167,90 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         XCTAssertEqual(P.sanitizeSaveAsName(long)?.count, 63)
         XCTAssertEqual(
             P.sanitizeSaveAsDescription(
-                String(repeating: "B", count: 200)).count, 127)
+                String(repeating: "B", count: 200)
+            ).count, 127
+        )
     }
 
     func testTabSwitchPromptAndPendingLeave() {
         XCTAssertTrue(P.shouldPromptOnTabSwitch(
             currentTab: 2, targetTab: 0, bodyShapeTabIndex: 2,
-            hasUnsavedChanges: true))
+            hasUnsavedChanges: true
+        ))
         XCTAssertFalse(P.shouldPromptOnTabSwitch(
             currentTab: 2, targetTab: 2, bodyShapeTabIndex: 2,
-            hasUnsavedChanges: true))
+            hasUnsavedChanges: true
+        ))
         XCTAssertFalse(P.shouldPromptOnTabSwitch(
             currentTab: 2, targetTab: 1, bodyShapeTabIndex: 2,
-            hasUnsavedChanges: false))
+            hasUnsavedChanges: false
+        ))
         XCTAssertFalse(P.shouldPromptOnTabSwitch(
             currentTab: 0, targetTab: 2, bodyShapeTabIndex: 2,
-            hasUnsavedChanges: true))
+            hasUnsavedChanges: true
+        ))
         let pending = PendingShapeLeaveAction.switchTab(targetTab: 0)
         XCTAssertEqual(
             P.pendingLeaveOutcome(pending: pending, saveSucceeded: true),
-            pending)
+            pending
+        )
         XCTAssertNil(P.pendingLeaveOutcome(
-            pending: pending, saveSucceeded: false))
+            pending: pending, saveSucceeded: false
+        ))
         XCTAssertNil(P.pendingLeaveOutcome(
-            pending: nil, saveSucceeded: true))
+            pending: nil, saveSucceeded: true
+        ))
     }
 
     func testGatingOrderAndExactReasons() {
         XCTAssertTrue(P.rlvaBlocksShape(
             canModifyOutfit: false, canAddShape: true,
-            canRemoveShape: true))
+            canRemoveShape: true
+        ))
         XCTAssertTrue(P.rlvaBlocksShape(
             canModifyOutfit: true, canAddShape: false,
-            canRemoveShape: true))
+            canRemoveShape: true
+        ))
         XCTAssertTrue(P.rlvaBlocksShape(
             canModifyOutfit: true, canAddShape: true,
-            canRemoveShape: false))
+            canRemoveShape: false
+        ))
         XCTAssertFalse(P.rlvaBlocksShape(
             canModifyOutfit: true, canAddShape: true,
-            canRemoveShape: true))
+            canRemoveShape: true
+        ))
         // RLVa first, even with no worn shape.
         XCTAssertEqual(
             P.inPlacePreflight(
                 rlvaBlocked: true, hasWornShape: false,
-                canModify: false),
-            .blockedByRlva(reason: "Shape changes are restricted by RLVa"))
+                canModify: false
+            ),
+            .blockedByRlva(reason: "Shape changes are restricted by RLVa")
+        )
         XCTAssertEqual(
             P.inPlacePreflight(
                 rlvaBlocked: false, hasWornShape: false,
-                canModify: true),
-            .error(reason: P.noWornShapeReason))
+                canModify: true
+            ),
+            .error(reason: P.noWornShapeReason)
+        )
         XCTAssertEqual(
             P.inPlacePreflight(
                 rlvaBlocked: false, hasWornShape: true,
-                canModify: false),
-            .notModifiable(reason: P.notModifiableReason))
+                canModify: false
+            ),
+            .notModifiable(reason: P.notModifiableReason)
+        )
         XCTAssertNil(P.inPlacePreflight(
-            rlvaBlocked: false, hasWornShape: true, canModify: true))
+            rlvaBlocked: false, hasWornShape: true, canModify: true
+        ))
         XCTAssertEqual(
             P.saveAsPreflight(rlvaBlocked: false, hasBodyPartsFolder: false),
-            .error(reason: P.noBodyPartsFolderReason))
+            .error(reason: P.noBodyPartsFolderReason)
+        )
         XCTAssertNil(P.saveAsPreflight(
-            rlvaBlocked: false, hasBodyPartsFolder: true))
+            rlvaBlocked: false, hasBodyPartsFolder: true
+        ))
     }
 
     func testUploadRoutesAndKeys() {
@@ -230,10 +274,11 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
     func testTableContract() {
         // 80 unique specs across the 9 categories validate.
         var sliders: [ShapeSliderSpec] = []
-        for i in 0..<80 {
+        for i in 0 ..< 80 {
             sliders.append(ShapeSliderSpec(
                 id: 1000 + i, paramIndex: i, label: "S\(i)",
-                category: P.shapeCategories[i % 9]))
+                category: P.shapeCategories[i % 9]
+            ))
         }
         XCTAssertTrue(P.tableIsValid(sliders))
         XCTAssertFalse(P.tableIsValid(Array(sliders.dropLast())))

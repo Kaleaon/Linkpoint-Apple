@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - VoiceController mirror-job race (cycle 527)
+
 //
 // Android ba3b8bc1 (PR #346, shipped v2.0.0.433): the eight
 // VoiceController mirror collectors (state, failure,
@@ -100,7 +101,8 @@ final class VoiceMirrorGate {
         guard nextGeneration < UInt64.max else { return nil }
         nextGeneration += 1
         let identity = VoiceMirrorIdentity(
-            sessionId: sessionId, generation: nextGeneration)
+            sessionId: sessionId, generation: nextGeneration
+        )
         current = identity
         lastSequence = [:]
         activeChannelUri = nil

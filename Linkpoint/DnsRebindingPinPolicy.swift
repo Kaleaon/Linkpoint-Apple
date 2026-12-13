@@ -73,6 +73,7 @@ public struct PinnedAddress: Equatable, Hashable {
         guard bytes.count == 4 || bytes.count == 16 else { return nil }
         self.bytes = bytes
     }
+
     public var isIpv6: Bool { bytes.count == 16 }
 }
 
@@ -214,9 +215,10 @@ public struct DnsRebindingPinPolicy {
         }
         if !endpointPolicy.allowsLocal,
            EndpointSecurityPolicy.isLoopbackHost(host)
-            || EndpointSecurityPolicy.isIpv4MappedIpv6Literal(host) {
+           || EndpointSecurityPolicy.isIpv4MappedIpv6Literal(host) {
             throw EndpointBlockedError(
-                "Blocked non-public host \(host) under public-only policy")
+                "Blocked non-public host \(host) under public-only policy"
+            )
         }
         let resolved = try resolver(host)
         guard !resolved.isEmpty else {
@@ -251,7 +253,7 @@ public struct DnsRebindingPinPolicy {
 
     static func validateRequestField(_ value: String, _ what: String) throws {
         for scalar in value.unicodeScalars
-        where scalar.value < 0x20 || scalar.value == 0x7F {
+            where scalar.value < 0x20 || scalar.value == 0x7F {
             throw DnsPinError.invalidRequestField(what)
         }
     }
@@ -291,7 +293,7 @@ public struct DnsRebindingPinPolicy {
             let lower = header.name.lowercased()
             if lower == "host" || lower == "connection"
                 || lower == "content-length" {
-                continue  // transport-managed (Android)
+                continue // transport-managed (Android)
             }
             if lower == "content-type" { hasContentType = true }
             cleanHeaders.append(header)
@@ -310,7 +312,8 @@ public struct DnsRebindingPinPolicy {
             isHttps: isHttps,
             addresses: addresses,
             hostHeader: Self.formatHostHeader(
-                host: peerHost, port: port, isHttps: isHttps),
+                host: peerHost, port: port, isHttps: isHttps
+            ),
             tlsServerName: isHttps && !isIpLiteral ? peerHost : nil,
             verificationHost: peerHost,
             pathAndQuery: pathAndQuery,
@@ -318,7 +321,8 @@ public struct DnsRebindingPinPolicy {
             sendContentLength: hasBody
                 || method == "POST" || method == "PUT" || method == "PATCH",
             contentType: hasBody && !hasContentType
-                ? (contentType ?? "application/octet-stream") : nil)
+                ? (contentType ?? "application/octet-stream") : nil
+        )
     }
 
     // MARK: - Redirects
@@ -355,7 +359,8 @@ public struct DnsRebindingPinPolicy {
         else { return nil }
         let decision = try endpointPolicy.redirectDecision(
             status: status, method: method, current: current,
-            location: location, redirectsSoFar: redirectsSoFar)
+            location: location, redirectsSoFar: redirectsSoFar
+        )
         let upper = method.uppercased()
         let rewrite = (status == 303 && upper != "HEAD")
             || ((status == 301 || status == 302) && upper == "POST")
@@ -370,11 +375,13 @@ public struct DnsRebindingPinPolicy {
             method: rewrite ? "GET" : upper,
             headers: nextHeaders,
             hasBody: rewrite ? false : hasBody,
-            contentType: rewrite ? nil : contentType)
+            contentType: rewrite ? nil : contentType
+        )
         return RedirectPlan(
             plan: nextPlan,
             dropBody: rewrite,
-            stripSensitiveHeaders: decision.stripSensitiveHeaders)
+            stripSensitiveHeaders: decision.stripSensitiveHeaders
+        )
     }
 
     // MARK: - Response framing (Android pinnedSocketRequest)
@@ -382,7 +389,7 @@ public struct DnsRebindingPinPolicy {
     /// 1xx informational responses are skipped (headers
     /// discarded, shared header-byte budget) except 101.
     public static func isInformational(status: Int) -> Bool {
-        (100...199).contains(status) && status != 101
+        (100 ... 199).contains(status) && status != 101
     }
 
     public enum BodyKind: Equatable {
@@ -407,7 +414,8 @@ public struct DnsRebindingPinPolicy {
         }
         let lower = Dictionary(
             headers.map { ($0.key.lowercased(), $0.value) },
-            uniquingKeysWith: { _, last in last })
+            uniquingKeysWith: { _, last in last }
+        )
         if let encoding = lower["transfer-encoding"],
            encoding.lowercased().contains("chunked") {
             return .chunked
@@ -416,7 +424,8 @@ public struct DnsRebindingPinPolicy {
             guard let value = Int(length.trimmingCharacters(in: .whitespaces)),
                   value >= 0 else {
                 throw EndpointBlockedError(
-                    "Malformed Content-Length: \(length)")
+                    "Malformed Content-Length: \(length)"
+                )
             }
             return .fixedLength(value)
         }

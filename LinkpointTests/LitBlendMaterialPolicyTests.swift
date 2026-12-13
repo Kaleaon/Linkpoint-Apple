@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 519 vectors for Android PR #392 (lit
@@ -15,129 +15,161 @@ final class LitBlendMaterialPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: true,
                          alphaMode: .blend),
-            .blend)
+            .blend
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: true,
                          alphaMode: .blend, allowLitBlend: false),
-            .unlit)
+            .unlit
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: true, blend: true,
                          alphaMode: .blend),
-            .unlit)
+            .unlit
+        )
     }
 
     func testLitVariantMaskAndOpaqueUnchanged() {
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: false,
                          alphaMode: .mask),
-            .masked)
+            .masked
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: false,
                          alphaMode: .mask, glow: 0.5),
-            .unlit)
+            .unlit
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: false,
                          alphaMode: .opaque, colorAlpha: 0.99),
-            .opaque)
+            .opaque
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: false,
                          alphaMode: .opaque, colorAlpha: 0.98),
-            .unlit)
+            .unlit
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: true,
                          alphaMode: .opaque, colorAlpha: 1),
-            .unlit)
+            .unlit
+        )
         // Non-finite inputs sanitize, never trap or go lit.
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: false,
                          alphaMode: .opaque, colorAlpha: .nan),
-            .unlit)
+            .unlit
+        )
         XCTAssertEqual(
             P.litVariant(fullbright: false, blend: false,
                          alphaMode: .mask, glow: .nan),
-            .masked)
+            .masked
+        )
     }
 
     func testSelectFaceShader() {
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .blend,
                                fullbright: false),
-            .blendLit)
+            .blendLit
+        )
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .blend,
                                fullbright: false,
                                allowLitBlend: false),
-            .unlitBlend)
+            .unlitBlend
+        )
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .blend,
                                fullbright: true),
-            .unlitBlend)
+            .unlitBlend
+        )
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .blend,
                                fullbright: false, hud: true),
-            .unlitBlend)
+            .unlitBlend
+        )
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .opaque,
                                fullbright: false, hud: true),
-            .unlitOpaque)
+            .unlitOpaque
+        )
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .hidden,
                                fullbright: false),
-            .hidden)
+            .hidden
+        )
         XCTAssertEqual(
             P.selectFaceShader(resolvedAlpha: .mask,
                                fullbright: false, glow: 0.1),
-            .unlitBlend)
+            .unlitBlend
+        )
         XCTAssertEqual(P.FaceShader.blendLit.rawValue, "prim_lit_blend")
         XCTAssertEqual(
             P.FaceShader.blendLit.skinnedMaterialName,
-            "prim_lit_skinned_blend")
+            "prim_lit_skinned_blend"
+        )
         XCTAssertTrue(P.FaceShader.blendLit.isTransparent)
     }
 
     func testCpuSkinningFallback() {
         XCTAssertFalse(P.faceRequiresCpuSkinning(shader: .blendLit))
         XCTAssertFalse(P.faceRequiresCpuSkinning(
-            shader: .blendLit, hasBlendSkinnedShader: false))
+            shader: .blendLit, hasBlendSkinnedShader: false
+        ))
         XCTAssertFalse(P.faceRequiresCpuSkinning(
-            shader: .blendLit, hasUnlitSkinnedShader: false))
+            shader: .blendLit, hasUnlitSkinnedShader: false
+        ))
         XCTAssertTrue(P.faceRequiresCpuSkinning(
             shader: .blendLit, hasBlendSkinnedShader: false,
-            hasUnlitSkinnedShader: false))
+            hasUnlitSkinnedShader: false
+        ))
         XCTAssertEqual(
             P.requiredSkinnedMaterialName(
-                alphaMode: .blend, fullbright: false),
-            "prim_lit_skinned_blend")
+                alphaMode: .blend, fullbright: false
+            ),
+            "prim_lit_skinned_blend"
+        )
         XCTAssertEqual(
             P.requiredSkinnedMaterialName(
                 alphaMode: .blend, fullbright: false,
-                allowLitBlend: false),
-            "prim_unlit_skinned")
+                allowLitBlend: false
+            ),
+            "prim_unlit_skinned"
+        )
         XCTAssertEqual(
             P.requiredSkinnedMaterialName(
-                alphaMode: .blend, fullbright: true),
-            "prim_unlit_skinned")
+                alphaMode: .blend, fullbright: true
+            ),
+            "prim_unlit_skinned"
+        )
     }
 
     func testAllowGate() {
         XCTAssertEqual(
             P.allowLitBlend(lowPowerMode: false, conserveTier: false),
-            P.AllowDecision(allowed: true, reason: .none))
+            P.AllowDecision(allowed: true, reason: .none)
+        )
         XCTAssertEqual(
             P.allowLitBlend(lowPowerMode: true, conserveTier: false)
                 .reason,
-            .lowPowerMode)
+            .lowPowerMode
+        )
         XCTAssertEqual(
             P.allowLitBlend(lowPowerMode: false, conserveTier: true)
                 .reason,
-            .conserveTier)
+            .conserveTier
+        )
         XCTAssertEqual(
             P.allowLitBlend(lowPowerMode: false, conserveTier: false,
                             thermalThrottled: true).reason,
-            .thermalThrottled)
+            .thermalThrottled
+        )
         XCTAssertFalse(
             P.allowLitBlend(lowPowerMode: true, conserveTier: true)
-                .allowed)
+                .allowed
+        )
     }
 
     func testResyncAndBlendPaths() {
@@ -147,26 +179,34 @@ final class LitBlendMaterialPolicyTests: XCTestCase {
         XCTAssertFalse(P.isBlendShaderPath("prim_lit"))
         XCTAssertTrue(P.needsResync(
             appliedAllowLitBlend: true, currentAllowLitBlend: false,
-            appliedShaderPath: "prim_lit_blend"))
+            appliedShaderPath: "prim_lit_blend"
+        ))
         XCTAssertFalse(P.needsResync(
             appliedAllowLitBlend: true, currentAllowLitBlend: true,
-            appliedShaderPath: "prim_lit_blend"))
+            appliedShaderPath: "prim_lit_blend"
+        ))
         XCTAssertFalse(P.needsResync(
             appliedAllowLitBlend: true, currentAllowLitBlend: false,
-            appliedShaderPath: "prim_lit"))
+            appliedShaderPath: "prim_lit"
+        ))
         XCTAssertTrue(P.usesTransparentPriority(
-            shaderPath: "prim_lit_skinned_blend"))
+            shaderPath: "prim_lit_skinned_blend"
+        ))
     }
 
     func testCameraInsideHide() {
         XCTAssertTrue(P.cameraInsideShouldHide(
-            shaderPaths: ["prim_lit_blend", "hidden"]))
+            shaderPaths: ["prim_lit_blend", "hidden"]
+        ))
         XCTAssertTrue(P.cameraInsideShouldHide(
-            shaderPaths: ["prim_blend"]))
+            shaderPaths: ["prim_blend"]
+        ))
         XCTAssertFalse(P.cameraInsideShouldHide(
-            shaderPaths: ["hidden"]))
+            shaderPaths: ["hidden"]
+        ))
         XCTAssertFalse(P.cameraInsideShouldHide(
-            shaderPaths: ["prim_lit_blend", "prim_lit"]))
+            shaderPaths: ["prim_lit_blend", "prim_lit"]
+        ))
         XCTAssertFalse(P.cameraInsideShouldHide(shaderPaths: []))
     }
 
@@ -175,12 +215,15 @@ final class LitBlendMaterialPolicyTests: XCTestCase {
         XCTAssertTrue(P.parseTransparency(nil).recognized)
         XCTAssertEqual(
             P.parseTransparency("twoPassesOneSide").mode,
-            .twoPassesOneSide)
+            .twoPassesOneSide
+        )
         XCTAssertEqual(
             P.parseTransparency(" two_passes_two_sides ").mode,
-            .twoPassesTwoSides)
+            .twoPassesTwoSides
+        )
         XCTAssertEqual(
-            P.parseTransparency("TWOPASSES-ONESIDE").mode, .default)
+            P.parseTransparency("TWOPASSES-ONESIDE").mode, .default
+        )
         XCTAssertFalse(P.parseTransparency("bogus").recognized)
         XCTAssertEqual(P.parseTransparency("bogus").mode, .default)
     }
@@ -194,22 +237,28 @@ final class LitBlendMaterialPolicyTests: XCTestCase {
         XCTAssertEqual(P.litBlendDescriptor.maxCachedInstances, 256)
         XCTAssertFalse(P.litSkinnedBlendDescriptor.isCoreMaterial)
         XCTAssertEqual(
-            P.litSkinnedBlendDescriptor.maxCachedInstances, 128)
+            P.litSkinnedBlendDescriptor.maxCachedInstances, 128
+        )
         XCTAssertTrue(
-            P.litSkinnedBlendDescriptor.requires.contains("boneWeights"))
+            P.litSkinnedBlendDescriptor.requires.contains("boneWeights")
+        )
         XCTAssertEqual(
             P.effectiveAlpha(textureEntryAlpha: 0.5,
                              baseColorAlpha: 0.5),
-            0.25, accuracy: 0.0001)
+            0.25, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.effectiveAlpha(textureEntryAlpha: 2, baseColorAlpha: 1),
-            1, accuracy: 0.0001)
+            1, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.effectiveAlpha(textureEntryAlpha: .nan,
                              baseColorAlpha: 1),
-            0, accuracy: 0.0001)
+            0, accuracy: 0.0001
+        )
         let premul = P.premultipliedBaseColor(
-            r: 1, g: 0.5, b: 0, a: 0.5)
+            r: 1, g: 0.5, b: 0, a: 0.5
+        )
         XCTAssertEqual(premul.r, 0.5, accuracy: 0.0001)
         XCTAssertEqual(premul.g, 0.25, accuracy: 0.0001)
         XCTAssertEqual(premul.a, 0.5, accuracy: 0.0001)
@@ -219,7 +268,8 @@ final class LitBlendMaterialPolicyTests: XCTestCase {
         let blend = P.LitInstanceKey.ofBlend(
             colorR: 1, colorG: 1, colorB: 1, colorA: 0.5,
             textureNative: 7, roughness: 0.4, metallic: 0,
-            doubleSided: false)
+            doubleSided: false
+        )
         var opaque = blend
         opaque.blended = false
         XCTAssertTrue(blend.blended)

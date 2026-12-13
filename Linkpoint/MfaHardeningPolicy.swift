@@ -71,17 +71,22 @@ enum MfaHardeningPolicy {
 
         var normalizedReason: String {
             (reason ?? "").trimmingCharacters(
-                in: .whitespacesAndNewlines).lowercased()
+                in: .whitespacesAndNewlines
+            ).lowercased()
         }
+
         var normalizedErrorCode: String {
             (errorCode ?? "").trimmingCharacters(
-                in: .whitespacesAndNewlines).lowercased()
+                in: .whitespacesAndNewlines
+            ).lowercased()
         }
+
         var mfaRequired: Bool {
             ["mfa_challenge", "mfa_failure"].contains(normalizedReason)
                 || ["mfa_challenge", "mfa_failure"]
-                    .contains(normalizedErrorCode)
+                .contains(normalizedErrorCode)
         }
+
         // Derived code for the MFA reasons (reason wins, as in
         // Android's REASONS[reason] ?: REASONS[errorCode]).
         var derivedCode: String {
@@ -91,6 +96,7 @@ enum MfaHardeningPolicy {
             }
             return mfaRequired ? "mfa_required" : "login_failed"
         }
+
         var normalizedMfaHash: String? { trimmedOrNil(mfaHash) }
 
         // (3) rejectedCode (ViewerHost): code mfa_failed OR

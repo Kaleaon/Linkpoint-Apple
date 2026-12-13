@@ -47,7 +47,7 @@
 
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Thrown when a transport blocks a connection, redirect,
@@ -150,7 +150,7 @@ public struct EndpointSecurityPolicy: Equatable {
             if side.isEmpty { return [] }
             var out: [UInt16] = []
             for part in side.split(separator: ":", omittingEmptySubsequences: false) {
-                guard (1...4).contains(part.count),
+                guard (1 ... 4).contains(part.count),
                       let value = UInt16(part, radix: 16) else { return nil }
                 out.append(value)
             }
@@ -171,7 +171,7 @@ public struct EndpointSecurityPolicy: Equatable {
             bytes.append(UInt8(group & 0xFF))
         }
         if !embedded.isEmpty {
-            bytes.replaceSubrange(12..<16, with: embedded)
+            bytes.replaceSubrange(12 ..< 16, with: embedded)
         }
         return bytes
     }
@@ -180,32 +180,32 @@ public struct EndpointSecurityPolicy: Equatable {
         guard b.count == 4 else { return true }
         let b0 = Int(b[0]), b1 = Int(b[1])
         switch true {
-        case b0 == 0: return true                    // 0.0.0.0/8
-        case b0 == 10: return true                   // RFC 1918
-        case b0 == 100 && (b1 & 0xC0) == 64: return true  // CGNAT /10
-        case b0 == 127: return true                  // loopback /8
-        case b0 == 169 && b1 == 254: return true     // link-local
-        case b0 == 172 && (16...31).contains(b1): return true
-        case b0 == 192 && b1 == 168: return true     // RFC 1918
-        case (b0 & 0xF0) == 224: return true         // multicast /4
-        case (b0 & 0xF0) == 240: return true         // reserved /4
+        case b0 == 0: return true // 0.0.0.0/8
+        case b0 == 10: return true // RFC 1918
+        case b0 == 100 && (b1 & 0xC0) == 64: return true // CGNAT /10
+        case b0 == 127: return true // loopback /8
+        case b0 == 169 && b1 == 254: return true // link-local
+        case b0 == 172 && (16 ... 31).contains(b1): return true
+        case b0 == 192 && b1 == 168: return true // RFC 1918
+        case (b0 & 0xF0) == 224: return true // multicast /4
+        case (b0 & 0xF0) == 240: return true // reserved /4
         default: return false
         }
     }
 
     public static func isDisallowedIpv6(_ b: [UInt8]) -> Bool {
         guard b.count == 16 else { return true }
-        if b[0..<15].allSatisfy({ $0 == 0 }) && (b[15] == 0 || b[15] == 1) {
-            return true  // :: unspecified, ::1 loopback
+        if b[0 ..< 15].allSatisfy({ $0 == 0 }) && (b[15] == 0 || b[15] == 1) {
+            return true // :: unspecified, ::1 loopback
         }
-        if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
-            return true  // ::ffff:0:0/96 IPv4-mapped
+        if b[0 ..< 10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
+            return true // ::ffff:0:0/96 IPv4-mapped
         }
         let b0 = Int(b[0]), b1 = Int(b[1])
-        if (b0 & 0xFE) == 0xFC { return true }              // fc00::/7 ULA
+        if (b0 & 0xFE) == 0xFC { return true } // fc00::/7 ULA
         if b0 == 0xFE && (b1 & 0xC0) == 0x80 { return true } // fe80::/10
         if b0 == 0xFE && (b1 & 0xC0) == 0xC0 { return true } // fec0::/10
-        if b0 == 0xFF { return true }                        // ff00::/8
+        if b0 == 0xFF { return true } // ff00::/8
         return false
     }
 
@@ -224,7 +224,8 @@ public struct EndpointSecurityPolicy: Equatable {
     public func validate(addressBytes bytes: [UInt8], context: String) throws {
         if !isAllowed(addressBytes: bytes) {
             throw EndpointBlockedError(
-                "Blocked non-public endpoint (\(context)) under public-only policy")
+                "Blocked non-public endpoint (\(context)) under public-only policy"
+            )
         }
     }
 
@@ -272,7 +273,7 @@ public struct EndpointSecurityPolicy: Equatable {
         guard let host = components.host, !host.isEmpty else {
             throw EndpointBlockedError("URL is missing a host")
         }
-        if let port = components.port, !(1...65535).contains(port) {
+        if let port = components.port, !(1 ... 65535).contains(port) {
             throw EndpointBlockedError("URL port is out of range")
         }
         guard let url = components.url else {
@@ -292,7 +293,8 @@ public struct EndpointSecurityPolicy: Equatable {
         if allowLoopback && isLoopbackHost(url.host) { return url }
         throw EndpointBlockedError(
             "HTTPS is required for remote host '\(url.host ?? "")' "
-                + "(cleartext http:// is only allowed for loopback)")
+                + "(cleartext http:// is only allowed for loopback)"
+        )
     }
 
     /// Literal-host validation (Android `validateUrl` with
@@ -310,7 +312,8 @@ public struct EndpointSecurityPolicy: Equatable {
             let normalized = Self.normalizedHost(host)
             if Self.isLoopbackHost(host) || Self.isIpv4MappedIpv6Literal(host) {
                 throw EndpointBlockedError(
-                    "Blocked non-public host \(host) under public-only policy")
+                    "Blocked non-public host \(host) under public-only policy"
+                )
             }
             if let v4 = Self.parseIpv4(normalized) {
                 try validate(addressBytes: v4, context: host)
@@ -364,14 +367,16 @@ public struct EndpointSecurityPolicy: Equatable {
         let currentScheme = current.scheme?.lowercased()
         if currentScheme == "https" && scheme != "https" {
             throw EndpointBlockedError(
-                "Blocked HTTPS-to-HTTP redirect downgrade to \(nextHost)")
+                "Blocked HTTPS-to-HTTP redirect downgrade to \(nextHost)"
+            )
         }
         if method.uppercased() == "POST" {
             let sameScheme = currentScheme == scheme
             let sameHost = (current.host ?? "").lowercased() == nextHost.lowercased()
             if !sameScheme || !sameHost {
                 throw EndpointBlockedError(
-                    "Blocked cross-origin POST redirect to \(scheme)://\(nextHost)")
+                    "Blocked cross-origin POST redirect to \(scheme)://\(nextHost)"
+                )
             }
         }
         try validateUrl(next.absoluteString)
@@ -399,10 +404,12 @@ public struct EndpointSecurityPolicy: Equatable {
         }
         guard redirectsSoFar < Self.maxRedirects else {
             throw EndpointBlockedError(
-                "Too many HTTP redirects (max \(Self.maxRedirects))")
+                "Too many HTTP redirects (max \(Self.maxRedirects))"
+            )
         }
         let next = try validateRedirectHop(
-            method: method, current: current, location: location)
+            method: method, current: current, location: location
+        )
         let upper = method.uppercased()
         let rewrite = status == 303
             || ((status == 301 || status == 302) && upper == "POST")
@@ -410,8 +417,8 @@ public struct EndpointSecurityPolicy: Equatable {
             nextUrl: next,
             nextMethod: rewrite ? "GET" : upper,
             dropBody: rewrite,
-            stripSensitiveHeaders:
-                (current.host ?? "").lowercased() != (next.host ?? "").lowercased())
+            stripSensitiveHeaders: (current.host ?? "").lowercased() != (next.host ?? "").lowercased()
+        )
     }
 
     // MARK: - Login redirects (Android Login.kt)
@@ -490,11 +497,13 @@ public struct EndpointSecurityPolicy: Equatable {
             if isLoopbackHost(candidateHost)
                 || isIpv4MappedIpv6Literal(candidateHost) {
                 throw blocked(
-                    "Blocked login redirect to disallowed local host '\(candidateHost)'")
+                    "Blocked login redirect to disallowed local host '\(candidateHost)'"
+                )
             }
             if isIpLiteral(candidateHost) && isLocalHostTarget(candidateHost) {
                 throw blocked(
-                    "Blocked login redirect to non-public IP '\(candidateHost)'")
+                    "Blocked login redirect to non-public IP '\(candidateHost)'"
+                )
             }
         }
         return candidate.absoluteString

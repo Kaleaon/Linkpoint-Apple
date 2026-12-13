@@ -3,13 +3,12 @@
 // G-515-1). UNVERIFIED-ON-APPLE: no Xcode here, Appetize owed.
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SsrGraphicsSettingsTests: XCTestCase {
-
     func testPresetLadderOffFourTiersThenOnTop() {
         XCTAssertFalse(GraphicsPreset.low.ssrEnabled)
         XCTAssertFalse(GraphicsPreset.lowMid.ssrEnabled)
@@ -41,7 +40,8 @@ final class SsrGraphicsSettingsTests: XCTestCase {
         var snap = GraphicsPreset.mid.toSnapshot()
         snap.ssrEnabled = true
         let encoded = SavedGraphicsPresetCodec.encode(
-            [SavedGraphicsPreset(name: "Photo", snapshot: snap)])
+            [SavedGraphicsPreset(name: "Photo", snapshot: snap)]
+        )
         XCTAssertTrue(encoded.contains("\"ssr\""))
         let decoded = SavedGraphicsPresetCodec.decode(encoded)
         XCTAssertEqual(decoded.count, 1)
@@ -76,35 +76,43 @@ final class SsrGraphicsSettingsTests: XCTestCase {
 
     func testDynamicSkyIblGate() {
         let p = WorldRenderOptimization.resolveSsr(
-            enabled: true, dynamicSkyIbl: false)
+            enabled: true, dynamicSkyIbl: false
+        )
         XCTAssertFalse(p.enabled)
         XCTAssertFalse(p.requiresPostProcessing)
         XCTAssertEqual(p.reason, .dynamicSkyIblOff)
         // User-off outranks every other gate.
         let userOff = WorldRenderOptimization.resolveSsr(
             enabled: false, dynamicSkyIbl: false,
-            batterySaverEnabled: true, isSceneActive: false)
+            batterySaverEnabled: true, isSceneActive: false
+        )
         XCTAssertEqual(userOff.reason, .userOff)
     }
 
     func testBatteryLowPowerThrottleGateIdentically() {
         for profile in [
             WorldRenderOptimization.resolveSsr(
-                enabled: true, batterySaverEnabled: true),
+                enabled: true, batterySaverEnabled: true
+            ),
             WorldRenderOptimization.resolveSsr(
-                enabled: true, lowPowerModeEnabled: true),
+                enabled: true, lowPowerModeEnabled: true
+            ),
             WorldRenderOptimization.resolveSsr(
-                enabled: true, thermalTier: .throttled),
+                enabled: true, thermalTier: .throttled
+            ),
         ] {
             XCTAssertFalse(profile.enabled)
             XCTAssertFalse(profile.requiresPostProcessing)
         }
         XCTAssertEqual(WorldRenderOptimization.resolveSsr(
-            enabled: true, batterySaverEnabled: true).reason, .batterySaver)
+            enabled: true, batterySaverEnabled: true
+        ).reason, .batterySaver)
         XCTAssertEqual(WorldRenderOptimization.resolveSsr(
-            enabled: true, lowPowerModeEnabled: true).reason, .lowPowerMode)
+            enabled: true, lowPowerModeEnabled: true
+        ).reason, .lowPowerMode)
         XCTAssertEqual(WorldRenderOptimization.resolveSsr(
-            enabled: true, thermalTier: .throttled).reason, .thermalThrottled)
+            enabled: true, thermalTier: .throttled
+        ).reason, .thermalThrottled)
     }
 
     func testPreThrottleLeavesSsrOnAndroidExact() {
@@ -112,7 +120,8 @@ final class SsrGraphicsSettingsTests: XCTestCase {
         // pre-throttle caps (cycles 514/515), Android leaves
         // SSR on at pre-throttle; iOS follows Android here.
         let p = WorldRenderOptimization.resolveSsr(
-            enabled: true, thermalTier: .preThrottle)
+            enabled: true, thermalTier: .preThrottle
+        )
         XCTAssertTrue(p.enabled)
         XCTAssertTrue(p.requiresPostProcessing)
         XCTAssertEqual(p.reason, .none)
@@ -122,11 +131,13 @@ final class SsrGraphicsSettingsTests: XCTestCase {
         // Android's GLES renderer silently no-ops SSR; iOS
         // resolves off with an explicit reason instead.
         let backend = WorldRenderOptimization.resolveSsr(
-            enabled: true, filamentBackendSupported: false)
+            enabled: true, filamentBackendSupported: false
+        )
         XCTAssertFalse(backend.enabled)
         XCTAssertEqual(backend.reason, .backendUnsupported)
         let background = WorldRenderOptimization.resolveSsr(
-            enabled: true, isSceneActive: false)
+            enabled: true, isSceneActive: false
+        )
         XCTAssertFalse(background.enabled)
         XCTAssertEqual(background.reason, .sceneInactive)
     }

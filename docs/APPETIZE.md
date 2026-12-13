@@ -29,10 +29,16 @@ All four are fixed in the repo now (see the commit that added this file).
 
 ### Option A — GitHub Actions (no Mac needed)
 
-Run the **Appetize package** workflow (`.github/workflows/appetize.yml`,
-also runs on pushes to `main` that touch `Linkpoint/` or `scripts/`).
-The `package` job runs on a macOS runner under read-only `contents: read`
-permissions, builds the `linkpoint_base` XCFramework from
+Run the **Appetize package** workflow (`.github/workflows/appetize.yml`),
+which triggers on manual `workflow_dispatch`, on pushes to `main` touching
+`Linkpoint/**`, `LinkpointTests/**`, `Package.swift`, `linkpoint-base.rev`,
+`scripts/**`, `materials/**`, or `.github/workflows/appetize.yml`, and on every
+pull request. On pull requests, a lightweight Linux `detect-changes` job inspects
+changed files and skips the macOS `package` job for documentation-only or
+other non-build edits, while the `ci-gate` (**CI gate**) job always runs to
+report a completed status check so branch protection does not stall. When the
+macOS `package` job runs, it runs under read-only `contents: read` permissions,
+builds the `linkpoint_base` XCFramework from
 `Kaleaon/linkpoint-base`, builds the simulator app unsigned, zips it,
 generates `Linkpoint.appetize.zip.sha256`, verifies both the bundle and
 checksum, and uploads **`Linkpoint.appetize.zip`** and

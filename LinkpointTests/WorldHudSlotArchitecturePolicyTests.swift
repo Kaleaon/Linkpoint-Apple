@@ -5,13 +5,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class WorldHudSlotArchitecturePolicyTests: XCTestCase {
-
     func testThumbstickPlacementRoundTripsAndDefaultsToLeft() {
         XCTAssertEqual(ThumbstickPlacement.fromKey("left"), .left)
         XCTAssertEqual(ThumbstickPlacement.fromKey("right"), .right)
@@ -60,10 +59,12 @@ final class WorldHudSlotArchitecturePolicyTests: XCTestCase {
 
     func testChromeCoverageEstimateWithinFifteenPercentOnPhone() {
         let coverage = WorldHudSlotLayout.defaultChromeCoverageFraction(
-            viewportWidth: 390, viewportHeight: 844)
+            viewportWidth: 390, viewportHeight: 844
+        )
         XCTAssertLessThanOrEqual(coverage, 0.15)
         XCTAssertEqual(WorldHudSlotLayout.defaultChromeCoverageFraction(
-            viewportWidth: 0, viewportHeight: 844), 1)
+            viewportWidth: 0, viewportHeight: 844
+        ), 1)
         XCTAssertEqual(WorldHudSlotLayout.joystickDiameter(viewportWidth: 390), 112)
         XCTAssertEqual(WorldHudSlotLayout.joystickDiameter(viewportWidth: 834), 136)
     }
@@ -107,14 +108,18 @@ final class WorldHudSlotArchitecturePolicyTests: XCTestCase {
 
         let expanded = WorldHudSlotArchitecture.anySheetOrPickExpanded(
             camControlsExpanded: false, activeToolPresent: true,
-            pickPresent: false, sharedMediaPresent: false)
+            pickPresent: false, sharedMediaPresent: false
+        )
         XCTAssertTrue(expanded)
         XCTAssertFalse(WorldHudSlotArchitecture.showMinimap(
-            zenMode: false, anySheetOrPickExpanded: expanded))
+            zenMode: false, anySheetOrPickExpanded: expanded
+        ))
         XCTAssertTrue(WorldHudSlotArchitecture.showMinimap(
-            zenMode: false, anySheetOrPickExpanded: false))
+            zenMode: false, anySheetOrPickExpanded: false
+        ))
         XCTAssertFalse(WorldHudSlotArchitecture.showMinimap(
-            zenMode: true, anySheetOrPickExpanded: false))
+            zenMode: true, anySheetOrPickExpanded: false
+        ))
         XCTAssertEqual(WorldHudSlotArchitecture.bottomClearance(chatBarVisible: true), 70)
         XCTAssertEqual(WorldHudSlotArchitecture.bottomClearance(chatBarVisible: false), 16)
     }
