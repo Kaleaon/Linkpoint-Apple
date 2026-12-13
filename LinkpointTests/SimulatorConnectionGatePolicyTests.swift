@@ -48,9 +48,9 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
             refusals, [.skippedNotConnected(state: .reconnecting)])
     }
 
-    func testRaceDisconnectBecomesRefusalNotCrash() {
+    func testRaceDisconnectBecomesRefusalNotCrash() throws {
         var refusals: [P.Outcome] = []
-        let outcome = P.run(
+        let outcome = try P.run(
             state: { .connected }, scene: .active,
             onRefused: { refusals.append($0) }
         ) { throw P.SessionError.notConnected }
@@ -166,7 +166,7 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
             state: .connected, scene: .background))
     }
 
-    func testLocalMutationOnlyAfterDispatch() {
+    func testLocalMutationOnlyAfterDispatch() throws {
         // LSL running toggle: refused dispatch must not flip
         // local state (PR #374), on skip and on race alike.
         var local = false
@@ -175,7 +175,7 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
             action: { XCTFail("must not run") },
             applyLocal: { local = true })
         XCTAssertFalse(local)
-        _ = P.runApplyingLocalMutation(
+        _ = try P.runApplyingLocalMutation(
             state: { .connected }, scene: .active,
             action: { throw P.SessionError.notConnected },
             applyLocal: { local = true })

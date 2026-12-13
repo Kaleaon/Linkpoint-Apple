@@ -51,3 +51,5 @@ SessionError.notConnected, sheet enablement/banner/hints,
 epoch source from the session bridge, scenePhase mapping);
 G-542-2 Xcode/Appetize verdict. Policy only,
 UNVERIFIED-ON-APPLE.
+
+Appetize 49146919111 (1792e9c7) failed step 8 SwiftPM: sole errors SimulatorConnectionGatePolicyTests.swift:53,178 — rethrows call sites whose closures throw SessionError need try. Fixed by marking those two tests throws and adding try; policy unchanged. Re-verdict owed on the fix head (G-542-2).
