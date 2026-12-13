@@ -481,6 +481,9 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
 
     // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `SharedTextureStreamer`)
     private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
+    // Cycle-525 budget + single monotonic nanoClock (G-525-1):
+    // gates pumpAndUploadTextures by count/bytes/time/scene.
+    private let textureUploadCoordinator = TextureUploadFrameCoordinator()
     private var gpuTextures: [UUID: MTLTexture] = [:]
     private static let maxResidentGpuTextures = 192
     private static let maxGpuTextureUploadsPerFrame = 4
@@ -896,6 +899,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
         // suspends so no Metal command buffers are ever submitted in background.
         stopDisplayLink()
         _ = swapChainPolicy.onSurfaceDestroyed()
+        textureUploadCoordinator.budget.isSceneActive = false
         super.pauseForBackground()
     }
 
@@ -906,6 +910,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
             _ = swapChainPolicy.onSurfaceCreated { MetalSwapChainToken(layer: layer) }
         }
         started = true
+        textureUploadCoordinator.budget.isSceneActive = true
         super.resumeFromBackground()
         startDisplayLink()
     }
@@ -1046,6 +1051,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
 
     private func pumpAndUploadTextures() {
         guard started, !destroyed, let fetcher = textureFetchSource else { return }
+        textureUploadCoordinator.beginFrameBudget()
         _ = resourcePool.textureStreamer.pumpAsyncStreams(fetcher: fetcher)
         _ = resourcePool.textureStreamer.drainReadyForGpu(
             maxItems: Self.maxGpuTextureUploadsPerFrame,
@@ -1061,6 +1067,19 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
                 guard let rgba = entry.metalTopDownLevel0 ?? entry.data.levels.first,
                       rgba.count >= width * height * 4 else {
                     return true
+                }
+                // G-525-1: budget admission (count/bytes/time/scene).
+                // Deferred items requeue intact for the next frame,
+                // whose first upload is always admitted.
+                let pixels = Int64(width).multipliedReportingOverflow(by: Int64(height))
+                let byteProduct = pixels.partialValue.multipliedReportingOverflow(by: 4)
+                let estimatedBytes: Int64 =
+                    (pixels.overflow || byteProduct.overflow) ? .max : byteProduct.partialValue
+                guard self.textureUploadCoordinator
+                    .canAcceptForegroundUpload(estimatedBytes: estimatedBytes) else {
+                    self.textureUploadCoordinator.budget.markDeferred()
+                    self.resourcePool.textureStreamer.requeueReadyForGpu(req)
+                    return false
                 }
                 let desc = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: .rgba8Unorm,
@@ -1085,6 +1104,7 @@ final class MetalWorldRenderEngine: BaseWorldRenderEngine {
                     self.gpuTextures.removeAll(keepingCapacity: true)
                 }
                 self.gpuTextures[req.id] = tex
+                self.textureUploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
                 return true
             }
         )

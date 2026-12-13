@@ -54,4 +54,14 @@ budget + coordinator clock into the live Filament
 Metal upload queue and scenePhase; G-525-2 Appetize
 verdict.
 
+G-525-1 done by Apple session s1180: budget +
+coordinator wired into MetalWorldRenderer's live
+upload pump, the sole drainReadyForGpu site
+(beginFrameBudget per draw, admission before
+MTLTexture creation, deferred items requeued
+intact, recordUpload on success; isSceneActive
+driven by pauseForBackground/resumeFromBackground).
+Existing 4-per-frame drain cap kept. UNVERIFIED-ON-
+APPLE; Appetize owed on the landing head.
+
 Remote: landed on 28f95ab2 by Apple session s1178 (G-525-0).

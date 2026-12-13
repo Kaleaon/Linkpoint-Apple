@@ -208,7 +208,15 @@ final class FilamentWorldRenderEngine: BaseWorldRenderEngine {
         // 1. Create Filament v1.81.0 Engine with Backend::METAL
         let createdBridge: LPFilamentMetalBridge
         do {
-            createdBridge = try LPFilamentMetalBridge()
+            // Plain init is nullable (nil on Metal failure, same as the
+            // designated initWithError:); unwrap instead of assigning the
+            // optional (Appetize step 12, 28f95ab2).
+            guard let bridge = try LPFilamentMetalBridge() else {
+                throw InitError.bridgeCreationFailed("LPFilamentMetalBridge init returned nil")
+            }
+            createdBridge = bridge
+        } catch let error as InitError {
+            throw error
         } catch {
             throw InitError.bridgeCreationFailed(error.localizedDescription)
         }
