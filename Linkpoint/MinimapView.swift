@@ -60,7 +60,8 @@ import SwiftUI
 
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
-    @Environment(SessionBridge.self) private var bridge
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -68,6 +69,10 @@ struct MinimapView: View {
     /// When true, show the standalone NavigationStack + Done toolbar
     /// (sheet presentation). When false, embed cleanly inside `MapTabView`.
     var isStandaloneSheet: Bool = true
+
+    /// When true, renders without its own `NavigationStack` (used when embedded
+    /// inside `WorldMapView`'s mode toggle).
+    var embedded: Bool = false
 
     /// The zoom span (§4.2) — display state only, not session
     /// state; the snapshot's distances/bearings are
@@ -125,7 +130,7 @@ struct MinimapView: View {
     var body: some View {
         let content = ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let snapshot = bridge.minimapSnapshot {
+                if let snapshot = teleportStore.minimapSnapshot {
                     let rotated = isRotationActive(for: snapshot)
                     let hasTile = currentTileImage(for: snapshot) != nil
                     zoomRow(snapshot: snapshot)
@@ -169,7 +174,7 @@ struct MinimapView: View {
                 stopForegroundPolling()
             }
         }
-        .onChange(of: bridge.minimapSnapshot?.regionHandle) { _, _ in
+        .onChange(of: teleportStore.minimapSnapshot?.regionHandle) { _, _ in
             requestCurrentRegionTile()
         }
 
@@ -193,12 +198,12 @@ struct MinimapView: View {
     private func startForegroundPolling() {
         guard scenePhase == .active else { return }
         navigation.setMapOrRadarVisible(true)
-        bridge.refreshMinimap()
+        teleportStore.refreshMinimap()
         requestCurrentRegionTile()
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             Task { @MainActor in
-                bridge.refreshMinimap()
+                teleportStore.refreshMinimap()
             }
         }
     }
@@ -210,7 +215,7 @@ struct MinimapView: View {
     }
 
     private func requestCurrentRegionTile() {
-        guard let snapshot = bridge.minimapSnapshot,
+        guard let snapshot = teleportStore.minimapSnapshot,
               !snapshot.isVectorGrid,
               snapshot.regionHandle != 0,
               let server = navigation.mapServerURL else { return }
@@ -238,6 +243,7 @@ struct MinimapView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .frame(minHeight: 44)
             .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
             Toggle("Rotate", isOn: $rotateMap)
                 .disabled(!hasHeading)
@@ -368,7 +374,7 @@ struct MinimapView: View {
                 guard let selfPosition = snapshot.selfPosition else { return }
                 let x = min(max(selfPosition.x, 0), MinimapGeometry.regionSizeMetres)
                 let y = min(max(selfPosition.y, 0), MinimapGeometry.regionSizeMetres)
-                bridge.setWaypointFromMapTap(x: x, y: y, z: selfPosition.z)
+                teleportStore.setWaypointFromMapTap(x: x, y: y, z: selfPosition.z)
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -469,7 +475,7 @@ struct MinimapView: View {
             headingDegrees: headingDegrees
         )
         let selected = selectedMarkerId == marker.id
-        let preset = bridge.accessibilitySettings.colourblind
+        let preset = renderingSettingsStore.accessibilitySettings.colourblind
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
             ?? Color(red: 0, green: 0.62, blue: 0.45)
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
@@ -627,9 +633,6 @@ struct MinimapView: View {
     /// The waypoint flag + distance label (§6).
     private func waypointFlag(snapshot: MinimapSnapshot, waypoint: MinimapWaypoint, headingDegrees: Double, size: Double) -> some View {
         if waypoint.isCrossRegion(currentHandle: snapshot.regionHandle) {
-            // Cross-region (§6.3): no dot — the flag rides the
-            // edge circle in the region-bearing direction, with
-            // the region name.
             guard let bearing = MinimapGeometry.regionBearingDegrees(
                 fromHandle: snapshot.regionHandle, toHandle: waypoint.regionHandle
             ) else {
@@ -719,7 +722,7 @@ struct MinimapView: View {
             canvasSize: size,
             headingDegrees: headingDegrees
         )
-        return bridge.setWaypointFromMapTap(x: coords.x, y: coords.y, z: selfPosition.z)
+        return teleportStore.setWaypointFromMapTap(x: coords.x, y: coords.y, z: selfPosition.z)
     }
 
     /// The canvas's VoiceOver summary: region, span, nearest
@@ -762,7 +765,7 @@ struct MinimapView: View {
                     .accessibilityLabel("Waypoint: \(row)")
                 HStack(spacing: 12) {
                     Button("Clear waypoint") {
-                        bridge.clearWaypoint()
+                        teleportStore.clearWaypoint()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -772,7 +775,8 @@ struct MinimapView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!canTeleport)
+                    .frame(minHeight: 44)
+                    .disabled(!canTeleport || !teleportStore.isSessionConnected)
                     .accessibilityLabel(
                         canTeleport
                             ? "Teleport to waypoint"
@@ -812,7 +816,7 @@ struct MinimapView: View {
                     TextField("0–256", text: $waypointXInput)
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -826,7 +830,7 @@ struct MinimapView: View {
                     TextField("0–256", text: $waypointYInput)
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -836,7 +840,7 @@ struct MinimapView: View {
                 Button("Set waypoint") {
                     guard let coords = parsedWaypointCoordinates else { return }
                     let z = snapshot.selfPosition?.z ?? 25.0
-                    bridge.setWaypointFromMapTap(x: coords.x, y: coords.y, z: z)
+                    teleportStore.setWaypointFromMapTap(x: coords.x, y: coords.y, z: z)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -855,17 +859,21 @@ struct MinimapView: View {
 
     // MARK: - SLurl destination (§6.5, mirror cycle 74)
 
-    /// The "Go to region or SLurl" row: the MapScreen
-    /// destination field in iOS parameters — a text field parsed
-    /// live through SlurlParser, a destination label, and a Go
-    /// button that teleports to the parsed destination.
+    /// The "Go to region or SLurl" row: parses input live through `SlurlParser`
+    /// and teleports via `NavigationCoordinator.teleportToSlurl(_:)` when connected.
     private var slurlDestinationRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             AccessibleSectionHeader("Go to region or SLurl")
             HStack(spacing: 12) {
                 TextField("Region/128/128/30 or secondlife://…", text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit {
+                        if teleportStore.isSessionConnected, let dest = parsedSlurlDestination {
+                            navigation.teleportToSlurl(dest)
+                        }
+                    }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -877,10 +885,11 @@ struct MinimapView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(parsedSlurlDestination == nil)
+                .frame(minWidth: 44, minHeight: 44)
+                .disabled(!teleportStore.isSessionConnected || parsedSlurlDestination == nil)
                 .accessibilityLabel(
-                    parsedSlurlDestination.map { "Go to \($0.toDisplayLabel())" }
-                        ?? "Go — enter a valid region or SLurl"
+                    parsedSlurlDestination.map { "Teleport to \($0.toDisplayLabel())" }
+                        ?? "Go — enter a valid region name or SLurl"
                 )
             }
             if !slurlDestinationInput.isEmpty {
@@ -941,7 +950,7 @@ struct MinimapView: View {
                     .accessibilityAction(named: "Set waypoint here") {
                         let x = min(max(marker.x, 0), MinimapGeometry.regionSizeMetres)
                         let y = min(max(marker.y, 0), MinimapGeometry.regionSizeMetres)
-                        bridge.setWaypointFromMapTap(x: x, y: y, z: marker.z)
+                        teleportStore.setWaypointFromMapTap(x: x, y: y, z: marker.z)
                     }
                 }
             }

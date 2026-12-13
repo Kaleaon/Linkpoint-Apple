@@ -97,10 +97,22 @@ final class VoiceParityCoordinator {
         var voiceServerType: String
     }
 
+    struct GroupCallTarget: Equatable {
+        var groupId: String
+        var groupName: String
+    }
+
+    enum BackgroundRejoinTarget: Equatable {
+        case spatial(parcelLocalId: Int?)
+        case group(GroupCallTarget)
+    }
+
     private(set) var generation: Int = 0
     private(set) var spatialJoinDesired: Bool = false
     private(set) var activeSpec: VoiceParityPolicy.Spec?
     private(set) var activeChannelUri: String?
+    private(set) var activeGroupTarget: GroupCallTarget?
+    private(set) var pendingBackgroundRejoin: BackgroundRejoinTarget?
     private(set) var pendingParcel: PendingParcel?
     private(set) var cachedProvisionedIceServers: [VoiceParityPolicy.IceServer] = []
     private(set) var startedWithCachedIceServers: Bool = false
@@ -108,6 +120,8 @@ final class VoiceParityCoordinator {
     private(set) var retryAlreadyTriggered: Bool = false
     private(set) var microphoneMuted: Bool = VoiceParityPolicy.initialMicrophoneMuted
     private(set) var pushToTalkActive: Bool = false
+    private(set) var listenOnly: Bool = false
+    private(set) var moderatorMuted: Bool = false
     private(set) var suspendedForBackground: Bool = false
     private(set) var lastSentSpatialFrame: VoiceParityPolicy.SpatialFrame?
 
@@ -119,7 +133,8 @@ final class VoiceParityCoordinator {
     func beginJoin(
         spec: VoiceParityPolicy.Spec,
         gridKey: String?,
-        isIceRetry: Bool = false
+        isIceRetry: Bool = false,
+        groupTarget: GroupCallTarget? = nil
     ) -> [VoiceParityPolicy.IceServer] {
         if !isIceRetry {
             spatialJoinDesired = VoiceParityPolicy.spatialJoinDesired(afterJoining: spec)
@@ -128,6 +143,14 @@ final class VoiceParityCoordinator {
         }
         activeSpec = spec
         activeChannelUri = nil
+        if case .multiagent = spec {
+            if let groupTarget {
+                activeGroupTarget = groupTarget
+            }
+        } else {
+            activeGroupTarget = nil
+        }
+        pendingBackgroundRejoin = nil
         suspendedForBackground = false
         lastSentSpatialFrame = nil
         self.isIceRetry = isIceRetry
@@ -280,7 +303,12 @@ final class VoiceParityCoordinator {
         applyLeaveEffects(VoiceParityPolicy.userLeave)
         activeSpec = nil
         activeChannelUri = nil
+        activeGroupTarget = nil
+        pendingBackgroundRejoin = nil
         suspendedForBackground = false
+        pushToTalkActive = false
+        listenOnly = false
+        moderatorMuted = false
         lastSentSpatialFrame = nil
     }
 
@@ -288,6 +316,9 @@ final class VoiceParityCoordinator {
         applyLeaveEffects(VoiceParityPolicy.internalLeave)
         activeSpec = nil
         activeChannelUri = nil
+        pushToTalkActive = false
+        listenOnly = false
+        moderatorMuted = false
         lastSentSpatialFrame = nil
     }
 
@@ -295,20 +326,46 @@ final class VoiceParityCoordinator {
         applyLeaveEffects(VoiceParityPolicy.disconnect)
         activeSpec = nil
         activeChannelUri = nil
+        activeGroupTarget = nil
+        pendingBackgroundRejoin = nil
         suspendedForBackground = false
         microphoneMuted = VoiceParityPolicy.initialMicrophoneMuted
         pushToTalkActive = false
+        listenOnly = false
+        moderatorMuted = false
         lastSentSpatialFrame = nil
         generation &+= 1
     }
 
-    /// Foreground-only background suspension: closes the active spatial peer
-    /// connection while preserving `spatialJoinDesired` so returning to the
-    /// foreground automatically rejoins.
+    /// Records a background suspension or involuntary voice drop while
+    /// backgrounded, preserving auto-rejoin intent for both spatial and group
+    /// calls so returning to the foreground can rejoin cleanly. Always resets
+    /// push-to-talk and mutes the local microphone.
     @discardableResult
     func onBackgroundSuspend() -> Bool {
-        let hadSpatial = (activeSpec?.isLocal == true) || spatialJoinDesired
-        suspendedForBackground = hadSpatial
+        let target = computeBackgroundRejoinTarget()
+        pendingBackgroundRejoin = target
+        let hadVoice = target != nil
+        suspendedForBackground = hadVoice
+        if activeSpec != nil {
+            applyLeaveEffects(VoiceParityPolicy.internalLeave)
+            activeSpec = nil
+            activeChannelUri = nil
+        }
+        pushToTalkActive = false
+        microphoneMuted = true
+        lastSentSpatialFrame = nil
+        return hadVoice
+    }
+
+    /// Called when an active spatial or group voice call continuing in the
+    /// background drops due to an audio interruption or network loss.
+    /// Preserves the rejoin target for foreground recovery.
+    @discardableResult
+    func onBackgroundCallDropped() -> BackgroundRejoinTarget? {
+        let target = computeBackgroundRejoinTarget()
+        pendingBackgroundRejoin = target
+        suspendedForBackground = (target != nil)
         if activeSpec != nil {
             applyLeaveEffects(VoiceParityPolicy.internalLeave)
             activeSpec = nil
@@ -316,15 +373,37 @@ final class VoiceParityCoordinator {
         }
         pushToTalkActive = false
         lastSentSpatialFrame = nil
-        return hadSpatial
+        return target
+    }
+
+    /// Consumes and returns any pending spatial or group rejoin target when
+    /// returning to the foreground.
+    func consumeForegroundRejoinTarget() -> BackgroundRejoinTarget? {
+        guard suspendedForBackground else { return nil }
+        let target = pendingBackgroundRejoin
+            ?? (spatialJoinDesired ? .spatial(parcelLocalId: nil) : nil)
+        suspendedForBackground = false
+        pendingBackgroundRejoin = nil
+        return target
     }
 
     /// Returns `true` when foreground return should automatically rejoin
-    /// spatial voice.
+    /// spatial or group voice.
     func onForegroundResume() -> Bool {
-        let shouldRejoin = suspendedForBackground && spatialJoinDesired
-        suspendedForBackground = false
-        return shouldRejoin
+        consumeForegroundRejoinTarget() != nil
+    }
+
+    private func computeBackgroundRejoinTarget() -> BackgroundRejoinTarget? {
+        if case .multiagent = activeSpec, let group = activeGroupTarget {
+            return .group(group)
+        }
+        if case .local(let parcelLocalId) = activeSpec {
+            return .spatial(parcelLocalId: parcelLocalId)
+        }
+        if spatialJoinDesired {
+            return .spatial(parcelLocalId: nil)
+        }
+        return nil
     }
 
     private func applyLeaveEffects(_ effects: VoiceParityPolicy.LeaveEffects) {
@@ -345,24 +424,56 @@ final class VoiceParityCoordinator {
 
     // MARK: - Reactive mute & push-to-talk
 
+    var canUsePushToTalk: Bool {
+        !listenOnly && !moderatorMuted
+    }
+
     @discardableResult
     func toggleMute() -> Bool {
+        guard !listenOnly else {
+            pushToTalkActive = false
+            microphoneMuted = true
+            return microphoneMuted
+        }
         pushToTalkActive = false
         microphoneMuted = VoiceParityPolicy.toggledMute(current: microphoneMuted)
         return microphoneMuted
     }
 
+    /// Deterministically sets microphone mute state (used by CallKit
+    /// `CXSetMutedCallAction` and direct mute controls).
+    @discardableResult
+    func setMuted(_ muted: Bool) -> Bool {
+        guard !listenOnly else {
+            pushToTalkActive = false
+            microphoneMuted = true
+            return microphoneMuted
+        }
+        pushToTalkActive = false
+        microphoneMuted = muted
+        return microphoneMuted
+    }
+
+    @discardableResult
+    func setListenOnly(_ enabled: Bool) -> Bool {
+        listenOnly = enabled
+        if enabled {
+            pushToTalkActive = false
+            microphoneMuted = true
+        }
+        return microphoneMuted
+    }
+
     @discardableResult
     func applyListenOnlyMute() -> Bool {
-        pushToTalkActive = false
-        microphoneMuted = true
-        return microphoneMuted
+        setListenOnly(true)
     }
 
     /// Inbound self-moderator mute cuts the mic immediately; moderator unmute
     /// never auto-unmutes the local microphone.
     @discardableResult
     func applyModeratorMute(_ moderatorMuted: Bool) -> Bool {
+        self.moderatorMuted = moderatorMuted
         if moderatorMuted {
             pushToTalkActive = false
         }
@@ -373,9 +484,26 @@ final class VoiceParityCoordinator {
         return microphoneMuted
     }
 
+    /// Audio session interruption resets push-to-talk and mutes the microphone
+    /// when beginning; ending an interruption never auto-unmutes locally.
+    @discardableResult
+    func onAudioInterruption(_ interrupted: Bool) -> Bool {
+        if interrupted {
+            pushToTalkActive = false
+            microphoneMuted = true
+        }
+        return microphoneMuted
+    }
+
     /// Hold-to-talk control: pressing unmutes the microphone; releasing mutes it.
+    /// Blocked while listen-only mode or moderator mute is active.
     @discardableResult
     func setPushToTalk(_ active: Bool) -> Bool {
+        guard canUsePushToTalk else {
+            pushToTalkActive = false
+            microphoneMuted = true
+            return microphoneMuted
+        }
         pushToTalkActive = active
         microphoneMuted = !active
         return microphoneMuted

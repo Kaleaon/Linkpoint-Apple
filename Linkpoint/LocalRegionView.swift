@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// Mirror cycle 180 — Android PR #23 (merge b9b7629c):
 /// the iOS "Your Local Region" settings panel, in iOS
@@ -45,6 +44,7 @@ struct LocalRegionView: View {
                 } footer: {
                     if runtime.status == .stopped {
                         Text("On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password.")
+                            .linkpointFont(.footnote)
                     }
                 }
 

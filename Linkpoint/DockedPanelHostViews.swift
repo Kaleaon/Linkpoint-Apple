@@ -1,0 +1,823 @@
+// Linkpoint for iOS — Docked panel host views and object interaction sheet.
+//
+// Provides lazy-constructed host views for all 13 previously unwired
+// `LpLayoutModel.registry` panels plus the shared `ObjectInteractionSheetView`
+// that mounts `ObjectBuySheetView` and `ContentsActionsView`.
+//
+// iOS parameters honoured:
+// - 44–48 pt minimum touch targets on every interactive control.
+// - Dynamic Type honest via `.linkpointFont(...)` and theme surfaces.
+// - Honest capability-gated states wherever `linkpoint_base` bridge verbs
+//   are pending (no fake purchases, task-inventory mutations, parcel edits,
+//   bone poses, or material writes).
+
+import SwiftUI
+
+// MARK: - Animation Override (`animation_override`)
+
+/// Docked host for `ClientAoSettingsView`, reading the app-level
+/// `ClientAoStore` and `ClientAoSessionAdapter` from the environment
+/// so `DockedSessionHost.panelBuilders(session:)` stays static and lazy.
+struct DockedClientAoPanelHost: View {
+    @EnvironmentObject private var clientAoStore: ClientAoStore
+    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+
+    var body: some View {
+        ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
+    }
+}
+
+// MARK: - Resident Profile (`profile`)
+
+/// Docked host for `ResidentProfileSheet`. Shows the active
+/// `socialChatStore.profileTarget` when set, otherwise the signed-in
+/// resident's own profile target.
+struct DockedResidentProfilePanelHost: View {
+    let session: ConnectedSession
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    private var resolvedTarget: ResidentProfileTarget? {
+        if let active = socialChatStore.profileTarget {
+            return active
+        }
+        if let selfId = lifecycleStore.selfId {
+            return ResidentProfileTarget(
+                id: selfId,
+                name: lifecycleStore.signedInDisplayName ?? session.displayName
+            )
+        }
+        if let parsed = UUID(uuidString: session.agentId) {
+            return ResidentProfileTarget(id: parsed, name: session.displayName)
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let target = resolvedTarget {
+            ResidentProfileSheet(target: target)
+        } else {
+            NavigationStack {
+                List {
+                    Section {
+                        Text("Select a resident from Nearby, Friends, or Chat to inspect their profile.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } header: {
+                        Text("Resident Profile")
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+                .linkpointFormSurface()
+                .linkpointFont(.body)
+                .navigationTitle("Profile")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+}
+
+// MARK: - Notices (`notices`)
+
+/// Docked host for `ViewerNoticeBannerView` and live group notices.
+struct DockedNoticesPanelHost: View {
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if lifecycleStore.viewerNotices.isEmpty {
+                        Text("No active viewer alerts or system notices.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ViewerNoticeBannerView()
+                    }
+                } header: {
+                    Text("Viewer Notices")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    if socialChatStore.groupNotices.isEmpty {
+                        Text("No group notices received in this session yet.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(socialChatStore.groupNotices) { notice in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(notice.subject.isEmpty ? "Group Notice" : notice.subject)
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(.semibold)
+                                Text("\(notice.groupName) · \(notice.fromName)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                if !notice.body.isEmpty {
+                                    Text(notice.body)
+                                        .linkpointFont(.body)
+                                }
+                                if notice.hasAttachment {
+                                    HStack(spacing: 8) {
+                                        Button("Accept Attachment") {
+                                            socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .frame(minHeight: 44)
+                                        Button("Decline") {
+                                            socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .frame(minHeight: 44)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                } header: {
+                    Text("Group Notices")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Notices")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Teleport (`teleport`)
+
+/// Docked host for `TeleportProgressView` and quick teleport controls.
+struct DockedTeleportPanelHost: View {
+    let session: ConnectedSession
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @State private var statusMessage: String?
+
+    var body: some View {
+        if let activeTeleport = navigationCoordinator.teleportSession {
+            TeleportProgressView(
+                session: activeTeleport,
+                isConnected: lifecycleStore.hasLiveSession,
+                onRetry: {
+                    navigationCoordinator.retryTeleport()
+                },
+                onCancel: {
+                    navigationCoordinator.cancelTeleport()
+                },
+                onDismiss: {
+                    navigationCoordinator.cancelTeleport()
+                }
+            )
+        } else {
+            NavigationStack {
+                List {
+                    Section {
+                        LabeledContent("Current Region", value: teleportStore.minimapSnapshot?.regionName ?? session.regionName ?? "Unknown")
+                        LabeledContent("Session", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
+                    } header: {
+                        Text("Teleport Status")
+                            .accessibilityAddTraits(.isHeader)
+                    }
+
+                    Section {
+                        Button("Teleport Home") {
+                            navigationCoordinator.teleportHome()
+                            statusMessage = lifecycleStore.hasLiveSession
+                                ? "Teleporting to your Home location…"
+                                : "Teleport Home requires an active grid session."
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .disabled(!lifecycleStore.hasLiveSession)
+
+                        HStack(spacing: 12) {
+                            Button("Back") {
+                                navigationCoordinator.teleportBack()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .disabled(!navigationCoordinator.canGoBack || !lifecycleStore.hasLiveSession)
+
+                            Button("Forward") {
+                                navigationCoordinator.teleportForward()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
+                        }
+                    } header: {
+                        Text("Quick Actions")
+                            .accessibilityAddTraits(.isHeader)
+                    } footer: {
+                        Text("When a teleport is in progress, this panel displays live milestone progress, retry, and cancel controls.")
+                            .linkpointFont(.footnote)
+                    }
+
+                    if let statusMessage {
+                        Section {
+                            Text(statusMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .linkpointPoliteStatus(statusMessage)
+                        }
+                    }
+                }
+                .linkpointFormSurface()
+                .linkpointFont(.body)
+                .navigationTitle("Teleport")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+}
+
+// MARK: - Objects (`objects`) & Shared Object Interaction Sheet
+
+/// Shared object interaction sheet mounting `ObjectBuySheetView` and
+/// `ContentsActionsView`, reachable from both the `objects` docked panel
+/// and `TextModeView`.
+struct ObjectInteractionSheetView: View {
+    let object: TextModeObject
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var showingBuySheet = false
+    @State private var paymentTarget: PaymentTarget?
+    @State private var contentsStatusMessage: String? = "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
+    @State private var actionFeedback: String?
+
+    private var objectTitle: String {
+        "Object \(object.localId)"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Local ID", value: "\(object.localId)")
+                    if let fullId = object.fullId, !fullId.isEmpty {
+                        LabeledContent("Object UUID", value: fullId)
+                    }
+                    LabeledContent("Kind", value: object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "In-World Object"))
+                    LabeledContent("Your Balance", value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance))
+                } header: {
+                    Text("Object Details")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    HStack(spacing: 10) {
+                        Button("Touch") {
+                            commerceInventoryStore.touchObject(localId: object.localId)
+                            actionFeedback = "Touched \(objectTitle)."
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+
+                        Button("Grab") {
+                            commerceInventoryStore.grabObject(localId: object.localId)
+                            actionFeedback = "Grabbed \(objectTitle)."
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+
+                    Button("Purchase Preview…") {
+                        showingBuySheet = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .accessibilityIdentifier("object_interaction_buy_preview")
+
+                    if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+                        Button("Pay L$…") {
+                            paymentTarget = object.isAvatar
+                                ? .resident(id: uuid, name: "")
+                                : .inWorldObject(id: uuid, name: "", localId: object.localId, ownerId: nil)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                } header: {
+                    Text("Actions")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    ContentsActionsView(
+                        items: [],
+                        copyBusy: false,
+                        statusMessage: contentsStatusMessage,
+                        onCopyToInventory: {
+                            contentsStatusMessage = "Copy to Inventory requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+                        },
+                        onCopyAndWear: {
+                            contentsStatusMessage = "Copy & Wear requires linkpoint_base wearFolderOutfitItems support (not yet available in this build)."
+                        },
+                        onCopyItem: { item in
+                            contentsStatusMessage = "Copying \(item.name) requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+                        },
+                        onRemoveItem: { item in
+                            contentsStatusMessage = "Removing \(item.name) requires linkpoint_base removeTaskInventoryItem support (not yet available in this build)."
+                        }
+                    )
+                } header: {
+                    Text("Contents")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                if let actionFeedback {
+                    Section {
+                        Text(actionFeedback)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(actionFeedback)
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle(objectTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
+            .onAppear {
+                commerceInventoryStore.refreshLindenBalance()
+            }
+            .sheet(isPresented: $showingBuySheet) {
+                ObjectBuySheetView(
+                    objectName: objectTitle,
+                    saleType: 2,
+                    saleTypeLabel: "Copy",
+                    salePrice: 0,
+                    balance: commerceInventoryStore.lindenBalance,
+                    contents: [],
+                    onAppearRequest: {
+                        commerceInventoryStore.refreshLindenBalance()
+                    },
+                    onConfirmBuy: {
+                        .invalidSale(reason: "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build).")
+                    },
+                    onPurchased: { message in
+                        actionFeedback = message
+                    },
+                    onDismiss: {
+                        showingBuySheet = false
+                    }
+                )
+            }
+            .sheet(item: $paymentTarget) { target in
+                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+            }
+        }
+    }
+}
+
+/// Docked host for the `objects` panel: lists live nearby objects from
+/// `CommerceInventoryStore` and launches `ObjectInteractionSheetView`
+/// (which mounts `ObjectBuySheetView` and `ContentsActionsView`).
+struct DockedObjectsPanelHost: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @State private var objects: [TextModeObject] = []
+    @State private var inspectedObject: TextModeObject?
+    @State private var statusMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if objects.isEmpty {
+                        Text("No nearby objects reported yet. Tap Refresh once ObjectUpdate traffic arrives from the region.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(objects) { object in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Object \(object.localId)")
+                                        .linkpointFont(.body)
+                                        .fontWeight(.semibold)
+                                    Spacer()
+                                    if object.isAvatar {
+                                        Text("Avatar")
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else if object.isAnimeshRoot {
+                                        Text("Animesh")
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                HStack(spacing: 8) {
+                                    Button("Touch") {
+                                        commerceInventoryStore.touchObject(localId: object.localId)
+                                        statusMessage = "Touched object \(object.localId)."
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+
+                                    Button("Inspect & Buy") {
+                                        inspectedObject = object
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                } header: {
+                    Text("Nearby Objects")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                if let statusMessage {
+                    Section {
+                        Text(statusMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(statusMessage)
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Objects")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Refresh") {
+                        objects = commerceInventoryStore.nearbyObjects()
+                        commerceInventoryStore.refreshLindenBalance()
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            .onAppear {
+                objects = commerceInventoryStore.nearbyObjects()
+            }
+            .sheet(item: $inspectedObject) { object in
+                ObjectInteractionSheetView(object: object)
+            }
+        }
+    }
+}
+
+// MARK: - Area Search (`area_search`)
+
+/// Docked host for `area_search`: filters live nearby objects by local ID
+/// or kind, and opens `ObjectInteractionSheetView`.
+struct DockedAreaSearchPanelHost: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @State private var queryText = ""
+    @State private var objects: [TextModeObject] = []
+    @State private var inspectedObject: TextModeObject?
+
+    private var filteredObjects: [TextModeObject] {
+        let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return objects }
+        return objects.filter { obj in
+            String(obj.localId).contains(trimmed)
+                || (obj.fullId?.lowercased().contains(trimmed) ?? false)
+                || (obj.isAvatar && "avatar".contains(trimmed))
+                || (obj.isAnimeshRoot && "animesh".contains(trimmed))
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("Filter by local ID, UUID, or type", text: $queryText)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                        .frame(minHeight: 44)
+                } header: {
+                    Text("Area Filter")
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text("Filters objects received from current region ObjectUpdate traffic. Full object name, creator, and owner search requires pending linkpoint_base object-properties verbs.")
+                        .linkpointFont(.footnote)
+                }
+
+                Section {
+                    if filteredObjects.isEmpty {
+                        Text(objects.isEmpty ? "No nearby objects loaded yet." : "No matching objects.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(filteredObjects) { object in
+                            Button {
+                                inspectedObject = object
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Object \(object.localId)")
+                                            .linkpointFont(.body)
+                                        if let fullId = object.fullId, !fullId.isEmpty {
+                                            Text(fullId)
+                                                .linkpointFont(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text(object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "Object"))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Matches (\(filteredObjects.count))")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Area Search")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Refresh") {
+                        objects = commerceInventoryStore.nearbyObjects()
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            .onAppear {
+                objects = commerceInventoryStore.nearbyObjects()
+            }
+            .sheet(item: $inspectedObject) { object in
+                ObjectInteractionSheetView(object: object)
+            }
+        }
+    }
+}
+
+// MARK: - Parcel (`parcel`)
+
+/// Docked host for `parcel`: binds live region/voice context and shows
+/// `ParcelAdminGatingPolicy` read-only capability status.
+struct DockedParcelPanelHost: View {
+    let session: ConnectedSession
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(VoiceStore.self) private var voiceStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Region", value: teleportStore.minimapSnapshot?.regionName ?? session.regionName ?? "Unknown")
+                    LabeledContent("Session", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
+                    LabeledContent("Voice Channel", value: voiceStore.voiceChannelLabel)
+                    LabeledContent("Voice Moderator", value: voiceStore.isVoiceModerator ? "Yes" : "No")
+                } header: {
+                    Text("Current Parcel Context")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Text("Read-only mode: parcel property edits, access lists, and object returns require pending linkpoint_base parcel-admin bridge verbs.")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Parcel Administration")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Parcel")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Poser (`poser`)
+
+/// Docked host for `poser`: displays live animation-stop and
+/// `PoseRiggedUnifyPolicy` status with honest capability gating.
+struct DockedPoserPanelHost: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @State private var statusMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Skinning Distance", value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m")
+                    LabeledContent("Override Scope", value: "Self avatar only")
+                } header: {
+                    Text("Pose Pipeline")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Button("Stop All Animations") {
+                        commerceInventoryStore.stopAllAnimations()
+                        statusMessage = "Requested stop for all active avatar animations."
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                } header: {
+                    Text("Live Controls")
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text("Interactive per-bone rotation editing requires pending linkpoint_base poser bridge verbs and is unavailable in this build.")
+                        .linkpointFont(.footnote)
+                }
+
+                if let statusMessage {
+                    Section {
+                        Text(statusMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(statusMessage)
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Poser")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Photo Tools (`photo_tools`)
+
+/// Docked host for `photo_tools`: binds live camera and rendering settings
+/// with an honest capability-gated notice for pending environment verbs.
+struct DockedPhotoToolsPanelHost: View {
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Render Backend", value: renderingSettingsStore.renderBackend.label)
+                    LabeledContent("Custom Camera Presets", value: "\(cameraDirectorStore.cameraPresetSettings.customs.count)")
+                    LabeledContent("Active Preset", value: cameraDirectorStore.cameraPresetSettings.activeName)
+                    LabeledContent("Director Tracks", value: "\(cameraDirectorStore.directorTrackNames.count)")
+                } header: {
+                    Text("Capture & Lighting Context")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Text("WindLight sky overrides, depth-of-field sliders, and high-resolution snapshot capture require pending linkpoint_base environment and renderer verbs in this build.")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Photo Tools Availability")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Photo Tools")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Material Editor (`material_editor`)
+
+/// Docked host for `material_editor`: binds live rendering backend and
+/// `MaterialBundlePolicy` catalog with an honest capability-gated notice.
+struct DockedMaterialEditorPanelHost: View {
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Render Backend", value: renderingSettingsStore.renderBackend.label)
+                    LabeledContent("Filament Pin", value: MaterialBundlePolicy.filamentVersion)
+                    LabeledContent("Compiled Metal Materials", value: "\(MaterialBundlePolicy.catalog.count)")
+                } header: {
+                    Text("Material Pipeline")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Text("In-world glTF PBR material editing and upload require pending linkpoint_base material-editor bridge verbs in this build.")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Editor Availability")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Material Editor")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Grid Console (`grid_console`)
+
+/// Docked host for `grid_console`: binds live session/capabilities telemetry
+/// and dispatches console commands via `SocialChatStore.runConsoleCommand`.
+struct DockedGridConsolePanelHost: View {
+    let session: ConnectedSession
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    @State private var commandLine = ""
+    @State private var outputLines: [String] = []
+    @State private var running = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Region", value: session.regionName ?? "Unknown")
+                    LabeledContent("Agent", value: session.displayName)
+                    LabeledContent("Capabilities", value: "\(commerceInventoryStore.capabilities.count)")
+                    LabeledContent("Connection", value: lifecycleStore.hasLiveSession ? "Connected" : "Disconnected")
+                } header: {
+                    Text("Session Telemetry")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    HStack(spacing: 8) {
+                        TextField("Enter console command", text: $commandLine)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                            .submitLabel(.send)
+                            .onSubmit { runCommand() }
+                            .frame(minHeight: 44)
+
+                        Button("Run") {
+                            runCommand()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minWidth: 48, minHeight: 44)
+                        .disabled(running || commandLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                } header: {
+                    Text("Console Input")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    if outputLines.isEmpty {
+                        Text("Run a command above to view console output.")
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(outputLines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .linkpointMonospacedFont(.footnote)
+                        }
+                    }
+                } header: {
+                    Text("Output")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle("Grid Console")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func runCommand() {
+        let trimmed = commandLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !running else { return }
+        running = true
+        outputLines.append("> \(trimmed)")
+        commandLine = ""
+        socialChatStore.runConsoleCommand(line: trimmed) { summary in
+            running = false
+            if !summary.outcomeText.isEmpty {
+                outputLines.append(summary.outcomeText)
+            }
+            outputLines.append(contentsOf: summary.logLines)
+            if let error = summary.errorText, !error.isEmpty {
+                outputLines.append("Error: \(error)")
+            }
+        }
+    }
+}

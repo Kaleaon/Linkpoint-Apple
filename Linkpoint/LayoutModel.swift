@@ -115,6 +115,25 @@ public enum LpViewportClass {
     case narrow
 }
 
+/// Availability of a registered panel in the docked iOS shell.
+/// Wired panels have a live SwiftUI builder in `DockedSessionHost`;
+/// unavailable panels remain visible in the registry and `MORE · LEGACY`
+/// with a short user-facing reason until their backing subsystem lands.
+public enum LpPanelAvailability: Equatable, Hashable {
+    case wired
+    case unavailable(reason: String)
+
+    public var isWired: Bool {
+        if case .wired = self { return true }
+        return false
+    }
+
+    public var unavailableReason: String? {
+        if case .unavailable(let reason) = self { return reason }
+        return nil
+    }
+}
+
 /// One registry entry (spec §4.1).
 public struct LpPanelDef: Equatable {
     public var id: String
@@ -129,11 +148,13 @@ public struct LpPanelDef: Equatable {
     public var canClose: Bool
     public var canMinimise: Bool
     public var bridgeExtra: Bool
+    public var availability: LpPanelAvailability
     public init(
         id: String, code: String?, title: String, defaultSlot: LpDockSlot,
         allowedSlots: Set<LpDockSlot>, defaultOpen: Bool,
         minWidthDp: Int, minHeightDp: Int,
-        canFloat: Bool, canClose: Bool, canMinimise: Bool, bridgeExtra: Bool
+        canFloat: Bool, canClose: Bool, canMinimise: Bool, bridgeExtra: Bool,
+        availability: LpPanelAvailability = .wired
     ) {
         self.id = id
         self.code = code
@@ -147,6 +168,7 @@ public struct LpPanelDef: Equatable {
         self.canClose = canClose
         self.canMinimise = canMinimise
         self.bridgeExtra = bridgeExtra
+        self.availability = availability
     }
 }
 
@@ -272,21 +294,26 @@ public enum LpLayoutModel {
     private static func sideDef(
         _ id: String, _ code: String, _ title: String,
         _ defaultSlot: LpDockSlot, _ defaultOpen: Bool,
-        _ allowed: Set<LpDockSlot> = [.left, .right, .floating, .hidden]
+        _ allowed: Set<LpDockSlot> = [.left, .right, .floating, .hidden],
+        availability: LpPanelAvailability = .wired
     ) -> LpPanelDef {
         LpPanelDef(
             id: id, code: code, title: title, defaultSlot: defaultSlot,
             allowedSlots: allowed, defaultOpen: defaultOpen,
             minWidthDp: 0, minHeightDp: 0, canFloat: true, canClose: true,
-            canMinimise: true, bridgeExtra: false)
+            canMinimise: true, bridgeExtra: false, availability: availability)
     }
 
-    private static func extraDef(_ id: String, _ title: String) -> LpPanelDef {
+    private static func extraDef(
+        _ id: String, _ title: String,
+        availability: LpPanelAvailability = .wired
+    ) -> LpPanelDef {
         LpPanelDef(
             id: id, code: nil, title: title, defaultSlot: .floating,
             allowedSlots: [.left, .right, .floating, .hidden],
             defaultOpen: false, minWidthDp: 0, minHeightDp: 0, canFloat: true,
-            canClose: true, canMinimise: true, bridgeExtra: true)
+            canClose: true, canMinimise: true, bridgeExtra: true,
+            availability: availability)
     }
 
     /// The single source of which panels exist (spec §4). WORLD_3D is
@@ -329,7 +356,9 @@ public enum LpLayoutModel {
         sideDef("cache", "5010", "CACHE", .floating, false),
         sideDef("diagnostics", "5020", "DIAGNOSTICS", .floating, false),
         sideDef("offline_grid", "5030", "OFFLINE GRID", .floating, false),
-        sideDef("grid_console", "5040", "GRID CONSOLE", .hidden, false),
+        // Default FLOATING (matching mute_list above) so opening never
+        // resolves to a HIDDEN no-op once a grid console host lands.
+        sideDef("grid_console", "5040", "GRID CONSOLE", .floating, false),
         // Bridge extras (spec §4.3): no design screen, code stays nil.
         extraDef("area_search", "AREA SEARCH"),
         extraDef("blacklist", "BLACKLIST"),

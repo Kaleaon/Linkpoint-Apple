@@ -69,6 +69,8 @@ import Foundation
 #if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 import UIKit
+#elseif canImport(SwiftUI)
+import SwiftUI
 #endif
 
 /// The announcement priority a call site expresses.
@@ -1189,7 +1191,7 @@ struct AccessibleActionRow<Content: View, SecondaryLabel: View>: View {
         self.secondaryLabel = secondaryLabel()
     }
 
-    fileprivate init(
+    private init(
         customActions: [AccessibleRowAction],
         minHeight: CGFloat,
         buttonConfig: ButtonConfig?,
@@ -1502,29 +1504,35 @@ struct AccessibleLabeledSlider: View {
     let label: String
     @Binding var value: Float
     let range: ClosedRange<Float>
-    let step: Float?
     let unit: SliderValueUnit
+    var step: Float.Stride? = nil
+    var formattedValueOverride: String? = nil
     var summary: String? = nil
     var enabled: Bool = true
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     init(
         label: String, value: Binding<Float>,
         range: ClosedRange<Float> = 0...1,
-        step: Float? = nil,
         unit: SliderValueUnit = .percent,
-        summary: String? = nil, enabled: Bool = true
+        step: Float.Stride? = nil,
+        formattedValueOverride: String? = nil,
+        summary: String? = nil, enabled: Bool = true,
+        onEditingChanged: ((Bool) -> Void)? = nil
     ) {
         self.label = label
         self._value = value
         self.range = range
-        self.step = step
         self.unit = unit
+        self.step = step
+        self.formattedValueOverride = formattedValueOverride
         self.summary = summary
         self.enabled = enabled
+        self.onEditingChanged = onEditingChanged
     }
 
     private var formattedValue: String {
-        AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
+        formattedValueOverride ?? AccessibleControlsDefaults.formatSliderValue(value, unit: unit)
     }
 
     var body: some View {
@@ -1535,6 +1543,7 @@ struct AccessibleLabeledSlider: View {
                 Spacer()
                 Text(formattedValue)
                     .linkpointFont(.subheadline)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
@@ -1543,18 +1552,23 @@ struct AccessibleLabeledSlider: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            if let step {
-                Slider(value: $value, in: range, step: step)
-                    .disabled(!enabled)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(formattedValue)
-            } else {
-                Slider(value: $value, in: range)
-                    .disabled(!enabled)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(formattedValue)
+            sliderControl
+                .disabled(!enabled)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityLabel(label)
+                .accessibilityValue(formattedValue)
+        }
+    }
+
+    @ViewBuilder
+    private var sliderControl: some View {
+        if let step {
+            Slider(value: $value, in: range, step: step) { editing in
+                onEditingChanged?(editing)
+            }
+        } else {
+            Slider(value: $value, in: range) { editing in
+                onEditingChanged?(editing)
             }
         }
     }
@@ -1938,4 +1952,77 @@ struct UnavailableCapabilityRow: View {
     }
 }
 
+#endif
+
+#if canImport(SwiftUI) && !canImport(UIKit)
+import SwiftUI
+
+// MARK: - Live-region announcements (non-UIKit fallback)
+//
+// The UIKit section above defines linkpointPoliteStatus /
+// linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
+// files (e.g. SharedChatComponents) call those helpers, so the
+// macOS SwiftPM build (no UIKit) needs the same surface. This
+// fallback posts through SwiftUI's cross-platform
+// AccessibilityNotification.Announcement (macOS 14+ / iOS 17+),
+// reusing the same pure payload/dedupe resolution as UIKit.
+// Assertive announcements carry .high speech priority; polite
+// announcements post at default priority.
+
+private struct LinkpointLiveRegionModifier: ViewModifier {
+    let announcement: String?
+    let priority: LinkpointAnnouncementPriority
+    @State private var lastAnnounced: String?
+
+    private func emitIfNeeded(_ raw: String?) {
+        let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            raw,
+            priority: priority,
+            lastAnnounced: lastAnnounced
+        )
+        lastAnnounced = resolution.nextLastAnnounced
+        guard let payload = resolution.payload else { return }
+        switch payload.priority {
+        case .polite:
+            AccessibilityNotification.Announcement(payload.text).post()
+        case .assertive:
+            var attributed = AttributedString(payload.text)
+            attributed.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(attributed).post()
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                emitIfNeeded(announcement)
+            }
+            .onChange(of: announcement ?? "") { _, newValue in
+                emitIfNeeded(newValue)
+            }
+    }
+}
+
+extension View {
+    func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
+        modifier(LinkpointLiveRegionModifier(
+            announcement: announcement, priority: .polite))
+    }
+
+    func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
+        modifier(LinkpointLiveRegionModifier(
+            announcement: announcement, priority: .assertive))
+    }
+
+    /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+    /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
+    /// files (FocusRingPolicy) call it on macOS, where the UIKit section
+    /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
+    /// with `.accessibilityHeading(level)`.
+    func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+        self
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHeading(level)
+    }
+}
 #endif
