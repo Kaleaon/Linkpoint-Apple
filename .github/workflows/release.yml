@@ -83,9 +83,11 @@ jobs:
           echo "Release tag: $TAG"
           echo "MARKETING_VERSION: $MARKETING_VERSION"
           echo "CURRENT_PROJECT_VERSION: $BUILD_NUMBER"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "marketing_version=$MARKETING_VERSION" >> "$GITHUB_OUTPUT"
-          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$TAG"
+            echo "marketing_version=$MARKETING_VERSION"
+            echo "build_number=$BUILD_NUMBER"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Validate required signing and App Store Connect secrets
         env:
