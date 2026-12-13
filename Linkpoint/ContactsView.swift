@@ -221,7 +221,7 @@ private struct ContactEditorSheet: View {
                         .accessibilityIdentifier("contact_editor_slurl_field")
 
                     TextField("Notes (optional)", text: $notes, axis: .vertical)
-                        .lineLimit(3...8)
+                        .lineLimit(3 ... 8)
                         .frame(minHeight: 44)
                         .accessibilityLabel("Notes, optional")
                         .accessibilityIdentifier("contact_editor_notes_field")

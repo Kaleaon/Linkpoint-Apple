@@ -1,8 +1,8 @@
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Mirror cycle 354 — `NotecardEncoder` byte vectors + locomotion
@@ -24,7 +24,6 @@ import XCTest
 /// ("Welcome to Linkpoint!…", `PresenceAndAoTest.kt` :147–153) is
 /// 79 characters / 84 bytes — pinned here as length 84.
 final class NotecardLocomotionTests: XCTestCase {
-
     // MARK: - Test-only envelope parser (NOT a production decode)
 
     /// Parses `Text length N`, slices exactly N bytes, and checks the
@@ -36,7 +35,7 @@ final class NotecardLocomotionTests: XCTestCase {
             guard let markerRange = data.range(of: marker) else { return nil }
             var idx = markerRange.upperBound
             var digits = Data()
-            while idx < data.endIndex, (48...57).contains(data[idx]) {
+            while idx < data.endIndex, (48 ... 57).contains(data[idx]) {
                 digits.append(data[idx])
                 idx += 1
             }
@@ -44,7 +43,7 @@ final class NotecardLocomotionTests: XCTestCase {
                   idx < data.endIndex, data[idx] == 0x0A else { return nil }
             let bodyStart = idx + 1
             guard bodyStart + n <= data.endIndex else { return nil }
-            let bodyData = data[bodyStart..<(bodyStart + n)]
+            let bodyData = data[bodyStart ..< (bodyStart + n)]
             guard data[(bodyStart + n)...] == Data("\n}\n".utf8) else { return nil }
             guard let body = String(data: bodyData, encoding: .utf8) else { return nil }
             return (n, body)
@@ -111,7 +110,7 @@ final class NotecardLocomotionTests: XCTestCase {
         XCTAssertEqual(parsed?.declaredLength, 9) // 6 chars, 9 bytes
         // Every byte outside the body is ASCII (< 128).
         let bodyStart = 76
-        let body = encoded[bodyStart..<(bodyStart + 9)]
+        let body = encoded[bodyStart ..< (bodyStart + 9)]
         XCTAssertEqual(String(data: body, encoding: .utf8), "café ✨")
         XCTAssertTrue(encoded[..<bodyStart].allSatisfy { $0 < 128 })
         XCTAssertTrue(encoded[(bodyStart + 9)...].allSatisfy { $0 < 128 })
@@ -201,35 +200,46 @@ final class NotecardLocomotionTests: XCTestCase {
         // Run detent with no motion is still STAND (Android's
         // (fast || alwaysRun) && moving rule).
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: axes, runDetent: true).detectSlot(), .stand)
+            LocomotionSnapshotFeed.snapshot(axes: axes, runDetent: true).detectSlot(), .stand
+        )
         let moving = WorldInputAxes(moveForward: 0.5)
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: moving, runDetent: true).detectSlot(), .run)
+            LocomotionSnapshotFeed.snapshot(axes: moving, runDetent: true).detectSlot(), .run
+        )
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: moving, runDetent: false).detectSlot(), .walk)
+            LocomotionSnapshotFeed.snapshot(axes: moving, runDetent: false).detectSlot(), .walk
+        )
     }
 
     func testFeedRunDetentNilFallsBackToAvatarFlag() {
         let moving = WorldInputAxes(moveForward: 0.5)
         let running = AvatarLocomotionFlags(isRunning: true)
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: moving, avatar: running).detectSlot(), .run)
+            LocomotionSnapshotFeed.snapshot(axes: moving, avatar: running).detectSlot(), .run
+        )
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: moving, avatar: running, runDetent: false).detectSlot(), .walk)
+            LocomotionSnapshotFeed.snapshot(axes: moving, avatar: running, runDetent: false).detectSlot(), .walk
+        )
     }
 
     func testFeedFlagsPassThrough() {
         let up = WorldInputAxes(moveUp: 0.8)
         XCTAssertEqual(
             LocomotionSnapshotFeed.snapshot(
-                axes: up, avatar: AvatarLocomotionFlags(isFlying: true)).detectSlot(), .flyUp)
+                axes: up, avatar: AvatarLocomotionFlags(isFlying: true)
+            ).detectSlot(), .flyUp
+        )
         let idle = WorldInputAxes()
         XCTAssertEqual(
             LocomotionSnapshotFeed.snapshot(
-                axes: idle, avatar: AvatarLocomotionFlags(isSeated: true)).detectSlot(), .sit)
+                axes: idle, avatar: AvatarLocomotionFlags(isSeated: true)
+            ).detectSlot(), .sit
+        )
         XCTAssertEqual(
             LocomotionSnapshotFeed.snapshot(
-                axes: idle, avatar: AvatarLocomotionFlags(isGroundSitting: true)).detectSlot(), .groundSit)
+                axes: idle, avatar: AvatarLocomotionFlags(isGroundSitting: true)
+            ).detectSlot(), .groundSit
+        )
     }
 
     func testFeedDefaultsToStand() {
@@ -241,9 +251,11 @@ final class NotecardLocomotionTests: XCTestCase {
     func testFeedStrafeCountsAsMotion() {
         let strafing = WorldInputAxes(moveStrafe: -0.6)
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: strafing).detectSlot(), .walk)
+            LocomotionSnapshotFeed.snapshot(axes: strafing).detectSlot(), .walk
+        )
         XCTAssertEqual(
-            LocomotionSnapshotFeed.snapshot(axes: strafing, runDetent: true).detectSlot(), .run)
+            LocomotionSnapshotFeed.snapshot(axes: strafing, runDetent: true).detectSlot(), .run
+        )
     }
 
     // MARK: - Avatar flags store

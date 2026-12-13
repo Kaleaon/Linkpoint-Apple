@@ -98,10 +98,7 @@ public enum MapSearchTeleportPolicy {
     // sanitized, trailing slash stripped, empty -> nil.
     public static func loginMapServerURL(_ value: Any?) -> String? {
         let raw: String
-        if let s = value as? String { raw = s }
-        else if let list = value as? [Any] { raw = list.first.map { String(describing: $0) } ?? "" }
-        else if let v = value { raw = String(describing: v) }
-        else { raw = "" }
+        if let s = value as? String { raw = s } else if let list = value as? [Any] { raw = list.first.map { String(describing: $0) } ?? "" } else if let v = value { raw = String(describing: v) } else { raw = "" }
         return sanitizeMapServerBase(raw)
     }
 
@@ -122,9 +119,9 @@ public enum MapSearchTeleportPolicy {
         let maturity = (flags & 0x02) != 0 ? "Adult"
             : ((flags & 0x01) != 0 ? "Moderate" : "General")
         return DirectoryCoords(gridX: gx, gridY: gy,
-            localX: globalToLocal(globalX), localY: globalToLocal(globalY),
-            localZ: min(4096, max(0, Float(globalZ))),
-            regionHandle: handle, maturityLabel: maturity)
+                               localX: globalToLocal(globalX), localY: globalToLocal(globalY),
+                               localZ: min(4096, max(0, Float(globalZ))),
+                               regionHandle: handle, maturityLabel: maturity)
     }
 
     // Inspector teleport: handle first, sim-name fallback, else none.
@@ -242,19 +239,21 @@ public struct WorldMapViewport: Equatable {
         return WorldMapViewport(
             centerGridX: min(65535, max(0, centerGridX - panX / safe)),
             centerGridY: min(65535, max(0, centerGridY + panY / safe)),
-            tileSize: tileSize)
+            tileSize: tileSize
+        )
     }
 
     public func panByRegions(dx: Float, dy: Float) -> WorldMapViewport {
         return WorldMapViewport(
             centerGridX: min(65535, max(0, centerGridX + dx)),
             centerGridY: min(65535, max(0, centerGridY + dy)),
-            tileSize: tileSize)
+            tileSize: tileSize
+        )
     }
 
     public func zoomBy(factor: Float) -> WorldMapViewport {
         return WorldMapViewport(centerGridX: centerGridX, centerGridY: centerGridY,
-            tileSize: min(Self.maxTileSize, max(Self.minTileSize, tileSize * factor)))
+                                tileSize: min(Self.maxTileSize, max(Self.minTileSize, tileSize * factor)))
     }
 
     public func visibleGridBounds(width: Float, height: Float, paddingTiles: Int = 1) -> GridBounds {
@@ -294,9 +293,8 @@ public struct WorldMapViewport: Equatable {
         let localX = min(254, max(1, (worldX - Float(gx)) * 256))
         let localY = min(254, max(1, (worldY - Float(gy)) * 256))
         var name = "Region " + String(gx) + ", " + String(gy)
-        if let b = block, !b.name.trimmingCharacters(in: .whitespaces).isEmpty { name = b.name }
-        else if isCurrent, let cur = currentRegionName,
-                !cur.trimmingCharacters(in: .whitespaces).isEmpty { name = cur }
+        if let b = block, !b.name.trimmingCharacters(in: .whitespaces).isEmpty { name = b.name } else if isCurrent, let cur = currentRegionName,
+                                                                                                         !cur.trimmingCharacters(in: .whitespaces).isEmpty { name = cur }
         let access = block?.access ?? (isCurrent ? currentAccess : nil)
         return .onlineRegion(gridX: gx, gridY: gy, localX: localX, localY: localY,
                              regionName: name, access: access,
@@ -315,12 +313,14 @@ public final class MapTileLRUCache<Value> {
         order.removeAll { $0 == key }; order.append(key)
         return value
     }
+
     public func put(_ key: String, _ value: Value) {
         order.removeAll { $0 == key }; order.append(key); store[key] = value
         while order.count > maxEntries {
             let eldest = order.removeFirst(); store.removeValue(forKey: eldest)
         }
     }
+
     public func size() -> Int { store.count }
     public func clear() { order.removeAll(); store.removeAll() }
 }

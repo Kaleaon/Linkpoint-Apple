@@ -14,7 +14,7 @@ struct InventoryAssetPickerSheetView: View {
     let assetType: Int
     let title: String
     let onSelect: (_ assetId: UUID, _ itemName: String) -> Void
-    var onDismiss: (() -> Void)? = nil
+    var onDismiss: (() -> Void)?
 
     @State private var currentFolderId: UUID?
     @State private var searchQuery = ""
@@ -125,9 +125,9 @@ struct InventoryAssetPickerSheetView: View {
             TextField("Search loaded inventory", text: $searchQuery)
                 .linkpointFont(.body)
                 .autocorrectionDisabled(true)
-                #if os(iOS)
+            #if os(iOS)
                 .textInputAutocapitalization(.never)
-                #endif
+            #endif
                 .accessibilityLabel("Search loaded inventory")
                 .accessibilityIdentifier("inventory_picker_search")
 

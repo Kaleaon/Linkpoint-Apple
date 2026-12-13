@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class RenderingAndSceneTests: XCTestCase {
-
     // MARK: - Glow / Bloom (E-5 / docs/GLOW-BLOOM-IOS.md V1–V12)
 
     func testGlowDefaultsAndBufferMath() {
@@ -247,7 +246,8 @@ final class RenderingAndSceneTests: XCTestCase {
         var sculptInput = input
         sculptInput.hasSculpt = true
         let sculptPlan = WaterPrimRender.planFor(
-            sculptInput, settings: parsed, mesh: unitBox.triangulated(), eep: .defaultWater)
+            sculptInput, settings: parsed, mesh: unitBox.triangulated(), eep: .defaultWater
+        )
         guard case .water(let sculptId, let sculptFaces, let sculptLevel, _,
                           let sculptFinite, let sculptBounds, _) = sculptPlan else {
             return XCTFail("Expected .water plan for sculpt prim, got \(sculptPlan)")
@@ -398,7 +398,7 @@ final class RenderingAndSceneTests: XCTestCase {
                     walls: walls,
                     rotation: yaw90,
                     underwater: true
-                )
+                ),
             ],
             displacers: [straddlingCut],
             light: light,
@@ -538,7 +538,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertNil(renderer.appliedEnvironmentMap)
     }
 
-    func testDynamicCubemapPackingMipChainAndReflectionsManager() {
+    func testDynamicCubemapPackingMipChainAndReflectionsManager() throws {
         // Non-power-of-two sizes return nil; 64px default yields 7 mip levels (64..1).
         XCTAssertNil(DynamicCubemap.levelsFor(size: 0))
         XCTAssertNil(DynamicCubemap.levelsFor(size: 48))
@@ -569,18 +569,18 @@ final class RenderingAndSceneTests: XCTestCase {
 
         // Word offsets index levelBuffer directly across every mip level,
         // and faceBytes reports 4 bytes per packed R11F_G11F_B10F word.
-        for level in 0..<cubemap.levels {
+        for level in 0 ..< cubemap.levels {
             let s = cubemap.levelSize(level)
             let faceWords = s * s
             let offsets = cubemap.faceWordOffsets(level: level)
-            XCTAssertEqual(offsets, (0..<DynamicCubemap.faceCount).map { $0 * faceWords })
+            XCTAssertEqual(offsets, (0 ..< DynamicCubemap.faceCount).map { $0 * faceWords })
             XCTAssertEqual(cubemap.faceBytes(level), 4 * faceWords)
 
             let levelWords = cubemap.levelBuffer(level: level)
             XCTAssertEqual(levelWords.count, DynamicCubemap.faceCount * faceWords)
-            for face in 0..<DynamicCubemap.faceCount {
+            for face in 0 ..< DynamicCubemap.faceCount {
                 let start = offsets[face]
-                let slice = Array(levelWords[start..<(start + faceWords)])
+                let slice = Array(levelWords[start ..< (start + faceWords)])
                 XCTAssertEqual(slice, cubemap.faceBuffer(level: level, face: face))
             }
         }
@@ -614,7 +614,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertTrue(manager.installed)
         XCTAssertEqual(manager.rebuilds, 1)
         XCTAssertTrue(destroyedSkyboxes.contains(ObjectIdentifier(initialFlat)))
-        let firstTex = try! XCTUnwrap(manager.reflections)
+        let firstTex = try XCTUnwrap(manager.reflections)
 
         // Unchanged fingerprint is a no-op and preserves reference identity.
         XCTAssertFalse(manager.update(
@@ -759,7 +759,7 @@ final class RenderingAndSceneTests: XCTestCase {
             let dir = CameraVec3(x: 1, y: 0.317, z: 0.113).normalized()
             var crossings = 0
             for face in mesh.faces {
-                let idx = face.indices.isEmpty ? Array(0..<face.vertexCount) : face.indices
+                let idx = face.indices.isEmpty ? Array(0 ..< face.vertexCount) : face.indices
                 var i = 0
                 while i + 2 < idx.count {
                     func wv(_ vi: Int) -> CameraVec3 {
@@ -799,7 +799,7 @@ final class RenderingAndSceneTests: XCTestCase {
         func makeClosedBox(halfExtent h: Float) -> PrimMesh {
             let corners: [(Float, Float, Float)] = [
                 (-h, -h, -h), (h, -h, -h), (h, h, -h), (-h, h, -h),
-                (-h, -h,  h), (h, -h,  h), (h, h,  h), (-h, h,  h),
+                (-h, -h, h), (h, -h, h), (h, h, h), (-h, h, h),
             ]
             var pos: [Float] = []
             var norm: [Float] = []
@@ -816,7 +816,7 @@ final class RenderingAndSceneTests: XCTestCase {
                 3, 0, 4, 3, 4, 7, // -X
             ]
             return PrimMesh(faces: [
-                MeshFace(faceIndex: 0, positions: pos, normals: norm, uvs: [], indices: tris)
+                MeshFace(faceIndex: 0, positions: pos, normals: norm, uvs: [], indices: tris),
             ])
         }
 
@@ -832,19 +832,21 @@ final class RenderingAndSceneTests: XCTestCase {
             CameraVec3(x: 2, y: 0.5, z: -1),
             CameraVec3(x: -5, y: 0, z: 0),
             CameraVec3(x: 0, y: 5, z: 0),
-            CameraVec3(x: 0, y: 0, z: 6.0),   // at waterLevel
-            CameraVec3(x: 0, y: 0, z: 7.0),   // above waterLevel
-            CameraVec3(x: 50, y: 50, z: -2),  // distant
+            CameraVec3(x: 0, y: 0, z: 6.0), // at waterLevel
+            CameraVec3(x: 0, y: 0, z: 7.0), // above waterLevel
+            CameraVec3(x: 50, y: 50, z: -2), // distant
         ]
         for offset in sampleOffsets {
             let eye = origin + offset
             let expected = referenceWorldIsEyeInside(
                 mesh: boxMesh, eye: eye, waterLevel: waterLevel,
-                worldPosition: origin, worldRotation: q, scale: nonUniformScale)
+                worldPosition: origin, worldRotation: q, scale: nonUniformScale
+            )
             let actual = WaterPrimRender.isEyeInsideVolume(
                 mesh: boxMesh, eye: eye, waterLevel: waterLevel,
                 worldPosition: origin, worldRotation: q, scale: nonUniformScale,
-                localBounds: boxBounds)
+                localBounds: boxBounds
+            )
             XCTAssertEqual(actual, expected, "Mismatch for rotated non-uniform prim at offset \(offset)")
         }
 
@@ -854,29 +856,35 @@ final class RenderingAndSceneTests: XCTestCase {
             let eye = origin + offset
             let expected = referenceWorldIsEyeInside(
                 mesh: boxMesh, eye: eye, waterLevel: waterLevel,
-                worldPosition: origin, worldRotation: q, scale: mirroredScale)
+                worldPosition: origin, worldRotation: q, scale: mirroredScale
+            )
             let actual = WaterPrimRender.isEyeInsideVolume(
                 mesh: boxMesh, eye: eye, waterLevel: waterLevel,
                 worldPosition: origin, worldRotation: q, scale: mirroredScale,
-                localBounds: boxBounds)
+                localBounds: boxBounds
+            )
             XCTAssertEqual(actual, expected, "Mismatch for mirrored prim at offset \(offset)")
         }
         // Center of mirrored box below waterLevel must be inside.
         XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
             mesh: boxMesh, eye: origin, waterLevel: waterLevel,
             worldPosition: origin, worldRotation: q, scale: mirroredScale,
-            localBounds: boxBounds))
+            localBounds: boxBounds
+        ))
 
         // 3. Zero-scaled prims must be rejected immediately.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
             mesh: boxMesh, eye: origin, waterLevel: waterLevel,
-            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 0, y: 10, z: 4)))
+            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 0, y: 10, z: 4)
+        ))
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
             mesh: boxMesh, eye: origin, waterLevel: waterLevel,
-            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 10, y: 0, z: 4)))
+            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 10, y: 0, z: 4)
+        ))
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
             mesh: boxMesh, eye: origin, waterLevel: waterLevel,
-            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 10, y: 10, z: 0)))
+            worldPosition: origin, worldRotation: .identity, scale: CameraVec3(x: 10, y: 10, z: 0)
+        ))
 
         // 4. Hollow prim: outer box [-0.5, 0.5] + inner cavity [-0.25, 0.25].
         let innerCavity = makeClosedBox(halfExtent: 0.25)
@@ -885,12 +893,14 @@ final class RenderingAndSceneTests: XCTestCase {
         // Center is inside the hollow core (even crossings) -> outside water volume.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
             mesh: hollowMesh, eye: origin, waterLevel: 40,
-            worldPosition: origin, worldRotation: .identity, scale: hollowScale))
+            worldPosition: origin, worldRotation: .identity, scale: hollowScale
+        ))
         // Point inside the solid shell between inner and outer walls -> inside water volume.
         let shellEye = origin + CameraVec3(x: 3.5, y: 0, z: 0)
         XCTAssertTrue(WaterPrimRender.isEyeInsideVolume(
             mesh: hollowMesh, eye: shellEye, waterLevel: 40,
-            worldPosition: origin, worldRotation: .identity, scale: hollowScale))
+            worldPosition: origin, worldRotation: .identity, scale: hollowScale
+        ))
 
         // 5. Distant prim rejected cleanly with precomputed localBounds.
         XCTAssertFalse(WaterPrimRender.isEyeInsideVolume(
@@ -904,7 +914,7 @@ final class RenderingAndSceneTests: XCTestCase {
         ))
     }
 
-    func testWaterPrimSyncCacheAndRendererGenerationSkipping() {
+    func testWaterPrimSyncCacheAndRendererGenerationSkipping() throws {
         let cache = WaterPrimSyncCache()
         let meshSupply = WaterPrimMeshSupply()
         let primId = UUID()
@@ -913,7 +923,7 @@ final class RenderingAndSceneTests: XCTestCase {
 
         let unitBox = PrimVolume.build(params: PrimParams())
         meshSupply.noteSupplied(assetId: assetId, mesh: unitBox)
-        let triMesh = try! XCTUnwrap(meshSupply.peekTriangulated(assetId: assetId))
+        let triMesh = try XCTUnwrap(meshSupply.peekTriangulated(assetId: assetId))
         let rev1 = meshSupply.revision(for: assetId)
 
         let baseInput = WaterPrimObjectInput(
@@ -983,7 +993,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(cache.cacheHitCount, 2)
 
         meshSupply.noteSupplied(assetId: assetId, mesh: PrimVolume.build(params: PrimParams(profileCurve: 0), detail: 12))
-        supply.mesh = try! XCTUnwrap(meshSupply.peekTriangulated(assetId: assetId))
+        supply.mesh = try XCTUnwrap(meshSupply.peekTriangulated(assetId: assetId))
         supply.meshRevision = meshSupply.revision(for: assetId)
         _ = cache.resolve(objectId: primId, supply: supply, settings: newSettings, eep: customEep)
         XCTAssertEqual(cache.rebuildCount, 7)
@@ -1067,7 +1077,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let camera: [Float] = [10, 10, 15]
         let eye = CameraVec3(x: camera[0], y: camera[1], z: camera[2])
 
-        let prims: [(UUID, WaterPrimObjectInput)] = (0..<primCount).map { idx in
+        let prims: [(UUID, WaterPrimObjectInput)] = (0 ..< primCount).map { idx in
             let id = UUID()
             let pos = CameraVec3(x: Float(60 + (idx % 6) * 20), y: Float(60 + (idx / 6) * 20), z: 22)
             let input = WaterPrimObjectInput(
@@ -1085,7 +1095,7 @@ final class RenderingAndSceneTests: XCTestCase {
         // unculled per-triangle world transform, and O(V) renderer array comparison each tick.
         let baselineRenderer = WaterPrimRenderer()
         let baselineStart = Date().timeIntervalSinceReferenceDate
-        for tick in 0..<ticks {
+        for tick in 0 ..< ticks {
             var entries: [WaterPrimRendererEntry] = []
             entries.reserveCapacity(primCount)
             for (_, input) in prims {
@@ -1094,20 +1104,25 @@ final class RenderingAndSceneTests: XCTestCase {
                 guard case let .water(_, _, waterLevel: level, _, _, _, _) = plan else { continue }
                 let geom = WaterPrimRender.surfaceFootprint(
                     plan: plan, mesh: tri,
-                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale)
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale
+                )
                 let walls = WaterPrimRender.wallGeometry(
                     plan: plan, mesh: tri,
-                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale)
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale
+                )
                 let underwater = WaterPrimRender.isEyeInsideVolume(
                     mesh: tri, eye: eye, waterLevel: level,
-                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale)
+                    worldPosition: input.position, worldRotation: input.rotation, scale: input.scale
+                )
                 entries.append(WaterPrimRendererEntry(
                     plan: plan, geometry: geom, walls: walls,
-                    rotation: input.rotation, underwater: underwater))
+                    rotation: input.rotation, underwater: underwater
+                ))
             }
             baselineRenderer.sync(
                 entries: entries, light: light, camera: camera,
-                timeSeconds: Float(tick) * 0.5, pixelAngle: 0.001)
+                timeSeconds: Float(tick) * 0.5, pixelAngle: 0.001
+            )
         }
         let baselineElapsed = Date().timeIntervalSinceReferenceDate - baselineStart
 
@@ -1118,7 +1133,7 @@ final class RenderingAndSceneTests: XCTestCase {
         let syncCache = WaterPrimSyncCache()
         let cachedRenderer = WaterPrimRenderer()
         let cachedStart = Date().timeIntervalSinceReferenceDate
-        for tick in 0..<ticks {
+        for tick in 0 ..< ticks {
             var entries: [WaterPrimRendererEntry] = []
             entries.reserveCapacity(primCount)
             let tri = meshSupply.peekTriangulated(assetId: assetId)!
@@ -1127,22 +1142,27 @@ final class RenderingAndSceneTests: XCTestCase {
                 let supply = WaterPrimDrawSupply(
                     input: input, mesh: tri, isAvatar: false, isAttachment: false,
                     worldPosition: input.position, worldRotation: input.rotation,
-                    meshRevision: rev)
+                    meshRevision: rev
+                )
                 let cached = syncCache.resolve(
-                    objectId: id, supply: supply, settings: settings, eep: .defaultWater)
+                    objectId: id, supply: supply, settings: settings, eep: .defaultWater
+                )
                 guard case let .water(_, _, waterLevel: level, _, _, _, _) = cached.plan else { continue }
                 let underwater = WaterPrimRender.isEyeInsideVolume(
                     mesh: tri, eye: eye, waterLevel: level,
                     worldPosition: input.position, worldRotation: input.rotation, scale: input.scale,
-                    localBounds: cached.localBounds)
+                    localBounds: cached.localBounds
+                )
                 entries.append(WaterPrimRendererEntry(
                     plan: cached.plan, geometry: cached.geometry, walls: cached.walls,
                     rotation: input.rotation, underwater: underwater,
-                    geometryGeneration: cached.geometryGeneration))
+                    geometryGeneration: cached.geometryGeneration
+                ))
             }
             cachedRenderer.sync(
                 entries: entries, light: light, camera: camera,
-                timeSeconds: Float(tick) * 0.5, pixelAngle: 0.001)
+                timeSeconds: Float(tick) * 0.5, pixelAngle: 0.001
+            )
         }
         let cachedElapsed = Date().timeIntervalSinceReferenceDate - cachedStart
 
@@ -1191,7 +1211,7 @@ final class RenderingAndSceneTests: XCTestCase {
         ]))
         XCTAssertGreaterThan(encoded.count, placeholderHeader.count)
 
-        let highBlock = encoded.subdata(in: placeholderHeader.count..<encoded.count)
+        let highBlock = encoded.subdata(in: placeholderHeader.count ..< encoded.count)
         let expectedHeader = LlsdBinary.encode(.map([
             ("version", .int(1)),
             ("creator", .string("Linkpoint Mesh Uploader")),
@@ -1250,7 +1270,7 @@ final class RenderingAndSceneTests: XCTestCase {
 
         var faded: [FadedNearbyLight] = []
         var nearby: [NearbyLight] = []
-        for i in 0..<(maxSyncedLights + 5) {
+        for i in 0 ..< (maxSyncedLights + 5) {
             let id = Int64(i + 1)
             let params: LightParams = (i == 1) ? zeroRadius : ((i == 2) ? tooDim : .default)
             let image: LightImageParams? = (i % 2 == 0) ? spotImage : nil
@@ -1494,7 +1514,7 @@ final class RenderingAndSceneTests: XCTestCase {
 
         // Non-deferred mode: capped at maxLocalLights (6), closest-first, closer newcomer marks farthest to fade out.
         let forwardFader = NearbyLightFader()
-        var forwardCandidates: [LightCandidate] = (1...maxLocalLights).map { i in
+        var forwardCandidates: [LightCandidate] = (1 ... maxLocalLights).map { i in
             LightCandidate(localId: Int64(i), position: [0, 0, Double(10 + i * 5)], params: .default)
         }
         _ = forwardFader.update(
@@ -1534,7 +1554,7 @@ final class RenderingAndSceneTests: XCTestCase {
             focus: 0,
             ambiance: 0
         )
-        let faded: [FadedNearbyLight] = (1...256).map { i in
+        let faded: [FadedNearbyLight] = (1 ... 256).map { i in
             let x = 128.0 + Double(i % 16) * 2.0
             let y = 128.0 + Double(i / 16) * 2.0
             let position: [Double] = [x, y, 25.0]
@@ -1569,125 +1589,125 @@ final class RenderingAndSceneTests: XCTestCase {
     }
 
     #if !canImport(LinkpointCore) && canImport(UIKit)
-    @MainActor
-    func testSessionBridgeSyncFilamentLightsParityAndWaterFogReuse() {
-        let bridge = SessionBridge()
-        let texA = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
-        let texB = UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!
-        let texC = UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccccc")!
+        @MainActor
+        func testSessionBridgeSyncFilamentLightsParityAndWaterFogReuse() {
+            let bridge = SessionBridge()
+            let texA = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
+            let texB = UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!
+            let texC = UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccccc")!
 
-        bridge.setShadowDetail(spotShadowDetailMin)
-        bridge.updateWaterSettings(WaterFogSettings(
-            fogColor: [0.05, 0.15, 0.25],
-            fogDensity: 2.5,
-            fogMod: 0.3,
-            waterHeight: 20.0,
-            blurMultiplier: 0.05
-        ))
+            bridge.setShadowDetail(spotShadowDetailMin)
+            bridge.updateWaterSettings(WaterFogSettings(
+                fogColor: [0.05, 0.15, 0.25],
+                fogDensity: 2.5,
+                fogMod: 0.3,
+                waterHeight: 20.0,
+                blurMultiplier: 0.05
+            ))
 
-        bridge.updateLight(
-            localId: 1,
-            position: [128, 128, 18],
-            params: .default,
-            image: LightImageParams(texture: texA, fov: .pi / 2, focus: 0, ambiance: 0),
-            scale: [1, 1, 1]
-        )
-        bridge.updateLight(
-            localId: 2,
-            position: [128, 130, 18],
-            params: .default,
-            image: LightImageParams(texture: texB, fov: .pi / 2, focus: 0, ambiance: 0),
-            scale: [1, 1, 1]
-        )
-        bridge.updateLight(
-            localId: 3,
-            position: [128, 132, 18],
-            params: .default,
-            image: LightImageParams(texture: texC, fov: .pi / 2, focus: 0, ambiance: 0),
-            scale: [1, 1, 1]
-        )
-
-        // Frame 1 (fade-in start): nil boundProjector and nil scene-light inputs.
-        bridge.projectionTextureWidthProvider = nil
-        _ = bridge.syncFilamentLights(
-            cameraPosition: [128, 127, 18],
-            cameraAt: [0, 1, 0],
-            frameInterval: lightFadeTime
-        )
-        XCTAssertEqual(bridge.projectorMaterialBinding, .unbound)
-        XCTAssertNil(bridge.waterGlintBinding)
-        XCTAssertNil(bridge.waterUnderwaterBinding)
-        XCTAssertTrue(bridge.waterUnderwater)
-
-        // Frame 2: lights visible, texA resident -> localId 1 bound as projector and excluded from shadows.
-        bridge.projectionTextureWidthProvider = { id in id == texA ? 512 : nil }
-        let actions = bridge.syncFilamentLights(
-            cameraPosition: [128, 127, 18],
-            cameraAt: [0, 1, 0],
-            frameInterval: lightFadeTime,
-            lightDirectionZ: 0.7,
-            lightDiffuse: [0.9, 0.85, 0.8],
-            lightDirection: [0.0, 0.714, 0.7],
-            surfaceAmbient: [0.2, 0.2, 0.25]
-        )
-        XCTAssertEqual(bridge.projectorMaterialBinding.projector?.localId, 1)
-        XCTAssertEqual(bridge.filamentLightCount, 2)
-        XCTAssertEqual(bridge.spotShadowWinners, Set([2, 3]))
-        XCTAssertFalse(bridge.spotShadowWinners.contains(1))
-        XCTAssertEqual(actions.count, 2)
-
-        // WaterFogParameters is computed once and reused identically by waterFogBinding and waterUnderwaterBinding.
-        XCTAssertNotNil(bridge.waterGlintBinding)
-        XCTAssertNotNil(bridge.waterUnderwaterBinding)
-        XCTAssertEqual(bridge.waterFogBinding.parameters, bridge.waterUnderwaterBinding?.fogParameters)
-        XCTAssertEqual(bridge.waterFogBinding.eye, [128, 127, 18])
-
-        bridge.clearLights()
-    }
-
-    @MainActor
-    func testSessionBridgeSyncFilamentLights256Performance() {
-        let bridge = SessionBridge()
-        let tex = UUID(uuidString: "dddddddd-dddd-dddd-dddd-dddddddddddd")!
-        let spotImage = LightImageParams(texture: tex, fov: .pi / 2, focus: 0, ambiance: 0)
-        bridge.setShadowDetail(spotShadowDetailMin)
-        bridge.projectionTextureWidthProvider = { id in id == tex ? 512 : nil }
-
-        for i in 1...256 {
             bridge.updateLight(
-                localId: Int64(i),
-                position: [128.0 + Double(i % 16) * 2.0, 128.0 + Double(i / 16) * 2.0, 22.0],
+                localId: 1,
+                position: [128, 128, 18],
                 params: .default,
-                image: spotImage,
+                image: LightImageParams(texture: texA, fov: .pi / 2, focus: 0, ambiance: 0),
                 scale: [1, 1, 1]
             )
-        }
-        // Prime fader so all 256 lights are visible during measurement.
-        _ = bridge.syncFilamentLights(
-            cameraPosition: [128, 128, 22],
-            cameraAt: [0, 1, 0],
-            frameInterval: lightFadeTime,
-            lightDirectionZ: 0.85,
-            lightDiffuse: [0.8, 0.8, 0.75],
-            lightDirection: [0, 0.526, 0.85],
-            surfaceAmbient: [0.2, 0.2, 0.2]
-        )
+            bridge.updateLight(
+                localId: 2,
+                position: [128, 130, 18],
+                params: .default,
+                image: LightImageParams(texture: texB, fov: .pi / 2, focus: 0, ambiance: 0),
+                scale: [1, 1, 1]
+            )
+            bridge.updateLight(
+                localId: 3,
+                position: [128, 132, 18],
+                params: .default,
+                image: LightImageParams(texture: texC, fov: .pi / 2, focus: 0, ambiance: 0),
+                scale: [1, 1, 1]
+            )
 
-        measure {
-            MainActor.assumeIsolated {
-                _ = bridge.syncFilamentLights(
-                    cameraPosition: [128, 128, 22],
-                    cameraAt: [0, 1, 0],
-                    frameInterval: 1.0 / 60.0,
-                    lightDirectionZ: 0.85,
-                    lightDiffuse: [0.8, 0.8, 0.75],
-                    lightDirection: [0, 0.526, 0.85],
-                    surfaceAmbient: [0.2, 0.2, 0.2]
+            // Frame 1 (fade-in start): nil boundProjector and nil scene-light inputs.
+            bridge.projectionTextureWidthProvider = nil
+            _ = bridge.syncFilamentLights(
+                cameraPosition: [128, 127, 18],
+                cameraAt: [0, 1, 0],
+                frameInterval: lightFadeTime
+            )
+            XCTAssertEqual(bridge.projectorMaterialBinding, .unbound)
+            XCTAssertNil(bridge.waterGlintBinding)
+            XCTAssertNil(bridge.waterUnderwaterBinding)
+            XCTAssertTrue(bridge.waterUnderwater)
+
+            // Frame 2: lights visible, texA resident -> localId 1 bound as projector and excluded from shadows.
+            bridge.projectionTextureWidthProvider = { id in id == texA ? 512 : nil }
+            let actions = bridge.syncFilamentLights(
+                cameraPosition: [128, 127, 18],
+                cameraAt: [0, 1, 0],
+                frameInterval: lightFadeTime,
+                lightDirectionZ: 0.7,
+                lightDiffuse: [0.9, 0.85, 0.8],
+                lightDirection: [0.0, 0.714, 0.7],
+                surfaceAmbient: [0.2, 0.2, 0.25]
+            )
+            XCTAssertEqual(bridge.projectorMaterialBinding.projector?.localId, 1)
+            XCTAssertEqual(bridge.filamentLightCount, 2)
+            XCTAssertEqual(bridge.spotShadowWinners, Set([2, 3]))
+            XCTAssertFalse(bridge.spotShadowWinners.contains(1))
+            XCTAssertEqual(actions.count, 2)
+
+            // WaterFogParameters is computed once and reused identically by waterFogBinding and waterUnderwaterBinding.
+            XCTAssertNotNil(bridge.waterGlintBinding)
+            XCTAssertNotNil(bridge.waterUnderwaterBinding)
+            XCTAssertEqual(bridge.waterFogBinding.parameters, bridge.waterUnderwaterBinding?.fogParameters)
+            XCTAssertEqual(bridge.waterFogBinding.eye, [128, 127, 18])
+
+            bridge.clearLights()
+        }
+
+        @MainActor
+        func testSessionBridgeSyncFilamentLights256Performance() {
+            let bridge = SessionBridge()
+            let tex = UUID(uuidString: "dddddddd-dddd-dddd-dddd-dddddddddddd")!
+            let spotImage = LightImageParams(texture: tex, fov: .pi / 2, focus: 0, ambiance: 0)
+            bridge.setShadowDetail(spotShadowDetailMin)
+            bridge.projectionTextureWidthProvider = { id in id == tex ? 512 : nil }
+
+            for i in 1 ... 256 {
+                bridge.updateLight(
+                    localId: Int64(i),
+                    position: [128.0 + Double(i % 16) * 2.0, 128.0 + Double(i / 16) * 2.0, 22.0],
+                    params: .default,
+                    image: spotImage,
+                    scale: [1, 1, 1]
                 )
             }
+            // Prime fader so all 256 lights are visible during measurement.
+            _ = bridge.syncFilamentLights(
+                cameraPosition: [128, 128, 22],
+                cameraAt: [0, 1, 0],
+                frameInterval: lightFadeTime,
+                lightDirectionZ: 0.85,
+                lightDiffuse: [0.8, 0.8, 0.75],
+                lightDirection: [0, 0.526, 0.85],
+                surfaceAmbient: [0.2, 0.2, 0.2]
+            )
+
+            measure {
+                MainActor.assumeIsolated {
+                    _ = bridge.syncFilamentLights(
+                        cameraPosition: [128, 128, 22],
+                        cameraAt: [0, 1, 0],
+                        frameInterval: 1.0 / 60.0,
+                        lightDirectionZ: 0.85,
+                        lightDiffuse: [0.8, 0.8, 0.75],
+                        lightDirection: [0, 0.526, 0.85],
+                        surfaceAmbient: [0.2, 0.2, 0.2]
+                    )
+                }
+            }
+            bridge.clearLights()
         }
-        bridge.clearLights()
-    }
     #endif
 
     // MARK: - DevicePowerState display refresh rate
@@ -1698,7 +1718,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(refreshHz, AdaptiveVSyncController.minRefreshHz)
         XCTAssertLessThanOrEqual(refreshHz, AdaptiveVSyncController.maxRefreshHz)
         #if !canImport(UIKit)
-        XCTAssertEqual(refreshHz, AdaptiveVSyncController.defaultRefreshHz)
+            XCTAssertEqual(refreshHz, AdaptiveVSyncController.defaultRefreshHz)
         #endif
     }
 }

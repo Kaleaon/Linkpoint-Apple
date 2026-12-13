@@ -18,8 +18,8 @@ struct ViewerNoticeBannerView: View {
                 ForEach(lifecycleStore.viewerNotices) { notice in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: notice.isDisconnect
-                              ? "wifi.slash"
-                              : "exclamationmark.triangle.fill")
+                            ? "wifi.slash"
+                            : "exclamationmark.triangle.fill")
                             .foregroundStyle(notice.isDisconnect ? .red : .orange)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
@@ -28,8 +28,8 @@ struct ViewerNoticeBannerView: View {
                                     ? "shell.notice.disconnected_title"
                                     : "shell.notice.banner_title"
                             ))
-                                .linkpointFont(13)
-                                .fontWeight(.semibold)
+                            .linkpointFont(13)
+                            .fontWeight(.semibold)
                             Text(notice.message)
                                 .linkpointFont(14)
                                 .fixedSize(horizontal: false, vertical: true)

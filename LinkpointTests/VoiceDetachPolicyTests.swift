@@ -6,26 +6,28 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class VoiceDetachPolicyTests: XCTestCase {
-
     private func attachedGate(
         pttEnabled: Bool = false, openMicMuted: Bool = false
     ) -> (VoiceDetachGate, VoiceMirrorIdentity) {
         let gate = VoiceDetachGate(
-            pttEnabled: pttEnabled, openMicMuted: openMicMuted)
+            pttEnabled: pttEnabled, openMicMuted: openMicMuted
+        )
         let id = gate.attach(
             sessionId: "s1", spec: "local",
             channelUri: "sip:parcel@example", label: "Parcel",
             isSpatial: true, participantIds: ["a", "b"],
-            iceRetryTaskId: 10, mirrorTaskIds: [20, 21])!
+            iceRetryTaskId: 10, mirrorTaskIds: [20, 21]
+        )!
         gate.setIntent(
             spatialJoinDesired: true, pendingParcel: "p1",
-            pendingMultiagent: nil)
+            pendingMultiagent: nil
+        )
         return (gate, id)
     }
 
@@ -90,10 +92,12 @@ final class VoiceDetachPolicyTests: XCTestCase {
         _ = gate.detachForDisconnect(preserveIntent: true)
         let new = gate.attach(
             sessionId: "s1", spec: "local", channelUri: nil,
-            label: "Parcel", isSpatial: true)!
+            label: "Parcel", isSpatial: true
+        )!
         XCTAssertNotEqual(old, new) // ABA: same id, new gen
         let out = gate.detachForDisconnect(
-            preserveIntent: false, expected: old)
+            preserveIntent: false, expected: old
+        )
         XCTAssertTrue(out.refusedStale)
         XCTAssertNil(out.detached)
         XCTAssertTrue(out.effects.isEmpty)
@@ -127,15 +131,18 @@ final class VoiceDetachPolicyTests: XCTestCase {
 
     func testMutedRecomputePttVsOpenMic() {
         let (pttGate, _) = attachedGate(
-            pttEnabled: true, openMicMuted: false)
+            pttEnabled: true, openMicMuted: false
+        )
         XCTAssertTrue(pttGate.beginLeave(callerTaskId: nil)
             .snapshot.microphoneMuted)
         let (openGate, _) = attachedGate(
-            pttEnabled: false, openMicMuted: true)
+            pttEnabled: false, openMicMuted: true
+        )
         XCTAssertTrue(openGate.beginLeave(callerTaskId: nil)
             .snapshot.microphoneMuted)
         let (liveGate, _) = attachedGate(
-            pttEnabled: false, openMicMuted: false)
+            pttEnabled: false, openMicMuted: false
+        )
         XCTAssertFalse(liveGate.beginLeave(callerTaskId: nil)
             .snapshot.microphoneMuted)
     }
@@ -144,7 +151,8 @@ final class VoiceDetachPolicyTests: XCTestCase {
         let (gate, id) = attachedGate()
         _ = gate.beginLeave(callerTaskId: nil)
         XCTAssertTrue(gate.finishLeave(
-            id, clearSpatialIntent: true, result: .succeeded))
+            id, clearSpatialIntent: true, result: .succeeded
+        ))
         let snap = gate.currentSnapshot()
         XCTAssertTrue(snap.isIdle)
         XCTAssertTrue(snap.participantIds.isEmpty)
@@ -157,9 +165,11 @@ final class VoiceDetachPolicyTests: XCTestCase {
         let new = gate.attach(
             sessionId: "s2", spec: "multiagent", channelUri: nil,
             label: "Call", isSpatial: false,
-            participantIds: ["c"])!
+            participantIds: ["c"]
+        )!
         XCTAssertFalse(gate.finishLeave(
-            old, clearSpatialIntent: true, result: .succeeded))
+            old, clearSpatialIntent: true, result: .succeeded
+        ))
         let snap = gate.currentSnapshot()
         XCTAssertEqual(snap.identity, new)
         XCTAssertEqual(snap.participantIds, ["c"])
@@ -171,11 +181,13 @@ final class VoiceDetachPolicyTests: XCTestCase {
         let (gate, id) = attachedGate()
         _ = gate.beginLeave(callerTaskId: nil)
         XCTAssertTrue(gate.finishLeave(
-            id, clearSpatialIntent: true, result: .failed))
+            id, clearSpatialIntent: true, result: .failed
+        ))
         let (gate2, id2) = attachedGate()
         _ = gate2.beginLeave(callerTaskId: nil)
         XCTAssertTrue(gate2.finishLeave(
-            id2, clearSpatialIntent: true, result: .cancelled))
+            id2, clearSpatialIntent: true, result: .cancelled
+        ))
         XCTAssertTrue(gate2.currentSnapshot().isIdle)
     }
 }

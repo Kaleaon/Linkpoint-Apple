@@ -30,7 +30,6 @@ import Foundation
 /// presets before any login (the apply/save/delete verbs themselves
 /// need a session).
 enum CameraPresetStore: AccountTextFileStore {
-
     /// Subdirectory under `Application Support/linkpoint/`.
     static let category = "camera"
 

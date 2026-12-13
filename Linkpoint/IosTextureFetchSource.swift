@@ -17,7 +17,6 @@ import ImageIO
 /// Concrete iOS `TextureFetchSource` with native ImageIO JPEG 2000 decoding,
 /// bounded memory cache, and background pause/resume gating.
 final class IosTextureFetchSource: TextureFetchSource {
-
     /// Raw encoded texture bytes (J2K/JP2/PNG) provider for a given texture UUID.
     typealias RawTextureProvider = (UUID) -> Data?
 
@@ -211,7 +210,7 @@ final class IosTextureFetchSource: TextureFetchSource {
             kCGImageSourceThumbnailMaxPixelSize: max(maxPixelSize, 1),
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-                ?? CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            ?? CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return nil
         }
 

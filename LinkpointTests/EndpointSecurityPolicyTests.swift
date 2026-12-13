@@ -5,9 +5,9 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class EndpointSecurityPolicyTests: XCTestCase {
@@ -66,7 +66,8 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNoThrow(try P.requireHttpsOrLoopback("http://127.0.0.1:9000/"))
         XCTAssertThrowsError(try P.requireHttpsOrLoopback("http://login.osgrid.org/"))
         XCTAssertThrowsError(try P.requireHttpsOrLoopback(
-            "http://localhost:9000/", allowLoopback: false))
+            "http://localhost:9000/", allowLoopback: false
+        ))
     }
 
     func testExplicitLocalAndGridPolicy() {
@@ -87,35 +88,44 @@ final class EndpointSecurityPolicyTests: XCTestCase {
     func testRedirectHopRules() throws {
         let current = URL(string: "https://login.example.com/cgi-bin/login.cgi")!
         XCTAssertNoThrow(try P.publicOnly.validateRedirectHop(
-            method: "GET", current: current, location: "/next"))
+            method: "GET", current: current, location: "/next"
+        ))
         XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
-            method: "GET", current: current, location: "http://login.example.com/next"))
+            method: "GET", current: current, location: "http://login.example.com/next"
+        ))
         XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
-            method: "POST", current: current, location: "https://other.example.com/next"))
+            method: "POST", current: current, location: "https://other.example.com/next"
+        ))
         XCTAssertNoThrow(try P.publicOnly.validateRedirectHop(
-            method: "POST", current: current, location: "https://login.example.com/next"))
+            method: "POST", current: current, location: "https://login.example.com/next"
+        ))
         XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
-            method: "GET", current: current, location: "https://169.254.169.254/latest"))
+            method: "GET", current: current, location: "https://169.254.169.254/latest"
+        ))
         XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
-            method: "GET", current: current, location: ""))
+            method: "GET", current: current, location: ""
+        ))
     }
 
     func testRedirectDecisionRewriteStripAndBound() throws {
         let current = URL(string: "https://a.example.com/start")!
         let decision = try P.publicOnly.redirectDecision(
             status: 302, method: "POST", current: current,
-            location: "https://a.example.com/done", redirectsSoFar: 0)
+            location: "https://a.example.com/done", redirectsSoFar: 0
+        )
         XCTAssertEqual(decision.nextMethod, "GET")
         XCTAssertTrue(decision.dropBody)
         XCTAssertFalse(decision.stripSensitiveHeaders)
         let cross = try P.publicOnly.redirectDecision(
             status: 307, method: "GET", current: current,
-            location: "https://b.example.com/done", redirectsSoFar: 4)
+            location: "https://b.example.com/done", redirectsSoFar: 4
+        )
         XCTAssertEqual(cross.nextMethod, "GET")
         XCTAssertTrue(cross.stripSensitiveHeaders)
         XCTAssertThrowsError(try P.publicOnly.redirectDecision(
             status: 307, method: "GET", current: current,
-            location: "https://b.example.com/done", redirectsSoFar: 5))
+            location: "https://b.example.com/done", redirectsSoFar: 5
+        ))
         XCTAssertEqual(P.maxRedirects, 5)
         XCTAssertEqual(P.redirectStatuses, [301, 302, 303, 307, 308])
     }
@@ -123,28 +133,35 @@ final class EndpointSecurityPolicyTests: XCTestCase {
     func testLoginRedirectSameSite() throws {
         XCTAssertNoThrow(try P.validateLoginRedirectTarget(
             initialUrl: "https://login.example.com/",
-            candidateUrl: "https://auth.example.com/next"))
+            candidateUrl: "https://auth.example.com/next"
+        ))
         XCTAssertNoThrow(try P.validateLoginRedirectTarget(
             initialUrl: "https://login.example.co.uk/",
-            candidateUrl: "https://auth.example.co.uk/next"))
+            candidateUrl: "https://auth.example.co.uk/next"
+        ))
         XCTAssertThrowsError(try P.validateLoginRedirectTarget(
             initialUrl: "https://login.example.com/",
-            candidateUrl: "https://login.evil.com/next"))
+            candidateUrl: "https://login.evil.com/next"
+        ))
         XCTAssertThrowsError(try P.validateLoginRedirectTarget(
             initialUrl: "https://login.example.co.uk/",
-            candidateUrl: "https://login.other.co.uk/next"))
+            candidateUrl: "https://login.other.co.uk/next"
+        ))
         XCTAssertThrowsError(try P.validateLoginRedirectTarget(
             initialUrl: "https://login.example.com/",
-            candidateUrl: "http://login.example.com/next"))
+            candidateUrl: "http://login.example.com/next"
+        ))
         XCTAssertNoThrow(try P.validateLoginRedirectTarget(
             initialUrl: "http://127.0.0.1:9000/",
-            candidateUrl: "http://127.0.0.1:9000/next"))
+            candidateUrl: "http://127.0.0.1:9000/next"
+        ))
     }
 
     func testSplashHttpsOnlyAndCapsFilter() {
         XCTAssertEqual(P.selectHttpsSplashUrl(
-            ["http://www.osgrid.org/welcome", "https://www.osgrid.org/welcome"]),
-            "https://www.osgrid.org/welcome")
+            ["http://www.osgrid.org/welcome", "https://www.osgrid.org/welcome"]
+        ),
+        "https://www.osgrid.org/welcome")
         XCTAssertEqual(P.selectHttpsSplashUrl([nil, "http://x.example/"]), "")
         XCTAssertTrue(P.shouldBlockSplashNavigation("http://x.example/"))
         XCTAssertFalse(P.shouldBlockSplashNavigation("https://x.example/"))

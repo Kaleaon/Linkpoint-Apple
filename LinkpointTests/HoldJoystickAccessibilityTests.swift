@@ -8,13 +8,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class HoldJoystickAccessibilityTests: XCTestCase {
-
     // MARK: - Hold state machine
 
     func testHoldStartsOnceAndRepeatsAreIgnored() {
@@ -64,13 +63,17 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
 
     func testTargetFloorIs44PointsAndNeverLowered() {
         XCTAssertEqual(
-            HoldActionAccessibility.sanitizedTargetDimension(30), 44)
+            HoldActionAccessibility.sanitizedTargetDimension(30), 44
+        )
         XCTAssertEqual(
-            HoldActionAccessibility.sanitizedTargetDimension(64), 64)
+            HoldActionAccessibility.sanitizedTargetDimension(64), 64
+        )
         XCTAssertEqual(
-            HoldActionAccessibility.sanitizedTargetDimension(.nan), 44)
+            HoldActionAccessibility.sanitizedTargetDimension(.nan), 44
+        )
         XCTAssertEqual(
-            HoldActionAccessibility.sanitizedTargetDimension(-5), 44)
+            HoldActionAccessibility.sanitizedTargetDimension(-5), 44
+        )
     }
 
     // MARK: - Joystick key mapping
@@ -90,7 +93,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
     func testResolveForwardWalkAndShiftRun() {
         let walk = VirtualJoystickAccessibility.resolveKeysState(
             pressedDirections: [.forward], horizontalMode: .turn,
-            shiftHeld: false)
+            shiftHeld: false
+        )
         XCTAssertEqual(walk.state.forwardDir, 1)
         XCTAssertFalse(walk.state.runDetent)
         XCTAssertTrue(walk.state.active)
@@ -99,7 +103,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
 
         let run = VirtualJoystickAccessibility.resolveKeysState(
             pressedDirections: [.forward], horizontalMode: .turn,
-            shiftHeld: true)
+            shiftHeld: true
+        )
         XCTAssertTrue(run.state.runDetent)
         XCTAssertEqual(run.knob.y, 1.0, accuracy: 0.0001)
     }
@@ -107,7 +112,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
     func testOpposingDirectionsCancelToNeutral() {
         let resolved = VirtualJoystickAccessibility.resolveKeysState(
             pressedDirections: [.forward, .backward, .left, .right],
-            horizontalMode: .strafe, shiftHeld: true)
+            horizontalMode: .strafe, shiftHeld: true
+        )
         XCTAssertEqual(resolved.state, .neutral)
         XCTAssertEqual(resolved.knob.x, 0, accuracy: 0.0001)
         XCTAssertEqual(resolved.knob.y, 0, accuracy: 0.0001)
@@ -116,7 +122,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
     func testTurnModeLeftIsPositiveTurnRate() {
         let resolved = VirtualJoystickAccessibility.resolveKeysState(
             pressedDirections: [.left], horizontalMode: .turn,
-            shiftHeld: true)
+            shiftHeld: true
+        )
         XCTAssertEqual(resolved.state.turnRate, 1)
         XCTAssertEqual(resolved.state.strafeDir, 0)
         // Shift alone with a pure turn is not a run detent.
@@ -127,7 +134,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
     func testStrafeModeRightIsNegativeStrafe() {
         let resolved = VirtualJoystickAccessibility.resolveKeysState(
             pressedDirections: [.right], horizontalMode: .strafe,
-            shiftHeld: true)
+            shiftHeld: true
+        )
         XCTAssertEqual(resolved.state.strafeDir, -1)
         XCTAssertEqual(resolved.state.turnRate, 0)
         XCTAssertTrue(resolved.state.runDetent)
@@ -137,7 +145,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
     func testDiagonalForwardLeft() {
         let resolved = VirtualJoystickAccessibility.resolveKeysState(
             pressedDirections: [.forward, .left],
-            horizontalMode: .strafe, shiftHeld: false)
+            horizontalMode: .strafe, shiftHeld: false
+        )
         XCTAssertEqual(resolved.state.forwardDir, 1)
         XCTAssertEqual(resolved.state.strafeDir, 1)
         XCTAssertEqual(resolved.knob.x, -0.65, accuracy: 0.0001)
@@ -151,13 +160,15 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
             moveForward: "Move forward", moveBackward: "Move backward",
             turnLeft: "Turn left", turnRight: "Turn right",
             strafeLeft: "Strafe left", strafeRight: "Strafe right",
-            switchToDpad: "Switch to D-Pad")
+            switchToDpad: "Switch to D-Pad"
+        )
     }
 
     func testTurnActionsOrderAndLabels() {
         let actions = VirtualJoystickAccessibility.accessibilityActions(
             horizontalMode: .turn, labels: labels,
-            offersSwitchToDpad: true)
+            offersSwitchToDpad: true
+        )
         XCTAssertEqual(actions.map(\.label), [
             "Move forward", "Move backward", "Turn left",
             "Turn right", "Switch to D-Pad",
@@ -168,7 +179,8 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
     func testStrafeActionsWithoutSwitch() {
         let actions = VirtualJoystickAccessibility.accessibilityActions(
             horizontalMode: .strafe, labels: labels,
-            offersSwitchToDpad: false)
+            offersSwitchToDpad: false
+        )
         XCTAssertEqual(actions.map(\.label), [
             "Move forward", "Move backward", "Strafe left",
             "Strafe right",
@@ -178,9 +190,11 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
 
     func testDiscreteStepIsWalkPulseState() {
         XCTAssertEqual(
-            VirtualJoystickAccessibility.defaultStepPulseMs, 350)
+            VirtualJoystickAccessibility.defaultStepPulseMs, 350
+        )
         let step = VirtualJoystickAccessibility.discreteStepState(
-            direction: .forward, horizontalMode: .turn)
+            direction: .forward, horizontalMode: .turn
+        )
         XCTAssertEqual(step.state.forwardDir, 1)
         XCTAssertFalse(step.state.runDetent)
         XCTAssertEqual(step.knob.y, 0.65, accuracy: 0.0001)
@@ -195,11 +209,13 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
         XCTAssertTrue(keys.resolve(horizontalMode: .turn).state.runDetent)
         keys.keyUp(.forward)
         XCTAssertEqual(
-            keys.resolve(horizontalMode: .turn).state, .neutral)
+            keys.resolve(horizontalMode: .turn).state, .neutral
+        )
         keys.keyDown(.left)
         keys.resetToNeutral()
         XCTAssertFalse(keys.shiftHeld)
         XCTAssertEqual(
-            keys.resolve(horizontalMode: .turn).state, .neutral)
+            keys.resolve(horizontalMode: .turn).state, .neutral
+        )
     }
 }

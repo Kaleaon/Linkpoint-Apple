@@ -161,9 +161,9 @@ struct ManagedWebSheetView: View {
     let url: URL
     let interceptBridge: Bool
     let failureMessage: String
-    var loadingStatus: String? = nil
-    var retryHint: String? = nil
-    var closeHint: String? = nil
+    var loadingStatus: String?
+    var retryHint: String?
+    var closeHint: String?
     let onBridgeAction: (AccountCreationAction) -> Void
     let onBlockedNavigation: () -> Void
     let onClose: () -> Void

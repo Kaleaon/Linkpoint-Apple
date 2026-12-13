@@ -46,7 +46,6 @@
 import Foundation
 
 public enum ConsumedSeedHandoverPolicy {
-
     // MARK: - Pinned constants (from the Android diff)
 
     /// Seed POST and SimulatorFeatures cap GET timeout (ms).
@@ -87,7 +86,7 @@ public enum ConsumedSeedHandoverPolicy {
     // MARK: - HTTP status classification (Http.kt)
 
     public static func isOk(status: Int) -> Bool {
-        (200...299).contains(status)
+        (200 ... 299).contains(status)
     }
 
     /// 404/410 capability-gone (cycle 430, unchanged).
@@ -98,7 +97,7 @@ public enum ConsumedSeedHandoverPolicy {
     /// True for 4xx statuses that will not succeed on blind retry
     /// (excludes 408 Request Timeout and 429 Too Many Requests).
     public static func isPermanentClientError(status: Int) -> Bool {
-        (400...499).contains(status) && status != 408 && status != 429
+        (400 ... 499).contains(status) && status != 408 && status != 429
     }
 
     /// Android `HttpStatusException(status, message) : IOException`.
@@ -134,7 +133,8 @@ public enum ConsumedSeedHandoverPolicy {
         if isOk(status: status) { return .ok }
         return .httpStatus(HttpStatusError(
             status: status,
-            message: "Seed capability answered HTTP \(status)"))
+            message: "Seed capability answered HTTP \(status)"
+        ))
     }
 
     /// ExtEnvironment fetch classification, message
@@ -144,7 +144,8 @@ public enum ConsumedSeedHandoverPolicy {
         if isOk(status: status) { return .ok }
         return .httpStatus(HttpStatusError(
             status: status,
-            message: "ExtEnvironment answered HTTP \(status)"))
+            message: "ExtEnvironment answered HTTP \(status)"
+        ))
     }
 
     // MARK: - Seed result parsing (Caps.fetchWithFeatures)
@@ -184,7 +185,7 @@ public enum ConsumedSeedHandoverPolicy {
             return SeedResult(caps: [:], inlineSimulatorFeatureKeys: nil)
         }
         var caps: [String: String] = [:]
-        var inlineKeys: [String]? = nil
+        var inlineKeys: [String]?
         for entry in entries {
             switch entry.value {
             case .string(let value):
@@ -250,9 +251,9 @@ public enum ConsumedSeedHandoverPolicy {
             maxAttempts: 1,
             telemetryCategory: category,
             telemetryCode: "\(code)_GONE",
-            telemetryMessage:
-                "\(description) cannot succeed by retrying: \(errorMessage)",
-            raisesActiveError: false)
+            telemetryMessage: "\(description) cannot succeed by retrying: \(errorMessage)",
+            raisesActiveError: false
+        )
     }
 
     public struct ExhaustionTreatment: Equatable {
@@ -276,7 +277,8 @@ public enum ConsumedSeedHandoverPolicy {
             raisesActiveError: reportErrorOnFailure,
             activeErrorMessage: reportErrorOnFailure
                 ? "Operation failed after \(maxRetries) retries"
-                : nil)
+                : nil
+        )
     }
 
     // MARK: - Consumed-seed state

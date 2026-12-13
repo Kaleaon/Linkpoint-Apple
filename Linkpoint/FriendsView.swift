@@ -77,8 +77,8 @@ struct FriendsView: View {
                 Section("Friends (\(onlineFriendsCount) online / \(filteredFriends.count))") {
                     if filteredFriends.isEmpty {
                         Text(searchQuery.isEmpty
-                             ? "No friends loaded yet."
-                             : "No friends matching \"\(searchQuery)\".")
+                            ? "No friends loaded yet."
+                            : "No friends matching \"\(searchQuery)\".")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(filteredFriends) { friend in
@@ -98,8 +98,8 @@ struct FriendsView: View {
                 Section("Nearby (\(filteredNearby.count))") {
                     if filteredNearby.isEmpty {
                         Text(searchQuery.isEmpty
-                             ? "No nearby residents detected right now."
-                             : "No nearby residents matching \"\(searchQuery)\".")
+                            ? "No nearby residents detected right now."
+                            : "No nearby residents matching \"\(searchQuery)\".")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(filteredNearby) { resident in

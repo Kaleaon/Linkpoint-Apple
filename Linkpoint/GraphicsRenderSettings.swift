@@ -80,7 +80,7 @@
 
 import Foundation
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 // MARK: - SSAO quality (mirror cycle 514, Android PR #386)
@@ -1045,15 +1045,15 @@ enum WorldRenderOptimization {
         for preset in GraphicsPreset.allCases {
             let score =
                 abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) / 64
-                + Float(abs(preset.maxDrawnObjects - snapshot.maxDrawnObjects)) / 400
-                + abs(preset.lodFactor - snapshot.lodFactor) * 1.2
-                + Float(abs(preset.shadowDetail - snapshot.shadowDetail)) * 1.6
-                + (preset.dynamicSkyIbl == snapshot.dynamicSkyIbl ? 0 : 1.2)
-                + (preset.glowOn == snapshot.glowOn ? 0 : 0.8)
-                + (preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled ? 0 : 0.6)
-                + Float(abs(preset.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal)) * 0.4
-                + Float(abs(preset.antiAliasingMode.ordinal - snapshot.antiAliasingMode.ordinal)) * 0.4
-                + (preset.ssrEnabled == snapshot.ssrEnabled ? 0 : 0.6)
+                    + Float(abs(preset.maxDrawnObjects - snapshot.maxDrawnObjects)) / 400
+                    + abs(preset.lodFactor - snapshot.lodFactor) * 1.2
+                    + Float(abs(preset.shadowDetail - snapshot.shadowDetail)) * 1.6
+                    + (preset.dynamicSkyIbl == snapshot.dynamicSkyIbl ? 0 : 1.2)
+                    + (preset.glowOn == snapshot.glowOn ? 0 : 0.8)
+                    + (preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled ? 0 : 0.6)
+                    + Float(abs(preset.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal)) * 0.4
+                    + Float(abs(preset.antiAliasingMode.ordinal - snapshot.antiAliasingMode.ordinal)) * 0.4
+                    + (preset.ssrEnabled == snapshot.ssrEnabled ? 0 : 0.6)
             if score < bestScore {
                 bestScore = score
                 best = preset
@@ -1149,7 +1149,7 @@ struct DevicePowerState: Equatable {
         appBatterySaver
             || osPowerSaveMode
             || thermalThrottling
-            || (!isCharging && (1...DevicePowerState.lowBatteryThresholdPercent).contains(batteryPercent))
+            || (!isCharging && (1 ... DevicePowerState.lowBatteryThresholdPercent).contains(batteryPercent))
     }
 
     /// True when running unplugged on normal battery without
@@ -1174,26 +1174,26 @@ struct DevicePowerState: Equatable {
     /// requirement) and left enabled.
     static func current(appBatterySaver: Bool) -> DevicePowerState {
         #if canImport(UIKit)
-        let device = UIDevice.current
-        device.isBatteryMonitoringEnabled = true
-        let isCharging: Bool
-        switch device.batteryState {
-        case .charging, .full: isCharging = true
-        case .unplugged, .unknown: isCharging = false
-        @unknown default: isCharging = false
-        }
-        let level = device.batteryLevel
-        let batteryPercent: Int
-        if level >= 0 {
-            batteryPercent = Int((level * 100).rounded())
-        } else {
-            batteryPercent = 100
-        }
+            let device = UIDevice.current
+            device.isBatteryMonitoringEnabled = true
+            let isCharging: Bool
+            switch device.batteryState {
+            case .charging, .full: isCharging = true
+            case .unplugged, .unknown: isCharging = false
+            @unknown default: isCharging = false
+            }
+            let level = device.batteryLevel
+            let batteryPercent: Int
+            if level >= 0 {
+                batteryPercent = Int((level * 100).rounded())
+            } else {
+                batteryPercent = 100
+            }
         #else
-        // No UIKit (SwiftPM on macOS): battery state is unreadable;
-        // report the same fallback the unknown-level branch uses.
-        let isCharging = false
-        let batteryPercent = 100
+            // No UIKit (SwiftPM on macOS): battery state is unreadable;
+            // report the same fallback the unknown-level branch uses.
+            let isCharging = false
+            let batteryPercent = 100
         #endif
         let process = ProcessInfo.processInfo
         let thermalThrottling: Bool
@@ -1217,17 +1217,17 @@ struct DevicePowerState: Equatable {
     @MainActor
     static func currentDisplayRefreshHz() -> Float {
         #if canImport(UIKit)
-        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
-            ?? windowScenes.first { $0.activationState == .foregroundInactive }
-            ?? windowScenes.first
-        let rawHz = activeScene.map { Float($0.screen.maximumFramesPerSecond) }
-            ?? AdaptiveVSyncController.defaultRefreshHz
-        return AdaptiveVSyncController.sanitizeRefreshHz(rawHz)
+            let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+                ?? windowScenes.first { $0.activationState == .foregroundInactive }
+                ?? windowScenes.first
+            let rawHz = activeScene.map { Float($0.screen.maximumFramesPerSecond) }
+                ?? AdaptiveVSyncController.defaultRefreshHz
+            return AdaptiveVSyncController.sanitizeRefreshHz(rawHz)
         #else
-        // No UIKit (SwiftPM on macOS): no display to query; 60 Hz is the
-        // standard fallback and already inside the 24–240 Hz window.
-        return AdaptiveVSyncController.sanitizeRefreshHz(60.0)
+            // No UIKit (SwiftPM on macOS): no display to query; 60 Hz is the
+            // standard fallback and already inside the 24–240 Hz window.
+            return AdaptiveVSyncController.sanitizeRefreshHz(60.0)
         #endif
     }
 }
@@ -1456,7 +1456,7 @@ final class AdaptiveVSyncController {
                 // 60 Hz for seamless LTPO/VRR panels while keeping
                 // clean native pacing.
                 let stepHalf = isSteppedDownForLoad
-                    || (1...DevicePowerState.moderateBatteryThresholdPercent).contains(power.batteryPercent)
+                    || (1 ... DevicePowerState.moderateBatteryThresholdPercent).contains(power.batteryPercent)
                 let divisor = stepHalf ? 2 : 1
                 let fps = refreshHz / Float(divisor)
                 let surfaceHint: Float = stepHalf ? fps : 60
@@ -1669,7 +1669,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     /// store must not copy that failure mode. Nil/unknown reads
     /// as `.medium` via `SsaoQuality.byKey`. This IS a preset
     /// field: applying a preset/snapshot rewrites it.
-    var ssaoQualityKey: String? = nil
+    var ssaoQualityKey: String?
 
     var ssaoQuality: SsaoQuality { SsaoQuality.byKey(ssaoQualityKey) }
     /// Anti-aliasing mode key (`none`/`fxaa`/`taa`/`msaa_4x`,
@@ -1677,7 +1677,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     /// (Android PR #386). Optional for the same pre-515-blob
     /// decode reason as `ssaoQualityKey`; nil/unknown reads as
     /// `.fxaa`. This IS a preset field.
-    var antiAliasingModeKey: String? = nil
+    var antiAliasingModeKey: String?
 
     var antiAliasingMode: AntiAliasingMode { AntiAliasingMode.byKey(antiAliasingModeKey) }
     /// Screen-space reflections toggle (Android PR #386,
@@ -1685,7 +1685,7 @@ struct GraphicsRenderPreferences: Codable, Equatable, AccountJSONPreferences {
     /// the same pre-516-blob decode reason as
     /// `antiAliasingModeKey`; nil reads as false. This IS a
     /// preset field: applying a preset/snapshot rewrites it.
-    var ssrEnabled: Bool? = nil
+    var ssrEnabled: Bool?
 
     var resolvedSsrEnabled: Bool { ssrEnabled ?? false }
     /// NOTE (cycle 181): `skyAuroraForcePreview` is NOT stored

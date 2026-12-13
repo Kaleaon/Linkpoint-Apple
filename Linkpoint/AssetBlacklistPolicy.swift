@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Asset Blacklist / derender policy (cycle 529)
+
 //
 // Android PR #388 "Add temporary and permanent
 // object/avatar derender with Asset Blacklist manager"
@@ -215,7 +216,8 @@ public enum AssetBlacklistPolicy {
     public static let maxRegionLength = 120
     public static let maxParentDepth = 256
     public static let zeroUUID = UUID(
-        uuidString: "00000000-0000-0000-0000-000000000000")!
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
 
     public static func normalizedName(_ name: String) -> String {
         String(name
@@ -315,7 +317,7 @@ public enum AssetBlacklistPolicy {
             if needle.isEmpty { return true }
             return entry.name.lowercased().contains(needle)
                 || entry.id.uuidString.lowercased()
-                    .contains(needle)
+                .contains(needle)
                 || entry.regionName.lowercased().contains(needle)
                 || entry.type.label.lowercased().contains(needle)
                 || entry.type.wireKey.contains(needle)
@@ -360,8 +362,9 @@ public enum AssetBlacklistPolicy {
             ])
         }
         guard let data = try? JSONSerialization.data(
-            withJSONObject: wire, options: [.sortedKeys]),
-            let text = String(data: data, encoding: .utf8)
+                  withJSONObject: wire, options: [.sortedKeys]
+              ),
+              let text = String(data: data, encoding: .utf8)
         else { return "[]" }
         return text
     }
@@ -371,10 +374,11 @@ public enum AssetBlacklistPolicy {
     ) -> [AssetBlacklistEntry] {
         guard let raw,
               !raw.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty,
+                  in: .whitespacesAndNewlines
+              ).isEmpty,
               let data = raw.data(using: .utf8),
               let parsed = try? JSONSerialization
-                .jsonObject(with: data),
+                  .jsonObject(with: data),
               let rows = parsed as? [[String: Any]]
         else { return [] }
         var seen: Set<UUID> = []
@@ -383,12 +387,14 @@ public enum AssetBlacklistPolicy {
             if out.count >= maxEntries { break }
             guard let idText = row["id"] as? String,
                   let id = UUID(uuidString: idText
-                    .trimmingCharacters(
-                        in: .whitespacesAndNewlines)),
+                      .trimmingCharacters(
+                          in: .whitespacesAndNewlines
+                      )),
                   id != zeroUUID,
                   seen.insert(id).inserted,
                   let type = AssetBlacklistType(
-                    wireKey: row["type"] as? String ?? "object")
+                      wireKey: row["type"] as? String ?? "object"
+                  )
             else { continue }
             let stamp = (row["timestampMs"] as? NSNumber)?
                 .int64Value ?? 0
@@ -397,7 +403,8 @@ public enum AssetBlacklistPolicy {
                 name: row["name"] as? String ?? "",
                 type: type,
                 regionName: row["regionName"] as? String ?? "",
-                timestampMs: stamp))
+                timestampMs: stamp
+            ))
         }
         return out
     }
@@ -421,7 +428,8 @@ public final class AssetBlacklistStore {
             }
         }
         snapshot = AssetBlacklistSnapshot(
-            permanentEntries: Array(permanent.values))
+            permanentEntries: Array(permanent.values)
+        )
     }
 
     @discardableResult
@@ -430,7 +438,8 @@ public final class AssetBlacklistStore {
         selfAvatarId: UUID? = nil
     ) -> Bool {
         guard AssetBlacklistPolicy.isValidTarget(
-            entry.id, selfAvatarId: selfAvatarId)
+            entry.id, selfAvatarId: selfAvatarId
+        )
         else { return false }
         lock.lock()
         defer { lock.unlock() }
@@ -452,7 +461,8 @@ public final class AssetBlacklistStore {
         selfAvatarId: UUID? = nil
     ) -> Bool {
         guard AssetBlacklistPolicy.isValidTarget(
-            entry.id, selfAvatarId: selfAvatarId)
+            entry.id, selfAvatarId: selfAvatarId
+        )
         else { return false }
         lock.lock()
         defer { lock.unlock() }
@@ -506,9 +516,10 @@ public final class AssetBlacklistStore {
         var next: [UUID: AssetBlacklistEntry] = [:]
         for entry in entries {
             guard AssetBlacklistPolicy.isValidTarget(
-                entry.id, selfAvatarId: selfAvatarId),
-                next[entry.id] == nil,
-                next.count < AssetBlacklistPolicy.maxEntries
+                      entry.id, selfAvatarId: selfAvatarId
+                  ),
+                  next[entry.id] == nil,
+                  next.count < AssetBlacklistPolicy.maxEntries
             else { continue }
             next[entry.id] = entry
         }
@@ -558,13 +569,15 @@ public final class AssetBlacklistStore {
             node,
             parentLookup: parentLookup,
             derenderedIds: ids,
-            selfAvatarId: selfAvatarId)
+            selfAvatarId: selfAvatarId
+        )
     }
 
     private func publishLocked() {
         version += 1
         snapshot = AssetBlacklistSnapshot(
             temporaryEntries: Array(temporary.values),
-            permanentEntries: Array(permanent.values))
+            permanentEntries: Array(permanent.values)
+        )
     }
 }

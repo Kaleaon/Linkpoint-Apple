@@ -80,7 +80,8 @@ enum AppearanceWire148Policy {
         return AppearanceAvatarSize(
             width: defaultAvatarSize.width,
             depth: defaultAvatarSize.depth,
-            height: 1.10 + normalized * 1.30)
+            height: 1.10 + normalized * 1.30
+        )
     }
 
     // WearableData for AgentSetAppearance: cached bake hashes
@@ -109,6 +110,7 @@ enum AppearanceWire148Policy {
     static func isUnsetTexture(_ id: UUID) -> Bool {
         id == nullId || id == imgDefaultAvatar
     }
+
     static func mergeCachedTextures(
         existing: [Int: UUID],
         entries: [(textureIndex: Int, textureId: UUID)],
@@ -121,6 +123,7 @@ enum AppearanceWire148Policy {
         }
         return merged
     }
+
     // A response with no waiter triggers an initial
     // AgentSetAppearance (self/NULL agent, circuit present);
     // a waited response completes the waiter instead.
@@ -139,6 +142,7 @@ enum AppearanceWire148Policy {
     static func clampedParamCount(declared: Int, remaining: Int) -> Int {
         max(0, min(declared, remaining))
     }
+
     // AppearanceData 9 B/item, AppearanceHover 12 B/item,
     // AttachmentBlock 17 B/item (id 16 + point u8, parsed
     // into attachments - previously dropped).
@@ -151,6 +155,7 @@ enum AppearanceWire148Policy {
         guard entryBytes > 0 else { return 0 }
         return max(0, min(declared, remaining / entryBytes))
     }
+
     // AgentCachedTextureResponse entry: textureId 16 +
     // textureIndex u8 = 17 B minimum; hostName str1 is
     // optional (absent/unparseable -> "").

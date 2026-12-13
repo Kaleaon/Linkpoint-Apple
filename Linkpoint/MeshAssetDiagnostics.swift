@@ -21,10 +21,10 @@
 // degenerate normal length² < 1e-6, determinant < -1e-6.
 
 import Foundation
-#if canImport(linkpoint_base)
-import linkpoint_base
-#endif
 import simd
+#if canImport(linkpoint_base)
+    import linkpoint_base
+#endif
 
 enum MeshAssetSourceKind: String {
     case llmesh = "LLMESH"
@@ -181,10 +181,12 @@ struct MeshAssetDiagnosticReport {
     var hasReversedNormals: Bool {
         anomalies.contains(.reversedNormals) || anomalies.contains(.degenerateNormals)
     }
+
     var hasInvertedUvs: Bool {
         anomalies.contains(.invertedUvCoords) || anomalies.contains(.outOfRangeUvs)
             || anomalies.contains(.negativeTextureEntryRepeats)
     }
+
     var hasNegativeScaling: Bool {
         anomalies.contains(.negativeObjectScale) || anomalies.contains(.negativeBindShapeDeterminant)
             || anomalies.contains(.negativeInverseBindDeterminant)
@@ -194,7 +196,6 @@ struct MeshAssetDiagnosticReport {
 /// Diagnostic scanner for 3D mesh assets (LLMesh, sculpt maps, procedural
 /// prims, and avatar body rigs) — trunk `MeshAssetDiagnostics`, upload path.
 enum MeshAssetDiagnostics {
-
     /// Upper-left 3x3 determinant of a 16-float column-major 4x4 matrix.
     /// A negative value means the transform contains an odd number of
     /// negative scale axes (reflection / inside-out flip).
@@ -226,7 +227,7 @@ enum MeshAssetDiagnostics {
         var nonFiniteOrExtremeUvs = 0
         var cx: Float = 0, cy: Float = 0, cz: Float = 0
 
-        for v in 0..<vCount {
+        for v in 0 ..< vCount {
             let px = pos[v * 3], py = pos[v * 3 + 1], pz = pos[v * 3 + 2]
             if px.isFinite && py.isFinite && pz.isFinite {
                 bMin[0] = min(bMin[0], px); bMin[1] = min(bMin[1], py); bMin[2] = min(bMin[2], pz)
@@ -278,7 +279,7 @@ enum MeshAssetDiagnostics {
         while t + 2 < idx.count {
             let i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2]
             t += 3
-            guard (0..<vCount).contains(i0), (0..<vCount).contains(i1), (0..<vCount).contains(i2) else {
+            guard (0 ..< vCount).contains(i0), (0 ..< vCount).contains(i1), (0 ..< vCount).contains(i2) else {
                 degenerateTris += 1
                 continue
             }
@@ -383,7 +384,7 @@ enum MeshAssetDiagnostics {
         var sumX: Float = 0, sumY: Float = 0, sumZ: Float = 0
         var totalVerts = 0
         for f in faces {
-            for v in 0..<f.vertexCount {
+            for v in 0 ..< f.vertexCount {
                 let px = f.positions[v * 3], py = f.positions[v * 3 + 1], pz = f.positions[v * 3 + 2]
                 if px.isFinite && py.isFinite && pz.isFinite {
                     sumX += px; sumY += py; sumZ += pz

@@ -13,13 +13,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class WorldCockpitTests: XCTestCase {
-
     // MARK: - W5 cockpit state
 
     func testToggleToolOpensAndCloses() {
@@ -159,7 +158,8 @@ final class WorldCockpitTests: XCTestCase {
         let menu = WorldToolsMenu(cockpit: WorldCockpitState())
         XCTAssertEqual(
             menu.visibleItems,
-            [.photo, .gestures, .search, .camera, .quickTouch])
+            [.photo, .gestures, .search, .camera, .quickTouch]
+        )
     }
 
     func testVisibleItemsRlvaOnlyWhenEnabled() {

@@ -84,8 +84,8 @@ enum AudioSuspensionReason: String, Equatable {
 
 /// Side effects the shell/coordinator performs for a transition.
 enum AudioFocusAction: String, Equatable {
-    case activateVoiceSession   // setCategory playAndRecord/voiceChat + setActive(true)
-    case activateMediaSession   // setCategory playback/default + setActive(true)
+    case activateVoiceSession // setCategory playAndRecord/voiceChat + setActive(true)
+    case activateMediaSession // setCategory playback/default + setActive(true)
     case deactivateNotifyOthers // setActive(false, .notifyOthersOnDeactivation)
     case duckParcelStreams
     case restoreParcelStreams
@@ -110,11 +110,13 @@ enum AudioFocusPolicy {
     static let voiceSession = AudioSessionDescriptor(
         category: "playAndRecord", mode: "voiceChat",
         options: ["allowBluetooth", "defaultToSpeaker", "duckOthers"],
-        requiresBackgroundAudioMode: true)
+        requiresBackgroundAudioMode: true
+    )
     static let mediaSession = AudioSessionDescriptor(
         category: "playback", mode: "default",
         options: ["duckOthers"],
-        requiresBackgroundAudioMode: true)
+        requiresBackgroundAudioMode: true
+    )
 
     /// Mirror suspension into mic state (Android
     /// reconcileMicrophoneMutedForFocus): suspended forces mute

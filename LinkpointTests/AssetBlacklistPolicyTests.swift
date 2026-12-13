@@ -7,13 +7,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AssetBlacklistPolicyTests: XCTestCase {
-
     private func entry(
         _ id: UUID,
         _ name: String = "Thing",
@@ -23,19 +22,23 @@ final class AssetBlacklistPolicyTests: XCTestCase {
     ) -> AssetBlacklistEntry {
         AssetBlacklistEntry(
             id: id, name: name, type: type,
-            regionName: region, timestampMs: stamp)
+            regionName: region, timestampMs: stamp
+        )
     }
 
     func testSelfAndZeroGuards() {
         let me = UUID()
         let store = AssetBlacklistStore()
         XCTAssertFalse(store.addTemporary(
-            entry(me, "Me", .avatar), selfAvatarId: me))
+            entry(me, "Me", .avatar), selfAvatarId: me
+        ))
         XCTAssertFalse(store.addPermanent(
-            entry(me, "Me", .avatar), selfAvatarId: me))
+            entry(me, "Me", .avatar), selfAvatarId: me
+        ))
         XCTAssertFalse(store.addPermanent(
             entry(AssetBlacklistPolicy.zeroUUID),
-            selfAvatarId: me))
+            selfAvatarId: me
+        ))
         XCTAssertTrue(store.snapshot.isEmpty)
         XCTAssertEqual(store.version, 0)
     }
@@ -50,7 +53,8 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         XCTAssertTrue(store.snapshot.isPermanent(b))
         // Promote: moves, never duplicates.
         XCTAssertTrue(store.addPermanent(
-            entry(a, "Sign", .object, "Plaza", 400)))
+            entry(a, "Sign", .object, "Plaza", 400)
+        ))
         XCTAssertFalse(store.snapshot.isTemporary(a))
         XCTAssertTrue(store.snapshot.isPermanent(a))
         XCTAssertEqual(store.snapshot.temporaryEntries.count, 0)
@@ -101,7 +105,8 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         store.addTemporary(entry(b))
         store.loadPermanent(
             [entry(a), entry(me, "Me", .avatar)],
-            selfAvatarId: me)
+            selfAvatarId: me
+        )
         XCTAssertTrue(store.snapshot.isPermanent(a))
         XCTAssertFalse(store.snapshot.isTemporary(a))
         XCTAssertTrue(store.snapshot.isTemporary(b))
@@ -115,10 +120,13 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         let snd = UUID()
         let snap = AssetBlacklistSnapshot(
             temporaryEntries: [
-                entry(obj), entry(tex, "T", .texture)],
+                entry(obj), entry(tex, "T", .texture),
+            ],
             permanentEntries: [
                 entry(av, "A", .avatar),
-                entry(snd, "S", .sound)])
+                entry(snd, "S", .sound),
+            ]
+        )
         XCTAssertEqual(snap.objectAndAvatarIds, [obj, av])
         XCTAssertEqual(snap.textureIds, [tex])
         XCTAssertEqual(snap.soundIds, [snd])
@@ -137,7 +145,8 @@ final class AssetBlacklistPolicyTests: XCTestCase {
                   "Region Delta", 1_700_000_004),
         ]
         let decoded = AssetBlacklistPolicy.decode(
-            AssetBlacklistPolicy.encode(entries))
+            AssetBlacklistPolicy.encode(entries)
+        )
         XCTAssertEqual(decoded, entries)
     }
 
@@ -152,7 +161,8 @@ final class AssetBlacklistPolicyTests: XCTestCase {
             entry(good.id, "Duplicate"),
         ])
         XCTAssertEqual(
-            AssetBlacklistPolicy.decode(encoded), [good])
+            AssetBlacklistPolicy.decode(encoded), [good]
+        )
         // Unknown type is skipped, never becomes Object.
         let raw = "[{\"id\":\"\(UUID().uuidString)\","
             + "\"name\":\"X\",\"type\":\"mesh\","
@@ -160,7 +170,8 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         XCTAssertEqual(AssetBlacklistPolicy.decode(raw), [])
         XCTAssertNil(AssetBlacklistType(wireKey: "mesh"))
         XCTAssertEqual(
-            AssetBlacklistType(wireKey: " AVATAR "), .avatar)
+            AssetBlacklistType(wireKey: " AVATAR "), .avatar
+        )
     }
 
     func testNormalizationCapsAndTrim() {
@@ -169,7 +180,8 @@ final class AssetBlacklistPolicyTests: XCTestCase {
             "  " + String(repeating: "a", count: 200) + "  ",
             .object,
             String(repeating: "r", count: 200),
-            -5)
+            -5
+        )
         XCTAssertEqual(long.name.count, 160)
         XCTAssertEqual(long.regionName.count, 120)
         XCTAssertEqual(long.timestampMs, 0)
@@ -200,27 +212,33 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         let store = AssetBlacklistStore()
         store.addTemporary(entry(root, "Grief"), selfAvatarId: me)
         store.addPermanent(
-            entry(other, "Bot", .avatar), selfAvatarId: me)
+            entry(other, "Bot", .avatar), selfAvatarId: me
+        )
         for local: UInt64 in [100, 101, 102, 2, 20, 21] {
             XCTAssertTrue(store.isObjectDerendered(
                 nodes[local]!, parentLookup: { nodes[$0] },
-                selfAvatarId: me), "local \(local)")
+                selfAvatarId: me
+            ), "local \(local)")
         }
         XCTAssertFalse(store.isObjectDerendered(
             nodes[200]!, parentLookup: { nodes[$0] },
-            selfAvatarId: me))
+            selfAvatarId: me
+        ))
         XCTAssertFalse(store.isObjectDerendered(
             nodes[1]!, parentLookup: { nodes[$0] },
-            selfAvatarId: me))
+            selfAvatarId: me
+        ))
         // Raw set containing self still cannot derender self.
         XCTAssertFalse(AssetBlacklistPolicy.isObjectDerendered(
             nodes[1]!, parentLookup: { nodes[$0] },
-            derenderedIds: [me], selfAvatarId: me))
+            derenderedIds: [me], selfAvatarId: me
+        ))
         // Restore root: children visible again.
         store.remove(root)
         XCTAssertFalse(store.isObjectDerendered(
             nodes[102]!, parentLookup: { nodes[$0] },
-            selfAvatarId: me))
+            selfAvatarId: me
+        ))
     }
 
     func testDeepChainAndCycleGuard() {
@@ -230,14 +248,16 @@ final class AssetBlacklistPolicyTests: XCTestCase {
             1: .init(localId: 1, fullId: root, parentId: 0,
                      isAvatar: false),
         ]
-        for local: UInt64 in 2...21 {
+        for local: UInt64 in 2 ... 21 {
             nodes[local] = .init(
                 localId: local, fullId: UUID(),
-                parentId: local - 1, isAvatar: false)
+                parentId: local - 1, isAvatar: false
+            )
         }
         XCTAssertTrue(AssetBlacklistPolicy.isObjectDerendered(
             nodes[21]!, parentLookup: { nodes[$0] },
-            derenderedIds: [root]))
+            derenderedIds: [root]
+        ))
         // Parent cycle terminates, no hang, no false hit.
         let cycle: [UInt64: AssetBlacklistNode] = [
             1: .init(localId: 1, fullId: UUID(), parentId: 2,
@@ -247,56 +267,78 @@ final class AssetBlacklistPolicyTests: XCTestCase {
         ]
         XCTAssertFalse(AssetBlacklistPolicy.isObjectDerendered(
             cycle[1]!, parentLookup: { cycle[$0] },
-            derenderedIds: [root]))
+            derenderedIds: [root]
+        ))
     }
 
     func testManagerFilterScopeTypeSearch() {
         let snap = AssetBlacklistSnapshot(
             temporaryEntries: [
                 entry(UUID(), "Sign", .object, "Plaza", 300),
-                entry(UUID(), "Tex", .texture, "Plaza", 200)],
+                entry(UUID(), "Tex", .texture, "Plaza", 200),
+            ],
             permanentEntries: [
-                entry(UUID(), "Bot", .avatar, "Sandbox", 100)])
+                entry(UUID(), "Bot", .avatar, "Sandbox", 100),
+            ]
+        )
         XCTAssertEqual(AssetBlacklistPolicy.filter(snap).count, 3)
         XCTAssertEqual(
             AssetBlacklistPolicy.filter(
-                snap, scope: .temporary).count, 2)
+                snap, scope: .temporary
+            ).count, 2
+        )
         let perm = AssetBlacklistPolicy.filter(
-            snap, scope: .permanent)
+            snap, scope: .permanent
+        )
         XCTAssertEqual(perm.count, 1)
         XCTAssertTrue(perm[0].isPermanent)
         XCTAssertEqual(
             AssetBlacklistPolicy.filter(
-                snap, type: .texture).count, 1)
+                snap, type: .texture
+            ).count, 1
+        )
         XCTAssertEqual(
             AssetBlacklistPolicy.filter(
-                snap, query: "sandbox").count, 1)
+                snap, query: "sandbox"
+            ).count, 1
+        )
         XCTAssertEqual(
             AssetBlacklistPolicy.filter(
-                snap, query: "AVATAR").count, 1)
+                snap, query: "AVATAR"
+            ).count, 1
+        )
         XCTAssertEqual(
             AssetBlacklistPolicy.filter(
-                snap, query: "missing").count, 0)
+                snap, query: "missing"
+            ).count, 0
+        )
     }
 
     func testPersistenceKeySanitized() {
         XCTAssertEqual(
             AssetBlacklistPolicy.persistenceKey(
-                accountKey: "Joe Resident@agni"),
-            "asset_blacklist_v1_Joe_Resident_agni")
+                accountKey: "Joe Resident@agni"
+            ),
+            "asset_blacklist_v1_Joe_Resident_agni"
+        )
         XCTAssertEqual(
             AssetBlacklistPolicy.persistenceKey(accountKey: "///"),
-            "asset_blacklist_v1_default")
+            "asset_blacklist_v1_default"
+        )
     }
 
     func testSnapshotOrderDeterministicOnTies() {
         let a = UUID(
-            uuidString: "00000000-0000-0000-0000-0000000000aa")!
+            uuidString: "00000000-0000-0000-0000-0000000000aa"
+        )!
         let b = UUID(
-            uuidString: "00000000-0000-0000-0000-0000000000bb")!
+            uuidString: "00000000-0000-0000-0000-0000000000bb"
+        )!
         let snap = AssetBlacklistSnapshot(
-            permanentEntries: [entry(b), entry(a)])
+            permanentEntries: [entry(b), entry(a)]
+        )
         XCTAssertEqual(
-            snap.permanentEntries.map(\.id), [a, b])
+            snap.permanentEntries.map(\.id), [a, b]
+        )
     }
 }

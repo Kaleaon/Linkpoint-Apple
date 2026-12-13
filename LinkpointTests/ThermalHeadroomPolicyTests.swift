@@ -4,13 +4,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class ThermalHeadroomPolicyTests: XCTestCase {
-
     func testTierBoundariesMatchAndroidThresholds() {
         XCTAssertEqual(ThermalHeadroomPolicy.tier(headroom: 0.5, thermalThrottling: false), .normal)
         XCTAssertEqual(ThermalHeadroomPolicy.tier(headroom: 0.749, thermalThrottling: false), .normal)
@@ -234,11 +233,13 @@ final class ThermalHeadroomPolicyTests: XCTestCase {
             reported.append(nanos)
             return true
         }
+
         func updateTargetWorkDuration(nanos: Int64) -> Bool {
             if failUpdate { return false }
             updatedTargets.append(nanos)
             return true
         }
+
         func close() { closeCount += 1 }
     }
 

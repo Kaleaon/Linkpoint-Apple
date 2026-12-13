@@ -116,7 +116,8 @@ enum FocusRingPolicy {
     ) -> FocusRingTokens {
         let surfaces = [cardSurface, panelSurface, headerBackground]
         let allSatisfied = ColorContrast.ensureMinContrastAgainstAll(
-            preferred, backgrounds: surfaces, minRatio: minSurfaceRatio)
+            preferred, backgrounds: surfaces, minRatio: minSurfaceRatio
+        )
         let ring: LinkpointRGB
         if surfaces.allSatisfy({
             ColorContrast.contrastRatio(allSatisfied, $0) >= minSurfaceRatio
@@ -127,10 +128,12 @@ enum FocusRingPolicy {
             // Win95 sweep headers): anchor on the card at 4.5:1
             // and let the halo carry the other surfaces (C40).
             ring = ColorContrast.ensureMinContrast(
-                fg: preferred, bg: cardSurface, minRatio: cardAnchorRatio)
+                fg: preferred, bg: cardSurface, minRatio: cardAnchorRatio
+            )
         }
         let halo = ColorContrast.ensureMinContrast(
-            fg: cardSurface, bg: ring, minRatio: haloTargetRatio)
+            fg: cardSurface, bg: ring, minRatio: haloTargetRatio
+        )
         let tokens = FocusRingTokens(ring: ring, halo: halo)
         if meetsGuarantee(tokens, cardSurface: cardSurface, surfaces: surfaces) {
             return tokens
@@ -170,12 +173,14 @@ enum FocusRingPolicy {
             accent: theme.scheme.primary,
             accentSlot: .primary,
             scheme: theme.scheme,
-            extra: theme.extra)
+            extra: theme.extra
+        )
         return resolve(
             preferred: theme.scheme.primary,
             cardSurface: theme.scheme.surface,
             panelSurface: theme.scheme.surfaceContainerHigh,
-            headerBackground: header.background)
+            headerBackground: header.background
+        )
     }
 
     /// Sanitised stroke widths: non-finite -> default, finite
@@ -206,17 +211,20 @@ struct LinkpointFocusRingModifier<ShapeType: InsettableShape>: ViewModifier {
 
     func body(content: Content) -> some View {
         let widths = FocusRingPolicy.sanitizedWidths(
-            ringWidth: ringWidth, haloWidth: haloWidth)
+            ringWidth: ringWidth, haloWidth: haloWidth
+        )
         let tokens = FocusRingPolicy.resolve(theme: theme)
         return content.overlay {
             if isFocused {
                 ZStack {
                     shape.strokeBorder(
                         tokens.halo.color,
-                        lineWidth: CGFloat(widths.ring + 2 * widths.halo))
+                        lineWidth: CGFloat(widths.ring + 2 * widths.halo)
+                    )
                     shape.inset(by: CGFloat(widths.halo)).strokeBorder(
                         tokens.ring.color,
-                        lineWidth: CGFloat(widths.ring))
+                        lineWidth: CGFloat(widths.ring)
+                    )
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -238,7 +246,8 @@ extension View {
     ) -> some View {
         modifier(LinkpointFocusRingModifier(
             isFocused: isFocused, shape: shape,
-            ringWidth: ringWidth, haloWidth: haloWidth))
+            ringWidth: ringWidth, haloWidth: haloWidth
+        ))
     }
 
     /// Rounded-rectangle convenience (8 pt, the panel corner the
@@ -251,7 +260,8 @@ extension View {
         linkpointFocusRing(
             isFocused: isFocused,
             shape: RoundedRectangle(cornerRadius: 8),
-            ringWidth: ringWidth, haloWidth: haloWidth)
+            ringWidth: ringWidth, haloWidth: haloWidth
+        )
     }
 
     /// Focus-managed panel/overlay heading: the ring plus the
@@ -267,8 +277,9 @@ extension View {
     ) -> some View {
         linkpointFocusRing(
             isFocused: isFocused, shape: shape,
-            ringWidth: ringWidth, haloWidth: haloWidth)
-            .linkpointHeading(level)
+            ringWidth: ringWidth, haloWidth: haloWidth
+        )
+        .linkpointHeading(level)
     }
 
     /// Rounded-rectangle convenience for `linkpointFocusableHeader`.
@@ -281,6 +292,7 @@ extension View {
         linkpointFocusableHeader(
             isFocused: isFocused,
             shape: RoundedRectangle(cornerRadius: 8),
-            level: level, ringWidth: ringWidth, haloWidth: haloWidth)
+            level: level, ringWidth: ringWidth, haloWidth: haloWidth
+        )
     }
 }

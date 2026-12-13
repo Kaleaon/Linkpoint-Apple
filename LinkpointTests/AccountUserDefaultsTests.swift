@@ -1,13 +1,12 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AccountUserDefaultsTests: XCTestCase {
-
     private struct SamplePayload: Codable, Equatable {
         var count: Int
         var label: String
@@ -326,34 +325,35 @@ final class AccountUserDefaultsTests: XCTestCase {
     }
 
     #if !canImport(LinkpointCore)
-    // MARK: - MacroPreferences (app target only; imports linkpoint_base)
 
-    func testMacroPreferencesSymmetricClamping() throws {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        // MARK: - MacroPreferences (app target only; imports linkpoint_base)
 
-        let gridKey = "agni"
-        let name = "Macro Tester"
-        let key = MacroPreferences.prefsKey(gridKey: gridKey, name: name)
-        XCTAssertEqual(key, "linkpoint.macros.agni:Macro Tester")
+        func testMacroPreferencesSymmetricClamping() throws {
+            let (defaults, suiteName) = makeIsolatedDefaults()
+            defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let outOfRange = MacroPreferences(
-            automationScriptName: "",
-            commandPrefix: "",
-            acceptLslCommands: true,
-            lslCommandPrefix: "",
-            maxStepsPerRun: 999_999
-        )
-        outOfRange.save(gridKey: gridKey, name: name, defaults: defaults)
+            let gridKey = "agni"
+            let name = "Macro Tester"
+            let key = MacroPreferences.prefsKey(gridKey: gridKey, name: name)
+            XCTAssertEqual(key, "linkpoint.macros.agni:Macro Tester")
 
-        let rawSavedData = try XCTUnwrap(defaults.data(forKey: key))
-        let rawSaved = try JSONDecoder().decode(MacroPreferences.self, from: rawSavedData)
-        XCTAssertEqual(rawSaved, outOfRange.clamped())
+            let outOfRange = MacroPreferences(
+                automationScriptName: "",
+                commandPrefix: "",
+                acceptLslCommands: true,
+                lslCommandPrefix: "",
+                maxStepsPerRun: 999_999
+            )
+            outOfRange.save(gridKey: gridKey, name: name, defaults: defaults)
 
-        let unclampedData = try JSONEncoder().encode(outOfRange)
-        defaults.set(unclampedData, forKey: key)
-        let loadedFromRaw = MacroPreferences.load(gridKey: gridKey, name: name, defaults: defaults)
-        XCTAssertEqual(loadedFromRaw, outOfRange.clamped())
-    }
+            let rawSavedData = try XCTUnwrap(defaults.data(forKey: key))
+            let rawSaved = try JSONDecoder().decode(MacroPreferences.self, from: rawSavedData)
+            XCTAssertEqual(rawSaved, outOfRange.clamped())
+
+            let unclampedData = try JSONEncoder().encode(outOfRange)
+            defaults.set(unclampedData, forKey: key)
+            let loadedFromRaw = MacroPreferences.load(gridKey: gridKey, name: name, defaults: defaults)
+            XCTAssertEqual(loadedFromRaw, outOfRange.clamped())
+        }
     #endif
 }

@@ -1,16 +1,15 @@
 import Foundation
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 /// Unit tests covering XML DTD/entity hardening, XML resource caps,
 /// COLLADA geometry bounds & finite-float validation, glTF/GLB accessor
 /// bounds & UNSIGNED_INT safety, and valid conversion/LLMesh round-trips.
 final class MeshParserHardeningTests: XCTestCase {
-
     // MARK: - Helpers
 
     private func assertThrowsAssetUploadError(
@@ -288,8 +287,8 @@ final class MeshParserHardeningTests: XCTestCase {
         ]
 
         for payload in payloads {
-            assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(payload, fileName: "xxe.dae") })
-            assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(payload, fileName: "xxe.dae") })
+            assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(payload, fileName: "xxe.dae") }
+            assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(payload, fileName: "xxe.dae") }
         }
     }
 
@@ -312,14 +311,14 @@ final class MeshParserHardeningTests: XCTestCase {
         for xml in [billionLaughs, bareDoctype] {
             let data = Data(xml.utf8)
             XCTAssertGreaterThan(data.count, 8192)
-            assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(data, fileName: "padded.dae") })
-            assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(data, fileName: "padded.dae") })
+            assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(data, fileName: "padded.dae") }
+            assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(data, fileName: "padded.dae") }
         }
     }
 
     func testXmlElementRejectsUnresolvedEntity() {
         let xml = Data("<COLLADA><asset>&undeclaredEntity;</asset></COLLADA>".utf8)
-        assertThrowsAssetUploadError({ _ = try XmlElement.parse(xml) })
+        assertThrowsAssetUploadError { _ = try XmlElement.parse(xml) }
     }
 
     func testXmlElementEnforcesResourceCaps() {
@@ -363,8 +362,8 @@ final class MeshParserHardeningTests: XCTestCase {
 
     func testColladaRejectsNegativePIndices() {
         let negPosDae = Data(makeValidCollada(indices: "-1 1 2").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(negPosDae) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(negPosDae) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(negPosDae) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(negPosDae) }
 
         let negNormDae = Data("""
         <?xml version="1.0" encoding="utf-8"?>
@@ -387,22 +386,22 @@ final class MeshParserHardeningTests: XCTestCase {
           </library_geometries>
         </COLLADA>
         """.utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(negNormDae) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(negNormDae) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(negNormDae) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(negNormDae) }
     }
 
     func testColladaRejectsNegativeOffsetStrideAndVcount() {
         let negOffset = Data(makeValidCollada(inputOffset: "-1").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(negOffset) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(negOffset) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(negOffset) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(negOffset) }
 
         let zeroStride = Data(makeValidCollada(stride: "0").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(zeroStride) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(zeroStride) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(zeroStride) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(zeroStride) }
 
         let negStride = Data(makeValidCollada(stride: "-3").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(negStride) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(negStride) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(negStride) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(negStride) }
 
         let negVcount = Data("""
         <?xml version="1.0" encoding="utf-8"?>
@@ -422,21 +421,21 @@ final class MeshParserHardeningTests: XCTestCase {
           </library_geometries>
         </COLLADA>
         """.utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(negVcount) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(negVcount) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(negVcount) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(negVcount) }
     }
 
     func testColladaRejectsNonFiniteFloats() {
         let nanPos = Data(makeValidCollada(positions: "0 NaN 0 1 0 0 0 1 0").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(nanPos) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(nanPos) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(nanPos) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(nanPos) }
 
         let infPos = Data(makeValidCollada(positions: "0 Infinity 0 1 0 0 0 1 0").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(infPos) })
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseCollada(infPos) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(infPos) }
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseCollada(infPos) }
 
         let negInfColor = Data(makeValidCollada(diffuseColor: "-Infinity 0.5 0.5 1.0").utf8)
-        assertThrowsAssetUploadError({ _ = try ColladaToGltfConverter.convert(negInfColor) })
+        assertThrowsAssetUploadError { _ = try ColladaToGltfConverter.convert(negInfColor) }
     }
 
     func testColladaHandlesOverflowIndexSafely() throws {
@@ -506,7 +505,7 @@ final class MeshParserHardeningTests: XCTestCase {
 
         for json in malformedJsons {
             let glb = makeGlb(json: json, bin: bin)
-            assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseGlb(glb) })
+            assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseGlb(glb) }
         }
     }
 
@@ -520,7 +519,7 @@ final class MeshParserHardeningTests: XCTestCase {
          "accessors":[{"bufferView":0,"componentType":5126,"count":1000000000,"type":"VEC3"}],
          "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}
         """
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseGlb(makeGlb(json: hugeVertJson, bin: bin)) })
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseGlb(makeGlb(json: hugeVertJson, bin: bin)) }
 
         // Vertex count within budget but exceeding available buffer length
         let overBufferVertJson = """
@@ -529,7 +528,7 @@ final class MeshParserHardeningTests: XCTestCase {
          "accessors":[{"bufferView":0,"componentType":5126,"count":100,"type":"VEC3"}],
          "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}
         """
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseGlb(makeGlb(json: overBufferVertJson, bin: bin)) })
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseGlb(makeGlb(json: overBufferVertJson, bin: bin)) }
 
         // Huge index count exceeding budget
         let hugeIdxJson = """
@@ -541,7 +540,7 @@ final class MeshParserHardeningTests: XCTestCase {
          ],
          "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}]}
         """
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseGlb(makeGlb(json: hugeIdxJson, bin: bin)) })
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseGlb(makeGlb(json: hugeIdxJson, bin: bin)) }
     }
 
     func testGltfRejectsUnsignedIntIndexAboveInt32Max() {
@@ -567,7 +566,7 @@ final class MeshParserHardeningTests: XCTestCase {
         }
         """
         let glb = makeGlb(json: json, bin: bin)
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseGlb(glb) })
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseGlb(glb) }
     }
 
     func testGltfRejectsNonFiniteFloatsInBuffer() {
@@ -578,7 +577,7 @@ final class MeshParserHardeningTests: XCTestCase {
          "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
          "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}
         """
-        assertThrowsAssetUploadError({ _ = try MeshUploadEncoder.parseGlb(makeGlb(json: json, bin: bin)) })
+        assertThrowsAssetUploadError { _ = try MeshUploadEncoder.parseGlb(makeGlb(json: json, bin: bin)) }
     }
 
     // MARK: - computeNormals negative index safety

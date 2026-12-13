@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AppearanceWire148PolicyTests: XCTestCase {
@@ -38,8 +38,9 @@ final class AppearanceWire148PolicyTests: XCTestCase {
         XCTAssertEqual(P.estimateAvatarSize(visualParams: []),
                        P.defaultAvatarSize)
         XCTAssertEqual(P.estimateAvatarSize(
-            visualParams: [UInt8](repeating: 0, count: 25)),
-            P.defaultAvatarSize)
+            visualParams: [UInt8](repeating: 0, count: 25)
+        ),
+        P.defaultAvatarSize)
         var params = [UInt8](repeating: 0, count: 249)
         params[P.idxHeight] = 0
         XCTAssertEqual(P.estimateAvatarSize(visualParams: params).height,
@@ -64,13 +65,17 @@ final class AppearanceWire148PolicyTests: XCTestCase {
 
     func testWearablesRequestOnce() {
         XCTAssertTrue(P.shouldSendWearablesRequest(
-            syncedFromServer: false, alreadySent: false))
+            syncedFromServer: false, alreadySent: false
+        ))
         XCTAssertFalse(P.shouldSendWearablesRequest(
-            syncedFromServer: false, alreadySent: true))
+            syncedFromServer: false, alreadySent: true
+        ))
         XCTAssertFalse(P.shouldSendWearablesRequest(
-            syncedFromServer: true, alreadySent: false))
+            syncedFromServer: true, alreadySent: false
+        ))
         XCTAssertFalse(P.shouldSendWearablesRequest(
-            syncedFromServer: true, alreadySent: true))
+            syncedFromServer: true, alreadySent: true
+        ))
     }
 
     func testMergeCachedTexturesPreservesOnNull() {
@@ -78,40 +83,46 @@ final class AppearanceWire148PolicyTests: XCTestCase {
         let merged = P.mergeCachedTextures(
             existing: [0: known, 1: known],
             entries: [(0, P.nullId), (1, fresh), (2, P.imgDefaultAvatar)],
-            agentMatchesSelfOrNull: true)
+            agentMatchesSelfOrNull: true
+        )
         XCTAssertEqual(merged[0], known)
         XCTAssertEqual(merged[1], fresh)
         XCTAssertNil(merged[2])
         let untouched = P.mergeCachedTextures(
             existing: [0: known], entries: [(0, fresh)],
-            agentMatchesSelfOrNull: false)
+            agentMatchesSelfOrNull: false
+        )
         XCTAssertEqual(untouched[0], known)
     }
 
     func testCachedTextureResponseAction() {
         XCTAssertEqual(P.cachedTextureResponseAction(
             hasWaiter: true, agentMatchesSelfOrNull: true,
-            circuitPresent: true), "completeWaiter")
+            circuitPresent: true
+        ), "completeWaiter")
         XCTAssertEqual(P.cachedTextureResponseAction(
             hasWaiter: false, agentMatchesSelfOrNull: true,
-            circuitPresent: true), "sendAgentSetAppearance")
+            circuitPresent: true
+        ), "sendAgentSetAppearance")
         XCTAssertEqual(P.cachedTextureResponseAction(
             hasWaiter: false, agentMatchesSelfOrNull: false,
-            circuitPresent: true), "ignore")
+            circuitPresent: true
+        ), "ignore")
         XCTAssertEqual(P.cachedTextureResponseAction(
             hasWaiter: false, agentMatchesSelfOrNull: true,
-            circuitPresent: false), "ignore")
+            circuitPresent: false
+        ), "ignore")
     }
 
     func testDecodeGuards() {
         XCTAssertEqual(P.clampedParamCount(declared: 249, remaining: 10), 10)
         XCTAssertEqual(P.clampedParamCount(declared: 5, remaining: 10), 5)
         XCTAssertEqual(P.decodableEntryCount(declared: 3, remaining: 26,
-            entryBytes: P.appearanceDataEntryBytes), 2)
+                                             entryBytes: P.appearanceDataEntryBytes), 2)
         XCTAssertEqual(P.decodableEntryCount(declared: 2, remaining: 12,
-            entryBytes: P.appearanceHoverEntryBytes), 1)
+                                             entryBytes: P.appearanceHoverEntryBytes), 1)
         XCTAssertEqual(P.decodableEntryCount(declared: 4, remaining: 51,
-            entryBytes: P.attachmentEntryBytes), 3)
+                                             entryBytes: P.attachmentEntryBytes), 3)
         XCTAssertEqual(P.cachedTextureEntryMinBytes, 17)
     }
 }
