@@ -2572,7 +2572,7 @@ final class SessionBridge {
                 return FriendEntry(
                     id: id,
                     name: friend.name ?? "",
-                    isOnline: friend.online
+                    isOnline: friend.online?.boolValue ?? false
                 )
             }
             socialChatStore?.applyFriendsList(mappedFriends)
@@ -2583,7 +2583,7 @@ final class SessionBridge {
                 return FriendRow(
                     id: id,
                     name: resolvedName,
-                    online: friend.online,
+                    online: friend.online?.boolValue ?? false,
                     rightsGiven: friend.rightsGiven,
                     rightsHas: friend.rightsHas
                 )
@@ -2887,14 +2887,12 @@ final class SessionBridge {
             as: [linkpoint_base.FilterLogEntry].self,
             in: flowSubscriptions
         ) { [weak socialChatStore] entries in
-            let rows = (entries ?? []).map { entry in
+            let logEntries: [linkpoint_base.FilterLogEntry] = entries ?? []
+            let rows = logEntries.map { entry in
                 FilterLogEntryRow(
-                    id: "\(entry.timestampMs)-\(entry.ruleName)",
                     timestampMs: entry.timestampMs,
                     ruleName: entry.ruleName,
-                    action: entry.action.name.lowercased(),
-                    senderName: entry.senderName,
-                    snippet: entry.snippet
+                    action: entry.action
                 )
             }
             socialChatStore?.applyFilterLog(rows)
@@ -3019,7 +3017,7 @@ final class SessionBridge {
     private static func mapCameraState(_ core: linkpoint_base.CameraState) -> CameraStateValue {
         let mode: CameraModeValue
         switch core.mode {
-        case .thirdPerson: mode = .thirdPerson
+        case .thirdperson: mode = .thirdPerson
         case .mouselook: mode = .mouselook
         case .flycam: mode = .flycam
         case .orbit: mode = .orbit
@@ -3040,10 +3038,27 @@ final class SessionBridge {
 
     private static func coreCameraMode(from mode: CameraModeValue) -> linkpoint_base.CameraMode {
         switch mode {
-        case .thirdPerson: return .thirdPerson
+        case .thirdPerson: return .thirdperson
         case .mouselook: return .mouselook
         case .flycam: return .flycam
         case .orbit: return .orbit
+        }
+    }
+
+    private static func macroErrorText(_ error: linkpoint_base.MacroError) -> String {
+        switch error {
+        case let e as linkpoint_base.MacroErrorParseError:
+            return "Line \(e.line): \(e.message)"
+        case let e as linkpoint_base.MacroErrorUnknownCommand:
+            return "Line \(e.line): unknown command \(e.command)"
+        case is linkpoint_base.MacroErrorBudgetExceeded:
+            return "Step budget exceeded"
+        case let e as linkpoint_base.MacroErrorDenied:
+            return "\(e.action) denied: \(e.reason)"
+        case let e as linkpoint_base.MacroErrorActionFailed:
+            return "\(e.action) failed: \(e.cause)"
+        default:
+            return String(describing: error)
         }
     }
 
@@ -3052,7 +3067,7 @@ final class SessionBridge {
             outcomeText: result.outcome.name.lowercased(),
             stepsUsed: Int(result.stepsUsed),
             logLines: result.log,
-            errorText: result.error?.message
+            errorText: result.error.map { macroErrorText($0) }
         )
     }
 
@@ -3239,9 +3254,9 @@ final class SessionBridge {
                         fullId: fullId,
                         waterHeight: cmd.uniforms.waterHeight,
                         positions: cmd.geometry.positions,
-                        indices: cmd.geometry.indices.map { UInt32($0) },
+                        indices: (0..<Int(cmd.geometry.indexCount)).map { UInt32($0) },
                         wallPositions: wall?.walls.positions ?? [],
-                        wallIndices: (wall?.walls.indices ?? []).map { UInt32($0) },
+                        wallIndices: wall.map { (0..<Int($0.walls.indexCount)).map { UInt32($0) } } ?? [],
                         tintColor: tint,
                         fresnelScale: cmd.uniforms.fresnelScale,
                         fresnelOffset: cmd.uniforms.fresnelOffset
@@ -3278,8 +3293,8 @@ final class SessionBridge {
             if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isWaterMarker {
                 displayName = text
             } else if obj.isAvatar {
-                displayName = isSelfAvatar ? connected.name : "Avatar \(localId)"
-            } else if obj.isAnimesh || animeshRootIds.contains(localId) {
+                displayName = isSelfAvatar ? connected.displayName : "Avatar \(localId)"
+            } else if obj.isAnimeshRoot || animeshRootIds.contains(localId) {
                 displayName = "Animesh \(localId)"
             } else {
                 displayName = "Object \(localId)"
@@ -3313,11 +3328,11 @@ final class SessionBridge {
                 sculptKind: sculptKind,
                 defaultTextureId: defaultTextureId,
                 faceAppearances: faceAppearances,
-                isAnimesh: obj.isAnimesh || animeshRootIds.contains(localId),
+                isAnimesh: obj.isAnimeshRoot || animeshRootIds.contains(localId),
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: attachmentPoint,
-                hasSkin: obj.isAnimesh || animeshRootIds.contains(localId)
+                hasSkin: obj.isAnimeshRoot || animeshRootIds.contains(localId)
             ))
         }
 
