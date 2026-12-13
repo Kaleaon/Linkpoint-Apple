@@ -154,10 +154,56 @@ struct RenderStatsHudState: Equatable {
         return [.persistShowRenderStats(enabled),
                 .breadcrumb(RenderStatsHudPolicy.breadcrumb(enabled: enabled))]
     }
+
+    mutating func setPerformanceMonitorEnabled(_ enabled: Bool) -> [RenderStatsHudEffect] {
+        performanceMonitorEnabled = enabled
+        return [.persistPerformanceMonitor(enabled)]
+    }
 }
 
 enum RenderStatsHudEffect: Equatable {
     case persistShowRenderStats(Bool)
     case persistPerformanceMonitor(Bool)
     case breadcrumb(String)
+}
+
+/// UserDefaults persistence helper for `RenderStatsHudPolicy` toggles
+/// (`show_render_stats` and `performance_monitor_enabled`).
+enum RenderStatsHudPreferences {
+    static func load(from defaults: UserDefaults = .standard) -> RenderStatsHudState {
+        let showStats = defaults.object(forKey: RenderStatsHudPolicy.defaultsKey) as? Bool
+            ?? RenderStatsHudPolicy.defaultShowRenderStats
+        let perfMonitor = defaults.object(forKey: RenderStatsHudPolicy.performanceMonitorDefaultsKey) as? Bool
+            ?? RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
+        return RenderStatsHudState(
+            showRenderStats: showStats,
+            performanceMonitorEnabled: perfMonitor
+        )
+    }
+
+    static func saveShowRenderStats(_ enabled: Bool, to defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: RenderStatsHudPolicy.defaultsKey)
+    }
+
+    static func savePerformanceMonitorEnabled(_ enabled: Bool, to defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: RenderStatsHudPolicy.performanceMonitorDefaultsKey)
+    }
+
+    static func apply(_ effects: [RenderStatsHudEffect], to defaults: UserDefaults = .standard) {
+        for effect in effects {
+            switch effect {
+            case .persistShowRenderStats(let enabled):
+                saveShowRenderStats(enabled, to: defaults)
+            case .persistPerformanceMonitor(let enabled):
+                savePerformanceMonitorEnabled(enabled, to: defaults)
+            case .breadcrumb:
+                break
+            }
+        }
+    }
+
+    static func reset(in defaults: UserDefaults = .standard) {
+        saveShowRenderStats(RenderStatsHudPolicy.defaultShowRenderStats, to: defaults)
+        savePerformanceMonitorEnabled(RenderStatsHudPolicy.defaultPerformanceMonitorEnabled, to: defaults)
+    }
 }
