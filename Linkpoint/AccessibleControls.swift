@@ -1955,13 +1955,56 @@ struct UnavailableCapabilityRow: View {
 #endif
 
 #if canImport(SwiftUI) && !canImport(UIKit)
-// Non-UIKit fallback for SwiftPM macOS builds (`LinkpointCore`) that compile
-// cross-platform SwiftUI views (such as `SharedChatComponents.swift`). There is
-// no `UIAccessibility.post` off UIKit; the iOS build keeps the polite VoiceOver
-// live-region modifier defined above under `#if canImport(SwiftUI) && canImport(UIKit)`.
+// MARK: - Live-region announcements (non-UIKit fallback)
+//
+// The UIKit section above defines linkpointPoliteStatus /
+// linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
+// files (e.g. SharedChatComponents) call linkpointPoliteStatus, so the
+// macOS SwiftPM build (no UIKit) needs the same surface. This
+// fallback posts through SwiftUI's cross-platform
+// AccessibilityNotification.Announcement (macOS 14+ / iOS 17+),
+// reusing the same pure payload/dedupe resolution as UIKit.
+// Note: linkpointAssertiveAlert(_:) is already defined for non-UIKit
+// SwiftPM builds in ReliabilityPrimitives.swift.
+
+private struct LinkpointLiveRegionModifier: ViewModifier {
+    let announcement: String?
+    let priority: LinkpointAnnouncementPriority
+    @State private var lastAnnounced: String?
+
+    private func emitIfNeeded(_ raw: String?) {
+        let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
+            raw,
+            priority: priority,
+            lastAnnounced: lastAnnounced
+        )
+        lastAnnounced = resolution.nextLastAnnounced
+        guard let payload = resolution.payload else { return }
+        switch payload.priority {
+        case .polite:
+            AccessibilityNotification.Announcement(payload.text).post()
+        case .assertive:
+            var attributed = AttributedString(payload.text)
+            attributed.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(attributed).post()
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                emitIfNeeded(announcement)
+            }
+            .onChange(of: announcement ?? "") { _, newValue in
+                emitIfNeeded(newValue)
+            }
+    }
+}
+
 extension View {
     func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
-        self
+        modifier(LinkpointLiveRegionModifier(
+            announcement: announcement, priority: .polite))
     }
 }
 #endif
