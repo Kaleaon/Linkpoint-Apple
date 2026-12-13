@@ -46,6 +46,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var residentProjectorTextureWidths: [UUID: Int] = [:]
     @ObservationIgnored var projectionTextureWidthProvider: ((UUID) -> Int?)?
     @ObservationIgnored private var waterFogSettings: WaterFogSettings = .default
+    @ObservationIgnored private var preEepPreviewWaterFogSettings: WaterFogSettings? = nil
     /// Read-only view of the region's current water fog & height settings for the Metal water pass.
     var currentWaterFogSettings: WaterFogSettings { waterFogSettings }
     /// Cached per-session mesh/sculpt geometry supply shared by `WaterPrimRenderer` and `MetalWorldRenderEngine`.
@@ -183,6 +184,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsHoverHeight: Float = 0
     var quickPrefsIsFlying: Bool = false
     var quickPrefsSkyPreset: QuickSkyPreset = .region
+    private(set) var eepLocalPreview: EepLocalPreviewPayload? = nil
     var quickPrefsCameraPreset: QuickCameraPreset = .rear
     var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
@@ -924,6 +926,29 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         quickPrefsSkyPreset = preset
     }
 
+    func applyEepLocalPreview(_ payload: EepLocalPreviewPayload) {
+        if preEepPreviewWaterFogSettings == nil {
+            preEepPreviewWaterFogSettings = waterFogSettings
+        }
+        eepLocalPreview = payload
+        let water = payload.water
+        waterFogSettings = WaterFogSettings(
+            fogColor: [Double(water.fogR), Double(water.fogG), Double(water.fogB)],
+            fogDensity: Double(water.waterFogDensity),
+            fogMod: Double(water.underwaterFogMod),
+            waterHeight: waterFogSettings.waterHeight,
+            blurMultiplier: Double(water.blurMultiplier)
+        )
+    }
+
+    func clearEepLocalPreview() {
+        eepLocalPreview = nil
+        if let saved = preEepPreviewWaterFogSettings {
+            waterFogSettings = saved
+            preEepPreviewWaterFogSettings = nil
+        }
+    }
+
     @discardableResult
     func applyQuickCameraPreset(_ preset: QuickCameraPreset) -> Bool {
         quickPrefsCameraPreset = preset
@@ -1204,6 +1229,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterUnderwater = false
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
+        clearEepLocalPreview()
+        preEepPreviewWaterFogSettings = nil
+        waterFogSettings = .default
         waterPrimMeshSupply.clear()
         waterPrimRenderer.destroy()
         textureStore.clear()

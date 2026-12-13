@@ -97,6 +97,7 @@ let package = Package(
                 "DockedLayoutSettingsView.swift",
                 "DockedSessionWindow.swift",
                 "DockedTierOnePanels.swift",
+                "EepEditorDrawerView.swift",
                 "FriendsScreenView.swift",
                 "FriendsView.swift",
                 "GamepadMappingView.swift",
