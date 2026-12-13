@@ -1,7 +1,11 @@
 // Mirror cycle 442 (iOS, STAGED behind s896) — XCTest for
 // UploadedCpuEvictionPolicy. Apple proof pending (no Xcode).
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class UploadedCpuEvictionPolicyTests: XCTestCase {
     typealias P = UploadedCpuEvictionPolicy

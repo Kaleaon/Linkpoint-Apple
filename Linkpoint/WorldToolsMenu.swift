@@ -56,22 +56,26 @@ import SwiftUI
 /// `testTag` verbatim (carried as `accessibilityIdentifier`).
 enum WorldToolsMenuItem: Equatable, CaseIterable {
     case photo
+    case eepEditor
     case gestures
     case search
     case camera
     case quickTouch
     case rlva
     case inspect3D
+    case buildStudio
 
     var testTag: String {
         switch self {
         case .photo: return "world_phototools_chip"
+        case .eepEditor: return "world_eep_editor_chip"
         case .gestures: return "world_gestures_chip"
         case .search: return "world_area_search_chip"
         case .camera: return "world_camera_mode_chip"
         case .quickTouch: return "world_quick_touch_chip"
         case .rlva: return "world_rlva_badge"
         case .inspect3D: return "world_inspect_3d_button"
+        case .buildStudio: return "world_build_studio_chip"
         }
     }
 
@@ -80,24 +84,28 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
     var label: String {
         switch self {
         case .photo: return "Photo"
+        case .eepEditor: return "Environment"
         case .gestures: return "Gestures"
         case .search: return "Search"
         case .camera: return "Camera"
         case .quickTouch: return "Quick-Touch"
         case .rlva: return "RLVa"
         case .inspect3D: return "Inspect 3D"
+        case .buildStudio: return "Build Studio"
         }
     }
 
     var systemImage: String {
         switch self {
         case .photo: return "camera.fill"
+        case .eepEditor: return "sun.max.fill"
         case .gestures: return "hand.wave.fill"
         case .search: return "magnifyingglass"
         case .camera: return "video.fill"
         case .quickTouch: return "bolt.fill"
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
+        case .buildStudio: return "hammer.fill"
         }
     }
 }
@@ -136,7 +144,10 @@ struct WorldToolsMenu: View {
     /// when `rlvaEnabled`; Inspect 3D only when
     /// `developerMode && !diagnosticPickMode`.
     var visibleItems: [WorldToolsMenuItem] {
-        var items: [WorldToolsMenuItem] = [.photo, .gestures, .search, .camera, .quickTouch]
+        var items: [WorldToolsMenuItem] = [.photo]
+        if cockpit.canOpenEepEditor { items.append(.eepEditor) }
+        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch])
+        if cockpit.buildStudioAvailable { items.append(.buildStudio) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         return items
@@ -163,6 +174,7 @@ struct WorldToolsMenu: View {
                 }
             }
         }
+        .linkpointFont(.body)
         .accessibilityIdentifier("world_tools_drawer")
     }
 

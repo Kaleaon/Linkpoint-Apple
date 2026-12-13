@@ -413,6 +413,21 @@ enum LocalRegionStatus: Equatable {
     case starting
     case hosting(loginURL: String, shareable: Bool, inviteCode: String?)
     case failed(message: String)
+
+    var isHosting: Bool {
+        if case .hosting = self { return true }
+        return false
+    }
+
+    var activeLoginURL: String? {
+        if case .hosting(let loginURL, _, _) = self { return loginURL }
+        return nil
+    }
+
+    var activeInviteCode: String? {
+        if case .hosting(_, true, let inviteCode) = self { return inviteCode }
+        return nil
+    }
 }
 
 /// The persisted hosting settings (Android `Prefs`
@@ -427,9 +442,11 @@ struct LocalRegionSettings {
     private static let inviteAccount = "invite"
 
     private let defaults: UserDefaults
+    private let keychain: KeychainStore
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .shared) {
         self.defaults = defaults
+        self.keychain = keychain
     }
 
     var enabled: Bool {
@@ -448,13 +465,13 @@ struct LocalRegionSettings {
     /// Visitors enter it as the login password; anyone who
     /// knows it can choose a resident name.
     var inviteCode: String {
-        if let existing = KeychainStore.read(service: Self.inviteService, account: Self.inviteAccount),
-           !existing.isEmpty {
-            return existing
+        keychain.readOrCreate(
+            service: Self.inviteService,
+            account: Self.inviteAccount,
+            acceptExisting: { !$0.isEmpty }
+        ) {
+            Self.generateInviteCode()
         }
-        let generated = Self.generateInviteCode()
-        KeychainStore.write(generated, service: Self.inviteService, account: Self.inviteAccount)
-        return generated
     }
 
     /// An 8-digit zero-padded code from the caller's RNG

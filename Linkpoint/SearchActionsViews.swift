@@ -34,6 +34,7 @@ struct GridSearchGroupModalView: View {
     let onActivateTag: () -> Void
     let onGroupChat: () -> Void
     let onDismiss: () -> Void
+    var statusMessage: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -44,10 +45,18 @@ struct GridSearchGroupModalView: View {
                     profile, isMember: isMember) {
                     feeBanner
                 }
+                if let statusMessage, !statusMessage.isEmpty {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Status: \(statusMessage)")
+                }
                 Spacer(minLength: 0)
                 actionRow
             }
             .padding(16)
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
             .frame(maxHeight: SearchActionsPolicy
                 .groupModalScrollMaxHeightPt + 160)
             .navigationTitle(SearchActionsPolicy.groupTitle(profile))
@@ -77,11 +86,11 @@ struct GridSearchGroupModalView: View {
                     .insigniaContentDescription(profile))
             VStack(alignment: .leading, spacing: 2) {
                 Text(SearchActionsPolicy.memberTitleLine(profile))
-                    .font(.body)
+                    .linkpointFont(.body)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(SearchActionsPolicy.rolesLine(profile))
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -98,12 +107,13 @@ struct GridSearchGroupModalView: View {
     private var charterSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(SearchActionsPolicy.charterHeading)
-                .font(.caption.weight(.semibold))
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
             Text(SearchActionsPolicy.charterText(profile))
-                .font(.body)
+                .linkpointFont(.body)
             Text(SearchActionsPolicy.groupSubtitle(profile))
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
         }
     }
@@ -111,7 +121,7 @@ struct GridSearchGroupModalView: View {
     private var feeBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle.fill")
-                .font(.system(size: SearchActionsPolicy
+                .linkpointFont(CGFloat(SearchActionsPolicy
                     .feeBannerIconSizePt))
                 .foregroundStyle(
                     SearchActionsPolicy.feeBannerTint(
@@ -121,7 +131,7 @@ struct GridSearchGroupModalView: View {
             Text(SearchActionsPolicy.feeBannerText(
                 profile,
                 needsFeeConfirmation: needsFeeConfirmation))
-                .font(.subheadline)
+                .linkpointFont(.subheadline)
                 .foregroundStyle(needsFeeConfirmation
                     ? Color.orange : Color.secondary)
         }

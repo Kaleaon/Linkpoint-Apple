@@ -368,7 +368,10 @@ enum MotionTickResult: Equatable {
 /// persists the values in this store + pushes them to the core
 /// once per login (the U-67 push pattern: once, always, even
 /// when default).
-enum MotionInterpolationStore {
+enum MotionInterpolationStore: AccountSingleFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "motion"
 
     /// The file name inside the account directory. The format
     /// version lives inside the file (`#
@@ -389,37 +392,6 @@ enum MotionInterpolationStore {
     static let phaseOutKey = "phase_out"
     static let regionCrossingTimeKey = "region_crossing_time"
 
-    /// The account's motion directory:
-    /// Application Support/linkpoint/motion/<grid>_<name>/.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("motion", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        settingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
-    }
-
-    /// True when the account has a settings file on disk. In M2
-    /// this is always false — no file is ever written — and the
-    /// view never calls it to justify a control.
-    static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
-    }
-
     /// Load the account's settings file, or nil when there is no
     /// file (the bridge then uses the shipped defaults). A file
     /// that cannot be decoded as UTF-8, or whose values are
@@ -427,8 +399,7 @@ enum MotionInterpolationStore {
     /// defaults — a bad file can never silently turn motion
     /// smoothing off or stretch the cap.
     static func load(gridKey: String, name: String) -> MotionInterpolationSettings? {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let text = fileStore.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
             return nil
         }
         return settings(from: text)
@@ -487,27 +458,6 @@ enum MotionInterpolationStore {
     /// save landed. M2 NOTE: no caller — see the enum header.
     @discardableResult
     static func save(_ settings: MotionInterpolationSettings, gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let directory = settingsDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try serialize(settings).write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive, anything
-    /// else (including `/` and `\`) becomes `_`. This is what stops
-    /// a grid key or avatar name like `../../x` from escaping the
-    /// account directory.
-    static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        fileStore.saveString(serialize(settings), fileName: fileName, gridKey: gridKey, name: name)
     }
 }

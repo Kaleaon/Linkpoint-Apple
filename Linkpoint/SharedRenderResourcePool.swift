@@ -382,14 +382,13 @@ final class SharedRenderResourcePool {
     private(set) var maxTexturePoolBytes: Int64
     private(set) var maxGeometryPoolBytes: Int64
 
-    /// LRU order: least-recently-used first. Access-ordered by
-    /// moving the touched key to the end (Android `LinkedHashMap`
-    /// access-order).
-    private var textureOrder: [UUID] = []
+    /// LRU order: least-recently-used first. Access-ordered in O(1)
+    /// via `IndexedLRU` (Android `LinkedHashMap` access-order).
+    private var textureOrder = IndexedLRU<UUID>()
     private var textureEntries: [UUID: SharedTextureEntry] = [:]
     private var _texturePoolBytes: Int64 = 0
 
-    private var geometryOrder: [SharedGeometryKey] = []
+    private var geometryOrder = IndexedLRU<SharedGeometryKey>()
     private var geometryEntries: [SharedGeometryKey: SharedGeometryEntry] = [:]
     private var _geometryPoolBytes: Int64 = 0
 
@@ -534,10 +533,9 @@ final class SharedRenderResourcePool {
         if let existing = textureEntries[id] {
             _texturePoolBytes = max(
                 _texturePoolBytes - existing.totalBytes, 0)
-            textureOrder.removeAll { $0 == id }
         }
         textureEntries[id] = candidate
-        textureOrder.append(id)
+        textureOrder.insertOrTouch(id)
         _texturePoolBytes += entryBytes
         evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey: id)
         return candidate
@@ -680,14 +678,14 @@ final class SharedRenderResourcePool {
                 return candidate
             }
             geometryEntries[key] = minimal
-            geometryOrder.append(key)
+            geometryOrder.insertOrTouch(key)
             _geometryPoolBytes += minimal.totalBytes
             evictGeometryToBudgetLocked(
                 maxGeometryPoolBytes, protectKey: key)
             return minimal
         }
         geometryEntries[key] = candidate
-        geometryOrder.append(key)
+        geometryOrder.insertOrTouch(key)
         _geometryPoolBytes += candidate.totalBytes
         evictGeometryToBudgetLocked(maxGeometryPoolBytes, protectKey: key)
         return candidate
@@ -809,31 +807,27 @@ final class SharedRenderResourcePool {
     // MARK: - LRU helpers (lock held by callers)
 
     private func touchTextureLocked(_ id: UUID) {
-        textureOrder.removeAll { $0 == id }
-        textureOrder.append(id)
+        textureOrder.insertOrTouch(id)
     }
 
     private func touchGeometryLocked(_ key: SharedGeometryKey) {
-        geometryOrder.removeAll { $0 == key }
-        geometryOrder.append(key)
+        geometryOrder.insertOrTouch(key)
     }
 
     private func evictTexturesToBudgetLocked(
         _ targetBytes: Int64, protectKey: UUID? = nil
     ) {
         guard _texturePoolBytes > targetBytes else { return }
-        var i = 0
-        while i < textureOrder.count && _texturePoolBytes > targetBytes {
-            let key = textureOrder[i]
+        textureOrder.evictOldest { key in
+            guard _texturePoolBytes > targetBytes else { return .stop }
             if key == protectKey {
-                i += 1
-                continue
+                return .skip
             }
             if let entry = textureEntries.removeValue(forKey: key) {
                 _texturePoolBytes = max(
                     _texturePoolBytes - entry.totalBytes, 0)
             }
-            textureOrder.remove(at: i)
+            return .remove
         }
     }
 
@@ -841,18 +835,16 @@ final class SharedRenderResourcePool {
         _ targetBytes: Int64, protectKey: SharedGeometryKey? = nil
     ) {
         guard _geometryPoolBytes > targetBytes else { return }
-        var i = 0
-        while i < geometryOrder.count && _geometryPoolBytes > targetBytes {
-            let key = geometryOrder[i]
+        geometryOrder.evictOldest { key in
+            guard _geometryPoolBytes > targetBytes else { return .stop }
             if key == protectKey {
-                i += 1
-                continue
+                return .skip
             }
             if let entry = geometryEntries.removeValue(forKey: key) {
                 _geometryPoolBytes = max(
                     _geometryPoolBytes - entry.totalBytes, 0)
             }
-            geometryOrder.remove(at: i)
+            return .remove
         }
     }
 

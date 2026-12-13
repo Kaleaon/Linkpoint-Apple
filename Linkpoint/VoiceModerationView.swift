@@ -58,11 +58,21 @@ import SwiftUI
 /// moderation menu + self-mute banner + voice-processing settings.
 /// Presented from ConnectedView ("Voice moderation").
 struct VoiceModerationView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 // Self-mute banner (VoiceEvent.SelfModeratorMuted):
                 // a moderator muted / unmuted the LOCAL user. The
@@ -70,14 +80,13 @@ struct VoiceModerationView: View {
                 // re-enables it on unmute — the user presses
                 // push-to-talk again. The banner carries NO moderator
                 // name (O-B8.12-7 — the event carries only the bool).
-                if let notice = bridge.selfModeratorMutedNotice {
+                if let notice = voiceStore.selfModeratorMutedNotice {
                     Section {
                         HStack(alignment: .top) {
-                            Text(notice)
-                                .font(.callout)
+                            AccessibleStatusBanner(notice, role: .warning, font: .callout)
                             Spacer()
                             Button("Dismiss") {
-                                bridge.dismissSelfModeratorMuteNotice()
+                                voiceStore.dismissSelfModeratorMuteNotice()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -85,19 +94,88 @@ struct VoiceModerationView: View {
                     }
                 }
 
-                Section("Nearby voice") {
-                    if bridge.voiceParticipants.isEmpty {
+                Section {
+                    Text(voiceStore.voiceSessionState.statusText)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
+                        Text(failure)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                    HStack(spacing: 12) {
+                        if voiceStore.voiceSessionState.isActive {
+                            Button("Leave voice") {
+                                voiceStore.leaveVoice()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice_sheet_leave_button")
+                        } else {
+                            Button("Join spatial voice") {
+                                voiceStore.joinSpatialVoice()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!voiceStore.voiceAvailability.permitsJoin)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice_sheet_join_button")
+                        }
+                        Button(voiceStore.microphoneMuted ? "Unmute mic" : "Mute mic") {
+                            voiceStore.toggleMicrophoneMute()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("voice_sheet_mute_button")
+                    }
+                    Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                        .linkpointFont(16, weight: .medium)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                        )
+                        .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    if !voiceStore.isPushToTalkActive {
+                                        voiceStore.setPushToTalk(true)
+                                    }
+                                }
+                                .onEnded { _ in
+                                    voiceStore.setPushToTalk(false)
+                                }
+                        )
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("Push to talk")
+                        .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
+                        .accessibilityIdentifier("voice_sheet_ptt_button")
+                } header: {
+                    Text("Spatial voice")
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    if voiceStore.voiceParticipants.isEmpty {
                         Text("No one is in voice range.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
-                        Text("Join spatial voice to see nearby participants in this region.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            voiceStore.voiceSessionState.isConnected
+                                ? "Connected to spatial voice — nearby speakers appear here as they join."
+                                : "Join spatial voice above to connect and talk with nearby avatars."
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
                     } else {
-                        ForEach(bridge.voiceParticipants) { row in
+                        ForEach(voiceStore.voiceParticipants) { row in
                             VoiceParticipantRowView(row: row)
                         }
                     }
+                } header: {
+                    Text("Nearby voice")
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 // Voice-processing settings (U-62, the "AI noise
@@ -106,46 +184,27 @@ struct VoiceModerationView: View {
                 // Stored per account, applied at join and on update.
                 // The APM itself is the engine's (U-32) — these
                 // controls set the stored values, they do not run DSP.
-                Section("Voice processing") {
-                    // Mirror cycle 90 (PR #12): the trunk's voice
-                    // switches are ThemedSwitchRow — one merged
-                    // Role.Switch stop, >= 48dp. The iOS rows are
-                    // the native-Toggle equivalent (44pt floor,
-                    // combined label + value).
-                    AccessibleSwitchRow(title: "Echo cancellation", isOn: Binding(
-                        get: { bridge.voiceProcessingSettings.echoCancellation },
-                        set: { bridge.setEchoCancellation($0) }
-                    ))
-                    AccessibleSwitchRow(title: "Automatic gain control", isOn: Binding(
-                        get: { bridge.voiceProcessingSettings.automaticGainControl },
-                        set: { bridge.setAutomaticGainControl($0) }
-                    ))
-                    Stepper(
-                        "Noise suppression: \(bridge.voiceProcessingSettings.noiseSuppressionName)",
-                        value: Binding(
-                            get: { bridge.voiceProcessingSettings.noiseSuppressionLevel },
-                            set: { bridge.setNoiseSuppressionLevel($0) }
-                        ),
-                        in: VoiceProcessingSettingsValue.nsNone...VoiceProcessingSettingsValue.nsVeryHigh
-                    )
-                    Text("Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                VoiceProcessingSectionView(
+                    footerText: "Viewer defaults: on, on, Very High. The audio processing itself is the voice engine's (Apple VoiceProcessingIO) — these settings are stored per account and applied when voice joins and when they change."
+                )
 
                 // Status line (D-VMM-7): the last moderation
                 // action's report — success or failure reason.
-                if let status = bridge.voiceModerationStatus {
+                if let status = voiceStore.voiceModerationStatus {
                     Section {
-                        Text(status)
-                            .font(.callout)
+                        AccessibleStatusBanner(status, role: .status, font: .callout)
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
             .navigationTitle("Voice moderation")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -153,95 +212,7 @@ struct VoiceModerationView: View {
                 // menu open — re-read the context and the
                 // participant list now that the sheet is on screen
                 // (group powers may have populated since login).
-                bridge.refreshModerationContext()
-                bridge.refreshVoiceParticipants()
+                voiceStore.refreshModerationContext()
             }
-        }
-    }
-}
-
-/// One Nearby-voice participant row: name, speaking indicator,
-/// level meter readout, the "muted" tag (unattributed — K3), the
-/// personal-mute button (separate affordance, D-VMM-5), and the
-/// moderation context menu (hidden when not a moderator, D-VMM-3).
-private struct VoiceParticipantRowView: View {
-    @EnvironmentObject private var bridge: SessionBridge
-    let row: VoiceParticipantRow
-
-    /// The row's trust rank for the menu header — display-only.
-    /// `ageDays` is nil until a profile fetch lands (follow-up):
-    /// unknown age never promotes above Visitor on its own.
-    private var rankLabel: String {
-        bridge.trustRankLabel(for: row.id)
-    }
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.displayName)
-                    .font(.body)
-                HStack(spacing: 8) {
-                    if let speaking = row.speakingText {
-                        Text(speaking)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("Level \(row.levelPercent)%")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let muted = row.mutedTag {
-                        Text(muted)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Spacer()
-            // Personal mute (D-VMM-5): separate row buttons, never
-            // inside "Moderation options". They send the SLData `"m"`
-            // frame (local only) via `setPeerMuted` — they are NOT
-            // moderator actions and share no label with one. They
-            // are plain buttons, not a toggle: the `muted` flag
-            // conflates moderator mute with the personal-mute echo
-            // (K3), so no on/off state can be read back honestly —
-            // both directions are always offered, the D-VMM-4
-            // no-toggle rule applied to the personal affordance.
-            Button("Mute for me only") {
-                bridge.setPeerMuted(agentId: row.id, muted: true)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            Button("Unmute for me") {
-                bridge.setPeerMuted(agentId: row.id, muted: false)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-        // The moderation context menu (long-press on iOS): the
-        // "Moderation options" submenu is present ONLY when the
-        // local user is a moderator right now (D-VMM-3) — otherwise
-        // the row has no context menu at all. All four verbs are
-        // always offered when shown (D-VMM-4); the header names the
-        // avatar and its trust rank (display-only).
-        .contextMenu {
-            if bridge.isVoiceModerator {
-                Menu("Moderation options") {
-                    Text("\(row.displayName) — \(rankLabel)")
-                    Button("Mute voice") {
-                        bridge.moderateMute(agentId: row.id, displayName: row.displayName)
-                    }
-                    Button("Unmute voice") {
-                        bridge.moderateUnmute(agentId: row.id, displayName: row.displayName)
-                    }
-                    Divider()
-                    Button("Mute all voices") {
-                        bridge.moderateMuteAll()
-                    }
-                    Button("Unmute all voices") {
-                        bridge.moderateUnmuteAll()
-                    }
-                }
-            }
-        }
     }
 }

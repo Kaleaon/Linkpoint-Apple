@@ -413,25 +413,16 @@ enum LanguagePushResult: Equatable {
     case failed
 }
 
-/// `{name}` substitution, shell-side (D-LANG-9, mirror cycle
-/// 27): the core's `lp_language_string` renders placeholders
-/// INTACT and the shell substitutes them at render time
-/// (D-U63-C6). Five catalogue keys carry a `{name}` today
-/// (`camera.preset.not_found`, `friends.is_online`,
-/// `groups.member_joined`, `inventory.offer_received`,
-/// `teleport.offer_received`) — their values pass through the
-/// xcstrings catalogue untouched, and whatever renders one
-/// calls this. Only `{name}` is substituted: an unknown
-/// variable stays literal, never blank, never dropped. The
-/// Language section's own copy contains no `{name}` — its
-/// status line is composed in Swift, not from a catalogue
-/// template — so the section never shows an unsubstituted
-/// placeholder. No caller in this chunk renders one of the
-/// five keys yet (O-U63-5, the 20-key surface gap); the
-/// helper is the render-time utility those consumers call,
-/// pinned by the cycle-27 vectors.
-extension String {
-    func substitutingName(_ name: String) -> String {
-        replacingOccurrences(of: "{name}", with: name)
-    }
-}
+/// Catalog placeholder substitution, shell-side (D-LANG-9,
+/// extended for all catalog tokens in `AppLocalization.swift`):
+/// the core's `lp_language_string` renders placeholders INTACT
+/// and the shell substitutes `{name}`, `{reason}`, `{status}`,
+/// `{destination}`, `{state}`, `{amount}`, and `{target}` at
+/// render time via `String.substitutingPlaceholders(_:)` and
+/// the typed `substitutingName(_:)` / `substitutingReason(_:)` /
+/// `substitutingStatus(_:)` / `substitutingDestination(_:)` /
+/// `substitutingState(_:)` / `substitutingAmount(_:)` /
+/// `substitutingTarget(_:)` helpers defined in
+/// `Linkpoint/AppLocalization.swift` (pure Swift / `LinkpointCore`
+/// so unit tests verify every placeholder rule under `swift test`).
+/// Unknown variables stay literal — never blank, never dropped.

@@ -36,7 +36,7 @@ import linkpoint_base
 
 /// The shell's animesh preferences: the same four fields as the
 /// base `AnimeshSettings`, in Swift types, persisted per account.
-struct AnimeshPreferences: Codable, Equatable {
+struct AnimeshPreferences: Codable, Equatable, AccountJSONPreferences {
     var allowLeftClick: Bool
     var maxLegalOffset: Float
     var maxLegalSize: Float
@@ -83,29 +83,5 @@ struct AnimeshPreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    /// One key per account: the grid key and the avatar name the
-    /// bridge logged in with. No password or token ever lives here.
-    static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.animesh.\(gridKey):\(name)"
-    }
-
-    /// Load the stored preferences for an account, or the viewer
-    /// defaults when nothing was ever stored.
-    static func load(gridKey: String, name: String) -> AnimeshPreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(AnimeshPreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: key)
-    }
+    static let prefsDomain = "animesh"
 }

@@ -34,7 +34,9 @@ import SwiftUI
 /// The in-world saved-accounts sheet: the Alt Switcher.
 /// Presented from the connected view's "Saved accounts" button.
 struct SavedAccountsSheet: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     /// The Presence settings sheet (mirror cycle 343, Android
@@ -44,7 +46,16 @@ struct SavedAccountsSheet: View {
     @State private var showingPresenceSettings = false
 
     var body: some View {
-        NavigationStack {
+        if embeddedInNavigationStack {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             // Mirror cycle 343: the presence half of Android's
             // AltAccountSwitcherDialog sits above the saved
             // accounts list — status quick-picker + Auto-Reply
@@ -55,28 +66,28 @@ struct SavedAccountsSheet: View {
                 AltSwitcherPresenceSection(onOpenSettings: { showingPresenceSettings = true })
                 Divider()
                 Group {
-                if bridge.savedProfiles.isEmpty {
+                if lifecycleStore.savedProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Sign in with Remember checked to add accounts here for quick switching.")
-                            .font(.body)
+                            .linkpointFont(.body)
                             .foregroundStyle(.secondary)
                         Text("Switching opens the login form pre-filled for that account — iOS stores no password, so sign-in always asks for it.")
-                            .font(.callout)
+                            .linkpointFont(.callout)
                             .foregroundStyle(.secondary)
                     }
                     .padding()
                 } else {
-                    List(bridge.savedProfiles, id: \.label) { profile in
+                    List(lifecycleStore.savedProfiles, id: \.label) { profile in
                         SavedAccountRow(
                             profile: profile,
                             gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
                             isActive: isActive(profile),
                             onSwitch: {
                                 dismiss()
-                                bridge.switchToSavedAccount(profile)
+                                lifecycleStore.switchToSavedAccount(profile)
                             },
                             onRemove: {
-                                bridge.removeSavedAccount(profile)
+                                lifecycleStore.removeSavedAccount(profile)
                             }
                         )
                     }
@@ -86,18 +97,20 @@ struct SavedAccountsSheet: View {
             }
             // Mirror cycle 343: the sheet now carries both halves
             // of Android's "Presence & Switch Alt" dialog.
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Presence & Saved Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $showingPresenceSettings) {
-                PresenceSettingsView(config: bridge.presenceConfig)
-                    .environmentObject(bridge)
+                PresenceSettingsView(config: socialChatStore.presenceConfig)
             }
-        }
     }
 
     /// Android's `isActive` rule (PresenceAndLogsUi.kt): the
@@ -105,8 +118,8 @@ struct SavedAccountsSheet: View {
     /// bridge's `lastGridKey` is set at login; the display
     /// name is the connected session's full name.
     private func isActive(_ profile: LoginProfile) -> Bool {
-        profile.gridKey.lowercased() == bridge.lastGridKey.lowercased()
-            && profile.name.lowercased() == (bridge.signedInDisplayName ?? "").lowercased()
+        profile.gridKey.lowercased() == lifecycleStore.lastGridKey.lowercased()
+            && profile.name.lowercased() == (lifecycleStore.signedInDisplayName ?? "").lowercased()
     }
 }
 
@@ -125,10 +138,10 @@ private struct SavedAccountRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(profile.name) · \(gridLabel)")
-                    .font(.body)
+                    .linkpointFont(.body)
                 if isActive {
                     Text("Active")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }

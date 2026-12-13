@@ -40,7 +40,7 @@ import UIKit
 /// before one exists (the console can edit while disconnected — it
 /// just cannot run until login).
 struct MacroConsoleView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var scriptText: String = ""
@@ -50,6 +50,9 @@ struct MacroConsoleView: View {
     @State private var isRunning = false
     @State private var scriptLoaded = false
     @State private var saveNote: String = ""
+    @State private var saveFailed = false
+    @State private var lastRunStatus: String?
+    @State private var lastRunError: String?
     @State private var settings: MacroPreferences = .default
 
     var body: some View {
@@ -57,10 +60,10 @@ struct MacroConsoleView: View {
             Form {
                 Section {
                     TextEditor(text: $scriptText)
-                        .font(.system(.body, design: .monospaced))
+                        .linkpointFont(.body, design: .monospaced)
                         .frame(minHeight: 180)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .accessibilityLabel("Automation script editor")
                     HStack {
                         Button("Save script") {
@@ -69,10 +72,13 @@ struct MacroConsoleView: View {
                         .buttonStyle(.bordered)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         Spacer()
-                        Text(saveNote)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(saveNote)
+                        if !saveNote.isEmpty {
+                            AccessibleStatusBanner(
+                                saveNote,
+                                role: saveFailed ? .error : .status,
+                                font: .caption
+                            )
+                        }
                     }
                     Button {
                         runScript()
@@ -84,8 +90,11 @@ struct MacroConsoleView: View {
                     .controlSize(.large)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(isRunning || scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if isRunning {
+                        AccessibleLoadingRow("Running script…", font: .caption)
+                    }
                     Text("Runs once, as the automation-script file (LOCAL_FILE). The script also runs once at login when a file is saved.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Automation script")
@@ -95,8 +104,8 @@ struct MacroConsoleView: View {
                 Section {
                     HStack {
                         TextField("/lua say \"Hello\"", text: $commandLine)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .accessibilityLabel("Single macro command")
                         Button("Run") {
@@ -106,9 +115,10 @@ struct MacroConsoleView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Run single command")
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityHint("Runs the entered macro command")
                     }
                     Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("One command")
@@ -118,18 +128,20 @@ struct MacroConsoleView: View {
                 Section {
                     if outputLines.isEmpty {
                         Text("Nothing run yet. `print` lines, the outcome, and errors with line numbers appear here.")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(outputLines.indices, id: \.self) { index in
                             Text(outputLines[index])
-                                .font(.system(.body, design: .monospaced))
+                                .linkpointFont(.body, design: .monospaced)
                                 .textSelection(.enabled)
                         }
                     }
                     if !outputLines.isEmpty {
                         Button("Clear output", role: .destructive) {
                             outputLines = []
+                            lastRunStatus = nil
+                            lastRunError = nil
                         }
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
@@ -137,20 +149,21 @@ struct MacroConsoleView: View {
                     Text("Output")
                         .accessibilityAddTraits(.isHeader)
                 }
-                .linkpointPoliteStatus(outputLines.last)
+                .linkpointPoliteStatus(lastRunStatus)
+                .linkpointAssertiveAlert(lastRunError)
 
                 Section {
                     if callbacks.isEmpty {
                         Text("No `on chat` / `on im` callbacks registered. Register one from a script or a command line — the core fires it for inbound chat/IM only (never outbound, SYSTEM, or history rows).")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(callbacks) { callback in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("on \(callback.kind) \(callback.fromText) → \(callback.commandWord)")
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                 Text("Registered by \(callback.sourceText)")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
@@ -162,6 +175,7 @@ struct MacroConsoleView: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityLabel("Refresh callbacks")
+                    .accessibilityHint("Refreshes the list of registered callbacks")
                 } header: {
                     Text("Callbacks")
                         .accessibilityAddTraits(.isHeader)
@@ -169,13 +183,13 @@ struct MacroConsoleView: View {
 
                 Section {
                     TextField("Command prefix", text: $settings.commandPrefix)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Command prefix")
                     TextField("Script file name", text: $settings.automationScriptName)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("Script file name")
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
@@ -188,21 +202,21 @@ struct MacroConsoleView: View {
                             : "OFF is the safe default: another resident's object cannot drive your viewer. LSL lines are refused while this is off."
                     )
                     TextField("LSL prefix", text: $settings.lslCommandPrefix)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel("LSL command prefix")
                     Button("Save settings") {
-                        bridge.updateMacroPreferences(settings.clamped())
-                        settings = bridge.macroPreferences
+                        socialChatStore.updateMacroPreferences(settings.clamped())
+                        settings = socialChatStore.macroPreferences
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     Text("Enforcement: no RLVa gate exists yet — macros run with AllowAll until U-42 lands. Every macro action still goes through the same enforcement point as the equivalent manual action, so the gate will apply automatically when it exists.")
-                        .font(.caption)
+                        .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Text("Settings file (core format): \(settings.coreFormatText)")
-                        .font(.system(.caption, design: .monospaced))
+                        .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
@@ -210,6 +224,8 @@ struct MacroConsoleView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("/lua console")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -223,13 +239,13 @@ struct MacroConsoleView: View {
         }
         .presentationDetents([.medium, .large])
         .onAppear {
-            settings = bridge.macroPreferences
+            settings = socialChatStore.macroPreferences
             loadScript()
             refreshCallbacks()
             // A script that ran at login leaves its result in the
             // bridge; show it once, then it is consumed (a second
             // opening never shows the same run twice).
-            if let loginRun = bridge.consumeAutomationScriptResult() {
+            if let loginRun = socialChatStore.consumeAutomationScriptResult() {
                 outputLines.append("— automation script ran at login —")
                 appendSummary(loginRun)
             }
@@ -241,18 +257,21 @@ struct MacroConsoleView: View {
     private func loadScript() {
         guard !scriptLoaded else { return }
         scriptLoaded = true
-        if let saved = bridge.loadAutomationScriptText() {
+        if let saved = socialChatStore.loadAutomationScriptText() {
             scriptText = saved
         } else {
             scriptText = MacroScriptStore.starterScript
+            saveFailed = false
             saveNote = "No saved script yet — showing the starter."
         }
     }
 
     private func saveScript() {
-        if bridge.saveAutomationScriptText(scriptText) {
+        if socialChatStore.saveAutomationScriptText(scriptText) {
+            saveFailed = false
             saveNote = "Saved."
         } else {
+            saveFailed = true
             saveNote = "Save failed — not logged in, or storage unavailable."
         }
     }
@@ -263,7 +282,7 @@ struct MacroConsoleView: View {
         guard !isRunning else { return }
         isRunning = true
         outputLines.append("— running automation script (\(settings.automationScriptName)) —")
-        bridge.runAutomationScriptText(scriptText) { summary in
+        socialChatStore.runAutomationScriptText(scriptText) { summary in
             appendSummary(summary)
             refreshCallbacks()
             isRunning = false
@@ -275,7 +294,7 @@ struct MacroConsoleView: View {
         isRunning = true
         let line = commandLine
         outputLines.append("› \(line)")
-        bridge.runConsoleCommand(line: line) { summary in
+        socialChatStore.runConsoleCommand(line: line) { summary in
             appendSummary(summary)
             refreshCallbacks()
             isRunning = false
@@ -294,11 +313,16 @@ struct MacroConsoleView: View {
         outputLines.append("— \(summary.outcomeText) (\(summary.stepsUsed) steps) —")
         if let error = summary.errorText {
             outputLines.append("Error: \(error)")
+            lastRunError = "Error: \(error)"
+            lastRunStatus = nil
+        } else {
+            lastRunStatus = "\(summary.outcomeText) (\(summary.stepsUsed) steps)"
+            lastRunError = nil
         }
     }
 
     private func refreshCallbacks() {
-        callbacks = bridge.registeredMacroCallbacks()
+        callbacks = socialChatStore.registeredMacroCallbacks()
     }
 
     private func dismissKeyboard() {

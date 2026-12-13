@@ -2,7 +2,11 @@
 // FilamentUploadGradingPolicy. Apple proof pending (no Xcode here).
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class FilamentUploadGradingPolicyTests: XCTestCase {
     typealias P = FilamentUploadGradingPolicy

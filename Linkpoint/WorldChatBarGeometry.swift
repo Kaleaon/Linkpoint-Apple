@@ -122,7 +122,7 @@ enum WorldChatBarGeometry {
     /// (topStart/bottomStart 20, topEnd/bottomEnd 10).
     static func barCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
         switch navChrome {
-        case .topPivot:
+        case .topPivot, .winampClassic, .win95Classic:
             return .rectangle
         case .lcarsSplitFrame:
             return ChromeCornerRadii(topLeading: 20, topTrailing: 10, bottomLeading: 20, bottomTrailing: 10)
@@ -134,9 +134,9 @@ enum WorldChatBarGeometry {
             return .uniform(6)
         case .orbitalHud, .liquidGlass:
             return .pill
-        case .compactDock:
+        case .compactDock, .pspXmb:
             return .uniform(pack.cornerMedium)
-        case .bottomDock, .m3Expressive:
+        case .bottomDock, .m3Expressive, .frutigerAero, .macAqua:
             return .uniform(pack.cornerLarge)
         }
     }

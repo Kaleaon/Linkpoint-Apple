@@ -1,6 +1,6 @@
 # AGENTS.md — Contributor & Coding Agent Guide
 
-This repository uses versioned Git hooks, `.editorconfig`, and a strict local CI parity script so pure-Swift compile errors, unit-test failures, and shell syntax errors are caught locally before reaching `main` or breaking `.github/workflows/appetize.yml`.
+This repository uses versioned Git hooks, `.editorconfig`, CI lint workflows, and a strict local CI parity script so pure-Swift compile errors, unit-test failures, and shell/workflow defects are caught locally before reaching `main` or breaking `.github/workflows/appetize.yml`.
 
 ## 1. One-Command Local Hook Setup
 
@@ -16,6 +16,26 @@ This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scr
 - **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (`sh -n`, whitespace/conflict-marker checks, `swift build`, and `swift test`).
 
 ## 2. Exact Local CI Parity Commands
+
+### Shell & Workflow Lint Checks (Linux & macOS)
+
+Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh` or `.github/workflows/*.yml`:
+
+```sh
+# 1. Shell syntax check (respecting each script's shebang)
+for script in scripts/*.sh; do
+  case "$(head -n 1 "$script")" in
+    *bash*) bash -n "$script" ;;
+    *) sh -n "$script" ;;
+  esac
+done
+
+# 2. ShellCheck (strict warning threshold, respecting each script's shebang)
+shellcheck -S warning scripts/*.sh
+
+# 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
+actionlint -shellcheck shellcheck
+```
 
 ### Cross-platform SwiftPM checks (Linux & macOS)
 
@@ -69,6 +89,8 @@ xcodebuild test \
 
 - Follow `.editorconfig` at the repository root: UTF-8 encoding, LF line endings, final newline, no trailing whitespace, 4-space indentation for `.swift` files, and 2-space indentation for `.yml`, `.yaml`, `.sh`, and `.githooks/*` files.
 - All repository scripts and hooks must use POSIX `#!/bin/sh` with strict mode (`set -eu`, plus `set -o pipefail` when supported) so they run cleanly on both Linux VMs and macOS runners without Python, Homebrew, or third-party hook managers.
+- Quote variable expansions and use POSIX flags (for example, `head -n 40` instead of `head -40`).
+- Avoid fragile `find | head -1` pipelines without verifying match counts and file existence.
 
 ## 5. Non-Negotiable Guardrails
 

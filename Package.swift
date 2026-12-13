@@ -33,12 +33,19 @@
 // ChatLogHistoryView / SavedAccountsSheet (SessionBridge +
 // navigationBarTitleDisplayMode), ClientAoSettings
 // (navigationBarTitleDisplayMode + textInputAutocapitalization),
-// InventoryShoppingToolsViews (import UIKit), weather_precip.mat
-// (unhandled resource). Audit: no SwiftPM-included file or test
+// InventoryShoppingToolsViews (import UIKit), Materials/ (Metal .filamat
+// bundles, cycle 466; canonical .mat sources live in materials/). Audit: no SwiftPM-included file or test
 // references their types (only excluded app files do). Files whose
 // types ARE referenced by included files/tests were guarded in-source
 // with #if canImport(UIKit) instead of excluded: ClientAoSessionAdapter,
 // PresenceViews, QuickPrefsViews, WorldDrawerMounts, WorldMovementPad.
+//
+// NOTE (Build Studio & Inventory Asset Picker): BuildStudioTextureLogic.swift
+// stays INCLUDED in LinkpointCore for `swift test`, while BuildStudioSheetView.swift
+// and InventoryAssetPickerSheetView.swift are excluded because they use
+// `#if canImport(UIKit)`-gated accessibility modifiers from AccessibleControls.swift
+// (`.linkpointPoliteStatus`, `.linkpointHeading`). Both SwiftUI view files remain
+// registered in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` for the iOS app target.
 
 import PackageDescription
 
@@ -63,7 +70,6 @@ let package = Package(
                 "Info.plist",
                 "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
-                "AccessibilitySettings.swift",
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",
                 "AccountCreationView.swift",
@@ -74,23 +80,36 @@ let package = Package(
                 "AssetStreamingView.swift",
                 "AssetUploadViews.swift",
                 "AvAudioSessionCoordinator.swift",
+                "BackgroundSessionSettingsView.swift",
+                "BuildStudioSheetView.swift",
+                "CalendarEventComposerView.swift",
                 "CameraView.swift",
                 "ChatComposer.swift",
                 "ChatLogHistoryView.swift",
-                "ChatModernisation.swift",
+                "ChatScreenView.swift",
                 "ClientAoSettings.swift",
                 "CmdLinePreferences.swift",
+                "ContactsView.swift",
+                "DeveloperSettingsView.swift",
                 "DiagnosticsViews.swift",
                 "DiagnosticsSummary.swift",
                 "DirectorViews.swift",
                 "DockedLayoutSettingsView.swift",
+                "DockedPanelHostViews.swift",
                 "DockedSessionWindow.swift",
-                "GameControllerInputBridge.swift",
+                "DockedTierOnePanels.swift",
+                "EepEditorDrawerView.swift",
+                "FilamentMetalBridge.h",
+                "FilamentMetalBridge.mm",
+                "FriendsScreenView.swift",
+                "FriendsView.swift",
                 "GamepadMappingView.swift",
                 "GesturesSheet.swift",
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
+                "GridSearchView.swift",
                 "GroupChatView.swift",
+                "InventoryAssetPickerSheetView.swift",
                 "InventoryShoppingToolsViews.swift",
                 "ShoppingSheetsViews.swift",
                 "SearchActionsViews.swift",
@@ -98,7 +117,9 @@ let package = Package(
                 "IosWebRtcVoiceEngine.swift",
                 "LanguagePreference.swift",
                 "LanguageSettingsView.swift",
+                "Linkpoint-Bridging-Header.h",
                 "LinkpointApp.swift",
+                "LocalChatView.swift",
                 "LocalRegionView.swift",
                 "LodDebugOverlay.swift",
                 "LodSettingsView.swift",
@@ -106,27 +127,41 @@ let package = Package(
                 "MacroConsoleView.swift",
                 "MacroPreferences.swift",
                 "MapRadarLogoAccessibility.swift",
+                "MessagesView.swift",
                 "MinimapView.swift",
                 "MotionInterpolationView.swift",
+                "NotificationCenterViews.swift",
+                "NotificationPresentationViews.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
                 "OutfitsView.swift",
+                "ParcelInfoView.swift",
                 "RecordingConsentView.swift",
+                "ResidentProfileSheet.swift",
+                "ResidentProfileView.swift",
                 "SavedAccountsSheet.swift",
+                "ShapeStudioSheet.swift",
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",
+                "SnapshotPreviewSheetView.swift",
+                "SoundSettingsView.swift",
                 "SpotShadowView.swift",
                 "TeleportProgressView.swift",
                 "TextModePreferences.swift",
                 "TextModeView.swift",
-                "UiFontScale.swift",
+                "ViewerNoticeBannerView.swift",
+                "VoiceCallKitCoordinator.swift",
+                "VoiceControlsView.swift",
+                "VoiceMixerView.swift",
                 "VoiceModerationView.swift",
+                "VoiceSharedComponents.swift",
                 "WorldAccessibility.swift",
                 "WorldInputFocus.swift",
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
-                "weather_precip.mat",
+                "WorldMapView.swift",
+                "Materials",
             ]
         ),
         .testTarget(

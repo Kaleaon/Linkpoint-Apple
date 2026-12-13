@@ -1,8 +1,13 @@
 // Cycle-459 iOS tests — 1:1 mirror of Android MathTest
 // (PR #116, 4ea36fc3; 6 tests). Landed cycle 460;
 // no Xcode here, Apple proof pending.
+import simd
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class SceneMathPolicyTests: XCTestCase {
     typealias Vec3 = SceneMath.Vec3
@@ -21,6 +26,50 @@ final class SceneMathPolicyTests: XCTestCase {
         XCTAssertEqual(
             Vec3(5e-6, 0, 0).normalized(eps: 1e-5, fallback: Vec3(0, -1, 0)),
             Vec3(0, -1, 0))
+    }
+
+    func testSimd3NormalizedDefaultAndCustom() {
+        let unit = SceneMath.normalized(SIMD3<Float>(0, 1, 0))
+        XCTAssertEqual(unit.x, 0, accuracy: 1e-6)
+        XCTAssertEqual(unit.y, 1, accuracy: 1e-6)
+        XCTAssertEqual(unit.z, 0, accuracy: 1e-6)
+
+        let v = SceneMath.normalized(SIMD3<Float>(3, 4, 0))
+        XCTAssertEqual(v.x, 0.6, accuracy: 1e-6)
+        XCTAssertEqual(v.y, 0.8, accuracy: 1e-6)
+        XCTAssertEqual(v.z, 0, accuracy: 1e-6)
+
+        XCTAssertEqual(SceneMath.normalized(SIMD3<Float>(0, 0, 0)), SIMD3<Float>(1, 0, 0))
+        XCTAssertEqual(SceneMath.normalized(SIMD3<Float>(5e-7, 0, 0)), SIMD3<Float>(1, 0, 0))
+        XCTAssertEqual(
+            SceneMath.normalized(SIMD3<Float>(5e-6, 0, 0), eps: 1e-5, fallback: SIMD3<Float>(0, -1, 0)),
+            SIMD3<Float>(0, -1, 0))
+        XCTAssertEqual(
+            SceneMath.normalized(SIMD3<Float>(0, 0, 0), eps: 1e-5, fallback: SIMD3<Float>(0, 0, 1)),
+            SIMD3<Float>(0, 0, 1))
+    }
+
+    func testDoubleArrayNormalizedDefaultAndCustom() {
+        let unit = SceneMath.normalized([0.0, 0.0, 1.0])
+        XCTAssertEqual(unit.count, 3)
+        XCTAssertEqual(unit[0], 0.0, accuracy: 1e-12)
+        XCTAssertEqual(unit[1], 0.0, accuracy: 1e-12)
+        XCTAssertEqual(unit[2], 1.0, accuracy: 1e-12)
+
+        let v = SceneMath.normalized([3.0, 4.0, 0.0])
+        XCTAssertEqual(v[0], 0.6, accuracy: 1e-12)
+        XCTAssertEqual(v[1], 0.8, accuracy: 1e-12)
+        XCTAssertEqual(v[2], 0.0, accuracy: 1e-12)
+
+        XCTAssertEqual(SceneMath.normalized([0.0, 0.0, 0.0]), [0, 0, 1])
+        XCTAssertEqual(SceneMath.normalized([1e-13, 0.0, 0.0]), [0, 0, 1])
+        XCTAssertEqual(
+            SceneMath.normalized([5e-10, 0.0, 0.0], eps: 1e-9, fallback: [0.0, 0.0, 0.0]),
+            [0.0, 0.0, 0.0])
+        XCTAssertEqual(
+            SceneMath.normalized([0.0, 0.0, 0.0], eps: 1e-12, fallback: [0, 0, 1]),
+            [0, 0, 1])
+        XCTAssertEqual(SceneMath.normalized([1.0, 2.0]), [0, 0, 1])
     }
 
     func testQuatNormalizedNonUnitAndNearZero() {

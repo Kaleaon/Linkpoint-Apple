@@ -199,7 +199,7 @@ struct LoginPackHeaderView: View {
         case .pipBoy:
             VStack(alignment: .leading, spacing: LoginPackChromeSpec.headerStackSpacing) {
                 HStack {
-                    Text(LoginPackChromeSpec.pipBoyTitle)
+                    Text(LocalizedStringKey("shell_login_linkpoint_os_sign_in"))
                         .linkpointFont(12)
                         .fontDesign(layout.displayDesign)
                         .foregroundStyle(scheme.primary.color)
@@ -233,14 +233,14 @@ struct LoginPackHeaderView: View {
                                 cornerRadius: LoginPackChromeSpec.stargateChevronCornerRadius))
                     }
                 }
-                Text(LoginPackChromeSpec.stargateTitle)
+                Text(LocalizedStringKey("shell_login_sgc_dialing_console_grid_link"))
                     .linkpointFont(12)
                     .fontDesign(layout.displayDesign)
                     .foregroundStyle(scheme.primary.color)
             }
             .accessibilityIdentifier(LoginPackChromeSpec.stargateHeaderIdentifier)
         case .liquidGlass:
-            Text(LoginPackChromeSpec.liquidGlassTitle)
+            Text(LocalizedStringKey("shell_login_liquid_glass_grid_access"))
                 .linkpointFont(12)
                 .fontDesign(layout.displayDesign)
                 .foregroundStyle(scheme.onPrimaryContainer.color)
@@ -257,7 +257,7 @@ struct LoginPackHeaderView: View {
                 )
                 .accessibilityIdentifier(LoginPackChromeSpec.liquidGlassHeaderIdentifier)
         case .m3Expressive:
-            Text(LoginPackChromeSpec.m3ExpressiveTitle)
+            Text(LocalizedStringKey("shell_login_expressive_viewer"))
                 .linkpointFont(12)
                 .fontDesign(layout.displayDesign)
                 .foregroundStyle(scheme.onPrimaryContainer.color)

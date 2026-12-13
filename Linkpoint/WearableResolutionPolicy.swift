@@ -149,11 +149,12 @@ enum WearableResolutionPolicy {
             case 7: return 7
             case 10: return 10
             case 18:
-                // Body part only if code names one AND != 0:
-                // flags 0 (uninitialised / SHAPE) -> clothing 5.
+                // PR #144 (cycle 476): code 0 IS Shape, a body
+                // part -> 13. The old code != 0 exclusion made
+                // unloaded shape links classify as clothing.
                 let code = resolved.flags & 0xFF
                 let wt = Slot.fromCode(code)
-                return (wt?.isBodyPart == true && code != 0) ? 13 : 5
+                return wt?.isBodyPart == true ? 13 : 5
             case 19: return 20
             case 20: return 21
             case 22: return 49
@@ -163,74 +164,49 @@ enum WearableResolutionPolicy {
             }
         }
 
-        // Models.kt InventoryState.resolveWearableType: resolved
-        // item's own type first (unguarded), else unresolved
-        // wearable link with code 1...16 (SHAPE 0 excluded).
+        // Models.kt InventoryState.resolveWearableType, PR #144
+        // form (cycle 476): guarded by asset type — body-part
+        // asset with non-body/invalid code -> SHAPE; clothing
+        // with body/invalid code (incl. flags 0) -> SHIRT, so
+        // clothing never overwrites SHAPE; unresolved wearable
+        // link code 0...16 (SHAPE 0 included, was 1...16).
         func resolveWearableType(_ item: Item) -> Slot? {
             let resolved = resolveItem(item)
-            if let wt = resolved.wearableType { return wt }
-            if resolved.assetType == 24 && resolved.invType == 18 {
+            switch resolved.assetType {
+            case 13:
+                if let s = Slot.fromCode(resolved.flags & 0xFF),
+                   s.isBodyPart { return s }
+                return .shape
+            case 5:
+                if let s = Slot.fromCode(resolved.flags & 0xFF),
+                   !s.isBodyPart { return s }
+                return .shirt
+            case 24:
+                guard resolved.invType == 18 else { return nil }
                 let code = resolved.flags & 0xFF
-                if (1...16).contains(code) {
-                    return Slot.fromCode(code)
-                }
+                return (0...16).contains(code)
+                    ? Slot.fromCode(code) : nil
+            default:
+                return nil
             }
-            return nil
         }
     }
 
-    // ViewerSession.resolveWearableType (d5c1e82b form): full
-    // AT_LINK chain via inventory.resolveItem (was single-hop
-    // resolveLinkedItem), then guarded fallback — body-part
-    // asset with non-body/invalid code -> SHAPE; clothing with
-    // body/invalid code (incl. flags 0) -> SHIRT, so clothing
-    // never overwrites SHAPE. Still-unresolved AT_LINK: state
-    // resolver (link code 1...16), else the worn entry whose
-    // itemId is the link target id, else nil.
+    // ViewerSession.resolveWearableType, PR #144 form (cycle
+    // 476): delegates to resolveWearableSlot — one resolver,
+    // no divergent session/state pair.
     static func sessionResolveWearableType(
         _ item: Item, inventory: Inventory, worn: [Worn] = []
     ) -> Slot? {
-        let resolved = inventory.resolveItem(item)
-        switch resolved.assetType {
-        case 13, 5:
-            return guardedSlot(resolved)
-        case assetLink:
-            if let slot = inventory.resolveWearableType(item) {
-                return slot
-            }
-            let targetId = inventory.linkTargetId(item)
-            return worn.first { $0.itemId == targetId }?.slot
-        default:
-            return nil
-        }
+        resolveWearableSlot(item, inventory: inventory, worn: worn)
     }
 
-    private static func guardedSlot(_ resolved: Item) -> Slot? {
-        switch resolved.assetType {
-        case 13:
-            if let s = Slot.fromCode(resolved.flags & 0xFF),
-               s.isBodyPart { return s }
-            return .shape
-        case 5:
-            if let s = Slot.fromCode(resolved.flags & 0xFF),
-               !s.isBodyPart { return s }
-            return .shirt
-        default:
-            return nil
-        }
-    }
-
-    // NEW resolveWearableSlot — order is the contract:
+    // resolveWearableSlot, PR #144 form — order is the contract:
     // 1. live worn entry matching item.id OR link target id
     //    (first match; Android iterates map values — shell
     //    must pass a deterministically ordered array, gap).
-    // 2. InventoryState.resolveWearableType (unguarded /
-    //    link code 1...16).
-    // 3. guarded fallback on resolved item, plus unresolved
-    //    AT_LINK invType 18 -> fromCode with NO range/guard
-    //    (code 0 -> SHAPE here, unlike step 2; >16 -> nil).
-    // Step 3 therefore fires mainly for invalid codes on
-    // 5/13 (-> SHAPE/SHIRT) and link code 0.
+    // 2. InventoryState.resolveWearableType (guarded 13/5,
+    //    unresolved link code 0...16 incl. SHAPE).
     static func resolveWearableSlot(
         _ item: Item, inventory: Inventory, worn: [Worn]
     ) -> Slot? {
@@ -238,15 +214,7 @@ enum WearableResolutionPolicy {
         if let hit = worn.first(where: {
             $0.itemId == item.id || $0.itemId == targetId
         }) { return hit.slot }
-        if let slot = inventory.resolveWearableType(item) {
-            return slot
-        }
-        let resolved = inventory.resolveItem(item)
-        if resolved.assetType == assetLink {
-            return resolved.invType == 18
-                ? Slot.fromCode(resolved.flags & 0xFF) : nil
-        }
-        return guardedSlot(resolved)
+        return inventory.resolveWearableType(item)
     }
 
     static func isWearableItem(
@@ -263,9 +231,9 @@ enum WearableResolutionPolicy {
     static func isBodyPartItem(
         _ item: Item, inventory: Inventory, worn: [Worn]
     ) -> Bool {
-        // d5c1e82b: state-resolved body-part slot also counts
-        // (e.g. clothing asset with a body-part code, incl.
-        // flags 0 -> SHAPE via the unguarded state resolver).
+        // PR #144 guarded resolver: clothing asset with a
+        // body-part code resolves SHIRT (not body part); an
+        // unloaded shape link (code 0) resolves SHAPE.
         if inventory.effectiveAssetType(item) == 13
             || inventory.resolveWearableType(item)?.isBodyPart == true {
             return true

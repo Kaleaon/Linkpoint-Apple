@@ -206,7 +206,7 @@ enum CmdLineCommandValue: String, CaseIterable, Codable {
 /// one `word.<command-id>=<word>` per command. Parsing is tolerant:
 /// unknown keys are ignored, a missing word falls back to its
 /// Firestorm default, an empty word disables that command.
-struct CmdLinePreferences: Codable, Equatable {
+struct CmdLinePreferences: Codable, Equatable, AccountJSONPreferences {
     var enabled: Bool
     /// Words keyed by the command id (`TELEPORT_POSITION`, …).
     var words: [String: String]
@@ -265,31 +265,7 @@ struct CmdLinePreferences: Codable, Equatable {
 
     // MARK: - Per-account persistence (UserDefaults)
 
-    /// One key per account: the grid key and the avatar name the
-    /// bridge logged in with. No password or token ever lives here.
-    static func prefsKey(gridKey: String, name: String) -> String {
-        "linkpoint.cmdline.\(gridKey):\(name)"
-    }
-
-    /// Load the stored preferences for an account, or the viewer
-    /// defaults when nothing was ever stored.
-    static func load(gridKey: String, name: String) -> CmdLinePreferences {
-        let key = prefsKey(gridKey: gridKey, name: name)
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let stored = try? JSONDecoder().decode(CmdLinePreferences.self, from: data)
-        else {
-            return .default
-        }
-        return stored
-    }
-
-    /// Store these preferences for an account.
-    func save(gridKey: String, name: String) {
-        let key = Self.prefsKey(gridKey: gridKey, name: name)
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: key)
-    }
+    static let prefsDomain = "cmdline"
 }
 
 // MARK: - Pure parsing mirrors (core `CmdLine` object)

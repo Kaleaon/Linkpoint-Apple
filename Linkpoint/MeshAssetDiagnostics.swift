@@ -69,7 +69,7 @@ enum MeshAnomalyType: String, CaseIterable {
 /// One face of a decoded mesh (trunk `MeshFace`). The rig fields are the
 /// skin weights/joints when the mesh is skinned; the diagnostics only
 /// reads the first five.
-struct MeshFace {
+struct MeshFace: Equatable {
     let faceIndex: Int
     let positions: [Float]
     let normals: [Float]

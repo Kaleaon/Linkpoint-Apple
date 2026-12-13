@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 /// Mirror cycle 354 — `NotecardEncoder` byte vectors + locomotion
 /// snapshot feed vectors.

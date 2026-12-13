@@ -17,7 +17,8 @@
 import SwiftUI
 
 struct BugReportsView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    var embeddedInNavigationStack: Bool = false
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
     @State private var manualDetail = ""
@@ -28,18 +29,17 @@ struct BugReportsView: View {
     @State private var githubNotice: String?
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 Section("Status") {
-                    Text("\(bridge.diagnosticsPendingCount) report(s) queued on this device")
-                    Text(bridge.diagnosticsLastFlush)
+                    Text("\(lifecycleStore.diagnosticsPendingCount) report(s) queued on this device")
+                    Text(lifecycleStore.diagnosticsLastFlush)
                         .foregroundStyle(.secondary)
                     Text(collectorStatusText)
-                        .font(.footnote)
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let githubNotice {
                         Text(githubNotice)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -50,34 +50,35 @@ struct BugReportsView: View {
                     // native-Toggle equivalent (44pt floor,
                     // combined label + value).
                     AccessibleSwitchRow(title: DiagnosticsSettings.toggleLabel, isOn: Binding(
-                        get: { bridge.diagnosticsAutoSend },
-                        set: { bridge.setDiagnosticsAutoSend($0) }
+                        get: { lifecycleStore.diagnosticsAutoSend },
+                        set: { lifecycleStore.setDiagnosticsAutoSend($0) }
                     ))
-                    Text("Default ON (Joe's order). Off means reports queue on this device until you send them from here.")
-                        .font(.footnote)
+                    // Default ON (Joe's order); turning off keeps reports queued locally.
+                    Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
+                        .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     TextField("Endpoint override (empty = default)", text: Binding(
-                        get: { bridge.diagnosticsEndpointOverride },
-                        set: { bridge.setDiagnosticsEndpointOverride($0) }
+                        get: { lifecycleStore.diagnosticsEndpointOverride },
+                        set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
                     ))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 }
                 Section("Queued reports") {
-                    if bridge.diagnosticsPendingReports.isEmpty {
+                    if lifecycleStore.diagnosticsPendingReports.isEmpty {
                         Text("No reports queued.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(bridge.diagnosticsPendingReports) { report in
+                        ForEach(lifecycleStore.diagnosticsPendingReports) { report in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(report.title)
-                                    .font(.body)
+                                    .linkpointFont(.body)
                                 Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                if bridge.diagnosticsSentReportIds.contains(report.id) {
+                                if lifecycleStore.diagnosticsSentReportIds.contains(report.id) {
                                     Text("Sent to GitHub")
-                                        .font(.caption)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 // Per-report GitHub send (mirror
@@ -96,7 +97,7 @@ struct BugReportsView: View {
                                 .accessibilityIdentifier("bug_card_send_github_\(report.id)")
                                 if report.kind == .crash {
                                     Button("Details") {
-                                        bridge.reopenCrashPrompt(reportId: report.id)
+                                        lifecycleStore.reopenCrashPrompt(reportId: report.id)
                                     }
                                     .frame(minHeight: 44)
                                     .accessibilityIdentifier("login_review_crash_button")
@@ -105,9 +106,9 @@ struct BugReportsView: View {
                         }
                     }
                     Button("Send now") {
-                        bridge.flushBugReports()
+                        lifecycleStore.flushBugReports()
                     }
-                    .disabled(bridge.diagnosticsPendingCount == 0)
+                    .disabled(lifecycleStore.diagnosticsPendingCount == 0)
                 }
                 Section("Report a problem manually") {
                     TextField("Title", text: $manualTitle)
@@ -115,7 +116,7 @@ struct BugReportsView: View {
                         .frame(minHeight: 120)
                     if let message = manualSentMessage {
                         Text(message)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // GitHub send first (mirror cycle 84, PR #20):
@@ -129,7 +130,7 @@ struct BugReportsView: View {
                             manualSentMessage = "Give the report a title first."
                             return
                         }
-                        guard let (payload, launched) = bridge.createAndSendManualBugReportToGitHub(
+                        guard let (payload, launched) = lifecycleStore.createAndSendManualBugReportToGitHub(
                             summary: manualTitle, notes: manualDetail,
                             urlOpener: { url in openURL(url) }) else {
                             manualSentMessage = "Could not create the report."
@@ -157,7 +158,7 @@ struct BugReportsView: View {
                             manualSentMessage = "Give the report a title first."
                             return
                         }
-                        bridge.captureManualBugReport(title: manualTitle, detail: manualDetail)
+                        lifecycleStore.captureManualBugReport(title: manualTitle, detail: manualDetail)
                         manualSentMessage = "Report queued — it sends with the next flush."
                         manualTitle = ""
                         manualDetail = ""
@@ -166,14 +167,18 @@ struct BugReportsView: View {
                     .accessibilityIdentifier("manual_bug_submit")
                 }
             }
-            .navigationTitle("Bug reports")
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .onAppear {
-                bridge.refreshDiagnosticsState()
+                lifecycleStore.refreshDiagnosticsState()
             }
             .sheet(item: $sharePayload) { payload in
                 CrashReportShareSheet(text: payload.fullMarkdown)
             }
-        }
+            .linkpointSheetChrome(
+                title: "Bug reports",
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     /// One queued report to GitHub (PR #20): the payload is
@@ -181,7 +186,7 @@ struct BugReportsView: View {
     /// issue URL opened; when it cannot be opened the share
     /// sheet is offered instead.
     private func sendReportToGitHub(_ report: BugReport) {
-        let (payload, launched) = bridge.sendCrashReportToGitHub(
+        let (payload, launched) = lifecycleStore.sendCrashReportToGitHub(
             report: report, additionalNotes: "",
             urlOpener: { url in openURL(url) })
         if launched {
@@ -195,7 +200,7 @@ struct BugReportsView: View {
     }
 
     private var collectorStatusText: String {
-        let override = bridge.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
         let hasEndpoint = DiagnosticsSettings.isValidEndpoint(endpoint)
         let hasKey = !DiagnosticsSettings.authKey.isEmpty

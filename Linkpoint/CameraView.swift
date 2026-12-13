@@ -91,8 +91,10 @@ enum CameraFloaterSliderRanges {
 }
 
 struct CameraView: View {
-    @EnvironmentObject private var bridge: SessionBridge
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var newPresetName = ""
     @State private var newCameraX: Double = -3.0
@@ -124,13 +126,14 @@ struct CameraView: View {
     @State private var showingReplaceConfirm = false
     /// True when the pending confirmed save should also apply.
     @State private var pendingSaveShouldApply = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     /// All presets the picker shows: the six built-ins first, then
     /// the user's customs in file order. A custom sharing a
     /// built-in's name replaces that built-in (the official Save
     /// floater permits it) — the row shows the custom's values.
     private var shownPresets: [CameraPresetValue] {
-        let settings = bridge.cameraPresetSettings
+        let settings = cameraDirectorStore.cameraPresetSettings
         var shown = CameraPresetValue.builtIns
         for custom in settings.customs {
             if let index = shown.firstIndex(where: { $0.name == custom.name }) {
@@ -149,11 +152,11 @@ struct CameraView: View {
            let preset = shownPresets.first(where: { $0.name == name }) {
             return preset
         }
-        return bridge.cameraPresetSettings.activePreset()
+        return cameraDirectorStore.cameraPresetSettings.activePreset()
     }
 
     private var isCustomName: Bool {
-        bridge.cameraPresetSettings.customs.contains { $0.name == newPresetName }
+        cameraDirectorStore.cameraPresetSettings.customs.contains { $0.name == newPresetName }
     }
 
     /// The draft preset: the selected preset's offsets with the
@@ -173,6 +176,24 @@ struct CameraView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let cameraError = lifecycleStore.cameraErrorNotice {
+                    Section(LocalizedStringKey("shell.notice.error_title")) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(cameraError.message)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button(LocalizedStringKey("common.dismiss")) {
+                                lifecycleStore.dismissViewerNotices(in: .camera)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                        }
+                        .accessibilityIdentifier("camera_inline_error")
+                    }
+                }
                 presetsSection
                 editorSection
                 poseSection
@@ -183,11 +204,14 @@ struct CameraView: View {
                 if let status {
                     Section {
                         Text(status)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(status)
                     }
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
             .navigationTitle("Camera")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -216,6 +240,7 @@ struct CameraView: View {
                 Text("Saving under a built-in's name replaces it. Reset restores the defaults.")
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Presets
@@ -223,49 +248,52 @@ struct CameraView: View {
     private var presetsSection: some View {
         Section {
             ForEach(shownPresets) { preset in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(preset.name)
-                            .font(.body)
-                        Text(presetSummary(preset))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                AccessibleActionRow(
+                    accessibilityLabel: accessibilityLabel(for: preset),
+                    action: { selectPreset(preset) },
+                    secondaryActionName: "Apply",
+                    secondaryAccessibilityLabel: "Apply preset \(preset.name)",
+                    secondaryUsesBorderedStyle: true,
+                    secondaryAction: { apply(preset) }
+                ) {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(preset.name)
+                                .linkpointFont(.body)
+                            Text(presetSummary(preset))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if preset.name == cameraDirectorStore.cameraPresetSettings.activeName {
+                            Text("Active")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        if preset.name == selectedPreset.name {
+                            Text("Editing")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
                     }
-                    Spacer()
-                    if preset.name == bridge.cameraPresetSettings.activeName {
-                        Text("Active")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("\(preset.name), active preset")
-                    }
-                    if preset.name == selectedPreset.name {
-                        Text("Editing")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("\(preset.name), selected for editing")
-                    }
-                    Button("Apply") {
-                        apply(preset)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Apply preset \(preset.name)")
+                } secondaryLabel: {
+                    Text("Apply")
                 }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selectPreset(preset)
-                }
-                .accessibilityLabel(accessibilityLabel(for: preset))
             }
         } header: {
             Text("Camera presets")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             Text("Tap a preset to edit it below — selecting never makes it active. Apply makes it active. Presets resolve against your avatar: the camera sits behind, beside, or in front of you and looks at the focus point.")
+                .linkpointFont(.footnote)
         }
     }
 
     private func accessibilityLabel(for preset: CameraPresetValue) -> String {
         var label = preset.name
-        if preset.name == bridge.cameraPresetSettings.activeName {
+        if preset.name == cameraDirectorStore.cameraPresetSettings.activeName {
             label += ", active preset"
         }
         if preset.name == selectedPreset.name {
@@ -279,48 +307,49 @@ struct CameraView: View {
     private var editorSection: some View {
         Section {
             Text("Editing \(selectedPreset.name)")
-                .font(.headline)
+                .linkpointFont(.headline)
                 .accessibilityLabel("Editing preset \(selectedPreset.name)")
+                .linkpointHeading(.h2)
             if hasUnsavedEdits {
                 Text("Unsaved edits — Save persists them, Discard restores the saved values.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let note = draftClampedNote {
                 Text(note)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading) {
-                Text("Zoom \(draftZoomFraction, specifier: "%.3f")")
-                    .font(.body)
-                Slider(
-                    value: $draftZoomFraction,
-                    in: CameraFloaterSliderRanges.zoomFraction,
-                    step: 0.001
-                ) {
-                    Text("Zoom")
-                } onEditingChanged: { _ in
+            AccessibleLabeledSlider(
+                label: "Zoom",
+                value: Binding<Float>(
+                    get: { Float(draftZoomFraction) },
+                    set: { draftZoomFraction = Double($0) }
+                ),
+                range: Float(CameraFloaterSliderRanges.zoomFraction.lowerBound)...Float(CameraFloaterSliderRanges.zoomFraction.upperBound),
+                unit: .multiplier,
+                step: 0.001,
+                formattedValueOverride: String(format: "%.3f", draftZoomFraction),
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
-                .accessibilityLabel("Zoom, \(draftZoomFraction, specifier: "%.3f")")
-                .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
-            }
-            VStack(alignment: .leading) {
-                Text("Field of view \(draftFovDegrees, specifier: "%.1f")°")
-                    .font(.body)
-                Slider(
-                    value: $draftFovDegrees,
-                    in: CameraFloaterSliderRanges.fovDegrees,
-                    step: 0.1
-                ) {
-                    Text("Field of view")
-                } onEditingChanged: { _ in
+            )
+            .accessibilityHint("Edits the selected preset's zoom fraction. Save persists it.")
+            AccessibleLabeledSlider(
+                label: "Field of view",
+                value: Binding<Float>(
+                    get: { Float(draftFovDegrees) },
+                    set: { draftFovDegrees = Double($0) }
+                ),
+                range: Float(CameraFloaterSliderRanges.fovDegrees.lowerBound)...Float(CameraFloaterSliderRanges.fovDegrees.upperBound),
+                unit: .degrees,
+                step: 0.1,
+                formattedValueOverride: String(format: "%.1f°", draftFovDegrees),
+                onEditingChanged: { _ in
                     hasUnsavedEdits = true
                 }
-                .accessibilityLabel("Field of view, \(draftFovDegrees, specifier: "%.1f") degrees")
-                .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
-            }
+            )
+            .accessibilityHint("Edits the selected preset's field of view. Save persists it.")
             Button("Save") {
                 saveDraft(applyAfter: false)
             }
@@ -340,6 +369,7 @@ struct CameraView: View {
             .accessibilityLabel("Discard unsaved slider edits for \(selectedPreset.name)")
         } header: {
             Text("Preset editor")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Edit-cancel, iOS translation of the Windows spec's Esc
             // snap (K10): there is no Esc on iOS. The draft lives
@@ -348,7 +378,10 @@ struct CameraView: View {
             // restores the saved values without leaving the sheet.
             // Selecting another preset also discards unsaved edits
             // — no silent save, no dirty-check dialog.
-            Text("Sliders edit the selected preset in memory only — nothing is written until Save. Discard restores the saved values; swiping the sheet down discards them too. FoV is stored per preset in radians (the label shows degrees); the zoom slider writes the preset-file zoomFraction, never the 0.9 settings default. Slider ranges are a provisional bracket — see CameraFloaterSliderRanges.")
+            // Zoom slider writes preset-file zoomFraction (not the 0.9 settings
+            // default); slider ranges live in CameraFloaterSliderRanges.
+            Text(LocalizedStringKey("camera.editor.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -356,39 +389,43 @@ struct CameraView: View {
 
     private var poseSection: some View {
         Section {
-            if let state = bridge.cameraState {
+            if let state = cameraDirectorStore.cameraState {
                 Text("Position \(formatVec3(state.position))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Focus \(formatVec3(state.focus))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("FoV \(state.fovRadians, specifier: "%.4f") rad (\(state.fovRadians * 180 / .pi, specifier: "%.1f")°)")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Mode \(modeText(state.mode))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
             } else {
                 // No fabricated origin pose: "—" until the first
                 // real camera state arrives (Windows spec T8).
                 Text("Position —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("Focus —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("FoV —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 Text("Mode —")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Current pose")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
-            Text("The live camera state of record, read-only. Shown as-is from the avatar root — the viewer's head-height refinement (mThirdPersonHeadOffset) is M3 work, never faked here.")
+            // Shown as-is from avatar root; head-height refinement
+            // (mThirdPersonHeadOffset) is M3 work.
+            Text(LocalizedStringKey("camera.pose.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -396,9 +433,9 @@ struct CameraView: View {
 
     private var modeSection: some View {
         Section {
-            Text("Mode \(bridge.cameraState.map { modeText($0.mode) } ?? "—")")
-                .font(.body)
-                .accessibilityLabel("Camera mode \(bridge.cameraState.map { modeText($0.mode) } ?? "unknown")")
+            Text("Mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "—")")
+                .linkpointFont(.body)
+                .accessibilityLabel("Camera mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "unknown")")
             HStack {
                 ForEach(CameraModeValue.allCases, id: \.self) { mode in
                     Button(modeText(mode)) {}
@@ -409,6 +446,7 @@ struct CameraView: View {
             }
         } header: {
             Text("Camera mode")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
             // Windows spec §6, translated: mode display is live
             // once a camera state exists; switching needs the 3D
@@ -416,7 +454,8 @@ struct CameraView: View {
             // (Orbit), so the switcher stays disabled with the
             // honest line. ThirdPerson is the preset-resolvable
             // mode — the preset list above is its switcher.
-            Text("Mode switching needs the 3D view — Mouselook and Flycam have no render effect yet, and Orbit is U-66. The preset list above drives Third Person.")
+            Text(LocalizedStringKey("camera.mode.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -453,8 +492,11 @@ struct CameraView: View {
             }
         } header: {
             Text("Save a custom preset")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
-            Text("Offsets are in your avatar's frame: X is forward (negative is behind you), Y is side (positive is left), Z is up. Saving under a built-in's name replaces it — Reset restores it. The file is per account; the format is the core's `# linkpoint-camera-presets v1`.")
+            // Per-account file using `# linkpoint-camera-presets v1`.
+            Text(LocalizedStringKey("camera.presets.storage_footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -463,9 +505,17 @@ struct CameraView: View {
     private var resetSection: some View {
         Section {
             Button("Reset to defaults", role: .destructive) {
-                bridge.resetCameraPresets()
-                refresh()
-                status = "Presets reset — Rear View active, custom presets removed."
+                pendingDestructiveAction = PendingDestructiveAction(
+                    title: "Reset camera presets to defaults?",
+                    message: "This restores Rear View as the active preset and permanently deletes all custom camera presets.",
+                    confirmLabel: "Reset",
+                    confirmAccessibilityLabel: "Reset camera presets to defaults",
+                    onConfirm: {
+                        cameraDirectorStore.resetCameraPresets()
+                        refresh()
+                        status = "Presets reset — Rear View active, custom presets removed."
+                    }
+                )
             }
             .accessibilityLabel("Reset camera presets to defaults")
         } footer: {
@@ -477,31 +527,34 @@ struct CameraView: View {
 
     private var leapSection: some View {
         Section {
-            if let reply = bridge.leapCameraReply {
+            if let reply = cameraDirectorStore.leapCameraReply {
                 Text("Position \(formatVec(reply.position))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Rotation \(formatQuat(reply.rotation))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("FoV \(reply.fov, specifier: "%.4f") rad (\(reply.fov * 180 / .pi, specifier: "%.1f")°)")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("Focus \(formatVec(reply.focusPosition))")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .monospaced()
                 Text("LEAP getCamera — READ-ONLY · NO TRANSPORT")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 Text("No camera state yet — apply a preset first.")
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Camera read-out (LEAP getCamera)")
+                .accessibilityAddTraits(.isHeader)
         } footer: {
-            Text("The official viewer's LLAgent/getCamera reply, read-only: position, rotation, field of view, and focus in agent coordinates. The LEAP transport itself does not exist in this shell — this is the read-out, not a live script channel.")
+            // Mirrors LLAgent/getCamera reply; LEAP transport is not wired in this shell.
+            Text(LocalizedStringKey("camera.script_readout.footer"))
+                .linkpointFont(.footnote)
         }
     }
 
@@ -540,11 +593,15 @@ struct CameraView: View {
     }
 
     private func apply(_ preset: CameraPresetValue) {
-        if bridge.applyCameraPreset(preset.name) {
+        if cameraDirectorStore.applyCameraPreset(preset.name) {
+            lifecycleStore.dismissViewerNotices(in: .camera)
             refresh()
             status = "Applied \"\(preset.name)\"."
         } else {
-            status = "No camera preset named \"\(preset.name)\"."
+            status = ViewerNoticeKey.cameraPresetNotFound.localizedMessage(
+                locale: locale,
+                substitutions: ["name": preset.name]
+            )
         }
     }
 
@@ -595,7 +652,7 @@ struct CameraView: View {
     /// live camera through save + apply.
     private func saveDraft(applyAfter: Bool) {
         let isBuiltIn = CameraPresetValue.builtInByName(selectedPreset.name) != nil
-        let hasCustom = bridge.cameraPresetSettings.customs.contains { $0.name == selectedPreset.name }
+        let hasCustom = cameraDirectorStore.cameraPresetSettings.customs.contains { $0.name == selectedPreset.name }
         if isBuiltIn && !hasCustom {
             pendingSaveShouldApply = applyAfter
             showingReplaceConfirm = true
@@ -607,14 +664,14 @@ struct CameraView: View {
     private func saveDraftConfirmed(applyAfter: Bool) {
         let preset = draftPreset
         if applyAfter {
-            if bridge.saveAndApplyCameraPreset(preset) {
+            if cameraDirectorStore.saveAndApplyCameraPreset(preset) {
                 refresh()
                 hasUnsavedEdits = false
                 status = "Saved and applied \"\(preset.name)\"."
             } else {
                 status = "Could not save \"\(preset.name)\"."
             }
-        } else if bridge.saveCameraPreset(preset) {
+        } else if cameraDirectorStore.saveCameraPreset(preset) {
             refresh()
             hasUnsavedEdits = false
             status = "Saved \"\(preset.name)\"."
@@ -625,13 +682,18 @@ struct CameraView: View {
 
     private func saveCustom() {
         let name = newPresetName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty else {
+            lifecycleStore.consumeViewerNotice(key: .cameraPresetNeedsName)
+            status = ViewerNoticeKey.cameraPresetNeedsName.localizedMessage(locale: locale)
+            return
+        }
         let preset = CameraPresetValue(
             name: name,
             cameraOffset: CameraVec3(x: Float(newCameraX), y: Float(newCameraY), z: Float(newCameraZ)),
             focusOffset: CameraVec3(x: Float(newFocusX), y: Float(newFocusY), z: Float(newFocusZ))
         )
-        if bridge.saveCameraPreset(preset) {
+        if cameraDirectorStore.saveCameraPreset(preset) {
+            lifecycleStore.dismissViewerNotices(in: .camera)
             refresh()
             status = "Saved \"\(name)\"."
         } else {
@@ -642,17 +704,18 @@ struct CameraView: View {
     private func deleteCustom() {
         let name = newPresetName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        if bridge.deleteCameraPreset(name) {
+        if cameraDirectorStore.deleteCameraPreset(name) {
+            lifecycleStore.dismissViewerNotices(in: .camera)
             newPresetName = ""
             refresh()
             status = "Deleted \"\(name)\"."
         } else {
-            status = "Built-in presets can't be deleted — Reset restores the defaults."
+            status = ViewerNoticeKey.cameraPresetBuiltinLocked.localizedMessage(locale: locale)
         }
     }
 
     private func copyActiveIntoForm() {
-        let active = bridge.cameraPresetSettings.activePreset()
+        let active = cameraDirectorStore.cameraPresetSettings.activePreset()
         newPresetName = active.name
         newCameraX = Double(active.cameraOffset.x)
         newCameraY = Double(active.cameraOffset.y)
@@ -663,12 +726,12 @@ struct CameraView: View {
     }
 
     private func refresh() {
-        bridge.refreshCameraState()
+        cameraDirectorStore.refreshCameraState()
         // Keep the save form honest: when it is untouched, it
         // defaults to the active preset's values (the Rear View
         // numbers at first open).
         if newPresetName.isEmpty {
-            let active = bridge.cameraPresetSettings.activePreset()
+            let active = cameraDirectorStore.cameraPresetSettings.activePreset()
             newCameraX = Double(active.cameraOffset.x)
             newCameraY = Double(active.cameraOffset.y)
             newCameraZ = Double(active.cameraOffset.z)
@@ -679,8 +742,8 @@ struct CameraView: View {
         // First appear: the editor defaults to the active preset.
         // Never clobber an in-progress draft on later refreshes.
         if selectedPresetName == nil {
-            selectedPresetName = bridge.cameraPresetSettings.activeName
-            loadDraft(for: bridge.cameraPresetSettings.activePreset())
+            selectedPresetName = cameraDirectorStore.cameraPresetSettings.activeName
+            loadDraft(for: cameraDirectorStore.cameraPresetSettings.activePreset())
         }
     }
 }

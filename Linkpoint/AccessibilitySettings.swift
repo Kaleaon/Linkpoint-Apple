@@ -77,7 +77,9 @@
 
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Text size (Windows spec §2.1, O347.2 iOS reading):
 /// `system` follows Dynamic Type (the default — what the
@@ -184,11 +186,16 @@ struct AccessibilitySettingsValue: Equatable {
     /// The system setting is never re-read over a stored
     /// value.
     static func freshInstall() -> AccessibilitySettingsValue {
-        AccessibilitySettingsValue(
+        #if canImport(UIKit)
+        let systemReduceMotion = UIAccessibility.isReduceMotionEnabled
+        #else
+        let systemReduceMotion = false
+        #endif
+        return AccessibilitySettingsValue(
             textScale: .system,
             colourblind: .off,
             highContrast: false,
-            reduceMotion: UIAccessibility.isReduceMotionEnabled,
+            reduceMotion: systemReduceMotion,
             captionsMode: .unavailable
         )
     }
@@ -269,24 +276,23 @@ struct AccessibilitySettingsValue: Equatable {
 }
 
 // MARK: - The shell text-scale environment
+// `EnvironmentValues.linkpointTextScale` is defined in
+// `UiFontScale.swift` so both `LinkpointCore` (SwiftPM) and
+// the iOS app target share a single definition.
 
-/// The shell text-scale multiplier, carried through the
-/// view hierarchy so scaled surfaces read it from the
-/// environment instead of the store. LinkpointApp publishes
-/// it at the root from the saved settings (next to
-/// `\.locale` and `\.linkpointTheme`); the Accessibility
-/// sheet displays effective sizes from it, and scaled
-/// surfaces adopt it as they are touched. App-wide
-/// adoption rides the K19 typography-token pass
-/// (O-U74-IOS-1).
-private struct LinkpointTextScaleKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 1.0
+/// The in-app reduce-motion preference, carried through the
+/// view hierarchy so UI animation gates combine it with the
+/// iOS system `\.accessibilityReduceMotion` setting.
+/// LinkpointApp publishes it at the root from the saved
+/// accessibility settings next to `\.linkpointTextScale`.
+private struct LinkpointReduceMotionKey: EnvironmentKey {
+    static let defaultValue: Bool = false
 }
 
 extension EnvironmentValues {
-    var linkpointTextScale: CGFloat {
-        get { self[LinkpointTextScaleKey.self] }
-        set { self[LinkpointTextScaleKey.self] = newValue }
+    var linkpointReduceMotion: Bool {
+        get { self[LinkpointReduceMotionKey.self] }
+        set { self[LinkpointReduceMotionKey.self] = newValue }
     }
 }
 
@@ -296,6 +302,13 @@ extension EnvironmentValues {
 /// not motion). The E-3 0.2 s light fade is renderer-side
 /// and is NOT gated here — it is a light, not UI motion.
 enum AccessibilityMotion {
+    /// Shared UI motion gate: returns true when either the
+    /// in-app reduce-motion toggle or the iOS system Reduce
+    /// Motion setting is enabled.
+    static func shouldReduceMotion(inApp: Bool, system: Bool) -> Bool {
+        inApp || system
+    }
+
     /// The transition a sheet uses for its own content
     /// changes: crossfade when reduce motion is on, the
     /// standard slide otherwise.
@@ -429,7 +442,10 @@ extension Color {
 /// the base half, which does not exist yet — D-A11Y-10).
 /// Follows the CameraPresetStore / LanguagePreferenceStore
 /// shape exactly: one file per account, sanitized names.
-enum AccessibilitySettingsStore {
+enum AccessibilitySettingsStore: AccountTextFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "accessibility"
 
     /// The file name inside the account directory. The
     /// format version lives inside the file (`#
@@ -437,76 +453,4 @@ enum AccessibilitySettingsStore {
     /// name — a v2 format, if one ever lands, reuses this
     /// file.
     static let fileName = "accessibility-settings.txt"
-
-    /// The account's accessibility directory:
-    /// Application Support/linkpoint/accessibility/
-    /// <grid>_<name>/. The name is sanitized the same way
-    /// as the file name.
-    static func settingsDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("accessibility", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
-    }
-
-    /// The account's settings file URL.
-    static func settingsURL(gridKey: String, name: String) -> URL? {
-        settingsDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
-    }
-
-    /// True when the account has a settings file on disk.
-    static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
-    }
-
-    /// Load the account's settings file text, or nil when
-    /// there is no file (the bridge then uses the viewer
-    /// defaults, or the fresh-install value). A file that
-    /// cannot be decoded as UTF-8 is treated as absent.
-    static func load(gridKey: String, name: String) -> String? {
-        guard let url = settingsURL(gridKey: gridKey, name: name) else {
-            return nil
-        }
-        return try? String(contentsOf: url, encoding: .utf8)
-    }
-
-    /// Save settings text as the account's settings file,
-    /// creating the account directory when needed. Returns
-    /// false when the save failed — the bridge reports it
-    /// instead of pretending the save landed.
-    @discardableResult
-    static func save(_ text: String, gridKey: String, name: String) -> Bool {
-        guard let url = settingsURL(gridKey: gridKey, name: name),
-              let directory = settingsDirectory(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// The shared sanitizer: letters/digits/`-_.` survive,
-    /// anything else (including `/` and `\`) becomes `_`.
-    /// This is what stops a grid key or avatar name like
-    /// `../../x` from escaping the account directory.
-    static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
-    }
 }

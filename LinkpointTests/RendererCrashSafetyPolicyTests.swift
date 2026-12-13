@@ -1,7 +1,11 @@
 // XCTest mirror of RendererCrashSafetyVectors.py (cycle 427,
 // STAGED). Apple proof pending — no Xcode on this VM.
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class RendererCrashSafetyPolicyTests: XCTestCase {
 

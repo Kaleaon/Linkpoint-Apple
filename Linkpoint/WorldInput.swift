@@ -899,6 +899,13 @@ struct WorldInputAxes: Equatable {
     var lookYaw: Float = 0
     var lookPitch: Float = 0
     var zoomDelta: Float = 0
+    /// Zoom with right-trigger contribution removed (mirror
+    /// cycle 502 — Android PR #328): while the trigger acts as
+    /// primary fire (mouselook / script button capture) the
+    /// camera loop reads this instead, so firing never zooms.
+    var zoomDeltaWithoutRightTrigger: Float = 0
+    /// Right trigger past the fire threshold or digitally held.
+    var rightTriggerPressed: Bool = false
     /// True while the touch joystick is past its run detent
     /// (mirror cycle 338 — Android's `setMovement(fast:)`).
     var runDetent: Bool = false
@@ -1007,6 +1014,12 @@ final class WorldInputController: ObservableObject {
     }
 
     private var heldActions = Set<WorldAction>()
+    /// Hold actions currently held via the hardware keyboard
+    /// (cycle 502): keyboard zoom-in must survive right-trigger
+    /// suppression even while R2 is held.
+    private var heldKeyboardActions = Set<WorldAction>()
+    /// Gamepad buttons digitally held right now (cycle 502).
+    private var heldGamepadButtons = Set<WorldGamepadButton>()
     private var leftStickX: Float = 0
     private var leftStickY: Float = 0
     private var rightStickX: Float = 0
@@ -1191,6 +1204,7 @@ final class WorldInputController: ObservableObject {
                 // between frame ticks still step. Repeats do not
                 // re-emit (trunk: `newlyPressed && repeatCount == 0`).
                 let newlyPressed = heldActions.insert(matchedAction).inserted
+                if !isGamepad { heldKeyboardActions.insert(matchedAction) }
                 if newlyPressed && repeatCount == 0 {
                     onMovementPulse?(matchedAction)
                 }
@@ -1200,6 +1214,7 @@ final class WorldInputController: ObservableObject {
             }
         case .up:
             if matchedAction.isHold {
+                if !isGamepad { heldKeyboardActions.remove(matchedAction) }
                 let removed = heldActions.remove(matchedAction) != nil
                 // A key-up with changed modifiers still releases a
                 // held action bound to this physical key (W2); when
@@ -1220,6 +1235,13 @@ final class WorldInputController: ObservableObject {
     }
 
     private func handleGamepadEvent(button: WorldGamepadButton, action: WorldKeyEventAction, repeatCount: Int) -> Bool {
+        // Track digital held state before any gate so an up
+        // always releases even if the down was gated (cycle 502).
+        if action == .down {
+            heldGamepadButtons.insert(button)
+        } else {
+            heldGamepadButtons.remove(button)
+        }
         updateLiveButtonState(button: button, action: action)
 
         if let capture = captureListener {
@@ -1278,6 +1300,8 @@ final class WorldInputController: ObservableObject {
 
     func clearHeld() {
         heldActions.removeAll()
+        heldKeyboardActions.removeAll()
+        heldGamepadButtons.removeAll()
         touchJoystickState = .neutral
         leftStickX = 0; leftStickY = 0
         rightStickX = 0; rightStickY = 0
@@ -1294,6 +1318,7 @@ final class WorldInputController: ObservableObject {
         var changed = false
         for act in heldActions where (config.keyBindings[act] ?? []).contains(where: { $0.key == key }) {
             heldActions.remove(act)
+            heldKeyboardActions.remove(act)
             changed = true
         }
         if changed { recomputeAxes() }
@@ -1326,7 +1351,18 @@ final class WorldInputController: ObservableObject {
         var turn: Float = 0
         var lookYaw = rightStickX * (config.invertLookX ? -1 : 1) * config.lookSensitivity
         var lookPitch = -rightStickY * (config.invertLookY ? -1 : 1) * config.lookSensitivity
-        var zoom = rightTrigger - leftTrigger
+        // Binding-aware zoom (cycle 502, PR #328): triggers
+        // only zoom when bound to zoom, and the suppressed
+        // variant drops every right-trigger contribution.
+        let zoomDeltas = FireTriggerZoomPolicy.zoomDeltas(
+            leftTrigger: leftTrigger,
+            rightTrigger: rightTrigger,
+            zoomInButton: config.boundButton(for: .zoomIn),
+            zoomOutButton: config.boundButton(for: .zoomOut),
+            heldZoomIn: heldActions.contains(.zoomIn),
+            heldZoomOut: heldActions.contains(.zoomOut),
+            keyboardZoomInHeld: heldKeyboardActions.contains(.zoomIn)
+        )
 
         if heldActions.contains(.moveForward) { fwd += 1 }
         if heldActions.contains(.moveBackward) { fwd -= 1 }
@@ -1340,8 +1376,6 @@ final class WorldInputController: ObservableObject {
         if heldActions.contains(.orbitRight) { lookYaw += 1 * config.lookSensitivity }
         if heldActions.contains(.orbitUp) { lookPitch += 1 * config.lookSensitivity }
         if heldActions.contains(.orbitDown) { lookPitch -= 1 * config.lookSensitivity }
-        if heldActions.contains(.zoomIn) { zoom += 1 }
-        if heldActions.contains(.zoomOut) { zoom -= 1 }
 
         // Touch joystick (mirror cycle 338 — Android's tick fold,
         // `WorldScreen.kt` ~747–830): hardware (held keys / gamepad
@@ -1365,9 +1399,33 @@ final class WorldInputController: ObservableObject {
             turnYaw: min(max(turn, -1), 1),
             lookYaw: min(max(lookYaw, -3), 3),
             lookPitch: min(max(lookPitch, -3), 3),
-            zoomDelta: min(max(zoom, -1), 1),
+            zoomDelta: zoomDeltas.zoomDelta,
+            zoomDeltaWithoutRightTrigger: zoomDeltas.zoomDeltaWithoutRightTrigger,
+            rightTriggerPressed: FireTriggerZoomPolicy.rightTriggerPressed(
+                analog: rightTrigger,
+                digitalHeld: heldGamepadButtons.contains(.r2)
+            ),
             runDetent: joy.active && joy.runDetent,
             hardwareActive: recentHw || !connectedGamepads.isEmpty
         )
     }
+}
+
+/// The portable step numbers for the world view's
+/// single-pointer controls (spec §4 S11): a tap is a
+/// 350 ms step nudge (turn step 0.28 rad per tap), a hold
+/// is continuous, and a zoom tap moves the camera 1.4 m.
+/// Kept in `WorldInput.swift` (included in `LinkpointCore`) so
+/// `MovementDispatch.swift` can reference it under both SwiftPM
+/// and Xcode builds.
+enum WorldStepInput {
+    /// A tap's step duration, in milliseconds
+    /// (`STEP_NUDGE_MS = 350`, `WorldScreen.kt`).
+    static let nudgeMs: Int = 350
+    /// One turn tap's orbit step, in radians
+    /// (`STEP_TURN_RAD = 0.28`, `WorldScreen.kt`).
+    static let turnStepRad: Float = 0.28
+    /// One zoom tap's camera move, in metres
+    /// (`CAMERA_ZOOM_STEP_METERS = 1.4`, `WorldScreen.kt`).
+    static let zoomStepMeters: Float = 1.4
 }

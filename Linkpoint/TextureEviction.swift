@@ -165,7 +165,7 @@ final class GpuTextureStore {
     /// chains).
     var textureBytesUsed: Int64 { bytesUsed }
 
-    private var lastUsed: [UUID: Int64] = [:]
+    private var lru = IndexedLRU<UUID>()
     private var bytes: [UUID: Int64] = [:]
     private var usedThisFrame: Set<UUID> = []
     private var frame: Int64 = 0
@@ -186,7 +186,7 @@ final class GpuTextureStore {
     /// for a draw. A texture used this frame is never evicted.
     func markUsed(id: UUID) {
         guard bytes[id] != nil else { return }
-        lastUsed[id] = frame
+        lru.touch(id)
         usedThisFrame.insert(id)
     }
 
@@ -203,8 +203,10 @@ final class GpuTextureStore {
     func noteUpload(id: UUID, levelSizes: [Int]) -> [UUID] {
         let incoming = TextureEviction.gpuBytes(levelSizes: levelSizes)
         let evicted = evictFor(incomingBytes: incoming)
-        bytes[id] = incoming
-        lastUsed[id] = frame
+        if let previousBytes = bytes.updateValue(incoming, forKey: id) {
+            bytesUsed -= previousBytes
+        }
+        lru.insertOrTouch(id)
         usedThisFrame.insert(id)
         bytesUsed += incoming
         return evicted
@@ -215,16 +217,17 @@ final class GpuTextureStore {
     /// trigger, called from `noteUpload`.
     @discardableResult
     func evictFor(incomingBytes: Int64) -> [UUID] {
-        let entries = bytes.map { TextureEviction.Entry(id: $0.key, bytes: $0.value, lastUsedFrame: lastUsed[$0.key] ?? 0) }
-        let victims = TextureEviction.selectVictims(
-            entries: entries,
-            incomingBytes: incomingBytes,
-            budgetBytes: budgetBytes,
-            usedThisFrame: usedThisFrame
-        )
-        for victim in victims {
-            bytesUsed -= bytes.removeValue(forKey: victim) ?? 0
-            lastUsed.removeValue(forKey: victim)
+        var over = bytesUsed + incomingBytes - budgetBytes
+        guard over > 0 else { return [] }
+        var victims: [UUID] = []
+        lru.evictOldest { id in
+            guard over > 0 else { return .stop }
+            if usedThisFrame.contains(id) { return .skip }
+            let removedBytes = bytes.removeValue(forKey: id) ?? 0
+            bytesUsed -= removedBytes
+            over -= removedBytes
+            victims.append(id)
+            return .remove
         }
         return victims
     }
@@ -238,15 +241,16 @@ final class GpuTextureStore {
     /// demand through the fetcher. Returns the evicted ids.
     @discardableResult
     func evictAllUnusedThisFrame() -> [UUID] {
-        let victims = bytes.keys.filter { !usedThisFrame.contains($0) }
-        // Oldest-used first, so the return order matches the
-        // budget rule's and the renderer destroys in the same order.
-        let ordered = victims.sorted(by: { (lastUsed[$0] ?? 0) < (lastUsed[$1] ?? 0) })
-        for victim in ordered {
-            bytesUsed -= bytes.removeValue(forKey: victim) ?? 0
-            lastUsed.removeValue(forKey: victim)
+        // Walk from the LRU head so victims are already in oldest-used
+        // order, matching the budget rule without copying or sorting.
+        var victims: [UUID] = []
+        lru.evictOldest { id in
+            if usedThisFrame.contains(id) { return .skip }
+            bytesUsed -= bytes.removeValue(forKey: id) ?? 0
+            victims.append(id)
+            return .remove
         }
-        return ordered
+        return victims
     }
 
     /// Drop all accounting. Called on logout — a texture never
@@ -254,7 +258,7 @@ final class GpuTextureStore {
     /// for each held id is the renderer remainder's, as in
     /// `noteUpload`.)
     func clear() {
-        lastUsed.removeAll()
+        lru.removeAll()
         bytes.removeAll()
         usedThisFrame.removeAll()
         bytesUsed = 0

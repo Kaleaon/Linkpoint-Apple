@@ -55,7 +55,10 @@ import Foundation
 /// The per-account waypoint file. Pure file I/O — no base calls,
 /// no session needed to load or save, so the bridge can load the
 /// waypoint at login and save it on set/clear.
-enum WaypointStore {
+enum WaypointStore: AccountSingleFileStore {
+
+    /// Subdirectory under `Application Support/linkpoint/`.
+    static let category = "map"
 
     /// The file name inside the account directory. The format
     /// version lives inside the file (`# linkpoint-waypoint v1`),
@@ -75,32 +78,13 @@ enum WaypointStore {
 
     /// The account's waypoint directory:
     /// Application Support/linkpoint/map/<grid>_<name>/.
-    /// The name is sanitized the same way as the file name.
     static func waypointDirectory(gridKey: String, name: String) -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else {
-            return nil
-        }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return support
-            .appendingPathComponent("linkpoint", isDirectory: true)
-            .appendingPathComponent("map", isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        settingsDirectory(gridKey: gridKey, name: name)
     }
 
     /// The account's waypoint file URL.
     static func waypointURL(gridKey: String, name: String) -> URL? {
-        waypointDirectory(gridKey: gridKey, name: name)?
-            .appendingPathComponent(fileName, isDirectory: false)
-    }
-
-    /// Whether a waypoint file exists for the account.
-    static func exists(gridKey: String, name: String) -> Bool {
-        guard let url = waypointURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        return FileManager.default.fileExists(atPath: url.path)
+        settingsURL(gridKey: gridKey, name: name)
     }
 
     /// Load the account's waypoint. A missing file returns nil
@@ -110,8 +94,7 @@ enum WaypointStore {
     /// never silently rewritten).
     static func load(gridKey: String, name: String) -> MinimapWaypoint? {
         guard isPersistenceEnabled else { return nil }
-        guard let url = waypointURL(gridKey: gridKey, name: name),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let text = fileStore.loadString(fileName: fileName, gridKey: gridKey, name: name) else {
             return nil
         }
         return parse(text)
@@ -124,19 +107,7 @@ enum WaypointStore {
     @discardableResult
     static func save(_ waypoint: MinimapWaypoint, gridKey: String, name: String) -> Bool {
         guard isPersistenceEnabled else { return false }
-        guard let url = waypointURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try serialize(waypoint).write(to: url, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
+        return fileStore.saveString(serialize(waypoint), fileName: fileName, gridKey: gridKey, name: name)
     }
 
     /// Clear the account's waypoint file. Returns true when the
@@ -144,18 +115,12 @@ enum WaypointStore {
     @discardableResult
     static func clear(gridKey: String, name: String) -> Bool {
         guard isPersistenceEnabled else { return false }
-        guard let url = waypointURL(gridKey: gridKey, name: name) else {
-            return false
-        }
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return true
-        }
-        do {
-            try FileManager.default.removeItem(at: url)
-            return true
-        } catch {
-            return false
-        }
+        return fileStore.remove(
+            fileName: fileName,
+            gridKey: gridKey,
+            name: name,
+            missingSucceeds: true
+        )
     }
 
     /// Serialize one waypoint to the v1 text format.
@@ -256,13 +221,5 @@ enum WaypointStore {
         }
         if escaped { out.append("\\") }
         return out
-    }
-
-    /// Sanitize an account piece (grid key / avatar name) for a
-    /// path component — the CameraPresetStore rule, verbatim:
-    /// alphanumerics + `-_.`, everything else becomes `_`.
-    static func sanitize(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
     }
 }

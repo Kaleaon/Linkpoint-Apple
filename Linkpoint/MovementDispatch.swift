@@ -72,8 +72,8 @@ import Foundation
 // MARK: - Constants (WorldScreen.kt file tail + dispatch loop)
 
 /// The dispatch numbers for the W1–W2 rework. `WorldStepInput`
-/// (cycle 78) already pins STEP_NUDGE_MS 350 / STEP_TURN_RAD 0.28 /
-/// CAMERA_ZOOM_STEP_METERS 1.4 — those are NOT repeated here.
+/// (cycle 78, `WorldInput.swift`) pins STEP_NUDGE_MS 350 /
+/// STEP_TURN_RAD 0.28 / CAMERA_ZOOM_STEP_METERS 1.4.
 enum MovementDispatchConstants {
     /// Refresh cadence while input is held (WorldScreen.kt: the
     /// `moveRefreshAccumMs >= 96L` arm of `shouldDispatchMovement`).
@@ -100,7 +100,7 @@ enum MovementDispatchConstants {
 /// WalkingTo). Base has no AutoPilot file at all (`f251ca87`), so the
 /// bridge holds this locally until the base exposes it (B346-2).
 /// Only `.idle` gates the no-input yaw dispatch (W1).
-enum AutoPilotState: Equatable {
+enum MovementAutoPilotState: Equatable {
     case idle
     case following
     case walkingTo
@@ -324,9 +324,9 @@ enum MovementSessionApply {
     static func apply(
         _ state: MovementControlState,
         alwaysRun: Bool,
-        currentAutoPilot: AutoPilotState,
+        currentAutoPilot: MovementAutoPilotState,
         isSeated: Bool
-    ) -> (locomotion: MovementLocomotionState, autoPilot: AutoPilotState, isRunning: Bool, bodyYaw: Float) {
+    ) -> (locomotion: MovementLocomotionState, autoPilot: MovementAutoPilotState, isRunning: Bool, bodyYaw: Float) {
         var autoPilot = currentAutoPilot
         if !state.fromAutoPilot
             && (state.forward != 0 || state.strafe != 0 || state.up != 0 || state.turn != 0)

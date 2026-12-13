@@ -319,6 +319,37 @@ enum AssetUploadLogic {
         return fallback
     }
 
+    private struct CachedColladaMetadata: Codable {
+        let modelName: String
+        let sourceUpAxis: String
+        let unitMeterScale: Float
+        let authoringTool: String
+        let convertedToYUp: Bool
+        let appliedUnitScale: Bool
+        let materials: [ColladaMaterialInfo]
+    }
+
+    private static func extractPrettyGltfJson(fromGlb bytes: Data) -> String? {
+        guard bytes.count >= 20, readUInt32LE(bytes, at: 0) == 0x46546C67 else { return nil }
+        var pos = 12
+        while pos + 8 <= bytes.count {
+            let chunkLen = Int(readUInt32LE(bytes, at: pos))
+            let chunkType = readUInt32LE(bytes, at: pos + 4)
+            guard chunkLen >= 0, chunkLen <= bytes.count - (pos + 8) else { return nil }
+            if chunkType == 0x4E4F534A {
+                let chunkData = bytes.subdata(in: (pos + 8)..<(pos + 8 + chunkLen))
+                guard let obj = try? JSONSerialization.jsonObject(with: chunkData),
+                      let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
+                      let text = String(data: pretty, encoding: .utf8) else {
+                    return nil
+                }
+                return text
+            }
+            pos += 8 + chunkLen
+        }
+        return nil
+    }
+
     /// Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> `LLMesh` preparation
     /// pipeline. Round-trips the generated `.glb` through `MeshUploadEncoder.parseGlb`
     /// before encoding `LLMesh` so the converted glTF 2.0 payload is guaranteed
@@ -329,18 +360,79 @@ enum AssetUploadLogic {
         options: ColladaToGltfOptions = ColladaToGltfOptions(),
         gltfCache: DiskByteCache? = nil
     ) throws -> AssetInspection.Mesh {
-        let converted = try ColladaToGltfConverter.convert(daeBytes, fileName: fileName, options: options)
-        let glbBytes: Data
+        guard !daeBytes.isEmpty else { throw AssetUploadError.emptyPayload }
+
+        let cacheKey: String?
+        let metaKey: String?
         if let cache = gltfCache {
-            let cacheKey = "gltf_conv_" + BackgroundAssetCacheEngine.contentHashKey(daeBytes, salt: options.description)
-            if let cached = cache.get(key: cacheKey) {
-                glbBytes = cached
-            } else {
-                glbBytes = converted.glbBytes
-                cache.put(key: cacheKey, data: glbBytes)
+            let key = "gltf_conv_" + BackgroundAssetCacheEngine.contentHashKey(daeBytes, salt: options.description)
+            let mKey = "\(key)_meta"
+            cacheKey = key
+            metaKey = mKey
+
+            if let cachedGlb = cache.get(key: key),
+               let cachedMetaData = cache.get(key: mKey),
+               let meta = try? JSONDecoder().decode(CachedColladaMetadata.self, from: cachedMetaData) {
+                let started = Date()
+                if let verifiedModel = try? MeshUploadEncoder.parseGlb(cachedGlb, fileName: "\(meta.modelName).glb"),
+                   let gltfJson = extractPrettyGltfJson(fromGlb: cachedGlb),
+                   let llMesh = try? MeshUploadEncoder.encodeToLlMesh(verifiedModel) {
+                    let diagFaces = verifiedModel.submeshes.enumerated().map { idx, sm in
+                        MeshFace(faceIndex: idx, positions: sm.positions, normals: sm.normals, uvs: sm.uvs, indices: sm.indices)
+                    }
+                    let diagnostics = MeshAssetDiagnostics.analyzeAsset(
+                        assetId: "local:\(fileName)",
+                        name: meta.modelName,
+                        sourceKind: .llmesh,
+                        lod: "HIGH",
+                        faces: diagFaces
+                    )
+                    let elapsedMs = max(0, Int64(Date().timeIntervalSince(started) * 1000))
+                    let conversionResult = ColladaConversionResult(
+                        modelName: meta.modelName,
+                        sourceUpAxis: meta.sourceUpAxis,
+                        unitMeterScale: meta.unitMeterScale,
+                        authoringTool: meta.authoringTool,
+                        convertedToYUp: meta.convertedToYUp,
+                        appliedUnitScale: meta.appliedUnitScale,
+                        materials: meta.materials,
+                        gltfJson: gltfJson,
+                        glbBytes: cachedGlb,
+                        parsedModel: verifiedModel,
+                        diagnostics: diagnostics,
+                        conversionMs: elapsedMs
+                    )
+                    return AssetInspection.Mesh(
+                        isColladaSource: true,
+                        conversionResult: conversionResult,
+                        parsedModel: verifiedModel,
+                        glbBytes: cachedGlb,
+                        llMeshBytes: llMesh,
+                        diagnostics: diagnostics
+                    )
+                }
             }
         } else {
-            glbBytes = converted.glbBytes
+            cacheKey = nil
+            metaKey = nil
+        }
+
+        let converted = try ColladaToGltfConverter.convert(daeBytes, fileName: fileName, options: options)
+        let glbBytes = converted.glbBytes
+        if let cache = gltfCache, let key = cacheKey, let mKey = metaKey {
+            cache.put(key: key, data: glbBytes)
+            let meta = CachedColladaMetadata(
+                modelName: converted.modelName,
+                sourceUpAxis: converted.sourceUpAxis,
+                unitMeterScale: converted.unitMeterScale,
+                authoringTool: converted.authoringTool,
+                convertedToYUp: converted.convertedToYUp,
+                appliedUnitScale: converted.appliedUnitScale,
+                materials: converted.materials
+            )
+            if let metaData = try? JSONEncoder().encode(meta) {
+                cache.put(key: mKey, data: metaData)
+            }
         }
         let verifiedModel = try MeshUploadEncoder.parseGlb(glbBytes, fileName: "\(converted.modelName).glb")
         let llMesh = try MeshUploadEncoder.encodeToLlMesh(verifiedModel)
