@@ -409,6 +409,7 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
         )
+        .notificationPresentationOverlay()
     }
 
     private func refreshSessionStateOnAppear() {
@@ -784,26 +785,27 @@ struct DockedSessionHost: View {
     /// its scoped `@Observable` domain stores from the environment,
     /// injected by `LinkpointApp`.
     ///
-    /// Wired (20): world_3d (honest not-landed placeholder — the
-    /// 3D view has not landed on iOS yet, M5.1 carried), chat
-    /// (`ChatScreenView`: live local transcript + speech-range/channel
-    /// composer + mention highlighting), chat.im (`MessagesView`:
-    /// 1-on-1 IM threads + `DetachedConversationSheet` host), people
-    /// (`FriendsScreenView`: typed friends & nearby people), radar,
-    /// map, offers, groups, inventory, outfits, asset_upload,
-    /// settings (`DockedSettingsHubView`), cache (`CacheSettingsView`),
-    /// diagnostics (`DiagnosticsSummaryView`), transactions
-    /// (`BalanceAndPaymentsView`), offline_grid (`LocalRegionView`),
-    /// automation, text_mode, camera, voice (`VoiceMixerView`).
+    /// Wired (26 registry panels + chat.im + people): world_3d,
+    /// radar, map, teleport, parcel, objects, chat (`ChatScreenView`),
+    /// chat.im (`MessagesView`), people (`FriendsScreenView`),
+    /// friends, groups, notices, inventory, outfits, profile,
+    /// transactions (`BalanceAndPaymentsView`), search, settings
+    /// (`DockedSettingsHubView`), cache (`CacheSettingsView`),
+    /// diagnostics (`DiagnosticsSummaryView`), offline_grid
+    /// (`LocalRegionView`), animation_override, automation,
+    /// text_mode, camera, voice (`VoiceMixerView`), offers,
+    /// asset_upload.
     ///
-    /// Every other unwired tab id has no iOS view yet and rides the
-    /// MORE · LEGACY list until its O4 migration; the adapter's
+    /// Unwired registry panels (7: mute_list, grid_console, area_search,
+    /// blacklist, poser, photo_tools, material_editor) carry explicit
+    /// `LpPanelDef.availability` reasons and appear in `MORE · LEGACY`
+    /// under "Not yet available in this build"; the adapter's
     /// guarded-builder placeholder (D-O2-IOS-7) covers any panel
-    /// raised before then.
+    /// raised programmatically before then.
     /// Poser / PhotoTools are NOT wired: their files are staged
     /// untracked pieces, not in the tree — referencing them
     /// would break the Xcode build.
-    private static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
+    static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
@@ -825,6 +827,27 @@ struct DockedSessionHost: View {
             },
             "map": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(MapTabView().linkpointScreenSurface())
+            },
+            "teleport": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(TeleportPanelView(session: session).linkpointScreenSurface())
+            },
+            "parcel": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(ParcelPanelView(session: session).linkpointScreenSurface())
+            },
+            "objects": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(ObjectsPanelView().linkpointScreenSurface())
+            },
+            "notices": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(NoticesPanelView().linkpointScreenSurface())
+            },
+            "profile": DockedPanelBuilder(
+                ownsNavigationStack: true,
+                hasCloseToolbarItem: true
+            ) {
+                AnyView(DockedProfilePanelView(session: session).linkpointScreenSurface())
+            },
+            "animation_override": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(DockedAnimationOverridePanelView().linkpointScreenSurface())
             },
             "search": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(GridSearchView().linkpointScreenSurface())

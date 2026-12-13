@@ -354,9 +354,6 @@ struct DetachedConversationSheet: View {
     let partnerName: String
     var onOpenProfile: ((UUID, String) -> Void)? = nil
 
-    @State private var text = ""
-    @StateObject private var errorFeedback = ActionErrorFeedbackState()
-
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
@@ -375,54 +372,11 @@ struct DetachedConversationSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if lines.isEmpty {
-                            Text("No messages with \(partnerName) in this session yet.")
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                        } else {
-                            ForEach(lines) { line in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 8) {
-                                        Button {
-                                            openSenderProfile(for: line)
-                                        } label: {
-                                            Text(line.fromName)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("Open profile for \(line.fromName)")
-                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(line.text)
-                                        .fontWeight(line.isMention ? .bold : .regular)
-                                        .padding(6)
-                                        .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    if line.isMention {
-                                        Button {
-                                            openSenderProfile(for: line)
-                                        } label: {
-                                            Text("\(line.fromName) mentioned you")
-                                                .linkpointFont(.caption)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(Color.accentColor)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
-                                    }
-                                }
-                                .id(line.id)
-                                .padding(.horizontal, 12)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
+                ChatTranscriptView(
+                    lines: lines,
+                    emptyMessage: "No messages with \(partnerName) in this session yet.",
+                    onOpenProfile: { line in openSenderProfile(for: line) }
+                )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                     HStack(spacing: 6) {
                         Image(systemName: "ellipsis.bubble")
@@ -439,29 +393,13 @@ struct DetachedConversationSheet: View {
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("detached_im_typing_indicator")
                 }
-                if let currentError = errorFeedback.currentError {
-                    ActionErrorBanner(
-                        message: currentError.message,
-                        retryLabel: currentError.retryLabel,
-                        onRetry: errorFeedback.canRetry ? { errorFeedback.retry() } : nil,
-                        onDismiss: { errorFeedback.dismiss() }
-                    )
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
-                }
-                HStack(spacing: 8) {
-                    TextField("Message \(partnerName)", text: $text)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .onSubmit { send() }
-                    Button("Send") { send() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                ChatMessageComposerView(
+                    hint: "Message \(partnerName)",
+                    failureMessage: "Could not send instant message. Check your connection and try again.",
+                    onSend: { draft in
+                        socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
+                    }
+                )
             }
             .linkpointScreenSurface()
             .linkpointFont(.body)
@@ -489,20 +427,6 @@ struct DetachedConversationSheet: View {
             }
         }
         .accessibilityIdentifier("detached_conversation_sheet")
-    }
-
-    private func send() {
-        let draft = text
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft) {
-            text = ""
-            errorFeedback.dismiss()
-        } else {
-            errorFeedback.show(
-                "Could not send instant message. Check your connection and try again.",
-                onRetry: { send() }
-            )
-        }
     }
 }
 #endif
