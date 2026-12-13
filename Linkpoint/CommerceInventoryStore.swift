@@ -751,6 +751,79 @@ final class CommerceInventoryStore {
         throw AssetUploadBridgeError.baseVerbMissing
     }
 
+    // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
+
+    /// Step 1 of Phototools snapshot upload: requests a fee quote and one-time
+    /// uploader URL from `NewFileAgentInventory` targeting Photo Album
+    /// (`typeDefault = 15`, `inventory_type = "snapshot"`). Charges `L$0` until
+    /// `confirmSnapshotUpload` is explicitly invoked.
+    func requestSnapshotUploadQuote(
+        request quoteRequest: SnapshotPreviewPolicy.QuoteRequest,
+        expectedUploadCost: Int = 10,
+        urlSession: URLSession = .shared
+    ) async throws -> SnapshotQuoteServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = uploadCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingUploadCapability
+        }
+        guard let capURL = URL(string: capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let photoAlbumFolderId = uploadFolderId(forTypeDefault: quoteRequest.typeDefaultFolder)
+        let body = SnapshotLlsdCodec.encodeQuoteRequest(
+            folderId: photoAlbumFolderId,
+            request: quoteRequest,
+            expectedUploadCost: expectedUploadCost
+        )
+        var httpRequest = URLRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response) = try await urlSession.data(for: httpRequest)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        let allowLocalHttp = capURL.scheme?.lowercased() == "http"
+        return try SnapshotLlsdCodec.parseQuoteResponse(
+            data,
+            allowInsecureLocalHttp: allowLocalHttp
+        ).get()
+    }
+
+    /// Step 2 of Phototools snapshot upload: transmits the encoded ISO 15444-1
+    /// `.j2c` codestream bytes once to the one-time `uploaderURL` returned by Step 1.
+    func confirmSnapshotUpload(
+        uploaderURL: URL,
+        j2kBytes: Data,
+        width: Int,
+        height: Int,
+        urlSession: URLSession = .shared
+    ) async throws -> SnapshotConfirmServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard SnapshotCaptureLogic.isValidJ2kPayload(bytes: j2kBytes, width: width, height: height) else {
+            throw SnapshotUploadError.invalidJ2kPayload
+        }
+        var httpRequest = URLRequest(url: uploaderURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = j2kBytes
+
+        let (data, response) = try await urlSession.data(for: httpRequest)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+    }
+
     func uploadAsset(
         kind: UploadAssetKind,
         name: String,

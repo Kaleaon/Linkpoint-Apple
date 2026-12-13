@@ -288,4 +288,30 @@ final class AccountFileStoreTests: XCTestCase {
             try failingStore.saveStringThrowing("v=1\n", fileName: "ao_profile.txt", account: "Test Resident")
         )
     }
+
+    func testEnsureDirectoryToleratesCaseDifferingExistingDirectory() throws {
+        // Legacy uppercase layout already on disk; the canonical
+        // lowercase save must land beside it, not throw EEXIST
+        // at the `linkpoint` component (Appetize 49083437416).
+        let legacy = tempRoot
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+            .appendingPathComponent("ClientAo", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        let store = AccountFileStore(category: "client-ao", rootDirectory: tempRoot)
+        try store.saveStringThrowing(
+            "v=1\n", fileName: "ao_profile.txt", account: "Legacy Resident"
+        )
+        XCTAssertEqual(
+            store.loadString(fileName: "ao_profile.txt", account: "Legacy Resident"),
+            "v=1\n"
+        )
+        // The save migrates the legacy folders to the canonical
+        // spelling, so the canonical path itself resolves.
+        let canonical = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("client-ao", isDirectory: true)
+            .appendingPathComponent("Legacy_Resident", isDirectory: true)
+            .appendingPathComponent("ao_profile.txt", isDirectory: false)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: canonical.path))
+    }
 }
