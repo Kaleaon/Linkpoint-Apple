@@ -2011,5 +2011,16 @@ extension View {
         modifier(LinkpointLiveRegionModifier(
             announcement: announcement, priority: .assertive))
     }
+
+    /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
+    /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
+    /// files (FocusRingPolicy) call it on macOS, where the UIKit section
+    /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
+    /// with `.accessibilityHeading(level)`.
+    func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
+        self
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHeading(level)
+    }
 }
 #endif
