@@ -11,7 +11,11 @@
 // - RenderBackendProbe.buildInitFailureFallback: fallback banner trigger on init error.
 
 import Foundation
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import simd
 import XCTest
 

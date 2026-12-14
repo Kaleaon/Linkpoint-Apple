@@ -261,7 +261,9 @@ final class CameraXrAndVoiceTests: XCTestCase {
                 XCTFail("Expected VisionOsXrRuntimeProbe to report present on visionOS")
             }
         #else
-            XCTAssertEqual(probe.probe(), .absent)
+            if case .absent = probe.probe() {} else {
+                XCTFail("expected .absent probe result")
+            }
         #endif
 
         // Identity 4x4 column-major transform in ARKit Y-up space (-Z forward, +Y up)

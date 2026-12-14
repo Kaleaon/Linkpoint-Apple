@@ -277,6 +277,10 @@
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Legacy session prompt router superseded by SystemDialogPolicy in LinkpointApp (PR #120)"
     },
+    "Linkpoint/SharedStateSimStatsPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "base/session SimStats dispatch, SwiftUI state-block/diagnostics/transactions/offline-grid/parity screens consume shared state + SimStats policy (cycle 567)"
+    },
     "Linkpoint/ShellChromePanelPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Docked shell panel chrome contract"

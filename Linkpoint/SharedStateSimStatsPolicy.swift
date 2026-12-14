@@ -1,0 +1,895 @@
+// Mirror cycle 567 — iOS translation of Android PR #540
+// (merge 7cbeceea) "Add shared state kit, live SimStats
+// telemetry, and 22-screen canonical parity", remainder, at
+// contract/policy level in iOS parameters: touch-first
+// single-window SwiftUI scene, safe areas, strict scene
+// lifecycle/background limits, iOS sandbox + entitlements —
+// no Android/macOS shell code copied.
+//
+// Contract mirrored: shared state kit (EMPTY / LOADING /
+// ERROR / OFFLINE state block, optional progress track and
+// diagnostic log, primary/secondary CTAs, card-list / tree /
+// detail skeletons with reduced-motion gating); live UDP
+// SimStats (Low 140) telemetry throttled to at most 1 Hz
+// feeding Sim FPS / Time Dilation / Ping RTT / Packet Loss
+// tiles plus a copyable snapshot; Transactions All /
+// Payments / Receipts sub-views with search, session
+// inflow/outflow totals and itemized receipts; OfflineGrid
+// account / oar / assets / cache tabs backed by a local
+// account store and an .oar tar.gz codec; standalone CACHE,
+// NOTICES and PROFILE routes for 22-screen parity.
+//
+// Origin defects NOT copied (docs/MIRROR-CYCLE-567.md):
+// packetLossRatio is a lifetime ratio, skewed forever by an
+// early loss burst (here: windowed counter deltas); stale
+// SimStats fields are carried forward and shown as live,
+// NaN progress/values pass coerceIn unclamped, and stats
+// from any region are accepted (here: freshness window,
+// finite sanitising, current-region match required);
+// LocalGridAccountInfo exposes passwordHash to the UI and
+// malformed residents.properties lines are silently deleted
+// on the next write (here: hash-free summary, malformed
+// lines quarantined and preserved verbatim); the regex OAR
+// importer does not round-trip XML entities in names (here:
+// entity decode/encode pinned as a round-trip contract).
+//
+// UNVERIFIED-ON-APPLE (no Xcode on this VM); Appetize owed
+// (G-567-2). Live wiring is G-567-1.
+
+import Foundation
+
+// MARK: - Shared state kit
+
+enum StateBlockKind: String, CaseIterable, Equatable {
+    case empty, loading, error, offline
+
+    /// SF Symbol per kind (Android: Inbox / HourglassEmpty /
+    /// ErrorOutline / CloudOff).
+    var symbolName: String {
+        switch self {
+        case .empty: return "tray"
+        case .loading: return "hourglass"
+        case .error: return "exclamationmark.triangle"
+        case .offline: return "cloud.slash"
+        }
+    }
+
+    /// VoiceOver announcement priority: error interrupts,
+    /// the rest queue politely (Android LiveRegionMode).
+    var announcesAssertively: Bool { self == .error }
+
+    var accessibilityIdentifier: String {
+        "linkpoint_state_block_\(rawValue)"
+    }
+}
+
+enum SkeletonKind: String, CaseIterable, Equatable {
+    case cardList, tree, detail
+}
+
+struct StateBlockPlan: Equatable {
+    let kind: StateBlockKind
+    let title: String?
+    let message: String
+    /// Clamped 0...1; nil when absent or non-finite. A
+    /// loading block with nil progress shows the indeterminate
+    /// loader instead of the icon chip.
+    let progress: Double?
+    let diagnosticLog: String?
+    let primaryActionLabel: String?
+    let secondaryActionLabel: String?
+    let showsIndeterminateLoader: Bool
+    /// iOS HIG minimum touch target (Android kit uses 48dp;
+    /// iOS parameter is 44pt).
+    let minimumCtaHeightPt: Double
+    let maximumContentWidthPt: Double
+    /// Shimmer is disabled under Reduce Motion or while the
+    /// scene is not active (background limits).
+    let shimmerEnabled: Bool
+    let shimmerAlphaRange: ClosedRange<Double>
+    let shimmerDurationMs: Int
+}
+
+enum SharedStateSimStatsPolicy {
+
+    static let minimumCtaHeightPt = 44.0
+    static let maximumContentWidthPt = 520.0
+    static let shimmerMinAlpha = 0.32
+    static let shimmerMaxAlpha = 0.78
+    static let shimmerDurationMs = 1_050
+    static let diagnosticLogMaxCharacters = 4_000
+
+    /// Android `clampProgress` lets NaN through coerceIn;
+    /// non-finite progress is no progress here.
+    static func clampProgress(_ progress: Double?) -> Double? {
+        guard let progress, progress.isFinite else { return nil }
+        return min(1.0, max(0.0, progress))
+    }
+
+    enum StateBlockRejection: Equatable {
+        case blankMessage
+        case actionLabelWithoutHandler
+        case handlerWithoutActionLabel
+        case secondaryWithoutPrimary
+    }
+
+    static func stateBlockPlan(
+        kind: StateBlockKind,
+        title: String?,
+        message: String,
+        progress: Double?,
+        diagnosticLog: String?,
+        primaryActionLabel: String?,
+        hasPrimaryHandler: Bool,
+        secondaryActionLabel: String?,
+        hasSecondaryHandler: Bool,
+        reduceMotion: Bool,
+        sceneActive: Bool
+    ) -> Result<StateBlockPlan, StateBlockRejection> {
+        let trimmedMessage = message.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmedMessage.isEmpty else {
+            return .failure(.blankMessage)
+        }
+        let primary = nonBlank(primaryActionLabel)
+        let secondary = nonBlank(secondaryActionLabel)
+        if primary != nil, !hasPrimaryHandler {
+            return .failure(.actionLabelWithoutHandler)
+        }
+        if primary == nil, hasPrimaryHandler {
+            return .failure(.handlerWithoutActionLabel)
+        }
+        if secondary != nil, !hasSecondaryHandler {
+            return .failure(.actionLabelWithoutHandler)
+        }
+        if secondary == nil, hasSecondaryHandler {
+            return .failure(.handlerWithoutActionLabel)
+        }
+        if secondary != nil, primary == nil {
+            return .failure(.secondaryWithoutPrimary)
+        }
+        let clamped = clampProgress(progress)
+        let log = nonBlank(diagnosticLog).map {
+            String($0.prefix(diagnosticLogMaxCharacters))
+        }
+        return .success(StateBlockPlan(
+            kind: kind,
+            title: nonBlank(title),
+            message: trimmedMessage,
+            progress: clamped,
+            diagnosticLog: log,
+            primaryActionLabel: primary,
+            secondaryActionLabel: secondary,
+            showsIndeterminateLoader: kind == .loading
+                && clamped == nil,
+            minimumCtaHeightPt: minimumCtaHeightPt,
+            maximumContentWidthPt: maximumContentWidthPt,
+            shimmerEnabled: !reduceMotion && sceneActive,
+            shimmerAlphaRange: shimmerMinAlpha...shimmerMaxAlpha,
+            shimmerDurationMs: shimmerDurationMs))
+    }
+
+    /// Tree skeleton indent steps (Android cycles idx % 3).
+    static func skeletonTreeIndentPt(rowIndex: Int) -> Double {
+        let step = ((rowIndex % 3) + 3) % 3
+        return Double(step) * 16.0
+    }
+
+    static func nonBlank(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    // MARK: - SimStats telemetry (Low 140)
+
+    /// SimStats message identity: Low 140, Trusted, Unencoded
+    /// (message_template.msg, via Android Wire.kt).
+    static let simStatsMessageLowId = 140
+    /// Emit throttle: at most 1 Hz.
+    static let minimumTelemetryIntervalMs: Int64 = 1_000
+    /// A sample older than this is stale, never shown live.
+    static let telemetryFreshnessWindowMs: Int64 = 5_000
+
+    /// Standard LLStatID indices.
+    enum SimStatId {
+        static let timeDilation = 0
+        static let simFps = 1
+        static let physicsFps = 2
+        static let agentUpdates = 3
+        static let frameMs = 4
+        static let agents = 13
+        static let activeScripts = 15
+    }
+
+    struct SimStatsPacket: Equatable {
+        let regionX: UInt32
+        let regionY: UInt32
+        let regionFlags: UInt32
+        let objectCapacity: UInt32
+        /// Stat id -> value; non-finite values already dropped
+        /// by the decoder contract below.
+        let stats: [Int: Double]
+    }
+
+    /// Decoder contract: Region block (4 x U32) then a U8
+    /// count of Stat blocks (U32 id + F32 value). Truncated
+    /// trailing blocks are ignored, never a crash; non-finite
+    /// values are dropped; a repeated id keeps the last value.
+    /// Returns nil only when the Region block itself is short.
+    static func decodeSimStats(
+        regionWords: [UInt32],
+        statBlocks: [(id: UInt32, value: Double)],
+        declaredStatCount: Int
+    ) -> SimStatsPacket? {
+        guard regionWords.count >= 4 else { return nil }
+        var stats: [Int: Double] = [:]
+        for block in statBlocks.prefix(max(0, declaredStatCount)) {
+            guard block.value.isFinite else { continue }
+            stats[Int(block.id)] = block.value
+        }
+        return SimStatsPacket(
+            regionX: regionWords[0], regionY: regionWords[1],
+            regionFlags: regionWords[2],
+            objectCapacity: regionWords[3], stats: stats)
+    }
+
+    struct CircuitCounters: Equatable {
+        let sent: Int64
+        let resent: Int64
+        let lost: Int64
+    }
+
+    /// Windowed packet-loss ratio from counter deltas since
+    /// the previous sample — not the origin's lifetime ratio,
+    /// which an early burst skews for the whole session.
+    /// Nil when no packets were sent in the window or the
+    /// counters reset (circuit rebuilt): re-baseline instead
+    /// of reporting a fabricated ratio.
+    static func windowedPacketLossRatio(
+        previous: CircuitCounters?,
+        current: CircuitCounters
+    ) -> Double? {
+        guard let previous else { return nil }
+        let sentDelta = current.sent - previous.sent
+        let resentDelta = current.resent - previous.resent
+        let lostDelta = current.lost - previous.lost
+        guard sentDelta > 0, resentDelta >= 0, lostDelta >= 0
+        else { return nil }
+        let ratio = Double(resentDelta + lostDelta)
+            / Double(sentDelta)
+        return min(1.0, max(0.0, ratio))
+    }
+
+    struct SimTelemetrySnapshot: Equatable {
+        let simFps: Double?
+        let timeDilation: Double?
+        let physicsFps: Double?
+        let pingRttMs: Int64?
+        let packetLossRatio: Double?
+        let activeAgents: Int?
+        let activeScripts: Int?
+        let updatedAtMs: Int64
+
+        func isLive(nowMs: Int64) -> Bool {
+            updatedAtMs > 0
+                && nowMs >= updatedAtMs
+                && nowMs - updatedAtMs
+                    <= SharedStateSimStatsPolicy
+                        .telemetryFreshnessWindowMs
+        }
+
+        /// Same field order/labels as Android formatSnapshot,
+        /// plus an explicit stale marker instead of presenting
+        /// old numbers as live.
+        func formatSnapshot(
+            regionName: String?, nowMs: Int64
+        ) -> String {
+            let fps = simFps.map {
+                String(format: "%.1f", $0)
+            } ?? "—"
+            let dilation = timeDilation.map {
+                String(format: "%.2f", $0)
+            } ?? "—"
+            let ping = pingRttMs.map { "\($0) ms" } ?? "—"
+            let loss = packetLossRatio.map {
+                String(format: "%.1f%%",
+                       min(100.0, max(0.0, $0 * 100.0)))
+            } ?? "—"
+            let region = SharedStateSimStatsPolicy
+                .nonBlank(regionName) ?? "—"
+            var text = "Region: \(region) | Sim FPS: \(fps)"
+                + " | Time Dilation: \(dilation)"
+                + " | Ping RTT: \(ping)"
+                + " | Packet Loss: \(loss)"
+            if updatedAtMs > 0, !isLive(nowMs: nowMs) {
+                text += " | Stale"
+            }
+            return text
+        }
+    }
+
+    enum TelemetryRejection: Equatable {
+        case throttled
+        case wrongRegion
+        case clockRegression
+        case sceneNotActive
+    }
+
+    /// One telemetry reducer step. Rejects stats for any
+    /// region other than the current one (origin accepts
+    /// any), enforces the 1 Hz throttle and scene-active
+    /// gating (iOS background limits: no emit while
+    /// backgrounded; on foreground a fresh sample is required
+    /// before anything reads live again), sanitises every
+    /// value finite + range-clamped, and carries a previous
+    /// field forward only while that sample is still fresh.
+    static func reduceTelemetry(
+        packet: SimStatsPacket,
+        currentRegionX: UInt32,
+        currentRegionY: UInt32,
+        previous: SimTelemetrySnapshot?,
+        lastEmitAtMs: Int64,
+        nowMs: Int64,
+        pingRttMs: Int64?,
+        packetLossRatio: Double?,
+        sceneActive: Bool
+    ) -> Result<SimTelemetrySnapshot, TelemetryRejection> {
+        guard sceneActive else { return .failure(.sceneNotActive) }
+        guard packet.regionX == currentRegionX,
+              packet.regionY == currentRegionY
+        else { return .failure(.wrongRegion) }
+        if lastEmitAtMs > 0 {
+            if nowMs < lastEmitAtMs {
+                return .failure(.clockRegression)
+            }
+            if nowMs - lastEmitAtMs
+                < minimumTelemetryIntervalMs {
+                return .failure(.throttled)
+            }
+        }
+        let carry = previous.flatMap {
+            $0.isLive(nowMs: nowMs) ? $0 : nil
+        }
+        func fps(_ id: Int, _ carried: Double?) -> Double? {
+            guard let raw = packet.stats[id], raw.isFinite
+            else { return carried }
+            return min(1_000.0, max(0.0, raw))
+        }
+        func count(_ id: Int, _ carried: Int?) -> Int? {
+            guard let raw = packet.stats[id], raw.isFinite
+            else { return carried }
+            return min(1_000_000, max(0, Int(raw)))
+        }
+        let dilation = packet.stats[SimStatId.timeDilation]
+            .flatMap { $0.isFinite ? min(1.0, max(0.0, $0)) : nil }
+            ?? carry?.timeDilation
+        let ping = pingRttMs.flatMap { $0 >= 0 ? $0 : nil }
+            ?? carry?.pingRttMs
+        let loss = packetLossRatio.flatMap {
+            $0.isFinite ? min(1.0, max(0.0, $0)) : nil
+        }
+        return .success(SimTelemetrySnapshot(
+            simFps: fps(SimStatId.simFps, carry?.simFps),
+            timeDilation: dilation,
+            physicsFps: fps(
+                SimStatId.physicsFps, carry?.physicsFps),
+            pingRttMs: ping,
+            packetLossRatio: loss,
+            activeAgents: count(
+                SimStatId.agents, carry?.activeAgents),
+            activeScripts: count(
+                SimStatId.activeScripts, carry?.activeScripts),
+            updatedAtMs: nowMs))
+    }
+
+    /// Diagnostics tiles in origin order, with the one-tap
+    /// copy-snapshot action; stale tiles render dimmed with
+    /// the stale marker, never as live values.
+    static let telemetryTileTitles = [
+        "Sim FPS", "Time Dilation", "Ping RTT", "Packet Loss",
+    ]
+    static let copyTelemetrySnapshotTitle =
+        "Copy Telemetry Snapshot"
+
+    // MARK: - Transactions
+
+    enum TransactionDirection: String, Equatable {
+        case incoming, outgoing, system
+    }
+
+    enum TransactionStatus: String, Equatable {
+        case pending, completed, failed
+    }
+
+    struct TransactionNotice: Equatable {
+        let id: UUID
+        let direction: TransactionDirection
+        let status: TransactionStatus
+        let amount: Int64
+        let targetName: String
+        let ownerName: String?
+        let description: String
+        let simulatorMessage: String
+        let timestampMs: Int64
+        let balanceAfter: Int64?
+    }
+
+    enum TransactionsTab: String, CaseIterable, Equatable {
+        case all, payments, receipts
+
+        /// Payments = outgoing only, Receipts = incoming only
+        /// (TransactionsLogic; the superseded helper that put
+        /// both directions under Payments is not copied).
+        func includes(_ direction: TransactionDirection) -> Bool {
+            switch self {
+            case .all: return true
+            case .payments: return direction == .outgoing
+            case .receipts: return direction == .incoming
+            }
+        }
+    }
+
+    static let lindexBuyUrl =
+        "https://secondlife.com/my/lindex/buy.php"
+
+    static func filterTransactions(
+        _ notices: [TransactionNotice],
+        tab: TransactionsTab,
+        query: String
+    ) -> [TransactionNotice] {
+        let q = query.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return notices.filter { notice in
+            guard tab.includes(notice.direction) else {
+                return false
+            }
+            if q.isEmpty { return true }
+            let fields = [
+                notice.targetName, notice.description,
+                notice.simulatorMessage, notice.id.uuidString,
+                notice.ownerName ?? "",
+            ]
+            return fields.contains {
+                $0.range(of: q, options: .caseInsensitive) != nil
+            }
+        }
+    }
+
+    struct SessionTotals: Equatable {
+        let inflow: Int64
+        let outflow: Int64
+    }
+
+    /// Failed notices excluded; negative amounts contribute
+    /// zero; system notices move neither total. Saturating
+    /// adds so a hostile amount cannot overflow-trap.
+    static func computeTotals(
+        _ notices: [TransactionNotice]
+    ) -> SessionTotals {
+        var inflow: Int64 = 0
+        var outflow: Int64 = 0
+        for notice in notices where notice.status != .failed {
+            let amount = max(0, notice.amount)
+            switch notice.direction {
+            case .incoming:
+                inflow = saturatingAdd(inflow, amount)
+            case .outgoing:
+                outflow = saturatingAdd(outflow, amount)
+            case .system:
+                break
+            }
+        }
+        return SessionTotals(inflow: inflow, outflow: outflow)
+    }
+
+    static func saturatingAdd(_ a: Int64, _ b: Int64) -> Int64 {
+        let (sum, overflow) = a.addingReportingOverflow(b)
+        return overflow ? Int64.max : sum
+    }
+
+    /// Itemized receipt text (origin field order); timestamp
+    /// rendered by the caller in the user's locale/time zone
+    /// and passed in, keeping this policy locale-free.
+    static func formatReceiptText(
+        _ notice: TransactionNotice,
+        timestampText: String
+    ) -> String {
+        let signed: String
+        switch notice.direction {
+        case .outgoing: signed = "-L$ \(notice.amount)"
+        case .incoming: signed = "+L$ \(notice.amount)"
+        case .system:
+            signed = notice.amount > 0
+                ? "L$ \(notice.amount)" : "L$ —"
+        }
+        var lines = [
+            "Transaction ID: \(notice.id.uuidString)",
+            "Counterparty: \(nonBlank(notice.targetName) ?? "—")",
+            "Amount: \(signed)",
+            "Status: \(notice.status.rawValue.uppercased())",
+            "Timestamp: \(timestampText)",
+        ]
+        if let balance = notice.balanceAfter {
+            lines.append("Balance After: L$ \(balance)")
+        }
+        let detail = nonBlank(notice.description)
+            ?? nonBlank(notice.simulatorMessage)
+        if let detail {
+            lines.append("Details: \(detail)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Send/Buy actions require a connected session; Buy is
+    /// an external-browser LindeX handoff, never an in-app
+    /// purchase surface.
+    static func transactionsActionsEnabled(
+        connected: Bool
+    ) -> (send: Bool, buyExternalHandoff: Bool) {
+        (send: connected, buyExternalHandoff: connected)
+    }
+
+    // MARK: - Local grid accounts (OfflineGrid account tab)
+
+    /// UI-facing account summary. Deliberately has NO
+    /// passwordHash field: the origin data class carries the
+    /// hash into the UI layer; here only whether a custom
+    /// password exists crosses to the view.
+    struct LocalGridAccountSummary: Equatable {
+        let id: UUID
+        let rootFolderId: UUID
+        let firstName: String
+        let lastName: String
+        let hasCustomPassword: Bool
+        var fullName: String { "\(firstName) \(lastName)" }
+    }
+
+    static func normalizeLocalName(
+        _ input: String, fallback: String
+    ) -> String {
+        let stripped = input
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .filter { !$0.isWhitespace }
+            .replacingOccurrences(of: "|", with: "_")
+        return stripped.isEmpty ? fallback : stripped
+    }
+
+    static func localAccountKey(
+        firstName: String, lastName: String
+    ) -> String {
+        "\(firstName.trimmingCharacters(in: .whitespaces).lowercased())"
+            + " \(lastName.trimmingCharacters(in: .whitespaces).lowercased())"
+    }
+
+    /// Parse one residents.properties value: legacy 4-field
+    /// `uuid|rootUuid|first|last` or extended 5-field with a
+    /// trailing password hash. The hash is consumed here and
+    /// never returned in the summary.
+    static func parseLocalAccountLine(
+        _ line: String
+    ) -> LocalGridAccountSummary? {
+        let fields = line.split(
+            separator: "|", omittingEmptySubsequences: false)
+            .map(String.init)
+        guard fields.count >= 4,
+              let id = UUID(uuidString: fields[0]),
+              let root = UUID(uuidString: fields[1]),
+              nonBlank(fields[2]) != nil,
+              nonBlank(fields[3]) != nil
+        else { return nil }
+        return LocalGridAccountSummary(
+            id: id, rootFolderId: root,
+            firstName: fields[2], lastName: fields[3],
+            hasCustomPassword: fields.count >= 5
+                && nonBlank(fields[4]) != nil)
+    }
+
+    struct LocalAccountFilePlan: Equatable {
+        let accounts: [LocalGridAccountSummary]
+        /// Malformed lines preserved verbatim for the next
+        /// write — the origin silently deletes them.
+        let quarantinedLines: [String]
+    }
+
+    static func planLocalAccountFile(
+        lines: [String]
+    ) -> LocalAccountFilePlan {
+        var accounts: [LocalGridAccountSummary] = []
+        var quarantined: [String] = []
+        for line in lines {
+            if line.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty {
+                continue
+            }
+            if let parsed = parseLocalAccountLine(line) {
+                accounts.append(parsed)
+            } else {
+                quarantined.append(line)
+            }
+        }
+        accounts.sort {
+            $0.fullName.lowercased() < $1.fullName.lowercased()
+        }
+        return LocalAccountFilePlan(
+            accounts: accounts, quarantinedLines: quarantined)
+    }
+
+    enum LocalAccountRejection: Equatable {
+        case alreadyExists
+        case notFound
+        case blankPassword
+    }
+
+    static func validateCreateLocalAccount(
+        firstName: String, lastName: String,
+        existingKeys: Set<String>
+    ) -> Result<(first: String, last: String, key: String),
+                LocalAccountRejection> {
+        let first = normalizeLocalName(firstName, fallback: "Resident")
+        let last = normalizeLocalName(lastName, fallback: "Visitor")
+        let key = localAccountKey(firstName: first, lastName: last)
+        guard !existingKeys.contains(key) else {
+            return .failure(.alreadyExists)
+        }
+        return .success((first: first, last: last, key: key))
+    }
+
+    static func validateResetLocalPassword(
+        firstName: String, lastName: String,
+        newPassword: String,
+        existingKeys: Set<String>
+    ) -> Result<String, LocalAccountRejection> {
+        guard nonBlank(newPassword) != nil else {
+            return .failure(.blankPassword)
+        }
+        let key = localAccountKey(
+            firstName: normalizeLocalName(
+                firstName, fallback: "Resident"),
+            lastName: normalizeLocalName(
+                lastName, fallback: "Visitor"))
+        guard existingKeys.contains(key) else {
+            return .failure(.notFound)
+        }
+        return .success(key)
+    }
+
+    /// iOS sandbox placement: Application Support inside the
+    /// app container (no shared-container entitlement needed);
+    /// writes are tmp-file + rename, as in the origin.
+    static let localAccountsFileName = "residents.properties"
+    static let localAccountsSandboxDirectory =
+        "Application Support/Linkpoint/LocalGrid"
+
+    // MARK: - OAR codec plan (OfflineGrid oar tab)
+
+    struct LocalScenePrim: Equatable {
+        let localId: Int64
+        let name: String
+        let x: Double
+        let y: Double
+        let z: Double
+        let scaleX: Double
+        let scaleY: Double
+        let scaleZ: Double
+    }
+
+    static let oarArchiveEntry = "archive.xml"
+    static let oarMaxEntryBytes: Int64 = 64 * 1024 * 1024
+    static let oarFirstImportedLocalId: Int64 = 100
+    static let oarTerrainHeight = 20.0
+
+    static func escapeXml(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
+    }
+
+    /// Entity decode the origin regex importer lacks: without
+    /// it an exported name like `Tom &amp; Jerry` reimports
+    /// literally and the archive does not round-trip.
+    static func decodeXmlEntities(_ text: String) -> String {
+        var result = ""
+        var rest = Substring(text)
+        while let amp = rest.firstIndex(of: "&") {
+            result += rest[..<amp]
+            let tail = rest[amp...]
+            guard let semi = tail.firstIndex(of: ";"),
+                  tail.distance(from: tail.startIndex, to: semi)
+                      <= 10
+            else {
+                result += "&"
+                rest = rest[rest.index(after: amp)...]
+                continue
+            }
+            let entity = String(
+                tail[tail.index(after: tail.startIndex)..<semi])
+            switch entity {
+            case "amp": result += "&"
+            case "lt": result += "<"
+            case "gt": result += ">"
+            case "quot": result += "\""
+            case "apos": result += "'"
+            default:
+                if entity.hasPrefix("#x") || entity.hasPrefix("#X"),
+                   let code = UInt32(
+                       entity.dropFirst(2), radix: 16),
+                   let scalar = UnicodeScalar(code) {
+                    result += String(scalar)
+                } else if entity.hasPrefix("#"),
+                          let code = UInt32(entity.dropFirst()),
+                          let scalar = UnicodeScalar(code) {
+                    result += String(scalar)
+                } else {
+                    result += "&\(entity);"
+                }
+            }
+            rest = tail[tail.index(after: semi)...]
+        }
+        result += rest
+        return result
+    }
+
+    static func sanitizeOarFileName(_ name: String) -> String {
+        let cleaned = name.map { ch -> Character in
+            (ch.isLetter || ch.isNumber || ch == "-" || ch == "_")
+                ? ch : "_"
+        }
+        let result = String(cleaned)
+        return result.isEmpty ? "prim" : result
+    }
+
+    /// Export entry plan: archive.xml, settings/<region>.xml,
+    /// then one objects/<name>_<n>_<uuid>.xml per prim. The
+    /// prim name inside the XML is entity-escaped; the file
+    /// name is sanitised independently, so import must read
+    /// the name from XML (decoded), never from the file name.
+    static func oarExportEntries(
+        regionName: String,
+        prims: [LocalScenePrim],
+        primUuids: [UUID]
+    ) -> [String] {
+        var entries = [
+            oarArchiveEntry,
+            "settings/\(sanitizeOarFileName(regionName)).xml",
+        ]
+        for (index, prim) in prims.enumerated() {
+            let uuid = index < primUuids.count
+                ? primUuids[index].uuidString.lowercased()
+                : "00000000-0000-0000-0000-000000000000"
+            entries.append(
+                "objects/\(sanitizeOarFileName(prim.name))"
+                    + "_\(index + 1)_\(uuid).xml")
+        }
+        return entries
+    }
+
+    enum OarEntryRejection: Equatable {
+        case absolutePath
+        case pathTraversal
+        case entryTooLarge
+        case negativeSize
+    }
+
+    /// Import entry gate: tar entry names from an untrusted
+    /// archive never escape the sandbox import directory, and
+    /// declared sizes are capped before any allocation.
+    /// Nil means the entry may be read.
+    static func validateOarEntry(
+        name: String, declaredSize: Int64
+    ) -> OarEntryRejection? {
+        if name.hasPrefix("/") || name.hasPrefix("\\") {
+            return .absolutePath
+        }
+        let parts = name.split(separator: "/")
+        if parts.contains("..") {
+            return .pathTraversal
+        }
+        if declaredSize < 0 {
+            return .negativeSize
+        }
+        if declaredSize > oarMaxEntryBytes {
+            return .entryTooLarge
+        }
+        return nil
+    }
+
+    /// Imported prim sanitising with origin clamps; non-finite
+    /// or missing values fall back to region-centre defaults
+    /// instead of propagating NaN into the scene.
+    static func sanitizeImportedPrim(
+        localId: Int64, rawName: String?,
+        x: Double?, y: Double?, z: Double?,
+        scaleX: Double?, scaleY: Double?, scaleZ: Double?
+    ) -> LocalScenePrim {
+        func clamped(
+            _ value: Double?, _ range: ClosedRange<Double>,
+            _ fallback: Double
+        ) -> Double {
+            guard let value, value.isFinite else {
+                return fallback
+            }
+            return min(range.upperBound, max(range.lowerBound, value))
+        }
+        let name = rawName.map(decodeXmlEntities)
+            .flatMap(nonBlank) ?? "Prim \(localId)"
+        return LocalScenePrim(
+            localId: localId, name: name,
+            x: clamped(x, 0...256, 128),
+            y: clamped(y, 0...256, 128),
+            z: clamped(z, 0...4_096, oarTerrainHeight + 1),
+            scaleX: clamped(scaleX, 0.05...64, 1),
+            scaleY: clamped(scaleY, 0.05...64, 1),
+            scaleZ: clamped(scaleZ, 0.05...64, 1))
+    }
+
+    // MARK: - Screen parity routes
+
+    /// Standalone More routes added for 22-screen parity,
+    /// resolved exactly as Android resolveSubViewKey; unknown
+    /// subscreens resolve to nil (stay on More), never a guess.
+    static func resolveMoreSubViewKey(
+        activeMoreSubscreen: String?
+    ) -> String? {
+        switch activeMoreSubscreen {
+        case "INVENTORY": return "SCREEN_INVENTORY"
+        case "OUTFITS": return "SCREEN_OUTFITS"
+        case "GRID_SEARCH": return "SCREEN_SEARCH"
+        case "AREA_SEARCH": return "SCREEN_OBJECTS"
+        case "PARCEL": return "SCREEN_PARCEL"
+        case "TRANSACTIONS": return "SCREEN_TRANSACTIONS"
+        case "TELEPORT": return "SCREEN_TELEPORT"
+        case "BLOCKED": return "SCREEN_MUTE_LIST"
+        case "SETTINGS": return "SCREEN_SETTINGS"
+        case "CACHE": return "SCREEN_CACHE"
+        case "NOTICES": return "SCREEN_NOTICES"
+        case "PROFILE": return "SCREEN_PROFILE"
+        case "DIAGNOSTICS": return "SCREEN_DIAGNOSTICS"
+        case "OFFLINE_GRID": return "SCREEN_OFFLINE_GRID"
+        case "GRID_CONSOLE": return "SCREEN_GRID_CONSOLE"
+        default: return nil
+        }
+    }
+
+    enum OfflineGridTab: String, CaseIterable, Equatable {
+        case account, oar, assets, cache
+    }
+
+    enum NoticesTab: String, CaseIterable, Equatable {
+        case im, system
+    }
+
+    /// Cache tab: per-bucket clear plus clear-all; clear-all
+    /// is destructive and requires confirmation, a single
+    /// bucket clear does not. Sizes are sandbox-container
+    /// bytes only (iOS entitlements: no other app's cache).
+    static func cacheClearRequiresConfirmation(
+        bucketCount: Int, clearAll: Bool
+    ) -> Bool {
+        clearAll && bucketCount > 0
+    }
+
+    /// Assets tab prim inspection is searchable by name,
+    /// case-insensitive, blank query shows all.
+    static func filterScenePrims(
+        _ prims: [LocalScenePrim], query: String
+    ) -> [LocalScenePrim] {
+        let q = query.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return prims }
+        return prims.filter {
+            $0.name.range(of: q, options: .caseInsensitive) != nil
+        }
+    }
+
+    /// iOS presentation parameters for the parity screens:
+    /// single-window NavigationStack push (never a second
+    /// window), 44pt rows, search field stays above the
+    /// software keyboard, content respects safe areas.
+    static let parityScreenRowHeightPt = 44.0
+    static let parityScreensSingleWindow = true
+    static let paritySearchAboveKeyboard = true
+}
