@@ -1855,6 +1855,19 @@ extension AccessibleControlsDefaults {
         }
     }
 
+    extension View {
+        /// Enforces the iOS 44pt minimum touch-target floor (Apple HIG,
+        /// WCAG 2.2 SC 2.5.8 / SC 2.5.5) and attaches `.contentShape(Rectangle())`
+        /// so the full target area receives taps.
+        func linkpointTouchTarget(
+            minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) -> some View {
+            frame(minWidth: minWidth, minHeight: minHeight)
+                .contentShape(Rectangle())
+        }
+    }
+
 #endif
 
 #if canImport(SwiftUI) && canImport(UIKit)

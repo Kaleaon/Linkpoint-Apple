@@ -716,7 +716,7 @@ struct BuildStudioSheetView: View {
                     systemImage: isExpanded ? "chevron.up" : "chevron.down"
                 )
                 .linkpointFont(.caption)
-                .frame(minHeight: 36)
+                .linkpointTouchTarget()
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.accentColor)
@@ -846,7 +846,7 @@ struct BuildStudioSheetView: View {
                             systemImage: manualExpanded.wrappedValue ? "chevron.up" : "chevron.down"
                         )
                         .linkpointFont(.caption)
-                        .frame(minHeight: 36)
+                        .linkpointTouchTarget()
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
