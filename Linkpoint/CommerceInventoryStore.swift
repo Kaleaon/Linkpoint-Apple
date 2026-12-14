@@ -81,12 +81,26 @@ final class CommerceInventoryStore {
     /// verbs needed for automated box unpacking (D342.1). Gates `Unpack Box`
     /// in `InventoryView` while keeping `Rez in World` available.
     let supportsQuickUnpack = false
+    /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
+    /// Gates notecard editing UI in `InventoryView` so unavailable edit flows
+    /// stay hidden.
+    var supportsNotecardEditing: Bool {
+        hasUpdateNotecardCapability
+    }
+
+    /// Gates Unpack Box UI in `InventoryView` alongside `supportsQuickUnpack`
+    /// so unavailable unpack flows stay hidden.
+    var supportsBoxUnpacking: Bool {
+        supportsQuickUnpack
+    }
+
     /// True when `SessionBridge` wires `onGiveInventoryItem` to `linkpoint-base`'s
     /// `ViewerSession.giveInventoryItem` verb (`ImprovedInstantMessage` dialog 4).
     /// Remains `false` on unwired stores so UI surfaces an honest capability notice.
     var supportsGiveInventoryItem: Bool {
         onGiveInventoryItem != nil
     }
+
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false

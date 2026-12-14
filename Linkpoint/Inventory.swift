@@ -958,6 +958,57 @@ enum InventoryActionLogic {
     }
 }
 
+/// Pure visibility rules for `InventoryActionSheetView` rows.
+/// Centralises store capability gating, Empty Trash deduplication,
+/// and object Attach/Add deduplication so `LinkpointCore` unit tests
+/// can verify every action-sheet combination without UIKit.
+struct InventoryActionSheetVisibility: Equatable {
+    let showsEditNotecard: Bool
+    let showsUnpackBox: Bool
+    let showsAddAttachment: Bool
+    let showsRezInWorld: Bool
+    let emptyTrashRowCount: Int
+
+    var showsEmptyTrash: Bool { emptyTrashRowCount > 0 }
+
+    static func evaluate(
+        target: InventoryTarget,
+        capabilities: InventoryActionCapabilities,
+        showsWearableAttachRow: Bool,
+        supportsPurgeInventoryFolder: Bool,
+        supportsNotecardEditing: Bool,
+        supportsBoxUnpacking: Bool
+    ) -> InventoryActionSheetVisibility {
+        switch target {
+        case .folder:
+            let canEmptyTrash = capabilities.canEmptyTrashWithConfirm && supportsPurgeInventoryFolder
+            return InventoryActionSheetVisibility(
+                showsEditNotecard: false,
+                showsUnpackBox: false,
+                showsAddAttachment: false,
+                showsRezInWorld: false,
+                emptyTrashRowCount: canEmptyTrash ? 1 : 0
+            )
+        case .item(let item):
+            let showsEditNotecard = item.assetType == InventoryActionLogic.assetNotecard
+                && supportsNotecardEditing
+            let showsUnpackBox = item.assetType == InventoryActionLogic.assetObject
+                && supportsBoxUnpacking
+            let showsAddAttachment = capabilities.canWearOrAttach
+                && item.assetType != InventoryActionLogic.assetClothing
+                && item.assetType != InventoryActionLogic.assetBodyPart
+                && !showsWearableAttachRow
+            return InventoryActionSheetVisibility(
+                showsEditNotecard: showsEditNotecard,
+                showsUnpackBox: showsUnpackBox,
+                showsAddAttachment: showsAddAttachment,
+                showsRezInWorld: capabilities.canRezInWorld,
+                emptyTrashRowCount: 0
+            )
+        }
+    }
+}
+
 // MARK: - Multi-select bulk organisation & deep search logic
 
 /// Pure, testable selection state for bulk inventory actions (Move to

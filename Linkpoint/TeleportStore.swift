@@ -73,6 +73,7 @@ final class TeleportStore {
     var mapTileSessionDelegate: URLSessionDelegate? {
         mapTileSessionHolder.currentSession.delegate
     }
+
     /// Known map blocks keyed by `"gridX,gridY"`.
     private(set) var worldMapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
 
