@@ -11,246 +11,250 @@
 
 import QuartzCore
 import SwiftUI
-import UIKit
+#if os(iOS)
+    import UIKit
+#endif
 
-// MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
+#if os(iOS)
+    // MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
 
-/// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
-/// owns the active `FilamentMetalRenderEngine` for the selected `RenderBackend`.
-struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
-    let requestedBackend: RenderBackend
-    let qualityConfig: WorldRenderQualityConfig
-    let isForegroundActive: Bool
-    @Binding var cameraPose: WorldOrbitCameraPose
-    let renderingSettingsStore: RenderingSettingsStore
-    let onEngineUnavailable: (String) -> Void
+    /// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
+    /// owns the active `FilamentMetalRenderEngine` for the selected `RenderBackend`.
+    struct WorldMetalSurfaceRepresentable: UIViewRepresentable {
+        let requestedBackend: RenderBackend
+        let qualityConfig: WorldRenderQualityConfig
+        let isForegroundActive: Bool
+        @Binding var cameraPose: WorldOrbitCameraPose
+        let renderingSettingsStore: RenderingSettingsStore
+        let onEngineUnavailable: (String) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(
-            requestedBackend: requestedBackend,
-            qualityConfig: qualityConfig,
-            cameraPose: $cameraPose,
-            renderingSettingsStore: renderingSettingsStore,
-            onEngineUnavailable: onEngineUnavailable
-        )
-    }
-
-    func makeUIView(context: Context) -> WorldSurfaceView {
-        let surface = WorldSurfaceView(frame: .zero)
-        let coordinator = context.coordinator
-        coordinator.attach(to: surface)
-        coordinator.updateForegroundState(isForegroundActive)
-        return surface
-    }
-
-    func updateUIView(_ uiView: WorldSurfaceView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.applyQuality(qualityConfig)
-        coordinator.updateCamera(cameraPose)
-        coordinator.updateForegroundState(isForegroundActive)
-    }
-
-    static func dismantleUIView(_ uiView: WorldSurfaceView, coordinator: Coordinator) {
-        coordinator.teardown()
-    }
-
-    @MainActor
-    final class Coordinator {
-        private let requestedBackend: RenderBackend
-        private var qualityConfig: WorldRenderQualityConfig
-        private let cameraPoseBinding: Binding<WorldOrbitCameraPose>
-        private weak var renderingSettingsStore: RenderingSettingsStore?
-        private let onEngineUnavailable: (String) -> Void
-
-        private var engine: FilamentMetalRenderEngine?
-        private var currentPose: WorldOrbitCameraPose
-        private var hasAttachedLayer: Bool = false
-        private var isForegroundActive: Bool = true
-        private var didFailToStart: Bool = false
-
-        init(
-            requestedBackend: RenderBackend,
-            qualityConfig: WorldRenderQualityConfig,
-            cameraPose: Binding<WorldOrbitCameraPose>,
-            renderingSettingsStore: RenderingSettingsStore,
-            onEngineUnavailable: @escaping (String) -> Void
-        ) {
-            self.requestedBackend = requestedBackend
-            self.qualityConfig = qualityConfig
-            self.cameraPoseBinding = cameraPose
-            self.currentPose = cameraPose.wrappedValue
-            self.renderingSettingsStore = renderingSettingsStore
-            self.onEngineUnavailable = onEngineUnavailable
+        func makeCoordinator() -> Coordinator {
+            Coordinator(
+                requestedBackend: requestedBackend,
+                qualityConfig: qualityConfig,
+                cameraPose: $cameraPose,
+                renderingSettingsStore: renderingSettingsStore,
+                onEngineUnavailable: onEngineUnavailable
+            )
         }
 
-        func attach(to surface: WorldSurfaceView) {
-            // Wire touch orbit, pinch zoom, and tap callbacks while preserving
-            // WorldSurfaceView's single-pointer routing and VoiceOver virtual nodes.
-            surface.onWorldDragDelta = { [weak self] dx, dy in
-                guard let self else { return }
-                self.currentPose.applyOrbitDelta(dxPoints: Float(dx), dyPoints: Float(dy))
-                self.cameraPoseBinding.wrappedValue = self.currentPose
-                self.engine?.updateCamera(self.currentPose)
+        func makeUIView(context: Context) -> WorldSurfaceView {
+            let surface = WorldSurfaceView(frame: .zero)
+            let coordinator = context.coordinator
+            coordinator.attach(to: surface)
+            coordinator.updateForegroundState(isForegroundActive)
+            return surface
+        }
+
+        func updateUIView(_ uiView: WorldSurfaceView, context: Context) {
+            let coordinator = context.coordinator
+            coordinator.applyQuality(qualityConfig)
+            coordinator.updateCamera(cameraPose)
+            coordinator.updateForegroundState(isForegroundActive)
+        }
+
+        static func dismantleUIView(_ uiView: WorldSurfaceView, coordinator: Coordinator) {
+            coordinator.teardown()
+        }
+
+        @MainActor
+        final class Coordinator {
+            private let requestedBackend: RenderBackend
+            private var qualityConfig: WorldRenderQualityConfig
+            private let cameraPoseBinding: Binding<WorldOrbitCameraPose>
+            private weak var renderingSettingsStore: RenderingSettingsStore?
+            private let onEngineUnavailable: (String) -> Void
+
+            private var engine: FilamentMetalRenderEngine?
+            private var currentPose: WorldOrbitCameraPose
+            private var hasAttachedLayer: Bool = false
+            private var isForegroundActive: Bool = true
+            private var didFailToStart: Bool = false
+
+            init(
+                requestedBackend: RenderBackend,
+                qualityConfig: WorldRenderQualityConfig,
+                cameraPose: Binding<WorldOrbitCameraPose>,
+                renderingSettingsStore: RenderingSettingsStore,
+                onEngineUnavailable: @escaping (String) -> Void
+            ) {
+                self.requestedBackend = requestedBackend
+                self.qualityConfig = qualityConfig
+                self.cameraPoseBinding = cameraPose
+                self.currentPose = cameraPose.wrappedValue
+                self.renderingSettingsStore = renderingSettingsStore
+                self.onEngineUnavailable = onEngineUnavailable
             }
-            surface.onPinchScale = { [weak self] factor in
-                guard let self else { return }
-                self.currentPose.applyPinchScale(Float(factor))
-                self.cameraPoseBinding.wrappedValue = self.currentPose
-                self.engine?.updateCamera(self.currentPose)
+
+            func attach(to surface: WorldSurfaceView) {
+                // Wire touch orbit, pinch zoom, and tap callbacks while preserving
+                // WorldSurfaceView's single-pointer routing and VoiceOver virtual nodes.
+                surface.onWorldDragDelta = { [weak self] dx, dy in
+                    guard let self else { return }
+                    self.currentPose.applyOrbitDelta(dxPoints: Float(dx), dyPoints: Float(dy))
+                    self.cameraPoseBinding.wrappedValue = self.currentPose
+                    self.engine?.updateCamera(self.currentPose)
+                }
+                surface.onPinchScale = { [weak self] factor in
+                    guard let self else { return }
+                    self.currentPose.applyPinchScale(Float(factor))
+                    self.cameraPoseBinding.wrappedValue = self.currentPose
+                    self.engine?.updateCamera(self.currentPose)
+                }
+                surface.onSurfaceLayoutChanged = { [weak self] layer, drawableSize, scale in
+                    guard let self else { return }
+                    let size = WorldViewportSize(
+                        widthPx: Int(drawableSize.width),
+                        heightPx: Int(drawableSize.height),
+                        scale: Float(scale)
+                    )
+                    guard size.isValid else { return }
+                    self.startEngineIfNeeded()
+                    guard let engine = self.engine else { return }
+                    if !self.hasAttachedLayer {
+                        self.hasAttachedLayer = true
+                        engine.attachMetalLayer(layer, viewportSize: size)
+                    } else {
+                        engine.resize(viewportSize: size)
+                    }
+                }
+                surface.onSurfaceDetached = { [weak self] in
+                    guard let self else { return }
+                    self.hasAttachedLayer = false
+                    self.engine?.detachMetalLayer()
+                }
+
+                startEngineIfNeeded()
             }
-            surface.onSurfaceLayoutChanged = { [weak self] layer, drawableSize, scale in
-                guard let self else { return }
-                let size = WorldViewportSize(
-                    widthPx: Int(drawableSize.width),
-                    heightPx: Int(drawableSize.height),
-                    scale: Float(scale)
-                )
-                guard size.isValid else { return }
-                self.startEngineIfNeeded()
-                guard let engine = self.engine else { return }
-                if !self.hasAttachedLayer {
-                    self.hasAttachedLayer = true
-                    engine.attachMetalLayer(layer, viewportSize: size)
+
+            func applyQuality(_ config: WorldRenderQualityConfig) {
+                qualityConfig = config
+                engine?.applyQuality(config)
+            }
+
+            func updateCamera(_ pose: WorldOrbitCameraPose) {
+                guard pose != currentPose else { return }
+                currentPose = pose
+                engine?.updateCamera(pose)
+            }
+
+            func updateForegroundState(_ active: Bool) {
+                guard active != isForegroundActive else { return }
+                isForegroundActive = active
+                if active {
+                    engine?.resume()
                 } else {
-                    engine.resize(viewportSize: size)
+                    engine?.pause()
                 }
             }
-            surface.onSurfaceDetached = { [weak self] in
-                guard let self else { return }
-                self.hasAttachedLayer = false
-                self.engine?.detachMetalLayer()
+
+            func teardown() {
+                engine?.teardown()
+                engine = nil
+                hasAttachedLayer = false
             }
 
-            startEngineIfNeeded()
-        }
+            private func startEngineIfNeeded() {
+                guard engine == nil, !didFailToStart else { return }
 
-        func applyQuality(_ config: WorldRenderQualityConfig) {
-            qualityConfig = config
-            engine?.applyQuality(config)
-        }
-
-        func updateCamera(_ pose: WorldOrbitCameraPose) {
-            guard pose != currentPose else { return }
-            currentPose = pose
-            engine?.updateCamera(pose)
-        }
-
-        func updateForegroundState(_ active: Bool) {
-            guard active != isForegroundActive else { return }
-            isForegroundActive = active
-            if active {
-                engine?.resume()
-            } else {
-                engine?.pause()
-            }
-        }
-
-        func teardown() {
-            engine?.teardown()
-            engine = nil
-            hasAttachedLayer = false
-        }
-
-        private func startEngineIfNeeded() {
-            guard engine == nil, !didFailToStart else { return }
-
-            let capability = RenderBackendProbe.detectMetalCapability()
-            let selection = RenderBackendProbe.createEngineSelection(
-                requested: requestedBackend,
-                capability: capability
-            )
-            renderingSettingsStore?.updateRenderBackendStatus(selection.status)
-
-            // Try the pre-flight selected backend first.
-            if let started = tryStartEngine(backend: selection.backend) {
-                engine = started
-                return
-            }
-
-            // If full `.metal` failed at runtime, fall back automatically to `.metalReduced`.
-            if selection.backend == .metal {
-                let fallbackError = NSError(
-                    domain: "app.linkpoint.render",
-                    code: 2001,
-                    userInfo: [NSLocalizedDescriptionKey: "Metal engine failed to initialize."]
+                let capability = RenderBackendProbe.detectMetalCapability()
+                let selection = RenderBackendProbe.createEngineSelection(
+                    requested: requestedBackend,
+                    capability: capability
                 )
-                let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                    requested: .metal,
-                    capability: capability,
-                    error: fallbackError
-                )
-                renderingSettingsStore?.updateRenderBackendStatus(fallbackStatus)
+                renderingSettingsStore?.updateRenderBackendStatus(selection.status)
 
-                if let reduced = tryStartEngine(backend: .metalReduced) {
-                    engine = reduced
+                // Try the pre-flight selected backend first.
+                if let started = tryStartEngine(backend: selection.backend) {
+                    engine = started
                     return
                 }
-            }
 
-            // Both full Metal and Reduced Metal failed — surface the safe placeholder without crashing.
-            didFailToStart = true
-            let fatalError = NSError(
-                domain: "app.linkpoint.render",
-                code: 2002,
-                userInfo: [NSLocalizedDescriptionKey: "Unable to initialize Filament on Metal."]
-            )
-            let status = RenderBackendProbe.buildInitFailureFallback(
-                requested: .metalReduced,
-                capability: capability,
-                error: fatalError
-            )
-            renderingSettingsStore?.updateRenderBackendStatus(status)
-            onEngineUnavailable(status.fallbackReason ?? "3D Metal viewport unavailable on this device.")
-        }
+                // If full `.metal` failed at runtime, fall back automatically to `.metalReduced`.
+                if selection.backend == .metal {
+                    let fallbackError = NSError(
+                        domain: "app.linkpoint.render",
+                        code: 2001,
+                        userInfo: [NSLocalizedDescriptionKey: "Metal engine failed to initialize."]
+                    )
+                    let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                        requested: .metal,
+                        capability: capability,
+                        error: fallbackError
+                    )
+                    renderingSettingsStore?.updateRenderBackendStatus(fallbackStatus)
 
-        private func tryStartEngine(backend: RenderBackend) -> FilamentMetalRenderEngine? {
-            let candidate = FilamentMetalRenderEngine(backend: backend)
-            candidate.onBeforeFrameRender = { [weak self, weak candidate] pose, dtSeconds in
-                guard let self, let store = self.renderingSettingsStore, let engine = candidate else { return }
-                let actions = store.syncFilamentLights(
-                    cameraPosition: pose.eyePosition,
-                    cameraAt: pose.forwardUnit,
-                    farClip: Double(self.qualityConfig.drawDistanceMeters),
-                    frameInterval: dtSeconds,
-                    deferred: true,
-                    localLightCount: self.qualityConfig.maxLocalLights
-                )
-                engine.syncLights(
-                    actions: actions,
-                    sunShadow: store.sunShadowOptions,
-                    sunShadowsEnabled: store.sunShadowsActive && self.qualityConfig.sunShadowsEnabled
-                )
-            }
-            candidate.onDiagnosticsUpdate = { [weak self] diag in
-                guard let store = self?.renderingSettingsStore else { return }
-                let snapshot = diag.toSceneDiagnosticsSnapshot()
-                store.updateSceneDiagnostics(snapshot)
-                if diag.fps > 0 {
-                    store.feedAdaptiveFpsSample(diag.fps)
+                    if let reduced = tryStartEngine(backend: .metalReduced) {
+                        engine = reduced
+                        return
+                    }
                 }
+
+                // Both full Metal and Reduced Metal failed — surface the safe placeholder without crashing.
+                didFailToStart = true
+                let fatalError = NSError(
+                    domain: "app.linkpoint.render",
+                    code: 2002,
+                    userInfo: [NSLocalizedDescriptionKey: "Unable to initialize Filament on Metal."]
+                )
+                let status = RenderBackendProbe.buildInitFailureFallback(
+                    requested: .metalReduced,
+                    capability: capability,
+                    error: fatalError
+                )
+                renderingSettingsStore?.updateRenderBackendStatus(status)
+                onEngineUnavailable(status.fallbackReason ?? "3D Metal viewport unavailable on this device.")
             }
 
-            do {
-                try candidate.start()
-                let effectiveQuality = WorldRenderQualityConfig.resolve(
-                    backend: backend,
-                    drawDistanceMeters: qualityConfig.drawDistanceMeters,
-                    shadowDetail: qualityConfig.shadowDetail,
-                    glowOn: qualityConfig.glowEnabled
-                )
-                candidate.applyQuality(effectiveQuality)
-                candidate.updateCamera(currentPose)
-                if !isForegroundActive {
-                    candidate.pause()
+            private func tryStartEngine(backend: RenderBackend) -> FilamentMetalRenderEngine? {
+                let candidate = FilamentMetalRenderEngine(backend: backend)
+                candidate.onBeforeFrameRender = { [weak self, weak candidate] pose, dtSeconds in
+                    guard let self, let store = self.renderingSettingsStore, let engine = candidate else { return }
+                    let actions = store.syncFilamentLights(
+                        cameraPosition: pose.eyePosition,
+                        cameraAt: pose.forwardUnit,
+                        farClip: Double(self.qualityConfig.drawDistanceMeters),
+                        frameInterval: dtSeconds,
+                        deferred: true,
+                        localLightCount: self.qualityConfig.maxLocalLights
+                    )
+                    engine.syncLights(
+                        actions: actions,
+                        sunShadow: store.sunShadowOptions,
+                        sunShadowsEnabled: store.sunShadowsActive && self.qualityConfig.sunShadowsEnabled
+                    )
                 }
-                return candidate
-            } catch {
-                candidate.teardown()
-                return nil
+                candidate.onDiagnosticsUpdate = { [weak self] diag in
+                    guard let store = self?.renderingSettingsStore else { return }
+                    let snapshot = diag.toSceneDiagnosticsSnapshot()
+                    store.updateSceneDiagnostics(snapshot)
+                    if diag.fps > 0 {
+                        store.feedAdaptiveFpsSample(diag.fps)
+                    }
+                }
+
+                do {
+                    try candidate.start()
+                    let effectiveQuality = WorldRenderQualityConfig.resolve(
+                        backend: backend,
+                        drawDistanceMeters: qualityConfig.drawDistanceMeters,
+                        shadowDetail: qualityConfig.shadowDetail,
+                        glowOn: qualityConfig.glowEnabled
+                    )
+                    candidate.applyQuality(effectiveQuality)
+                    candidate.updateCamera(currentPose)
+                    if !isForegroundActive {
+                        candidate.pause()
+                    }
+                    return candidate
+                } catch {
+                    candidate.teardown()
+                    return nil
+                }
             }
         }
     }
-}
+#endif
 
 // MARK: - WorldViewportView (live 3D surface + HUD overlays)
 
@@ -291,22 +295,27 @@ struct WorldViewportView: View {
             if let reason = fallbackPlaceholderReason {
                 safeFallbackView(reason: reason)
             } else {
-                WorldMetalSurfaceRepresentable(
-                    requestedBackend: renderingSettingsStore.renderBackend,
-                    qualityConfig: activeQualityConfig,
-                    isForegroundActive: isForegroundActive,
-                    cameraPose: $cameraPose,
-                    renderingSettingsStore: renderingSettingsStore,
-                    onEngineUnavailable: { reason in
-                        fallbackPlaceholderReason = reason
-                    }
-                )
-                // Keyed by `renderingSettingsStore.renderBackend` so switching between `.metal`
-                // and `.metalReduced` tears down the old engine and mounts the
-                // new tier cleanly without leaking swapchains.
-                .id(renderingSettingsStore.renderBackend)
-                .ignoresSafeArea(.container, edges: [])
-                .accessibilityIdentifier("world_metal_viewport")
+                #if os(iOS)
+                    WorldMetalSurfaceRepresentable(
+                        requestedBackend: renderingSettingsStore.renderBackend,
+                        qualityConfig: activeQualityConfig,
+                        isForegroundActive: isForegroundActive,
+                        cameraPose: $cameraPose,
+                        renderingSettingsStore: renderingSettingsStore,
+                        onEngineUnavailable: { reason in
+                            fallbackPlaceholderReason = reason
+                        }
+                    )
+                    // Keyed by `renderingSettingsStore.renderBackend` so switching between `.metal`
+                    // and `.metalReduced` tears down the old engine and mounts the
+                    // new tier cleanly without leaking swapchains.
+                    .id(renderingSettingsStore.renderBackend)
+                    .ignoresSafeArea(.container, edges: [])
+                    .accessibilityIdentifier("world_metal_viewport")
+                #else
+                    safeFallbackView(reason: "Filament Metal 3D viewport is currently available on iOS.")
+                        .accessibilityIdentifier("world_metal_viewport")
+                #endif
             }
 
             // Safe-area-aware HUD overlays.

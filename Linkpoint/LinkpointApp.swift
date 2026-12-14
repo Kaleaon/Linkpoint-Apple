@@ -23,10 +23,19 @@
 // Apple build.
 
 import SwiftUI
+#if os(visionOS) && canImport(RealityKit)
+    import RealityKit
+#endif
+
+/// Shared identifiers for visionOS spatial scenes.
+enum LinkpointXrSpace {
+    static let immersiveSpaceId = "LinkpointImmersiveWorld"
+}
 
 @main
 struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
+    @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @StateObject private var navigationCoordinator = NavigationCoordinator()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
@@ -70,6 +79,9 @@ struct LinkpointApp: App {
                         return true
                     }
                     navigationCoordinator.setForegroundActive(scenePhase == .active)
+                    if xrSessionController.state == .idle {
+                        xrSessionController.probeRuntime()
+                    }
                 }
                 // SLurl deep links (mirror cycle 74): the app
                 // opens secondlife://, sl:// and hop:// URLs
@@ -138,12 +150,75 @@ struct LinkpointApp: App {
                 // controls and presented sheets.
                 .environment(\.hapticsEnabled, bridge.renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled)
         }
+        #if os(macOS)
+        .defaultSize(width: 1280, height: 800)
+        .commands {
+            CommandMenu("World") {
+                Button("Teleport Home") {
+                    bridge.teleportStore.teleportHome()
+                }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(bridge.lifecycleStore.activeShellSession == nil)
+            }
+        }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
             navigationCoordinator.setForegroundActive(phase == .active)
         }
+
+        #if os(visionOS)
+            ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
+                VisionOsImmersiveWorldView(xrController: xrSessionController)
+                    .environment(bridge.lifecycleStore)
+                    .environment(bridge.cameraDirectorStore)
+            }
+        #endif
     }
 }
+
+#if os(visionOS)
+    /// visionOS `ImmersiveSpace` scene host backed by `XrSessionController` and
+    /// `XrCameraRig` head-pose updates.
+    private struct VisionOsImmersiveWorldView: View {
+        let xrController: XrSessionController
+        @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+
+        var body: some View {
+            #if canImport(RealityKit)
+                RealityView { content in
+                    let anchor = AnchorEntity(.head)
+                    content.add(anchor)
+                } update: { _ in
+                    _ = xrController.currentEyeViews()
+                }
+                .onAppear {
+                    if xrController.state == .idle {
+                        xrController.probeRuntime()
+                    }
+                    if xrController.state == .ready {
+                        xrController.beginSession()
+                    }
+                }
+                .onDisappear {
+                    if xrController.state == .sessionRunning {
+                        xrController.endSession()
+                    }
+                    if xrController.state == .sessionStopped {
+                        xrController.reset()
+                    }
+                }
+            #else
+                VStack(spacing: 12) {
+                    Text("Linkpoint Spatial World")
+                    Button("Return to Window") {
+                        Task { await dismissImmersiveSpace() }
+                    }
+                }
+            #endif
+        }
+    }
+#endif
 
 /// Root view: login screen until a session is connected, then the
 /// six-tab navigation shell (`SessionShellHost` wrapping

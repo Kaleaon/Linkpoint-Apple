@@ -16,10 +16,10 @@
 //   - `WeatherPrecipMaterial` (foreground-only `uTime` + 11 precipitation uniforms)
 //   - `SwapChainLifecyclePolicy` (1.2 s bounded flush & deferred drain on background/teardown)
 //
-// Guarded with `#if canImport(UIKit)` so `Package.swift` pure-Swift `swift test`
-// builds on Linux and macOS without linking Filament or UIKit.
+// Guarded with `#if os(iOS)` so `Package.swift` pure-Swift `swift test`,
+// macOS, and visionOS targets build without linking iOS-only Filament.xcframework.
 
-#if canImport(UIKit)
+#if os(iOS)
     import Foundation
     import Metal
     import QuartzCore

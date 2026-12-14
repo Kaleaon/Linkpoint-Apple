@@ -2,12 +2,13 @@
 
 [![Latest release](https://img.shields.io/github/v/release/Kaleaon/Linkpoint-Apple?label=latest%20release)](https://github.com/Kaleaon/Linkpoint-Apple/releases/latest)
 
-Linkpoint — a viewer for Second Life and OpenSimulator — for **iOS**
-first, with **visionOS in view** (the broader "Apple" scope is
-deliberate: the project's VR direction is OpenXR/XR, and Apple's headset
-platform is part of that future). The macOS desktop app lives in
-`Kaleaon/linkpoint-mac` (split out 2026-11-28); this repo is the
-iOS app.
+Linkpoint — a viewer for Second Life and OpenSimulator — built as a
+unified native Apple codebase targeting **iOS 17+**, **macOS 14+**, and
+**visionOS 2.0+** over the shared `Kaleaon/linkpoint-base` protocol core.
+All three platforms share the SwiftUI shell, Metal renderer, voice/audio
+coordinators, and XR camera seam (`ImmersiveSpace` + ARKit/RealityKit
+head tracking on visionOS, desktop keyboard/mouse input and window chrome
+on macOS, and touch/gamepad/Appetize simulator packaging on iOS).
 
 <!-- LATEST-RELEASE:START -->
 **Current release:** Automated TestFlight & GitHub Release pipeline ready (`.github/workflows/release.yml`, triggered on `v*` tags); awaiting first tagged release · [Releases](https://github.com/Kaleaon/Linkpoint-Apple/releases)

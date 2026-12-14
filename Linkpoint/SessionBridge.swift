@@ -22,8 +22,12 @@ import Foundation
 import linkpoint_base
 import simd
 import SwiftUI
-import UIKit
 import UserNotifications
+#if canImport(UIKit)
+    import UIKit
+#elseif canImport(AppKit)
+    import AppKit
+#endif
 
 @MainActor
 final class SessionBridge {
@@ -38,9 +42,7 @@ final class SessionBridge {
     let renderingSettingsStore: RenderingSettingsStore
 
     /// App Store update controller (mirror cycle 76).
-    #if canImport(UIKit)
-        var updates: AppUpdateController { lifecycleStore.updates }
-    #endif
+    var updates: AppUpdateController { lifecycleStore.updates }
     /// Serializes root App Store update alerts and LoginView post-crash
     /// sheets so only one launch modal displays at a time.
     var launchModals: LaunchModalCoordinator { lifecycleStore.launchModals }
@@ -91,8 +93,10 @@ final class SessionBridge {
     /// Tracks the finite iOS background task grace window and
     /// foreground health checks (no UIBackgroundModes required).
     private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
-    /// Separate UIBackgroundTaskIdentifier owned by `backgroundController`.
-    private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    #if canImport(UIKit)
+        /// Separate UIBackgroundTaskIdentifier owned by `backgroundController`.
+        private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    #endif
     /// Background session policy controller (gap G-426-3: finite grace window,
     /// local notifications, and memory-only deferred auto-relogin).
     private lazy var backgroundController: BackgroundSessionLifecycleController = makeBackgroundController()
@@ -354,14 +358,16 @@ final class SessionBridge {
                 self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
             }
         }
-        // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
-        self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
-            if active {
-                IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
-            } else {
-                IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
+        #if os(iOS) || os(visionOS)
+            // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
+            self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
+                if active {
+                    IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
+                } else {
+                    IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
+                }
             }
-        }
+        #endif
         // Register the LINKPOINT_VOICE_INCOMING_CALL notification category and
         // bind CallKit mute, end-call, and incoming-call actions to the voice shell.
         self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
@@ -377,17 +383,24 @@ final class SessionBridge {
         // Clear any volatile in-memory reconnect credential and end
         // any active background task immediately when the process
         // terminates (no password ever survives process lifetime).
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.willTerminateNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                self.backgroundController.clearForLogoutOrAltSwitch()
-                self.clearReconnectContextAndBackgroundTask()
+        #if canImport(UIKit)
+            let terminateNotification = UIApplication.willTerminateNotification
+        #elseif canImport(AppKit)
+            let terminateNotification = NSApplication.willTerminateNotification
+        #endif
+        #if canImport(UIKit) || canImport(AppKit)
+            NotificationCenter.default.addObserver(
+                forName: terminateNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self else { return }
+                Task { @MainActor in
+                    self.backgroundController.clearForLogoutOrAltSwitch()
+                    self.clearReconnectContextAndBackgroundTask()
+                }
             }
-        }
+        #endif
         renderingSettingsStore.loadRememberedPreLoginSettings(account: lifecycleStore.rememberedAccount)
         lifecycleStore.appLocaleProvider = { [weak self] in
             self?.renderingSettingsStore.appLocale ?? .current
@@ -1271,8 +1284,8 @@ final class SessionBridge {
             mfaToken: resolvedMfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: name),
             deviceId: deviceId,
-            platformVersion: "iOS \(UIDevice.current.systemVersion)",
-            platform: "iOS"
+            platformVersion: PlatformBridge.platformVersionString,
+            platform: PlatformBridge.platformName
         )
         LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
             guard let self else { return }
@@ -1368,8 +1381,8 @@ final class SessionBridge {
             mfaToken: mfaToken,
             mfaHash: mfaHash(gridKey: grid.key, name: context.avatarName),
             deviceId: deviceId,
-            platformVersion: "iOS \(UIDevice.current.systemVersion)",
-            platform: "iOS"
+            platformVersion: PlatformBridge.platformVersionString,
+            platform: PlatformBridge.platformName
         )
         LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
             guard let self else { return }
@@ -2215,9 +2228,11 @@ final class SessionBridge {
             isSceneInBackground = false
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
-            if let taskId = snapshot.taskIdToEnd {
-                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
-            }
+            #if canImport(UIKit)
+                if let taskId = snapshot.taskIdToEnd {
+                    UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+                }
+            #endif
             backgroundController.handleSceneActivityChanged(.active)
             if case .connected(let connectedSession) = lifecycleStore.state {
                 evaluateForegroundSessionHealth(
@@ -2333,24 +2348,30 @@ final class SessionBridge {
     }
 
     private func beginBackgroundGraceTask() -> Bool {
-        guard backgroundTaskID == .invalid else { return true }
-        let id = UIApplication.shared.beginBackgroundTask(
-            withName: "app.linkpoint.viewer.background-grace"
-        ) { [weak self] in
-            Task { @MainActor in
-                self?.backgroundController.handleBackgroundTaskExpired()
+        #if canImport(UIKit)
+            guard backgroundTaskID == .invalid else { return true }
+            let id = UIApplication.shared.beginBackgroundTask(
+                withName: "app.linkpoint.viewer.background-grace"
+            ) { [weak self] in
+                Task { @MainActor in
+                    self?.backgroundController.handleBackgroundTaskExpired()
+                }
             }
-        }
-        guard id != .invalid else { return false }
-        backgroundTaskID = id
-        return true
+            guard id != .invalid else { return false }
+            backgroundTaskID = id
+            return true
+        #else
+            return true
+        #endif
     }
 
     private func endBackgroundGraceTask() {
-        guard backgroundTaskID != .invalid else { return }
-        let id = backgroundTaskID
-        backgroundTaskID = .invalid
-        UIApplication.shared.endBackgroundTask(id)
+        #if canImport(UIKit)
+            guard backgroundTaskID != .invalid else { return }
+            let id = backgroundTaskID
+            backgroundTaskID = .invalid
+            UIApplication.shared.endBackgroundTask(id)
+        #endif
     }
 
     private func evaluateBackgroundNotifications(
@@ -2451,34 +2472,46 @@ final class SessionBridge {
 
     private func beginSessionBackgroundTask() {
         guard backgroundTaskTracker.prepareForBackground(isConnected: true, now: Date()) else { return }
-        let taskId = UIApplication.shared.beginBackgroundTask(
-            withName: BackgroundGraceReconnectPolicy.backgroundTaskName
-        ) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.handleBackgroundTaskExpiration()
+        #if canImport(UIKit)
+            let taskId = UIApplication.shared.beginBackgroundTask(
+                withName: BackgroundGraceReconnectPolicy.backgroundTaskName
+            ) { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.handleBackgroundTaskExpiration()
+                }
             }
-        }
-        let rawId = taskId == .invalid
-            ? BackgroundGraceReconnectPolicy.invalidTaskIdentifier
-            : taskId.rawValue
-        if let previousId = backgroundTaskTracker.recordStartedTask(id: rawId) {
-            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: previousId))
-        }
+            let rawId = taskId == .invalid
+                ? BackgroundGraceReconnectPolicy.invalidTaskIdentifier
+                : taskId.rawValue
+            if let previousId = backgroundTaskTracker.recordStartedTask(id: rawId) {
+                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: previousId))
+            }
+        #else
+            _ = backgroundTaskTracker.recordStartedTask(id: BackgroundGraceReconnectPolicy.invalidTaskIdentifier)
+        #endif
     }
 
     private func handleBackgroundTaskExpiration() {
-        if let taskId = backgroundTaskTracker.handleExpiration() {
-            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
-        }
+        #if canImport(UIKit)
+            if let taskId = backgroundTaskTracker.handleExpiration() {
+                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+            }
+        #else
+            _ = backgroundTaskTracker.handleExpiration()
+        #endif
     }
 
     private func clearReconnectContextAndBackgroundTask() {
         reconnectContext = nil
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
-        if let taskId = backgroundTaskTracker.resetForLogoutOrTermination() {
-            UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
-        }
+        #if canImport(UIKit)
+            if let taskId = backgroundTaskTracker.resetForLogoutOrTermination() {
+                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
+            }
+        #else
+            _ = backgroundTaskTracker.resetForLogoutOrTermination()
+        #endif
     }
 
     private func evaluateForegroundSessionHealth(
@@ -3400,11 +3433,13 @@ final class SessionBridge {
         if !voiceStore.soundAudioSettings.masterMuted {
             AudioServicesPlaySystemSound(1007)
         }
-        if renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled {
-            let generator = UINotificationFeedbackGenerator()
-            generator.prepare()
-            generator.notificationOccurred(.warning)
-        }
+        #if os(iOS)
+            if renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled {
+                let generator = UINotificationFeedbackGenerator()
+                generator.prepare()
+                generator.notificationOccurred(.warning)
+            }
+        #endif
     }
 
     /// Guards `ViewerSession` notification-read synchronization by live

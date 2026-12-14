@@ -618,6 +618,7 @@
 		A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21D /* ParcelInfoView.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
+		A1B2C3D4E5F6F900 /* PlatformBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F901 /* PlatformBridge.swift */; };
 		A1B2C3D4E5F60501 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60500 /* Metal.framework */; };
 		A1B2C3D4E5F60503 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60502 /* QuartzCore.framework */; };
 		A1B2C3D4E5F60521 /* SceneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60520 /* SceneStore.swift */; };
@@ -625,8 +626,8 @@
 		A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60524 /* IosTextureFetchSource.swift */; };
 		A1B2C3D4E5F60527 /* FilamentMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60526 /* FilamentMetalView.swift */; };
 		A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */; };
-		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; };
-		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; };
+		F18100000000000000000002 /* Filament.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F18100000000000000000001 /* Filament.xcframework */; platformFilters = (ios, ); };
+		F18100000000000000000005 /* FilamentMetalBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000004 /* FilamentMetalBridge.mm */; platformFilters = (ios, ); };
 		F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000007 /* FilamentMaterialCatalog.swift */; };
 		F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000009 /* FilamentWorldRenderEngine.swift */; };
 		F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */; };
@@ -1270,6 +1271,7 @@
 		A1B2C3D4E5F6F21D /* ParcelInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F901 /* PlatformBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60500 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60502 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60520 /* SceneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneStore.swift; sourceTree = "<group>"; };
@@ -1718,6 +1720,7 @@
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
 				A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */,
 				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
+				A1B2C3D4E5F6F901 /* PlatformBridge.swift */,
 				F18100000000000000000021 /* FilamentMetalRenderEngine.swift */,
 				F18100000000000000000023 /* WorldViewportView.swift */,
 				A1B2C3D4E5F60500 /* Metal.framework */,
@@ -2465,6 +2468,7 @@
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
 				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
 				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
+				A1B2C3D4E5F6F900 /* PlatformBridge.swift in Sources */,
 				A1B2C3D4E5F60521 /* SceneStore.swift in Sources */,
 				A1B2C3D4E5F60523 /* FilamentWorldPipeline.swift in Sources */,
 				A1B2C3D4E5F60525 /* IosTextureFetchSource.swift in Sources */,
@@ -2717,6 +2721,31 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
+				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
 				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
@@ -2742,6 +2771,7 @@
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator",
 				);
 				LOCALIZATION_PREFS = "";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -2750,14 +2780,22 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Linkpoint-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 2.0;
 			};
 			name = Debug;
 		};
@@ -2779,6 +2817,31 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
+				);
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = NO;
 				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
@@ -2807,17 +2870,26 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				LOCALIZATION_PREFS = "";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(PROJECT_DIR)/Linkpoint-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 2.0;
 			};
 			name = Release;
 		};
@@ -2862,17 +2934,22 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFS = "";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 2.0;
 			};
 			name = Debug;
 		};
@@ -2910,15 +2987,20 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFS = "";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 2.0;
 			};
 			name = Release;
 		};
@@ -2938,6 +3020,21 @@
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
 				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2945,17 +3042,27 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0.0;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,7";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Linkpoint.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Linkpoint";
+				XROS_DEPLOYMENT_TARGET = 2.0;
 			};
 			name = Debug;
 		};
@@ -2975,6 +3082,21 @@
 					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/ios-arm64-simulator",
 					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/ios-x86_64_arm64-simulator",
 				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/macos-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/macos-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xros*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=xrsimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator",
+					"$(PROJECT_DIR)/Frameworks/WebRTC.xcframework/xros-arm64-simulator",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2982,15 +3104,25 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.linkpoint.viewer.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,7";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Linkpoint.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Linkpoint";
+				XROS_DEPLOYMENT_TARGET = 2.0;
 			};
 			name = Release;
 		};
@@ -3028,8 +3160,3 @@
 	};
 	rootObject = A1B2C3D4E5F60052 /* Project object */;
 }
-
-
-
-
-

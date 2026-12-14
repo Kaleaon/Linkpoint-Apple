@@ -18,7 +18,6 @@
 // with Retry — exactly Android's error path, never a fake image.
 
 import SwiftUI
-import UIKit
 
 // MARK: - Texture preview
 
@@ -121,7 +120,7 @@ struct InventoryTexturePreviewView: View {
                         }
                         .padding(16)
                     } else if let preview {
-                        Image(uiImage: UIImage(cgImage: preview.cgImage))
+                        PlatformBridge.swiftUIImage(cgImage: preview.cgImage)
                             .resizable()
                             .scaledToFit()
                             .scaleEffect(displayZoom)
@@ -190,7 +189,7 @@ struct InventoryTexturePreviewView: View {
                             .truncationMode(.tail)
                         Spacer()
                         Button {
-                            UIPasteboard.general.string = assetId.uuidString
+                            PlatformBridge.copyToClipboard(assetId.uuidString)
                             copiedNotice = true
                         } label: {
                             Label(copiedNotice ? "Copied" : "Copy UUID", systemImage: "doc.on.doc")

@@ -933,39 +933,42 @@ import Foundation
             closeActivePeerConnections()
         }
 
-        // MARK: - CallKit / AVAudioSession coordination
+        #if os(iOS) || os(visionOS)
 
-        /// Forwards `AVAudioSession` activation (from CallKit's
-        /// `CXProviderDelegate.provider(_:didActivate:)` or direct activation)
-        /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
-        /// CallKit's delegate queue.
-        static func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
-            let rtcAudio = RTCAudioSession.sharedInstance()
-            rtcAudio.lockForConfiguration()
-            rtcAudio.audioSessionDidActivate(audioSession)
-            rtcAudio.isAudioEnabled = true
-            rtcAudio.unlockForConfiguration()
-        }
+            // MARK: - CallKit / AVAudioSession coordination
 
-        /// Forwards `AVAudioSession` deactivation (from CallKit's
-        /// `CXProviderDelegate.provider(_:didDeactivate:)` or call teardown)
-        /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
-        /// CallKit's delegate queue.
-        static func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
-            let rtcAudio = RTCAudioSession.sharedInstance()
-            rtcAudio.lockForConfiguration()
-            rtcAudio.isAudioEnabled = false
-            rtcAudio.audioSessionDidDeactivate(audioSession)
-            rtcAudio.unlockForConfiguration()
-        }
+            /// Forwards `AVAudioSession` activation (from CallKit's
+            /// `CXProviderDelegate.provider(_:didActivate:)` or direct activation)
+            /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
+            /// CallKit's delegate queue.
+            static func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+                let rtcAudio = RTCAudioSession.sharedInstance()
+                rtcAudio.lockForConfiguration()
+                rtcAudio.audioSessionDidActivate(audioSession)
+                rtcAudio.isAudioEnabled = true
+                rtcAudio.unlockForConfiguration()
+            }
 
-        func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
-            Self.handleAudioSessionDidActivate(audioSession)
-        }
+            /// Forwards `AVAudioSession` deactivation (from CallKit's
+            /// `CXProviderDelegate.provider(_:didDeactivate:)` or call teardown)
+            /// into WebRTC's manual `RTCAudioSession`. Safe to call synchronously on
+            /// CallKit's delegate queue.
+            static func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+                let rtcAudio = RTCAudioSession.sharedInstance()
+                rtcAudio.lockForConfiguration()
+                rtcAudio.isAudioEnabled = false
+                rtcAudio.audioSessionDidDeactivate(audioSession)
+                rtcAudio.unlockForConfiguration()
+            }
 
-        func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
-            Self.handleAudioSessionDidDeactivate(audioSession)
-        }
+            func handleAudioSessionDidActivate(_ audioSession: AVAudioSession) {
+                Self.handleAudioSessionDidActivate(audioSession)
+            }
+
+            func handleAudioSessionDidDeactivate(_ audioSession: AVAudioSession) {
+                Self.handleAudioSessionDidDeactivate(audioSession)
+            }
+        #endif
 
         // MARK: - Internal peer construction
 

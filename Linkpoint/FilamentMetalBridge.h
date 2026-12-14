@@ -12,6 +12,9 @@
 // 3. `LPFilamentMetalBridge`: fine-grained 1:1 Filament C++ bridge for
 //    `FilamentWorldRenderEngine`.
 
+#include <TargetConditionals.h>
+
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS && (!defined(TARGET_OS_VISION) || !TARGET_OS_VISION)
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -567,3 +570,4 @@ typedef NS_ENUM(NSInteger, LPFilamentSamplerMode) {
 @end
 
 NS_ASSUME_NONNULL_END
+#endif

@@ -7,7 +7,6 @@
 // fabricates simulator profile text.
 
 import SwiftUI
-import UIKit
 
 struct ResidentProfileView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -53,7 +52,7 @@ struct ResidentProfileView: View {
                     .accessibilityIdentifier("profile_send_im_button")
 
                     Button {
-                        UIPasteboard.general.string = profile.id.uuidString.lowercased()
+                        PlatformBridge.copyToClipboard(profile.id.uuidString.lowercased())
                         copiedId = true
                     } label: {
                         Label(

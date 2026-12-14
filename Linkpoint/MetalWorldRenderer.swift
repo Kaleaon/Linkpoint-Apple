@@ -8,14 +8,18 @@
 // Guarded with `#if canImport(UIKit) && canImport(MetalKit)` so `Package.swift`
 // pure-Swift unit tests compile cleanly without UIKit or MetalKit.
 
-#if canImport(UIKit) && canImport(MetalKit)
+#if (canImport(UIKit) || canImport(AppKit)) && canImport(MetalKit)
     import Foundation
     import Metal
     import MetalKit
     import QuartzCore
     import simd
     import SwiftUI
-    import UIKit
+    #if canImport(UIKit)
+        import UIKit
+    #elseif canImport(AppKit)
+        import AppKit
+    #endif
 
     // MARK: - SwapChain Token (bound to SwapChainLifecyclePolicy)
 
@@ -334,8 +338,16 @@
             self.engine = engine
         }
 
-        @objc func handleDisplayLinkTick(_ link: CADisplayLink) {
-            engine?.handleDisplayLinkTick(link)
+        #if canImport(UIKit)
+            @objc func handleDisplayLinkTick(_ link: CADisplayLink) {
+                _ = link
+                engine?.handleDisplayTick()
+            }
+        #endif
+
+        @objc func handleTimerTick(_ timer: Timer) {
+            _ = timer
+            engine?.handleDisplayTick()
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
@@ -477,7 +489,11 @@
         private static let maxGpuTextureUploadsPerFrame = 4
 
         private weak var mtkView: MTKView?
-        private var displayLink: CADisplayLink?
+        #if canImport(UIKit)
+            private var displayLink: CADisplayLink?
+        #else
+            private var displayTimer: Timer?
+        #endif
         private lazy var viewportProxy = MetalViewportProxy(engine: self)
         private var deferredDrainWorkItem: DispatchWorkItem?
         private let inFlightGroup = DispatchGroup()
@@ -807,10 +823,14 @@
             view.isPaused = true
             view.enableSetNeedsDisplay = false
             // Reduced Metal tier uses a slightly lower drawable scale when requested for thermals/GPU budget.
-            let scale = Self.displayScale(for: view)
-            view.contentScaleFactor = backend == .metalReduced
-                ? min(scale, 2.0)
-                : scale
+            let baseScale = Self.displayScale(for: view)
+            let targetScale = backend == .metalReduced ? min(baseScale, 2.0) : baseScale
+            #if canImport(UIKit)
+                view.contentScaleFactor = targetScale
+            #elseif canImport(AppKit)
+                view.wantsLayer = true
+                view.layer?.contentsScale = targetScale
+            #endif
             view.delegate = viewportProxy
             self.mtkView = view
 
@@ -824,21 +844,36 @@
         }
 
         private static func displayScale(for view: MTKView) -> CGFloat {
-            if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
-                return windowScale
-            }
-            let traitScale = view.traitCollection.displayScale
-            if traitScale > 0 {
-                return traitScale
-            }
-            let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
-                ?? windowScenes.first { $0.activationState == .foregroundInactive }
-                ?? windowScenes.first
-            if let sceneScale = activeScene?.screen.scale, sceneScale > 0 {
-                return sceneScale
-            }
-            return 2.0
+            #if os(iOS)
+                if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
+                    return windowScale
+                }
+                let traitScale = view.traitCollection.displayScale
+                if traitScale > 0 {
+                    return traitScale
+                }
+                let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+                    ?? windowScenes.first { $0.activationState == .foregroundInactive }
+                    ?? windowScenes.first
+                if let sceneScale = activeScene?.screen.scale, sceneScale > 0 {
+                    return sceneScale
+                }
+                return MainActor.assumeIsolated { PlatformBridge.displayScale }
+            #elseif os(visionOS)
+                let traitScale = view.traitCollection.displayScale
+                if traitScale > 0 {
+                    return traitScale
+                }
+                return MainActor.assumeIsolated { PlatformBridge.displayScale }
+            #elseif canImport(AppKit)
+                if let backingScale = view.window?.backingScaleFactor, backingScale > 0 {
+                    return backingScale
+                }
+                return MainActor.assumeIsolated { PlatformBridge.displayScale }
+            #else
+                return 2.0
+            #endif
         }
 
         func detachSurface() {
@@ -1075,24 +1110,44 @@
             )
         }
 
-        // MARK: - CADisplayLink Loop
+        // MARK: - Display Loop
 
         private func startDisplayLink() {
-            guard displayLink == nil, !destroyed else { return }
-            lastFrameNs = 0
-            let link = CADisplayLink(target: viewportProxy, selector: #selector(MetalViewportProxy.handleDisplayLinkTick(_:)))
-            link.preferredFramesPerSecond = backend == .metalReduced ? 30 : 60
-            link.add(to: .main, forMode: .common)
-            displayLink = link
+            #if canImport(UIKit)
+                guard displayLink == nil, !destroyed else { return }
+                lastFrameNs = 0
+                let link = CADisplayLink(target: viewportProxy, selector: #selector(MetalViewportProxy.handleDisplayLinkTick(_:)))
+                link.preferredFramesPerSecond = backend == .metalReduced ? 30 : 60
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            #else
+                guard displayTimer == nil, !destroyed else { return }
+                lastFrameNs = 0
+                let fps = backend == .metalReduced ? 30.0 : 60.0
+                let timer = Timer(
+                    timeInterval: 1.0 / fps,
+                    target: viewportProxy,
+                    selector: #selector(MetalViewportProxy.handleTimerTick(_:)),
+                    userInfo: nil,
+                    repeats: true
+                )
+                RunLoop.main.add(timer, forMode: .common)
+                displayTimer = timer
+            #endif
         }
 
         private func stopDisplayLink() {
-            displayLink?.invalidate()
-            displayLink = nil
+            #if canImport(UIKit)
+                displayLink?.invalidate()
+                displayLink = nil
+            #else
+                displayTimer?.invalidate()
+                displayTimer = nil
+            #endif
             lastFrameNs = 0
         }
 
-        fileprivate func handleDisplayLinkTick(_ link: CADisplayLink) {
+        fileprivate func handleDisplayTick() {
             guard SwapChainFrameGate.shouldRunFrame(started: started, destroyed: destroyed),
                   let view = mtkView,
                   let token = swapChainPolicy.windowSwapChain,
@@ -1478,29 +1533,55 @@
 
         private func installLifecycleObservers() {
             let nc = NotificationCenter.default
-            lifecycleObservers = [
-                nc.addObserver(
-                    forName: UIApplication.willResignActiveNotification,
-                    object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    self?.pauseForBackground()
-                },
-                nc.addObserver(
-                    forName: UIApplication.didEnterBackgroundNotification,
-                    object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    self?.pauseForBackground()
-                },
-                nc.addObserver(
-                    forName: UIApplication.didBecomeActiveNotification,
-                    object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    self?.resumeFromBackground()
-                },
-            ]
+            #if canImport(UIKit)
+                lifecycleObservers = [
+                    nc.addObserver(
+                        forName: UIApplication.willResignActiveNotification,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(
+                        forName: UIApplication.didEnterBackgroundNotification,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(
+                        forName: UIApplication.didBecomeActiveNotification,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        self?.resumeFromBackground()
+                    },
+                ]
+            #elseif canImport(AppKit)
+                lifecycleObservers = [
+                    nc.addObserver(
+                        forName: NSApplication.willResignActiveNotification,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(
+                        forName: NSApplication.didHideNotification,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        self?.pauseForBackground()
+                    },
+                    nc.addObserver(
+                        forName: NSApplication.didBecomeActiveNotification,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        self?.resumeFromBackground()
+                    },
+                ]
+            #endif
         }
 
         private func removeLifecycleObservers() {
@@ -1585,155 +1666,292 @@
         }
     }
 
-    // MARK: - UIKit Container (Filament CAMetalLayer / MTKView + WorldSurfaceView)
+    // MARK: - Platform Container (Filament CAMetalLayer / MTKView + WorldSurfaceView)
 
-    /// Composite `UIView` hosting either a `FilamentMetalLayerView` (for
-    /// `FilamentWorldRenderEngine`) or an `MTKView` (for `MetalWorldRenderEngine`)
-    /// underneath the accessible `WorldSurfaceView` for touch drags, pinches, and VoiceOver.
-    final class MetalWorldViewportContainerView: UIView {
-        let mtkView = MTKView()
-        let filamentLayerView = FilamentMetalLayerView()
-        let surfaceView = WorldSurfaceView()
+    #if canImport(UIKit)
+        /// Composite `UIView` hosting either a `FilamentMetalLayerView` (for
+        /// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`)
+        /// underneath the accessible `WorldSurfaceView` for touch drags, pinches, and VoiceOver.
+        final class MetalWorldViewportContainerView: UIView {
+            let mtkView = MTKView()
+            #if os(iOS)
+                let filamentLayerView = FilamentMetalLayerView()
+            #endif
+            let surfaceView = WorldSurfaceView()
 
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            backgroundColor = .black
+            override init(frame: CGRect) {
+                super.init(frame: frame)
+                backgroundColor = .black
 
-            filamentLayerView.frame = bounds
-            filamentLayerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            filamentLayerView.isUserInteractionEnabled = false
-            filamentLayerView.isHidden = true
-            addSubview(filamentLayerView)
+                #if os(iOS)
+                    filamentLayerView.frame = bounds
+                    filamentLayerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                    filamentLayerView.isUserInteractionEnabled = false
+                    filamentLayerView.isHidden = true
+                    addSubview(filamentLayerView)
+                #endif
 
-            mtkView.frame = bounds
-            mtkView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            mtkView.isUserInteractionEnabled = false
-            mtkView.isHidden = true
-            addSubview(mtkView)
-
-            surfaceView.frame = bounds
-            surfaceView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            surfaceView.backgroundColor = .clear
-            surfaceView.isOpaque = false
-            addSubview(surfaceView)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        func attachEngine(_ engine: any WorldRenderEngine) {
-            if let filamentEngine = engine as? FilamentWorldRenderEngine {
+                mtkView.frame = bounds
+                mtkView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                mtkView.isUserInteractionEnabled = false
                 mtkView.isHidden = true
-                filamentLayerView.isHidden = false
-                filamentEngine.attach(to: filamentLayerView)
-            } else if let metalEngine = engine as? MetalWorldRenderEngine {
-                filamentLayerView.isHidden = true
-                mtkView.isHidden = false
-                metalEngine.attach(to: mtkView)
+                addSubview(mtkView)
+
+                surfaceView.frame = bounds
+                surfaceView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                surfaceView.backgroundColor = .clear
+                surfaceView.isOpaque = false
+                addSubview(surfaceView)
+            }
+
+            @available(*, unavailable)
+            required init?(coder: NSCoder) {
+                fatalError("init(coder:) has not been implemented")
+            }
+
+            func attachEngine(_ engine: any WorldRenderEngine) {
+                #if os(iOS)
+                    if let filamentEngine = engine as? FilamentWorldRenderEngine {
+                        mtkView.isHidden = true
+                        filamentLayerView.isHidden = false
+                        filamentEngine.attach(to: filamentLayerView)
+                        return
+                    }
+                    filamentLayerView.isHidden = true
+                #endif
+                if let metalEngine = engine as? MetalWorldRenderEngine {
+                    mtkView.isHidden = false
+                    metalEngine.attach(to: mtkView)
+                }
             }
         }
-    }
 
-    /// SwiftUI `UIViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView`.
-    struct MetalWorldViewportRepresentable: UIViewRepresentable {
-        let engine: any WorldRenderEngine
-        let focusController: WorldInputFocusController
-        var onPickResult: (WorldPickResult?) -> Void
-        var onActivateHudPrim: (Int64) -> Void
+        /// SwiftUI `UIViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView`.
+        struct MetalWorldViewportRepresentable: UIViewRepresentable {
+            let engine: any WorldRenderEngine
+            let focusController: WorldInputFocusController
+            var onPickResult: (WorldPickResult?) -> Void
+            var onActivateHudPrim: (Int64) -> Void
 
-        func makeUIView(context: Context) -> MetalWorldViewportContainerView {
-            let container = MetalWorldViewportContainerView()
-            container.attachEngine(engine)
+            func makeUIView(context: Context) -> MetalWorldViewportContainerView {
+                let container = MetalWorldViewportContainerView()
+                container.attachEngine(engine)
 
-            let surface = container.surfaceView
-            if let baseEngine = engine as? BaseWorldRenderEngine {
-                baseEngine.onVirtualNodesInvalidated = { [weak surface] in
-                    DispatchQueue.main.async {
-                        surface?.invalidateVirtualNodes()
+                let surface = container.surfaceView
+                if let baseEngine = engine as? BaseWorldRenderEngine {
+                    baseEngine.onVirtualNodesInvalidated = { [weak surface] in
+                        DispatchQueue.main.async {
+                            surface?.invalidateVirtualNodes()
+                        }
                     }
                 }
-            }
 
-            surface.onViewportTouchDown = { [weak focusController] in
-                Task { @MainActor in
-                    focusController?.noteSurfaceTap()
+                surface.onViewportTouchDown = { [weak focusController] in
+                    Task { @MainActor in
+                        focusController?.noteSurfaceTap()
+                    }
                 }
-            }
-            surface.onViewportFocusChanged = { [weak focusController] focused in
-                Task { @MainActor in
-                    focusController?.viewportFocused = focused
+                surface.onViewportFocusChanged = { [weak focusController] focused in
+                    Task { @MainActor in
+                        focusController?.viewportFocused = focused
+                    }
                 }
-            }
-            surface.onWindowFocusStateChanged = { [weak focusController] focused in
-                Task { @MainActor in
-                    focusController?.noteWindowFocusChanged(focused)
+                surface.onWindowFocusStateChanged = { [weak focusController] focused in
+                    Task { @MainActor in
+                        focusController?.noteWindowFocusChanged(focused)
+                    }
                 }
-            }
-            surface.onWorldDragDelta = { [weak engine] dx, dy in
-                engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
-            }
-            surface.onPinchScale = { [weak engine] factor in
-                engine?.handlePinchScale(Float(factor))
-            }
-            surface.onSurfaceTap = { [weak engine, weak surface] point in
-                guard let engine, let surface else { return false }
-                let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
-                if let hit, hit.isHudPrim {
-                    onActivateHudPrim(hit.localId)
-                    return true
+                surface.onWorldDragDelta = { [weak engine] dx, dy in
+                    engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
                 }
-                onPickResult(hit)
-                return hit != nil
-            }
-            surface.virtualNodesProvider = { [weak engine] size in
-                engine?.buildVirtualNodes(for: size) ?? []
-            }
-            surface.virtualNodeClickHandler = { [weak engine] node, size in
-                guard let engine else { return false }
-                if node.isHudPrim {
-                    onActivateHudPrim(node.localId)
-                    return true
+                surface.onPinchScale = { [weak engine] factor in
+                    engine?.handlePinchScale(Float(factor))
                 }
-                // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
-                let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
-                let vp = SIMD2<Float>(Float(size.width), Float(size.height))
-                if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
+                surface.onSurfaceTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
+                    if let hit, hit.isHudPrim {
+                        onActivateHudPrim(hit.localId)
+                        return true
+                    }
                     onPickResult(hit)
+                    return hit != nil
+                }
+                surface.virtualNodesProvider = { [weak engine] size in
+                    engine?.buildVirtualNodes(for: size) ?? []
+                }
+                surface.virtualNodeClickHandler = { [weak engine] node, size in
+                    guard let engine else { return false }
+                    if node.isHudPrim {
+                        onActivateHudPrim(node.localId)
+                        return true
+                    }
+                    // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
+                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+                    if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
+                        onPickResult(hit)
+                        return true
+                    }
+                    let prim = engine.scenePrims.first { $0.localId == node.localId }
+                    let synth = WorldPickResult(
+                        localId: node.localId,
+                        label: prim?.name ?? node.label,
+                        isHudPrim: false,
+                        isAvatar: prim?.isAvatar ?? false,
+                        face: 0,
+                        uv: SIMD2<Float>(0.5, 0.5),
+                        st: SIMD2<Float>(0.5, 0.5),
+                        worldPosition: prim?.position ?? engine.avatarPosition,
+                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0
+                    )
+                    onPickResult(synth)
                     return true
                 }
-                let prim = engine.scenePrims.first { $0.localId == node.localId }
-                let synth = WorldPickResult(
-                    localId: node.localId,
-                    label: prim?.name ?? node.label,
-                    isHudPrim: false,
-                    isAvatar: prim?.isAvatar ?? false,
-                    face: 0,
-                    uv: SIMD2<Float>(0.5, 0.5),
-                    st: SIMD2<Float>(0.5, 0.5),
-                    worldPosition: prim?.position ?? engine.avatarPosition,
-                    distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0
-                )
-                onPickResult(synth)
-                return true
+
+                return container
             }
 
-            return container
+            func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
+                // Keep surface callbacks and layout synced; engine owns rendering state.
+                _ = uiView
+            }
+
+            static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
+                uiView.surfaceView.onWorldDragDelta = nil
+                uiView.surfaceView.onPinchScale = nil
+                uiView.surfaceView.onSurfaceTap = nil
+                uiView.surfaceView.virtualNodesProvider = nil
+                uiView.surfaceView.virtualNodeClickHandler = nil
+            }
+        }
+    #elseif canImport(AppKit)
+        /// Composite `NSView` hosting the live `MTKView` underneath and the accessible
+        /// `WorldSurfaceView` directly above it for mouse drags, scroll/pinch zoom, and VoiceOver.
+        final class MetalWorldViewportContainerView: NSView {
+            let mtkView = MTKView()
+            let surfaceView = WorldSurfaceView()
+
+            override init(frame frameRect: NSRect) {
+                super.init(frame: frameRect)
+                wantsLayer = true
+                layer?.backgroundColor = NSColor.black.cgColor
+
+                mtkView.frame = bounds
+                mtkView.autoresizingMask = [.width, .height]
+                addSubview(mtkView)
+
+                surfaceView.frame = bounds
+                surfaceView.autoresizingMask = [.width, .height]
+                addSubview(surfaceView)
+            }
+
+            @available(*, unavailable)
+            required init?(coder: NSCoder) {
+                fatalError("init(coder:) has not been implemented")
+            }
         }
 
-        func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
-            // Keep surface callbacks and layout synced; engine owns rendering state.
-            _ = uiView
-        }
+        /// SwiftUI `NSViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView` on macOS.
+        struct MetalWorldViewportRepresentable: NSViewRepresentable {
+            let engine: any WorldRenderEngine
+            let focusController: WorldInputFocusController
+            var onPickResult: (WorldPickResult?) -> Void
+            var onActivateHudPrim: (Int64) -> Void
 
-        static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
-            uiView.surfaceView.onWorldDragDelta = nil
-            uiView.surfaceView.onPinchScale = nil
-            uiView.surfaceView.onSurfaceTap = nil
-            uiView.surfaceView.virtualNodesProvider = nil
-            uiView.surfaceView.virtualNodeClickHandler = nil
+            func makeNSView(context: Context) -> MetalWorldViewportContainerView {
+                let container = MetalWorldViewportContainerView(frame: .zero)
+                if let metalEngine = engine as? MetalWorldRenderEngine {
+                    metalEngine.attach(to: container.mtkView)
+                }
+
+                let surface = container.surfaceView
+                if let baseEngine = engine as? BaseWorldRenderEngine {
+                    baseEngine.onVirtualNodesInvalidated = { [weak surface] in
+                        DispatchQueue.main.async {
+                            surface?.invalidateVirtualNodes()
+                        }
+                    }
+                }
+
+                surface.onViewportTouchDown = { [weak focusController] in
+                    Task { @MainActor in
+                        focusController?.noteSurfaceTap()
+                    }
+                }
+                surface.onViewportFocusChanged = { [weak focusController] focused in
+                    Task { @MainActor in
+                        focusController?.viewportFocused = focused
+                    }
+                }
+                surface.onWindowFocusStateChanged = { [weak focusController] focused in
+                    Task { @MainActor in
+                        focusController?.noteWindowFocusChanged(focused)
+                    }
+                }
+                surface.onWorldDragDelta = { [weak engine] dx, dy in
+                    engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
+                }
+                surface.onPinchScale = { [weak engine] factor in
+                    engine?.handlePinchScale(Float(factor))
+                }
+                surface.onSurfaceTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
+                    if let hit, hit.isHudPrim {
+                        onActivateHudPrim(hit.localId)
+                        return true
+                    }
+                    onPickResult(hit)
+                    return hit != nil
+                }
+                surface.virtualNodesProvider = { [weak engine] size in
+                    engine?.buildVirtualNodes(for: size) ?? []
+                }
+                surface.virtualNodeClickHandler = { [weak engine] node, size in
+                    guard let engine else { return false }
+                    if node.isHudPrim {
+                        onActivateHudPrim(node.localId)
+                        return true
+                    }
+                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+                    if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
+                        onPickResult(hit)
+                        return true
+                    }
+                    let prim = engine.scenePrims.first { $0.localId == node.localId }
+                    let synth = WorldPickResult(
+                        localId: node.localId,
+                        label: prim?.name ?? node.label,
+                        isHudPrim: false,
+                        isAvatar: prim?.isAvatar ?? false,
+                        face: 0,
+                        uv: SIMD2<Float>(0.5, 0.5),
+                        st: SIMD2<Float>(0.5, 0.5),
+                        worldPosition: prim?.position ?? engine.avatarPosition,
+                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0
+                    )
+                    onPickResult(synth)
+                    return true
+                }
+
+                return container
+            }
+
+            func updateNSView(_ nsView: MetalWorldViewportContainerView, context: Context) {
+                _ = nsView
+            }
+
+            static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {
+                nsView.surfaceView.onWorldDragDelta = nil
+                nsView.surfaceView.onPinchScale = nil
+                nsView.surfaceView.onSurfaceTap = nil
+                nsView.surfaceView.virtualNodesProvider = nil
+                nsView.surfaceView.virtualNodeClickHandler = nil
+            }
         }
-    }
+    #endif
 #endif

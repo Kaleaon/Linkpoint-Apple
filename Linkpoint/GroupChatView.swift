@@ -54,7 +54,6 @@
 // Apple build.
 
 import SwiftUI
-import UIKit
 
 /// The Groups sheet: the list, then one open session. The bridge
 /// owns the mirrors; this view only renders them and calls the

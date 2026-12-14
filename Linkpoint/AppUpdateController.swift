@@ -28,7 +28,6 @@
 
 import Combine
 import Foundation
-import UIKit
 
 /// UI states for the App Store update flow, observed by both the
 /// gate alert and the Settings sheet. Downloading and
@@ -165,7 +164,7 @@ final class AppUpdateController: ObservableObject {
     /// the package itself.
     func openAppStore() {
         guard case .available(let release, _) = state else { return }
-        UIApplication.shared.open(release.appStoreURL)
+        PlatformBridge.openExternalURL(release.appStoreURL)
     }
 
     /// "Skip this version": never pop this version again (a newer

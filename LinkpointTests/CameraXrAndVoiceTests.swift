@@ -236,4 +236,66 @@ final class CameraXrAndVoiceTests: XCTestCase {
         XCTAssertEqual(VoiceCallState.connected.statusText, "Voice call: connected")
         XCTAssertEqual(VoiceCallState.failed("timeout").statusText, "Voice call failed: timeout")
     }
+
+    // MARK: - Multiplatform Bridge & visionOS XR Pose Seam
+
+    @MainActor
+    func testPlatformBridgeIdentityAndDisplayScale() {
+        #if os(visionOS)
+            XCTAssertEqual(PlatformBridge.platformName, "visionOS")
+        #elseif os(iOS)
+            XCTAssertEqual(PlatformBridge.platformName, "iOS")
+        #elseif os(macOS)
+            XCTAssertEqual(PlatformBridge.platformName, "macOS")
+        #endif
+        XCTAssertGreaterThan(PlatformBridge.displayScale, 0.0)
+        XCTAssertFalse(PlatformBridge.platformVersionString.isEmpty)
+    }
+
+    func testXrRuntimeProbeFactoryAndHeadPoseConversion() {
+        let probe = XrRuntimeProbeFactory.makeDefault()
+        #if os(visionOS)
+            if case .present(let name) = probe.probe() {
+                XCTAssertFalse(name.isEmpty)
+            } else {
+                XCTFail("Expected VisionOsXrRuntimeProbe to report present on visionOS")
+            }
+        #else
+            XCTAssertEqual(probe.probe(), .absent)
+        #endif
+
+        // Identity 4x4 column-major transform in ARKit Y-up space (-Z forward, +Y up)
+        // maps to SL Z-up (+X forward, +Z up) at origin.
+        let identityColumns: [[Double]] = [
+            [1, 0, 0, 0],
+            [0, 1, 0, 0],
+            [0, 0, 1, 0],
+            [1.0, 2.0, -3.0, 1.0],
+        ]
+        let pose = XrCameraRig.headPoseFromYUpTransform(identityColumns)
+        // Position mapping: xSL = -zYUp = 3.0, ySL = -xYUp = -1.0, zSL = yYUp = 2.0
+        XCTAssertEqual(pose.position[0], 3.0, accuracy: 1e-9)
+        XCTAssertEqual(pose.position[1], -1.0, accuracy: 1e-9)
+        XCTAssertEqual(pose.position[2], 2.0, accuracy: 1e-9)
+        let qLen = (pose.orientation[0] * pose.orientation[0]
+            + pose.orientation[1] * pose.orientation[1]
+            + pose.orientation[2] * pose.orientation[2]
+            + pose.orientation[3] * pose.orientation[3]).squareRoot()
+        XCTAssertEqual(qLen, 1.0, accuracy: 1e-9)
+
+        struct StubPresentProbe: XrRuntimeProbe {
+            func probe() -> XrProbeResult { .present(runtimeName: "visionOS Test Runtime") }
+        }
+        let controller = XrSessionController(probe: StubPresentProbe())
+        controller.probeRuntime()
+        controller.beginSession()
+        var callbackCount = 0
+        controller.onHeadPoseUpdated = { _, _ in callbackCount += 1 }
+        controller.updateHeadPose(position: pose.position, orientation: pose.orientation)
+        XCTAssertEqual(callbackCount, 1)
+        XCTAssertEqual(controller.latestHeadPosition, pose.position)
+        let eyes = controller.currentEyeViews(ipdMeters: 0.064)
+        XCTAssertNotEqual(eyes.left.eye, eyes.right.eye)
+        controller.endSession()
+    }
 }

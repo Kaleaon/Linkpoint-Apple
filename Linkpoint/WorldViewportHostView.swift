@@ -82,28 +82,45 @@
             let createdEngine: any WorldRenderEngine
             let resolvedStatus: RenderBackendStatus
 
-            if selection.backend == .metal {
-                do {
-                    createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
-                    resolvedStatus = selection.status
-                } catch let filamentError {
-                    // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
-                    let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
-                        requested: renderingStore.renderBackend,
-                        capability: capability,
-                        error: filamentError
-                    )
+            #if os(iOS)
+                if selection.backend == .metal {
+                    do {
+                        createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                        resolvedStatus = selection.status
+                    } catch let filamentError {
+                        // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
+                        let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                            requested: renderingStore.renderBackend,
+                            capability: capability,
+                            error: filamentError
+                        )
+                        do {
+                            createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                            resolvedStatus = fallbackStatus
+                        } catch {
+                            renderingStore.updateRenderBackendStatus(fallbackStatus)
+                            self.engine = nil
+                            self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                            return
+                        }
+                    }
+                } else {
                     do {
                         createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
-                        resolvedStatus = fallbackStatus
+                        resolvedStatus = selection.status
                     } catch {
+                        let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
+                            requested: renderingStore.renderBackend,
+                            capability: capability,
+                            error: error
+                        )
                         renderingStore.updateRenderBackendStatus(fallbackStatus)
                         self.engine = nil
                         self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
                         return
                     }
                 }
-            } else {
+            #else
                 do {
                     createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
                     resolvedStatus = selection.status
@@ -118,7 +135,7 @@
                     self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
                     return
                 }
-            }
+            #endif
 
             createdEngine.avatarYaw = renderingStore.movementBodyYaw
             createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
@@ -891,7 +908,7 @@
             let format = UIGraphicsImageRendererFormat()
             format.scale = targetView.traitCollection.displayScale > 0
                 ? targetView.traitCollection.displayScale
-                : UIScreen.main.scale
+                : PlatformBridge.displayScale
             format.opaque = true
             let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
             return renderer.image { ctx in

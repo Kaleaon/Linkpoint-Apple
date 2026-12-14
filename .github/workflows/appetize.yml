@@ -38,8 +38,7 @@ on:
       - ".github/workflows/appetize.yml"
   pull_request:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -605,6 +604,196 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" 2>&1 | tee /tmp/xcodebuild-device-tests.log; then
             grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-device-tests.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+  macos:
+    name: Build and test native macOS (arm64)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.should_build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Linkpoint-Apple
+
+      - name: Resolve linkpoint-base pin
+        id: pin
+        shell: sh
+        env:
+          INPUT_REF: ${{ inputs.linkpoint_base_ref }}
+        run: |
+          set -eu
+          PINNED_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          if [ -n "${INPUT_REF:-}" ]; then
+            case "$INPUT_REF" in
+              *[!A-Za-z0-9._/-]*)
+                echo "::error::Invalid linkpoint_base_ref input: '$INPUT_REF'"
+                exit 1
+                ;;
+            esac
+            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
+      - name: Run SwiftPM unit tests (macOS LinkpointCore)
+        working-directory: Linkpoint-Apple
+        run: swift test
+
+      - name: Build linkpoint_base XCFramework (including macosArm64 when available)
+        working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
+          LINKPOINT_BASE_SLICES: "iosSimulatorArm64 macosArm64"
+        run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
+      - name: Build and test native macOS app target
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/macos-arm64" ]; then
+            echo "::notice::linkpoint-base does not yet publish a macosArm64 slice; skipping macOS Xcode link step until upstream target is enabled."
+            exit 0
+          fi
+          if ! xcodebuild test \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk macosx \
+            -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath build-macos/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-macos.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-macos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+  visionos:
+    name: Build native visionOS Simulator (arm64)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.should_build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Linkpoint-Apple
+
+      - name: Resolve linkpoint-base pin
+        id: pin
+        shell: sh
+        env:
+          INPUT_REF: ${{ inputs.linkpoint_base_ref }}
+        run: |
+          set -eu
+          PINNED_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          if [ -n "${INPUT_REF:-}" ]; then
+            case "$INPUT_REF" in
+              *[!A-Za-z0-9._/-]*)
+                echo "::error::Invalid linkpoint_base_ref input: '$INPUT_REF'"
+                exit 1
+                ;;
+            esac
+            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
+      - name: Build linkpoint_base XCFramework (including visionOS slices when available)
+        working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
+          LINKPOINT_BASE_SLICES: "iosSimulatorArm64 visionosSimulatorArm64 xrosSimulatorArm64"
+        run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
+      - name: Build native visionOS Simulator app target
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! xcodebuild -showsdks | grep -q "xrsimulator"; then
+            echo "::notice::visionOS Simulator SDK (xrsimulator) is not installed on this runner; skipping visionOS Xcode build."
+            exit 0
+          fi
+          if [ ! -d "Linkpoint/Frameworks/linkpoint_base.xcframework/xros-arm64-simulator" ]; then
+            echo "::notice::linkpoint-base does not yet publish a visionOS simulator slice; skipping visionOS Xcode link step until upstream target is enabled."
+            exit 0
+          fi
+          if ! xcodebuild build \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk xrsimulator \
+            -destination 'generic/platform=visionOS Simulator' \
+            -derivedDataPath build-visionos/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-visionos.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-visionos.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1

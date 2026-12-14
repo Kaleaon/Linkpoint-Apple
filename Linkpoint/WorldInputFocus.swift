@@ -114,7 +114,14 @@
 
 import Combine
 import Foundation
-import UIKit
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+#if canImport(UIKit)
+    import UIKit
+#elseif canImport(AppKit)
+    import AppKit
+#endif
 
 // MARK: - Single-pointer step constants (WorldScreen.kt, spec S11 / V11-V12)
 
@@ -207,17 +214,28 @@ struct WorldKeyCommandSpec: Equatable {
     var alt: Bool
     var action: WorldAction
 
-    /// The `UIKeyModifierFlags` for this spec's modifiers
-    /// (Command is never part of a world chord — iOS
-    /// reserves Command for the app, and the trunk has no
-    /// Command chords either).
-    var modifierFlags: UIKeyModifierFlags {
-        var flags: UIKeyModifierFlags = []
-        if shift { flags.insert(.shift) }
-        if ctrl { flags.insert(.control) }
-        if alt { flags.insert(.alternate) }
-        return flags
-    }
+    #if canImport(UIKit)
+        /// The `UIKeyModifierFlags` for this spec's modifiers
+        /// (Command is never part of a world chord — iOS
+        /// reserves Command for the app, and the trunk has no
+        /// Command chords either).
+        var modifierFlags: UIKeyModifierFlags {
+            var flags: UIKeyModifierFlags = []
+            if shift { flags.insert(.shift) }
+            if ctrl { flags.insert(.control) }
+            if alt { flags.insert(.alternate) }
+            return flags
+        }
+    #elseif canImport(AppKit)
+        /// The `NSEvent.ModifierFlags` for this spec's modifiers on macOS.
+        var nsModifierFlags: NSEvent.ModifierFlags {
+            var flags: NSEvent.ModifierFlags = []
+            if shift { flags.insert(.shift) }
+            if ctrl { flags.insert(.control) }
+            if alt { flags.insert(.option) }
+            return flags
+        }
+    #endif
 }
 
 enum WorldKeyCommandSpecs {
@@ -247,15 +265,50 @@ enum WorldKeyCommandSpecs {
         return out
     }
 
-    /// Resolve a received command (input string + modifier
-    /// flags) back to its chord, or nil when the command
-    /// is not a world command (unbound input, or the
-    /// traversal chord — which is never installed, so it
-    /// arrives here only if the responder chain built it
-    /// some other way; it still passes through).
+    #if canImport(UIKit)
+        /// Resolve a received command (input string + modifier
+        /// flags) back to its chord, or nil when the command
+        /// is not a world command (unbound input, or the
+        /// traversal chord — which is never installed, so it
+        /// arrives here only if the responder chain built it
+        /// some other way; it still passes through).
+        static func chord(
+            forInput input: String,
+            modifiers: UIKeyModifierFlags,
+            in config: WorldInputConfig
+        ) -> WorldKeyChord? {
+            chord(
+                forInput: input,
+                shift: modifiers.contains(.shift),
+                ctrl: modifiers.contains(.control),
+                alt: modifiers.contains(.alternate),
+                in: config
+            )
+        }
+    #elseif canImport(AppKit)
+        /// Resolve a received AppKit key event (input string + modifier
+        /// flags) back to its chord on macOS.
+        static func chord(
+            forInput input: String,
+            modifiers: NSEvent.ModifierFlags,
+            in config: WorldInputConfig
+        ) -> WorldKeyChord? {
+            chord(
+                forInput: input,
+                shift: modifiers.contains(.shift),
+                ctrl: modifiers.contains(.control),
+                alt: modifiers.contains(.option),
+                in: config
+            )
+        }
+    #endif
+
+    /// Platform-neutral chord resolution helper.
     static func chord(
         forInput input: String,
-        modifiers: UIKeyModifierFlags,
+        shift: Bool,
+        ctrl: Bool,
+        alt: Bool,
         in config: WorldInputConfig
     ) -> WorldKeyChord? {
         guard let key = WorldKey.allCases.first(where: { $0.uiKeyInput == input }) else {
@@ -263,9 +316,9 @@ enum WorldKeyCommandSpecs {
         }
         let chord = WorldKeyChord(
             key: key,
-            shift: modifiers.contains(.shift),
-            ctrl: modifiers.contains(.control),
-            alt: modifiers.contains(.alternate)
+            shift: shift,
+            ctrl: ctrl,
+            alt: alt
         )
         if chord.isTraversalChord { return nil }
         for chords in config.keyBindings.values where chords.contains(chord) {

@@ -15,7 +15,6 @@
 //   microphone permission is denied, with a direct link to iOS Settings.
 
 import SwiftUI
-import UIKit
 
 struct VoiceMixerView: View {
     @Environment(VoiceStore.self) private var voiceStore
@@ -164,9 +163,7 @@ struct VoiceMixerView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Settings") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
+                        PlatformBridge.openAppSettings()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

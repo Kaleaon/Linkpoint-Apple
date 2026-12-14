@@ -6,6 +6,8 @@
 
 #import "FilamentMetalBridge.h"
 
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS && (!defined(TARGET_OS_VISION) || !TARGET_OS_VISION)
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -2800,3 +2802,5 @@ static void LPFreePixelBuffer(void *buffer, size_t /*size*/, void * /*user*/) {
 }
 
 @end
+
+#endif

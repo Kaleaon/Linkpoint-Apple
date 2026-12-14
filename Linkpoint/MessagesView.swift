@@ -8,7 +8,6 @@
 // presents `DetachedConversationSheet` when a thread is detached.
 
 import SwiftUI
-import UIKit
 
 struct MessagesView: View {
     var embeddedInNavigationStack: Bool = false
@@ -245,6 +244,7 @@ private struct ImConversationListView: View {
 private struct ImThreadDetailView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -371,7 +371,7 @@ private struct ImThreadDetailView: View {
                 }
                 .onChange(of: lines.count) { _, _ in
                     guard let last = lines.last else { return }
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if systemReduceMotion {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {

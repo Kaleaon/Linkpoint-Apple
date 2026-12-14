@@ -49,7 +49,6 @@
 // freezes the crystal/hero gates.
 
 import SwiftUI
-import UIKit
 
 // MARK: - Map tile grid (Android: MapScreenAccessibility)
 
@@ -412,7 +411,7 @@ enum LinkpointLogoSpec {
     }
 
     /// The live reduced-motion value for the gate above.
-    static var reduceMotionEnabled: Bool { UIAccessibility.isReduceMotionEnabled }
+    static var reduceMotionEnabled: Bool { PlatformBridge.isReduceMotionEnabled }
 
     /// Resolves the accessible description for a variant:
     /// - nil stays nil, so a decorative logo beside a "Linkpoint"

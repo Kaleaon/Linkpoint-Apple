@@ -11,7 +11,6 @@
 // - Group chat sessions are NEVER auto-joined at login.
 
 import SwiftUI
-import UIKit
 
 enum ChatScreenSegment: String, CaseIterable, Identifiable {
     case local = "Local"
@@ -351,7 +350,7 @@ private struct LocalChatTranscriptView: View {
             }
             .onChange(of: lines.count) { _, _ in
                 if let last = lines.last {
-                    if UIAccessibility.isReduceMotionEnabled {
+                    if PlatformBridge.isReduceMotionEnabled {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     } else {
                         withAnimation {

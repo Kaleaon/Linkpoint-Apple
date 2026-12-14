@@ -20,8 +20,12 @@
 // a real Xcode build. No Xcode exists on this VM.
 
 import SwiftUI
-import UIKit
 import WebKit
+#if canImport(UIKit)
+    import UIKit
+#elseif canImport(AppKit)
+    import AppKit
+#endif
 
 // MARK: - Web view
 
@@ -29,120 +33,152 @@ import WebKit
 /// SLapp bridge before navigation. No script injection from the
 /// shell, no cookie or storage access from the shell, no devtools —
 /// the `trusted_content` off posture from the official floater.
-struct JoinWebView: UIViewRepresentable {
-    /// The URL to load. For the join sheet this is the JoinURL; for
-    /// a document sheet it is the document's pinned URL.
-    let url: URL
-    /// When true, `secondlife:///app/floaterjoin/…` URLs are
-    /// intercepted and handed to `onBridgeAction`. False inside a
-    /// document sheet — a bridge URL there has no join context and
-    /// is ignored.
-    let interceptBridge: Bool
-    /// Called for an intercepted bridge action. The password in a
-    /// join action must never be logged by any receiver.
-    let onBridgeAction: (AccountCreationAction) -> Void
-    /// Called when a navigation leaves the allowed hosts (the join
-    /// page must never become a general browser).
-    let onBlockedNavigation: () -> Void
-    /// Called when the page fails to load (network down, JoinURL
-    /// unreachable).
-    let onLoadFailed: () -> Void
-    /// Called when the page finishes loading.
-    let onLoadSucceeded: () -> Void
+#if canImport(UIKit)
+    struct JoinWebView: UIViewRepresentable {
+        /// The URL to load. For the join sheet this is the JoinURL; for
+        /// a document sheet it is the document's pinned URL.
+        let url: URL
+        /// When true, `secondlife:///app/floaterjoin/…` URLs are
+        /// intercepted and handed to `onBridgeAction`. False inside a
+        /// document sheet — a bridge URL there has no join context and
+        /// is ignored.
+        let interceptBridge: Bool
+        /// Called for an intercepted bridge action. The password in a
+        /// join action must never be logged by any receiver.
+        let onBridgeAction: (AccountCreationAction) -> Void
+        /// Called when a navigation leaves the allowed hosts (the join
+        /// page must never become a general browser).
+        let onBlockedNavigation: () -> Void
+        /// Called when the page fails to load (network down, JoinURL
+        /// unreachable).
+        let onLoadFailed: () -> Void
+        /// Called when the page finishes loading.
+        let onLoadSucceeded: () -> Void
 
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        webView.navigationDelegate = context.coordinator
-        webView.load(URLRequest(url: url))
-        return webView
+        func makeUIView(context: Context) -> WKWebView {
+            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+            webView.navigationDelegate = context.coordinator
+            webView.load(URLRequest(url: url))
+            return webView
+        }
+
+        func updateUIView(_ webView: WKWebView, context: Context) {
+            // The view loads once on creation; SwiftUI state changes
+            // (error lines, sheet presentation) never reload the page —
+            // the user returns to the form where they left it.
+        }
+
+        func makeCoordinator() -> JoinWebViewCoordinator {
+            JoinWebViewCoordinator(
+                interceptBridge: interceptBridge,
+                onBridgeAction: onBridgeAction,
+                onBlockedNavigation: onBlockedNavigation,
+                onLoadFailed: onLoadFailed,
+                onLoadSucceeded: onLoadSucceeded
+            )
+        }
     }
-
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        // The view loads once on creation; SwiftUI state changes
-        // (error lines, sheet presentation) never reload the page —
-        // the user returns to the form where they left it.
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(
-            interceptBridge: interceptBridge,
-            onBridgeAction: onBridgeAction,
-            onBlockedNavigation: onBlockedNavigation,
-            onLoadFailed: onLoadFailed,
-            onLoadSucceeded: onLoadSucceeded
-        )
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
+#elseif canImport(AppKit)
+    struct JoinWebView: NSViewRepresentable {
+        let url: URL
         let interceptBridge: Bool
         let onBridgeAction: (AccountCreationAction) -> Void
         let onBlockedNavigation: () -> Void
         let onLoadFailed: () -> Void
         let onLoadSucceeded: () -> Void
 
-        init(
-            interceptBridge: Bool,
-            onBridgeAction: @escaping (AccountCreationAction) -> Void,
-            onBlockedNavigation: @escaping () -> Void,
-            onLoadFailed: @escaping () -> Void,
-            onLoadSucceeded: @escaping () -> Void
-        ) {
-            self.interceptBridge = interceptBridge
-            self.onBridgeAction = onBridgeAction
-            self.onBlockedNavigation = onBlockedNavigation
-            self.onLoadFailed = onLoadFailed
-            self.onLoadSucceeded = onLoadSucceeded
+        func makeNSView(context: Context) -> WKWebView {
+            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+            webView.navigationDelegate = context.coordinator
+            webView.load(URLRequest(url: url))
+            return webView
         }
 
-        func webView(
-            _ webView: WKWebView,
-            decidePolicyFor navigationAction: WKNavigationAction,
-            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-        ) {
-            guard let url = navigationAction.request.url else {
-                decisionHandler(.cancel)
-                return
-            }
-            // The bridge is intercepted BEFORE the frame navigates, and
-            // only for main-frame navigations initiated from the main
-            // frame so subframes cannot trigger prefill or sheet actions.
-            // Normal web navigation stays inside the join flow over HTTPS.
-            switch JoinWebViewNavigationPolicy.evaluateNavigation(
-                url: url,
+        func updateNSView(_ webView: WKWebView, context: Context) {
+            // Preserve in-progress form state across SwiftUI updates.
+        }
+
+        func makeCoordinator() -> JoinWebViewCoordinator {
+            JoinWebViewCoordinator(
                 interceptBridge: interceptBridge,
-                sourceFrameIsMainFrame: navigationAction.sourceFrame.isMainFrame,
-                targetFrameIsMainFrame: navigationAction.targetFrame?.isMainFrame,
-                parseBridge: { AccountCreationBridge.parse($0.absoluteString) }
-            ) {
-            case .interceptBridge(let action):
-                decisionHandler(.cancel)
-                onBridgeAction(action)
-            case .allowWebNavigation:
-                decisionHandler(.allow)
-            case .cancelBlockedNavigation:
-                decisionHandler(.cancel)
-                onBlockedNavigation()
-            }
+                onBridgeAction: onBridgeAction,
+                onBlockedNavigation: onBlockedNavigation,
+                onLoadFailed: onLoadFailed,
+                onLoadSucceeded: onLoadSucceeded
+            )
         }
+    }
+#endif
 
-        /// Whether a web URL is permitted inside the join flow
-        /// (`https` scheme on `secondlife.com` / `lindenlab.com` or
-        /// a subdomain of either).
-        static func isAllowedWebURL(_ url: URL) -> Bool {
-            JoinWebViewNavigationPolicy.isAllowedWebURL(url)
-        }
+final class JoinWebViewCoordinator: NSObject, WKNavigationDelegate {
+    let interceptBridge: Bool
+    let onBridgeAction: (AccountCreationAction) -> Void
+    let onBlockedNavigation: () -> Void
+    let onLoadFailed: () -> Void
+    let onLoadSucceeded: () -> Void
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            onLoadSucceeded()
-        }
+    init(
+        interceptBridge: Bool,
+        onBridgeAction: @escaping (AccountCreationAction) -> Void,
+        onBlockedNavigation: @escaping () -> Void,
+        onLoadFailed: @escaping () -> Void,
+        onLoadSucceeded: @escaping () -> Void
+    ) {
+        self.interceptBridge = interceptBridge
+        self.onBridgeAction = onBridgeAction
+        self.onBlockedNavigation = onBlockedNavigation
+        self.onLoadFailed = onLoadFailed
+        self.onLoadSucceeded = onLoadSucceeded
+    }
 
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            onLoadFailed()
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.cancel)
+            return
         }
+        // The bridge is intercepted BEFORE the frame navigates, and
+        // only for main-frame navigations initiated from the main
+        // frame so subframes cannot trigger prefill or sheet actions.
+        // Normal web navigation stays inside the join flow over HTTPS.
+        switch JoinWebViewNavigationPolicy.evaluateNavigation(
+            url: url,
+            interceptBridge: interceptBridge,
+            sourceFrameIsMainFrame: navigationAction.sourceFrame.isMainFrame,
+            targetFrameIsMainFrame: navigationAction.targetFrame?.isMainFrame,
+            parseBridge: { AccountCreationBridge.parse($0.absoluteString) }
+        ) {
+        case .interceptBridge(let action):
+            decisionHandler(.cancel)
+            onBridgeAction(action)
+        case .allowWebNavigation:
+            decisionHandler(.allow)
+        case .cancelBlockedNavigation:
+            decisionHandler(.cancel)
+            onBlockedNavigation()
+        }
+    }
 
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            onLoadFailed()
-        }
+    /// Whether a web URL is permitted inside the join flow
+    /// (`https` scheme on `secondlife.com` / `lindenlab.com` or
+    /// a subdomain of either).
+    static func isAllowedWebURL(_ url: URL) -> Bool {
+        JoinWebViewNavigationPolicy.isAllowedWebURL(url)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        onLoadSucceeded()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        onLoadFailed()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        onLoadFailed()
     }
 }
 

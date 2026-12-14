@@ -3,20 +3,26 @@
 # the Linkpoint Xcode project links it:
 #   Linkpoint/Frameworks/linkpoint_base.xcframework
 #
-# Why this exists: 8 Swift files in this repo `import linkpoint_base`, but
-# nothing produced or linked that module before 2026-12-01, so the app could
-# not compile at all. linkpoint-base is a Kotlin Multiplatform project whose
-# iOS targets (iosArm64, iosSimulatorArm64) emit plain .framework bundles —
-# there is no XCFramework Gradle task in base — so this script builds the
-# required framework(s) with Gradle and wraps them with xcodebuild.
+# linkpoint-base is a Kotlin Multiplatform project whose Apple targets
+# (iosSimulatorArm64, iosArm64, macosArm64, and visionOS targets when
+# configured) emit plain .framework bundles — there is no XCFramework Gradle
+# task in base — so this script builds the required framework(s) with Gradle
+# and wraps them with xcodebuild.
 #
 # By default this script builds ONLY the iosSimulatorArm64 slice so local
 # Appetize builds stay fast. Pass --with-device to build both iosSimulatorArm64
 # and iosArm64 slices for physical iOS devices, unsigned iphoneos CI, and
-# TestFlight / Release archives.
+# TestFlight / Release archives. Set LINKPOINT_BASE_SLICES to build an explicit
+# multiplatform slice set (auto-detecting available Gradle link tasks).
 #
 # Usage:
 #   scripts/build-linkpoint-base-xcframework.sh [--with-device] [path-to-linkpoint-base]
+# Optional environment variables:
+#   LINKPOINT_BASE_SLICES — space-separated Kotlin/Native target names to
+#     build (for example: "iosSimulatorArm64 macosArm64" or
+#     "iosSimulatorArm64 visionosSimulatorArm64 xrosSimulatorArm64").
+#   LINKPOINT_BASE_REQUIRE_ALL_SLICES — set to 1 to fail if any requested
+#     slice does not have a corresponding Gradle task.
 # Default base location: ../linkpoint-base, then ./linkpoint-base, then a
 # managed shallow checkout of https://github.com/Kaleaon/linkpoint-base at the
 # commit SHA pinned in linkpoint-base.rev into ./build-appetize/linkpoint-base.
@@ -194,7 +200,61 @@ fi
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
 cd "$BASE"
-if [ "$WITH_DEVICE" = "1" ]; then
+if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
+  REQUESTED_SLICES="$LINKPOINT_BASE_SLICES"
+  REQUIRE_ALL="${LINKPOINT_BASE_REQUIRE_ALL_SLICES:-0}"
+  AVAILABLE_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
+
+  GRADLE_TASKS=""
+  BUILT_TARGETS=""
+  for target in $REQUESTED_SLICES; do
+    # Uppercase first character in POSIX sh: iosSimulatorArm64 -> IosSimulatorArm64
+    first_char="$(printf '%s' "$target" | cut -c1 | tr '[:lower:]' '[:upper:]')"
+    rest_chars="$(printf '%s' "$target" | cut -c2-)"
+    task_name="linkReleaseFramework${first_char}${rest_chars}"
+
+    if printf '%s\n' "$AVAILABLE_TASKS" | grep -Eq "(^|[[:space:]]):?${task_name}([[:space:]]|$)"; then
+      GRADLE_TASKS="$GRADLE_TASKS :$task_name"
+      BUILT_TARGETS="$BUILT_TARGETS $target"
+    elif [ "$target" = "iosSimulatorArm64" ]; then
+      # Always attempt iosSimulatorArm64 (required for Appetize & iOS simulator CI)
+      # even if `tasks --all` output was unavailable.
+      GRADLE_TASKS="$GRADLE_TASKS :$task_name"
+      BUILT_TARGETS="$BUILT_TARGETS $target"
+    elif [ "$REQUIRE_ALL" = "1" ]; then
+      echo "FAIL: Gradle task :$task_name not found in $BASE" >&2
+      exit 1
+    else
+      echo "Skipping unavailable linkpoint-base target: $target (:$task_name not defined)"
+    fi
+  done
+
+  if [ -z "$GRADLE_TASKS" ]; then
+    echo "FAIL: No Kotlin/Native linkReleaseFramework tasks resolved for slices: $REQUESTED_SLICES" >&2
+    exit 1
+  fi
+
+  echo "Building linkpoint-base Gradle tasks:$GRADLE_TASKS"
+  # shellcheck disable=SC2086
+  ./gradlew --no-daemon $GRADLE_TASKS
+
+  # Collect produced .framework bundles into positional arguments for xcodebuild.
+  set --
+  for target in $BUILT_TARGETS; do
+    FW="$(find_framework "$BASE/build/bin/$target")"
+    echo "Built framework ($target): $FW"
+    set -- "$@" -framework "$FW"
+  done
+
+  if [ "$#" -eq 0 ]; then
+    echo "FAIL: No .framework slices were collected." >&2
+    exit 1
+  fi
+
+  rm -rf "$OUT"
+  mkdir -p "$(dirname "$OUT")"
+  xcodebuild -create-xcframework "$@" -output "$OUT"
+elif [ "$WITH_DEVICE" = "1" ]; then
   echo "Building dual-slice linkpoint_base (iosSimulatorArm64 + iosArm64)"
   ./gradlew --no-daemon :linkReleaseFrameworkIosSimulatorArm64 :linkReleaseFrameworkIosArm64
 
@@ -221,6 +281,5 @@ else
   mkdir -p "$(dirname "$OUT")"
   xcodebuild -create-xcframework -framework "$SIM_FW" -output "$OUT"
 fi
-
 echo "Installed XCFramework: $OUT"
 ls "$OUT"
