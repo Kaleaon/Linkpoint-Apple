@@ -203,10 +203,7 @@
 		A1B2C3D4E5F60420 /* AppLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60421 /* AppLocalization.swift */; };
 		A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */; };
 		A1B2C3D4E5F6B000 /* SocialViewsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B001 /* SocialViewsModels.swift */; };
-		A1B2C3D4E5F6B002 /* LocalChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B003 /* LocalChatView.swift */; };
 		A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B005 /* MessagesView.swift */; };
-		A1B2C3D4E5F6B006 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B007 /* FriendsView.swift */; };
-		A1B2C3D4E5F6B008 /* ResidentProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */; };
 		A1B2C3D4E5F6B00C /* DockedTierOnePanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B00D /* DockedTierOnePanels.swift */; };
 		A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */; };
 		A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */; };
@@ -897,10 +894,7 @@
 		A1B2C3D4E5F60421 /* AppLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalization.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeLifecycleCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B001 /* SocialViewsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialViewsModels.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6B003 /* LocalChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalChatView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B005 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6B007 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B00D /* DockedTierOnePanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockedTierOnePanels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalWorldRenderer.swift; sourceTree = "<group>"; };
@@ -1647,10 +1641,7 @@
 				A1B2C3D4E5F60421 /* AppLocalization.swift */,
 				A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */,
 				A1B2C3D4E5F6B001 /* SocialViewsModels.swift */,
-				A1B2C3D4E5F6B003 /* LocalChatView.swift */,
 				A1B2C3D4E5F6B005 /* MessagesView.swift */,
-				A1B2C3D4E5F6B007 /* FriendsView.swift */,
-				A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */,
 				A1B2C3D4E5F6B00D /* DockedTierOnePanels.swift */,
 				A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */,
 				A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */,
@@ -2441,10 +2432,7 @@
 				A1B2C3D4E5F60420 /* AppLocalization.swift in Sources */,
 				A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */,
 				A1B2C3D4E5F6B000 /* SocialViewsModels.swift in Sources */,
-				A1B2C3D4E5F6B002 /* LocalChatView.swift in Sources */,
 				A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */,
-				A1B2C3D4E5F6B006 /* FriendsView.swift in Sources */,
-				A1B2C3D4E5F6B008 /* ResidentProfileSheet.swift in Sources */,
 				A1B2C3D4E5F6B00C /* DockedTierOnePanels.swift in Sources */,
 				A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */,
 				A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */,

@@ -62,6 +62,8 @@ struct NotificationCenterDrawerView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
+    var onOpenSettings: (() -> Void)?
+
     @State private var selectedTab: NotificationCenterPolicy.FilterTab = .all
 
     private let tabs: [NotificationCenterPolicy.FilterTab] = [.all, .actionable, .links, .alerts]
@@ -134,6 +136,22 @@ struct NotificationCenterDrawerView: View {
                     .accessibilityIdentifier("notification_drawer_close_button")
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
+                    if NotificationsConnectionSettingsPolicy.drawerGearVisible(
+                        hasHandler: onOpenSettings != nil
+                    ) {
+                        Button {
+                            onOpenSettings?()
+                            dismiss()
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .frame(
+                                    minWidth: CGFloat(NotificationsConnectionSettingsPolicy.drawerGearTargetPt),
+                                    minHeight: CGFloat(NotificationsConnectionSettingsPolicy.drawerGearTargetPt)
+                                )
+                        }
+                        .accessibilityIdentifier(NotificationsConnectionSettingsPolicy.drawerGearIdentifier)
+                        .accessibilityLabel(NotificationsConnectionSettingsPolicy.drawerGearLabel)
+                    }
                     if socialChatStore.unreadNotificationCount > 0 {
                         Button("Mark Read") {
                             socialChatStore.markAllNotificationsRead()

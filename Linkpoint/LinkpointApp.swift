@@ -536,8 +536,12 @@ struct SessionShellContainer<Content: View>: View {
                 get: { socialChatStore.showingNotificationDrawer },
                 set: { socialChatStore.showingNotificationDrawer = $0 }
             )) {
-                NotificationCenterDrawerView()
-                    .environment(socialChatStore)
+                NotificationCenterDrawerView(
+                    onOpenSettings: {
+                        socialChatStore.handleNotificationDrawerSettingsShortcut()
+                    }
+                )
+                .environment(socialChatStore)
             }
             .sheet(item: Binding(
                 get: { socialChatStore.residentProfileTarget },
@@ -630,185 +634,352 @@ private final class DockedWindowRef {
 /// TODO(first-Xcode-build): the `@StateObject` + weak-ref-box
 /// wiring is a first-build pin (T125.3) — no Xcode compile on
 /// this VM, Apple proof pending.
-/// Grouped settings and feature launcher hub for the docked window's
-/// `settings` panel: hosts `DockedLayoutSettingsView` plus sheet
-/// launchers for all settings and feature sheets from `ConnectedView`.
-struct DockedSettingsHubView: View {
+/// Canonical top-level settings destinations pushed inside
+/// `UnifiedSettingsHubView` from both `SessionShellHost` and
+/// `DockedSessionHost`.
+enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
+    case appearance
+    case dockedLayout
+    case language
+    case accessibility
+    case notifications
+    case connectionBackground
+    case graphics
+    case quickPrefs
+    case assetStreaming
+    case controls
+    case voiceModeration
+    case privacy
+    case messageRules
+    case savedAccounts
+    case cache
+    case diagnostics
+    case bugReports
+    case updates
+
+    var id: String { rawValue }
+}
+
+/// Shared push-navigation Settings hub mounted by both `SessionShellHost`
+/// and `DockedSessionHost` via a single `NavigationStack`.
+struct UnifiedSettingsHubView: View {
     let session: ConnectedSession
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
-    @State private var activeSheet: DockedSettingsSheet?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
 
-    private enum DockedSettingsSheet: String, Identifiable {
-        case appearance
-        case language
-        case accessibility
-        case savedAccounts
-        case balance
-        case graphics
-        case shadowDetail
-        case glow
-        case lod
-        case motionSmoothing
-        case assetStreaming
-        case quickPrefs
-        case controls
-        case clientAo
-        case gestures
-        case director
-        case localRegion
-        case privacy
-        case omnifilter
-        case chatLogs
-        case notifications
-        case cache
-        case diagnostics
-        case bugReports
-        case updates
+    @State private var powerStatus: IOSBackgroundPowerStatus = currentIOSBackgroundPowerStatus()
 
-        var id: String { rawValue }
+    private var activeNotificationCategories: Int {
+        NotificationsConnectionSettingsPolicy.activeCategoryCount(
+            lifecycleStore.notificationCategoryStates
+        )
     }
 
-    private var lindenBalanceLabel: String {
-        if let balance = commerceInventoryStore.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
-        }
-        return "L$ Balance — L$ —"
+    private var notificationsPanelSubtitle: String {
+        NotificationsConnectionSettingsPolicy.notificationsSubtitle(
+            active: activeNotificationCategories
+        )
+    }
+
+    private var connectionPanelSubtitle: String {
+        NotificationsConnectionSettingsPolicy.connectionSubtitle(
+            autoReconnect: lifecycleStore.backgroundSessionSettings.autoReconnect,
+            power: powerStatus
+        )
     }
 
     var body: some View {
-        Form {
-            Section("Layout & Session") {
-                NavigationLink("Docked layout") {
-                    DockedLayoutSettingsView()
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    Section("Appearance & Interface") {
+                        settingsRow(
+                            title: "Appearance",
+                            subtitle: "Themes, palettes & layout packs",
+                            systemImage: "paintpalette.fill",
+                            role: .appearance,
+                            destination: .appearance
+                        )
+                        settingsRow(
+                            title: "Docked layout",
+                            subtitle: "Opt-in multi-panel workspace on next login",
+                            systemImage: "rectangle.split.3x1",
+                            role: .appearance,
+                            destination: .dockedLayout
+                        )
+                        settingsRow(
+                            title: "Language",
+                            subtitle: "App language & script sharing",
+                            systemImage: "globe",
+                            role: .appearance,
+                            destination: .language
+                        )
+                        settingsRow(
+                            title: "Accessibility",
+                            subtitle: "Text scale, reduce motion & remaps",
+                            systemImage: "accessibility",
+                            role: .appearance,
+                            destination: .accessibility
+                        )
+                    }
+
+                    Section("Notifications") {
+                        settingsRow(
+                            title: "Notifications",
+                            subtitle: notificationsPanelSubtitle,
+                            systemImage: "bell.badge.fill",
+                            role: .notifications,
+                            destination: .notifications
+                        )
+                    }
+                    .id(SettingsPanelKey.notifications.rawValue)
+                    .accessibilityIdentifier(SettingsPanelKey.notifications.rawValue)
+
+                    Section("Connection & Background") {
+                        settingsRow(
+                            title: "Connection & Background",
+                            subtitle: connectionPanelSubtitle,
+                            systemImage: "wifi",
+                            role: .connectivity,
+                            destination: .connectionBackground,
+                            accessibilityId: "session_background_settings_button"
+                        )
+                    }
+                    .id(SettingsPanelKey.connection.rawValue)
+                    .accessibilityIdentifier(SettingsPanelKey.connection.rawValue)
+
+                    Section("Graphics & Rendering") {
+                        settingsRow(
+                            title: "Graphics",
+                            subtitle: "Render backend, LOD, shadows, glow & motion",
+                            systemImage: "sparkles",
+                            role: .graphics,
+                            destination: .graphics
+                        )
+                        settingsRow(
+                            title: "Quick-Prefs",
+                            subtitle: "Fast render & complexity adjustments",
+                            systemImage: "slider.horizontal.3",
+                            role: .graphics,
+                            destination: .quickPrefs,
+                            accessibilityId: "world_quick_prefs_chip"
+                        )
+                        settingsRow(
+                            title: "Asset streaming",
+                            subtitle: "Priority streaming & diagnostics",
+                            systemImage: "arrow.down.circle",
+                            role: .graphics,
+                            destination: .assetStreaming
+                        )
+                    }
+                    .id(SettingsPanelKey.graphics.rawValue)
+                    .accessibilityIdentifier(SettingsPanelKey.graphics.rawValue)
+
+                    Section("Controls, Voice & Privacy") {
+                        settingsRow(
+                            title: "Controls",
+                            subtitle: "Movement pad, joystick & input settings",
+                            systemImage: "gamecontroller.fill",
+                            role: .controls,
+                            destination: .controls
+                        )
+                        settingsRow(
+                            title: "Voice moderation",
+                            subtitle: "Parcel voice moderation & audio processing",
+                            systemImage: "speaker.wave.2.fill",
+                            role: .controls,
+                            destination: .voiceModeration
+                        )
+                        settingsRow(
+                            title: "Privacy",
+                            subtitle: "Nearby recording consent settings",
+                            systemImage: "hand.raised.fill",
+                            role: .controls,
+                            destination: .privacy
+                        )
+                        settingsRow(
+                            title: "Message rules",
+                            subtitle: "Omnifilter chat & alert rules",
+                            systemImage: "line.3.horizontal.decrease.circle",
+                            role: .controls,
+                            destination: .messageRules
+                        )
+                    }
+
+                    Section("Account & System") {
+                        settingsRow(
+                            title: "Saved accounts",
+                            subtitle: "Switch or remove saved logins",
+                            systemImage: "person.2.fill",
+                            role: .overview,
+                            destination: .savedAccounts
+                        )
+                        settingsRow(
+                            title: "Cache",
+                            subtitle: "Storage usage & cache clearing",
+                            systemImage: "internaldrive",
+                            role: .advanced,
+                            destination: .cache
+                        )
+                        settingsRow(
+                            title: "Diagnostics",
+                            subtitle: "Live session metrics & health",
+                            systemImage: "waveform.path.ecg",
+                            role: .advanced,
+                            destination: .diagnostics,
+                            accessibilityId: "session_diagnostics_button"
+                        )
+                        settingsRow(
+                            title: "Bug reports",
+                            subtitle: "Crash logs & issue submission",
+                            systemImage: "ladybug.fill",
+                            role: .advanced,
+                            destination: .bugReports
+                        )
+                        settingsRow(
+                            title: "Updates",
+                            subtitle: "App version & update checks",
+                            systemImage: "arrow.triangle.2.circlepath",
+                            role: .advanced,
+                            destination: .updates
+                        )
+                    }
                 }
-                Button("Appearance") { activeSheet = .appearance }
-                Button("Language") { activeSheet = .language }
-                Button("Accessibility") { activeSheet = .accessibility }
-                Button("Saved accounts") { activeSheet = .savedAccounts }
-                Button(lindenBalanceLabel) {
-                    commerceInventoryStore.refreshLindenBalance()
-                    activeSheet = .balance
+                .onAppear {
+                    powerStatus = currentIOSBackgroundPowerStatus()
+                    consumeScrollTargetIfNeeded(using: proxy)
                 }
-                .accessibilityIdentifier("docked_settings_balance_button")
-            }
-
-            Section("Graphics & Rendering") {
-                Button("Graphics") { activeSheet = .graphics }
-                Button("Shadow detail") { activeSheet = .shadowDetail }
-                Button("Glow / bloom") { activeSheet = .glow }
-                Button("LOD") { activeSheet = .lod }
-                Button("Motion smoothing") { activeSheet = .motionSmoothing }
-                Button("Asset streaming") { activeSheet = .assetStreaming }
-            }
-
-            Section("Controls & World") {
-                Button("Quick-Prefs") { activeSheet = .quickPrefs }
-                Button("Controls") { activeSheet = .controls }
-                Button("Animation overrider") { activeSheet = .clientAo }
-                Button("Gestures") { activeSheet = .gestures }
-                Button("Director") { activeSheet = .director }
-                Button("Local Region") { activeSheet = .localRegion }
-            }
-
-            Section("Chat & Privacy") {
-                Button("Privacy") { activeSheet = .privacy }
-                Button("Message rules") { activeSheet = .omnifilter }
-                Button("Chat logs") { activeSheet = .chatLogs }
-                Button {
-                    activeSheet = .notifications
-                } label: {
-                    HStack {
-                        Text(LocalizedStringKey("shell_notification_center_notifications"))
-                        Spacer()
-                        if let badge = socialChatStore.notificationBadgeLabel {
-                            Text(badge)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                .onChange(of: socialChatStore.pendingSettingsScrollTarget.pendingKey) { _, _ in
+                    consumeScrollTargetIfNeeded(using: proxy)
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if NotificationsConnectionSettingsPolicy.shouldRefreshPowerStatus(
+                        sceneBecameActive: newPhase == .active
+                    ) {
+                        powerStatus = currentIOSBackgroundPowerStatus()
                     }
                 }
             }
-
-            Section("System & Diagnostics") {
-                Button("Cache") { activeSheet = .cache }
-                Button("Diagnostics") { activeSheet = .diagnostics }
-                Button("Bug reports") { activeSheet = .bugReports }
-                Button("Updates") { activeSheet = .updates }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("settings_hub_done_button")
+                }
+            }
+            .navigationDestination(for: SettingsDestination.self) { destination in
+                destinationView(for: destination)
             }
         }
-        .sheet(item: $activeSheet) { sheet in
-            sheetView(for: sheet)
+        .accessibilityIdentifier("unified_settings_hub_view")
+    }
+
+    private func consumeScrollTargetIfNeeded(using proxy: ScrollViewProxy) {
+        guard let panel = socialChatStore.consumePendingSettingsScrollTarget() else { return }
+        withAnimation {
+            proxy.scrollTo(panel.rawValue, anchor: .top)
         }
     }
 
-    @ViewBuilder
-    private func sheetView(for sheet: DockedSettingsSheet) -> some View {
-        switch sheet {
-        case .appearance:
-            AppearanceView()
-        case .language:
-            LanguageSettingsView()
-        case .accessibility:
-            AccessibilitySettingsView()
-        case .savedAccounts:
-            SavedAccountsSheet()
-        case .balance:
-            BalanceAndPaymentsView()
-        case .graphics:
-            GraphicsSettingsView()
-        case .shadowDetail:
-            SpotShadowView()
-        case .glow:
-            GlowSettingsView()
-        case .lod:
-            LodSettingsView()
-        case .motionSmoothing:
-            MotionInterpolationView()
-        case .assetStreaming:
-            AssetStreamingView()
-        case .quickPrefs:
-            QuickPrefsView()
-        case .controls:
-            NavigationStack {
-                WorldInputSettingsView(
-                    controller: renderingSettingsStore.worldInputController,
-                    onChange: { next in
-                        _ = renderingSettingsStore.applyWorldInputConfig(next)
-                    },
-                    onControlStyleChange: { next in
-                        renderingSettingsStore.setMovementControlStyle(next)
-                    }
-                )
+    private func accentColor(for role: SettingsSectionRole) -> Color {
+        let token = NotificationsConnectionSettingsPolicy.sectionAccent(
+            role: role,
+            family: .all
+        )
+        switch token {
+        case .primary: return theme.scheme.primary.color
+        case .secondary: return theme.scheme.secondary.color
+        case .tertiary: return theme.scheme.tertiary.color
+        case .info: return theme.extra.info.color
+        case .ok: return theme.extra.ok.color
+        case .warn: return theme.extra.warn.color
+        }
+    }
+
+    private func settingsRow(
+        title: String,
+        subtitle: String,
+        systemImage: String,
+        role: SettingsSectionRole,
+        destination: SettingsDestination,
+        accessibilityId: String? = nil
+    ) -> some View {
+        NavigationLink(value: destination) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .frame(width: 24)
+                    .foregroundStyle(accentColor(for: role))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-        case .clientAo:
-            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
-        case .gestures:
-            GesturesView()
-        case .director:
-            DirectorView()
-        case .localRegion:
-            LocalRegionView()
-        case .privacy:
-            RecordingConsentView()
-        case .omnifilter:
-            OmnifilterSettingsView()
-        case .chatLogs:
-            ChatLogHistoryView()
+            .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier(accessibilityId ?? "settings_destination_\(destination.rawValue)")
+    }
+
+    @ViewBuilder
+    private func destinationView(for destination: SettingsDestination) -> some View {
+        switch destination {
+        case .appearance:
+            AppearanceView(embeddedInNavigationStack: true)
+        case .dockedLayout:
+            DockedLayoutSettingsView()
+        case .language:
+            LanguageSettingsView(embeddedInNavigationStack: true)
+        case .accessibility:
+            AccessibilitySettingsView(embeddedInNavigationStack: true)
         case .notifications:
-            NotificationCenterSheetView()
+            NotificationsSettingsView(embeddedInNavigationStack: true)
+        case .connectionBackground:
+            ConnectionBackgroundSettingsView(embeddedInNavigationStack: true)
+        case .graphics:
+            GraphicsSettingsView(embeddedInNavigationStack: true)
+        case .quickPrefs:
+            QuickPrefsView(embeddedInNavigationStack: true)
+        case .assetStreaming:
+            AssetStreamingView(embeddedInNavigationStack: true)
+        case .controls:
+            WorldInputSettingsView(
+                controller: renderingSettingsStore.worldInputController,
+                onChange: { next in
+                    _ = renderingSettingsStore.applyWorldInputConfig(next)
+                },
+                onControlStyleChange: { next in
+                    renderingSettingsStore.setMovementControlStyle(next)
+                }
+            )
+        case .voiceModeration:
+            VoiceModerationView(embeddedInNavigationStack: true)
+        case .privacy:
+            RecordingConsentView(embeddedInNavigationStack: true)
+        case .messageRules:
+            OmnifilterSettingsView(embeddedInNavigationStack: true)
+        case .savedAccounts:
+            SavedAccountsSheet(embeddedInNavigationStack: true)
         case .cache:
-            CacheSettingsView()
+            CacheSettingsView(embeddedInNavigationStack: true)
         case .diagnostics:
-            DiagnosticsSummaryView(regionName: session.regionName ?? "")
+            DiagnosticsSummaryView(
+                regionName: session.regionName ?? "",
+                embeddedInNavigationStack: true
+            )
         case .bugReports:
-            BugReportsView()
+            BugReportsView(embeddedInNavigationStack: true)
         case .updates:
-            UpdateSettingsView(controller: lifecycleStore.updates)
+            UpdateSettingsView(
+                controller: lifecycleStore.updates,
+                embeddedInNavigationStack: true
+            )
         }
     }
 }
@@ -885,12 +1056,8 @@ struct DockedSessionHost: View {
                 window.raisePanel("chat")
             }
         }
-        .sheet(item: Binding(
-            get: { socialChatStore.profileTarget },
-            set: { target in if target == nil { socialChatStore.dismissProfile() } }
-        )) { target in
-            ResidentProfileSheet(target: target)
-                .linkpointScreenSurface()
+        .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
+            window.raisePanel("settings")
         }
     }
 
@@ -930,8 +1097,8 @@ struct DockedSessionHost: View {
             "people": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(FriendsScreenView().linkpointScreenSurface())
             },
-            "friends": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(FriendsView().linkpointScreenSurface())
+            "friends": DockedPanelBuilder(ownsNavigationStack: false) {
+                AnyView(FriendsScreenView().linkpointScreenSurface())
             },
             "groups": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(GroupChatView().linkpointScreenSurface())
@@ -957,8 +1124,8 @@ struct DockedSessionHost: View {
             "search": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(GridSearchView().linkpointScreenSurface())
             },
-            "settings": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(DockedSettingsHubView(session: session).linkpointScreenSurface())
+            "settings": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(UnifiedSettingsHubView(session: session).linkpointScreenSurface())
             },
             "cache": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(CacheSettingsView().linkpointScreenSurface())
@@ -1079,7 +1246,6 @@ private enum SessionToolSheet: String, Identifiable {
 /// Grouped hub sheets opened from `MoreHubView` when a `MoreScreen`
 /// destination aggregates multiple live iOS tools or settings panes.
 private enum SessionHubSheet: String, Identifiable {
-    case settings
     case controls
     case diagnostics
     case privacyAndRules
@@ -1092,12 +1258,14 @@ private enum SessionHubSheet: String, Identifiable {
 
 /// A sheet destination presented directly by `SessionShellHost`.
 private enum SessionPresentedSheet: Identifiable {
+    case settings
     case tool(SessionToolSheet)
     case hub(SessionHubSheet)
     case unavailable(UnavailableFeatureNotice)
 
     var id: String {
         switch self {
+        case .settings: return "settings"
         case .tool(let tool): return "tool_\(tool.id)"
         case .hub(let hub): return "hub_\(hub.id)"
         case .unavailable(let notice): return "unavailable_\(notice.id)"
@@ -1223,6 +1391,10 @@ struct SessionShellHost: View {
         .onChange(of: groupTargetTrigger) { _, _ in
             selectedTab = .people
         }
+        .onChange(of: socialChatStore.openSettingsRequestCount) { _, _ in
+            selectedTab = .more
+            presentedSheet = .settings
+        }
         .sheet(item: $presentedSheet) { destination in
             sheetView(for: destination)
         }
@@ -1277,7 +1449,7 @@ struct SessionShellHost: View {
         case .calendar:
             presentedSheet = .tool(.calendarComposer)
         case .settings:
-            presentedSheet = .hub(.settings)
+            presentedSheet = .settings
         case .diagnostics:
             presentedSheet = .hub(.diagnostics)
         case .developerSettings:
@@ -1290,6 +1462,8 @@ struct SessionShellHost: View {
     @ViewBuilder
     private func sheetView(for destination: SessionPresentedSheet) -> some View {
         switch destination {
+        case .settings:
+            UnifiedSettingsHubView(session: session)
         case .tool(let tool):
             toolSheetView(for: tool)
         case .hub(let hub):
@@ -1437,7 +1611,6 @@ private struct SessionToolHubSheetView: View {
 
     private var navigationTitle: String {
         switch hub {
-        case .settings: return "Settings & Appearance"
         case .controls: return "Controls & Camera"
         case .diagnostics: return "Diagnostics & Reports"
         case .privacyAndRules: return "Privacy & Message Rules"
@@ -1449,54 +1622,6 @@ private struct SessionToolHubSheetView: View {
 
     private var sections: [ToolSection] {
         switch hub {
-        case .settings:
-            return [
-                ToolSection(title: "Appearance & Layout", rows: [
-                    ToolRow(title: "Appearance", subtitle: "Themes, palettes & layout packs", systemImage: "paintpalette.fill", tool: .appearance),
-                    ToolRow(title: "Docked layout", subtitle: "Opt-in multi-panel workspace on next login", systemImage: "rectangle.split.3x1", tool: .dockedLayout),
-                    ToolRow(title: "Quick-Prefs", subtitle: "Fast render & complexity adjustments", systemImage: "slider.horizontal.3", tool: .quickPrefs, accessibilityId: "world_quick_prefs_chip"),
-                    ToolRow(title: "Language", subtitle: "App language & script sharing", systemImage: "globe", tool: .language),
-                    ToolRow(title: "Accessibility", subtitle: "Text scale, reduce motion & remaps", systemImage: "accessibility", tool: .accessibility),
-                ]),
-                ToolSection(title: "Graphics & Rendering", rows: [
-                    ToolRow(title: "Graphics", subtitle: "Render backend & visual quality", systemImage: "sparkles", tool: .graphicsSettings),
-                    ToolRow(title: "LOD", subtitle: "Mesh level of detail & draw distance", systemImage: "cube.transparent", tool: .lodSettings),
-                    ToolRow(title: "Shadow detail", subtitle: "Spot shadows & lighting quality", systemImage: "shadow", tool: .shadowDetail),
-                    ToolRow(title: "Glow / bloom", subtitle: "Bloom intensity & glow pass", systemImage: "sun.max.fill", tool: .glow),
-                    ToolRow(title: "Motion smoothing", subtitle: "Interpolation & dead-reckoning settings", systemImage: "waveform.path", tool: .motionSmoothing),
-                ]),
-                ToolSection(title: "Controls & Avatar", rows: [
-                    ToolRow(title: "Controls", subtitle: "Movement pad, joystick & input settings", systemImage: "gamecontroller.fill", tool: .controls),
-                    ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
-                    ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
-                    ToolRow(title: "Outfits", subtitle: "Currently worn, attachments & saved looks", systemImage: "hanger", tool: .outfits),
-                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
-                    ToolRow(title: "Gestures", subtitle: "Trigger animations, sounds & text", systemImage: "mic.fill", tool: .gestures, accessibilityId: "session_gestures_button"),
-                ]),
-                ToolSection(title: "World & Tools", rows: [
-                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
-                    ToolRow(title: "Text mode", subtitle: "Nearby objects, sit/stand & text verbs", systemImage: "doc.plaintext", tool: .textMode),
-                    ToolRow(title: "Local Region", subtitle: "On-device region settings", systemImage: "mountain.2.fill", tool: .localRegion),
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "Minimap", subtitle: "Region map, markers & waypoints", systemImage: "map.fill", tool: .minimap),
-                ]),
-                ToolSection(title: "Voice, Privacy & Filters", rows: [
-                    ToolRow(title: "Voice moderation", subtitle: "Parcel voice moderation & audio processing", systemImage: "speaker.wave.2.fill", tool: .voiceModeration),
-                    ToolRow(title: "Privacy", subtitle: "Nearby recording consent settings", systemImage: "hand.raised.fill", tool: .privacy),
-                    ToolRow(title: "Message rules", subtitle: "Omnifilter chat & alert rules", systemImage: "line.3.horizontal.decrease.circle", tool: .omnifilter),
-                    ToolRow(title: "Presence & auto-reply", subtitle: "Online, Away & Busy messages", systemImage: "person.crop.circle.badge.checkmark", tool: .presenceSettings),
-                    ToolRow(title: "Notifications", subtitle: "Alerts, links & caution history", systemImage: "bell.badge.fill", tool: .notifications),
-                ]),
-                ToolSection(title: "Network, Cache & System", rows: [
-                    ToolRow(title: "Asset streaming", subtitle: "Priority streaming & diagnostics", systemImage: "arrow.down.circle", tool: .assetStreaming),
-                    ToolRow(title: "Cache", subtitle: "Storage usage & cache clearing", systemImage: "internaldrive", tool: .cache),
-                    ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
-                    ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
-                    ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
-                    ToolRow(title: "Background & Notifications", subtitle: "Keep connection & local alerts while backgrounded", systemImage: "bell.badge", tool: .backgroundSession, accessibilityId: "session_background_settings_button"),
-                    ToolRow(title: "Saved accounts", subtitle: "Switch or remove saved logins", systemImage: "person.2.fill", tool: .savedAccounts),
-                ]),
-            ]
         case .controls:
             return [
                 ToolSection(title: "Controls & Camera", rows: [
@@ -1606,275 +1731,6 @@ private struct SessionToolHubSheetView: View {
 private struct IdentifiableNotificationRecord: Identifiable {
     let record: NotificationRecord
     var id: String { record.id }
-}
-
-// MARK: - Categorized Settings Hub
-
-private enum SettingsHubSheet: String, Identifiable {
-    case appearance
-    case language
-    case accessibility
-    case dockedLayout
-    case graphics
-    case shadowDetail
-    case glow
-    case lod
-    case motionSmoothing
-    case assetStreaming
-    case quickPrefs
-    case camera
-    case controls
-    case clientAo
-    case gestures
-    case minimap
-    case groups
-    case chatLogs
-    case omnifilter
-    case voice
-    case soundSettings
-    case privacy
-    case macroConsole
-    case textMode
-    case director
-    case assetUpload
-    case balance
-    case inventory
-    case presenceSettings
-    case savedAccounts
-    case diagnostics
-    case bugReports
-    case localRegion
-    case cache
-    case updates
-
-    var id: String { rawValue }
-}
-
-/// Categorized Settings & Tools hub launched from `MoreScreen.settings`.
-/// Exposes every feature and settings sheet previously presented from
-/// `ConnectedView` so zero capabilities are hidden by the six-tab shell.
-struct SettingsHubView: View {
-    let session: ConnectedSession
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.linkpointTheme) private var theme
-
-    @State private var activeSheet: SettingsHubSheet?
-
-    private var lindenBalanceRowTitle: String {
-        if let balance = commerceInventoryStore.lindenBalance {
-            return "L$ Balance — L$ \(balance)"
-        }
-        return "L$ Balance — L$ —"
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("Appearance & Interface") {
-                    row("Appearance", systemImage: "paintpalette.fill") { activeSheet = .appearance }
-                    row("Language", systemImage: "globe") { activeSheet = .language }
-                    row("Accessibility", systemImage: "figure.roll") { activeSheet = .accessibility }
-                    row("Docked layout", systemImage: "rectangle.split.2x2") { activeSheet = .dockedLayout }
-                }
-
-                Section("Graphics & Rendering") {
-                    row("Graphics", systemImage: "sparkles.tv") { activeSheet = .graphics }
-                    row("Shadow detail", systemImage: "shadow") { activeSheet = .shadowDetail }
-                    row("Glow / bloom", systemImage: "sun.max.fill") { activeSheet = .glow }
-                    row("LOD", systemImage: "slider.horizontal.3") { activeSheet = .lod }
-                    row("Motion smoothing", systemImage: "waveform.path") { activeSheet = .motionSmoothing }
-                    row("Asset streaming", systemImage: "arrow.down.circle") { activeSheet = .assetStreaming }
-                }
-
-                Section("World & Avatar") {
-                    row("Quick-Prefs", systemImage: "dial.medium", identifier: "world_quick_prefs_chip") {
-                        activeSheet = .quickPrefs
-                    }
-                    row("Camera", systemImage: "camera.fill") { activeSheet = .camera }
-                    row("Controls", systemImage: "gamecontroller.fill") { activeSheet = .controls }
-                    row("Animation overrider", systemImage: "figure.walk") { activeSheet = .clientAo }
-                    row("Gestures", systemImage: "mic.fill", identifier: "session_gestures_button") {
-                        activeSheet = .gestures
-                    }
-                    row("Minimap", systemImage: "map.fill") { activeSheet = .minimap }
-                }
-
-                Section("Communication & Privacy") {
-                    row("Groups", systemImage: "person.3.fill") { activeSheet = .groups }
-                    row("Chat logs", systemImage: "text.alignleft") { activeSheet = .chatLogs }
-                    row("Message rules", systemImage: "line.3.horizontal.decrease.circle") {
-                        activeSheet = .omnifilter
-                    }
-                    row("Voice", systemImage: "mic.fill", identifier: "session_voice_button") {
-                        activeSheet = .voice
-                    }
-                    row("Sound & voice", systemImage: "speaker.wave.2.fill", identifier: "session_sound_settings_button") {
-                        activeSheet = .soundSettings
-                    }
-                    row("Privacy", systemImage: "hand.raised.fill") { activeSheet = .privacy }
-                }
-
-                Section("Tools & Automation") {
-                    row("Automation (/lua)", systemImage: "terminal.fill") { activeSheet = .macroConsole }
-                    row("Text mode", systemImage: "doc.plaintext") { activeSheet = .textMode }
-                    row("Director", systemImage: "film.fill") { activeSheet = .director }
-                    row("Upload", systemImage: "square.and.arrow.up") { activeSheet = .assetUpload }
-                }
-
-                Section("Account & Commerce") {
-                    row(lindenBalanceRowTitle, systemImage: "creditcard.fill") {
-                        commerceInventoryStore.refreshLindenBalance()
-                        activeSheet = .balance
-                    }
-                    row("Inventory", systemImage: "archivebox.fill") { activeSheet = .inventory }
-                    row("Presence & Auto-Reply", systemImage: "person.badge.clock") {
-                        activeSheet = .presenceSettings
-                    }
-                    row("Saved accounts", systemImage: "arrow.triangle.2.circlepath") {
-                        activeSheet = .savedAccounts
-                    }
-                    Button(role: .destructive) {
-                        dismiss()
-                        lifecycleStore.logout()
-                    } label: {
-                        Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")
-                            .frame(minHeight: 44)
-                    }
-                }
-
-                Section("System & Diagnostics") {
-                    row("Diagnostics", systemImage: "waveform.path.ecg", identifier: "session_diagnostics_button") {
-                        activeSheet = .diagnostics
-                    }
-                    row("Bug reports", systemImage: "ladybug.fill") { activeSheet = .bugReports }
-                    row("Local Region", systemImage: "house.fill") { activeSheet = .localRegion }
-                    row("Cache", systemImage: "internaldrive") { activeSheet = .cache }
-                    row("Updates", systemImage: "arrow.triangle.2.circlepath.circle") { activeSheet = .updates }
-                }
-            }
-            .navigationTitle(theme.header("Settings & Tools"))
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .accessibilityIdentifier("settings_hub_done_button")
-                }
-            }
-            .sheet(item: $activeSheet) { sheet in
-                destinationView(for: sheet)
-            }
-        }
-        .accessibilityIdentifier("settings_hub_view")
-    }
-
-    private func row(
-        _ title: String,
-        systemImage: String,
-        identifier: String? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack {
-                Label(title, systemImage: systemImage)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier ?? "settings_hub_\(title.lowercased().replacingOccurrences(of: " ", with: "_"))")
-    }
-
-    @ViewBuilder
-    private func destinationView(for sheet: SettingsHubSheet) -> some View {
-        switch sheet {
-        case .appearance:
-            AppearanceView()
-        case .language:
-            LanguageSettingsView()
-        case .accessibility:
-            AccessibilitySettingsView()
-        case .dockedLayout:
-            NavigationStack { DockedLayoutSettingsView() }
-        case .graphics:
-            GraphicsSettingsView()
-        case .shadowDetail:
-            SpotShadowView()
-        case .glow:
-            GlowSettingsView()
-        case .lod:
-            LodSettingsView()
-        case .motionSmoothing:
-            MotionInterpolationView()
-        case .assetStreaming:
-            AssetStreamingView()
-        case .quickPrefs:
-            QuickPrefsView()
-        case .camera:
-            CameraView()
-        case .controls:
-            NavigationStack {
-                WorldInputSettingsView(controller: renderingSettingsStore.worldInputController) { next in
-                    _ = renderingSettingsStore.applyWorldInputConfig(next)
-                }
-            }
-        case .clientAo:
-            ClientAoSettingsView(store: clientAoStore, adapter: clientAoAdapter)
-        case .gestures:
-            GesturesView()
-        case .minimap:
-            MapTabView()
-                .environmentObject(navigationCoordinator)
-        case .groups:
-            GroupChatView()
-        case .chatLogs:
-            ChatLogHistoryView()
-        case .omnifilter:
-            OmnifilterSettingsView()
-        case .voice:
-            VoiceMixerView()
-        case .soundSettings:
-            SoundSettingsView()
-        case .privacy:
-            RecordingConsentView()
-        case .macroConsole:
-            MacroConsoleView()
-        case .textMode:
-            TextModeView()
-                .environmentObject(navigationCoordinator)
-        case .director:
-            DirectorView()
-        case .assetUpload:
-            AssetUploadView()
-        case .balance:
-            BalanceAndPaymentsView()
-        case .inventory:
-            InventoryView()
-        case .presenceSettings:
-            PresenceSettingsView(config: socialChatStore.presenceConfig)
-        case .savedAccounts:
-            SavedAccountsSheet()
-        case .diagnostics:
-            DiagnosticsSummaryView(regionName: session.regionName ?? "")
-        case .bugReports:
-            BugReportsView()
-        case .localRegion:
-            LocalRegionView()
-        case .cache:
-            CacheSettingsView()
-        case .updates:
-            UpdateSettingsView(controller: lifecycleStore.updates)
-        }
-    }
 }
 
 /// Persistent notification center sheet backed by `SocialChatStore` and

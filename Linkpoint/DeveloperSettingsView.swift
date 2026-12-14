@@ -5,6 +5,7 @@
 import SwiftUI
 
 struct DeveloperSettingsView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage(RenderStatsHudPolicy.defaultsKey)
     private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
@@ -30,77 +31,87 @@ struct DeveloperSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    AccessibleSwitchRow(
-                        title: "Performance Monitor HUD",
-                        isOn: $performanceMonitorEnabled,
-                        summary: RenderStatsHudPolicy.developerSettingsSubtitle(
-                            perfMonitorEnabled: performanceMonitorEnabled
-                        )
-                    )
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("developer_settings_perf_monitor_toggle")
-
-                    AccessibleSwitchRow(
-                        title: "Compact Render Stats Strip",
-                        isOn: $showRenderStats,
-                        summary: RenderStatsHudPolicy.chipAccessibilityLabel(
-                            statsVisible: showRenderStats
-                        )
-                    )
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("developer_settings_render_stats_toggle")
-                } header: {
-                    Text("Renderer & Performance HUD")
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(RenderStatsHudPolicy.developerSettingsSummary(
-                        perfMonitorEnabled: performanceMonitorEnabled
-                    ))
-                    .linkpointFont(.footnote)
-                }
-
-                Section {
-                    HStack {
-                        Text("Active World HUD")
-                        Spacer()
-                        Text(activeSurfaceLabel)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("developer_settings_active_surface")
-                } header: {
-                    Text("Current Status")
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        showRenderStats = RenderStatsHudPolicy.defaultShowRenderStats
-                        performanceMonitorEnabled = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
-                    } label: {
-                        Text("Reset HUD Toggles to Defaults")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .disabled(!showRenderStats && !performanceMonitorEnabled)
-                    .accessibilityIdentifier("developer_settings_reset_button")
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(MoreScreen.developerSettings.label)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .frame(minHeight: 44)
+        Group {
+            if embeddedInNavigationStack {
+                formContent
+            } else {
+                NavigationStack {
+                    formContent
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { dismiss() }
+                                    .frame(minHeight: 44)
+                            }
+                        }
                 }
             }
         }
         .accessibilityIdentifier("developer_settings_view")
+    }
+
+    private var formContent: some View {
+        Form {
+            Section {
+                AccessibleSwitchRow(
+                    title: "Performance Monitor HUD",
+                    isOn: $performanceMonitorEnabled,
+                    summary: RenderStatsHudPolicy.developerSettingsSubtitle(
+                        perfMonitorEnabled: performanceMonitorEnabled
+                    )
+                )
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("developer_settings_perf_monitor_toggle")
+
+                AccessibleSwitchRow(
+                    title: "Compact Render Stats Strip",
+                    isOn: $showRenderStats,
+                    summary: RenderStatsHudPolicy.chipAccessibilityLabel(
+                        statsVisible: showRenderStats
+                    )
+                )
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("developer_settings_render_stats_toggle")
+            } header: {
+                Text("Renderer & Performance HUD")
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(RenderStatsHudPolicy.developerSettingsSummary(
+                    perfMonitorEnabled: performanceMonitorEnabled
+                ))
+                .linkpointFont(.footnote)
+            }
+
+            Section {
+                HStack {
+                    Text("Active World HUD")
+                    Spacer()
+                    Text(activeSurfaceLabel)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("developer_settings_active_surface")
+            } header: {
+                Text("Current Status")
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    showRenderStats = RenderStatsHudPolicy.defaultShowRenderStats
+                    performanceMonitorEnabled = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
+                } label: {
+                    Text("Reset HUD Toggles to Defaults")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!showRenderStats && !performanceMonitorEnabled)
+                .accessibilityIdentifier("developer_settings_reset_button")
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(MoreScreen.developerSettings.label)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

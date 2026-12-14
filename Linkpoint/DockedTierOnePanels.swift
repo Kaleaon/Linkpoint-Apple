@@ -2,7 +2,7 @@
 //
 // Wires the 6 Tier-1 panels into `DockedSessionHost.panelBuilders(session:)`:
 // - `animation_override`: `DockedAnimationOverridePanelView` wrapping `ClientAoSettingsView`
-// - `profile`: `DockedProfilePanelView` wrapping `ResidentProfileSheet`
+// - `profile`: `DockedProfilePanelView` wrapping `ResidentProfileView`
 // - `notices`: `NoticesPanelView` combining `lifecycleStore.viewerNotices` and `socialChatStore.groupNotices`
 // - `teleport`: `TeleportPanelView` backed by `TeleportStore` and `CommerceInventoryStore.landmarks()`
 // - `objects`: `ObjectsPanelView` backed by `CommerceInventoryStore.nearbyObjects()`
@@ -34,23 +34,26 @@ struct DockedProfilePanelView: View {
 
     let session: ConnectedSession
 
-    private var resolvedTarget: ResidentProfileTarget? {
-        if let target = socialChatStore.profileTarget {
-            return target
+    private var resolvedProfile: ResidentProfile? {
+        if let profile = socialChatStore.residentProfileTarget {
+            return profile
         }
         if let selfId = lifecycleStore.selfId {
             let name = lifecycleStore.signedInDisplayName ?? session.displayName
-            return ResidentProfileTarget(id: selfId, name: name)
+            return socialChatStore.resolvedResidentProfile(id: selfId, fallbackName: name)
         }
         if let sessionAgentId = UUID(uuidString: session.agentId) {
-            return ResidentProfileTarget(id: sessionAgentId, name: session.displayName)
+            return socialChatStore.resolvedResidentProfile(
+                id: sessionAgentId,
+                fallbackName: session.displayName
+            )
         }
         return nil
     }
 
     var body: some View {
-        if let target = resolvedTarget {
-            ResidentProfileSheet(target: target)
+        if let profile = resolvedProfile {
+            ResidentProfileView(profile: profile)
         } else {
             NavigationStack {
                 List {

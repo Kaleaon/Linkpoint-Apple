@@ -30,7 +30,6 @@ final class SocialChatStore {
     private(set) var friendsList: [FriendRow] = []
     private(set) var nearbyResidents: [NearbyResidentRow] = []
     private(set) var imTarget: ImTarget?
-    private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
     private(set) var mentionCandidateNames: [String] = []
 
@@ -57,6 +56,8 @@ final class SocialChatStore {
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
     var showingNotificationDrawer: Bool = false
+    private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
+    private(set) var openSettingsRequestCount: Int = 0
     var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
@@ -390,7 +391,6 @@ final class SocialChatStore {
         friendsList = []
         nearbyResidents = []
         imTarget = nil
-        profileTarget = nil
         detachedImPartners = []
         nearbyAvatarNames = []
         friendNames = []
@@ -493,7 +493,7 @@ final class SocialChatStore {
     }
 
     /// Select a 1:1 IM partner to open in `MessagesView` (e.g. from
-    /// `FriendsView` or `ResidentProfileSheet`).
+    /// `FriendsScreenView` or `ResidentProfileView`).
     func openIm(partnerId: UUID, partnerName: String) {
         imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
         imTargetPartner = (id: partnerId, name: partnerName)
@@ -505,23 +505,23 @@ final class SocialChatStore {
         imTargetPartner = nil
     }
 
-    /// Present `ResidentProfileSheet` for the given resident.
+    /// Present the canonical `ResidentProfileView` for the given resident.
     func openProfile(id: UUID, name: String) {
-        profileTarget = ResidentProfileTarget(id: id, name: name)
+        openResidentProfile(id: id, fallbackName: name)
     }
 
-    /// Present `ResidentProfileSheet` for the currently signed-in resident.
+    /// Present the canonical `ResidentProfileView` for the currently signed-in resident.
     func openMyProfile(id: UUID?, name: String?) {
         guard let id else { return }
-        profileTarget = ResidentProfileTarget(
+        openResidentProfile(
             id: id,
-            name: (name?.isEmpty == false ? name : nil) ?? "Resident"
+            fallbackName: (name?.isEmpty == false ? name : nil) ?? "Resident"
         )
     }
 
-    /// Dismiss `ResidentProfileSheet`.
+    /// Dismiss the canonical `ResidentProfileView`.
     func dismissProfile() {
-        profileTarget = nil
+        dismissResidentProfile()
     }
 
     /// Resolve a resident UUID from known social feeds when a chat
@@ -792,16 +792,50 @@ final class SocialChatStore {
 
     // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
 
-    func openResidentProfile(id: UUID, fallbackName: String) {
-        residentProfileTarget = ResidentProfileBuilder.build(
+    func resolvedResidentProfile(id: UUID, fallbackName: String) -> ResidentProfile {
+        let resolvedFriends: [FriendEntry] = friendEntries.isEmpty
+            ? friendsList.map { FriendEntry(id: $0.id, name: $0.name, isOnline: $0.online) }
+            : friendEntries
+        let resolvedNearby: [NearbyResidentEntry] = nearbyAvatars.isEmpty
+            ? nearbyResidents.map {
+                NearbyResidentEntry(
+                    id: $0.id,
+                    name: $0.name,
+                    distanceMeters: $0.distanceMetres
+                )
+            }
+            : nearbyAvatars
+        let isSelf = signedInAgentId == id
+        let resolvedSharedGroups: [String] = {
+            if isSelf {
+                return groupMemberships.map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
+            }
+            let lowerName = fallbackName.lowercased()
+            let seenGroupIds = Set(
+                groupChatEntries
+                    .filter { entry in
+                        entry.fromId == id
+                            || (!lowerName.isEmpty && entry.fromName.lowercased() == lowerName)
+                    }
+                    .map(\.groupId)
+            )
+            return groupMemberships
+                .filter { seenGroupIds.contains($0.id) }
+                .map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
+        }()
+        return ResidentProfileBuilder.build(
             id: id,
             fallbackName: fallbackName,
-            friends: friendEntries,
-            nearby: nearbyAvatars,
-            sharedGroups: [],
+            friends: resolvedFriends,
+            nearby: resolvedNearby,
+            sharedGroups: resolvedSharedGroups,
             bio: nil,
             loadState: hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life.")
         )
+    }
+
+    func openResidentProfile(id: UUID, fallbackName: String) {
+        residentProfileTarget = resolvedResidentProfile(id: id, fallbackName: fallbackName)
     }
 
     func openResidentProfile(named name: String, knownId: UUID? = nil) {
@@ -848,6 +882,31 @@ final class SocialChatStore {
 
     func dismissResidentProfile() {
         residentProfileTarget = nil
+    }
+
+    /// Executes the ordered Cycle 545 notification drawer gear shortcut
+    /// effects (`NotificationsConnectionSettingsPolicy.drawerGearEffects()`):
+    /// close the drawer, arm the one-shot scroll target for
+    /// `settings_notifications_panel`, and request opening Settings.
+    func handleNotificationDrawerSettingsShortcut() {
+        for effect in NotificationsConnectionSettingsPolicy.drawerGearEffects() {
+            switch effect {
+            case .closeDrawer:
+                showingNotificationDrawer = false
+            case .armScrollTarget:
+                pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(
+                    key: SettingsPanelKey.notifications.rawValue
+                )
+            case .requestSettings:
+                openSettingsRequestCount &+= 1
+            case .switchToMoreDestination:
+                break
+            }
+        }
+    }
+
+    func consumePendingSettingsScrollTarget() -> SettingsPanelKey? {
+        pendingSettingsScrollTarget.consume()
     }
 
     func openImConversation(partnerId: UUID, partnerName: String) {

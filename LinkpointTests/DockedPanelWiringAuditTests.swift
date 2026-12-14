@@ -144,29 +144,72 @@ final class DockedPanelWiringAuditTests: XCTestCase {
     }
 
     func testLocalChatCoalescerMergedAndDuplicatePanelsRemoved() throws {
-        let localChatSource = try readLinkpointFile("LocalChatView.swift")
+        let chatScreenSource = try readLinkpointFile("ChatScreenView.swift")
         XCTAssertTrue(
-            localChatSource.contains("ChatAnnouncementCoalescer()"),
-            "LocalChatView.swift must announce new messages through ChatAnnouncementCoalescer"
+            chatScreenSource.contains("ChatAnnouncementCoalescer()"),
+            "ChatScreenView.swift must announce new messages through ChatAnnouncementCoalescer"
         )
 
         let fm = FileManager.default
         let root = repoRoot()
-        XCTAssertFalse(
-            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/LocalChatPanelView.swift").path),
-            "Duplicate LocalChatPanelView.swift must be removed"
-        )
-        XCTAssertFalse(
-            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/MessagesPanelView.swift").path),
-            "Duplicate MessagesPanelView.swift must be removed"
-        )
+        let retiredFiles = [
+            "LocalChatPanelView.swift",
+            "MessagesPanelView.swift",
+            "LocalChatView.swift",
+            "FriendsView.swift",
+            "ResidentProfileSheet.swift",
+        ]
+        for fileName in retiredFiles {
+            XCTAssertFalse(
+                fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/\(fileName)").path),
+                "Retired duplicate \(fileName) must be removed"
+            )
+        }
 
         let pbxproj = try String(
             contentsOf: root.appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj"),
             encoding: .utf8
         )
-        XCTAssertFalse(pbxproj.contains("LocalChatPanelView.swift"), "project.pbxproj must not reference LocalChatPanelView.swift")
-        XCTAssertFalse(pbxproj.contains("MessagesPanelView.swift"), "project.pbxproj must not reference MessagesPanelView.swift")
+        for fileName in retiredFiles {
+            XCTAssertFalse(
+                pbxproj.contains(fileName),
+                "project.pbxproj must not reference \(fileName)"
+            )
+        }
+
+        let packageSwift = try String(
+            contentsOf: root.appendingPathComponent("Package.swift"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(packageSwift.contains("LocalChatView.swift"), "Package.swift must not reference LocalChatView.swift")
+        XCTAssertFalse(packageSwift.contains("FriendsView.swift"), "Package.swift must not reference FriendsView.swift")
+    }
+
+    func testUnifiedSettingsHubAndCycle545PanelsWired() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let bgSource = try readLinkpointFile("BackgroundSessionSettingsView.swift")
+        let notifSource = try readLinkpointFile("NotificationCenterViews.swift")
+        let storeSource = try readLinkpointFile("SocialChatStore.swift")
+
+        XCTAssertTrue(appSource.contains("struct UnifiedSettingsHubView:"))
+        XCTAssertTrue(appSource.contains("enum SettingsDestination:"))
+        XCTAssertTrue(appSource.contains("NavigationLink(value: destination)"))
+        XCTAssertTrue(appSource.contains(".navigationDestination(for: SettingsDestination.self)"))
+        XCTAssertTrue(appSource.contains("FriendsScreenView("))
+        XCTAssertFalse(appSource.contains("struct DockedSettingsHubView:"))
+        XCTAssertFalse(appSource.contains("enum DockedSettingsSheet:"))
+        XCTAssertFalse(appSource.contains("struct SettingsHubView:"))
+        XCTAssertFalse(appSource.contains("enum SettingsHubSheet:"))
+
+        XCTAssertTrue(bgSource.contains("struct NotificationsSettingsView:"))
+        XCTAssertTrue(bgSource.contains("struct ConnectionBackgroundSettingsView:"))
+        XCTAssertTrue(bgSource.contains("NotificationsConnectionSettingsPolicy"))
+
+        XCTAssertTrue(notifSource.contains("NotificationsConnectionSettingsPolicy.drawerGearVisible"))
+        XCTAssertTrue(notifSource.contains("NotificationsConnectionSettingsPolicy.drawerGearIdentifier"))
+
+        XCTAssertTrue(storeSource.contains("var residentProfileTarget: ResidentProfile?"))
+        XCTAssertFalse(storeSource.contains("var profileTarget: ResidentProfileTarget?"))
     }
 
     func testDeadConnectedViewRemovedAndRoutingPreserved() throws {

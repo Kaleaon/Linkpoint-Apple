@@ -169,7 +169,7 @@ final class SocialViewsTests: XCTestCase {
         XCTAssertNil(summaries[0].lastEntry)
     }
 
-    // MARK: - FriendsView search & sort helpers
+    // MARK: - FriendsDirectory search & sort helpers
 
     func testFriendsDirectorySortsOnlineFirstThenAlphabetical() {
         let zOnline = FriendRow(id: UUID(), name: "Zoe Online", online: true)

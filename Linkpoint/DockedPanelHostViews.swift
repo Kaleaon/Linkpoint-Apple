@@ -29,33 +29,36 @@ struct DockedClientAoPanelHost: View {
 
 // MARK: - Resident Profile (`profile`)
 
-/// Docked host for `ResidentProfileSheet`. Shows the active
-/// `socialChatStore.profileTarget` when set, otherwise the signed-in
-/// resident's own profile target.
+/// Docked host for `ResidentProfileView`. Shows the active
+/// `socialChatStore.residentProfileTarget` when set, otherwise the signed-in
+/// resident's own profile.
 struct DockedResidentProfilePanelHost: View {
     let session: ConnectedSession
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
-    private var resolvedTarget: ResidentProfileTarget? {
-        if let active = socialChatStore.profileTarget {
+    private var resolvedProfile: ResidentProfile? {
+        if let active = socialChatStore.residentProfileTarget {
             return active
         }
         if let selfId = lifecycleStore.selfId {
-            return ResidentProfileTarget(
+            return socialChatStore.resolvedResidentProfile(
                 id: selfId,
-                name: lifecycleStore.signedInDisplayName ?? session.displayName
+                fallbackName: lifecycleStore.signedInDisplayName ?? session.displayName
             )
         }
         if let parsed = UUID(uuidString: session.agentId) {
-            return ResidentProfileTarget(id: parsed, name: session.displayName)
+            return socialChatStore.resolvedResidentProfile(
+                id: parsed,
+                fallbackName: session.displayName
+            )
         }
         return nil
     }
 
     var body: some View {
-        if let target = resolvedTarget {
-            ResidentProfileSheet(target: target)
+        if let profile = resolvedProfile {
+            ResidentProfileView(profile: profile)
         } else {
             NavigationStack {
                 List {

@@ -53,6 +53,7 @@ struct ChatLogTextDocument: FileDocument {
 
 /// Searchable, per-account app-private chat & IM log history.
 struct ChatLogHistoryView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -127,62 +128,17 @@ struct ChatLogHistoryView: View {
     }()
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 10) {
-                headerRow
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Chat.recordLocalChatImsGroup.localized(in: locale),
-                    isOn: Binding(
-                        get: { socialChatStore.chatLogsEnabled },
-                        set: { socialChatStore.setChatLogsEnabled($0) }
-                    ),
-                    summary: L10n.Shell.Chat.savedPrivatelyOnThisDevice.localized(in: locale),
-                    accessibilityLabelOverride: "Record Local Chat, IMs and Group Chat",
-                    accessibilityIdentifier: "chat_logs_enable_switch"
-                )
-                searchField
-                if channels.count > 1 {
-                    channelChips
-                }
-                if let statusMessage {
-                    Text(statusMessage)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Chat log status: \(statusMessage)")
-                }
-                Divider()
-                transcriptList
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 20)
-            .navigationTitle("Chat & IM Logs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { dismiss() }
-                }
-            }
-            .alert("Clear Chat Logs?", isPresented: $confirmClear) {
-                Button(L10n.Common.clear.key, role: .destructive) {
-                    socialChatStore.clearChatLogs()
-                    allRecords = []
-                    statusMessage = "Cleared saved logs."
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                Text("Delete all stored local chat, IM, and group transcripts for \(socialChatStore.chatLogAccountLabel)? This cannot be undone.")
-            }
-            .fileExporter(
-                isPresented: $showingSaveExporter,
-                document: ChatLogTextDocument(text: exportText),
-                contentType: .plainText,
-                defaultFilename: exportFileName
-            ) { result in
-                switch result {
-                case .success:
-                    statusMessage = "Saved \(filteredChronological.count) log lines."
-                case .failure(let error):
-                    statusMessage = "Export failed: \(error.localizedDescription)"
+        Group {
+            if embeddedInNavigationStack {
+                logContent
+            } else {
+                NavigationStack {
+                    logContent
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(L10n.Common.close.key) { dismiss() }
+                            }
+                        }
                 }
             }
         }
@@ -191,6 +147,61 @@ struct ChatLogHistoryView: View {
             loading = true
             allRecords = socialChatStore.loadChatLogs()
             loading = false
+        }
+    }
+
+    private var logContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            headerRow
+            AccessibleSwitchRow(
+                title: L10n.Shell.Chat.recordLocalChatImsGroup.localized(in: locale),
+                isOn: Binding(
+                    get: { socialChatStore.chatLogsEnabled },
+                    set: { socialChatStore.setChatLogsEnabled($0) }
+                ),
+                summary: L10n.Shell.Chat.savedPrivatelyOnThisDevice.localized(in: locale),
+                accessibilityLabelOverride: "Record Local Chat, IMs and Group Chat",
+                accessibilityIdentifier: "chat_logs_enable_switch"
+            )
+            searchField
+            if channels.count > 1 {
+                channelChips
+            }
+            if let statusMessage {
+                Text(statusMessage)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Chat log status: \(statusMessage)")
+            }
+            Divider()
+            transcriptList
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 20)
+        .navigationTitle("Chat & IM Logs")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Clear Chat Logs?", isPresented: $confirmClear) {
+            Button(L10n.Common.clear.key, role: .destructive) {
+                socialChatStore.clearChatLogs()
+                allRecords = []
+                statusMessage = "Cleared saved logs."
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            Text("Delete all stored local chat, IM, and group transcripts for \(socialChatStore.chatLogAccountLabel)? This cannot be undone.")
+        }
+        .fileExporter(
+            isPresented: $showingSaveExporter,
+            document: ChatLogTextDocument(text: exportText),
+            contentType: .plainText,
+            defaultFilename: exportFileName
+        ) { result in
+            switch result {
+            case .success:
+                statusMessage = "Saved \(filteredChronological.count) log lines."
+            case .failure(let error):
+                statusMessage = "Export failed: \(error.localizedDescription)"
+            }
         }
     }
 

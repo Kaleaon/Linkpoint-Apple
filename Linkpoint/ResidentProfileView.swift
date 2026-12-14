@@ -9,39 +9,79 @@
 import SwiftUI
 
 struct ResidentProfileView: View {
+    var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.dismiss) private var dismiss
 
     let profile: ResidentProfile
     @State private var copiedId = false
 
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 14) {
-                        ZStack {
-                            Circle()
-                                .fill(Color.accentColor.opacity(0.18))
-                                .frame(width: 56, height: 56)
-                            Text(initials(for: profile.displayName))
-                                .linkpointFont(.title3)
-                                .fontWeight(.bold)
-                                .foregroundStyle(Color.accentColor)
-                        }
-                        .accessibilityHidden(true)
+    private var isSelf: Bool {
+        lifecycleStore.selfId == profile.id
+    }
 
-                        VStack(alignment: .leading, spacing: 4) {
+    var body: some View {
+        Group {
+            if embeddedInNavigationStack {
+                profileContent
+            } else {
+                NavigationStack {
+                    profileContent
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") {
+                                    socialChatStore.dismissResidentProfile()
+                                    dismiss()
+                                }
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("resident_profile_close_button")
+                            }
+                        }
+                }
+            }
+        }
+        .accessibilityIdentifier("resident_profile_view")
+    }
+
+    private var profileContent: some View {
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.accentColor.opacity(0.18))
+                            .frame(width: 56, height: 56)
+                        Text(initials(for: profile.displayName))
+                            .linkpointFont(.title3)
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
                             Text(profile.displayName)
                                 .linkpointFont(.title3)
                                 .fontWeight(.bold)
-                            statusLine
+                            if isSelf {
+                                Text("You")
+                                    .linkpointFont(.caption)
+                                    .fontWeight(.semibold)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.accentColor.opacity(0.2))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                            }
                         }
+                        statusLine
                     }
-                    .padding(.vertical, 4)
                 }
+                .padding(.vertical, 4)
+            }
 
-                Section("Actions") {
+            Section("Actions") {
+                if !isSelf {
                     Button {
                         socialChatStore.openImConversation(partnerId: profile.id, partnerName: profile.displayName)
                         dismiss()
@@ -50,88 +90,81 @@ struct ResidentProfileView: View {
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                     .accessibilityIdentifier("profile_send_im_button")
-
-                    Button {
-                        PlatformBridge.copyToClipboard(profile.id.uuidString.lowercased())
-                        copiedId = true
-                    } label: {
-                        Label(
-                            copiedId ? "Resident UUID Copied" : "Copy Resident UUID",
-                            systemImage: copiedId ? "checkmark" : "doc.on.doc"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("profile_copy_uuid_button")
                 }
 
-                Section("Profile Details") {
-                    LabeledContent("Resident ID") {
-                        Text(profile.id.uuidString.lowercased())
+                Button {
+                    PlatformBridge.copyToClipboard(profile.id.uuidString.lowercased())
+                    copiedId = true
+                } label: {
+                    Label(
+                        copiedId ? "Resident UUID Copied" : "Copy Resident UUID",
+                        systemImage: copiedId ? "checkmark" : "doc.on.doc"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .accessibilityIdentifier("profile_copy_uuid_button")
+            }
+
+            Section("Profile Details") {
+                LabeledContent("Resident ID") {
+                    Text(profile.id.uuidString.lowercased())
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                if let distance = profile.distanceMeters {
+                    LabeledContent("Nearby Distance") {
+                        Text("\(Int(distance.rounded())) m")
+                    }
+                }
+
+                if let bio = profile.bio, !bio.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Bio")
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                        Text(bio)
                     }
-
-                    if let distance = profile.distanceMeters {
-                        LabeledContent("Nearby Distance") {
-                            Text("\(Int(distance.rounded())) m")
-                        }
-                    }
-
-                    if let bio = profile.bio, !bio.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Bio")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(bio)
-                        }
-                    } else {
-                        switch profile.loadState {
-                        case .pendingBaseVerb:
-                            Text("Grid profile bio, born-on date, and group list will load automatically once the linkpoint-base resident profile bridge verb is linked.")
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        case .loaded:
-                            Text("No bio set on this resident's profile.")
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        case .unavailable(let reason):
-                            Text(reason)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                if !profile.sharedGroups.isEmpty {
-                    Section("Groups") {
-                        ForEach(profile.sharedGroups, id: \.self) { groupName in
-                            Text(groupName)
-                        }
+                } else {
+                    switch profile.loadState {
+                    case .pendingBaseVerb:
+                        Text("Grid profile bio, born-on date, and group list will load automatically once the linkpoint-base resident profile bridge verb is linked.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    case .loaded:
+                        Text("No bio set on this resident's profile.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    case .unavailable(let reason):
+                        Text(reason)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
-            .navigationTitle("Resident Profile")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        socialChatStore.dismissResidentProfile()
-                        dismiss()
+
+            if !profile.sharedGroups.isEmpty {
+                Section(isSelf ? "Groups" : "Shared Groups") {
+                    ForEach(profile.sharedGroups, id: \.self) { groupName in
+                        Text(groupName)
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("resident_profile_close_button")
                 }
             }
         }
-        .accessibilityIdentifier("resident_profile_view")
+        .navigationTitle("Resident Profile")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
     private var statusLine: some View {
         HStack(spacing: 8) {
-            if profile.isFriend {
+            if isSelf {
+                Text("Your account")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            } else if profile.isFriend {
                 Label(
                     profile.isOnline == true ? "Friend · Online" : "Friend · Offline",
                     systemImage: profile.isOnline == true ? "checkmark.circle.fill" : "circle"
@@ -143,7 +176,7 @@ struct ResidentProfileView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            if let distance = profile.distanceMeters {
+            if !isSelf, let distance = profile.distanceMeters {
                 Text("· \(Int(distance.rounded())) m away")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)

@@ -305,6 +305,7 @@ final class PresenceAutoReplyPolicy {
     /// seeded from the `config` passed at presentation; the live
     /// status always comes from the bridge.
     struct PresenceSettingsView: View {
+        var embeddedInNavigationStack: Bool = false
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.dismiss) private var dismiss
@@ -314,65 +315,78 @@ final class PresenceAutoReplyPolicy {
         @State private var busyDraft: String
         @State private var autoDeclineTp: Bool
 
-        init(config: PresenceConfig) {
+        init(config: PresenceConfig, embeddedInNavigationStack: Bool = false) {
+            self.embeddedInNavigationStack = embeddedInNavigationStack
             _awayDraft = State(initialValue: config.awayMessage)
             _busyDraft = State(initialValue: config.busyMessage)
             _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
         }
 
         var body: some View {
-            NavigationStack {
-                Form {
-                    Section(L10n.Shell.Presence.currentStatus.key) {
-                        HStack(spacing: 6) {
-                            ForEach(PresenceStatus.allCases, id: \.self) { status in
-                                statusButton(status)
-                            }
-                        }
-                        .listRowBackground(Color.clear)
-                        Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. Simulator Away/Busy animations await linkpoint-base presence verbs.")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Section(L10n.Shell.Presence.autoReplyMessages.key) {
-                        TextField(L10n.Shell.Presence.awayAutoReply.key, text: $awayDraft, axis: .vertical)
-                            .lineLimit(3)
-                            .accessibilityIdentifier("presence_away_message_input")
-                            .accessibilityLabel(L10n.Shell.Presence.awayAutoReply.key)
-                        TextField(L10n.Shell.Presence.busyAutoReply.key, text: $busyDraft, axis: .vertical)
-                            .lineLimit(3)
-                            .accessibilityIdentifier("presence_busy_message_input")
-                            .accessibilityLabel(L10n.Shell.Presence.busyAutoReply.key)
-                    }
-                    Section {
-                        AccessibleSwitchRow(
-                            title: L10n.Shell.Presence.autoDeclineTeleportsWhenBusy.localized(in: locale),
-                            isOn: $autoDeclineTp,
-                            summary: L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.localized(in: locale),
-                            accessibilityIdentifier: "presence_busy_decline_tp_switch"
-                        )
-                    }
-                }
-                .navigationTitle("Presence & Auto-Response")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.Common.save.key) {
-                            socialChatStore.updatePresenceSettings(
-                                awayMessage: awayDraft,
-                                busyMessage: busyDraft,
-                                busyAutoDeclineTp: autoDeclineTp
-                            )
-                            dismiss()
-                        }
-                        .accessibilityIdentifier("presence_settings_save")
+            Group {
+                if embeddedInNavigationStack {
+                    formContent
+                } else {
+                    NavigationStack {
+                        formContent
                     }
                 }
             }
             .accessibilityIdentifier("presence_settings_dialog")
+        }
+
+        private var formContent: some View {
+            Form {
+                Section(L10n.Shell.Presence.currentStatus.key) {
+                    HStack(spacing: 6) {
+                        ForEach(PresenceStatus.allCases, id: \.self) { status in
+                            statusButton(status)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. Simulator Away/Busy animations await linkpoint-base presence verbs.")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section(L10n.Shell.Presence.autoReplyMessages.key) {
+                    TextField(L10n.Shell.Presence.awayAutoReply.key, text: $awayDraft, axis: .vertical)
+                        .lineLimit(3)
+                        .accessibilityIdentifier("presence_away_message_input")
+                        .accessibilityLabel(L10n.Shell.Presence.awayAutoReply.key)
+                    TextField(L10n.Shell.Presence.busyAutoReply.key, text: $busyDraft, axis: .vertical)
+                        .lineLimit(3)
+                        .accessibilityIdentifier("presence_busy_message_input")
+                        .accessibilityLabel(L10n.Shell.Presence.busyAutoReply.key)
+                }
+                Section {
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Presence.autoDeclineTeleportsWhenBusy.localized(in: locale),
+                        isOn: $autoDeclineTp,
+                        summary: L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.localized(in: locale),
+                        accessibilityIdentifier: "presence_busy_decline_tp_switch"
+                    )
+                }
+            }
+            .navigationTitle("Presence & Auto-Response")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !embeddedInNavigationStack {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.close.key) { dismiss() }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Common.save.key) {
+                        socialChatStore.updatePresenceSettings(
+                            awayMessage: awayDraft,
+                            busyMessage: busyDraft,
+                            busyAutoDeclineTp: autoDeclineTp
+                        )
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("presence_settings_save")
+                }
+            }
         }
 
         private func statusButton(_ status: PresenceStatus) -> some View {

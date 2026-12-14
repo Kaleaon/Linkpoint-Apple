@@ -312,6 +312,7 @@ enum QuickPrefsMath {
     /// Android's `tool_panel_close` provides — T20 records that Android
     /// has no swipe/outside-tap dismissal, and neither is invented here).
     struct QuickPrefsView: View {
+        var embeddedInNavigationStack: Bool = false
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(\.dismiss) private var dismiss
@@ -328,29 +329,18 @@ enum QuickPrefsMath {
         @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        presenceSection
-                        Divider()
-                        movementSection
-                        Divider()
-                        cameraSection
-                        Divider()
-                        skySection
-                        Divider()
-                        graphicsSection
-                    }
-                    .padding()
-                }
-                .linkpointScreenSurface()
-                .linkpointFont(.body)
-                .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                            .accessibilityIdentifier("tool_panel_close")
+            Group {
+                if embeddedInNavigationStack {
+                    scrollContent
+                } else {
+                    NavigationStack {
+                        scrollContent
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                                        .accessibilityIdentifier("tool_panel_close")
+                                }
+                            }
                     }
                 }
             }
@@ -362,6 +352,27 @@ enum QuickPrefsMath {
                 drawDistanceDraft = Float(renderingSettingsStore.drawDistance)
                 complexityDraft = Float(renderingSettingsStore.quickPrefsMaxAvatarComplexity)
             }
+        }
+
+        private var scrollContent: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    presenceSection
+                    Divider()
+                    movementSection
+                    Divider()
+                    cameraSection
+                    Divider()
+                    skySection
+                    Divider()
+                    graphicsSection
+                }
+                .padding()
+            }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
+            .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
+            .navigationBarTitleDisplayMode(.inline)
         }
 
         // MARK: Presence (spec §2.1, 343-staged)

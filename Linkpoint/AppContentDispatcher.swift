@@ -1329,13 +1329,6 @@ enum AppContentDispatcher {
                 MessagesView()
                     .linkpointScreenSurface()
             }
-            .sheet(item: Binding(
-                get: { socialChatStore.profileTarget },
-                set: { target in if target == nil { socialChatStore.dismissProfile() } }
-            )) { target in
-                ResidentProfileSheet(target: target)
-                    .linkpointScreenSurface()
-            }
             .sheet(isPresented: $showingOutfits) {
                 OutfitsView()
                     .linkpointScreenSurface()
