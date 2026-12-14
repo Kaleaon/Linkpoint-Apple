@@ -607,7 +607,10 @@ final class TeleportStore {
                 return nil
             }
             do {
-                let (data, response) = try await URLSession.shared.data(from: url)
+                let (data, response) = try await URLSession.shared.boundedData(
+                    from: url,
+                    maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+                )
                 guard let http = response as? HTTPURLResponse,
                       (200 ... 299).contains(http.statusCode),
                       let image = UIImage(data: data) else {

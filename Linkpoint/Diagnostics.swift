@@ -820,7 +820,10 @@ final class DiagnosticsReporter {
             request.httpBody = body
             request.timeoutInterval = Self.flushTimeoutSeconds
             do {
-                let (_, response) = try await urlSession.data(for: request)
+                let (_, response) = try await urlSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxErrorResponseBytes
+                )
                 guard let http = response as? HTTPURLResponse,
                       (200 ..< 300).contains(http.statusCode) else {
                     break

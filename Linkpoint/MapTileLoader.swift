@@ -43,7 +43,10 @@ final class MapTileLoader: ObservableObject {
     }
 
     static let defaultFetcher: TileFetcher = { url in
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await URLSession.shared.boundedData(
+            from: url,
+            maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+        )
         if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
             throw URLError(.badServerResponse)
         }

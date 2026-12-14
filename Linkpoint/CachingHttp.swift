@@ -74,18 +74,30 @@ final class CachingHttp {
     /// body. A cached hit returns status 200 with the stored
     /// bytes — the trunk returns `HttpResponse(200, cached)` and
     /// this file does the same.
-    func get(url: URL, headers: [String: String] = [:]) async throws -> (statusCode: Int, body: Data) {
+    func get(
+        url: URL,
+        headers: [String: String] = [:],
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (statusCode: Int, body: Data) {
         try endpointPolicy.validateUrl(url.absoluteString)
+        try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
         let cacheable = CachingHttp.isCacheableGet(url: url, headers: headers)
         let cacheKey = Self.keyPrefix + url.absoluteString
         if cacheable, let cached = diskCache.get(key: cacheKey) {
+            try HttpResponseCapPolicy.checkCached(
+                size: cached.count,
+                maxResponseBytes: maxResponseBytes
+            )
             return (200, cached)
         }
         var request = URLRequest(url: url)
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.boundedData(
+            for: request,
+            maxResponseBytes: maxResponseBytes
+        )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if cacheable && (200 ..< 300).contains(status) && !data.isEmpty
             && data.count <= maxCacheableEntryBytes {
@@ -96,7 +108,13 @@ final class CachingHttp {
 
     /// POST is never cached (trunk `post`): straight through to
     /// the delegate session, always.
-    func post(url: URL, body: Data, contentType: String, headers: [String: String] = [:]) async throws -> (statusCode: Int, body: Data) {
+    func post(
+        url: URL,
+        body: Data,
+        contentType: String,
+        headers: [String: String] = [:],
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (statusCode: Int, body: Data) {
         try endpointPolicy.validateUrl(url.absoluteString)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -105,7 +123,10 @@ final class CachingHttp {
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.boundedData(
+            for: request,
+            maxResponseBytes: maxResponseBytes
+        )
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
     }
 

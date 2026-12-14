@@ -97,6 +97,9 @@
 //   (U-67 in flight), not a shell-only duplicate.
 
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 
 /// Errors mirroring Android's IllegalArgumentException
 /// (negative cap) and IOException (oversized body) split.
@@ -417,6 +420,82 @@ enum HttpResponseCapPolicy {
             message: "The login server's response exceeded the maximum supported size (\(formatByteLimit(error.maxBytes))).",
             maxBytes: error.maxBytes,
             declaredLength: error.declaredLength
+        )
+    }
+}
+
+extension URLSession {
+    /// Streams an HTTP response with `URLSession.bytes(for:)` and enforces
+    /// `HttpResponseCapPolicy` on both the declared `Content-Length` and the
+    /// streamed payload, cancelling the underlying task immediately if the
+    /// effective cap is exceeded. Never silently truncates.
+    func boundedData(
+        for request: URLRequest,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (Data, URLResponse) {
+        try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
+        let (bytes, response) = try await self.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let limit: Int
+        do {
+            limit = try HttpResponseCapPolicy.effectiveCap(
+                status: status,
+                maxResponseBytes: maxResponseBytes
+            )
+            try HttpResponseCapPolicy.checkDeclaredLength(
+                response.expectedContentLength,
+                limit: limit
+            )
+        } catch {
+            bytes.task.cancel()
+            throw error
+        }
+
+        var data = Data(
+            capacity: HttpResponseCapPolicy.initialCapacity(
+                declaredLength: response.expectedContentLength,
+                limit: limit
+            )
+        )
+        var chunk: [UInt8] = []
+        chunk.reserveCapacity(min(limit, HttpResponseCapPolicy.chunkBytes))
+        var total = 0
+        do {
+            for try await byte in bytes {
+                chunk.append(byte)
+                if chunk.count >= HttpResponseCapPolicy.chunkBytes || chunk.count > limit - total {
+                    total = try HttpResponseCapPolicy.accumulate(
+                        total: total,
+                        chunkCount: chunk.count,
+                        limit: limit
+                    )
+                    data.append(contentsOf: chunk)
+                    chunk.removeAll(keepingCapacity: true)
+                }
+            }
+            if !chunk.isEmpty {
+                _ = try HttpResponseCapPolicy.accumulate(
+                    total: total,
+                    chunkCount: chunk.count,
+                    limit: limit
+                )
+                data.append(contentsOf: chunk)
+            }
+        } catch {
+            bytes.task.cancel()
+            throw error
+        }
+        return (data, response)
+    }
+
+    /// Convenience overload of `boundedData(for:maxResponseBytes:)` for a plain URL.
+    func boundedData(
+        from url: URL,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (Data, URLResponse) {
+        try await boundedData(
+            for: URLRequest(url: url),
+            maxResponseBytes: maxResponseBytes
         )
     }
 }

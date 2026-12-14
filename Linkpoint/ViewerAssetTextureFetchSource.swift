@@ -188,7 +188,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         } else {
             let session = Self.makeForegroundSession()
             self.dataLoader = { url in
-                let (data, response) = try await session.data(from: url)
+                let (data, response) = try await session.boundedData(
+                    from: url,
+                    maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }

@@ -133,10 +133,6 @@
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "World viewport hold-action and keyboard joystick accessibility controls"
     },
-    "Linkpoint/HttpResponseCapPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "dependency": "linkpoint-base HTTP response byte-cap transport wrapper"
-    },
     "Linkpoint/HudMeasuredSlotPolicy.swift": {
       "owner_wave": "wave-3-world-hud",
       "dependency": "Measured GeometryReader HUD layout slots and compact phone controls (cycle 528)"

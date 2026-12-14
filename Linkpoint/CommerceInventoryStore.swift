@@ -804,7 +804,10 @@ final class CommerceInventoryStore {
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = body
 
-        let (data, response) = try await urlSession.data(for: httpRequest)
+        let (data, response) = try await urlSession.boundedData(
+            for: httpRequest,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
@@ -837,7 +840,10 @@ final class CommerceInventoryStore {
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = j2kBytes
 
-        let (data, response) = try await urlSession.data(for: httpRequest)
+        let (data, response) = try await urlSession.boundedData(
+            for: httpRequest,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
@@ -1499,7 +1505,10 @@ extension CommerceInventoryStore: WearablesTransport {
         request.httpBody = body
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.boundedData(
+                for: request,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let ok = (200 ... 299).contains(status)
             let extracted = Self.extractAisLinkUUID(from: data)

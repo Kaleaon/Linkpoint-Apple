@@ -3,12 +3,102 @@
 // Vectors mirror Android HttpResponseCapTest /
 // OkHttpViewerHttpCapTest boundary cases.
 
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
+
+private struct BoundedHTTPMockStub {
+    let statusCode: Int
+    let headers: [String: String]
+    let chunks: [Data]
+    let sendBody: Bool
+    let finishLoading: Bool
+}
+
+private final class BoundedHTTPMockURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var stubs: [URL: BoundedHTTPMockStub] = [:]
+
+    private let stateLock = NSLock()
+    private var stopped = false
+
+    static func register(url: URL, stub: BoundedHTTPMockStub) {
+        lock.lock()
+        stubs[url] = stub
+        lock.unlock()
+    }
+
+    static func unregister(url: URL) {
+        lock.lock()
+        stubs.removeValue(forKey: url)
+        lock.unlock()
+    }
+
+    private static func stub(for url: URL) -> BoundedHTTPMockStub? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stubs[url]
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url else { return false }
+        return stub(for: url) != nil
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    private var isStopped: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return stopped
+    }
+
+    override func startLoading() {
+        guard let url = request.url, let stub = Self.stub(for: url) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: stub.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: stub.headers
+        ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+
+        guard stub.sendBody else {
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            for chunk in stub.chunks {
+                if self.isStopped {
+                    return
+                }
+                self.client?.urlProtocol(self, didLoad: chunk)
+            }
+            if stub.finishLoading && !self.isStopped {
+                self.client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        stateLock.lock()
+        stopped = true
+        stateLock.unlock()
+    }
+}
 
 final class HttpResponseCapPolicyTests: XCTestCase {
     func testConstants() {
@@ -212,5 +302,176 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         XCTAssertEqual(HttpResponseCapPolicy.formatByteLimit(512), "512 bytes")
         XCTAssertEqual(HttpResponseCapPolicy.formatByteLimit(1), "1 byte")
         XCTAssertEqual(HttpResponseCapPolicy.formatByteLimit(0), "0 bytes")
+    }
+
+    // MARK: - URLSession.boundedData & CachingHttp Enforcement
+
+    private func makeMockSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BoundedHTTPMockURLProtocol.self]
+        return URLSession(configuration: config)
+    }
+
+    func testBoundedDataRejectsDeclaredLengthUpfront() async throws {
+        let url = try XCTUnwrap(URL(string: "https://cap-test.example/declared-\(UUID().uuidString)"))
+        BoundedHTTPMockURLProtocol.register(
+            url: url,
+            stub: BoundedHTTPMockStub(
+                statusCode: 200,
+                headers: ["Content-Length": "1048576"],
+                chunks: [],
+                sendBody: false,
+                finishLoading: false
+            )
+        )
+        defer { BoundedHTTPMockURLProtocol.unregister(url: url) }
+
+        let session = makeMockSession()
+        defer { session.invalidateAndCancel() }
+
+        do {
+            _ = try await session.boundedData(from: url, maxResponseBytes: 1024)
+            XCTFail("Expected HttpResponseCapError.declaredLengthExceeds")
+        } catch let error as HttpResponseCapError {
+            XCTAssertEqual(error, .declaredLengthExceeds(declared: 1_048_576, limit: 1024))
+        }
+    }
+
+    func testBoundedDataAbortsChunkedStreamMidFlight() async throws {
+        let url = try XCTUnwrap(URL(string: "https://cap-test.example/chunked-\(UUID().uuidString)"))
+        let chunk = Data(repeating: 0x41, count: 2048)
+        BoundedHTTPMockURLProtocol.register(
+            url: url,
+            stub: BoundedHTTPMockStub(
+                statusCode: 200,
+                headers: [:],
+                chunks: Array(repeating: chunk, count: 8),
+                sendBody: true,
+                finishLoading: false
+            )
+        )
+        defer { BoundedHTTPMockURLProtocol.unregister(url: url) }
+
+        let session = makeMockSession()
+        defer { session.invalidateAndCancel() }
+
+        do {
+            _ = try await session.boundedData(from: url, maxResponseBytes: 4096)
+            XCTFail("Expected HttpResponseCapError.bodyExceeds")
+        } catch let error as HttpResponseCapError {
+            XCTAssertEqual(error, .bodyExceeds(limit: 4096))
+        }
+    }
+
+    func testBoundedDataCapsHTTP500ErrorBodyAt64KiB() async throws {
+        let declaredUrl = try XCTUnwrap(
+            URL(string: "https://cap-test.example/error-declared-\(UUID().uuidString)")
+        )
+        let oversizedErrorLength = HttpResponseCapPolicy.maxErrorResponseBytes + 1
+        BoundedHTTPMockURLProtocol.register(
+            url: declaredUrl,
+            stub: BoundedHTTPMockStub(
+                statusCode: 500,
+                headers: ["Content-Length": "\(oversizedErrorLength)"],
+                chunks: [],
+                sendBody: false,
+                finishLoading: false
+            )
+        )
+        defer { BoundedHTTPMockURLProtocol.unregister(url: declaredUrl) }
+
+        let chunkedUrl = try XCTUnwrap(
+            URL(string: "https://cap-test.example/error-chunked-\(UUID().uuidString)")
+        )
+        let errorChunk = Data(repeating: 0x45, count: 8192)
+        BoundedHTTPMockURLProtocol.register(
+            url: chunkedUrl,
+            stub: BoundedHTTPMockStub(
+                statusCode: 500,
+                headers: [:],
+                chunks: Array(repeating: errorChunk, count: 10),
+                sendBody: true,
+                finishLoading: false
+            )
+        )
+        defer { BoundedHTTPMockURLProtocol.unregister(url: chunkedUrl) }
+
+        let session = makeMockSession()
+        defer { session.invalidateAndCancel() }
+
+        do {
+            _ = try await session.boundedData(
+                from: declaredUrl,
+                maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+            )
+            XCTFail("Expected HttpResponseCapError.declaredLengthExceeds for HTTP 500")
+        } catch let error as HttpResponseCapError {
+            XCTAssertEqual(
+                error,
+                .declaredLengthExceeds(
+                    declared: Int64(oversizedErrorLength),
+                    limit: HttpResponseCapPolicy.maxErrorResponseBytes
+                )
+            )
+        }
+
+        do {
+            _ = try await session.boundedData(
+                from: chunkedUrl,
+                maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
+            )
+            XCTFail("Expected HttpResponseCapError.bodyExceeds for chunked HTTP 500")
+        } catch let error as HttpResponseCapError {
+            XCTAssertEqual(error, .bodyExceeds(limit: HttpResponseCapPolicy.maxErrorResponseBytes))
+        }
+    }
+
+    func testBoundedDataAcceptsExactCapBody() async throws {
+        let url = try XCTUnwrap(URL(string: "https://cap-test.example/exact-\(UUID().uuidString)"))
+        let chunk = Data(repeating: 0x5A, count: 2048)
+        BoundedHTTPMockURLProtocol.register(
+            url: url,
+            stub: BoundedHTTPMockStub(
+                statusCode: 200,
+                headers: [:],
+                chunks: [chunk, chunk],
+                sendBody: true,
+                finishLoading: true
+            )
+        )
+        defer { BoundedHTTPMockURLProtocol.unregister(url: url) }
+
+        let session = makeMockSession()
+        defer { session.invalidateAndCancel() }
+
+        let (data, response) = try await session.boundedData(from: url, maxResponseBytes: 4096)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(data, chunk + chunk)
+    }
+
+    func testCachingHttpRejectsOversizedDiskCacheEntry() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-caching-http-cap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let diskCache = DiskByteCache(directory: tempDir, maxBytes: 1024 * 1024)
+        let url = try XCTUnwrap(URL(string: "https://cap-test.example/cached-\(UUID().uuidString)"))
+        let cachedPayload = Data(repeating: 0x33, count: 2048)
+        diskCache.put(key: CachingHttp.keyPrefix + url.absoluteString, data: cachedPayload)
+
+        let session = makeMockSession()
+        defer { session.invalidateAndCancel() }
+        let cachingHttp = CachingHttp(session: session, diskCache: diskCache)
+
+        do {
+            _ = try await cachingHttp.get(url: url, maxResponseBytes: 1024)
+            XCTFail("Expected HttpResponseCapError.cachedBodyExceeds")
+        } catch let error as HttpResponseCapError {
+            XCTAssertEqual(error, .cachedBodyExceeds(size: 2048, limit: 1024))
+        }
+
+        let (status, body) = try await cachingHttp.get(url: url, maxResponseBytes: 2048)
+        XCTAssertEqual(status, 200)
+        XCTAssertEqual(body, cachedPayload)
     }
 }
