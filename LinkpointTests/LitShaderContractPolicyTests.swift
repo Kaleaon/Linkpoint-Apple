@@ -4,13 +4,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LitShaderContractPolicyTests: XCTestCase {
-
     private func compliantStaticSource() -> String {
         """
         fragment {
@@ -34,7 +33,8 @@ final class LitShaderContractPolicyTests: XCTestCase {
         XCTAssertEqual(specs.filter { $0.sourceLandedOnIOS }.count, 4)
         XCTAssertEqual(
             specs.filter { !$0.sourceLandedOnIOS }.map { $0.fileName },
-            ["prim_lit_blend.mat", "prim_lit_skinned_blend.mat"])
+            ["prim_lit_blend.mat", "prim_lit_skinned_blend.mat"]
+        )
         XCTAssertEqual(LitShaderContractPolicy.emissiveExposureWeight, 0.0)
     }
 
@@ -42,8 +42,10 @@ final class LitShaderContractPolicyTests: XCTestCase {
         let spec = LitShaderContractPolicy.litShaders[0]
         XCTAssertEqual(
             LitShaderContractPolicy.validate(
-                source: compliantStaticSource(), spec: spec),
-            [])
+                source: compliantStaticSource(), spec: spec
+            ),
+            []
+        )
     }
 
     func testNormalAfterPrepareMaterialIsThePR546Defect() {
@@ -62,7 +64,8 @@ final class LitShaderContractPolicyTests: XCTestCase {
         }
         """
         let violations = LitShaderContractPolicy.validate(
-            source: broken, spec: LitShaderContractPolicy.litShaders[0])
+            source: broken, spec: LitShaderContractPolicy.litShaders[0]
+        )
         XCTAssertTrue(violations.contains(.normalAssignmentAfterPrepareMaterial))
         XCTAssertTrue(violations.contains(.missingExposureIndependentEmissive))
         XCTAssertTrue(violations.contains(.exposureWeightedEmissivePresent))
@@ -72,9 +75,11 @@ final class LitShaderContractPolicyTests: XCTestCase {
         let src = compliantStaticSource().replacingOccurrences(
             of: "material.emissive = vec4(emissive, 0.0);",
             with: "material.normal = vec3(0.0, 0.0, 1.0);\n"
-                + "                material.emissive = vec4(emissive, 0.0);")
+                + "                material.emissive = vec4(emissive, 0.0);"
+        )
         let violations = LitShaderContractPolicy.validate(
-            source: src, spec: LitShaderContractPolicy.litShaders[0])
+            source: src, spec: LitShaderContractPolicy.litShaders[0]
+        )
         XCTAssertEqual(violations, [.normalAssignmentAfterPrepareMaterial])
     }
 
@@ -84,16 +89,20 @@ final class LitShaderContractPolicyTests: XCTestCase {
             + "// material.emissive = vec4(emissive, 1.0);\n"
         XCTAssertEqual(
             LitShaderContractPolicy.validate(
-                source: src, spec: LitShaderContractPolicy.litShaders[0]),
-            [])
+                source: src, spec: LitShaderContractPolicy.litShaders[0]
+            ),
+            []
+        )
     }
 
     func testSrgbDecodedNormalSampleFails() {
         let src = compliantStaticSource().replacingOccurrences(
             of: "texture(materialParams_uNormalMap, uv).rgb",
-            with: "srgbToLinear(texture(materialParams_uNormalMap, uv).rgb)")
+            with: "srgbToLinear(texture(materialParams_uNormalMap, uv).rgb)"
+        )
         let violations = LitShaderContractPolicy.validate(
-            source: src, spec: LitShaderContractPolicy.litShaders[0])
+            source: src, spec: LitShaderContractPolicy.litShaders[0]
+        )
         XCTAssertEqual(violations, [.normalSampleSrgbDecoded])
     }
 
@@ -115,13 +124,15 @@ final class LitShaderContractPolicyTests: XCTestCase {
         }
         """
         XCTAssertEqual(
-            LitShaderContractPolicy.validate(source: src, spec: spec), [])
+            LitShaderContractPolicy.validate(source: src, spec: spec), []
+        )
     }
 
     func testMissingEntryPointShortCircuits() {
         let violations = LitShaderContractPolicy.validate(
             source: "material { name : prim_lit }",
-            spec: LitShaderContractPolicy.litShaders[0])
+            spec: LitShaderContractPolicy.litShaders[0]
+        )
         XCTAssertEqual(violations, [.missingMaterialEntryPoint])
     }
 }
