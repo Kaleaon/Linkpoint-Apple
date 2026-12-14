@@ -1455,6 +1455,18 @@ final class SessionBridge {
         commerceInventoryStore.onSitOnGround = { [weak self] in
             self?.session?.sitOnGround()
         }
+        commerceInventoryStore.onSitOnObject = { [weak self] objectId, localId in
+            guard let session = self?.session else { return false }
+            let targetUuid: linkpoint_base.Uuid?
+            if let objectId {
+                targetUuid = Uuid.companion.parse(text: objectId.uuidString)
+            } else {
+                targetUuid = session.scene.snapshot().first { Int64($0.localId) == localId }?.fullId
+            }
+            guard let targetUuid else { return false }
+            session.requestSitOnObject(targetId: targetUuid, offset: nil)
+            return true
+        }
         commerceInventoryStore.onStandUp = { [weak self] in
             self?.session?.standUp()
         }

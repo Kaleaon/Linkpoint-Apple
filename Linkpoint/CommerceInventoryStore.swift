@@ -374,6 +374,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onMoveGrabbedObject: ((Int64, [Float], [Float], Int64) -> Bool)?
     @ObservationIgnored var onReleaseGrab: ((Int64) -> Void)?
     @ObservationIgnored var onSitOnGround: (() -> Void)?
+    @ObservationIgnored var onSitOnObject: ((UUID?, Int64) -> Bool)?
     @ObservationIgnored var onStandUp: (() -> Void)?
     @ObservationIgnored var onQueueTeleportPrompt: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onTeleportToLandmark: ((String, String) -> Bool)?
@@ -697,6 +698,11 @@ final class CommerceInventoryStore {
 
     func sitOnGround() {
         onSitOnGround?()
+    }
+
+    @discardableResult
+    func sitOnObject(objectId: UUID?, localId: Int64) -> Bool {
+        onSitOnObject?(objectId, localId) ?? false
     }
 
     func standUp() {
