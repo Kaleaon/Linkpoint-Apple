@@ -102,6 +102,9 @@ enum WorldDrawerGeometry {
         /// 16 pt when hidden.
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
 
+        /// Capability filter forwarded to `WorldToolsMenu`.
+        var supportedItems: Set<WorldToolsMenuItem> = Set(WorldToolsMenuItem.allCases)
+
         /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
         /// / RLVa / Inspect 3D). Forwarded to the host — see
         /// `WorldToolsMenu`.
@@ -129,6 +132,7 @@ enum WorldDrawerGeometry {
                     case .toolsMenu:
                         WorldToolsMenu(
                             cockpit: cockpit,
+                            supportedItems: supportedItems,
                             onSelectItem: { item in
                                 if item == .buildStudio, let onOpenBuildStudio {
                                     cockpit.closeTool()
@@ -166,6 +170,9 @@ enum WorldDrawerGeometry {
         var onRevert: () -> Void = {}
         var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
         var onSaveAsset: (EepDraftState) -> Void = { _ in }
+        var savedPresets: [EepPresetRecord] = []
+        var onApplyPreset: (EepPresetRecord) -> Void = { _ in }
+        var onDeletePreset: (EepPresetRecord) -> Void = { _ in }
 
         var body: some View {
             Group {
@@ -173,10 +180,13 @@ enum WorldDrawerGeometry {
                     EepEditorDrawerView(
                         sessionState: $eepSession,
                         worldInput: worldInput,
+                        savedPresets: savedPresets,
                         onPreviewLocal: onPreviewLocal,
                         onRevert: onRevert,
                         onApplyToGrid: onApplyToGrid,
                         onSaveAsset: onSaveAsset,
+                        onApplyPreset: onApplyPreset,
+                        onDeletePreset: onDeletePreset,
                         onClose: { cockpit.closeTool() }
                     )
                     .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)

@@ -197,6 +197,7 @@ enum BackgroundGraceReconnectPolicy {
         let gridKey: String
         let gridLabel: String
         let loginUrl: String
+        let gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin
         let allowInsecureHTTP: Bool
         let avatarName: String
         let startLocation: String
@@ -206,6 +207,7 @@ enum BackgroundGraceReconnectPolicy {
             gridKey: String,
             gridLabel: String = "",
             loginUrl: String = "",
+            gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn,
             allowInsecureHTTP: Bool = false,
             avatarName: String,
             startLocation: String,
@@ -214,6 +216,7 @@ enum BackgroundGraceReconnectPolicy {
             self.gridKey = gridKey
             self.gridLabel = gridLabel
             self.loginUrl = loginUrl
+            self.gridOrigin = gridOrigin
             self.allowInsecureHTTP = allowInsecureHTTP
             self.avatarName = avatarName
             self.startLocation = startLocation
@@ -223,6 +226,18 @@ enum BackgroundGraceReconnectPolicy {
         var hasPassword: Bool {
             if let password, !password.isEmpty { return true }
             return false
+        }
+
+        /// True when reconnecting requires the user to supply a password.
+        /// Always false for the built-in on-device local region.
+        var needsPasswordToReconnect: Bool {
+            if LocalSimulatorAutoStartPolicy.isPasswordOptional(
+                gridKey: gridKey,
+                origin: gridOrigin
+            ) {
+                return false
+            }
+            return !hasPassword
         }
 
         mutating func updatePassword(_ newPassword: String?) {
@@ -261,10 +276,10 @@ enum BackgroundGraceReconnectPolicy {
         if isFatal {
             context?.clearPassword()
         }
-        let hasPassword = context?.hasPassword ?? false
+        let needsPassword = context?.needsPasswordToReconnect ?? true
         return ReconnectFailureResult(
             clearedPassword: isFatal,
-            needsPassword: !hasPassword,
+            needsPassword: needsPassword,
             needsMfa: mfaRequired,
             errorMessage: message
         )

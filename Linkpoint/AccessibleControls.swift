@@ -118,6 +118,14 @@ struct AccessibilityAnnouncementPayload: Equatable {
     let queueBehindSpeech: Bool
 }
 
+/// Result of evaluating a throttled multi-step progress announcement.
+/// When `announcement` is non-nil, the caller should post it politely
+/// and store `nextBucket` for subsequent progress updates.
+struct ProgressAnnouncementResolution: Equatable {
+    let announcement: String?
+    let nextBucket: Int?
+}
+
 /// The domain value units a labeled slider announces, mirroring
 /// the trunk's SliderValueUnit one-to-one (same order, same
 /// formats — D90.3).
@@ -322,6 +330,102 @@ enum AccessibleControlsDefaults {
     /// the percent; the fraction is what the vectors pin).
     static func determinateProgressFraction(percent: Int) -> Double {
         Double(min(max(percent, 0), 100)) / 100.0
+    }
+
+    /// Computes a clamped `0.0...1.0` determinate progress fraction for
+    /// arbitrary `(value, total)` inputs, returning `0.0` when `total <= 0`
+    /// or either operand is non-finite.
+    static func determinateProgressFraction(value: Double, total: Double) -> Double {
+        guard value.isFinite, total.isFinite, total > 0 else { return 0.0 }
+        return min(max(value / total, 0.0), 1.0)
+    }
+
+    /// Computes a clamped integer percentage (`0...100`) from `(value, total)`.
+    static func determinateProgressPercent(value: Double, total: Double) -> Int {
+        Int((determinateProgressFraction(value: value, total: total) * 100.0).rounded())
+    }
+
+    /// Formats a clamped determinate progress percentage (e.g. `"75%"`).
+    static func formatDeterminateProgressPercent(percent: Int) -> String {
+        "\(min(max(percent, 0), 100))%"
+    }
+
+    /// Formats a clamped determinate progress percentage from `(value, total)`.
+    static func formatDeterminateProgressPercent(value: Double, total: Double) -> String {
+        "\(determinateProgressPercent(value: value, total: total))%"
+    }
+
+    /// Throttles multi-step determinate progress announcements so VoiceOver
+    /// announces the initial start, milestone increments (default every 25%),
+    /// and 100% completion without flooding speech on every intermediate step.
+    static func resolveProgressAnnouncement(
+        label: String,
+        value: Double,
+        total: Double,
+        stepPercent: Int = 25,
+        valueDescription: String? = nil,
+        lastAnnouncedBucket: Int?
+    ) -> ProgressAnnouncementResolution {
+        let cleanLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanLabel.isEmpty else {
+            return ProgressAnnouncementResolution(
+                announcement: nil,
+                nextBucket: lastAnnouncedBucket
+            )
+        }
+
+        let nonEmptyValue: String? = valueDescription
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let hasValidTotal = total.isFinite && total > 0
+        guard hasValidTotal else {
+            if lastAnnouncedBucket == nil {
+                let spoken = nonEmptyValue.map { "\(cleanLabel), \($0)" } ?? cleanLabel
+                return ProgressAnnouncementResolution(announcement: spoken, nextBucket: 0)
+            }
+            return ProgressAnnouncementResolution(
+                announcement: nil,
+                nextBucket: lastAnnouncedBucket
+            )
+        }
+
+        let percent = determinateProgressPercent(value: value, total: total)
+        let safeStep = max(stepPercent, 1)
+        let bucket: Int
+        if percent >= 100 {
+            bucket = 100
+        } else {
+            bucket = (percent / safeStep) * safeStep
+        }
+
+        if let previous = lastAnnouncedBucket, bucket <= previous {
+            return ProgressAnnouncementResolution(announcement: nil, nextBucket: previous)
+        }
+
+        let suffix = nonEmptyValue ?? "\(percent)%"
+        return ProgressAnnouncementResolution(
+            announcement: "\(cleanLabel), \(suffix)",
+            nextBucket: bucket
+        )
+    }
+
+    /// Convenience overload for integer step counts (`completed` of `total`).
+    static func resolveProgressAnnouncement(
+        label: String,
+        completed: Int,
+        total: Int,
+        stepPercent: Int = 25,
+        valueDescription: String? = nil,
+        lastAnnouncedBucket: Int?
+    ) -> ProgressAnnouncementResolution {
+        resolveProgressAnnouncement(
+            label: label,
+            value: Double(completed),
+            total: Double(total),
+            stepPercent: stepPercent,
+            valueDescription: valueDescription,
+            lastAnnouncedBucket: lastAnnouncedBucket
+        )
     }
 
     /// Entity-qualified accessible name that ALWAYS begins with the
@@ -1154,6 +1258,138 @@ extension AccessibleControlsDefaults {
         }
     }
 
+    /// Centered indeterminate loading state for full-pane or overlay
+    /// loading views (WCAG 2.2 SC 4.1.2, 4.1.3). Hides the decorative
+    /// spinner, styles the message with `.linkpointFont(_:)`, and applies
+    /// `.linkpointLoadingStatus(_:)` so VoiceOver politely announces the
+    /// loading state on appear without moving focus.
+    struct AccessibleLoadingStateView: View {
+        let message: String
+        let font: LinkpointTextStyle
+        let controlSize: ControlSize
+        let spacing: CGFloat
+
+        init(
+            _ message: String,
+            font: LinkpointTextStyle = .subheadline,
+            controlSize: ControlSize = .regular,
+            spacing: CGFloat = 10
+        ) {
+            self.message = message
+            self.font = font
+            self.controlSize = controlSize
+            self.spacing = spacing
+        }
+
+        var body: some View {
+            VStack(spacing: spacing) {
+                ProgressView()
+                    .controlSize(controlSize)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .linkpointFont(font)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .linkpointLoadingStatus(message)
+        }
+    }
+
+    /// Accessible determinate progress bar (WCAG 2.2 SC 4.1.2 G135/G10,
+    /// SC 4.1.3 ARIA22). Exposes an explicit accessible name, formatted
+    /// progress value, and `.updatesFrequently` trait, with optional
+    /// throttled polite live-region announcements (`announce: false` by
+    /// default so high-frequency meters such as audio levels never flood
+    /// VoiceOver speech).
+    struct AccessibleDeterminateProgressView: View {
+        let label: String
+        let value: Double
+        let total: Double
+        let valueText: String?
+        let announce: Bool
+        let announcementStepPercent: Int
+        @State private var lastAnnouncedBucket: Int?
+        @State private var activeAnnouncement: String?
+
+        init(
+            label: String,
+            value: Double,
+            total: Double = 1.0,
+            valueText: String? = nil,
+            announce: Bool = false,
+            announcementStepPercent: Int = 25
+        ) {
+            self.label = label
+            self.value = value
+            self.total = total
+            self.valueText = valueText
+            self.announce = announce
+            self.announcementStepPercent = announcementStepPercent
+        }
+
+        private var safeTotal: Double {
+            total.isFinite && total > 0 ? total : 1.0
+        }
+
+        private var clampedValue: Double {
+            guard value.isFinite else { return 0.0 }
+            return min(max(value, 0.0), safeTotal)
+        }
+
+        private var accessibilityValueText: String {
+            if let valueText {
+                let trimmed = valueText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    return trimmed
+                }
+            }
+            return AccessibleControlsDefaults.formatDeterminateProgressPercent(
+                value: clampedValue,
+                total: safeTotal
+            )
+        }
+
+        private func updateAnnouncementIfNeeded() {
+            guard announce else { return }
+            let resolution = AccessibleControlsDefaults.resolveProgressAnnouncement(
+                label: label,
+                value: clampedValue,
+                total: safeTotal,
+                stepPercent: announcementStepPercent,
+                valueDescription: valueText,
+                lastAnnouncedBucket: lastAnnouncedBucket
+            )
+            lastAnnouncedBucket = resolution.nextBucket
+            if let next = resolution.announcement {
+                activeAnnouncement = next
+            }
+        }
+
+        @ViewBuilder
+        var body: some View {
+            let progressBar = ProgressView(value: clampedValue, total: safeTotal)
+                .accessibilityLabel(label)
+                .accessibilityValue(accessibilityValueText)
+                .accessibilityAddTraits(.updatesFrequently)
+
+            if announce {
+                progressBar
+                    .onAppear {
+                        updateAnnouncementIfNeeded()
+                    }
+                    .onChange(of: clampedValue) { _, _ in
+                        updateAnnouncementIfNeeded()
+                    }
+                    .onChange(of: safeTotal) { _, _ in
+                        updateAnnouncementIfNeeded()
+                    }
+                    .linkpointPoliteStatus(activeAnnouncement)
+            } else {
+                progressBar
+            }
+        }
+    }
+
 #endif
 
 #if canImport(SwiftUI)
@@ -1827,6 +2063,258 @@ extension AccessibleControlsDefaults {
                     .accessibilityLabel(resolvedAccessibilityLabel)
                     .accessibilityValue(formattedValue)
                     .optionalAccessibilityHint(resolvedAccessibilityHint)
+                    .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+            }
+        }
+    }
+
+    // MARK: - Accessible labeled text & secure fields (WCAG 2.2 SC 3.3.2, 1.3.1, 4.1.2, 2.5.3)
+
+    private enum AccessibleFieldText {
+        case string(String)
+        case localized(LocalizedStringKey)
+
+        var textView: Text {
+            switch self {
+            case .string(let value):
+                Text(value)
+            case .localized(let key):
+                Text(key)
+            }
+        }
+    }
+
+    private extension View {
+        @ViewBuilder
+        func accessibleFieldLabel(_ label: AccessibleFieldText) -> some View {
+            switch label {
+            case .string(let value):
+                self.accessibilityLabel(value)
+            case .localized(let key):
+                self.accessibilityLabel(key)
+            }
+        }
+    }
+
+    /// Generic container rendering a persistent visible caption label directly
+    /// above an input control so field context never disappears once text is
+    /// entered (WCAG 2.2 SC 3.3.2 G131/G162, SC 1.3.1, SC 4.1.2, SC 2.5.3 G208).
+    /// The decorative visible label is hidden from VoiceOver and an explicit
+    /// accessibility label plus 44pt minimum touch-target height are attached
+    /// to the input control so each field remains a single VoiceOver focus stop.
+    struct AccessibleLabeledField<Content: View>: View {
+        private let label: AccessibleFieldText
+        private let accessibilityLabelText: AccessibleFieldText
+        private let accessibilityHintText: String?
+        private let accessibilityIdentifierText: String?
+        private let minHeight: CGFloat
+        private let content: Content
+
+        init(
+            _ label: String,
+            accessibilityLabel: String? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            @ViewBuilder content: () -> Content
+        ) {
+            self.label = .string(label)
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                self.accessibilityLabelText = .string(accessibilityLabel)
+            } else {
+                self.accessibilityLabelText = .string(label)
+            }
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.content = content()
+        }
+
+        init(
+            _ label: LocalizedStringKey,
+            accessibilityLabel: LocalizedStringKey? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            @ViewBuilder content: () -> Content
+        ) {
+            self.label = .localized(label)
+            self.accessibilityLabelText = .localized(accessibilityLabel ?? label)
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.content = content()
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                label.textView
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                content
+                    .frame(minHeight: minHeight)
+                    .accessibleFieldLabel(accessibilityLabelText)
+                    .optionalAccessibilityHint(accessibilityHintText)
+                    .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+            }
+        }
+    }
+
+    /// Convenience labeled `TextField` that displays a persistent visible caption
+    /// above the input control, enforces the 44pt minimum hit-target height, and
+    /// attaches matching programmatic accessibility metadata.
+    struct AccessibleLabeledTextField: View {
+        private let label: AccessibleFieldText
+        private let prompt: AccessibleFieldText
+        @Binding private var text: String
+        private let axis: Axis
+        private let accessibilityLabelText: AccessibleFieldText
+        private let accessibilityHintText: String?
+        private let accessibilityIdentifierText: String?
+        private let minHeight: CGFloat
+
+        init(
+            _ label: String,
+            text: Binding<String>,
+            prompt: String? = nil,
+            axis: Axis = .horizontal,
+            accessibilityLabel: String? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .string(label)
+            self.prompt = .string(prompt ?? label)
+            self._text = text
+            self.axis = axis
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                self.accessibilityLabelText = .string(accessibilityLabel)
+            } else {
+                self.accessibilityLabelText = .string(label)
+            }
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        init(
+            _ label: LocalizedStringKey,
+            text: Binding<String>,
+            prompt: LocalizedStringKey? = nil,
+            axis: Axis = .horizontal,
+            accessibilityLabel: LocalizedStringKey? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .localized(label)
+            self.prompt = .localized(prompt ?? label)
+            self._text = text
+            self.axis = axis
+            self.accessibilityLabelText = .localized(accessibilityLabel ?? label)
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        @ViewBuilder
+        private var textFieldControl: some View {
+            switch prompt {
+            case .string(let promptText):
+                TextField(promptText, text: $text, axis: axis)
+            case .localized(let promptKey):
+                TextField(promptKey, text: $text, axis: axis)
+            }
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                label.textView
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                textFieldControl
+                    .frame(minHeight: minHeight)
+                    .accessibleFieldLabel(accessibilityLabelText)
+                    .optionalAccessibilityHint(accessibilityHintText)
+                    .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+            }
+        }
+    }
+
+    /// Convenience labeled `SecureField` that displays a persistent visible caption
+    /// above the secure input control, enforces the 44pt minimum hit-target height,
+    /// and attaches matching programmatic accessibility metadata.
+    struct AccessibleLabeledSecureField: View {
+        private let label: AccessibleFieldText
+        private let prompt: AccessibleFieldText
+        @Binding private var text: String
+        private let accessibilityLabelText: AccessibleFieldText
+        private let accessibilityHintText: String?
+        private let accessibilityIdentifierText: String?
+        private let minHeight: CGFloat
+
+        init(
+            _ label: String,
+            text: Binding<String>,
+            prompt: String? = nil,
+            accessibilityLabel: String? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .string(label)
+            self.prompt = .string(prompt ?? label)
+            self._text = text
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                self.accessibilityLabelText = .string(accessibilityLabel)
+            } else {
+                self.accessibilityLabelText = .string(label)
+            }
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        init(
+            _ label: LocalizedStringKey,
+            text: Binding<String>,
+            prompt: LocalizedStringKey? = nil,
+            accessibilityLabel: LocalizedStringKey? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .localized(label)
+            self.prompt = .localized(prompt ?? label)
+            self._text = text
+            self.accessibilityLabelText = .localized(accessibilityLabel ?? label)
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        @ViewBuilder
+        private var secureFieldControl: some View {
+            switch prompt {
+            case .string(let promptText):
+                SecureField(promptText, text: $text)
+            case .localized(let promptKey):
+                SecureField(promptKey, text: $text)
+            }
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                label.textView
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                secureFieldControl
+                    .frame(minHeight: minHeight)
+                    .accessibleFieldLabel(accessibilityLabelText)
+                    .optionalAccessibilityHint(accessibilityHintText)
                     .optionalAccessibilityIdentifier(accessibilityIdentifierText)
             }
         }

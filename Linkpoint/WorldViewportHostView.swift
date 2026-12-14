@@ -24,8 +24,14 @@ final class WorldViewportHostController: ObservableObject {
     @Published var cockpit = WorldCockpitState()
     @Published var bottomEnd = WorldBottomEndState()
     @Published var eepSession = EepEditorSessionState()
-    @Published var selectedPick: WorldPickResult?
+    @Published var selectedPick: WorldPickResult? {
+        didSet {
+            cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
+        }
+    }
+
     @Published var initErrorMessage: String?
+    @Published private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
     private(set) var engine: (any WorldRenderEngine)?
     private(set) var focusController: WorldInputFocusController?
@@ -42,6 +48,26 @@ final class WorldViewportHostController: ObservableObject {
             || isSnapshotPreviewPresented
     }
 
+    func retryAttachment(
+        renderingStore: RenderingSettingsStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        commerceStore: CommerceInventoryStore,
+        aoStore: ClientAoStore,
+        aoAdapter: ClientAoSessionAdapter
+    ) {
+        lifecycleState.resetForRetry()
+        initErrorMessage = nil
+        attachIfNeeded(
+            renderingStore: renderingStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            commerceStore: commerceStore,
+            aoStore: aoStore,
+            aoAdapter: aoAdapter
+        )
+    }
+
     func attachIfNeeded(
         renderingStore: RenderingSettingsStore,
         teleportStore: TeleportStore,
@@ -50,7 +76,7 @@ final class WorldViewportHostController: ObservableObject {
         aoStore: ClientAoStore,
         aoAdapter: ClientAoSessionAdapter
     ) {
-        if boundRenderingStore === renderingStore && (engine != nil || initErrorMessage != nil) {
+        if boundRenderingStore === renderingStore && lifecycleState.isResolved {
             boundTeleportStore = teleportStore
             boundLifecycleStore = lifecycleStore
             boundCommerceStore = commerceStore
@@ -100,9 +126,11 @@ final class WorldViewportHostController: ObservableObject {
                         createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
                         resolvedStatus = fallbackStatus
                     } catch {
+                        let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                         renderingStore.updateRenderBackendStatus(fallbackStatus)
                         self.engine = nil
-                        self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                        self.initErrorMessage = reason
+                        self.lifecycleState.markFailed(reason)
                         return
                     }
                 }
@@ -116,9 +144,11 @@ final class WorldViewportHostController: ObservableObject {
                         capability: capability,
                         error: error
                     )
+                    let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                     renderingStore.updateRenderBackendStatus(fallbackStatus)
                     self.engine = nil
-                    self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                    self.initErrorMessage = reason
+                    self.lifecycleState.markFailed(reason)
                     return
                 }
             }
@@ -132,9 +162,11 @@ final class WorldViewportHostController: ObservableObject {
                     capability: capability,
                     error: error
                 )
+                let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                 renderingStore.updateRenderBackendStatus(fallbackStatus)
                 self.engine = nil
-                self.initErrorMessage = fallbackStatus.fallbackReason ?? error.localizedDescription
+                self.initErrorMessage = reason
+                self.lifecycleState.markFailed(reason)
                 return
             }
         #endif
@@ -162,6 +194,7 @@ final class WorldViewportHostController: ObservableObject {
 
         self.engine = createdEngine
         self.initErrorMessage = nil
+        self.lifecycleState.markReady()
 
         renderingStore.updateRenderBackendStatus(resolvedStatus)
         renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
@@ -197,6 +230,8 @@ final class WorldViewportHostController: ObservableObject {
 
         engine?.tearDown()
         engine = nil
+        initErrorMessage = nil
+        lifecycleState.resetForRetry()
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
@@ -237,7 +272,7 @@ final class WorldViewportHostController: ObservableObject {
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
-        cockpit.buildStudioAvailable = true
+        cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
@@ -341,6 +376,8 @@ struct WorldViewportHostView: View {
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+    @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
     #if os(visionOS)
         @Environment(\.openImmersiveSpace) private var openImmersiveSpace
         @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
@@ -352,6 +389,8 @@ struct WorldViewportHostView: View {
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingDiagnosticsSheet = false
+    @State private var showingGraphicsSettingsSheet = false
+    @State private var showingAreaSearchSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     #if canImport(UIKit)
@@ -361,8 +400,9 @@ struct WorldViewportHostView: View {
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #endif
 
-    var onOpenGraphicsSettings: () -> Void = {}
+    var onOpenGraphicsSettings: (() -> Void)?
     var onOpenVoiceControls: (() -> Void)?
+    var onOpenAreaSearch: (() -> Void)?
     var onZenModeChanged: ((Bool) -> Void)?
     var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
@@ -388,13 +428,16 @@ struct WorldViewportHostView: View {
             )
             syncEepConnectionState()
             onZenModeChanged?(controller.cockpit.zenMode)
+            onWorldZenModeChanged?(controller.cockpit.zenMode)
         }
         .onDisappear {
             onZenModeChanged?(false)
+            onWorldZenModeChanged?(false)
             controller.detach()
         }
         .onChange(of: controller.cockpit.zenMode) { _, isZen in
             onZenModeChanged?(isZen)
+            onWorldZenModeChanged?(isZen)
         }
         .onChange(of: lifecycleStore.state) { _, _ in
             syncEepConnectionState()
@@ -459,6 +502,13 @@ struct WorldViewportHostView: View {
         .sheet(isPresented: $showingDiagnosticsSheet) {
             DiagnosticsSummaryView(regionName: activeRegionName)
         }
+        .sheet(isPresented: $showingGraphicsSettingsSheet) {
+            GraphicsSettingsView()
+        }
+        .sheet(isPresented: $showingAreaSearchSheet) {
+            DockedAreaSearchPanelHost()
+                .linkpointScreenSurface()
+        }
         .sheet(item: $buildStudioTarget) { target in
             BuildStudioSheetView(target: target)
         }
@@ -508,51 +558,54 @@ struct WorldViewportHostView: View {
         )
     }
 
+    private func openGraphicsSettings() {
+        if let onOpenGraphicsSettings {
+            onOpenGraphicsSettings()
+        } else {
+            showingGraphicsSettingsSheet = true
+        }
+    }
+
     @ViewBuilder
     private var viewportLayer: some View {
-        if let engine = controller.engine, let focus = controller.focusController {
-            MetalWorldViewportRepresentable(
-                engine: engine,
-                focusController: focus,
-                onPickResult: { pick in
-                    if controller.cockpit.quickTouchEnabled, let pick {
+        switch controller.lifecycleState {
+        case .ready:
+            if let engine = controller.engine, let focus = controller.focusController {
+                MetalWorldViewportRepresentable(
+                    engine: engine,
+                    focusController: focus,
+                    onPickResult: { pick in
+                        if controller.cockpit.quickTouchEnabled, let pick {
+                            commerceInventoryStore.touchObject(
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
+                            )
+                        } else {
+                            controller.handlePick(pick)
+                        }
+                    },
+                    onActivateHudPrim: { localId in
                         commerceInventoryStore.touchObject(
-                            localId: pick.localId,
-                            face: pick.face,
-                            uv: (pick.uv.x, pick.uv.y),
-                            st: (pick.st.x, pick.st.y)
+                            localId: localId,
+                            face: 0,
+                            uv: (0.5, 0.5),
+                            st: (0.5, 0.5)
                         )
-                    } else {
-                        controller.handlePick(pick)
                     }
-                },
-                onActivateHudPrim: { localId in
-                    commerceInventoryStore.touchObject(
-                        localId: localId,
-                        face: 0,
-                        uv: (0.5, 0.5),
-                        st: (0.5, 0.5)
-                    )
+                )
+                .ignoresSafeArea()
+                .background {
+                    snapshotCaptureBackground
                 }
-            )
-            .ignoresSafeArea()
-            .background {
-                snapshotCaptureBackground
+            } else {
+                initializingViewportFallback
             }
-        } else {
-            ZStack {
-                Color.black
-                VStack(spacing: 8) {
-                    Image(systemName: "cube.transparent")
-                        .linkpointFont(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text(controller.initErrorMessage ?? "Initializing Metal 3D viewport…")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
-            }
+        case .initializing:
+            initializingViewportFallback
+        case .failed(let reason):
+            failedViewportFallback(reason: reason)
         }
     }
 
@@ -563,6 +616,72 @@ struct WorldViewportHostView: View {
         #else
             EmptyView()
         #endif
+    }
+
+    private var initializingViewportFallback: some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView()
+                    .tint(.white)
+                    .accessibilityIdentifier("world_viewport_initializing_progress")
+                Text("Initializing Metal 3D viewport…")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityIdentifier("world_viewport_initializing")
+    }
+
+    private func failedViewportFallback(reason: String) -> some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image(systemName: "cube.transparent")
+                    .linkpointFont(.largeTitle)
+                    .foregroundStyle(.secondary)
+                Text("3D Viewport Unavailable")
+                    .linkpointFont(.headline)
+                    .foregroundStyle(.primary)
+                Text(reason)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("world_viewport_error_reason")
+                HStack(spacing: 12) {
+                    Button("Retry") {
+                        controller.retryAttachment(
+                            renderingStore: renderingSettingsStore,
+                            teleportStore: teleportStore,
+                            lifecycleStore: lifecycleStore,
+                            commerceStore: commerceInventoryStore,
+                            aoStore: clientAoStore,
+                            aoAdapter: clientAoAdapter
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("world_viewport_retry_button")
+
+                    Button("Open Graphics Settings") {
+                        openGraphicsSettings()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("world_viewport_open_graphics_settings_button")
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 24)
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityIdentifier("world_viewport_failed")
     }
 
     @ViewBuilder
@@ -618,6 +737,7 @@ struct WorldViewportHostView: View {
                             aoAdapter: clientAoAdapter,
                             isPickOpen: controller.selectedPick != nil,
                             bottomClearance: bottomClearance,
+                            supportedItems: WorldToolsMenu.hostSupportedItems,
                             onSelectToolItem: handleToolsMenuItem,
                             onCycleCameraMode: {
                                 controller.engine?.cycleCameraMode()
@@ -655,16 +775,39 @@ struct WorldViewportHostView: View {
                                 let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
                                 controller.eepSession.failGridApply(
                                     scope: scope,
-                                    message: "\(scopeLabel) grid write is not yet connected in the session bridge; your local preview remains active."
+                                    message: "\(scopeLabel) apply is unavailable in this build. Local preview and saved presets remain active."
                                 )
                             },
                             onSaveAsset: { draftSnapshot in
-                                let resolvedName = draftSnapshot.assetName.isEmpty
-                                    ? "Linkpoint EEP"
-                                    : draftSnapshot.assetName
-                                controller.eepSession.errorMessage = nil
-                                controller.eepSession.statusMessage =
-                                    "Prepared \(draftSnapshot.saveTarget.label) asset \"\(resolvedName)\""
+                                do {
+                                    let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                                    controller.eepSession.errorMessage = nil
+                                    controller.eepSession.statusMessage =
+                                        "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                                } catch {
+                                    controller.eepSession.statusMessage = nil
+                                    controller.eepSession.errorMessage =
+                                        "Could not save preset locally: \(error.localizedDescription)"
+                                }
+                            },
+                            savedPresets: renderingSettingsStore.eepPresets,
+                            onApplyPreset: { preset in
+                                _ = renderingSettingsStore.applyEepPreset(
+                                    preset,
+                                    to: &controller.eepSession
+                                )
+                            },
+                            onDeletePreset: { preset in
+                                do {
+                                    let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                                    controller.eepSession.errorMessage = nil
+                                    controller.eepSession.statusMessage =
+                                        "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                                } catch {
+                                    controller.eepSession.statusMessage = nil
+                                    controller.eepSession.errorMessage =
+                                        "Could not delete preset: \(error.localizedDescription)"
+                                }
                             }
                         )
                     }
@@ -773,20 +916,22 @@ struct WorldViewportHostView: View {
         case .inspect3D:
             showingDiagnosticsSheet = true
         case .buildStudio:
-            if let pick = controller.selectedPick {
+            if let pick = controller.selectedPick, pick.localId > 0 {
                 buildStudioTarget = BuildStudioTarget(
                     localId: pick.localId,
                     label: pick.label,
                     initialFaceIndex: pick.face
                 )
-            } else {
-                buildStudioTarget = BuildStudioTarget(
-                    localId: 0,
-                    label: "Selected Object",
-                    initialFaceIndex: -1
-                )
             }
-        case .search, .quickTouch, .rlva:
+        case .search:
+            if let onOpenAreaSearch {
+                onOpenAreaSearch()
+            } else if let openWorldAreaSearch {
+                openWorldAreaSearch()
+            } else {
+                showingAreaSearchSheet = true
+            }
+        case .quickTouch, .rlva:
             break
         }
     }
@@ -889,7 +1034,7 @@ struct WorldViewportHostView: View {
                     .accessibilityIdentifier("render_fallback_dismiss_button")
                 Button("Open Graphics Settings") {
                     renderingSettingsStore.dismissRenderFallbackNotice()
-                    onOpenGraphicsSettings()
+                    openGraphicsSettings()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

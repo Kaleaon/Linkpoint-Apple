@@ -1866,6 +1866,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             onCoupledAvatarYawChanged?(avatarYaw)
         }
 
+        // Connected live sessions keep own-avatar position server-echo-only
+        // (`syncLiveScene` updates `avatarPosition` from simulator object
+        // updates); only offline preview steps `avatarPosition` locally
+        // (docs/MOTION-INTERPOLATION-IOS.md §3, T20).
+        guard !hasLiveSceneSnapshot else { return }
+
         let moveSpeedMps: Float = locomotion.isRunning ? 5.2 : 3.2
         if locomotion.forward != 0 || locomotion.strafe != 0 {
             let fwd = SIMD3<Float>(cos(avatarYaw), sin(avatarYaw), 0)
@@ -1915,9 +1921,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hasLiveSceneSnapshot = true
             scenePrims = snapshot.prims
             primsUpdated = true
-        } else if !snapshot.prims.isEmpty {
-            scenePrims = snapshot.prims
-            primsUpdated = true
+        } else {
+            hasLiveSceneSnapshot = false
+            if !snapshot.prims.isEmpty {
+                scenePrims = snapshot.prims
+                primsUpdated = true
+            }
         }
         lastSyncedSceneVersion = snapshot.sceneVersion
         hudLayout.wornHuds = snapshot.wornHuds

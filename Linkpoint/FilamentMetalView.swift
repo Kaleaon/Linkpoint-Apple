@@ -520,7 +520,7 @@ struct FilamentWorldViewportView: View {
                 .accessibilityLabel("3D World Viewport (\(renderingSettingsStore.renderBackendStatus.activeBackend.label))")
             #else
                 WorldViewportHostView(
-                    onOpenGraphicsSettings: onOpenGraphicsSettings ?? {}
+                    onOpenGraphicsSettings: onOpenGraphicsSettings
                 )
                 .id(renderingSettingsStore.renderBackend)
                 .accessibilityIdentifier("filament_metal_world_viewport")
