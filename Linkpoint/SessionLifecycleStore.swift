@@ -49,6 +49,31 @@ struct DisconnectedSession: Equatable {
     let needsPassword: Bool
     let needsMfa: Bool
     let errorMessage: String?
+    let isAutoReconnecting: Bool
+    let reconnectingStatusText: String?
+    let reconnectingAttempt: Int
+
+    init(
+        session: ConnectedSession,
+        reasonKey: String?,
+        isReconnecting: Bool,
+        needsPassword: Bool,
+        needsMfa: Bool,
+        errorMessage: String?,
+        isAutoReconnecting: Bool = false,
+        reconnectingStatusText: String? = nil,
+        reconnectingAttempt: Int = 0
+    ) {
+        self.session = session
+        self.reasonKey = reasonKey
+        self.isReconnecting = isReconnecting
+        self.needsPassword = needsPassword
+        self.needsMfa = needsMfa
+        self.errorMessage = errorMessage
+        self.isAutoReconnecting = isAutoReconnecting
+        self.reconnectingStatusText = reconnectingStatusText
+        self.reconnectingAttempt = reconnectingAttempt
+    }
 }
 
 /// What the connected screen needs from a LoginResult.
@@ -513,6 +538,19 @@ final class SessionLifecycleStore {
         isAutoReconnecting = active
         reconnectingStatusText = statusText
         reconnectingAttempt = attempt
+        if case .disconnected(let current) = state {
+            state = .disconnected(DisconnectedSession(
+                session: current.session,
+                reasonKey: current.reasonKey,
+                isReconnecting: active ? current.isReconnecting : false,
+                needsPassword: current.needsPassword,
+                needsMfa: current.needsMfa,
+                errorMessage: current.errorMessage,
+                isAutoReconnecting: active,
+                reconnectingStatusText: active ? statusText : nil,
+                reconnectingAttempt: active ? attempt : 0
+            ))
+        }
     }
 
     // MARK: - SLurl Deep Links

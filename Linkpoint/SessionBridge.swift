@@ -93,20 +93,22 @@ final class SessionBridge {
     /// Wave 3: seed-capability gone supervisor and monotonic circuit ping tracker.
     private var seedGoneSupervisor = SeedGoneSupervisor()
     private var circuitPingTracker = MonotonicCircuitPingPolicy.PingScheduler(now: 0)
-    /// Tracks the finite iOS background task grace window and
-    /// foreground health checks (no UIBackgroundModes required).
-    private var backgroundTaskTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
     #if canImport(UIKit)
-        /// Separate UIBackgroundTaskIdentifier owned by `backgroundController`.
+        /// Single UIBackgroundTaskIdentifier owned by `backgroundController`.
         private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     #endif
-    /// Background session policy controller (gap G-426-3: finite grace window,
-    /// local notifications, and memory-only deferred auto-relogin).
+    /// Background session policy controller (unified finite grace window,
+    /// foreground health checks, local notifications, and memory-only deferred
+    /// auto-relogin).
     private lazy var backgroundController: BackgroundSessionLifecycleController = makeBackgroundController()
     /// RAM-only reconnect parameters for the active session. Never
     /// persisted to UserDefaults, Keychain, or disk; cleared on
     /// explicit logout, fatal auth failure, or process termination.
     private var reconnectContext: BackgroundGraceReconnectPolicy.InMemoryReconnectContext?
+    /// Tracks whether the latest in-place auto-relogin attempt failed transiently
+    /// or hit a fatal auth error while keeping `lifecycleStore.state` mounted in `.disconnected`.
+    private var lastAutoReloginAttemptFailed = false
+    private var lastAutoReloginFatalAuth = false
     /// Delayed post-foreground watchdog health re-check task.
     private var foregroundWatchdogTask: Task<Void, Never>?
     /// Cached latest `session.state`, `session.voice.state`, `session.voice.failure`,
@@ -1345,6 +1347,9 @@ final class SessionBridge {
     /// state using the RAM-only in-memory credential when available.
     func reconnectSession(password: String? = nil, mfaToken: String = "") {
         guard case .disconnected(let disconnected) = lifecycleStore.state, !disconnected.isReconnecting else { return }
+        backgroundController.cancelAutoRelogin()
+        lastAutoReloginAttemptFailed = false
+        lastAutoReloginFatalAuth = false
         guard var context = reconnectContext else {
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
@@ -1432,6 +1437,9 @@ final class SessionBridge {
                         message: failure.message,
                         context: &self.reconnectContext
                     )
+                    if outcome.clearedPassword {
+                        self.backgroundController.handleFatalAuthFailure()
+                    }
                     self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
                         session: disconnected.session,
                         reasonKey: disconnected.reasonKey,
@@ -1574,19 +1582,26 @@ final class SessionBridge {
                     self.clearCoreCaches()
                     self.voiceStore.resetForLogout()
                     if let disconnected = reconnectingFrom {
+                        self.lastAutoReloginAttemptFailed = true
+                        let autoActive = self.backgroundController.isAutoReconnecting
                         self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
                             session: disconnected.session,
                             reasonKey: disconnected.reasonKey,
                             isReconnecting: false,
                             needsPassword: !(self.reconnectContext?.hasPassword ?? false),
                             needsMfa: false,
-                            errorMessage: "Could not connect: \(error.localizedDescription)"
+                            errorMessage: "Could not connect: \(error.localizedDescription)",
+                            isAutoReconnecting: autoActive,
+                            reconnectingStatusText: autoActive ? self.backgroundController.reconnectingStatusText : nil,
+                            reconnectingAttempt: autoActive ? self.backgroundController.reconnectingAttempt : 0
                         )))
                     } else {
                         self.reconnectContext = nil
                         self.lifecycleStore.updateState(.failed(message: "Could not connect: \(error.localizedDescription)"))
                     }
                 } else {
+                    self.lastAutoReloginAttemptFailed = false
+                    self.lastAutoReloginFatalAuth = false
                     self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
                         gridKey: grid.key,
                         avatarName: name,
@@ -2241,23 +2256,17 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
-            backgroundController.handleSceneActivityChanged(.background)
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
-                if case .connected = lifecycleStore.state, session != nil, lifecycleStore.backgroundSessionSettings.keepConnection {
-                    beginSessionBackgroundTask()
-                }
             }
+            backgroundController.handleSceneActivityChanged(
+                .background,
+                allowBackgroundGraceTask: !hasActiveVoiceCall
+            )
         case .active:
             isSceneInBackground = false
             renderingSettingsStore.backgroundCacheEngine?.resume()
-            let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
-            #if canImport(UIKit)
-                if let taskId = snapshot.taskIdToEnd {
-                    UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
-                }
-            #endif
-            backgroundController.handleSceneActivityChanged(.active)
+            let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
             if case .connected(let connectedSession) = lifecycleStore.state {
                 evaluateForegroundSessionHealth(
                     connectedSession: connectedSession,
@@ -2265,6 +2274,7 @@ final class SessionBridge {
                     didExpire: snapshot.didExpire
                 )
             }
+            backgroundController.handleSceneActivityChanged(.active)
             lifecycleCoordinator.handleScenePhase(.active)
             if session != nil, let rejoinTarget = voiceCoordinator.consumeForegroundRejoinTarget() {
                 switch rejoinTarget {
@@ -2306,31 +2316,29 @@ final class SessionBridge {
             },
             isNeedsMfa: { [weak self] in
                 guard let self else { return false }
-                if case .needsMfa = self.lifecycleStore.state { return true }
-                return false
+                switch self.lifecycleStore.state {
+                case .needsMfa:
+                    return true
+                case .disconnected(let disconnected):
+                    return disconnected.needsMfa
+                default:
+                    return false
+                }
             },
             isLoginFailed: { [weak self] in
                 guard let self else { return false }
                 if case .failed = self.lifecycleStore.state { return true }
-                return false
+                return self.lastAutoReloginAttemptFailed
+            },
+            isFatalAuthFailure: { [weak self] in
+                self?.lastAutoReloginFatalAuth ?? false
             },
             performRelogin: { [weak self] gridKey, name, secret, request in
-                guard let self else { return }
-                self.flowSubscriptions.cancelAll()
-                self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
-                self.clearCoreCaches()
-                self.session?.voice.engine = nil
-                self.voiceEngine?.releaseFactory()
-                self.voiceEngine = nil
-                self.session = nil
-                self.lifecycleStore.updateState(.idle)
-                self.login(
-                    grid: Self.grid(forKey: gridKey),
+                self?.performAutoRelogin(
+                    gridKey: gridKey,
                     name: name,
-                    password: secret,
-                    start: request.start,
-                    mfaToken: request.mfaToken,
-                    rememberName: self.lifecycleStore.rememberName
+                    secret: secret,
+                    request: request
                 )
             },
             onReloginStateChanged: { [weak self] active, statusText, attempt in
@@ -2342,11 +2350,198 @@ final class SessionBridge {
             },
             onReloginGaveUp: { [weak self] in
                 guard let self else { return }
-                if case .connected = self.lifecycleStore.state { return }
-                if case .needsMfa = self.lifecycleStore.state { return }
-                self.lifecycleStore.updateState(.idle)
+                switch self.lifecycleStore.state {
+                case .connected, .needsMfa:
+                    return
+                case .disconnected(let current):
+                    self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                        session: current.session,
+                        reasonKey: current.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: current.needsPassword || !(self.reconnectContext?.hasPassword ?? false),
+                        needsMfa: current.needsMfa,
+                        errorMessage: current.errorMessage,
+                        isAutoReconnecting: false,
+                        reconnectingStatusText: nil,
+                        reconnectingAttempt: 0
+                    )))
+                default:
+                    self.lifecycleStore.updateState(.idle)
+                }
             }
         )
+    }
+
+    /// Executes one automatic relogin attempt at `request.start` (`"last"`)
+    /// using only the in-memory retained secret while keeping `lifecycleStore.state`
+    /// in `.disconnected(...)` so the connected shell stays mounted.
+    private func performAutoRelogin(
+        gridKey: String,
+        name: String,
+        secret: String,
+        request: BackgroundSessionPolicy.ReloginRequest
+    ) {
+        lastAutoReloginAttemptFailed = false
+        lastAutoReloginFatalAuth = false
+
+        guard case .disconnected(let disconnected) = lifecycleStore.state else {
+            flowSubscriptions.cancelAll()
+            voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+            clearCoreCaches()
+            session?.voice.engine = nil
+            voiceEngine?.releaseFactory()
+            voiceEngine = nil
+            session = nil
+            lifecycleStore.updateState(.idle)
+            login(
+                grid: Self.grid(forKey: gridKey),
+                name: name,
+                password: secret,
+                start: request.start,
+                mfaToken: request.mfaToken,
+                rememberName: lifecycleStore.rememberName
+            )
+            return
+        }
+
+        let grid = Self.grid(forKey: gridKey)
+        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
+            lastAutoReloginAttemptFailed = true
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: !(reconnectContext?.hasPassword ?? false),
+                needsMfa: false,
+                errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting.",
+                isAutoReconnecting: false,
+                reconnectingStatusText: nil,
+                reconnectingAttempt: 0
+            )))
+            backgroundController.cancelAutoRelogin()
+            return
+        }
+
+        foregroundWatchdogTask?.cancel()
+        foregroundWatchdogTask = nil
+        flowSubscriptions.cancelAll()
+        stopVoiceSpatialTick()
+        voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+        clearCoreCaches()
+        session?.voice.engine = nil
+        voiceEngine?.releaseFactory()
+        voiceEngine = nil
+        session = nil
+
+        lifecycleStore.updateState(.disconnected(DisconnectedSession(
+            session: disconnected.session,
+            reasonKey: disconnected.reasonKey,
+            isReconnecting: true,
+            needsPassword: false,
+            needsMfa: false,
+            errorMessage: nil,
+            isAutoReconnecting: true,
+            reconnectingStatusText: backgroundController.reconnectingStatusText,
+            reconnectingAttempt: backgroundController.reconnectingAttempt
+        )))
+
+        let loginRequest = LoginRequest(
+            grid: grid,
+            username: name,
+            password: secret,
+            start: request.start,
+            mfaToken: request.mfaToken,
+            mfaHash: mfaHash(gridKey: grid.key, name: name),
+            deviceId: deviceId,
+            platformVersion: PlatformBridge.platformVersionString,
+            platform: PlatformBridge.platformName
+        )
+        LoginClient.shared.login(http: http, req: loginRequest) { [weak self] result, error in
+            guard let self else { return }
+            Task { @MainActor in
+                guard case .disconnected(let currentDisconnected) = self.lifecycleStore.state else { return }
+                if let result {
+                    self.finishLogin(
+                        grid: grid,
+                        name: name,
+                        start: request.start,
+                        rememberName: self.lifecycleStore.rememberName,
+                        password: secret,
+                        result: result,
+                        reconnectingFrom: currentDisconnected
+                    )
+                } else if let failure = error as? LoginFailure {
+                    if failure.code == "critical_message" {
+                        self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: failure.code,
+                        mfaRequired: failure.mfaRequired,
+                        message: failure.message,
+                        context: &self.reconnectContext
+                    )
+                    self.lastAutoReloginAttemptFailed = true
+                    self.lastAutoReloginFatalAuth = outcome.clearedPassword
+                    let shouldContinueAuto = !outcome.clearedPassword
+                        && !outcome.needsMfa
+                        && self.backgroundController.isAutoReconnecting
+                    self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                        session: currentDisconnected.session,
+                        reasonKey: currentDisconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage,
+                        isAutoReconnecting: shouldContinueAuto,
+                        reconnectingStatusText: shouldContinueAuto ? self.backgroundController.reconnectingStatusText : nil,
+                        reconnectingAttempt: shouldContinueAuto ? self.backgroundController.reconnectingAttempt : 0
+                    )))
+                    if outcome.clearedPassword {
+                        self.backgroundController.handleFatalAuthFailure()
+                    }
+                } else if let error {
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: nil,
+                        mfaRequired: false,
+                        message: "Could not connect: \(error.localizedDescription)",
+                        context: &self.reconnectContext
+                    )
+                    self.lastAutoReloginAttemptFailed = true
+                    let autoActive = self.backgroundController.isAutoReconnecting
+                    self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                        session: currentDisconnected.session,
+                        reasonKey: currentDisconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage,
+                        isAutoReconnecting: autoActive,
+                        reconnectingStatusText: autoActive ? self.backgroundController.reconnectingStatusText : nil,
+                        reconnectingAttempt: autoActive ? self.backgroundController.reconnectingAttempt : 0
+                    )))
+                } else {
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: nil,
+                        mfaRequired: false,
+                        message: "Reconnection failed",
+                        context: &self.reconnectContext
+                    )
+                    self.lastAutoReloginAttemptFailed = true
+                    let autoActive = self.backgroundController.isAutoReconnecting
+                    self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                        session: currentDisconnected.session,
+                        reasonKey: currentDisconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage,
+                        isAutoReconnecting: autoActive,
+                        reconnectingStatusText: autoActive ? self.backgroundController.reconnectingStatusText : nil,
+                        reconnectingAttempt: autoActive ? self.backgroundController.reconnectingAttempt : 0
+                    )))
+                }
+            }
+        }
     }
 
     private func currentCoreBackgroundConnectionState() -> BackgroundSessionPolicy.ConnectionState {
@@ -2363,11 +2558,18 @@ final class SessionBridge {
             }
             if case .connected = lifecycleStore.state { return .connected }
             if case .working = lifecycleStore.state { return .connecting }
+            if case .disconnected(let disconnected) = lifecycleStore.state {
+                return disconnected.isReconnecting ? .connecting : .disconnected
+            }
             return .disconnected
         }
         switch lifecycleStore.state {
-        case .working: return .connecting
-        case .connected, .disconnected, .idle, .failed, .needsMfa: return .disconnected
+        case .working:
+            return .connecting
+        case .disconnected(let disconnected):
+            return disconnected.isReconnecting ? .connecting : .disconnected
+        case .connected, .idle, .failed, .needsMfa:
+            return .disconnected
         }
     }
 
@@ -2375,7 +2577,7 @@ final class SessionBridge {
         #if canImport(UIKit)
             guard backgroundTaskID == .invalid else { return true }
             let id = UIApplication.shared.beginBackgroundTask(
-                withName: "app.linkpoint.viewer.background-grace"
+                withName: BackgroundGraceReconnectPolicy.backgroundTaskName
             ) { [weak self] in
                 Task { @MainActor in
                     self?.backgroundController.handleBackgroundTaskExpired()
@@ -2494,48 +2696,12 @@ final class SessionBridge {
         return true
     }
 
-    private func beginSessionBackgroundTask() {
-        guard backgroundTaskTracker.prepareForBackground(isConnected: true, now: Date()) else { return }
-        #if canImport(UIKit)
-            let taskId = UIApplication.shared.beginBackgroundTask(
-                withName: BackgroundGraceReconnectPolicy.backgroundTaskName
-            ) { [weak self] in
-                Task { @MainActor [weak self] in
-                    self?.handleBackgroundTaskExpiration()
-                }
-            }
-            let rawId = taskId == .invalid
-                ? BackgroundGraceReconnectPolicy.invalidTaskIdentifier
-                : taskId.rawValue
-            if let previousId = backgroundTaskTracker.recordStartedTask(id: rawId) {
-                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: previousId))
-            }
-        #else
-            _ = backgroundTaskTracker.recordStartedTask(id: BackgroundGraceReconnectPolicy.invalidTaskIdentifier)
-        #endif
-    }
-
-    private func handleBackgroundTaskExpiration() {
-        #if canImport(UIKit)
-            if let taskId = backgroundTaskTracker.handleExpiration() {
-                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
-            }
-        #else
-            _ = backgroundTaskTracker.handleExpiration()
-        #endif
-    }
-
     private func clearReconnectContextAndBackgroundTask() {
         reconnectContext = nil
+        lastAutoReloginAttemptFailed = false
+        lastAutoReloginFatalAuth = false
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
-        #if canImport(UIKit)
-            if let taskId = backgroundTaskTracker.resetForLogoutOrTermination() {
-                UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: taskId))
-            }
-        #else
-            _ = backgroundTaskTracker.resetForLogoutOrTermination()
-        #endif
     }
 
     private func evaluateForegroundSessionHealth(
@@ -2589,11 +2755,19 @@ final class SessionBridge {
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
         flowSubscriptions.cancelAll()
+        stopVoiceSpatialTick()
+        voiceCallKitCoordinator.clearForLogoutOrDisconnect()
         clearCoreCaches()
+        session?.voice.engine = nil
+        voiceEngine?.releaseFactory()
+        voiceEngine = nil
+        voiceCoordinator.onDisconnect()
         if let liveSession = session {
             liveSession.logout { _ in }
             session = nil
         }
+        lastAutoReloginAttemptFailed = false
+        lastAutoReloginFatalAuth = false
         lifecycleStore.updateState(.disconnected(DisconnectedSession(
             session: connectedSession,
             reasonKey: reasonKey,
@@ -2602,6 +2776,7 @@ final class SessionBridge {
             needsMfa: false,
             errorMessage: nil
         )))
+        backgroundController.evaluateReloginIfNeeded()
     }
 
     func refreshLiveSessionSurfaces() {
@@ -2621,15 +2796,22 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
-        // 0. ConnectionState StateFlow (feeds foreground health checks with zero `.value_` polling)
+        // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
             session.state,
             as: linkpoint_base.ConnectionState.self,
             in: flowSubscriptions
         ) { [weak self] connectionState in
-            self?.latestCoreConnectionState = connectionState
+            guard let self, self.session === session else { return }
+            self.latestCoreConnectionState = connectionState
             if connectionState == linkpoint_base.ConnectionState.disconnected {
-                self?.lifecycleStore.resetNotificationPresentation()
+                self.lifecycleStore.resetNotificationPresentation()
+                if case .connected(let connectedSession) = self.lifecycleStore.state {
+                    self.transitionToRecoverableDisconnected(
+                        connectedSession: connectedSession,
+                        reasonKey: BackgroundGraceReconnectPolicy.disconnectedBySimulatorKey
+                    )
+                }
             }
         }
 
