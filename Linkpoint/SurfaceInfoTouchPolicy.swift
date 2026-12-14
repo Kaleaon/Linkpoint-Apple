@@ -102,7 +102,8 @@ enum SurfaceInfoTouchPolicy {
             Vec3(
                 x: y * other.z - z * other.y,
                 y: z * other.x - x * other.z,
-                z: x * other.y - y * other.x)
+                z: x * other.y - y * other.x
+            )
         }
 
         static func + (lhs: Vec3, rhs: Vec3) -> Vec3 {
@@ -185,7 +186,8 @@ enum SurfaceInfoTouchPolicy {
         let uv = Vec3(
             x: (cu * cs - cv * sn) * te.repeatU + 0.5 + te.offsetU,
             y: (cu * sn + cv * cs) * te.repeatV + 0.5 + te.offsetV,
-            z: 0)
+            z: 0
+        )
         guard uv.isFinite else { return nil }
         return (uv: uv, st: st)
     }
@@ -196,13 +198,15 @@ enum SurfaceInfoTouchPolicy {
         textureEntry: TextureEntryTransform?, isAvatar: Bool
     ) -> Surface? {
         guard position.isFinite,
-            let pair = uvSt(
-                rawS: 0.5, rawT: 0.5,
-                textureEntry: isAvatar ? nil : textureEntry)
+              let pair = uvSt(
+                  rawS: 0.5, rawT: 0.5,
+                  textureEntry: isAvatar ? nil : textureEntry
+              )
         else { return nil }
         return Surface(
             faceIndex: faceIndex, position: position,
-            uv: pair.uv, st: pair.st)
+            uv: pair.uv, st: pair.st
+        )
     }
 
     // MARK: - Wire codec (little-endian, F32 vectors)
@@ -223,17 +227,18 @@ enum SurfaceInfoTouchPolicy {
     /// Fail closed: exact length, count 1, finite fields.
     static func decode(_ bytes: [UInt8]) -> Surface? {
         guard bytes.count == surfaceInfoSectionBytes,
-            bytes[0] == surfaceInfoCount,
-            let uv = readVec3(bytes, at: uvOffset),
-            let st = readVec3(bytes, at: stOffset),
-            let position = readVec3(bytes, at: positionOffset),
-            let normal = readVec3(bytes, at: normalOffset),
-            let binormal = readVec3(bytes, at: binormalOffset)
+              bytes[0] == surfaceInfoCount,
+              let uv = readVec3(bytes, at: uvOffset),
+              let st = readVec3(bytes, at: stOffset),
+              let position = readVec3(bytes, at: positionOffset),
+              let normal = readVec3(bytes, at: normalOffset),
+              let binormal = readVec3(bytes, at: binormalOffset)
         else { return nil }
         let rawFace = readUInt32(bytes, at: faceIndexOffset)
         let surface = Surface(
             faceIndex: Int32(bitPattern: rawFace), position: position,
-            uv: uv, st: st, normal: normal, binormal: binormal)
+            uv: uv, st: st, normal: normal, binormal: binormal
+        )
         return surface.isFinite ? surface : nil
     }
 
@@ -261,7 +266,8 @@ enum SurfaceInfoTouchPolicy {
         let value = Vec3(
             x: Double(Float(bitPattern: readUInt32(bytes, at: offset))),
             y: Double(Float(bitPattern: readUInt32(bytes, at: offset + 4))),
-            z: Double(Float(bitPattern: readUInt32(bytes, at: offset + 8))))
+            z: Double(Float(bitPattern: readUInt32(bytes, at: offset + 8)))
+        )
         return value.isFinite ? value : nil
     }
 
@@ -289,7 +295,8 @@ enum SurfaceInfoTouchPolicy {
 
         static let zero = Frame(
             normal: .zero, binormal: .zero,
-            normalSource: .zero, binormalSource: .zero)
+            normalSource: .zero, binormalSource: .zero
+        )
     }
 
     struct UVCoord: Equatable {
@@ -308,9 +315,9 @@ enum SurfaceInfoTouchPolicy {
     ) -> Frame {
         let (w0, bu, bv) = barycentric
         guard positions.count == 3,
-            positions.allSatisfy({ $0.isFinite }),
-            w0.isFinite, bu.isFinite, bv.isFinite,
-            scale.isFinite, scale.x != 0, scale.y != 0, scale.z != 0
+              positions.allSatisfy({ $0.isFinite }),
+              w0.isFinite, bu.isFinite, bv.isFinite,
+              scale.isFinite, scale.x != 0, scale.y != 0, scale.z != 0
         else { return .zero }
 
         func scaled(_ v: Vec3) -> Vec3 {
@@ -322,15 +329,15 @@ enum SurfaceInfoTouchPolicy {
         var normal = Vec3.zero
         var normalSource = NormalSource.zero
         if let normals = vertexNormals, normals.count == 3,
-            normals.allSatisfy({ $0.isFinite })
-        {
+           normals.allSatisfy({ $0.isFinite }) {
             let interp = Vec3(
                 x: (w0 * normals[0].x + bu * normals[1].x
                     + bv * normals[2].x) / scale.x,
                 y: (w0 * normals[0].y + bu * normals[1].y
                     + bv * normals[2].y) / scale.y,
                 z: (w0 * normals[0].z + bu * normals[1].z
-                    + bv * normals[2].z) / scale.z)
+                    + bv * normals[2].z) / scale.z
+            )
             normal = interp.normalized()
             if normal != .zero { normalSource = .vertexInterpolated }
         }
@@ -343,8 +350,7 @@ enum SurfaceInfoTouchPolicy {
         var binormal = Vec3.zero
         var binormalSource = BinormalSource.zero
         if let uvs = uvs, uvs.count == 3,
-            uvs.allSatisfy({ $0.u.isFinite && $0.v.isFinite })
-        {
+           uvs.allSatisfy({ $0.u.isFinite && $0.v.isFinite }) {
             let du1 = uvs[1].u - uvs[0].u
             let dv1 = uvs[1].v - uvs[0].v
             let du2 = uvs[2].u - uvs[0].u
@@ -366,7 +372,8 @@ enum SurfaceInfoTouchPolicy {
         }
         return Frame(
             normal: normal, binormal: binormal,
-            normalSource: normalSource, binormalSource: binormalSource)
+            normalSource: normalSource, binormalSource: binormalSource
+        )
     }
 
     /// OBB slab frame, Android's axis table:
@@ -388,7 +395,8 @@ enum SurfaceInfoTouchPolicy {
         guard let pair = pair else { return nil }
         return Frame(
             normal: pair.0, binormal: pair.1,
-            normalSource: .slab, binormalSource: .slab)
+            normalSource: .slab, binormalSource: .slab
+        )
     }
 
     // MARK: - Touch lifecycle (iOS scene parameters)

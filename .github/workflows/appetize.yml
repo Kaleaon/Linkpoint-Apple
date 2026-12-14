@@ -244,6 +244,10 @@ jobs:
         working-directory: Linkpoint-Apple
         run: python3 scripts/check-reachability.py
 
+      - name: Verify policy file reachability
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-policy-reachability.py
+
       - name: Verify Xcode project manifest parity
         working-directory: Linkpoint-Apple
         run: python3 scripts/check-pbxproj-manifest.py

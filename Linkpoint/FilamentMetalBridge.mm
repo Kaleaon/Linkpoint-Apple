@@ -351,6 +351,50 @@ static void releaseMallocBuffer(void *buffer, size_t /*size*/, void * /*user*/) 
     [self setViewportWidth:_viewportWidth height:_viewportHeight resolutionScale:resolutionScale];
 }
 
+- (void)configureViewEffectsSsaoQuality:(uint8_t)ssaoQuality
+                       antiAliasingMode:(uint8_t)antiAliasingMode
+                             ssrEnabled:(BOOL)ssrEnabled {
+    if (!self.isAlive || !_view) {
+        return;
+    }
+
+    View::AmbientOcclusionOptions ao{};
+    ao.enabled = ssaoQuality > 0;
+    if (ssaoQuality == 1) {
+        ao.quality = View::QualityLevel::LOW;
+        ao.lowPassFilter = View::QualityLevel::LOW;
+        ao.upsampling = View::QualityLevel::LOW;
+        ao.resolution = 0.5f;
+    } else if (ssaoQuality == 2) {
+        ao.quality = View::QualityLevel::MEDIUM;
+        ao.lowPassFilter = View::QualityLevel::MEDIUM;
+        ao.upsampling = View::QualityLevel::LOW;
+        ao.resolution = 0.5f;
+    } else if (ssaoQuality >= 3) {
+        ao.quality = View::QualityLevel::HIGH;
+        ao.lowPassFilter = View::QualityLevel::HIGH;
+        ao.upsampling = View::QualityLevel::HIGH;
+        ao.resolution = 1.0f;
+    }
+    _view->setAmbientOcclusionOptions(ao);
+
+    // 0 = none, 1 = fxaa, 2 = taa, 3 = msaa_4x
+    _view->setAntiAliasing(antiAliasingMode == 1 ? View::AntiAliasing::FXAA : View::AntiAliasing::NONE);
+
+    View::TemporalAntiAliasingOptions taa{};
+    taa.enabled = (antiAliasingMode == 2);
+    _view->setTemporalAntiAliasingOptions(taa);
+
+    View::MultiSampleAntiAliasingOptions msaa{};
+    msaa.enabled = (antiAliasingMode == 3);
+    msaa.sampleCount = (antiAliasingMode == 3) ? 4 : 1;
+    _view->setMultiSampleAntiAliasingOptions(msaa);
+
+    View::ScreenSpaceReflectionsOptions ssr{};
+    ssr.enabled = ssrEnabled ? true : false;
+    _view->setScreenSpaceReflectionsOptions(ssr);
+}
+
 // MARK: - Camera
 
 - (void)setCameraProjectionFovYDegrees:(double)fovYDegrees
