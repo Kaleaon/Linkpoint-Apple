@@ -658,6 +658,59 @@ final class MovementDispatchTests: XCTestCase {
         XCTAssertTrue(gate.shouldStepOnTap())
     }
 
+    // MARK: - Strafe tapStep & pressed buttons (accessible D-Pad parity)
+
+    func testTapStepStrafeLeftAndRightDispatchWithoutOrbit() {
+        let (feed, sink, loop) = makeLoop()
+        loop.tapStep(.strafe, direction: 1)
+        loop.tick(stepMs: 16)
+        XCTAssertEqual(sink.received.last?.strafe, 1)
+        XCTAssertEqual(sink.received.last?.turn, 0)
+        XCTAssertTrue(feed.orbitCalls.isEmpty)
+
+        loop.tapStep(.strafe, direction: -1)
+        loop.tick(stepMs: 16)
+        XCTAssertEqual(sink.received.last?.strafe, -1)
+        XCTAssertTrue(feed.orbitCalls.isEmpty)
+    }
+
+    func testPressedStrafeButtonsResolveAndCancel() {
+        var pressed = MovementPressedButtons.none
+        pressed.strafeLeft = true
+        XCTAssertEqual(
+            MovementDispatcher.resolve(
+                axes: WorldInputAxes(),
+                pressed: pressed,
+                fly: false, mouselook: false, yaw: 0
+            ).strafe,
+            1
+        )
+
+        pressed.strafeLeft = false
+        pressed.strafeRight = true
+        XCTAssertEqual(
+            MovementDispatcher.resolve(
+                axes: WorldInputAxes(),
+                pressed: pressed,
+                fly: false, mouselook: false, yaw: 0
+            ).strafe,
+            -1
+        )
+
+        // Both held cancel out and fall back to stepStrafe.
+        pressed.strafeLeft = true
+        pressed.strafeRight = true
+        XCTAssertEqual(
+            MovementDispatcher.resolve(
+                axes: WorldInputAxes(),
+                stepStrafe: 1,
+                pressed: pressed,
+                fly: false, mouselook: false, yaw: 0
+            ).strafe,
+            1
+        )
+    }
+
     // MARK: - RenderingSettingsStore Movement Bridge Wiring
 
     func testRenderingSettingsStoreMovementDispatchAndWireStateLifecycle() {

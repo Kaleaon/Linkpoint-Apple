@@ -82,6 +82,8 @@ struct LinkpointRGB: Equatable {
 enum ColorContrast {
     static let wcagAAText = 4.5
     static let wcagAAChrome = 3.0
+    static let wcagAAAText = 7.0
+    static let wcagHighContrastChrome = 4.5
 
     private static func linearize(_ channel: Double) -> Double {
         let c = min(max(channel, 0), 1)
@@ -776,13 +778,41 @@ struct LinkpointExtraColors: Equatable {
 /// (design §7). A layout with `useVoidBackground` forces the pure
 /// black void (bg black, surf 0E0E14, surf2 1A1A24) and dark bar
 /// polarity regardless of palette polarity.
-func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.default) -> LinkpointScheme {
+/// Ensures high-contrast surfaces have enough luminance headroom against the
+/// opposite extreme (`.white` for dark themes, `.black` for light themes) so
+/// 7.0:1 text tokens and 15%-tinted capsules always reach WCAG AAA while
+/// preserving the palette's hue.
+private func highContrastSurface(
+    _ surface: LinkpointRGB,
+    effectiveLight: Bool,
+    headroom: Double
+) -> LinkpointRGB {
+    let extreme: LinkpointRGB = effectiveLight ? .black : .white
+    return ColorContrast.ensureMinContrast(fg: surface, bg: extreme, minRatio: headroom)
+}
+
+func buildLinkpointScheme(
+    palette: PaletteDef,
+    layout: LayoutPack = LayoutPacks.default,
+    highContrast: Bool = false
+) -> LinkpointScheme {
     let forceVoid = layout.useVoidBackground
     let effectiveLight = palette.light && !forceVoid
+    let textMinRatio = highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+    let chromeMinRatio = highContrast ? ColorContrast.wcagHighContrastChrome : ColorContrast.wcagAAChrome
 
-    let rawBg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
-    let rawSurf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
-    let rawSurf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let baseBg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
+    let baseSurf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
+    let baseSurf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let rawBg: LinkpointRGB = highContrast
+        ? highContrastSurface(baseBg, effectiveLight: effectiveLight, headroom: 10.5)
+        : baseBg
+    let rawSurf: LinkpointRGB = highContrast
+        ? highContrastSurface(baseSurf, effectiveLight: effectiveLight, headroom: 10.5)
+        : baseSurf
+    let rawSurf2: LinkpointRGB = highContrast
+        ? highContrastSurface(baseSurf2, effectiveLight: effectiveLight, headroom: 8.0)
+        : baseSurf2
     let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
     let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2]
 
@@ -791,59 +821,71 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
     let rawInk2: LinkpointRGB = (forceVoid && palette.light)
         ? LinkpointRGB(hex: 0xFFC2C9D6) : palette.color("ink2")
 
-    let ink = ColorContrast.ensureMinContrastAgainstBoth(rawInk, bg1: rawBg, bg2: rawSurf)
-    let ink2 = ColorContrast.ensureMinContrastAgainstBoth(rawInk2, bg1: rawBg, bg2: rawSurf)
+    let ink = ColorContrast.ensureMinContrastAgainstBoth(
+        rawInk, bg1: rawBg, bg2: rawSurf, minRatio: textMinRatio
+    )
+    let ink2 = ColorContrast.ensureMinContrastAgainstBoth(
+        rawInk2, bg1: rawBg, bg2: rawSurf, minRatio: textMinRatio
+    )
 
     let pri = ColorContrast.ensureMinContrastAgainstAll(
-        palette.color("pri"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText
+        palette.color("pri"), backgrounds: accentSurfaces, minRatio: textMinRatio
     )
-    let onPri = ColorContrast.bestOnColor(container: pri, preferred: palette.color("onpri"), alternate: ink)
+    let onPri = ColorContrast.bestOnColor(
+        container: pri, preferred: palette.color("onpri"), alternate: ink, minRatio: textMinRatio
+    )
 
     let rawPriC: LinkpointRGB = (forceVoid && palette.light)
         ? ColorContrast.blend(pri, rawBg, fraction: 0.72) : palette.color("priC")
     let onPriC = ColorContrast.bestOnColor(
-        container: rawPriC, preferred: palette.color("onpriC"), alternate: ink
+        container: rawPriC, preferred: palette.color("onpriC"), alternate: ink, minRatio: textMinRatio
     )
 
     let sec = ColorContrast.ensureMinContrastAgainstAll(
-        palette.color("sec"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText
+        palette.color("sec"), backgrounds: accentSurfaces, minRatio: textMinRatio
     )
-    let onSec = ColorContrast.bestOnColor(container: sec, preferred: palette.color("onsec"), alternate: ink)
+    let onSec = ColorContrast.bestOnColor(
+        container: sec, preferred: palette.color("onsec"), alternate: ink, minRatio: textMinRatio
+    )
 
     let secContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(sec, rawSurf, fraction: 0.76)
         : ColorContrast.blend(sec, rawSurf2, fraction: 0.65)
     let onSecContainer = ColorContrast.bestOnColor(
-        container: secContainer, preferred: ink, alternate: rawBg
+        container: secContainer, preferred: ink, alternate: rawBg, minRatio: textMinRatio
     )
 
     let tert = ColorContrast.ensureMinContrastAgainstAll(
-        palette.color("sec2"), backgrounds: accentSurfaces, minRatio: ColorContrast.wcagAAText
+        palette.color("sec2"), backgrounds: accentSurfaces, minRatio: textMinRatio
     )
-    let onTert = ColorContrast.bestOnColor(container: tert, preferred: rawBg, alternate: ink)
+    let onTert = ColorContrast.bestOnColor(
+        container: tert, preferred: rawBg, alternate: ink, minRatio: textMinRatio
+    )
 
     let tertContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(tert, rawSurf, fraction: 0.78)
         : ColorContrast.blend(tert, rawSurf2, fraction: 0.68)
     let onTertContainer = ColorContrast.bestOnColor(
-        container: tertContainer, preferred: ink, alternate: rawBg
+        container: tertContainer, preferred: ink, alternate: rawBg, minRatio: textMinRatio
     )
 
-    let err = ColorContrast.ensureMinContrastAgainstBoth(palette.color("err"), bg1: rawBg, bg2: rawSurf)
+    let err = ColorContrast.ensureMinContrastAgainstBoth(
+        palette.color("err"), bg1: rawBg, bg2: rawSurf, minRatio: textMinRatio
+    )
     let onErr = ColorContrast.bestOnColor(
-        container: err, preferred: effectiveLight ? .white : rawBg, alternate: ink
+        container: err, preferred: effectiveLight ? .white : rawBg, alternate: ink, minRatio: textMinRatio
     )
     let errContainer: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(err, .white, fraction: 0.84)
         : ColorContrast.blend(err, rawBg, fraction: 0.72)
     let onErrContainer = ColorContrast.bestOnColor(
-        container: errContainer, preferred: ink, alternate: err
+        container: errContainer, preferred: ink, alternate: err, minRatio: textMinRatio
     )
 
     let rawOutv: LinkpointRGB = forceVoid
         ? ColorContrast.blend(pri, rawSurf2, fraction: 0.55) : palette.color("outv")
     let outv = ColorContrast.ensureMinContrastAgainstAll(
-        rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: ColorContrast.wcagAAChrome
+        rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: chromeMinRatio
     )
 
     let surfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
@@ -858,10 +900,10 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
 
     let inverseSurface = ink
     let inverseOnSurface = ColorContrast.bestOnColor(
-        container: inverseSurface, preferred: rawBg, alternate: rawSurf
+        container: inverseSurface, preferred: rawBg, alternate: rawSurf, minRatio: textMinRatio
     )
     let inversePrimary = ColorContrast.ensureMinContrast(
-        fg: pri, bg: inverseSurface, minRatio: ColorContrast.wcagAAChrome
+        fg: pri, bg: inverseSurface, minRatio: chromeMinRatio
     )
 
     return LinkpointScheme(
@@ -913,26 +955,40 @@ func buildLinkpointScheme(palette: PaletteDef, layout: LayoutPack = LayoutPacks.
 /// surfaces, not two. The enforcement is sequential, exactly as
 /// Android's `statusToken` does it: `ensureMinContrastAgainstBoth`
 /// over bg/surf first, then `ensureMinContrast` over surf2.
-func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutPacks.default) -> LinkpointExtraColors {
+func buildLinkpointExtraColors(
+    palette: PaletteDef,
+    layout: LayoutPack = LayoutPacks.default,
+    highContrast: Bool = false
+) -> LinkpointExtraColors {
     let forceVoid = layout.useVoidBackground
     let effectiveLight = palette.light && !forceVoid
-    let bg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
-    let surf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
+    let textMinRatio = highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+    let baseBg: LinkpointRGB = forceVoid ? .black : palette.color("bg")
+    let baseSurf: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF0E0E14) : palette.color("surf")
     // The elevated panel container (== the scheme's
     // surfaceContainerHigh): status tokens are drawn as text and
     // accents on tool-panel containers, not only on bg/surf, so
     // they must hold chrome contrast against this third surface too.
-    let surf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let baseSurf2: LinkpointRGB = forceVoid ? LinkpointRGB(hex: 0xFF1A1A24) : palette.color("surf2")
+    let bg: LinkpointRGB = highContrast
+        ? highContrastSurface(baseBg, effectiveLight: effectiveLight, headroom: 10.5)
+        : baseBg
+    let surf: LinkpointRGB = highContrast
+        ? highContrastSurface(baseSurf, effectiveLight: effectiveLight, headroom: 10.5)
+        : baseSurf
+    let surf2: LinkpointRGB = highContrast
+        ? highContrastSurface(baseSurf2, effectiveLight: effectiveLight, headroom: 8.0)
+        : baseSurf2
     let surfLow = ColorContrast.blend(bg, surf, fraction: 0.55)
     let statusSurfaces = [bg, surf, surfLow, surf2]
     let ink = ColorContrast.ensureMinContrastAgainstBoth(
         (forceVoid && palette.light) ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink"),
-        bg1: bg, bg2: surf
+        bg1: bg, bg2: surf, minRatio: textMinRatio
     )
 
     func statusToken(_ raw: LinkpointRGB) -> LinkpointRGB {
         ColorContrast.ensureMinContrastAgainstAll(
-            raw, backgrounds: statusSurfaces, minRatio: ColorContrast.wcagAAText
+            raw, backgrounds: statusSurfaces, minRatio: textMinRatio
         )
     }
     let ok = statusToken(palette.color("ok"))
@@ -940,11 +996,17 @@ func buildLinkpointExtraColors(palette: PaletteDef, layout: LayoutPack = LayoutP
     let info = statusToken(palette.color("info"))
     let badge = statusToken(palette.color("bdg"))
     let onBadge = ColorContrast.bestOnColor(
-        container: badge, preferred: palette.color("onbdg"), alternate: ink
+        container: badge, preferred: palette.color("onbdg"), alternate: ink, minRatio: textMinRatio
     )
-    let onOk = ColorContrast.bestOnColor(container: ok, preferred: bg, alternate: ink)
-    let onWarn = ColorContrast.bestOnColor(container: warn, preferred: bg, alternate: ink)
-    let onInfo = ColorContrast.bestOnColor(container: info, preferred: bg, alternate: ink)
+    let onOk = ColorContrast.bestOnColor(
+        container: ok, preferred: bg, alternate: ink, minRatio: textMinRatio
+    )
+    let onWarn = ColorContrast.bestOnColor(
+        container: warn, preferred: bg, alternate: ink, minRatio: textMinRatio
+    )
+    let onInfo = ColorContrast.bestOnColor(
+        container: info, preferred: bg, alternate: ink, minRatio: textMinRatio
+    )
 
     return LinkpointExtraColors(
         ok: ok,
@@ -973,19 +1035,32 @@ struct LinkpointTheme: Equatable {
     var extra: LinkpointExtraColors
     /// Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled — the Android `LocalGlassEffectsEnabled` (Theme.kt:58-60). Default true, matching Android; the bridge publishes the per-account stored value.
     var glassEffectsEnabled: Bool
+    /// Whether WCAG 2.2 AAA high-contrast boost (7.0:1 text, 4.5:1 chrome, >= 2.0 pt card borders) is active.
+    var highContrast: Bool = false
 
     static let `default` = resolve(paletteKey: nil, layoutKey: nil)
 
-    static func resolve(paletteKey: String?, layoutKey: String?, glassEffectsEnabled: Bool = true) -> LinkpointTheme {
+    static func resolve(
+        paletteKey: String?,
+        layoutKey: String?,
+        glassEffectsEnabled: Bool = true,
+        highContrast: Bool = false
+    ) -> LinkpointTheme {
         let palette = Palettes.byKey(paletteKey)
         let layout = LayoutPacks.byKey(layoutKey)
         return LinkpointTheme(
             palette: palette,
             layout: layout,
-            scheme: buildLinkpointScheme(palette: palette, layout: layout),
-            extra: buildLinkpointExtraColors(palette: palette, layout: layout),
-            glassEffectsEnabled: glassEffectsEnabled
+            scheme: buildLinkpointScheme(palette: palette, layout: layout, highContrast: highContrast),
+            extra: buildLinkpointExtraColors(palette: palette, layout: layout, highContrast: highContrast),
+            glassEffectsEnabled: glassEffectsEnabled,
+            highContrast: highContrast
         )
+    }
+
+    /// Card outline stroke width: raises thin hairlines to at least 2.0 pt in high-contrast mode.
+    var effectiveCardBorderWidth: CGFloat {
+        highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
     }
 
     /// The accent slots a matched on-colour can be resolved for —
@@ -1029,8 +1104,8 @@ struct LinkpointTheme: Equatable {
         }
     }
 
-    /// Returns a WCAG AA (4.5:1) legible foreground for a capsule
-    /// tinted with `accent` at `alpha` over `surface`.
+    /// Returns a WCAG AA (4.5:1) — or AAA (7.0:1) in high-contrast mode —
+    /// legible foreground for a capsule tinted with `accent` at `alpha` over `surface`.
     func tintedCapsuleForeground(
         _ accent: LinkpointRGB,
         on surface: LinkpointRGB,
@@ -1040,7 +1115,7 @@ struct LinkpointTheme: Equatable {
             fg: accent,
             surface: surface,
             tintAlpha: alpha,
-            minRatio: ColorContrast.wcagAAText
+            minRatio: highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
         )
     }
 
@@ -1080,7 +1155,8 @@ struct LinkpointTheme: Equatable {
 
     /// Legible foreground colour for text drawn over a tinted capsule
     /// (`accent` at `alpha` over `scheme.surface`), clamped to WCAG AA
-    /// normal text (4.5:1) via `ColorContrast.ensureMinContrast`.
+    /// normal text (4.5:1) — or AAA (7.0:1) in high-contrast mode —
+    /// via `ColorContrast.ensureMinContrast`.
     func tintedCapsuleForeground(
         for accent: LinkpointRGB,
         alpha: Double = 0.15,
@@ -1090,33 +1166,37 @@ struct LinkpointTheme: Equatable {
         return ColorContrast.ensureMinContrast(
             fg: accent,
             bg: effectiveBg,
-            minRatio: ColorContrast.wcagAAText
+            minRatio: highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
         )
     }
 }
 
 /// Caches the most recently resolved `LinkpointTheme` for a
-/// `(paletteKey, layoutKey, glassEffectsEnabled)` triple so repeated
+/// `(paletteKey, layoutKey, glassEffectsEnabled, highContrast)` tuple so repeated
 /// reads avoid recomputing WCAG 2.1 contrast math.
 struct LinkpointThemeCache {
     private var cachedPaletteKey: String
     private var cachedLayoutKey: String
     private var cachedGlassEffectsEnabled: Bool
+    private var cachedHighContrast: Bool
     private(set) var theme: LinkpointTheme
     private(set) var resolveCount: Int = 1
 
     init(
         paletteKey: String = AppearanceValue.default.paletteKey,
         layoutKey: String = AppearanceValue.default.layoutKey,
-        glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
+        glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled,
+        highContrast: Bool = false
     ) {
         self.cachedPaletteKey = paletteKey
         self.cachedLayoutKey = layoutKey
         self.cachedGlassEffectsEnabled = glassEffectsEnabled
+        self.cachedHighContrast = highContrast
         self.theme = LinkpointTheme.resolve(
             paletteKey: paletteKey,
             layoutKey: layoutKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            highContrast: highContrast
         )
     }
 
@@ -1126,21 +1206,25 @@ struct LinkpointThemeCache {
     mutating func resolve(
         paletteKey: String,
         layoutKey: String,
-        glassEffectsEnabled: Bool = true
+        glassEffectsEnabled: Bool = true,
+        highContrast: Bool = false
     ) -> LinkpointTheme {
         if cachedPaletteKey == paletteKey
             && cachedLayoutKey == layoutKey
-            && cachedGlassEffectsEnabled == glassEffectsEnabled {
+            && cachedGlassEffectsEnabled == glassEffectsEnabled
+            && cachedHighContrast == highContrast {
             return theme
         }
         cachedPaletteKey = paletteKey
         cachedLayoutKey = layoutKey
         cachedGlassEffectsEnabled = glassEffectsEnabled
+        cachedHighContrast = highContrast
         resolveCount += 1
         theme = LinkpointTheme.resolve(
             paletteKey: paletteKey,
             layoutKey: layoutKey,
-            glassEffectsEnabled: glassEffectsEnabled
+            glassEffectsEnabled: glassEffectsEnabled,
+            highContrast: highContrast
         )
         return theme
     }
@@ -1270,7 +1354,7 @@ private struct LinkpointCardSurfaceModifier: ViewModifier {
             .background(theme.scheme.surface.color, in: RoundedRectangle(cornerRadius: radius))
             .overlay {
                 RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: theme.layout.borderWidth)
+                    .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: theme.effectiveCardBorderWidth)
             }
             .tint(theme.scheme.primary.color)
     }
