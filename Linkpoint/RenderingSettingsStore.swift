@@ -211,7 +211,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Provider reading the single authoritative `AutoPilotState` owned by
     /// `NavigationCoordinator`.
     @ObservationIgnored var autoPilotStateProvider: (() -> AutoPilotState)?
-    var movementWireState = MovementWireState.pendingBaseGapB346_1
+    var movementWireState: MovementWireState = .ready
     private(set) var lastDispatchedMovement: MovementControlState?
     var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     private(set) var movementJoystickResetEpoch: Int = 0
@@ -282,6 +282,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
     @ObservationIgnored var onApplyQuickCameraPreset: ((QuickCameraPreset) -> Bool)?
     @ObservationIgnored var onSetCoreHoverHeight: ((Float) -> Void)?
+    @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?
     @ObservationIgnored let hoverSyncCoordinator: HoverSyncCoordinator
 
     init(
@@ -1238,11 +1239,20 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
         lastDispatchedMovement = state
-        if hasActiveSession {
-            onDispatchMovement?(state)
-        }
         if !state.fromAutoPilot && state.hasInput {
             onManualMovement?(state.forward, state.strafe, state.up, state.turn)
+        }
+        if hasActiveSession {
+            if let sendMovement = onSetCoreMovement, sendMovement(state) {
+                movementWireState = .ready
+            } else if let dispatchMovement = onDispatchMovement {
+                dispatchMovement(state)
+                movementWireState = .ready
+            } else {
+                movementWireState = .pendingBaseGapB346_1
+            }
+        } else {
+            movementWireState = .pendingBaseGapB346_1
         }
     }
 

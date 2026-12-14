@@ -526,4 +526,75 @@ final class ThemedToolChromeTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - HUD icon button geometry (all layout packs)
+
+    func testHudIconButtonMinTouchTargetIs48Pt() {
+        XCTAssertEqual(ThemedToolChromeGeometry.hudIconButtonMinSize, 48)
+    }
+
+    func testHudIconButtonGeometryMatchesChipAndMeetsContrastAcrossAllLayoutPacks() {
+        for pack in LayoutPacks.all {
+            let theme = LinkpointTheme.resolve(paletteKey: Palettes.default.key, layoutKey: pack.key)
+            for active in [true, false] {
+                let iconColors = ThemedToolChromeGeometry.hudIconButtonColors(
+                    active: active,
+                    accent: theme.scheme.primary,
+                    accentSlot: .primary,
+                    navChrome: pack.navChrome,
+                    scheme: theme.scheme,
+                    extra: theme.extra
+                )
+                let chipColors = ThemedToolChromeGeometry.hudChipColors(
+                    active: active,
+                    accent: theme.scheme.primary,
+                    accentSlot: .primary,
+                    navChrome: pack.navChrome,
+                    scheme: theme.scheme,
+                    extra: theme.extra
+                )
+                XCTAssertEqual(iconColors, chipColors, "\(pack.key) active=\(active) colors must match HUD chip")
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(iconColors.foreground, iconColors.background),
+                    ColorContrast.wcagAAText,
+                    "\(pack.key) icon button (active=\(active)) must meet WCAG AA text contrast"
+                )
+                XCTAssertEqual(
+                    ThemedToolChromeGeometry.hudIconButtonBackground(
+                        active: active,
+                        navChrome: pack.navChrome,
+                        scheme: theme.scheme,
+                        baseBackground: iconColors.background
+                    ),
+                    ThemedToolChromeGeometry.hudChipBackground(
+                        active: active,
+                        navChrome: pack.navChrome,
+                        scheme: theme.scheme,
+                        baseBackground: chipColors.background
+                    ),
+                    "\(pack.key) active=\(active) background must match HUD chip"
+                )
+                XCTAssertEqual(
+                    ThemedToolChromeGeometry.hudIconButtonCornerRadii(navChrome: pack.navChrome, pack: pack),
+                    ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: pack.navChrome, pack: pack),
+                    "\(pack.key) corner radii must match HUD chip"
+                )
+                XCTAssertEqual(
+                    ThemedToolChromeGeometry.hudIconButtonBorder(
+                        navChrome: pack.navChrome,
+                        accent: theme.scheme.primary,
+                        scheme: theme.scheme,
+                        active: active
+                    ),
+                    ThemedToolChromeGeometry.hudChipBorder(
+                        navChrome: pack.navChrome,
+                        accent: theme.scheme.primary,
+                        scheme: theme.scheme,
+                        active: active
+                    ),
+                    "\(pack.key) active=\(active) border must match HUD chip"
+                )
+            }
+        }
+    }
 }

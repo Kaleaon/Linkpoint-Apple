@@ -85,6 +85,12 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
+                AccessibleSwitchRow(title: "Parcel music stream", isOn: Binding(
+                    get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
+                    set: { voiceStore.setParcelStreamEnabled($0) }
+                ))
+                .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
+
                 AccessibleLabeledSlider(
                     label: "Parcel media stream",
                     value: Binding(
@@ -95,6 +101,7 @@ struct SoundSettingsView: View {
                     step: 0.05,
                     unit: .percent,
                     enabled: !voiceStore.soundAudioSettings.mainMuted
+                        && voiceStore.soundAudioSettings.parcelStreamEnabled
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 

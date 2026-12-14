@@ -847,7 +847,11 @@ final class SocialChatStore {
             guard let handler = onAnswerScriptDialogText else {
                 return .refused("Not connected")
             }
-            return handler(dialog, text)
+            let outcome = handler(dialog, text)
+            if case .sent = outcome {
+                scriptDialogs.removeAll { $0.id == dialog.id }
+            }
+            return outcome
         }
 
         func dismissScriptDialog(_ dialog: ScriptDialog) {

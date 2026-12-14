@@ -17,6 +17,8 @@ enum LoginFormValidator {
         let customStartMode: Bool
         let customStartInput: String
         let selectedDestination: SlurlDestination?
+        let needsMfa: Bool
+        let mfaInput: String
         let gridKey: String
         let gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin
 
@@ -28,6 +30,8 @@ enum LoginFormValidator {
             customStartMode: Bool,
             customStartInput: String,
             selectedDestination: SlurlDestination?,
+            needsMfa: Bool = false,
+            mfaInput: String = "",
             gridKey: String = "agni",
             gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
         ) {
@@ -38,6 +42,8 @@ enum LoginFormValidator {
             self.customStartMode = customStartMode
             self.customStartInput = customStartInput
             self.selectedDestination = selectedDestination
+            self.needsMfa = needsMfa
+            self.mfaInput = mfaInput
             self.gridKey = gridKey
             self.gridOrigin = gridOrigin
         }
@@ -49,6 +55,7 @@ enum LoginFormValidator {
         case emptyPassword
         case tosNotAccepted
         case invalidCustomStart
+        case emptyMfaToken
     }
 
     /// Returns the first reason login submission must be blocked, or `nil`
@@ -77,6 +84,9 @@ enum LoginFormValidator {
             && !input.customStartInput.isEmpty
             && input.selectedDestination == nil {
             return .invalidCustomStart
+        }
+        if input.needsMfa && MfaHardeningPolicy.sanitizeMfaToken(input.mfaInput).isEmpty {
+            return .emptyMfaToken
         }
         return nil
     }
