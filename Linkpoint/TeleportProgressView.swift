@@ -257,7 +257,9 @@ struct TeleportProgressView: View {
                             .padding(.horizontal, 10)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1)
+                            }
                             .foregroundStyle(colors.textTint.color)
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("Milestone \(milestone.label), \(state)")

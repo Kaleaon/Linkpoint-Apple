@@ -477,7 +477,7 @@ private struct ReconnectingView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.scheme.background.color.ignoresSafeArea())
+        .background(theme.scheme.background.color, ignoresSafeAreaEdges: .all)
     }
 }
 
@@ -1216,10 +1216,10 @@ struct SessionShellHost: View {
             selectedTab: $selectedTab,
             worldContent: { AnyView(worldTabView) }
         )
-        .background(
+        .background {
             WorldKeyCommandHostView(focusController: renderingSettingsStore.worldInputFocusController)
                 .frame(width: 0, height: 0)
-        )
+        }
         .onChange(of: groupTargetTrigger) { _, _ in
             selectedTab = .people
         }
