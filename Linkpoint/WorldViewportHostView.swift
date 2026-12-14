@@ -621,16 +621,39 @@
                                     let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
                                     controller.eepSession.failGridApply(
                                         scope: scope,
-                                        message: "\(scopeLabel) grid write is not yet connected in the session bridge; your local preview remains active."
+                                        message: "\(scopeLabel) apply is unavailable in this build. Local preview and saved presets remain active."
                                     )
                                 },
                                 onSaveAsset: { draftSnapshot in
-                                    let resolvedName = draftSnapshot.assetName.isEmpty
-                                        ? "Linkpoint EEP"
-                                        : draftSnapshot.assetName
-                                    controller.eepSession.errorMessage = nil
-                                    controller.eepSession.statusMessage =
-                                        "Prepared \(draftSnapshot.saveTarget.label) asset \"\(resolvedName)\""
+                                    do {
+                                        let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                                        controller.eepSession.errorMessage = nil
+                                        controller.eepSession.statusMessage =
+                                            "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                                    } catch {
+                                        controller.eepSession.statusMessage = nil
+                                        controller.eepSession.errorMessage =
+                                            "Could not save preset locally: \(error.localizedDescription)"
+                                    }
+                                },
+                                savedPresets: renderingSettingsStore.eepPresets,
+                                onApplyPreset: { preset in
+                                    _ = renderingSettingsStore.applyEepPreset(
+                                        preset,
+                                        to: &controller.eepSession
+                                    )
+                                },
+                                onDeletePreset: { preset in
+                                    do {
+                                        let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                                        controller.eepSession.errorMessage = nil
+                                        controller.eepSession.statusMessage =
+                                            "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                                    } catch {
+                                        controller.eepSession.statusMessage = nil
+                                        controller.eepSession.errorMessage =
+                                            "Could not delete preset: \(error.localizedDescription)"
+                                    }
                                 }
                             )
                         }

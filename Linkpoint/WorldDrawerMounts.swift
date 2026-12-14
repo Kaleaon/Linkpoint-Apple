@@ -166,6 +166,9 @@ enum WorldDrawerGeometry {
         var onRevert: () -> Void = {}
         var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
         var onSaveAsset: (EepDraftState) -> Void = { _ in }
+        var savedPresets: [EepPresetRecord] = []
+        var onApplyPreset: (EepPresetRecord) -> Void = { _ in }
+        var onDeletePreset: (EepPresetRecord) -> Void = { _ in }
 
         var body: some View {
             Group {
@@ -173,10 +176,13 @@ enum WorldDrawerGeometry {
                     EepEditorDrawerView(
                         sessionState: $eepSession,
                         worldInput: worldInput,
+                        savedPresets: savedPresets,
                         onPreviewLocal: onPreviewLocal,
                         onRevert: onRevert,
                         onApplyToGrid: onApplyToGrid,
                         onSaveAsset: onSaveAsset,
+                        onApplyPreset: onApplyPreset,
+                        onDeletePreset: onDeletePreset,
                         onClose: { cockpit.closeTool() }
                     )
                     .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)
