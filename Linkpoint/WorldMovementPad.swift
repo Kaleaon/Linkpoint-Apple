@@ -190,6 +190,7 @@ struct WorldPadButton: View {
     /// The host places this view BottomStart; the future world
     /// view owns that placement and the chat-bar clearance.
     struct WorldMovementPad: View {
+        @Environment(\.linkpointTheme) private var theme
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
         /// Bottom clearance: 70 pt while the chat bar is visible,
@@ -219,25 +220,22 @@ struct WorldPadButton: View {
                 } else {
                     WorldDPadColumn()
                 }
-                // Corner toggle: Gamepad icon while on the DPad
-                // (switch to joystick), camera icon while on the
-                // joystick (switch to DPad) — Android's
-                // Gamepad / ControlCamera 18 pt icons, verbatim.
-                Button(action: toggleStyle) {
-                    Image(systemName: renderingSettingsStore.movementControlStyle == .joystick
-                        ? "video.fill" : "gamecontroller.fill")
-                        .linkpointFont(18)
-                }
-                .buttonStyle(.bordered)
-                .frame(minWidth: 48, minHeight: 48)
-                .accessibilityLabel(
-                    renderingSettingsStore.movementControlStyle == .joystick
-                        ? "Switch to D-Pad" : "Switch to Touch Joystick"
+                // Corner toggle: Gamepad icon while on the D-Pad
+                // (switch to touch joystick), D-Pad icon while on
+                // the joystick (switch to D-Pad).
+                ThemedHudIconButton(
+                    systemImage: renderingSettingsStore.movementControlStyle == .joystick
+                        ? WorldHudSymbols.switchToDPad : WorldHudSymbols.switchToJoystick,
+                    accessibilityLabel: renderingSettingsStore.movementControlStyle == .joystick
+                        ? "Switch to D-Pad" : "Switch to Touch Joystick",
+                    accessibilityId: "world_movement_style_toggle",
+                    iconSize: 18,
+                    onTap: toggleStyle
                 )
-                .accessibilityIdentifier("world_movement_style_toggle")
             }
             .padding(12)
             .padding(.bottom, bottomClearance - 12)
+            .tint(theme.scheme.primary.color)
             .opacity(hardwareInputActive ? 0.45 : 1)
         }
 
