@@ -163,13 +163,8 @@ struct ObjectBuySheetView: View {
                     }
                 }
             } else {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text(ObjectBuySheetLogic.loadingContentsLabel)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 6)
+                AccessibleLoadingRow(ObjectBuySheetLogic.loadingContentsLabel, font: .subheadline)
+                    .padding(.vertical, 6)
             }
             Divider()
         }

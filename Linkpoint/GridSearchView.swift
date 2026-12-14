@@ -111,7 +111,7 @@ struct GridSearchView: View {
     @ViewBuilder
     private var resultsContent: some View {
         if teleportStore.gridSearchLoading {
-            ProgressView("Searching \(selectedTab.title.lowercased())…")
+            AccessibleLoadingStateView("Searching \(selectedTab.title.lowercased())…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {

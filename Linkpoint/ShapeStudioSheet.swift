@@ -38,6 +38,7 @@ struct SsaAppearanceSyncBannerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ssa_sync_status_banner")
+        .linkpointPoliteStatus(statusMessage)
     }
 
     @ViewBuilder
@@ -45,7 +46,7 @@ struct SsaAppearanceSyncBannerView: View {
         switch state {
         case .uploading, .baking:
             ProgressView()
-                .accessibilityLabel("Syncing appearance")
+                .accessibilityHidden(true)
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Color.green)
@@ -117,6 +118,7 @@ struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
     let initialOpenSaveAs: Bool
 
@@ -390,12 +392,10 @@ struct ShapeStudioSheet: View {
 
             if isLoadingAsset {
                 Section {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(LocalizedStringKey("shape.loading_worn"))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(Color.secondary)
-                    }
+                    AccessibleLoadingRow(
+                        AppLocalization.string("shape.loading_worn", locale: locale),
+                        font: .subheadline
+                    )
                     .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
             }

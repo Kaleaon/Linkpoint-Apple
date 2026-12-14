@@ -163,4 +163,77 @@ final class ViewerAssetTextureFetchSourceTests: XCTestCase {
             XCTFail("Expected .httpStatus(404)")
         }
     }
+
+    func testViewerAssetTextureURLAndFetchEnforceEndpointSecurityPolicy() async {
+        let id = UUID(uuidString: "11223344-5566-7788-99aa-bbccddeeff00")!
+        let disallowedUnderPublicOnly = [
+            "http://127.0.0.1:8080/cap/viewer-asset",
+            "http://localhost/cap/viewer-asset",
+            "http://[::1]/cap/viewer-asset",
+            "https://192.168.1.1/cap/viewer-asset",
+            "https://10.0.0.1/cap/viewer-asset",
+            "http://169.254.169.254/latest/meta-data",
+            "file:///etc/passwd",
+            "ftp://sim.example.com/cap/viewer-asset",
+        ]
+        for cap in disallowedUnderPublicOnly {
+            XCTAssertNil(
+                ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id, policy: .publicOnly),
+                "Expected .publicOnly to reject \(cap)"
+            )
+            XCTAssertNil(
+                ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id),
+                "Expected default policy to reject \(cap)"
+            )
+        }
+
+        // Under .publicOnly, fetchDecodedImage rejects non-public capability URLs without network I/O.
+        var loaderCalls = 0
+        let blockedSource = ViewerAssetTextureFetchSource(
+            capabilityUrlProvider: { "http://127.0.0.1:8080/cap/secret-token" },
+            isAssetFetchAllowed: { true },
+            policyProvider: { .publicOnly },
+            dataLoader: { _ in
+                loaderCalls += 1
+                return (Data(), 200)
+            }
+        )
+        let blockedResult = await blockedSource.fetchDecodedImage(id: id)
+        if case .failure(let error) = blockedResult {
+            XCTAssertEqual(error, .invalidCapabilityUrl("blocked"))
+            XCTAssertFalse(error.localizedDescription.contains("secret-token"))
+        } else {
+            XCTFail("Expected .invalidCapabilityUrl for loopback cap under .publicOnly")
+        }
+        XCTAssertEqual(loaderCalls, 0)
+
+        // Under .allowLocal, explicit local OpenSimulator grids continue to work.
+        let localCap = "http://127.0.0.1:9000/cap/viewer-asset"
+        XCTAssertNotNil(ViewerAssetTextureURL.build(capabilityUrl: localCap, textureId: id, policy: .allowLocal))
+        let pngData = makeTestImageData(width: 8, height: 8)
+        let localSource = ViewerAssetTextureFetchSource(
+            capabilityUrlProvider: { localCap },
+            isAssetFetchAllowed: { true },
+            policyProvider: { .allowLocal },
+            dataLoader: { _ in
+                loaderCalls += 1
+                return (pngData, 200)
+            }
+        )
+        let localResult = await localSource.fetchDecodedImage(id: id)
+        if case .failure(let error) = localResult {
+            XCTFail("Expected local texture fetch to succeed under .allowLocal, got \(error)")
+        }
+        XCTAssertEqual(loaderCalls, 1)
+
+        // Foreground session must be ephemeral with EndpointPolicyRedirectDelegate attached.
+        let session = ViewerAssetTextureFetchSource.makeForegroundSession(policy: .publicOnly)
+        defer { session.invalidateAndCancel() }
+        XCTAssertNil(session.configuration.urlCache)
+        XCTAssertNil(session.configuration.httpCookieStorage)
+        XCTAssertEqual(session.configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        let delegate = session.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertNotNil(delegate)
+        XCTAssertEqual(delegate?.policy, .publicOnly)
+    }
 }

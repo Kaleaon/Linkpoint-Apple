@@ -253,7 +253,7 @@ private struct OutfitsContentView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if controller.isBusy {
                         ProgressView()
-                            .accessibilityLabel("Updating outfit")
+                            .linkpointLoadingStatus("Updating outfit")
                     }
                     Button {
                         Task { _ = await commerceInventoryStore.requestManualRebake() }

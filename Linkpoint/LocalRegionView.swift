@@ -61,12 +61,9 @@ struct LocalRegionView: View {
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
                 case .starting:
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(LocalizedStringKey("local_region.starting"))
-                    }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityIdentifier("settings_local_region_toggle")
+                    AccessibleLoadingRow(AppLocalization.string("local_region.starting", locale: locale))
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("settings_local_region_toggle")
                 case .hosting:
                     LabeledContent("Local region", value: "Hosting")
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)

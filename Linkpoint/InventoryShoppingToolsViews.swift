@@ -108,7 +108,7 @@ struct InventoryTexturePreviewView: View {
                         }
                     }
                     if loading {
-                        ProgressView("Decoding J2K texture…")
+                        AccessibleLoadingStateView("Decoding J2K texture…")
                     } else if let error {
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle")
@@ -387,6 +387,7 @@ struct InventoryUnpackStatusBanner: View {
                 case .working:
                     ProgressView()
                         .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
                 case .done:
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
