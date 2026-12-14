@@ -2055,6 +2055,258 @@ extension AccessibleControlsDefaults {
         }
     }
 
+    // MARK: - Accessible labeled text & secure fields (WCAG 2.2 SC 3.3.2, 1.3.1, 4.1.2, 2.5.3)
+
+    private enum AccessibleFieldText {
+        case string(String)
+        case localized(LocalizedStringKey)
+
+        var textView: Text {
+            switch self {
+            case .string(let value):
+                Text(value)
+            case .localized(let key):
+                Text(key)
+            }
+        }
+    }
+
+    private extension View {
+        @ViewBuilder
+        func accessibleFieldLabel(_ label: AccessibleFieldText) -> some View {
+            switch label {
+            case .string(let value):
+                self.accessibilityLabel(value)
+            case .localized(let key):
+                self.accessibilityLabel(key)
+            }
+        }
+    }
+
+    /// Generic container rendering a persistent visible caption label directly
+    /// above an input control so field context never disappears once text is
+    /// entered (WCAG 2.2 SC 3.3.2 G131/G162, SC 1.3.1, SC 4.1.2, SC 2.5.3 G208).
+    /// The decorative visible label is hidden from VoiceOver and an explicit
+    /// accessibility label plus 44pt minimum touch-target height are attached
+    /// to the input control so each field remains a single VoiceOver focus stop.
+    struct AccessibleLabeledField<Content: View>: View {
+        private let label: AccessibleFieldText
+        private let accessibilityLabelText: AccessibleFieldText
+        private let accessibilityHintText: String?
+        private let accessibilityIdentifierText: String?
+        private let minHeight: CGFloat
+        private let content: Content
+
+        init(
+            _ label: String,
+            accessibilityLabel: String? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            @ViewBuilder content: () -> Content
+        ) {
+            self.label = .string(label)
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                self.accessibilityLabelText = .string(accessibilityLabel)
+            } else {
+                self.accessibilityLabelText = .string(label)
+            }
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.content = content()
+        }
+
+        init(
+            _ label: LocalizedStringKey,
+            accessibilityLabel: LocalizedStringKey? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            @ViewBuilder content: () -> Content
+        ) {
+            self.label = .localized(label)
+            self.accessibilityLabelText = .localized(accessibilityLabel ?? label)
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.content = content()
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                label.textView
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                content
+                    .frame(minHeight: minHeight)
+                    .accessibleFieldLabel(accessibilityLabelText)
+                    .optionalAccessibilityHint(accessibilityHintText)
+                    .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+            }
+        }
+    }
+
+    /// Convenience labeled `TextField` that displays a persistent visible caption
+    /// above the input control, enforces the 44pt minimum hit-target height, and
+    /// attaches matching programmatic accessibility metadata.
+    struct AccessibleLabeledTextField: View {
+        private let label: AccessibleFieldText
+        private let prompt: AccessibleFieldText
+        @Binding private var text: String
+        private let axis: Axis
+        private let accessibilityLabelText: AccessibleFieldText
+        private let accessibilityHintText: String?
+        private let accessibilityIdentifierText: String?
+        private let minHeight: CGFloat
+
+        init(
+            _ label: String,
+            text: Binding<String>,
+            prompt: String? = nil,
+            axis: Axis = .horizontal,
+            accessibilityLabel: String? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .string(label)
+            self.prompt = .string(prompt ?? label)
+            self._text = text
+            self.axis = axis
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                self.accessibilityLabelText = .string(accessibilityLabel)
+            } else {
+                self.accessibilityLabelText = .string(label)
+            }
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        init(
+            _ label: LocalizedStringKey,
+            text: Binding<String>,
+            prompt: LocalizedStringKey? = nil,
+            axis: Axis = .horizontal,
+            accessibilityLabel: LocalizedStringKey? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .localized(label)
+            self.prompt = .localized(prompt ?? label)
+            self._text = text
+            self.axis = axis
+            self.accessibilityLabelText = .localized(accessibilityLabel ?? label)
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        @ViewBuilder
+        private var textFieldControl: some View {
+            switch prompt {
+            case .string(let promptText):
+                TextField(promptText, text: $text, axis: axis)
+            case .localized(let promptKey):
+                TextField(promptKey, text: $text, axis: axis)
+            }
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                label.textView
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                textFieldControl
+                    .frame(minHeight: minHeight)
+                    .accessibleFieldLabel(accessibilityLabelText)
+                    .optionalAccessibilityHint(accessibilityHintText)
+                    .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+            }
+        }
+    }
+
+    /// Convenience labeled `SecureField` that displays a persistent visible caption
+    /// above the secure input control, enforces the 44pt minimum hit-target height,
+    /// and attaches matching programmatic accessibility metadata.
+    struct AccessibleLabeledSecureField: View {
+        private let label: AccessibleFieldText
+        private let prompt: AccessibleFieldText
+        @Binding private var text: String
+        private let accessibilityLabelText: AccessibleFieldText
+        private let accessibilityHintText: String?
+        private let accessibilityIdentifierText: String?
+        private let minHeight: CGFloat
+
+        init(
+            _ label: String,
+            text: Binding<String>,
+            prompt: String? = nil,
+            accessibilityLabel: String? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .string(label)
+            self.prompt = .string(prompt ?? label)
+            self._text = text
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                self.accessibilityLabelText = .string(accessibilityLabel)
+            } else {
+                self.accessibilityLabelText = .string(label)
+            }
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        init(
+            _ label: LocalizedStringKey,
+            text: Binding<String>,
+            prompt: LocalizedStringKey? = nil,
+            accessibilityLabel: LocalizedStringKey? = nil,
+            accessibilityHint: String? = nil,
+            accessibilityIdentifier: String? = nil,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) {
+            self.label = .localized(label)
+            self.prompt = .localized(prompt ?? label)
+            self._text = text
+            self.accessibilityLabelText = .localized(accessibilityLabel ?? label)
+            self.accessibilityHintText = accessibilityHint
+            self.accessibilityIdentifierText = accessibilityIdentifier
+            self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+        }
+
+        @ViewBuilder
+        private var secureFieldControl: some View {
+            switch prompt {
+            case .string(let promptText):
+                SecureField(promptText, text: $text)
+            case .localized(let promptKey):
+                SecureField(promptKey, text: $text)
+            }
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                label.textView
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                secureFieldControl
+                    .frame(minHeight: minHeight)
+                    .accessibleFieldLabel(accessibilityLabelText)
+                    .optionalAccessibilityHint(accessibilityHintText)
+                    .optionalAccessibilityIdentifier(accessibilityIdentifierText)
+            }
+        }
+    }
+
     /// Accessible wrapper around a cached panel view (such as the docked
     /// minimap corner) that exposes a native SwiftUI `Button` role and
     /// an explicit accessibility label without rebuilding the cached

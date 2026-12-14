@@ -118,10 +118,10 @@ struct SpotShadowMapsStatusView: View {
             Text("Spot shadow maps in use")
                 .linkpointFont(.headline)
                 .linkpointHeading(.h3)
-            Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — the ≤ 2 winning spots by projected pixel area, gated on shadow detail ≥ 2. The count is the sync's winner set; no Filament shadow map exists yet, because there is no 3D view to apply the castShadows the sync issues — spot shadows arrive with the 3D view (M3).")
+            Text("\(renderingSettingsStore.spotShadowWinners.count) of \(maxSpotShadows) — up to 2 spot lights cast shadows when shadow detail is 2 or higher. Spot shadows will take effect once the 3D view is active.")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Slot changes snap — the viewer's PROJECTOR_SHADOW_FADE cross-fade has no Filament analogue. LightFade still fades the light's intensity; only the shadow appears or disappears with the slot.")
+            Text("Shadow slot transitions snap immediately while light intensity fades smoothly.")
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
