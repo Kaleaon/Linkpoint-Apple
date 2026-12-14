@@ -332,11 +332,11 @@ struct ObjectInteractionSheetView: View {
                     Button(effectiveMetadata.isForSale
                         ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))…"
                         : "Purchase Preview…") {
-                        showingBuySheet = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .accessibilityIdentifier("object_interaction_buy_preview")
+                            showingBuySheet = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .accessibilityIdentifier("object_interaction_buy_preview")
 
                     if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                         Button("Pay L$…") {
