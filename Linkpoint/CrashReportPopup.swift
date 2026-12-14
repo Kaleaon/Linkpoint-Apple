@@ -491,6 +491,7 @@ extension GitHubIssuePayload: Identifiable {
         @State private var sharePayload: GitHubIssuePayload?
         @State private var launchFailed = false
         @State private var sendNotice: String?
+        @State private var hasDismissedPrompt = false
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(\.openURL) private var openURL
         @Environment(\.locale) private var locale
@@ -589,8 +590,7 @@ extension GitHubIssuePayload: Identifiable {
                                 .accessibilityIdentifier("crash_dialog_share")
                                 Button {
                                     AutoBugReporter.shared.uploadReportNow(reportId: report.id)
-                                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                    lifecycleStore.refreshDiagnosticsState()
+                                    dismissPromptOnce()
                                     onClose()
                                 } label: {
                                     Label(L10n.Shell.Crash.upload.key, systemImage: "icloud.and.arrow.up")
@@ -602,16 +602,14 @@ extension GitHubIssuePayload: Identifiable {
                             HStack(spacing: 8) {
                                 Button(L10n.Shell.Crash.copyMarkdown.key) {
                                     UIPasteboard.general.string = currentPayload().fullMarkdown
-                                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                    lifecycleStore.refreshDiagnosticsState()
+                                    dismissPromptOnce()
                                     onClose()
                                 }
                                 .frame(minHeight: 44)
                                 .accessibilityIdentifier("crash_dialog_copy")
                                 Spacer()
                                 Button(L10n.Shell.Common.notNow.key) {
-                                    AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                                    lifecycleStore.refreshDiagnosticsState()
+                                    dismissPromptOnce()
                                     onClose()
                                 }
                                 .frame(minHeight: 44)
@@ -635,8 +633,7 @@ extension GitHubIssuePayload: Identifiable {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(L10n.Common.close.key) {
-                            AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                            lifecycleStore.refreshDiagnosticsState()
+                            dismissPromptOnce()
                             onClose()
                         }
                         .frame(minWidth: 44, minHeight: 44)
@@ -649,8 +646,7 @@ extension GitHubIssuePayload: Identifiable {
                 .sheet(
                     item: $sharePayload,
                     onDismiss: {
-                        AutoBugReporter.shared.dismissCrashPrompt(report.id)
-                        lifecycleStore.refreshDiagnosticsState()
+                        dismissPromptOnce()
                         onClose()
                     },
                     content: { payload in
@@ -684,6 +680,12 @@ extension GitHubIssuePayload: Identifiable {
             .accessibilityIdentifier("crash_detected_dialog")
         }
 
+        private func dismissPromptOnce() {
+            guard !hasDismissedPrompt else { return }
+            hasDismissedPrompt = true
+            lifecycleStore.dismissCrashPrompt(reportId: report.id)
+        }
+
         /// Send flow (Android `sendBugReportToGitHub`, in iOS
         /// form): the reporter builds the payload, copies the full
         /// Markdown to the pasteboard and marks the report SENT; the
@@ -691,6 +693,7 @@ extension GitHubIssuePayload: Identifiable {
         /// be formed) surfaces the share fallback instead of
         /// silently dropping the report.
         private func sendToGitHub() {
+            hasDismissedPrompt = true
             let (payload, launched) = lifecycleStore.sendCrashReportToGitHub(
                 report: report, additionalNotes: notes,
                 urlOpener: { url in openURL(url) }

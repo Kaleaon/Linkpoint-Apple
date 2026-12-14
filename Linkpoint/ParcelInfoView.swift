@@ -236,7 +236,7 @@ struct ParcelInfoView: View {
                     Text("Administration")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Parcel editing, access-list updates, and object returns are disabled until parcel mutation and group-power APIs are supported in the shared viewer core.")
+                    Text("Parcel editing, access-list updates, and object returns are currently read-only on iOS.")
                         .linkpointFont(.footnote)
                 }
             }

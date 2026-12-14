@@ -108,13 +108,26 @@ enum BackgroundSessionPolicy {
     struct RetainedLogin: Equatable {
         var userWantsConnected = false
         var gridKey: String?
+        var gridLabel = ""
+        var loginUrl = ""
+        var allowInsecureHTTP = false
         var name = ""
         var secret = ""
         var wasConnected = false
 
-        mutating func recordLogin(gridKey: String, name: String, secret: String) {
+        mutating func recordLogin(
+            gridKey: String,
+            name: String,
+            secret: String,
+            gridLabel: String = "",
+            loginUrl: String = "",
+            allowInsecureHTTP: Bool = false
+        ) {
             userWantsConnected = true
             self.gridKey = gridKey
+            self.gridLabel = gridLabel
+            self.loginUrl = loginUrl
+            self.allowInsecureHTTP = allowInsecureHTTP
             self.name = name
             self.secret = secret
         }
@@ -123,6 +136,8 @@ enum BackgroundSessionPolicy {
         mutating func clearForLogoutOrAltSwitch() {
             userWantsConnected = false
             secret = ""
+            loginUrl = ""
+            allowInsecureHTTP = false
         }
 
         /// secret.ifEmpty { savedPassword(grid, name) }
