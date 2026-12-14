@@ -882,7 +882,7 @@ enum WorldVirtualNodeActivation {
         /// retire the swapchain without submitting background work.
         var onSurfaceDetached: (() -> Void)?
 
-        override class var layerClass: AnyClass {
+        override static var layerClass: AnyClass {
             CAMetalLayer.self
         }
 
@@ -915,31 +915,44 @@ enum WorldVirtualNodeActivation {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            isMultipleTouchEnabled = true
-            contentMode = .redraw
-            metalLayer.pixelFormat = .bgra8Unorm
-            metalLayer.framebufferOnly = true
+            configureSurface()
         }
 
         required init?(coder: NSCoder) {
             super.init(coder: coder)
+            configureSurface()
+        }
+
+        private func configureSurface() {
             isMultipleTouchEnabled = true
             contentMode = .redraw
             metalLayer.pixelFormat = .bgra8Unorm
             metalLayer.framebufferOnly = true
+            _ = registerForTraitChanges([UITraitDisplayScale.self]) { (view: Self, _) in
+                view.setNeedsLayout()
+            }
+        }
+
+        private func resolvedDisplayScale() -> CGFloat {
+            #if os(iOS)
+                if let windowScale = window?.windowScene?.screen.scale, windowScale > 0 {
+                    return windowScale
+                }
+            #endif
+            if traitCollection.displayScale > 0 {
+                return traitCollection.displayScale
+            }
+            return 2.0
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            #if os(iOS)
-                let scale = window?.screen.scale ?? PlatformBridge.displayScale
-            #else
-                let scale = PlatformBridge.displayScale
-            #endif
+            let scale = resolvedDisplayScale()
             let pixelSize = CGSize(
                 width: max(1, (bounds.width * scale).rounded()),
                 height: max(1, (bounds.height * scale).rounded())
             )
+            contentScaleFactor = scale
             metalLayer.contentsScale = scale
             metalLayer.drawableSize = pixelSize
             if window != nil, bounds.width > 0, bounds.height > 0 {

@@ -203,6 +203,11 @@ struct ClientAoSettingsView: View {
                                 adapter.reevaluate(profile: store.profile)
                             }
                             .frame(minHeight: 48)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.Common.remove.localized(in: locale),
+                                entity: entry.name,
+                                fallbackEntity: "animation"
+                            )
                             .help("Remove \(entry.name) from \(selectedSlot.label).")
                         }
                         .frame(minHeight: 48)

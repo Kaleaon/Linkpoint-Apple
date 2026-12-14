@@ -363,6 +363,7 @@ struct WorldViewportHostView: View {
 
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: (() -> Void)?
+    var onZenModeChanged: ((Bool) -> Void)?
     var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
     var body: some View {
@@ -386,9 +387,14 @@ struct WorldViewportHostView: View {
                 aoAdapter: clientAoAdapter
             )
             syncEepConnectionState()
+            onZenModeChanged?(controller.cockpit.zenMode)
         }
         .onDisappear {
+            onZenModeChanged?(false)
             controller.detach()
+        }
+        .onChange(of: controller.cockpit.zenMode) { _, isZen in
+            onZenModeChanged?(isZen)
         }
         .onChange(of: lifecycleStore.state) { _, _ in
             syncEepConnectionState()
@@ -530,7 +536,9 @@ struct WorldViewportHostView: View {
                 }
             )
             .ignoresSafeArea()
-            .background(snapshotCaptureBackground)
+            .background {
+                snapshotCaptureBackground
+            }
         } else {
             ZStack {
                 Color.black
@@ -974,15 +982,25 @@ struct WorldViewportHostView: View {
             }
 
             let format = UIGraphicsImageRendererFormat()
-            format.scale = targetView.traitCollection.displayScale > 0
-                ? targetView.traitCollection.displayScale
-                : PlatformBridge.displayScale
+            format.scale = Self.resolvedDisplayScale(for: targetView)
             format.opaque = true
             let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
             return renderer.image { ctx in
                 ctx.cgContext.translateBy(x: -cropRect.origin.x, y: -cropRect.origin.y)
                 targetView.drawHierarchy(in: targetView.bounds, afterScreenUpdates: true)
             }
+        }
+
+        private static func resolvedDisplayScale(for view: UIView) -> CGFloat {
+            #if os(iOS)
+                if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
+                    return windowScale
+                }
+            #endif
+            if view.traitCollection.displayScale > 0 {
+                return view.traitCollection.displayScale
+            }
+            return 2.0
         }
 
         private func hostingViewControllerView(from view: UIView) -> UIView? {

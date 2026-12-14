@@ -73,7 +73,6 @@ enum PbrCoreMaterial: String, Equatable, CaseIterable {
 }
 
 enum PbrMaterialUnifyPolicy {
-
     /// Materials retired by the unification. Requesting one is
     /// a programming error the plan rejects by name, so a stale
     /// call site fails loudly instead of silently loading a
@@ -163,7 +162,6 @@ enum PbrLitVariant: Equatable {
 }
 
 extension PbrMaterialUnifyPolicy {
-
     /// Face inputs the routing decision reads. Alpha and glow
     /// are validated here, once: Android indexes color[3]
     /// unchecked and lets NaN fall through comparisons.
@@ -224,7 +222,7 @@ extension PbrMaterialUnifyPolicy {
     /// sanitise to the identity factor instead of poisoning
     /// the uniform.
     static func resolveLitColor(faceColor: [Double], baseColor: [Double]) -> [Double] {
-        (0..<4).map { i in
+        (0 ..< 4).map { i in
             let face = i < faceColor.count && faceColor[i].isFinite ? faceColor[i] : 1
             let base = i < baseColor.count && baseColor[i].isFinite ? baseColor[i] : 1
             return face * base
@@ -251,7 +249,6 @@ enum PbrFaceShader: Equatable {
 }
 
 extension PbrMaterialUnifyPolicy {
-
     /// Mirrors selectFilamentFaceShader: HUD faces are unlit
     /// (blend only when actually blended); hidden stays hidden;
     /// MASK is masked-lit unless fullbright; BLEND is lit-blend
@@ -316,7 +313,6 @@ extension PbrMaterialUnifyPolicy {
 }
 
 extension PbrMaterialUnifyPolicy {
-
     /// iOS conserve tier: Low Power Mode or a serious/critical
     /// thermal state withdraws lit blending, the translation
     /// of Android's Battery Saver / CONSERVE allowLitBlend.
@@ -407,7 +403,6 @@ struct PbrUnlitMaterialKey: Equatable, Hashable {
 }
 
 extension PbrMaterialUnifyPolicy {
-
     enum IncludeRejection: Equatable, Error {
         case missingInclude(String)
         case includeCycle([String])

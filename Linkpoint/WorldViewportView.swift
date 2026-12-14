@@ -273,6 +273,7 @@ struct WorldViewportView: View {
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: () -> Void = {}
     var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+    var onZenModeChanged: ((Bool) -> Void)?
 
     @State private var cameraPose: WorldOrbitCameraPose = .default
     @State private var cockpit = WorldCockpitState()
@@ -329,11 +330,19 @@ struct WorldViewportView: View {
             .onAppear {
                 cockpit.aoEnabled = clientAoAdapter.runtime.enabled
                 cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
+                onZenModeChanged?(cockpit.zenMode)
+            }
+            .onDisappear {
+                onZenModeChanged?(false)
+            }
+            .onChange(of: cockpit.zenMode) { _, isZen in
+                onZenModeChanged?(isZen)
             }
         #else
             WorldViewportHostView(
                 onOpenGraphicsSettings: onOpenGraphicsSettings,
-                onOpenVoiceControls: onOpenVoiceControls
+                onOpenVoiceControls: onOpenVoiceControls,
+                onZenModeChanged: onZenModeChanged
             )
             .id(renderingSettingsStore.renderBackend)
             .accessibilityIdentifier("world_metal_viewport")
@@ -429,6 +438,7 @@ struct WorldViewportView: View {
                 Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityIdentifier("render_fallback_dismiss_button")
                 Button("Open Graphics Settings") {
                     renderingSettingsStore.dismissRenderFallbackNotice()
@@ -436,6 +446,7 @@ struct WorldViewportView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .accessibilityIdentifier("render_fallback_settings_button")
             }
         }

@@ -134,18 +134,21 @@ enum WearableUdpPersistencePolicy {
         guard wearableTypeCode >= 0 else { return nil }
         let cleanName = String(
             name.trimmingCharacters(in: .whitespacesAndNewlines)
-                .prefix(maxNameLength))
+                .prefix(maxNameLength)
+        )
         guard !cleanName.isEmpty else { return nil }
         let cleanDesc = String(
             description
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-                .prefix(maxDescriptionLength))
+                .prefix(maxDescriptionLength)
+        )
         return CreateParameters(
             assetType: isBodyPart ? bodyPartAssetType
-                                  : clothingAssetType,
+                : clothingAssetType,
             invType: wearableInvType,
             wearableTypeCode: wearableTypeCode,
-            name: cleanName, description: cleanDesc)
+            name: cleanName, description: cleanDesc
+        )
     }
 
     // MARK: Timing (validated; origin vars are unvalidated)
@@ -170,11 +173,12 @@ enum WearableUdpPersistencePolicy {
             fallbackPollAttempts: WearableUdpPersistencePolicy
                 .fallbackPollAttempts,
             fallbackPollDelayMs: WearableUdpPersistencePolicy
-                .fallbackPollDelayMs)
+                .fallbackPollDelayMs
+        )
 
         var isValid: Bool {
             createTimeoutMs > 0 && updateTimeoutMs > 0
-                && (1...16).contains(fallbackPollAttempts)
+                && (1 ... 16).contains(fallbackPollAttempts)
                 && fallbackPollDelayMs > 0
         }
 
@@ -183,17 +187,18 @@ enum WearableUdpPersistencePolicy {
         /// the origin schedule exactly.
         func fallbackDelayMs(attempt: Int) -> Int? {
             guard isValid,
-                  (0..<fallbackPollAttempts).contains(attempt)
+                  (0 ..< fallbackPollAttempts).contains(attempt)
             else { return nil }
             return attempt == 0 ? fallbackPollDelayMs
-                                : max(1, fallbackPollDelayMs * 4 / 3)
+                : max(1, fallbackPollDelayMs * 4 / 3)
         }
     }
 
     // MARK: Pending delivery registry
 
     static let nullUUID = UUID(
-        uuidString: "00000000-0000-0000-0000-000000000000")!
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
 
     struct PendingUpdate: Equatable {
         let callbackId: Int64
@@ -222,11 +227,13 @@ enum WearableUdpPersistencePolicy {
             return .invalidIdentity
         }
         if pending.contains(where: {
-            $0.callbackId == entry.callbackId }) {
+            $0.callbackId == entry.callbackId
+        }) {
             return .duplicateCallback
         }
         if pending.contains(where: {
-            $0.transactionId == entry.transactionId }) {
+            $0.transactionId == entry.transactionId
+        }) {
             return .duplicateTransaction
         }
         guard pending.count < pendingCapacity else {
@@ -373,10 +380,12 @@ enum WearableUdpPersistencePolicy {
             baseMaskAll: true, ownerMaskAll: true,
             groupMask: 0, everyoneMask: 0,
             nextOwnerMask: UInt32(
-                truncatingIfNeeded: nextOwnerMask),
+                truncatingIfNeeded: nextOwnerMask
+            ),
             creatorId: agentId, ownerId: agentId,
             lastOwnerId: nullUUID, groupId: nullUUID,
-            saleInfoReset: true)
+            saleInfoReset: true
+        )
     }
 
     // MARK: Target folder
@@ -431,7 +440,7 @@ enum WearableUdpPersistencePolicy {
         isShape: Bool, assetId: UUID
     ) -> String? {
         isShape ? "wearable_" + assetId.uuidString.lowercased()
-                : nil
+            : nil
     }
 
     // MARK: COF sync gate
