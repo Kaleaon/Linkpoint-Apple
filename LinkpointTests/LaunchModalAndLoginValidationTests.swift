@@ -296,4 +296,29 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         XCTAssertTrue(payload.body.contains("- **Device:** iPhone (iOS 18.0)"))
         XCTAssertTrue(payload.body.contains("typing notes"))
     }
+
+    @MainActor
+    func testLaunchModalCoordinatorTracksExternalOverlayState() {
+        let coordinator = LaunchModalCoordinator()
+        XCTAssertFalse(coordinator.isExternalOverlayOpen)
+
+        coordinator.setExternalOverlayOpen(true)
+        XCTAssertTrue(coordinator.isExternalOverlayOpen)
+
+        // Idempotent repeat does not break state.
+        coordinator.setExternalOverlayOpen(true)
+        XCTAssertTrue(coordinator.isExternalOverlayOpen)
+
+        coordinator.setExternalOverlayOpen(false)
+        XCTAssertFalse(coordinator.isExternalOverlayOpen)
+    }
+
+    func testCollectorConfigurationRequiresValidEndpointAndNonEmptyKey() {
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "", authKey: ""))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: ""))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: "   "))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "$(BUG_REPORT_ENDPOINT)", authKey: "secret"))
+        XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: "bearer-token"))
+        XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(endpoint: "http://127.0.0.1:8080/ingest", authKey: "bearer-token"))
+    }
 }

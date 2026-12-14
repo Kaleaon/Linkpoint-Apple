@@ -222,6 +222,30 @@ if [ -f "$VOICE_PARITY_PATCH" ] && [ -f "$VOICE_TYPES_KT" ]; then
   fi
 fi
 
+# Apply staged Tier 1-3 live verbs patch (O-PAY-1, O-SD-1, B346-1, F120-B1,
+# B8.17, U-68, U-69) if upstream linkpoint-base has not landed it yet (idempotent).
+LIVE_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-live-verbs.patch"
+if [ -f "$LIVE_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun respondToScriptDialogText" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged live verbs patch to $BASE"
+    git -C "$BASE" apply --check "$LIVE_VERBS_PATCH"
+    git -C "$BASE" apply "$LIVE_VERBS_PATCH"
+  fi
+fi
+
+# Apply staged 1-on-1 resident voice signaling patch (p2pVoiceSessionId,
+# startResidentVoiceCall, P2P dialog invite detection, and spatial ticker guard)
+# on top of voice parity patch if upstream linkpoint-base has not landed it yet
+# (idempotent).
+VOICE_SIGNALING_PATCH="$REPO_ROOT/docs/linkpoint-base-voice-signaling.patch"
+if [ -f "$VOICE_SIGNALING_PATCH" ] && [ -f "$VOICE_TYPES_KT" ]; then
+  if ! grep -q "fun p2pVoiceSessionId(" "$VOICE_TYPES_KT"; then
+    echo "Applying staged voice signaling patch to $BASE"
+    git -C "$BASE" apply --check "$VOICE_SIGNALING_PATCH"
+    git -C "$BASE" apply "$VOICE_SIGNALING_PATCH"
+  fi
+fi
+
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
 cd "$BASE"

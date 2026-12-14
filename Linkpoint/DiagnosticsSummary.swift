@@ -33,6 +33,9 @@
 // documentation only.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// The Diagnostics surface's lines (modernization 2026-12-04,
 /// closes bridge gap G-D1 at the surface level): everything
@@ -60,6 +63,12 @@ func diagnosticsSummaryLines(
     ]
 }
 
+/// Joins diagnostics summary lines and scrubs any sensitive tokens
+/// via `ReportRedactor` before clipboard copy or share-sheet export.
+func diagnosticsSummaryExportText(lines: [String]) -> String {
+    ReportRedactor.redact(lines.joined(separator: "\n"))
+}
+
 /// The Diagnostics sheet: the summary lines for the live
 /// session, refreshed on every open. The region name comes
 /// from the presenting ConnectedView (the session's region);
@@ -67,8 +76,11 @@ func diagnosticsSummaryLines(
 struct DiagnosticsSummaryView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.locale) private var locale
     let regionName: String
     var embeddedInNavigationStack: Bool = false
+    @State private var showingShareSheet = false
+    @State private var copyConfirmation: String?
 
     private var lines: [String] {
         diagnosticsSummaryLines(
@@ -93,6 +105,10 @@ struct DiagnosticsSummaryView: View {
             } ?? [])
     }
 
+    private var exportText: String {
+        diagnosticsSummaryExportText(lines: lines)
+    }
+
     var body: some View {
         List {
             Section {
@@ -101,7 +117,41 @@ struct DiagnosticsSummaryView: View {
                         .linkpointFont(.body)
                 }
             } header: {
-                Text("Session Diagnostics")
+                Text(L10n.Shell.Diagnostics.sessionDiagnostics.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Section {
+                Button {
+                    #if canImport(UIKit)
+                        UIPasteboard.general.string = exportText
+                    #endif
+                    copyConfirmation = L10n.Shell.Diagnostics.summaryCopied.localized(in: locale)
+                } label: {
+                    Label(L10n.Shell.Diagnostics.copySummary.key, systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel(L10n.Shell.Diagnostics.copySummary.key)
+                .accessibilityIdentifier("diagnostics_copy_summary_button")
+
+                Button {
+                    showingShareSheet = true
+                } label: {
+                    Label(L10n.Shell.Diagnostics.shareSummary.key, systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L10n.Shell.Diagnostics.shareSummary.key)
+                .accessibilityIdentifier("diagnostics_share_summary_button")
+
+                if let copyConfirmation {
+                    Text(copyConfirmation)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("diagnostics_copy_confirmation")
+                }
+            } header: {
+                Text(L10n.Shell.Diagnostics.exportActions.key)
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -110,6 +160,9 @@ struct DiagnosticsSummaryView: View {
         .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
+        }
+        .sheet(isPresented: $showingShareSheet) {
+            CrashReportShareSheet(text: exportText)
         }
         .linkpointSheetChrome(
             title: L10n.Screen.diagnostics,
