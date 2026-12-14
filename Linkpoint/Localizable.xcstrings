@@ -21768,6 +21768,29 @@
         }
       }
     },
+    "shell.login.custom_start_label": {
+      "comment": "Shell-owned (iOS login screen). Persistent label above the custom start location input.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom start location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emplacement de départ personnalisé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム開始場所"
+          }
+        }
+      }
+    },
     "shell.login.custom_start_placeholder": {
       "comment": "Shell-owned (iOS login screen). fr/ja shell-owned first-pass.",
       "localizations": {

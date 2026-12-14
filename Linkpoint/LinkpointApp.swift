@@ -370,22 +370,28 @@ private struct ReconnectRecoveryBannerView: View {
             }
 
             if disconnected.needsPassword {
-                SecureField("Password", text: $password)
-                    .textContentType(.password)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minHeight: minTouchTarget)
-                    .disabled(disconnected.isReconnecting)
-                    .accessibilityIdentifier("reconnect_password_field")
+                AccessibleLabeledSecureField(
+                    L10n.Login.password.key,
+                    text: $password,
+                    accessibilityIdentifier: "reconnect_password_field",
+                    minHeight: minTouchTarget
+                )
+                .textContentType(.password)
+                .textFieldStyle(.roundedBorder)
+                .disabled(disconnected.isReconnecting)
             }
 
             if disconnected.needsMfa {
-                TextField("Authenticator code", text: $mfaCode)
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minHeight: minTouchTarget)
-                    .disabled(disconnected.isReconnecting)
-                    .accessibilityIdentifier("reconnect_mfa_field")
+                AccessibleLabeledTextField(
+                    L10n.Login.authenticatorCode.key,
+                    text: $mfaCode,
+                    accessibilityIdentifier: "reconnect_mfa_field",
+                    minHeight: minTouchTarget
+                )
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .textFieldStyle(.roundedBorder)
+                .disabled(disconnected.isReconnecting)
             }
 
             HStack(spacing: 12) {
