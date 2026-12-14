@@ -91,7 +91,6 @@ struct StateBlockPlan: Equatable {
 }
 
 enum SharedStateSimStatsPolicy {
-
     static let minimumCtaHeightPt = 44.0
     static let maximumContentWidthPt = 520.0
     static let shimmerMinAlpha = 0.32
@@ -127,7 +126,8 @@ enum SharedStateSimStatsPolicy {
         sceneActive: Bool
     ) -> Result<StateBlockPlan, StateBlockRejection> {
         let trimmedMessage = message.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmedMessage.isEmpty else {
             return .failure(.blankMessage)
         }
@@ -165,8 +165,9 @@ enum SharedStateSimStatsPolicy {
             minimumCtaHeightPt: minimumCtaHeightPt,
             maximumContentWidthPt: maximumContentWidthPt,
             shimmerEnabled: !reduceMotion && sceneActive,
-            shimmerAlphaRange: shimmerMinAlpha...shimmerMaxAlpha,
-            shimmerDurationMs: shimmerDurationMs))
+            shimmerAlphaRange: shimmerMinAlpha ... shimmerMaxAlpha,
+            shimmerDurationMs: shimmerDurationMs
+        ))
     }
 
     /// Tree skeleton indent steps (Android cycles idx % 3).
@@ -178,7 +179,8 @@ enum SharedStateSimStatsPolicy {
     static func nonBlank(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -232,7 +234,8 @@ enum SharedStateSimStatsPolicy {
         return SimStatsPacket(
             regionX: regionWords[0], regionY: regionWords[1],
             regionFlags: regionWords[2],
-            objectCapacity: regionWords[3], stats: stats)
+            objectCapacity: regionWords[3], stats: stats
+        )
     }
 
     struct CircuitCounters: Equatable {
@@ -276,8 +279,8 @@ enum SharedStateSimStatsPolicy {
             updatedAtMs > 0
                 && nowMs >= updatedAtMs
                 && nowMs - updatedAtMs
-                    <= SharedStateSimStatsPolicy
-                        .telemetryFreshnessWindowMs
+                <= SharedStateSimStatsPolicy
+                .telemetryFreshnessWindowMs
         }
 
         /// Same field order/labels as Android formatSnapshot,
@@ -374,14 +377,18 @@ enum SharedStateSimStatsPolicy {
             simFps: fps(SimStatId.simFps, carry?.simFps),
             timeDilation: dilation,
             physicsFps: fps(
-                SimStatId.physicsFps, carry?.physicsFps),
+                SimStatId.physicsFps, carry?.physicsFps
+            ),
             pingRttMs: ping,
             packetLossRatio: loss,
             activeAgents: count(
-                SimStatId.agents, carry?.activeAgents),
+                SimStatId.agents, carry?.activeAgents
+            ),
             activeScripts: count(
-                SimStatId.activeScripts, carry?.activeScripts),
-            updatedAtMs: nowMs))
+                SimStatId.activeScripts, carry?.activeScripts
+            ),
+            updatedAtMs: nowMs
+        ))
     }
 
     /// Diagnostics tiles in origin order, with the one-tap
@@ -440,7 +447,8 @@ enum SharedStateSimStatsPolicy {
         query: String
     ) -> [TransactionNotice] {
         let q = query.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return notices.filter { notice in
             guard tab.includes(notice.direction) else {
                 return false
@@ -571,8 +579,9 @@ enum SharedStateSimStatsPolicy {
         _ line: String
     ) -> LocalGridAccountSummary? {
         let fields = line.split(
-            separator: "|", omittingEmptySubsequences: false)
-            .map(String.init)
+            separator: "|", omittingEmptySubsequences: false
+        )
+        .map(String.init)
         guard fields.count >= 4,
               let id = UUID(uuidString: fields[0]),
               let root = UUID(uuidString: fields[1]),
@@ -583,7 +592,8 @@ enum SharedStateSimStatsPolicy {
             id: id, rootFolderId: root,
             firstName: fields[2], lastName: fields[3],
             hasCustomPassword: fields.count >= 5
-                && nonBlank(fields[4]) != nil)
+                && nonBlank(fields[4]) != nil
+        )
     }
 
     struct LocalAccountFilePlan: Equatable {
@@ -600,7 +610,8 @@ enum SharedStateSimStatsPolicy {
         var quarantined: [String] = []
         for line in lines {
             if line.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty {
+                in: .whitespacesAndNewlines
+            ).isEmpty {
                 continue
             }
             if let parsed = parseLocalAccountLine(line) {
@@ -613,7 +624,8 @@ enum SharedStateSimStatsPolicy {
             $0.fullName.lowercased() < $1.fullName.lowercased()
         }
         return LocalAccountFilePlan(
-            accounts: accounts, quarantinedLines: quarantined)
+            accounts: accounts, quarantinedLines: quarantined
+        )
     }
 
     enum LocalAccountRejection: Equatable, Error {
@@ -626,7 +638,7 @@ enum SharedStateSimStatsPolicy {
         firstName: String, lastName: String,
         existingKeys: Set<String>
     ) -> Result<(first: String, last: String, key: String),
-                LocalAccountRejection> {
+        LocalAccountRejection> {
         let first = normalizeLocalName(firstName, fallback: "Resident")
         let last = normalizeLocalName(lastName, fallback: "Visitor")
         let key = localAccountKey(firstName: first, lastName: last)
@@ -646,9 +658,12 @@ enum SharedStateSimStatsPolicy {
         }
         let key = localAccountKey(
             firstName: normalizeLocalName(
-                firstName, fallback: "Resident"),
+                firstName, fallback: "Resident"
+            ),
             lastName: normalizeLocalName(
-                lastName, fallback: "Visitor"))
+                lastName, fallback: "Visitor"
+            )
+        )
         guard existingKeys.contains(key) else {
             return .failure(.notFound)
         }
@@ -699,14 +714,15 @@ enum SharedStateSimStatsPolicy {
             let tail = rest[amp...]
             guard let semi = tail.firstIndex(of: ";"),
                   tail.distance(from: tail.startIndex, to: semi)
-                      <= 10
+                  <= 10
             else {
                 result += "&"
                 rest = rest[rest.index(after: amp)...]
                 continue
             }
             let entity = String(
-                tail[tail.index(after: tail.startIndex)..<semi])
+                tail[tail.index(after: tail.startIndex) ..< semi]
+            )
             switch entity {
             case "amp": result += "&"
             case "lt": result += "<"
@@ -716,7 +732,8 @@ enum SharedStateSimStatsPolicy {
             default:
                 if entity.hasPrefix("#x") || entity.hasPrefix("#X"),
                    let code = UInt32(
-                       entity.dropFirst(2), radix: 16),
+                       entity.dropFirst(2), radix: 16
+                   ),
                    let scalar = UnicodeScalar(code) {
                     result += String(scalar)
                 } else if entity.hasPrefix("#"),
@@ -762,7 +779,8 @@ enum SharedStateSimStatsPolicy {
                 : "00000000-0000-0000-0000-000000000000"
             entries.append(
                 "objects/\(sanitizeOarFileName(prim.name))"
-                    + "_\(index + 1)_\(uuid).xml")
+                    + "_\(index + 1)_\(uuid).xml"
+            )
         }
         return entries
     }
@@ -818,12 +836,13 @@ enum SharedStateSimStatsPolicy {
             .flatMap(nonBlank) ?? "Prim \(localId)"
         return LocalScenePrim(
             localId: localId, name: name,
-            x: clamped(x, 0...256, 128),
-            y: clamped(y, 0...256, 128),
-            z: clamped(z, 0...4_096, oarTerrainHeight + 1),
-            scaleX: clamped(scaleX, 0.05...64, 1),
-            scaleY: clamped(scaleY, 0.05...64, 1),
-            scaleZ: clamped(scaleZ, 0.05...64, 1))
+            x: clamped(x, 0 ... 256, 128),
+            y: clamped(y, 0 ... 256, 128),
+            z: clamped(z, 0 ... 4_096, oarTerrainHeight + 1),
+            scaleX: clamped(scaleX, 0.05 ... 64, 1),
+            scaleY: clamped(scaleY, 0.05 ... 64, 1),
+            scaleZ: clamped(scaleZ, 0.05 ... 64, 1)
+        )
     }
 
     // MARK: - Screen parity routes
@@ -878,7 +897,8 @@ enum SharedStateSimStatsPolicy {
         _ prims: [LocalScenePrim], query: String
     ) -> [LocalScenePrim] {
         let q = query.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !q.isEmpty else { return prims }
         return prims.filter {
             $0.name.range(of: q, options: .caseInsensitive) != nil

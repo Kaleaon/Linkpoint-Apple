@@ -115,7 +115,7 @@ public enum AsyncStateFeedbackPolicy {
     public static let folderRefreshDelayMilliseconds: Int = 400
 
     public static func validatedGridSearchTimeout(milliseconds: Int) -> Int? {
-        (1_000...60_000).contains(milliseconds) ? milliseconds : nil
+        (1_000 ... 60_000).contains(milliseconds) ? milliseconds : nil
     }
 
     /// Message resolution: trimmed primary, else trimmed override,
@@ -333,7 +333,8 @@ public func asyncLoadPresentationPlan571(
         kind: kind, symbolName: symbol,
         showsRetry: (kind == .timedOut || kind == .error) && hasRetryHandler,
         showsDismiss: false, announcement: priority,
-        animatesSpinner: kind == .loading && !reduceMotion)
+        animatesSpinner: kind == .loading && !reduceMotion
+    )
 }
 
 public func asyncFeedbackPresentationPlan571(
@@ -344,22 +345,26 @@ public func asyncFeedbackPresentationPlan571(
     case .idle:
         return asyncLoadPresentationPlan571(
             kind: .idle, hasRetryHandler: false,
-            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion)
+            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion
+        )
     case .running:
         return asyncLoadPresentationPlan571(
             kind: .loading, hasRetryHandler: false,
-            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion)
+            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion
+        )
     case .success:
         var plan = asyncLoadPresentationPlan571(
             kind: .loaded, hasRetryHandler: false,
-            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion)
+            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion
+        )
         plan.symbolName = "checkmark.circle"
         plan.showsDismiss = hasDismissHandler
         return plan
     case .error:
         var plan = asyncLoadPresentationPlan571(
             kind: .error, hasRetryHandler: hasRetryHandler,
-            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion)
+            sceneIsActive: sceneIsActive, reduceMotion: reduceMotion
+        )
         plan.showsDismiss = hasDismissHandler
         return plan
     }
@@ -373,15 +378,18 @@ public func resolvedFeedbackMessage571(_ feedback: AsyncActionFeedback) -> Strin
         return nil
     case .running(let label):
         return AsyncStateFeedbackPolicy.resolveMessage(
-            primary: label, override: nil, fallback: "Working…")
+            primary: label, override: nil, fallback: "Working…"
+        )
     case .success(let message):
         return AsyncStateFeedbackPolicy.resolveMessage(
-            primary: message, override: nil, fallback: "Done.")
+            primary: message, override: nil, fallback: "Done."
+        )
     case .error(let message):
         return AsyncStateFeedbackPolicy.resolveMessage(
             primary: message, override: nil,
             fallback: AsyncStateFeedbackPolicy
-                .englishDefaults["async_state_error_default"] ?? "Something went wrong.")
+                .englishDefaults["async_state_error_default"] ?? "Something went wrong."
+        )
     }
 }
 
@@ -425,7 +433,8 @@ public func copyWearDecision571(
             return .proceed(next: .refreshFolder)
         }
         return .failed(
-            messageKey: "world_build_studio_copy_folder_refresh_failed")
+            messageKey: "world_build_studio_copy_folder_refresh_failed"
+        )
     case .wearOutfit:
         return succeeded
             ? .done(summaryKey: "world_build_studio_copy_wear_done",

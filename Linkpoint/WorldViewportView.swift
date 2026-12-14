@@ -16,6 +16,7 @@ import SwiftUI
 #endif
 
 #if os(iOS)
+
     // MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
 
     /// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
