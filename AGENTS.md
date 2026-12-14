@@ -14,8 +14,8 @@ sh scripts/install-hooks.sh
 
 This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scripts/*.sh` executable. Because files landed via the GitHub API can lose their `+x` bit (see `.github/workflows/appetize.yml`), always invoke helper scripts with `sh scripts/...` or re-run `sh scripts/install-hooks.sh`.
 
-- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs `sh -n` on staged `*.sh` and `.githooks/*` files, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
-- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (`sh -n`, whitespace/conflict-marker checks, `swift build`, and `swift test`).
+- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs `sh -n` on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
+- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (`sh -n`, whitespace/conflict-marker checks, `python3 scripts/check-theme-typography.py`, `python3 scripts/check-pbxproj-manifest.py`, `swift build`, and `swift test`).
 
 ### Pre-commit Framework Hooks (SwiftFormat & SwiftLint)
 
@@ -71,17 +71,19 @@ shellcheck -S warning scripts/*.sh
 actionlint -shellcheck shellcheck
 ```
 
-### Cross-platform SwiftPM checks (Linux & macOS)
+### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
 
-Mirrors `.github/workflows/appetize.yml` (`Run SwiftPM unit tests (LinkpointCore)`):
+Mirrors `.github/workflows/appetize.yml` (`Verify SwiftUI theme and typography guardrail`, `Verify Xcode project manifest parity`, and `Run SwiftPM unit tests (LinkpointCore)`):
 
 ```sh
 sh scripts/local-ci-check.sh
 ```
 
-Or run the underlying SwiftPM commands directly:
+Or run the underlying guardrail and SwiftPM commands directly:
 
 ```sh
+python3 scripts/check-theme-typography.py
+python3 scripts/check-pbxproj-manifest.py
 swift build
 swift test
 ```
@@ -161,7 +163,7 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 ## 5. Formatting & Shell Conventions
 
 - Follow `.editorconfig` at the repository root: UTF-8 encoding, LF line endings, final newline, no trailing whitespace, 4-space indentation for `.swift` files, and 2-space indentation for `.yml`, `.yaml`, `.sh`, and `.githooks/*` files.
-- All repository scripts and hooks must use POSIX `#!/bin/sh` with strict mode (`set -eu`, plus `set -o pipefail` when supported) so they run cleanly on both Linux VMs and macOS runners without Python, Homebrew, or third-party hook managers.
+- All repository shell scripts and hooks must use POSIX `#!/bin/sh` with strict mode (`set -eu`, plus `set -o pipefail` when supported) so they run cleanly on both Linux VMs and macOS runners without Homebrew or third-party hook managers. Repository Python guardrails (such as `scripts/check-theme-typography.py`) must use standard-library `python3` only and be invoked via `python3 scripts/...` (never `./scripts/...`).
 - Quote variable expansions and use POSIX flags (for example, `head -n 40` instead of `head -40`).
 - Avoid fragile `find | head -1` pipelines without verifying match counts and file existence.
 
@@ -169,7 +171,7 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 
 - **Never bypass Git hooks** or unset `core.hooksPath` to force a commit or push through.
 - **Never suppress errors or disable/skip tests** to make a check pass. Do **not** mask lint or format failures with `|| true`, `continue-on-error: true`, or ad-hoc `swiftlint:disable` suppressions. Fix the underlying compile error, failing test, lint violation, or shell syntax issue.
-- **Never allow missing toolchains to pass silently**: if `swift` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
+- **Never allow missing toolchains to pass silently**: if `swift` or `python3` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
 - **Shared `DerivedData` & packaging order**: always package and zip `Linkpoint.app` **before** running `xcodebuild test` against a shared `DerivedData` directory, keep `Linkpoint.app` inside `Linkpoint.appetize.zip` free of `LinkpointTests.xctest` plugins, and keep `xcodebuild` flags identical between `scripts/package-appetize.sh` and `xcodebuild test` so `Linkpoint.app` is not recompiled.
 - **Keep build outputs ignored**: `build-appetize/` and `build-test/` must remain ignored in `.gitignore` so cached or generated outputs never appear in `git status`.
 - **GitHub Actions secrets guard**: in `.github/workflows/appetize.yml`, never reference `${{ secrets.* }}` inside an `if:` condition; guard secret-dependent steps in shell instead.

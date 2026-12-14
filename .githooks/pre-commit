@@ -1,6 +1,8 @@
 #!/bin/sh
 # Pre-commit hook: validate staged shell scripts, whitespace/conflict markers,
-# and run `swift build` when Swift sources or Package.swift are staged.
+# run the SwiftUI theme/typography guardrail when Linkpoint Swift files or the
+# guardrail script are staged, and run `swift build` when Swift sources or
+# Package.swift are staged.
 set -eu
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
@@ -17,6 +19,7 @@ trap 'rm -f "$STAGED_LIST"' EXIT INT TERM
 git diff --cached --name-only --diff-filter=ACMR > "$STAGED_LIST"
 
 SWIFT_CHANGED=0
+THEME_CHECK_NEEDED=0
 SHELL_CHECKED=0
 
 while IFS= read -r file; do
@@ -31,6 +34,12 @@ while IFS= read -r file; do
   esac
 
   case "$file" in
+    Linkpoint/*.swift|scripts/check-theme-typography.py)
+      THEME_CHECK_NEEDED=1
+      ;;
+  esac
+
+  case "$file" in
     *.swift|Package.swift)
       SWIFT_CHANGED=1
       ;;
@@ -39,6 +48,18 @@ done < "$STAGED_LIST"
 
 if [ "$SHELL_CHECKED" -gt 0 ]; then
   echo "OK: $SHELL_CHECKED staged shell script(s) passed sh -n."
+fi
+
+if [ "$THEME_CHECK_NEEDED" -eq 1 ]; then
+  echo "== [pre-commit] Checking SwiftUI theme and typography guardrail"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "FAIL: 'python3' command not found in PATH." >&2
+    echo "Install Python 3 before committing Linkpoint SwiftUI or guardrail changes:" >&2
+    echo "  - macOS: install Xcode Command Line Tools ('xcode-select --install') or Python 3 from https://www.python.org/downloads/" >&2
+    echo "  - Linux: install python3 via your package manager (e.g., 'sudo apt-get install python3')" >&2
+    exit 1
+  fi
+  python3 scripts/check-theme-typography.py
 fi
 
 if [ "$SWIFT_CHANGED" -eq 1 ]; then
