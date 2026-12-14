@@ -53,10 +53,6 @@
       "owner_wave": "wave-3-commerce-land",
       "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
     },
-    "Linkpoint/CachingHttp.swift": {
-      "owner_wave": "wave-3-networking",
-      "dependency": "linkpoint-base HTTP cache transport injection"
-    },
     "Linkpoint/ChatDirectReplyPolicy.swift": {
       "owner_wave": "wave-2-social-chat",
       "dependency": "iOS UNTextInputNotificationAction inline direct-reply handler for IM and group chat (cycle 532)"
@@ -132,10 +128,6 @@
     "Linkpoint/HoldJoystickAccessibility.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "World viewport hold-action and keyboard joystick accessibility controls"
-    },
-    "Linkpoint/HttpResponseCapPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "dependency": "linkpoint-base HTTP response byte-cap transport wrapper"
     },
     "Linkpoint/HudMeasuredSlotPolicy.swift": {
       "owner_wave": "wave-3-world-hud",

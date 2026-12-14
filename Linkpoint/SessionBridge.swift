@@ -51,7 +51,6 @@ final class SessionBridge {
     // MARK: - Core Session & Flow Collector Lifecycle
 
     private var session: ViewerSession?
-    private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
@@ -1311,7 +1310,8 @@ final class SessionBridge {
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
         )
-        LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
+        let loginHttp = Self.makeLoginHttpClient(for: grid)
+        LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
                 if let result {
@@ -1323,6 +1323,9 @@ final class SessionBridge {
                         password: password,
                         result: result
                     )
+                } else if let tooLarge = Self.extractTooLargeError(from: error, adapter: loginHttp) {
+                    let failure = HttpResponseCapPolicy.loginFailure(for: tooLarge)
+                    self.lifecycleStore.updateState(.failed(message: failure.message))
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
@@ -1408,7 +1411,8 @@ final class SessionBridge {
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
         )
-        LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
+        let loginHttp = Self.makeLoginHttpClient(for: grid)
+        LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
                 guard case .disconnected = self.lifecycleStore.state else { return }
@@ -1422,6 +1426,22 @@ final class SessionBridge {
                         result: result,
                         reconnectingFrom: disconnected
                     )
+                } else if let tooLarge = Self.extractTooLargeError(from: error, adapter: loginHttp) {
+                    let failure = HttpResponseCapPolicy.loginFailure(for: tooLarge)
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: failure.code,
+                        mfaRequired: failure.mfaRequired,
+                        message: failure.message,
+                        context: &self.reconnectContext
+                    )
+                    self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    )))
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
@@ -1490,9 +1510,10 @@ final class SessionBridge {
         }
         lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
 
+        let sessionHttp = makeSessionHttpClient(grid: grid, name: name)
         let session = ViewerSession(
-            http: http,
-            scope: ShellScopeKt.linkpointMainScope(),
+            http: sessionHttp,
+            scope: Self.makeSessionScope(),
             circuitFactory: { scope, host, port in
                 Circuit.companion.to(
                     scope: scope, host: host, port: port.int32Value,
@@ -3808,6 +3829,248 @@ final class SessionBridge {
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
         KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+    }
+
+    // MARK: - Session Scope & CachingHttp Factories
+
+    /// Prefers `ShellScopeKt.linkpointSessionScope()` (`CoroutineScope(SupervisorJob() + Dispatchers.Default)`)
+    /// once `linkpoint-base` exports it, falling back to `ShellScopeKt.linkpointMainScope()`
+    /// against older pinned `linkpoint-base.rev` builds.
+    private static func makeSessionScope() -> Kotlinx_coroutines_coreCoroutineScope {
+        let selector = NSSelectorFromString("linkpointSessionScope")
+        if let scopeClass = ShellScopeKt.self as AnyClass as? NSObject.Type,
+           scopeClass.responds(to: selector),
+           let scope = scopeClass.perform(selector)?.takeUnretainedValue() as? Kotlinx_coroutines_coreCoroutineScope {
+            return scope
+        }
+        return ShellScopeKt.linkpointMainScope()
+    }
+
+    private static let builtInGridKeys: Set<String> = [
+        "agni",
+        "aditi",
+        "osgrid",
+        "kitely",
+        LocalRegion.gridKey,
+        "opensim-local",
+    ]
+
+    private static func endpointPolicy(for grid: linkpoint_base.Grid) -> EndpointSecurityPolicy {
+        let localKey = grid.key == LocalRegion.gridKey ? LocalRegion.gridKey : "opensim-local"
+        let isCustom = !builtInGridKeys.contains(grid.key)
+        return EndpointSecurityPolicy.policyForGrid(
+            key: grid.key,
+            localKey: localKey,
+            isCustom: isCustom,
+            loginUrl: grid.loginUrl
+        )
+    }
+
+    private static func makeLoginHttpClient(for grid: linkpoint_base.Grid) -> CachingHttpBridgeAdapter {
+        let disabledCache = DiskByteCache(
+            directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-login-nocache", isDirectory: true),
+            maxBytes: 0,
+            enabled: false
+        )
+        let client = CachingHttp(
+            diskCache: disabledCache,
+            endpointPolicy: endpointPolicy(for: grid)
+        )
+        return CachingHttpBridgeAdapter(
+            client: client,
+            defaultMaxResponseBytes: HttpResponseCapPolicy.maxLoginResponseBytes
+        )
+    }
+
+    private func makeSessionHttpClient(
+        grid: linkpoint_base.Grid,
+        name: String
+    ) -> CachingHttpBridgeAdapter {
+        let downloadsCache = renderingSettingsStore.ensureDownloadsCache(
+            gridKey: grid.key,
+            name: name
+        )
+        let client = CachingHttp(
+            diskCache: downloadsCache,
+            endpointPolicy: Self.endpointPolicy(for: grid)
+        )
+        return CachingHttpBridgeAdapter(
+            client: client,
+            defaultMaxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes
+        )
+    }
+
+    private static func extractTooLargeError(
+        from error: Error?,
+        adapter: CachingHttpBridgeAdapter
+    ) -> HttpResponseTooLarge? {
+        if let direct = error as? HttpResponseTooLarge {
+            return direct
+        }
+        if let nsError = error as NSError?,
+           let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? HttpResponseTooLarge {
+            return underlying
+        }
+        return adapter.takeLastTooLargeError()
+    }
+}
+
+/// Bridges `CachingHttp` (with `EndpointSecurityPolicy` and `HttpResponseCapPolicy`
+/// streaming bounds) into `linkpoint_base.Http`.
+private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @unchecked Sendable {
+    private let client: CachingHttp
+    private let defaultMaxResponseBytes: Int
+    private let errorLock = NSLock()
+    private var lastTooLargeError: HttpResponseTooLarge?
+
+    init(
+        client: CachingHttp,
+        defaultMaxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) {
+        self.client = client
+        self.defaultMaxResponseBytes = defaultMaxResponseBytes
+    }
+
+    func takeLastTooLargeError() -> HttpResponseTooLarge? {
+        errorLock.lock()
+        let captured = lastTooLargeError
+        lastTooLargeError = nil
+        errorLock.unlock()
+        return captured
+    }
+
+    private func recordIfTooLarge(_ error: Error) {
+        guard let tooLarge = error as? HttpResponseTooLarge else { return }
+        errorLock.lock()
+        lastTooLargeError = tooLarge
+        errorLock.unlock()
+    }
+
+    private func timeoutInterval(for timeoutMs: Int32) -> TimeInterval? {
+        timeoutMs > 0 ? TimeInterval(timeoutMs) / 1_000.0 : nil
+    }
+
+    func get(
+        url: String,
+        headers: [String: String],
+        timeoutMs: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client, defaultMaxResponseBytes] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.get(
+                    url: parsedUrl,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    func post(
+        url: String,
+        body: KotlinByteArray,
+        contentType: String,
+        headers: [String: String],
+        timeoutMs: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        let bodyData = Self.data(from: body)
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client, defaultMaxResponseBytes] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.post(
+                    url: parsedUrl,
+                    body: bodyData,
+                    contentType: contentType,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    func request(
+        method: String,
+        url: String,
+        body: KotlinByteArray?,
+        contentType: String?,
+        headers: [String: String],
+        timeoutMs: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        let bodyData = body.map(Self.data(from:))
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client, defaultMaxResponseBytes] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.request(
+                    method: method,
+                    url: parsedUrl,
+                    body: bodyData,
+                    contentType: contentType,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    private static func data(from bytes: KotlinByteArray) -> Data {
+        let count = Int(bytes.size)
+        guard count > 0 else { return Data() }
+        var data = Data(count: count)
+        for index in 0 ..< count {
+            data[index] = UInt8(bitPattern: bytes.get(index: Int32(index)))
+        }
+        return data
+    }
+
+    private static func kotlinByteArray(from data: Data) -> KotlinByteArray {
+        let array = KotlinByteArray(size: Int32(data.count))
+        data.withUnsafeBytes { rawBuffer in
+            for (index, byte) in rawBuffer.enumerated() {
+                array.set(index: Int32(index), value: Int8(bitPattern: byte))
+            }
+        }
+        return array
     }
 }
 
