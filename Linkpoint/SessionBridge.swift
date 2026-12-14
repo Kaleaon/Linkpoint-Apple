@@ -181,6 +181,20 @@ final class SessionBridge {
         SessionLifecycleStore.migratedGridKey(key)
     }
 
+    static func allGrids(defaults: UserDefaults = .standard) -> [linkpoint_base.Grid] {
+        builtInGrids + CustomGridStore.load(from: defaults).map {
+            linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
+        }
+    }
+
+    static func gridOrigin(forKey key: String) -> LocalSimulatorAutoStartPolicy.GridOrigin {
+        GridRegistry.gridOrigin(forKey: key)
+    }
+
+    static func gridOrigin(for grid: linkpoint_base.Grid) -> LocalSimulatorAutoStartPolicy.GridOrigin {
+        GridRegistry.gridOrigin(forKey: grid.key, loginUrl: grid.loginUrl)
+    }
+
     /// Strict session lookup: returns `nil` for unknown or deleted grid keys
     /// instead of falling back to Agni.
     static func strictGrid(forKey key: String) -> linkpoint_base.Grid? {
@@ -188,9 +202,26 @@ final class SessionBridge {
         return grids.first { $0.key == migrated }
     }
 
-    /// Safe UI launch lookup: falls back to Agni only when no stored grid exists.
-    static func grid(forKey key: String) -> linkpoint_base.Grid {
-        strictGrid(forKey: key) ?? builtInGrids[0]
+    /// Safe UI launch lookup: resolves built-in grids, `CustomGridStore`,
+    /// optional fallback custom URL, and falls back to Agni only when no
+    /// stored grid exists.
+    static func grid(
+        forKey key: String,
+        fallbackCustomUrl: String? = nil,
+        fallbackLabel: String? = nil,
+        defaults: UserDefaults = .standard
+    ) -> linkpoint_base.Grid {
+        let resolved = GridRegistry.resolve(
+            gridKey: key,
+            fallbackCustomUrl: fallbackCustomUrl,
+            fallbackLabel: fallbackLabel,
+            in: defaults
+        )
+        return linkpoint_base.Grid(
+            key: resolved.key,
+            label: resolved.label,
+            loginUrl: resolved.loginUrl
+        )
     }
 
     /// Resolves a saved profile's grid without silently reverting custom grids
@@ -1538,28 +1569,21 @@ final class SessionBridge {
         let phase = lifecycleStore.state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         lifecycleStore.dismissSessionDisconnectNotice()
-        // TPV compliance (mirror cycle 110, Android
-        // ViewerHost.login, 41e8d244): never assert agree_to_tos
-        // on the user's behalf. Login may proceed only after the
-        // user accepted THIS grid's Terms of Service in-app
-        // (TosAcceptance, per grid, persisted); the login screen
-        // collects it, this gate is the backstop.
-        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
-            lifecycleStore.updateState(.failed(
-                message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in."
-            ))
-            return
-        }
-        // Transport security: require HTTPS for all non-loopback
-        // remote login endpoints unless explicitly confirmed by
-        // the user; allow HTTP only for loopback hosts and
-        // paired private-LAN LocalRegion endpoints.
-        if let failureMessage = LoginTransportSecurity.validateLoginURL(
-            grid.loginUrl,
+        let origin = Self.gridOrigin(for: grid)
+        // TPV compliance + local simulator auto-start policy + transport
+        // security: built-in LocalRegion allows passwordless login without
+        // ToS acceptance; external and custom grids enforce password, ToS,
+        // and HTTPS validation.
+        if case .reject(let message) = SessionLoginGate.validateLogin(
             gridKey: grid.key,
+            gridLabel: grid.label,
+            loginUrl: grid.loginUrl,
+            origin: origin,
+            password: password,
+            tosAccepted: TosAcceptance.isAccepted(gridKey: grid.key),
             allowInsecureHTTP: allowInsecureHTTP
-        ).failureMessage {
-            lifecycleStore.updateState(.failed(message: failureMessage))
+        ) {
+            lifecycleStore.updateState(.failed(message: message))
             return
         }
         let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
@@ -1626,22 +1650,6 @@ final class SessionBridge {
             )))
             return
         }
-        let providedPassword = (password?.isEmpty == false) ? password : nil
-        if let providedPassword {
-            context.updatePassword(providedPassword)
-            reconnectContext = context
-        }
-        guard let effectivePassword = providedPassword ?? context.password, !effectivePassword.isEmpty else {
-            lifecycleStore.updateState(.disconnected(DisconnectedSession(
-                session: disconnected.session,
-                reasonKey: disconnected.reasonKey,
-                isReconnecting: false,
-                needsPassword: true,
-                needsMfa: disconnected.needsMfa,
-                errorMessage: disconnected.errorMessage
-            )))
-            return
-        }
         guard let target = CustomGridStore.resolveReconnectTarget(
             gridKey: context.gridKey,
             retainedLabel: context.gridLabel,
@@ -1656,34 +1664,63 @@ final class SessionBridge {
                 session: disconnected.session,
                 reasonKey: disconnected.reasonKey,
                 isReconnecting: false,
-                needsPassword: true,
+                needsPassword: context.needsPasswordToReconnect,
                 needsMfa: false,
                 errorMessage: "The grid for this session is no longer available. Please log out and sign in again."
             )))
             return
         }
         let grid = linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl)
-        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
+        let origin = context.gridOrigin
+        let providedPassword = (password?.isEmpty == false) ? password : nil
+        if let providedPassword,
+           !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: origin) {
+            context.updatePassword(providedPassword)
+            reconnectContext = context
+        }
+        let effectivePassword: String
+        switch SessionLoginGate.validateReconnect(
+            gridKey: grid.key,
+            gridLabel: grid.label,
+            origin: origin,
+            providedPassword: providedPassword,
+            retainedPassword: context.password,
+            tosAccepted: TosAcceptance.isAccepted(gridKey: grid.key)
+        ) {
+        case .allow(let resolvedPassword):
+            effectivePassword = resolvedPassword
+        case .needsPassword:
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
                 reasonKey: disconnected.reasonKey,
                 isReconnecting: false,
-                needsPassword: !context.hasPassword,
+                needsPassword: true,
+                needsMfa: disconnected.needsMfa,
+                errorMessage: disconnected.errorMessage
+            )))
+            return
+        case .reject(let message):
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
                 needsMfa: false,
-                errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting."
+                errorMessage: message
             )))
             return
         }
+        let transportGridKey = origin == .builtIn ? grid.key : CustomGridStore.legacyCustomKey
         if let failureMessage = LoginTransportSecurity.validateLoginURL(
             grid.loginUrl,
-            gridKey: grid.key,
+            gridKey: transportGridKey,
             allowInsecureHTTP: target.allowInsecureHTTP
         ).failureMessage {
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
                 reasonKey: disconnected.reasonKey,
                 isReconnecting: false,
-                needsPassword: !context.hasPassword,
+                needsPassword: context.needsPasswordToReconnect,
                 needsMfa: false,
                 errorMessage: failureMessage
             )))
@@ -1812,7 +1849,8 @@ final class SessionBridge {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
-        let customUrl = CustomGridRecord.isCustomGridKey(grid.key) ? grid.loginUrl : ""
+        let origin = Self.gridOrigin(for: grid)
+        let customUrl = (origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)) ? grid.loginUrl : ""
         lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start, customUrl: customUrl)
 
         let sessionHttp = makeSessionHttpClient(grid: grid, name: name)
@@ -1906,7 +1944,7 @@ final class SessionBridge {
                             session: disconnected.session,
                             reasonKey: disconnected.reasonKey,
                             isReconnecting: false,
-                            needsPassword: !(self.reconnectContext?.hasPassword ?? false),
+                            needsPassword: self.reconnectContext?.needsPasswordToReconnect ?? true,
                             needsMfa: false,
                             errorMessage: "Could not connect: \(error.localizedDescription)"
                         )))
@@ -1915,14 +1953,22 @@ final class SessionBridge {
                         self.lifecycleStore.updateState(.failed(message: "Could not connect: \(error.localizedDescription)"))
                     }
                 } else {
+                    let credentialPlan = LocalSimulatorAutoStartPolicy.credentialPlan(
+                        gridKey: grid.key,
+                        origin: origin,
+                        enteredPassword: password,
+                        savePassword: false,
+                        remember: rememberName
+                    )
                     self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
                         gridKey: grid.key,
                         gridLabel: grid.label,
                         loginUrl: grid.loginUrl,
+                        gridOrigin: origin,
                         allowInsecureHTTP: allowInsecureHTTP,
                         avatarName: name,
                         startLocation: start,
-                        password: password
+                        password: credentialPlan.retainedSecret
                     )
                     let agentUuid = UUID(uuidString: result.agentId)
                     self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
@@ -1947,7 +1993,7 @@ final class SessionBridge {
                     self.backgroundController.recordConnectedLogin(
                         gridKey: grid.key,
                         name: name,
-                        secret: password,
+                        secret: credentialPlan.retainedSecret,
                         gridLabel: grid.label,
                         loginUrl: grid.loginUrl,
                         allowInsecureHTTP: allowInsecureHTTP
@@ -3422,7 +3468,7 @@ final class SessionBridge {
             session: connectedSession,
             reasonKey: reasonKey,
             isReconnecting: false,
-            needsPassword: !(reconnectContext?.hasPassword ?? false),
+            needsPassword: reconnectContext?.needsPasswordToReconnect ?? true,
             needsMfa: false,
             errorMessage: nil
         )))

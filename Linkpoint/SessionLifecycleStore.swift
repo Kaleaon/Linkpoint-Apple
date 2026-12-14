@@ -195,6 +195,7 @@ final class SessionLifecycleStore {
     /// Preference keys shared with LoginView and UserDefaults.
     enum Prefs {
         static let gridKey = "linkpoint.gridKey"
+        static let customGridUrl = "linkpoint.customGridUrl"
         static let rememberedName = "linkpoint.rememberedName"
         static let rememberName = "linkpoint.rememberName"
         static let startLocation = "linkpoint.startLocation"
@@ -432,7 +433,12 @@ final class SessionLifecycleStore {
     }
 
     func persistLoginSuccessPrefs(gridKey: String, name: String, start: String, customUrl: String = "") {
+        let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
+            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
+            : trimmedCustomUrl
         defaults.set(gridKey, forKey: Prefs.gridKey)
+        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
         defaults.set(rememberName, forKey: Prefs.rememberName)
         defaults.set(start, forKey: Prefs.startLocation)
         defaults.set(rememberName ? name : "", forKey: Prefs.rememberedName)
@@ -440,7 +446,7 @@ final class SessionLifecycleStore {
         rememberedName = rememberName ? name : ""
         startLocation = start
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: customUrl)
+            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: resolvedCustomUrl)
         }
     }
 
@@ -481,10 +487,15 @@ final class SessionLifecycleStore {
     }
 
     func recordSavedAccount(gridKey: String, name: String, start: String, customUrl: String = "") {
-        let profile = LoginProfile.sanitized(
-            name: name, gridKey: gridKey, customUrl: customUrl, start: start,
+        let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
+            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
+            : trimmedCustomUrl
+        let sanitized = LoginProfile.sanitized(
+            name: name, gridKey: gridKey, customUrl: resolvedCustomUrl, start: start,
             lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
+        let profile = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
         savedProfiles = upsertLoginProfile(savedProfiles, profile)
         LoginProfileStore.save(savedProfiles, to: defaults)
     }
@@ -497,14 +508,31 @@ final class SessionLifecycleStore {
     func switchToSavedAccount(_ profile: LoginProfile) {
         resetNotificationPresentation()
         onSwitchSavedAccount?()
-        defaults.set(profile.gridKey, forKey: Prefs.gridKey)
-        defaults.set(profile.name, forKey: Prefs.rememberedName)
+        let migratedProfile = CustomGridStore.migrateLegacyCustomProfile(profile, in: defaults)
+        let resolvedCustomUrl: String
+        if !migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            resolvedCustomUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+            if CustomGridStore.isPersistedCustomKey(migratedProfile.gridKey),
+               CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults) == nil {
+                CustomGridStore.add(
+                    label: CustomGridStore.fallbackLabel(forLoginUrl: resolvedCustomUrl),
+                    loginUrl: resolvedCustomUrl,
+                    key: migratedProfile.gridKey,
+                    to: defaults
+                )
+            }
+        } else {
+            resolvedCustomUrl = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.loginUrl ?? ""
+        }
+        defaults.set(migratedProfile.gridKey, forKey: Prefs.gridKey)
+        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(migratedProfile.name, forKey: Prefs.rememberedName)
         defaults.set(true, forKey: Prefs.rememberName)
-        defaults.set(profile.start, forKey: Prefs.startLocation)
+        defaults.set(migratedProfile.start, forKey: Prefs.startLocation)
         rememberName = true
-        lastGridKey = profile.gridKey
-        rememberedName = profile.name
-        startLocation = profile.start
+        lastGridKey = migratedProfile.gridKey
+        rememberedName = migratedProfile.name
+        startLocation = migratedProfile.start
         if hasLiveSession {
             logout()
         } else {

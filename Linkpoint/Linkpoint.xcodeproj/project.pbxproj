@@ -450,6 +450,7 @@
 		D122122122122462 /* WaveStoreWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D122122122122463 /* WaveStoreWiringTests.swift */; };
 		B9C4E6C410DF4DB100000001 /* InventoryVerbsWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C4E6C410DF4DB100000002 /* InventoryVerbsWiringTests.swift */; };
 		C543543543543462 /* LocalSimulatorAutoStartPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */; };
+		C543900100000462 /* CustomGridAndLocalLoginPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543900100000463 /* CustomGridAndLocalLoginPolicyTests.swift */; };
 		C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */; };
 		C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */; };
 		C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546463 /* IceRestartReconnectPolicyTests.swift */; };
@@ -1164,6 +1165,7 @@
 		D122122122122463 /* WaveStoreWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveStoreWiringTests.swift; sourceTree = "<group>"; };
 		B9C4E6C410DF4DB100000002 /* InventoryVerbsWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryVerbsWiringTests.swift; sourceTree = "<group>"; };
 		C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicyTests.swift; sourceTree = "<group>"; };
+		C543900100000463 /* CustomGridAndLocalLoginPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomGridAndLocalLoginPolicyTests.swift; sourceTree = "<group>"; };
 		C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicyTests.swift; sourceTree = "<group>"; };
 		C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicyTests.swift; sourceTree = "<group>"; };
 		C546546546546463 /* IceRestartReconnectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicyTests.swift; sourceTree = "<group>"; };
@@ -2037,6 +2039,7 @@
 				C541541541541463 /* ParentFramePolicyTests.swift */,
 				C542542542542463 /* SimulatorConnectionGatePolicyTests.swift */,
 				C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */,
+				C543900100000463 /* CustomGridAndLocalLoginPolicyTests.swift */,
 				D122122122122463 /* WaveStoreWiringTests.swift */,
 				B9C4E6C410DF4DB100000002 /* InventoryVerbsWiringTests.swift */,
 				C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */,
@@ -2831,6 +2834,7 @@
 				C541541541541462 /* ParentFramePolicyTests.swift in Sources */,
 				C542542542542462 /* SimulatorConnectionGatePolicyTests.swift in Sources */,
 				C543543543543462 /* LocalSimulatorAutoStartPolicyTests.swift in Sources */,
+				C543900100000462 /* CustomGridAndLocalLoginPolicyTests.swift in Sources */,
 				D122122122122462 /* WaveStoreWiringTests.swift in Sources */,
 				B9C4E6C410DF4DB100000001 /* InventoryVerbsWiringTests.swift in Sources */,
 				C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */,
