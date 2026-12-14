@@ -484,7 +484,7 @@ final class NavigationCoordinator: ObservableObject {
         guard isForegroundActive, teleportObservationTask == nil else { return }
         teleportObservationTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 250_000_000)
+                try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled, let self, self.isForegroundActive else { break }
                 self.refreshTeleportSession()
                 if let current = self.teleportSession, current.phase.isTerminal {
@@ -582,7 +582,7 @@ final class NavigationCoordinator: ObservableObject {
         let debounceNs = worldMapTileDebounceNanoseconds
         worldMapTileDebounceTask = Task { @MainActor [weak self] in
             if debounceNs > 0 {
-                try? await Task.sleep(nanoseconds: debounceNs)
+                try? await Task.sleep(for: .nanoseconds(debounceNs))
             }
             guard !Task.isCancelled, let self else { return }
             self.worldMapTileDebounceTask = nil
@@ -778,7 +778,7 @@ final class NavigationCoordinator: ObservableObject {
         guard isForegroundActive, autoPilotTask == nil else { return }
         autoPilotTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(AutoPilotEngine.tickIntervalMs) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(AutoPilotEngine.tickIntervalMs))
                 guard !Task.isCancelled, let self, self.isForegroundActive else { break }
                 let outcome = self.stepAutoPilotOnce()
                 if case .idle = outcome { break }

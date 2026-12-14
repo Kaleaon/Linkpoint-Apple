@@ -70,6 +70,7 @@ final class CommerceInventoryStore {
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
     private(set) var inventorySnapshot = InventorySnapshot()
+    var currentInventoryFolderId: UUID?
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var inventoryFavouriteIds: Set<UUID> = []
     var unpackProgress: UnpackProgressState = .idle
@@ -81,12 +82,26 @@ final class CommerceInventoryStore {
     /// verbs needed for automated box unpacking (D342.1). Gates `Unpack Box`
     /// in `InventoryView` while keeping `Rez in World` available.
     let supportsQuickUnpack = false
+    /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
+    /// Gates notecard editing UI in `InventoryView` so unavailable edit flows
+    /// stay hidden.
+    var supportsNotecardEditing: Bool {
+        hasUpdateNotecardCapability
+    }
+
+    /// Gates Unpack Box UI in `InventoryView` alongside `supportsQuickUnpack`
+    /// so unavailable unpack flows stay hidden.
+    var supportsBoxUnpacking: Bool {
+        supportsQuickUnpack
+    }
+
     /// True when `SessionBridge` wires `onGiveInventoryItem` to `linkpoint-base`'s
     /// `ViewerSession.giveInventoryItem` verb (`ImprovedInstantMessage` dialog 4).
     /// Remains `false` on unwired stores so UI surfaces an honest capability notice.
     var supportsGiveInventoryItem: Bool {
         onGiveInventoryItem != nil
     }
+
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false
@@ -843,7 +858,7 @@ final class CommerceInventoryStore {
             }
             if rezElapsedMs >= timing.rezTimeoutMs { break }
             let stepMs = max(1, timing.rezPollIntervalMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             rezElapsedMs += stepMs
         }
 
@@ -874,7 +889,7 @@ final class CommerceInventoryStore {
             }
             if invElapsedMs >= timing.taskInventoryTimeoutMs { break }
             let stepMs = max(1, timing.taskInventoryPollIntervalMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             invElapsedMs += stepMs
         }
 
@@ -914,7 +929,7 @@ final class CommerceInventoryStore {
                 copiedCount += 1
             }
             if timing.copySpacingMs > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(timing.copySpacingMs) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(timing.copySpacingMs))
             }
         }
 
@@ -955,7 +970,7 @@ final class CommerceInventoryStore {
                 break
             }
             let stepMs = max(1, timing.verifyPollMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             verifyElapsedMs += stepMs
         }
 
@@ -2208,6 +2223,7 @@ final class CommerceInventoryStore {
         capabilities = [:]
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        currentInventoryFolderId = nil
         activeGestureIds = []
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
