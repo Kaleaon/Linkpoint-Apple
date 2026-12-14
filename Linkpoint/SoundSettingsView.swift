@@ -87,10 +87,13 @@ struct SoundSettingsView: View {
                 )
 
                 AccessibleSwitchRow(
-                    title: "Parcel audio stream",
+                    title: "Parcel music stream",
                     isOn: Binding(
-                        get: { voiceStore.parcelAudioEnabled },
-                        set: { voiceStore.setParcelAudioEnabled($0) }
+                        get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
+                        set: { enabled in
+                            voiceStore.setParcelStreamEnabled(enabled)
+                            voiceStore.setParcelAudioEnabled(enabled)
+                        }
                     )
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
@@ -103,7 +106,6 @@ struct SoundSettingsView: View {
                         .foregroundStyle(parcelStreamStatusColor)
                 }
                 .accessibilityIdentifier("sound_settings_parcel_stream_status")
-
                 AccessibleLabeledSlider(
                     label: "Parcel media stream",
                     value: Binding(
@@ -114,6 +116,7 @@ struct SoundSettingsView: View {
                     step: 0.05,
                     unit: .percent,
                     enabled: !voiceStore.soundAudioSettings.mainMuted
+                        && voiceStore.soundAudioSettings.parcelStreamEnabled
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 
