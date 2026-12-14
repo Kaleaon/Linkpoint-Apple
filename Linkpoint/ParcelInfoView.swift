@@ -8,6 +8,7 @@ struct ParcelInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
 
     private var parcel: ParcelSnapshot? {
         teleportStore.currentParcel
@@ -116,7 +117,7 @@ struct ParcelInfoView: View {
                     if parcel.musicUrl != nil || parcel.mediaUrl != nil {
                         Section {
                             if let musicUrl = parcel.musicUrl {
-                                infoRow("Audio Stream", value: musicUrl)
+                                parcelAudioStreamRow(musicUrl: musicUrl)
                             }
                             if let mediaUrl = parcel.mediaUrl {
                                 infoRow("Parcel Media", value: mediaUrl)
@@ -204,6 +205,63 @@ struct ParcelInfoView: View {
             }
         }
         .accessibilityIdentifier("parcel_info_view")
+    }
+
+    private func parcelAudioStreamRow(musicUrl: String) -> some View {
+        let snapshot = voiceStore.parcelStreamSnapshot
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Audio Stream")
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                    Text(musicUrl)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                Text(snapshot.statusLabel)
+                    .linkpointFont(.caption, weight: .semibold)
+                    .foregroundStyle(
+                        snapshot.errorMessage != nil
+                            ? Color.red
+                            : (snapshot.state == .playing ? Color.green : Color.secondary)
+                    )
+                    .accessibilityIdentifier("parcel_audio_stream_status")
+            }
+
+            if let errorMessage = snapshot.errorMessage {
+                Text(errorMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(Color.red)
+                    .accessibilityIdentifier("parcel_audio_stream_error")
+            }
+
+            if !voiceStore.soundAudioSettings.parcelStreamEnabled {
+                Text("Parcel music is turned off in Sound settings.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                Button {
+                    if snapshot.canPause {
+                        voiceStore.pauseParcelStream()
+                    } else {
+                        voiceStore.playParcelStream()
+                    }
+                } label: {
+                    Label(
+                        snapshot.canPause ? "Pause Stream" : "Play Stream",
+                        systemImage: snapshot.canPause ? "pause.fill" : "play.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!snapshot.canPlay && !snapshot.canPause)
+                .accessibilityIdentifier("parcel_audio_stream_toggle_button")
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func infoRow(_ label: String, value: String) -> some View {

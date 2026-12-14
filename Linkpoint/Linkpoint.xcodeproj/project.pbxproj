@@ -377,6 +377,8 @@
 		C518518518518460 /* PresenceWidgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518461 /* PresenceWidgetPolicy.swift */; };
 		C519519519519460 /* LitBlendMaterialPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C519519519519461 /* LitBlendMaterialPolicy.swift */; };
 		C520520520520460 /* AudioFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C520520520520461 /* AudioFocusPolicy.swift */; };
+		A520A520A5200001 /* ParcelAudioStreamPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A520A520A5200002 /* ParcelAudioStreamPolicy.swift */; };
+		A520A520A5200003 /* ParcelAudioStreamPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A520A520A5200004 /* ParcelAudioStreamPlayer.swift */; };
 		C524524524524460 /* ThemedTextFieldErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C524524524524461 /* ThemedTextFieldErrorPolicy.swift */; };
 		C525525525525460 /* TextureUploadBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C525525525525461 /* TextureUploadBudgetPolicy.swift */; };
 		C527527527527460 /* VoiceControllerMirrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C527527527527461 /* VoiceControllerMirrorPolicy.swift */; };
@@ -425,6 +427,7 @@
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
 		C519519519519462 /* LitBlendMaterialPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C519519519519463 /* LitBlendMaterialPolicyTests.swift */; };
 		C520520520520462 /* AudioFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C520520520520463 /* AudioFocusPolicyTests.swift */; };
+		A520A520A5200005 /* ParcelAudioStreamPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A520A520A5200006 /* ParcelAudioStreamPolicyTests.swift */; };
 		C524524524524462 /* ThemedTextFieldErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */; };
 		C525525525525462 /* TextureUploadBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C525525525525463 /* TextureUploadBudgetPolicyTests.swift */; };
 		C527527527527462 /* VoiceControllerMirrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */; };
@@ -1069,6 +1072,8 @@
 		C518518518518461 /* PresenceWidgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicy.swift; sourceTree = "<group>"; };
 		C519519519519461 /* LitBlendMaterialPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitBlendMaterialPolicy.swift; sourceTree = "<group>"; };
 		C520520520520461 /* AudioFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFocusPolicy.swift; sourceTree = "<group>"; };
+		A520A520A5200002 /* ParcelAudioStreamPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamPolicy.swift; sourceTree = "<group>"; };
+		A520A520A5200004 /* ParcelAudioStreamPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamPlayer.swift; sourceTree = "<group>"; };
 		C524524524524461 /* ThemedTextFieldErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedTextFieldErrorPolicy.swift; sourceTree = "<group>"; };
 		C525525525525461 /* TextureUploadBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureUploadBudgetPolicy.swift; sourceTree = "<group>"; };
 		C527527527527461 /* VoiceControllerMirrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControllerMirrorPolicy.swift; sourceTree = "<group>"; };
@@ -1117,6 +1122,7 @@
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
 		C519519519519463 /* LitBlendMaterialPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitBlendMaterialPolicyTests.swift; sourceTree = "<group>"; };
 		C520520520520463 /* AudioFocusPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFocusPolicyTests.swift; sourceTree = "<group>"; };
+		A520A520A5200006 /* ParcelAudioStreamPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamPolicyTests.swift; sourceTree = "<group>"; };
 		C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedTextFieldErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C525525525525463 /* TextureUploadBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureUploadBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControllerMirrorPolicyTests.swift; sourceTree = "<group>"; };
@@ -1567,6 +1573,8 @@
 				C518518518518461 /* PresenceWidgetPolicy.swift */,
 				C519519519519461 /* LitBlendMaterialPolicy.swift */,
 				C520520520520461 /* AudioFocusPolicy.swift */,
+				A520A520A5200002 /* ParcelAudioStreamPolicy.swift */,
+				A520A520A5200004 /* ParcelAudioStreamPlayer.swift */,
 				C524524524524461 /* ThemedTextFieldErrorPolicy.swift */,
 				C525525525525461 /* TextureUploadBudgetPolicy.swift */,
 				C527527527527461 /* VoiceControllerMirrorPolicy.swift */,
@@ -1967,6 +1975,7 @@
 				C518518518518463 /* PresenceWidgetPolicyTests.swift */,
 				C519519519519463 /* LitBlendMaterialPolicyTests.swift */,
 				C520520520520463 /* AudioFocusPolicyTests.swift */,
+				A520A520A5200006 /* ParcelAudioStreamPolicyTests.swift */,
 				C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */,
 				C525525525525463 /* TextureUploadBudgetPolicyTests.swift */,
 				C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */,
@@ -2360,6 +2369,8 @@
 				C518518518518460 /* PresenceWidgetPolicy.swift in Sources */,
 				C519519519519460 /* LitBlendMaterialPolicy.swift in Sources */,
 				C520520520520460 /* AudioFocusPolicy.swift in Sources */,
+				A520A520A5200001 /* ParcelAudioStreamPolicy.swift in Sources */,
+				A520A520A5200003 /* ParcelAudioStreamPlayer.swift in Sources */,
 				C524524524524460 /* ThemedTextFieldErrorPolicy.swift in Sources */,
 				C525525525525460 /* TextureUploadBudgetPolicy.swift in Sources */,
 				C527527527527460 /* VoiceControllerMirrorPolicy.swift in Sources */,
@@ -2739,6 +2750,7 @@
 				C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */,
 				C519519519519462 /* LitBlendMaterialPolicyTests.swift in Sources */,
 				C520520520520462 /* AudioFocusPolicyTests.swift in Sources */,
+				A520A520A5200005 /* ParcelAudioStreamPolicyTests.swift in Sources */,
 				C524524524524462 /* ThemedTextFieldErrorPolicyTests.swift in Sources */,
 				C525525525525462 /* TextureUploadBudgetPolicyTests.swift in Sources */,
 				C527527527527462 /* VoiceControllerMirrorPolicyTests.swift in Sources */,

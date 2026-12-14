@@ -32,6 +32,7 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    private(set) var parcelStreamSnapshot: ParcelAudioStreamSnapshot = .idle
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
@@ -98,6 +99,8 @@ final class VoiceStore {
     @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
     @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
+    @ObservationIgnored var onPlayParcelStream: (() -> Void)?
+    @ObservationIgnored var onPauseParcelStream: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -427,6 +430,24 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    func setParcelStreamEnabled(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.parcelStreamEnabled = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func applyParcelStreamSnapshot(_ snapshot: ParcelAudioStreamSnapshot) {
+        parcelStreamSnapshot = snapshot
+    }
+
+    func playParcelStream() {
+        onPlayParcelStream?()
+    }
+
+    func pauseParcelStream() {
+        onPauseParcelStream?()
+    }
+
     func setEarsAtCamera(_ enabled: Bool) {
         var next = soundAudioSettings
         next.earsAtCamera = enabled
@@ -585,6 +606,7 @@ final class VoiceStore {
         voiceChannelLabel = "Not connected"
         voiceStatusMessage = nil
         voicePeerGains = [:]
+        parcelStreamSnapshot = .idle
         voiceProcessingAccount = nil
         isVoiceModerator = false
         voiceParticipants = []

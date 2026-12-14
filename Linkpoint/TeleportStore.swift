@@ -132,6 +132,7 @@ final class TeleportStore {
     @ObservationIgnored var onDispatchCoreTeleport: ((TeleportTarget, Int64) -> Void)?
     @ObservationIgnored var onCancelCoreTeleportRequested: (() -> Void)?
     @ObservationIgnored var onRegionNameChanged: ((String?) -> Void)?
+    @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
 
     // MARK: - Session Binding
 
@@ -1132,6 +1133,7 @@ final class TeleportStore {
 
     func applyParcelInfo(_ parcel: ParcelSnapshot?) {
         currentParcel = parcel
+        onParcelChanged?(parcel)
     }
 
     // MARK: - Logout Reset
@@ -1142,6 +1144,7 @@ final class TeleportStore {
         teleportSession = nil
         pendingTeleportPrompt = nil
         currentParcel = nil
+        onParcelChanged?(nil)
         mapServerURL = nil
         minimapAccount = nil
         waypoint = nil

@@ -55,6 +55,12 @@ final class SessionBridge {
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Native `AVPlayer` parcel music stream player coordinated with
+    /// `audioSessionCoordinator` (`AudioFocusArbiter`) and `SoundAudioSettings`.
+    private lazy var parcelAudioStreamPlayer = ParcelAudioStreamPlayer(
+        audioSessionCoordinator: audioSessionCoordinator,
+        initialSettings: voiceStore.soundAudioSettings
+    )
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -382,6 +388,35 @@ final class SessionBridge {
                 self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
             }
         }
+        self.parcelAudioStreamPlayer.onSnapshotChanged = { [weak self] snapshot in
+            self?.voiceStore.applyParcelStreamSnapshot(snapshot)
+        }
+        self.audioSessionCoordinator.onParcelMediaFocusChanged = { [weak self] mediaState, suspension, generation in
+            self?.parcelAudioStreamPlayer.applyFocusState(
+                mediaState: mediaState,
+                suspension: suspension,
+                generation: generation
+            )
+        }
+        self.audioSessionCoordinator.onMicrophoneFocusSuspendedChanged = { [weak self] suspended in
+            guard let self else { return }
+            let reconciledMuted = AudioFocusPolicy.reconciledMicrophoneMuted(
+                suspended: suspended,
+                listenOnly: self.voiceStore.voiceListenOnly,
+                moderatorMuted: self.voiceStore.selfModeratorMuted,
+                hasMicrophoneCapture: self.audioSessionCoordinator.hasMicrophonePermission(),
+                connected: self.voiceStore.voiceConnected,
+                pttEnabled: self.voiceStore.isPushToTalkActive,
+                pttActive: self.voiceStore.isPushToTalkActive && !suspended,
+                openMicMuted: self.voiceStore.microphoneMuted
+            )
+            if suspended {
+                self.voiceStore.applyPushToTalkActive(false)
+            }
+            self.voiceStore.applyVoiceMicrophoneMuted(reconciledMuted)
+            self.session?.voice.setMicrophoneMuted(muted: reconciledMuted)
+            self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: reconciledMuted))
+        }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
             self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
@@ -668,8 +703,18 @@ final class SessionBridge {
                 self.voiceCallKitCoordinator.reportMuteState(updatedMuted)
             }
         }
+        teleportStore.onParcelChanged = { [weak self] parcel in
+            self?.parcelAudioStreamPlayer.updateParcelStream(rawURL: parcel?.musicUrl)
+        }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
+            self?.parcelAudioStreamPlayer.applySoundAudioSettings(settings)
+        }
+        voiceStore.onPlayParcelStream = { [weak self] in
+            self?.parcelAudioStreamPlayer.play()
+        }
+        voiceStore.onPauseParcelStream = { [weak self] in
+            self?.parcelAudioStreamPlayer.pause()
         }
 
         // Camera & Director wiring
@@ -1670,7 +1715,9 @@ final class SessionBridge {
     func clearLiveSessionState(nextState: LoginState = .idle) {
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
+        parcelAudioStreamPlayer.stop()
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+        audioSessionCoordinator.releaseAllAudioFocus()
         clearCoreCaches()
         session?.voice.engine = nil
         voiceEngine?.releaseFactory()
@@ -1954,6 +2001,9 @@ final class SessionBridge {
             }
             return
         }
+        if !muted && audioSessionCoordinator.isVoiceFocusSuspended {
+            audioSessionCoordinator.requestExplicitRecovery()
+        }
         let updatedMuted = voiceCoordinator.setMuted(muted)
         voiceStore.applyVoiceMicrophoneMuted(updatedMuted)
         voiceStore.applyPushToTalkActive(false)
@@ -1976,6 +2026,9 @@ final class SessionBridge {
             return
         }
         let muted = voiceCoordinator.toggleMute()
+        if !muted && audioSessionCoordinator.isVoiceFocusSuspended {
+            audioSessionCoordinator.requestExplicitRecovery()
+        }
         voiceStore.applyVoiceMicrophoneMuted(muted)
         voiceStore.applyPushToTalkActive(false)
         session?.voice.setMicrophoneMuted(muted: muted)
@@ -1990,6 +2043,9 @@ final class SessionBridge {
             session?.voice.setMicrophoneMuted(muted: true)
             voiceEngine?.setAllMicrophonesEnabled(false)
             return
+        }
+        if active && audioSessionCoordinator.isVoiceFocusSuspended {
+            audioSessionCoordinator.requestExplicitRecovery()
         }
         let muted = voiceCoordinator.setPushToTalk(active)
         voiceStore.applyPushToTalkActive(voiceCoordinator.pushToTalkActive)
