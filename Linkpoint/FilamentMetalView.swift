@@ -543,6 +543,7 @@ struct FilamentWorldViewportView: View {
                             Button(AppLocalization.string(.commonDismiss, locale: locale)) { renderingSettingsStore.dismissRenderFallbackNotice() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .linkpointTouchTarget()
                                 .accessibilityIdentifier("render_fallback_dismiss_button")
                             if let openSettings = onOpenGraphicsSettings {
                                 Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
@@ -551,6 +552,7 @@ struct FilamentWorldViewportView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .linkpointTouchTarget()
                                 .accessibilityIdentifier("render_fallback_settings_button")
                             }
                         }
