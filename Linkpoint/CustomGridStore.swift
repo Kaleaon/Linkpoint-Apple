@@ -319,17 +319,21 @@ public enum CustomGridStore {
         let normalizedUrl = CustomGridRecord.normalizeLoginURL(profile.customUrl)
         guard !normalizedUrl.isEmpty else { return profile }
 
+        let trimmedLabel = profile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         if let existing = record(forLoginURL: normalizedUrl, in: defaults) {
             return LoginProfile(
                 name: profile.name,
                 gridKey: existing.key,
                 customUrl: existing.loginUrl,
+                customGridLabel: trimmedLabel,
                 start: profile.start,
                 lastLoginMs: profile.lastLoginMs
             )
         }
 
-        let label = CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+        let label = trimmedLabel.isEmpty
+            ? CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            : trimmedLabel
         guard let created = upsert(
             label: label,
             loginUrl: normalizedUrl,
@@ -342,13 +346,14 @@ public enum CustomGridStore {
             name: profile.name,
             gridKey: created.key,
             customUrl: created.loginUrl,
+            customGridLabel: trimmedLabel,
             start: profile.start,
             lastLoginMs: profile.lastLoginMs
         )
     }
 
     /// Resolves a user-facing grid label for a saved `LoginProfile`, checking
-    /// `CustomGridStore`, then built-in grids, then `profile.customUrl`.
+    /// `CustomGridStore`, then built-in grids, then `profile.customGridLabel` / `profile.customUrl`.
     static func displayLabel(
         forProfile profile: LoginProfile,
         builtInLabel: (String) -> String?,
@@ -360,12 +365,18 @@ public enum CustomGridStore {
         if let builtIn = builtInLabel(profile.gridKey), !builtIn.isEmpty {
             return builtIn
         }
+        let trimmedLabel = profile.customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedUrl = CustomGridRecord.normalizeLoginURL(profile.customUrl)
         if !normalizedUrl.isEmpty {
             if let matched = record(forLoginURL: normalizedUrl, in: defaults) {
                 return matched.label
             }
-            return CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            return trimmedLabel.isEmpty
+                ? CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+                : trimmedLabel
+        }
+        if !trimmedLabel.isEmpty {
+            return trimmedLabel
         }
         return profile.gridKey
     }
