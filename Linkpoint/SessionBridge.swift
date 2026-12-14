@@ -136,7 +136,7 @@ final class SessionBridge {
 
     typealias Prefs = SessionLifecycleStore.Prefs
 
-    static var grids: [linkpoint_base.Grid] {
+    static var builtInGrids: [linkpoint_base.Grid] {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
@@ -150,12 +150,55 @@ final class SessionBridge {
         return all
     }
 
+    static var grids: [linkpoint_base.Grid] {
+        builtInGrids + CustomGridStore.load().map {
+            linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
+        }
+    }
+
     static func migratedGridKey(_ key: String) -> String {
         SessionLifecycleStore.migratedGridKey(key)
     }
 
+    /// Strict session lookup: returns `nil` for unknown or deleted grid keys
+    /// instead of falling back to Agni.
+    static func strictGrid(forKey key: String) -> linkpoint_base.Grid? {
+        let migrated = migratedGridKey(key)
+        return grids.first { $0.key == migrated }
+    }
+
+    /// Safe UI launch lookup: falls back to Agni only when no stored grid exists.
     static func grid(forKey key: String) -> linkpoint_base.Grid {
-        grids.first { $0.key == migratedGridKey(key) } ?? grids[0]
+        strictGrid(forKey: key) ?? builtInGrids[0]
+    }
+
+    /// Resolves a saved profile's grid without silently reverting custom grids
+    /// to Agni when `profile.customUrl` is present.
+    static func grid(forProfile profile: LoginProfile) -> linkpoint_base.Grid {
+        if let resolved = strictGrid(forKey: profile.gridKey) {
+            return resolved
+        }
+        let normalizedUrl = CustomGridRecord.normalizeLoginURL(profile.customUrl)
+        if !normalizedUrl.isEmpty {
+            if let matched = CustomGridStore.record(forLoginURL: normalizedUrl) {
+                return linkpoint_base.Grid(key: matched.key, label: matched.label, loginUrl: matched.loginUrl)
+            }
+            let label = CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            return linkpoint_base.Grid(key: profile.gridKey, label: label, loginUrl: normalizedUrl)
+        }
+        return builtInGrids[0]
+    }
+
+    /// Resolves the user-facing grid label for a saved profile from
+    /// `CustomGridStore`, built-in grids, or `profile.customUrl`.
+    static func displayLabel(forProfile profile: LoginProfile) -> String {
+        CustomGridStore.displayLabel(
+            forProfile: profile,
+            builtInLabel: { key in
+                let migrated = migratedGridKey(key)
+                return builtInGrids.first { $0.key == migrated }?.label
+            }
+        )
     }
 
     static var viewerVersion: String { SessionLifecycleStore.viewerVersion }
@@ -1321,6 +1364,7 @@ final class SessionBridge {
                         start: start,
                         rememberName: resolvedRememberName,
                         password: password,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         result: result
                     )
                 } else if let failure = error as? LoginFailure {
@@ -1372,7 +1416,27 @@ final class SessionBridge {
             )))
             return
         }
-        let grid = Self.grid(forKey: context.gridKey)
+        guard let target = CustomGridStore.resolveReconnectTarget(
+            gridKey: context.gridKey,
+            retainedLabel: context.gridLabel,
+            retainedLoginUrl: context.loginUrl,
+            retainedAllowInsecureHTTP: context.allowInsecureHTTP,
+            builtInLookup: { key in
+                let migrated = Self.migratedGridKey(key)
+                return Self.builtInGrids.first { $0.key == migrated }.map { ($0.label, $0.loginUrl) }
+            }
+        ) else {
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: true,
+                needsMfa: false,
+                errorMessage: "The grid for this session is no longer available. Please log out and sign in again."
+            )))
+            return
+        }
+        let grid = linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl)
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
@@ -1381,6 +1445,21 @@ final class SessionBridge {
                 needsPassword: !context.hasPassword,
                 needsMfa: false,
                 errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting."
+            )))
+            return
+        }
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            grid.loginUrl,
+            gridKey: grid.key,
+            allowInsecureHTTP: target.allowInsecureHTTP
+        ).failureMessage {
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: !context.hasPassword,
+                needsMfa: false,
+                errorMessage: failureMessage
             )))
             return
         }
@@ -1419,6 +1498,7 @@ final class SessionBridge {
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
                         password: effectivePassword,
+                        allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,
                         reconnectingFrom: disconnected
                     )
@@ -1481,6 +1561,7 @@ final class SessionBridge {
         start: String,
         rememberName: Bool,
         password: String,
+        allowInsecureHTTP: Bool = false,
         result: LoginResult,
         reconnectingFrom: DisconnectedSession? = nil
     ) {
@@ -1488,7 +1569,8 @@ final class SessionBridge {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
-        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
+        let customUrl = CustomGridRecord.isCustomGridKey(grid.key) ? grid.loginUrl : ""
+        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start, customUrl: customUrl)
 
         let session = ViewerSession(
             http: http,
@@ -1589,6 +1671,9 @@ final class SessionBridge {
                 } else {
                     self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
                         gridKey: grid.key,
+                        gridLabel: grid.label,
+                        loginUrl: grid.loginUrl,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         avatarName: name,
                         startLocation: start,
                         password: password
@@ -1616,7 +1701,10 @@ final class SessionBridge {
                     self.backgroundController.recordConnectedLogin(
                         gridKey: grid.key,
                         name: name,
-                        secret: password
+                        secret: password,
+                        gridLabel: grid.label,
+                        loginUrl: grid.loginUrl,
+                        allowInsecureHTTP: allowInsecureHTTP
                     )
                     self.commerceInventoryStore.refreshLindenBalance()
 
@@ -2316,6 +2404,31 @@ final class SessionBridge {
             },
             performRelogin: { [weak self] gridKey, name, secret, request in
                 guard let self else { return }
+                let retained = self.backgroundController.retainedLogin
+                guard let target = CustomGridStore.resolveReconnectTarget(
+                    gridKey: gridKey,
+                    retainedLabel: retained.gridLabel,
+                    retainedLoginUrl: retained.loginUrl,
+                    retainedAllowInsecureHTTP: retained.allowInsecureHTTP,
+                    builtInLookup: { key in
+                        let migrated = Self.migratedGridKey(key)
+                        return Self.builtInGrids.first { $0.key == migrated }.map { ($0.label, $0.loginUrl) }
+                    }
+                ) else {
+                    self.backgroundController.clearForLogoutOrAltSwitch()
+                    self.flowSubscriptions.cancelAll()
+                    self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+                    self.clearCoreCaches()
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.releaseFactory()
+                    self.voiceEngine = nil
+                    self.session = nil
+                    self.lifecycleStore.setSessionDisconnectNotice(
+                        "The grid for this session is no longer available. Please sign in again."
+                    )
+                    self.lifecycleStore.updateState(.idle)
+                    return
+                }
                 self.flowSubscriptions.cancelAll()
                 self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
                 self.clearCoreCaches()
@@ -2325,12 +2438,13 @@ final class SessionBridge {
                 self.session = nil
                 self.lifecycleStore.updateState(.idle)
                 self.login(
-                    grid: Self.grid(forKey: gridKey),
+                    grid: linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl),
                     name: name,
                     password: secret,
                     start: request.start,
                     mfaToken: request.mfaToken,
-                    rememberName: self.lifecycleStore.rememberName
+                    rememberName: self.lifecycleStore.rememberName,
+                    allowInsecureHTTP: target.allowInsecureHTTP
                 )
             },
             onReloginStateChanged: { [weak self] active, statusText, attempt in

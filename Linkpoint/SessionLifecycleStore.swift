@@ -376,7 +376,7 @@ final class SessionLifecycleStore {
         self.rememberedName = defaults.string(forKey: Prefs.rememberedName) ?? ""
         self.rememberName = defaults.bool(forKey: Prefs.rememberName)
         self.startLocation = defaults.string(forKey: Prefs.startLocation) ?? "last"
-        self.savedProfiles = LoginProfileStore.load()
+        self.savedProfiles = LoginProfileStore.load(from: defaults)
     }
 
     // MARK: - Login State Transitions
@@ -419,7 +419,7 @@ final class SessionLifecycleStore {
         criticalMessageSeenGridKey == gridKey
     }
 
-    func persistLoginSuccessPrefs(gridKey: String, name: String, start: String) {
+    func persistLoginSuccessPrefs(gridKey: String, name: String, start: String, customUrl: String = "") {
         defaults.set(gridKey, forKey: Prefs.gridKey)
         defaults.set(rememberName, forKey: Prefs.rememberName)
         defaults.set(start, forKey: Prefs.startLocation)
@@ -428,7 +428,7 @@ final class SessionLifecycleStore {
         rememberedName = rememberName ? name : ""
         startLocation = start
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            recordSavedAccount(gridKey: gridKey, name: name, start: start)
+            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: customUrl)
         }
     }
 
@@ -468,18 +468,18 @@ final class SessionLifecycleStore {
         defaults.set(value, forKey: Prefs.rememberName)
     }
 
-    func recordSavedAccount(gridKey: String, name: String, start: String) {
+    func recordSavedAccount(gridKey: String, name: String, start: String, customUrl: String = "") {
         let profile = LoginProfile.sanitized(
-            name: name, gridKey: gridKey, customUrl: "", start: start,
+            name: name, gridKey: gridKey, customUrl: customUrl, start: start,
             lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         savedProfiles = upsertLoginProfile(savedProfiles, profile)
-        LoginProfileStore.save(savedProfiles)
+        LoginProfileStore.save(savedProfiles, to: defaults)
     }
 
     func removeSavedAccount(_ profile: LoginProfile) {
         savedProfiles = removeLoginProfile(savedProfiles, name: profile.name, gridKey: profile.gridKey)
-        LoginProfileStore.save(savedProfiles)
+        LoginProfileStore.save(savedProfiles, to: defaults)
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {
