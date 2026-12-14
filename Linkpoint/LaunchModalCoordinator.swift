@@ -1,6 +1,6 @@
 // Linkpoint for iOS — launch modal presentation coordinator.
 //
-// Serializes root App Store update alerts and LoginView post-crash sheets
+// Serializes root App Store update alerts and root post-crash sheets
 // so SwiftUI never attempts to present colliding modals at launch. When
 // the active modal dismisses, the coordinator promotes the highest-priority
 // queued modal automatically.
@@ -48,6 +48,15 @@ enum LaunchModal: Equatable {
 final class LaunchModalCoordinator {
     private(set) var activeModal: LaunchModal?
     private(set) var queuedModals: [LaunchModal] = []
+    /// Tracks whether a secondary sheet (such as LoginView's settings or
+    /// bug reports sheet) is open so root-level automatic prompts wait
+    /// until the overlay closes instead of colliding with it.
+    private(set) var isExternalOverlayOpen: Bool = false
+
+    func setExternalOverlayOpen(_ isOpen: Bool) {
+        guard isExternalOverlayOpen != isOpen else { return }
+        isExternalOverlayOpen = isOpen
+    }
 
     /// Enqueue a modal for presentation. If no modal is active, it becomes
     /// active immediately; otherwise it is queued in priority order without

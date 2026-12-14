@@ -1386,6 +1386,19 @@ extension EnvironmentValues {
         var body: some View {
             GeometryReader { proxy in
                 let wide = AppContentDispatcher.isWide(width: proxy.size.width)
+                let hudSlots = HudMeasuredSlotLayout.solveTopSlots(
+                    viewportWidth: Double(proxy.size.width),
+                    viewportHeight: Double(proxy.size.height),
+                    safeAreaTop: Double(proxy.safeAreaInsets.top),
+                    safeAreaLeading: Double(proxy.safeAreaInsets.leading),
+                    safeAreaTrailing: Double(proxy.safeAreaInsets.trailing),
+                    zenMode: effectiveZenMode,
+                    mcpKillSwitchVisible: false,
+                    topStartContentHeight: HudMeasuredSlot.minTouchTarget,
+                    bannerActive: !socialChatStore.pendingOffers.isEmpty,
+                    bannerHeight: HudMeasuredSlot.minBannerHeight,
+                    minimapVisible: activeTab == .world
+                )
                 let canDockSplitCockpit = proxy.size.width >= AdaptiveSplitCockpitGeometry.wideLayoutMinWidth
                     && !effectiveZenMode
                 let isSplitCockpitDocked = canDockSplitCockpit && splitCockpitEnabled
@@ -1408,6 +1421,7 @@ extension EnvironmentValues {
                         ZStack(alignment: .topTrailing) {
                             HStack(spacing: 0) {
                                 activeContent
+                                    .environment(\.hudMeasuredTopSlots, hudSlots)
                                     .environment(\.openWorldAreaSearch) {
                                         handleWorldAreaSearch(cockpitDocked: isSplitCockpitDocked)
                                     }
@@ -1607,3 +1621,16 @@ extension EnvironmentValues {
         }
     }
 #endif
+
+private struct HudMeasuredTopSlotsKey: EnvironmentKey {
+    static let defaultValue: HudTopSlotGeometry? = nil
+}
+
+extension EnvironmentValues {
+    /// Measured top HUD slot geometry solved by `HudMeasuredSlotLayout.solveTopSlots`
+    /// inside `AppContentDispatcherView` (Mirror Cycle 528, G-528-1).
+    var hudMeasuredTopSlots: HudTopSlotGeometry? {
+        get { self[HudMeasuredTopSlotsKey.self] }
+        set { self[HudMeasuredTopSlotsKey.self] = newValue }
+    }
+}

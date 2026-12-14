@@ -88,16 +88,8 @@ struct LoginView: View {
     /// The "Bug reports" sheet, opened from the login screen's
     /// "Send bug report" button (mirror cycle 84, PR #20).
     @State private var bugReportsSheetOpen = false
-    /// The post-crash dialog, driven by LOCAL state (D84.9):
-    /// set on appear when the prompt logic holds, cleared by
-    /// the dialog's own onClose — never bound directly to the
-    /// prompt, so a cleared prompt cannot tear a nested share
-    /// sheet down mid-share.
-    @State private var crashDialogReport: BugReport?
-    /// Tracks the presented crash report ID so sheet `onDismiss`
-    /// can acknowledge it even after SwiftUI clears `crashDialogReport`
-    /// during an interactive swipe dismissal.
-    @State private var presentedCrashReportId: String?
+    /// The unified "Help & About" sheet, opened from the login options menu.
+    @State private var helpSheetOpen = false
     @State private var savedProfilesExpanded = false
     @State private var tosStatusAnnouncement: String?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
@@ -173,6 +165,8 @@ struct LoginView: View {
             customStartMode: customStartMode,
             customStartInput: customStartInput,
             selectedDestination: selectedDest,
+            needsMfa: mfaMessage != nil,
+            mfaInput: mfaCode,
             gridKey: grid.key,
             gridOrigin: gridOrigin
         )
@@ -183,7 +177,7 @@ struct LoginView: View {
     }
 
     private var isAnySecondarySheetOpen: Bool {
-        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen
+        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen
     }
 
     /// The core JoinFlow gate for this grid (system grids only).
@@ -367,6 +361,10 @@ struct LoginView: View {
             // Equatable conformance to hang onChange on.
             .onChange(of: grid.key) { _, newGridKey in
                 tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
+                mfaCode = ""
+            }
+            .onChange(of: name) { _, _ in
+                mfaCode = ""
             }
             // Mirror cycle 341: the login list follows the bridge's
             // published saved profiles (a login-time record lands
@@ -406,31 +404,20 @@ struct LoginView: View {
             BugReportsView()
                 .linkpointScreenSurface()
         }
-        // Post-crash popup (mirror cycle 84, Android PR #20):
-        // the dialog appears on login-screen appearance when an
-        // unacknowledged crash awaits review — never while a
-        // login is in flight, never over another open sheet,
-        // and serialized with root update alerts via launchModals.
-        .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
-            CrashDetectedDialog(report: report) { crashDialogReport = nil }
+        .sheet(isPresented: $helpSheetOpen) {
+            HelpAndAboutView()
                 .linkpointScreenSurface()
         }
         .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
-            refreshCrashDialog()
-        }
-        .onChange(of: lifecycleStore.diagnosticsPendingCrashPrompt) { _, _ in
-            refreshCrashDialog()
-        }
-        .onChange(of: launchModals.activeModal) { _, _ in
-            presentActiveCrashModalIfReady()
+            launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
         }
         .onChange(of: isAnySecondarySheetOpen) { _, open in
-            if !open {
-                refreshCrashDialog()
-                presentActiveCrashModalIfReady()
-            }
+            launchModals.setExternalOverlayOpen(open)
+        }
+        .onDisappear {
+            launchModals.setExternalOverlayOpen(false)
         }
         .alert(
             L10n.Login.insecureHttpTitle.key,
@@ -801,16 +788,36 @@ struct LoginView: View {
                 // translation posts it to VoiceOver when
                 // it appears or changes.
                 .linkpointPoliteStatus(mfaMessage)
+        }
+
+        if MfaHardeningPolicy.showsMfaField(
+            needsMfa: mfaMessage != nil,
+            grid: grid.key,
+            input: mfaCode
+        ) {
             AccessibleLabeledField(L10n.Login.authenticatorCode.key) {
                 TextField(L10n.Login.authenticatorCode.key, text: $mfaCode)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .textContentType(.oneTimeCode)
                     .focused($focusedField, equals: .mfa)
-                    .numericKeyboardDismissToolbar { focusedField = nil }
                     .disabled(working)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    .submitLabel(.go)
+                    .onSubmit {
+                        if canSubmitLogin {
+                            attemptLogin()
+                        }
+                    }
+                    .onChange(of: mfaCode) { _, newValue in
+                        let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
+                        if filtered != newValue {
+                            mfaCode = filtered
+                        }
+                    }
             }
         }
 
@@ -1063,7 +1070,8 @@ struct LoginView: View {
                     // the spinner appears.
                     .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
             } else {
-                Text(L10n.Shell.Login.logIn.key)
+                Text(mfaMessage != nil ? L10n.Shell.Login.verifyAndLogIn.key : L10n.Shell.Login.logIn.key)
+                    .linkpointFont(.body)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
@@ -1130,6 +1138,17 @@ struct LoginView: View {
                     )
                 }
                 .accessibilityIdentifier("login_send_bug_report_button")
+
+                Button {
+                    helpSheetOpen = true
+                } label: {
+                    Label {
+                        Text(L10n.Shell.Help.title.key)
+                    } icon: {
+                        Image(systemName: "questionmark.circle")
+                    }
+                }
+                .accessibilityIdentifier("login_help_about_button")
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "ellipsis.circle")
@@ -1155,62 +1174,6 @@ struct LoginView: View {
                     : "Options"
             )
             .accessibilityIdentifier("login_options_menu")
-        }
-    }
-
-    /// Enqueue the post-crash dialog with `launchModals` when the
-    /// pure prompt logic holds (Android `LoginCrashPromptLogic`, PR #20).
-    /// Actual presentation is driven by local `crashDialogReport` state
-    /// only when the coordinator makes this crash modal active, so root
-    /// update alerts and the crash sheet never collide and clearing the
-    /// prompt never tears down a nested share sheet mid-share.
-    private func refreshCrashDialog() {
-        guard crashDialogReport == nil else { return }
-        guard let prompt = lifecycleStore.diagnosticsPendingCrashPrompt else { return }
-        guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: prompt,
-            isLoginWorking: working,
-            isOverlayOpen: isAnySecondarySheetOpen,
-            isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(prompt)
-        ) else { return }
-        launchModals.enqueue(.crashReport(prompt))
-        presentActiveCrashModalIfReady()
-    }
-
-    private func presentActiveCrashModalIfReady() {
-        guard crashDialogReport == nil else { return }
-        guard let activeReport = launchModals.activeCrashReport else { return }
-        guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash: activeReport,
-            isLoginWorking: working,
-            isOverlayOpen: isAnySecondarySheetOpen,
-            isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(activeReport)
-        ) else { return }
-        presentedCrashReportId = activeReport.id
-        crashDialogReport = activeReport
-    }
-
-    /// Acknowledge the crash report on any dismissal (including
-    /// interactive swipe-down) and advance the launch modal queue.
-    private func handleCrashSheetDismissed() {
-        let dismissedId = presentedCrashReportId
-        presentedCrashReportId = nil
-        if let dismissedId {
-            if !AutoBugReporter.shared.isReportReviewed(dismissedId)
-                || lifecycleStore.diagnosticsPendingCrashPrompt?.id == dismissedId {
-                lifecycleStore.dismissCrashPrompt(reportId: dismissedId)
-            }
-            launchModals.cancelAll { modal in
-                if case .crashReport(let report) = modal {
-                    return report.id == dismissedId
-                }
-                return false
-            }
-        } else {
-            launchModals.cancelAll { modal in
-                if case .crashReport = modal { return true }
-                return false
-            }
         }
     }
 
@@ -1246,6 +1209,7 @@ struct LoginView: View {
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
         guard let profile else { return }
+        mfaCode = ""
         let migrated = CustomGridStore.migrateLegacyCustomProfile(profile)
         customGrids = CustomGridStore.load()
         name = migrated.name
@@ -1328,10 +1292,7 @@ struct LoginView: View {
             return
         }
         focusedField = nil
-        let submittedMfaCode = mfaMessage != nil ? mfaCode : ""
-        if mfaMessage == nil {
-            mfaCode = ""
-        }
+        let submittedMfaCode = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
         lifecycleStore.login(
             grid: grid,
             name: name,
