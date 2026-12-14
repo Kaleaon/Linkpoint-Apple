@@ -8,13 +8,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class MapReplyArbitrationPolicyTests: XCTestCase {
-
     private func block(_ x: Int, _ y: Int, _ name: String,
                        access: Int = 13) -> MapReplyBlock {
         MapReplyBlock(x: x, y: y, name: name, access: access)
@@ -34,7 +33,8 @@ final class MapReplyArbitrationPolicyTests: XCTestCase {
             searchQuery: searchQuery,
             teleportTarget: teleportTarget,
             hasTeleportWaiter: hasTeleportWaiter,
-            emptyReplyWindowExpired: emptyReplyWindowExpired)
+            emptyReplyWindowExpired: emptyReplyWindowExpired
+        )
     }
 
     func testEmptyReplyDuringActiveSearchDoesNotFailTeleport() {
@@ -53,7 +53,8 @@ final class MapReplyArbitrationPolicyTests: XCTestCase {
         let result = arbitrate(
             blocks: [block(1000, 1000, "Ahern", access: 13),
                      sentinel],
-            searchQuery: "Ahern")
+            searchQuery: "Ahern"
+        )
         XCTAssertTrue(result.searchCompleted)
         XCTAssertEqual(result.accumulatedSearchBlocks.map(\.name),
                        ["Ahern"])
@@ -64,7 +65,8 @@ final class MapReplyArbitrationPolicyTests: XCTestCase {
     func testMatchedTargetCompletesEvenDuringSearch() {
         let result = arbitrate(
             blocks: [block(1050, 1060, "targetsim")],
-            searchQuery: "Ahern")
+            searchQuery: "Ahern"
+        )
         XCTAssertEqual(result.teleportDecision,
                        .completeMatchedTarget)
         XCTAssertTrue(result.teleportDecision.completesWaiter)
@@ -98,7 +100,8 @@ final class MapReplyArbitrationPolicyTests: XCTestCase {
     func testNonMatchingBlocksWaitForReply() {
         let result = arbitrate(
             blocks: [block(1000, 1000, "Ahern")],
-            searchQuery: "Ahern")
+            searchQuery: "Ahern"
+        )
         XCTAssertEqual(result.teleportDecision, .waitForReply)
         XCTAssertEqual(result.accumulatedSearchBlocks.count, 1)
     }
@@ -125,7 +128,8 @@ final class MapReplyArbitrationPolicyTests: XCTestCase {
                                searchQuery: "AHERN")
         XCTAssertEqual(
             result.accumulatedSearchBlocks.map(\.name),
-            ["Ahern North", "ahern south", "Ahern Zero"])
+            ["Ahern North", "ahern south", "Ahern Zero"]
+        )
         XCTAssertEqual(result.accumulatedSearchBlocks[0].access, 42)
         XCTAssertTrue(result.searchCompleted)
     }

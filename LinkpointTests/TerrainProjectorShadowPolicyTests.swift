@@ -5,9 +5,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class TerrainProjectorShadowPolicyTests: XCTestCase {
@@ -29,14 +29,17 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
         let plan = Policy.plan(Policy.Inputs(
             declaredParameters: [Policy.paramShadowFallback],
             shadowTextureAvailable: true,
-            lightSpaceMatrix: Policy.identityMatrix))
+            lightSpaceMatrix: Policy.identityMatrix
+        ))
         XCTAssertFalse(plan.shadowMapEnabled)
         XCTAssertEqual(
             plan.disableReason,
-            .partialDeclaration(missing: Policy.shadowMapParameters))
+            .partialDeclaration(missing: Policy.shadowMapParameters)
+        )
         XCTAssertEqual(
             plan.bindings,
-            [.float(name: Policy.paramShadowFallback, value: 1)])
+            [.float(name: Policy.paramShadowFallback, value: 1)]
+        )
         XCTAssertEqual(plan.skippedUndeclared, Policy.shadowMapParameters)
     }
 
@@ -44,7 +47,8 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
         let plan = Policy.plan(Policy.Inputs(
             declaredParameters: [],
             shadowTextureAvailable: true,
-            lightSpaceMatrix: Policy.identityMatrix))
+            lightSpaceMatrix: Policy.identityMatrix
+        ))
         XCTAssertTrue(plan.bindings.isEmpty)
         XCTAssertEqual(plan.skippedUndeclared, Policy.allParameters)
     }
@@ -55,7 +59,8 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
         let plan = Policy.plan(Policy.Inputs(
             declaredParameters: allDeclared,
             shadowTextureAvailable: true,
-            lightSpaceMatrix: matrix))
+            lightSpaceMatrix: matrix
+        ))
         XCTAssertTrue(plan.shadowMapEnabled)
         XCTAssertNil(plan.disableReason)
         XCTAssertEqual(plan.bindings, [
@@ -74,7 +79,8 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
             .float(name: Policy.paramUseShadowMap, value: 0),
             .matrix(
                 name: Policy.paramLightSpaceMatrix,
-                values: Policy.identityMatrix),
+                values: Policy.identityMatrix
+            ),
             .texture(name: Policy.paramShadowMap, role: .fallbackWhite),
             .float(name: Policy.paramShadowFallback, value: 1),
         ])
@@ -84,9 +90,11 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
         XCTAssertTrue(Policy.isValidLightSpaceMatrix(Policy.identityMatrix))
         XCTAssertFalse(Policy.isValidLightSpaceMatrix(nil))
         XCTAssertFalse(Policy.isValidLightSpaceMatrix(
-            Array(Policy.identityMatrix.dropLast())))
+            Array(Policy.identityMatrix.dropLast())
+        ))
         XCTAssertFalse(Policy.isValidLightSpaceMatrix(
-            Policy.identityMatrix + [0]))
+            Policy.identityMatrix + [0]
+        ))
         var nan = Policy.identityMatrix
         nan[0] = .nan
         XCTAssertFalse(Policy.isValidLightSpaceMatrix(nan))
@@ -97,7 +105,8 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
         let plan = Policy.plan(Policy.Inputs(
             declaredParameters: allDeclared,
             shadowTextureAvailable: true,
-            lightSpaceMatrix: nan))
+            lightSpaceMatrix: nan
+        ))
         XCTAssertEqual(plan.disableReason, .invalidLightSpaceMatrix)
         XCTAssertFalse(plan.shadowMapEnabled)
     }
@@ -107,7 +116,8 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
             declaredParameters: allDeclared,
             shadowTextureAvailable: true,
             lightSpaceMatrix: Policy.identityMatrix,
-            sceneActive: false))
+            sceneActive: false
+        ))
         XCTAssertTrue(plan.bindings.isEmpty)
         XCTAssertEqual(plan.disableReason, .sceneInactive)
     }
@@ -118,19 +128,22 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
                 declaredParameters: allDeclared,
                 shadowTextureAvailable: true,
                 lightSpaceMatrix: Policy.identityMatrix,
-                lowPowerMode: true),
+                lowPowerMode: true
+            ),
             Policy.Inputs(
                 declaredParameters: allDeclared,
                 shadowTextureAvailable: true,
                 lightSpaceMatrix: Policy.identityMatrix,
-                thermalSeriousOrWorse: true),
+                thermalSeriousOrWorse: true
+            ),
         ] {
             let plan = Policy.plan(inputs)
             XCTAssertFalse(plan.shadowMapEnabled)
             XCTAssertEqual(plan.disableReason, .lowPowerOrThermal)
             XCTAssertEqual(
                 plan.bindings.first,
-                .float(name: Policy.paramUseShadowMap, value: 0))
+                .float(name: Policy.paramUseShadowMap, value: 0)
+            )
         }
     }
 
@@ -146,35 +159,47 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
     func testDepthBiasClamps() {
         XCTAssertEqual(
             Policy.depthBias(ndotL: 0, ndcZ: 1), Float(0.005),
-            accuracy: 0.000001)
+            accuracy: 0.000001
+        )
         XCTAssertEqual(
             Policy.depthBias(ndotL: 1, ndcZ: 1), Float(0.001),
-            accuracy: 0.000001)
+            accuracy: 0.000001
+        )
         XCTAssertEqual(Policy.depthBias(ndotL: 0.5, ndcZ: -1), 0)
         XCTAssertEqual(Policy.depthBias(ndotL: .nan, ndcZ: .nan), 0)
         XCTAssertGreaterThanOrEqual(
-            Policy.depthBias(ndotL: -3, ndcZ: 2), 0)
+            Policy.depthBias(ndotL: -3, ndcZ: 2), 0
+        )
     }
 
     func testPcfFactor() {
         XCTAssertEqual(
             Policy.pcfFactor(
-                samples: [0.1, 0.2, 0.3, 0.4], referenceDepth: 0.25),
-            0.5)
+                samples: [0.1, 0.2, 0.3, 0.4], referenceDepth: 0.25
+            ),
+            0.5
+        )
         XCTAssertEqual(
             Policy.pcfFactor(
-                samples: [0.1, 0.1, 0.1, 0.1], referenceDepth: 0.1),
-            1)
+                samples: [0.1, 0.1, 0.1, 0.1], referenceDepth: 0.1
+            ),
+            1
+        )
         XCTAssertEqual(
             Policy.pcfFactor(
-                samples: [0.9, 0.9, 0.9, 0.9], referenceDepth: 0.1),
-            0)
+                samples: [0.9, 0.9, 0.9, 0.9], referenceDepth: 0.1
+            ),
+            0
+        )
         XCTAssertNil(Policy.pcfFactor(
-            samples: [0.1, 0.2], referenceDepth: 0.25))
+            samples: [0.1, 0.2], referenceDepth: 0.25
+        ))
         XCTAssertNil(Policy.pcfFactor(
-            samples: [0.1, .nan, 0.3, 0.4], referenceDepth: 0.25))
+            samples: [0.1, .nan, 0.3, 0.4], referenceDepth: 0.25
+        ))
         XCTAssertNil(Policy.pcfFactor(
-            samples: [0.1, 0.2, 0.3, 0.4], referenceDepth: .infinity))
+            samples: [0.1, 0.2, 0.3, 0.4], referenceDepth: .infinity
+        ))
     }
 
     func testTerrainDeclarationContract() {
@@ -184,12 +209,14 @@ final class TerrainProjectorShadowPolicyTests: XCTestCase {
         XCTAssertTrue(Policy.missingTerrainDeclarations(in: complete).isEmpty)
         XCTAssertEqual(
             Policy.missingTerrainDeclarations(in: ""),
-            Policy.requiredTerrainDeclarations.map { $0.name })
+            Policy.requiredTerrainDeclarations.map { $0.name }
+        )
         let partial = "{ type : float,  name : uProjShadow }"
         XCTAssertEqual(
             Policy.missingTerrainDeclarations(in: partial),
             [Policy.paramUseShadowMap,
              Policy.paramLightSpaceMatrix,
-             Policy.paramShadowMap])
+             Policy.paramShadowMap]
+        )
     }
 }
