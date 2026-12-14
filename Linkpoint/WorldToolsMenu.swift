@@ -64,6 +64,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
     case rlva
     case inspect3D
     case buildStudio
+    case poser
 
     var testTag: String {
         switch self {
@@ -76,6 +77,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
         case .rlva: return "world_rlva_badge"
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
+        case .poser: return "world_poser_chip"
         }
     }
 
@@ -92,6 +94,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
         case .rlva: return "RLVa"
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
+        case .poser: return "Poser"
         }
     }
 
@@ -106,6 +109,7 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
+        case .poser: return "figure.stand"
         }
     }
 }
@@ -148,6 +152,7 @@ struct WorldToolsMenu: View {
         if cockpit.canOpenEepEditor { items.append(.eepEditor) }
         items.append(contentsOf: [.gestures, .search, .camera, .quickTouch])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
+        if cockpit.poserAvailable { items.append(.poser) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         return items
