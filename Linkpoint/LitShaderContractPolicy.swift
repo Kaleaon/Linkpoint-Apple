@@ -50,7 +50,6 @@
 import Foundation
 
 public enum LitShaderContractPolicy {
-
     /// Exposure weight every lit shader must assign:
     /// `material.emissive = vec4(emissive, 0.0);`
     public static let emissiveExposureWeight = 0.0
@@ -138,7 +137,8 @@ public enum LitShaderContractPolicy {
         var violations: [Violation] = []
 
         guard let entry = src.range(
-            of: "void material(inout MaterialInputs material)")
+            of: "void material(inout MaterialInputs material)"
+        )
         else { return [.missingMaterialEntryPoint] }
         let body = String(src[entry.lowerBound...])
 
@@ -151,7 +151,7 @@ public enum LitShaderContractPolicy {
         var assignments: [Range<String.Index>] = []
         var searchFrom = body.startIndex
         while let hit = body.range(of: "material.normal",
-                                   range: searchFrom..<body.endIndex) {
+                                   range: searchFrom ..< body.endIndex) {
             let rest = body[hit.upperBound...]
             let trimmed = rest.drop(while: { $0 == " " || $0 == "\t" })
             if trimmed.hasPrefix("=") && !trimmed.hasPrefix("==") {
