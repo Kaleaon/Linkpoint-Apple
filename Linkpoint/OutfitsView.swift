@@ -31,13 +31,16 @@ private struct OutfitsContentView: View {
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
 
-    private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
-    private var wornEntries: [WearableResolutionPolicy.Worn] { controller.wornSorted }
-    private var attachments: [InventoryItemInfo] { controller.wornAttachments(in: snapshot) }
-    private var outfits: [InventoryFolderInfo] { controller.myOutfitFolders(in: snapshot) }
-    private var totalWorn: Int { controller.currentlyWornTotal(in: snapshot) }
-
     var body: some View {
+        let snapshot = commerceInventoryStore.inventorySnapshot
+        let wornEntries = controller.wornSorted
+        let attachments = controller.wornAttachments(in: snapshot)
+        let outfits = controller.myOutfitFolders(in: snapshot)
+        let totalWorn = AgentWearablesFoundationPolicy.currentlyWornTotal(
+            wornWearables: wornEntries.count,
+            uncountedAttachments: attachments.count
+        )
+
         NavigationStack {
             List {
                 if !controller.supportsLiveWearablePackets {

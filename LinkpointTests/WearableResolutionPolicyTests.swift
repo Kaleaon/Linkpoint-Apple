@@ -160,4 +160,64 @@ final class WearableResolutionPolicyTests: XCTestCase {
         XCTAssertEqual(P.rlvaRemovalNotice(slot: .shirt),
                        "Removing Shirt is restricted by RLVa")
     }
+
+    func testInventoryIndexPreservesFirstMatchOnDuplicatesAndRebuildsOnMutation() {
+        let first = P.Item(id: id1, name: "First Shirt", assetType: 5, invType: 18, flags: 4)
+        let duplicate = P.Item(id: id1, name: "Duplicate Jacket", assetType: 5, invType: 18, flags: 8)
+        let other = P.Item(id: id2, name: "Pants", assetType: 5, invType: 18, flags: 5)
+
+        var inv = P.Inventory(items: [first, duplicate, other])
+        XCTAssertEqual(inv.findItem(id1), first)
+        XCTAssertEqual(inv.findItem(id2), other)
+        XCTAssertNil(inv.findItem(id9))
+
+        let equalInv = P.Inventory(items: [first, duplicate, other])
+        let reorderedInv = P.Inventory(items: [duplicate, first, other])
+        XCTAssertEqual(inv, equalInv)
+        XCTAssertNotEqual(inv, reorderedInv)
+
+        // Mutating items rebuilds the index in first-match order.
+        inv.items = [duplicate, first]
+        XCTAssertEqual(inv.findItem(id1), duplicate)
+        XCTAssertNil(inv.findItem(id2))
+    }
+
+    func testInventoryMultiHopCyclicAndMissingLinkResolution() {
+        let targetId = UUID()
+        let link1Id = UUID()
+        let link2Id = UUID()
+        let link3Id = UUID()
+        let cycleAId = UUID()
+        let cycleBId = UUID()
+        let selfCycleId = UUID()
+        let danglingId = UUID()
+        let missingTargetId = UUID()
+
+        let target = P.Item(id: targetId, name: "Final Sword", assetType: 49, invType: 22)
+        let link1 = P.Item(id: link1Id, name: "Hop 1", assetType: 24, invType: 22, assetId: targetId)
+        let link2 = P.Item(id: link2Id, name: "Hop 2", assetType: 24, invType: 22, assetId: link1Id)
+        let link3 = P.Item(id: link3Id, name: "Hop 3", assetType: 24, invType: 22, assetId: link2Id)
+        let cycleA = P.Item(id: cycleAId, name: "Cycle A", assetType: 24, invType: 18, assetId: cycleBId)
+        let cycleB = P.Item(id: cycleBId, name: "Cycle B", assetType: 24, invType: 18, assetId: cycleAId)
+        let selfCycle = P.Item(id: selfCycleId, name: "Self Cycle", assetType: 24, invType: 18, assetId: selfCycleId)
+        let dangling = P.Item(id: danglingId, name: "Dangling", assetType: 24, invType: 6, assetId: missingTargetId)
+
+        let inv = P.Inventory(items: [target, link1, link2, link3, cycleA, cycleB, selfCycle, dangling])
+
+        // Multi-hop chain resolves to final target.
+        XCTAssertEqual(inv.resolveItem(link3), target)
+        XCTAssertEqual(inv.linkTargetId(link3), targetId)
+
+        // Cyclic links terminate safely via visited set.
+        let resolvedCycle = inv.resolveItem(cycleA)
+        XCTAssertTrue(resolvedCycle.id == cycleAId || resolvedCycle.id == cycleBId)
+        let cycleTarget = inv.linkTargetId(cycleA)
+        XCTAssertTrue(cycleTarget == cycleAId || cycleTarget == cycleBId)
+        XCTAssertEqual(inv.resolveItem(selfCycle), selfCycle)
+        XCTAssertEqual(inv.linkTargetId(selfCycle), selfCycleId)
+
+        // Missing target stops at link for resolveItem, returns missingTargetId for linkTargetId.
+        XCTAssertEqual(inv.resolveItem(dangling), dangling)
+        XCTAssertEqual(inv.linkTargetId(dangling), missingTargetId)
+    }
 }
