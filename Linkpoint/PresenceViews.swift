@@ -426,6 +426,7 @@ final class PresenceAutoReplyPolicy {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityIdentifier("alt_dialog_edit_autoreply")
                 }
                 HStack(spacing: 6) {

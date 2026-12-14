@@ -90,6 +90,7 @@ struct VoiceModerationView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                     }
                 }
             }
