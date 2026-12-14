@@ -65,7 +65,7 @@ struct MapTabView: View {
                     Button {
                         showingSearch = true
                     } label: {
-                        Label("Search", systemImage: "magnifyingglass")
+                        Label("Search", systemImage: WorldHudSymbols.search)
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
@@ -141,6 +141,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
@@ -151,7 +152,36 @@ struct WorldMapView: View {
     @State private var zoomStartTileSize: Float?
     @State private var slurlInput = ""
 
-    private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
+    /// Cartographic water fallback derived from the active theme's sky/scrim
+    /// tokens so tile-unavailable grids remain readable across all palettes.
+    private var waterRGB: LinkpointRGB {
+        ColorContrast.blend(
+            theme.extra.sky2,
+            theme.scheme.scrim,
+            fraction: theme.extra.isLight ? 0.55 : 0.35
+        )
+    }
+
+    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
+    private var mapOverlayInk: LinkpointRGB {
+        ColorContrast.bestOnColor(
+            container: waterRGB,
+            preferred: theme.scheme.onSurface,
+            alternate: theme.scheme.inverseOnSurface
+        )
+    }
+
+    private var mapBadgeBackground: Color {
+        theme.scheme.scrim.color.opacity(0.6)
+    }
+
+    private var mapBadgeForeground: Color {
+        ColorContrast.bestOnColor(
+            container: theme.scheme.scrim,
+            preferred: theme.scheme.onSurface,
+            alternate: theme.scheme.inverseOnSurface
+        ).color
+    }
 
     private var parsedSlurl: SlurlDestination? {
         slurlInput.isEmpty ? nil : SlurlParser.parse(slurlInput)
@@ -213,7 +243,7 @@ struct WorldMapView: View {
                 Button {
                     navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 0.8)
                 } label: {
-                    Image(systemName: "minus.magnifyingglass")
+                    Image(systemName: WorldHudSymbols.zoomOut)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -222,7 +252,7 @@ struct WorldMapView: View {
                 Button {
                     navigation.worldMapViewport = navigation.worldMapViewport.zoomBy(factor: 1.25)
                 } label: {
-                    Image(systemName: "plus.magnifyingglass")
+                    Image(systemName: WorldHudSymbols.zoomIn)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -253,7 +283,7 @@ struct WorldMapView: View {
             let tileSize = CGFloat(viewport.tileSize)
 
             ZStack {
-                Self.waterColor
+                waterRGB.color
                 tileGrid(viewport: viewport, render: render, tileSize: tileSize, width: width, height: height)
                 selfPin(viewport: viewport, width: width, height: height)
                 tapPin(viewport: viewport, width: width, height: height)
@@ -341,27 +371,27 @@ struct WorldMapView: View {
                         .interpolation(.medium)
                         .frame(width: tileSize, height: tileSize)
                 } else if block != nil {
-                    Color.teal.opacity(0.35)
+                    theme.extra.info.color.opacity(0.35)
                 } else {
-                    Self.waterColor
+                    waterRGB.color
                 }
             #else
-                Self.waterColor
+                waterRGB.color
             #endif
 
             if let block, !block.name.isEmpty {
                 Text(block.name)
                     .linkpointFont(.caption2)
                     .lineLimit(1)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(mapBadgeForeground)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
-                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+                    .background(mapBadgeBackground, in: RoundedRectangle(cornerRadius: 4))
                     .padding(3)
             }
         }
         .frame(width: tileSize, height: tileSize)
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+        .overlay(Rectangle().stroke(mapOverlayInk.color.opacity(0.14), lineWidth: 0.5))
         .position(
             x: CGFloat(origin.0) + tileSize / 2,
             y: CGFloat(origin.1) + tileSize / 2
@@ -379,10 +409,15 @@ struct WorldMapView: View {
                 worldY: Float(grid.y) + Float(selfPos.y / 256.0),
                 width: width, height: height
             )
+            let pinFill = ColorContrast.ensureMinContrast(
+                fg: theme.extra.warn,
+                bg: waterRGB,
+                minRatio: ColorContrast.wcagAAChrome
+            ).color
             Circle()
-                .fill(Color.yellow)
+                .fill(pinFill)
                 .frame(width: 12, height: 12)
-                .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .overlay(Circle().stroke(mapOverlayInk.color, lineWidth: 2))
                 .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
                 .accessibilityHidden(true)
         }
@@ -404,8 +439,13 @@ struct WorldMapView: View {
             let pos = viewport.gridToScreen(
                 worldX: point.0, worldY: point.1, width: width, height: height
             )
+            let pinStroke = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.error,
+                bg: waterRGB,
+                minRatio: ColorContrast.wcagAAChrome
+            ).color
             Circle()
-                .stroke(Color.red, lineWidth: 2.5)
+                .stroke(pinStroke, lineWidth: 2.5)
                 .frame(width: 18, height: 18)
                 .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
                 .accessibilityHidden(true)
@@ -470,7 +510,7 @@ struct WorldMapView: View {
                                 .linkpointFont(.caption)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(.quaternary, in: Capsule())
+                                .background(theme.scheme.surfaceContainer.color, in: Capsule())
                         }
                         if let agents, agents > 0 {
                             Text("\(agents) online")
@@ -498,7 +538,11 @@ struct WorldMapView: View {
             }
         }
         .padding()
-        .background(.regularMaterial)
+        .background(theme.scheme.surfaceContainerHigh.color)
+        .overlay(alignment: .top) {
+            Divider()
+                .background(theme.scheme.outlineVariant.color)
+        }
     }
 
     private var quickSlurlBar: some View {
@@ -508,7 +552,7 @@ struct WorldMapView: View {
                 .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel("Destination region or SLurl")
             Button("Go") {
                 if let dest = parsedSlurl {
