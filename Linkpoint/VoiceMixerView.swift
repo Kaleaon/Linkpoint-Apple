@@ -20,7 +20,20 @@ struct VoiceMixerView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
     @State private var showingSoundSettings = false
+
+    private var liveMicrophoneColor: Color {
+        AccessibilityCueColors.resolvedColor(
+            for: .speaking,
+            preset: colourblindPreset,
+            fallback: theme.extra.ok,
+            against: theme.scheme.surface,
+            highContrast: highContrast || theme.highContrast
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -195,7 +208,7 @@ struct VoiceMixerView: View {
                 }
                 .frame(minHeight: 44)
             }
-            .tint(voiceStore.microphoneMuted ? .secondary : .green)
+            .tint(voiceStore.microphoneMuted ? theme.scheme.onSurfaceVariant.color : liveMicrophoneColor)
             .disabled(voiceStore.voiceListenOnly && voiceStore.voiceMicrophonePermissionDenied)
             .accessibilityIdentifier("voice_mixer_mute_button")
 

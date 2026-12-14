@@ -198,16 +198,28 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var appearanceLayoutKey: String = AppearanceValue.default.layoutKey
     private(set) var appearancePaletteKey: String = AppearanceValue.default.paletteKey
     private(set) var glassEffectsEnabled: Bool = AppearanceValue.default.glassEffectsEnabled
+    private(set) var systemHighContrast: Bool = false
+    private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
+    @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
     @ObservationIgnored private var themeCache: LinkpointThemeCache = LinkpointThemeCache(
         paletteKey: AppearanceValue.default.paletteKey,
         layoutKey: AppearanceValue.default.layoutKey,
-        glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+        glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled,
+        highContrast: false
     )
     private(set) var appearanceTheme: LinkpointTheme = LinkpointTheme.resolve(
         paletteKey: AppearanceValue.default.paletteKey,
         layoutKey: AppearanceValue.default.layoutKey,
-        glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled
+        glassEffectsEnabled: AppearanceValue.default.glassEffectsEnabled,
+        highContrast: false
     )
+
+    var effectiveHighContrast: Bool {
+        AccessibilitySettingsValue.effectiveHighContrast(
+            inApp: accessibilitySettings.highContrast,
+            systemIncreasedContrast: systemHighContrast
+        )
+    }
 
     // MARK: - Quick-Prefs & World Input / Movement (cycles 78, 344, 346, 347)
 
@@ -243,11 +255,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         private(set) var animeshPreferences: AnimeshPreferences = .default
         private(set) var languagePreference: LanguagePreferenceValue = .default
         private(set) var languagePush: LanguagePushResult = .noSession
-        private(set) var accessibilitySettings: AccessibilitySettingsValue = .default
         private(set) var remapTable: AccessibilityRemapTable = .default
 
         @ObservationIgnored private var pendingPreLoginLanguage: LanguagePreferenceValue?
-        @ObservationIgnored private var pendingPreLoginAccessibility: AccessibilitySettingsValue?
         @ObservationIgnored var onResolvedCoreLanguage: (() -> String?)?
         @ObservationIgnored var onApplyCoreAnimeshSettings: ((AnimeshPreferences) -> Void)?
         @ObservationIgnored var onApplyCoreLanguagePreference: ((LanguagePreferenceValue) -> Void)?
@@ -332,6 +342,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let appearance = AppearanceValue.parse(
             AppearanceStore.load(gridKey: account.gridKey, name: account.name)
         )
+        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+            accessibilitySettings = AccessibilitySettingsValue.parse(
+                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+            )
+        } else {
+            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+        }
         applyAppearance(
             layoutKey: appearance.layoutKey,
             paletteKey: appearance.paletteKey,
@@ -340,13 +357,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         #if canImport(UIKit)
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
             languagePreference = LanguagePreferenceValue.parse(langText)
-            if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
-                accessibilitySettings = AccessibilitySettingsValue.parse(
-                    AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
-                )
-            } else {
-                accessibilitySettings = AccessibilitySettingsValue.freshInstall()
-            }
             remapTable = AccessibilityRemapStore.load(gridKey: account.gridKey, name: account.name)
         #endif
     }
@@ -387,6 +397,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         appearanceAccount = (gridKey: gridKey, name: name)
         loadAppearance()
 
+        accessibilityAccount = (gridKey: gridKey, name: name)
+        loadAccessibilitySettings()
+
         #if canImport(UIKit)
             animeshAccount = (gridKey: gridKey, name: name)
             animeshPreferences = AnimeshPreferences.load(gridKey: gridKey, name: name)
@@ -395,8 +408,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             languageAccount = (gridKey: gridKey, name: name)
             loadLanguagePreference()
 
-            accessibilityAccount = (gridKey: gridKey, name: name)
-            loadAccessibilitySettings()
             remapTable = AccessibilityRemapStore.load(gridKey: gridKey, name: name)
         #endif
     }
@@ -954,6 +965,20 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         saveAppearance()
     }
 
+    func setSystemHighContrast(_ enabled: Bool) {
+        guard systemHighContrast != enabled else { return }
+        systemHighContrast = enabled
+        refreshAppearanceTheme()
+    }
+
+    private func refreshAppearanceTheme() {
+        applyAppearance(
+            layoutKey: appearanceLayoutKey,
+            paletteKey: appearancePaletteKey,
+            glassEffectsEnabled: glassEffectsEnabled
+        )
+    }
+
     private func applyAppearance(layoutKey: String, paletteKey: String, glassEffectsEnabled: Bool) {
         if appearanceLayoutKey != layoutKey {
             appearanceLayoutKey = layoutKey
@@ -967,7 +992,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let nextTheme = themeCache.resolve(
             paletteKey: appearancePaletteKey,
             layoutKey: appearanceLayoutKey,
-            glassEffectsEnabled: self.glassEffectsEnabled
+            glassEffectsEnabled: self.glassEffectsEnabled,
+            highContrast: effectiveHighContrast
         )
         if appearanceTheme != nextTheme {
             appearanceTheme = nextTheme
@@ -1543,46 +1569,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             }
         }
 
-        func loadAccessibilitySettings() {
-            guard let account = accessibilityAccount else { return }
-            if let pending = pendingPreLoginAccessibility {
-                pendingPreLoginAccessibility = nil
-                _ = AccessibilitySettingsStore.save(
-                    pending.serialize(),
-                    gridKey: account.gridKey, name: account.name
-                )
-                accessibilitySettings = pending
-                return
-            }
-            if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
-                accessibilitySettings = AccessibilitySettingsValue.parse(
-                    AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
-                )
-            } else {
-                accessibilitySettings = AccessibilitySettingsValue.freshInstall()
-            }
-        }
-
-        func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
-            if let account = accessibilityAccount {
-                guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: account.gridKey, name: account.name) else {
-                    return .saveFailed
-                }
-                accessibilitySettings = staged
-                return .saved
-            } else if let remembered = onRememberedAccount?() {
-                guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
-                    return .saveFailed
-                }
-                accessibilitySettings = staged
-                return .saved
-            } else {
-                pendingPreLoginAccessibility = staged
-                accessibilitySettings = staged
-                return .saved
-            }
-        }
-
         func applyRemapTable(_ staged: AccessibilityRemapTable) -> Bool {
             remapTable = staged
             if let account = accessibilityAccount {
@@ -1593,6 +1579,53 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             return true
         }
     #endif
+
+    // MARK: - Accessibility Settings (U-74)
+
+    func loadAccessibilitySettings() {
+        guard let account = accessibilityAccount else { return }
+        if let pending = pendingPreLoginAccessibility {
+            pendingPreLoginAccessibility = nil
+            _ = AccessibilitySettingsStore.save(
+                pending.serialize(),
+                gridKey: account.gridKey, name: account.name
+            )
+            accessibilitySettings = pending
+            refreshAppearanceTheme()
+            return
+        }
+        if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
+            accessibilitySettings = AccessibilitySettingsValue.parse(
+                AccessibilitySettingsStore.load(gridKey: account.gridKey, name: account.name)
+            )
+        } else {
+            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
+        }
+        refreshAppearanceTheme()
+    }
+
+    func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
+        if let account = accessibilityAccount {
+            guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: account.gridKey, name: account.name) else {
+                return .saveFailed
+            }
+            accessibilitySettings = staged
+            refreshAppearanceTheme()
+            return .saved
+        } else if let remembered = onRememberedAccount?() {
+            guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
+                return .saveFailed
+            }
+            accessibilitySettings = staged
+            refreshAppearanceTheme()
+            return .saved
+        } else {
+            pendingPreLoginAccessibility = staged
+            accessibilitySettings = staged
+            refreshAppearanceTheme()
+            return .saved
+        }
+    }
 
     // MARK: - Wave 3: Frame Governor, Render Stats, Water Driver & XR Runtime
 
@@ -1740,6 +1773,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if let remembered = onRememberedAccount?() {
             loadRememberedPreLoginSettings(account: remembered)
         } else {
+            accessibilitySettings = AccessibilitySettingsValue.freshInstall()
             applyAppearance(
                 layoutKey: AppearanceValue.default.layoutKey,
                 paletteKey: AppearanceValue.default.paletteKey,

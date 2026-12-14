@@ -522,7 +522,7 @@ struct MinimapView: View {
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
             ?? theme.extra.ok.color
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
-            ?? theme.extra.warn.color
+            ?? theme.scheme.error.color
         let pingColor = ColorContrast.ensureMinContrast(
             fg: theme.extra.warn,
             bg: waterRGB,
