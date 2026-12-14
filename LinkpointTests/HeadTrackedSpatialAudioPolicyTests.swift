@@ -27,7 +27,8 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
         let s = P.channelSpatialState(
             listenerPosition: .zero, listenerForward: V(x: 0, y: 1, z: 0),
             listenerUp: V(x: 0, y: 0, z: 1),
-            source: V(x: 3, y: 4, z: 2), distanceMeters: 5.385, attenuation: 0.5)
+            source: V(x: 3, y: 4, z: 2), distanceMeters: 5.385, attenuation: 0.5
+        )
         XCTAssertEqual(s.relativeRight, 3, accuracy: 1e-5)
         XCTAssertEqual(s.relativeForward, 4, accuracy: 1e-5)
         XCTAssertEqual(s.relativeUp, 2, accuracy: 1e-5)
@@ -39,7 +40,8 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
             listenerPosition: V(x: .nan, y: 0, z: 0),
             listenerForward: .zero, listenerUp: .zero,
             source: V(x: .infinity, y: 1, z: 0),
-            distanceMeters: -2, attenuation: .nan)
+            distanceMeters: -2, attenuation: .nan
+        )
         XCTAssertEqual(s.worldPosition, .zero)
         XCTAssertEqual(s.relativeRight, 0)
         XCTAssertEqual(s.distanceMeters, 0)
@@ -47,7 +49,8 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
         let clamped = P.channelSpatialState(
             listenerPosition: .zero, listenerForward: V(x: 0, y: 1, z: 0),
             listenerUp: V(x: 0, y: 0, z: 1), source: V(x: 0, y: 1, z: 0),
-            distanceMeters: 1, attenuation: 2)
+            distanceMeters: 1, attenuation: 2
+        )
         XCTAssertEqual(clamped.attenuation, 1)
     }
 
@@ -55,7 +58,8 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
         func state(r: Float, f: Float) -> P.ChannelSpatialState {
             P.ChannelSpatialState(
                 worldPosition: .zero, relativeRight: r, relativeForward: f,
-                relativeUp: 0, distanceMeters: hypot(r, f), attenuation: 1)
+                relativeUp: 0, distanceMeters: hypot(r, f), attenuation: 1
+            )
         }
         let front = P.gains51(state(r: 0, f: 10))
         XCTAssertEqual(front[P.Speaker51.fc], 1, accuracy: 1e-5)
@@ -76,7 +80,8 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
     func testGains51NearFieldOmniBlendAndSilence() {
         let atEar = P.ChannelSpatialState(
             worldPosition: .zero, relativeRight: 0, relativeForward: 0,
-            relativeUp: 0, distanceMeters: 0, attenuation: 1)
+            relativeUp: 0, distanceMeters: 0, attenuation: 1
+        )
         let g = P.gains51(atEar)
         for ch in [P.Speaker51.fl, P.Speaker51.fr, P.Speaker51.fc,
                    P.Speaker51.bl, P.Speaker51.br] {
@@ -115,7 +120,7 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
     }
 
     func testVoiceAdmissionCapTiesAndOverflowToStereo() {
-        let cands = (0..<10).map {
+        let cands = (0 ..< 10).map {
             P.VoiceCandidate(channel: $0, attenuation: Float(10 - $0) / 10)
         } + [P.VoiceCandidate(channel: 99, attenuation: 0),
              P.VoiceCandidate(channel: 98, attenuation: .nan)]
@@ -137,16 +142,20 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
                        .volume(channel: 3))
         let active = allGates()
         XCTAssertTrue(P.mayRenderSpatial(
-            status: active, isForeground: true, sessionInterrupted: false))
+            status: active, isForeground: true, sessionInterrupted: false
+        ))
         XCTAssertFalse(P.mayRenderSpatial(
-            status: active, isForeground: false, sessionInterrupted: false))
+            status: active, isForeground: false, sessionInterrupted: false
+        ))
         XCTAssertFalse(P.mayRenderSpatial(
-            status: active, isForeground: true, sessionInterrupted: true))
+            status: active, isForeground: true, sessionInterrupted: true
+        ))
     }
+
     func testSixGateDerivedActiveEachGateRequired() {
         let full = allGates()
         XCTAssertTrue(full.isActive)
-        XCTAssertEqual(P.Status.Gate.allCases.count, 6)
+        XCTAssertEqual(P.Gate.allCases.count, 6)
         XCTAssertTrue(full.gates.values.allSatisfy { $0 })
         var variants: [P.Status] = []
         var v = full; v.osSupportsHeadTracking = false; variants.append(v)
@@ -168,11 +177,12 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
         XCTAssertEqual(P.routeChip(for: P.Status()).label, "STEREO FALLBACK")
         XCTAssertFalse(P.voiceRerouted)
         let summaries: [P.Summary] = [.unsupported, .disabledHeadphonesReady,
-            .disabled, .active, .systemOff, .waitingForHeadphones]
+                                      .disabled, .active, .systemOff, .waitingForHeadphones]
         for summary in summaries {
             XCTAssertTrue(summary.englishDefault.hasSuffix(
-                "Object sounds only \u{2014} voice is not rerouted"),
-                summary.labelKey)
+                "Object sounds only \u{2014} voice is not rerouted"
+            ),
+            summary.labelKey)
         }
     }
 

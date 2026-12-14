@@ -98,7 +98,6 @@ struct MapReplyArbitration: Equatable {
 }
 
 enum MapReplyArbitrationPolicy {
-
     /// Arbitrate one MapBlockReply.
     ///
     /// - Parameters:
@@ -143,9 +142,9 @@ enum MapReplyArbitrationPolicy {
             // even while a search is active.
             decision = .completeMatchedTarget
         } else if searchWasActive
-                    && (canonicalSentinel
-                        || (blocks.isEmpty
-                            && emptyReplyWindowExpired)) {
+            && (canonicalSentinel
+                || (blocks.isEmpty
+                    && emptyReplyWindowExpired)) {
             // PR #579: sentinel/empty completion is suppressed
             // for the whole life of the search, not only on the
             // reply that completes it.
@@ -162,7 +161,8 @@ enum MapReplyArbitrationPolicy {
             searchWasActive: searchWasActive,
             searchCompleted: searchCompleted,
             accumulatedSearchBlocks: accumulated,
-            teleportDecision: decision)
+            teleportDecision: decision
+        )
     }
 
     /// Blocks a search accumulates from one reply: sentinel
@@ -182,7 +182,8 @@ enum MapReplyArbitrationPolicy {
             }
             let matches = query.isEmpty
                 || block.name.range(
-                    of: query, options: .caseInsensitive) != nil
+                    of: query, options: .caseInsensitive
+                ) != nil
             guard matches else { continue }
             if let index = result.firstIndex(where: {
                 $0.x == block.x && $0.y == block.y

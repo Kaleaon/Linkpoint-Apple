@@ -49,7 +49,7 @@ rm -rf "$FW_DIR/filament/include"
 cp -R "$TMP_DIR/filament/include" "$FW_DIR/filament/include"
 
 for fw in $REQUIRED_XCFRAMEWORKS; do
-  rm -rf "$FW_DIR/$fw"
+  rm -rf "${FW_DIR:?}/$fw"
   cp -R "$TMP_DIR/filament/lib/$fw" "$FW_DIR/$fw"
 done
 
