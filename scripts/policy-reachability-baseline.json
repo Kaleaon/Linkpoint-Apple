@@ -7,12 +7,6 @@
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 live coarse agent position stream"
     },
-    "Linkpoint/AisBatchCofSyncPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "linkpoint-base U-67 AISv3 COF batch sync verbs"
-    },
     "Linkpoint/AppLanguagePillPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -30,12 +24,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
-    },
-    "Linkpoint/AudioFocusPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "AVAudioSession voice/ambient audio focus arbitration hook"
     },
     "Linkpoint/AvatarTextureSlotRegistryPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -60,12 +48,6 @@
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
-    },
-    "Linkpoint/ConfirmDestructiveUndoPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Global destructive-action undo toast coordinator"
     },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
@@ -132,6 +114,12 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Filament Metal glTF PBR shadow caster pass"
+    },
+    "Linkpoint/GlobalCacheQuotaPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
     },
     "Linkpoint/HeadTrackedSpatialAudioPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",

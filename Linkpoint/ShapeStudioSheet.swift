@@ -272,18 +272,8 @@ struct ShapeStudioSheet: View {
             } message: {
                 Text("You have unsaved body shape edits. Save them to the grid or discard your changes?")
             }
-            .alert("Save Shape As", isPresented: $showingSaveAsAlert) {
-                TextField("Shape name", text: $saveAsNameDraft)
-                TextField("Description (optional)", text: $saveAsDescriptionDraft)
-                Button("Save Copy") {
-                    let rawName = saveAsNameDraft
-                    let rawDesc = saveAsDescriptionDraft
-                    Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
-                }
-                .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Creates a new Body Part wearable in your Body Parts folder, links it to your Current Outfit, and requests an SSA bake.")
+            .sheet(isPresented: $showingSaveAsAlert) {
+                saveShapeAsSheet
             }
             .interactiveDismissDisabled(hasUnsavedChanges)
             .accessibilityIdentifier("shape_studio_sheet")
@@ -291,6 +281,48 @@ struct ShapeStudioSheet: View {
     }
 
     // MARK: - Subviews
+
+    private var saveShapeAsSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    AccessibleLabeledTextField(
+                        "Shape name",
+                        text: $saveAsNameDraft,
+                        accessibilityIdentifier: "shape_studio_save_as_name_field"
+                    )
+                    AccessibleLabeledTextField(
+                        "Description (optional)",
+                        text: $saveAsDescriptionDraft,
+                        accessibilityIdentifier: "shape_studio_save_as_description_field"
+                    )
+                } footer: {
+                    Text("Creates a new Body Part wearable in your Body Parts folder, links it to your Current Outfit, and requests an SSA bake.")
+                        .linkpointFont(.footnote)
+                }
+            }
+            .linkpointFormSurface()
+            .navigationTitle("Save Shape As")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) {
+                        showingSaveAsAlert = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save Copy") {
+                        let rawName = saveAsNameDraft
+                        let rawDesc = saveAsDescriptionDraft
+                        showingSaveAsAlert = false
+                        Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
+                    }
+                    .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
 
     private var categoryChipBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {

@@ -270,6 +270,7 @@ struct GraphicsSettingsView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(exactPreset == preset ? .accentColor : nil)
                             .accessibilityAddTraits(exactPreset == preset ? .isSelected : [])
                             .accessibilityIdentifier("settings_graphics_preset_\(preset.key)")
@@ -365,7 +366,7 @@ struct GraphicsSettingsView: View {
                     value: $drawDistanceDraft,
                     range: WorldRenderOptimization.minDrawDistanceMeters ... WorldRenderOptimization.maxDrawDistanceMeters,
                     step: 1,
-                    summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard, default 128m). Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them.",
+                    summary: "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard, default 128m). Distance culling only — draw distance hides distant objects, while LOD factor reduces detail.",
                     accessibilityLabelOverride: "Draw distance",
                     accessibilityIdentifier: "settings_draw_distance_slider",
                     onEditingChanged: { editing in
@@ -700,14 +701,14 @@ struct GraphicsSettingsView: View {
                     )
                     if renderingSettingsStore.showLodDebug {
                         LodDebugOverlayView()
-                        Text("The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet.")
+                        Text("The overlay is shown here as a preview and is not attached to a live 3D view yet.")
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("settings_lod_debug_disclosure")
 
-                DisclosureGroup("Motion Smoothing (M2 — Coming with 3D View)", isExpanded: $showMotionSmoothingDisclosure) {
+                DisclosureGroup("Motion Smoothing (Coming with 3D View)", isExpanded: $showMotionSmoothingDisclosure) {
                     motionSmoothingRows
                 }
                 .accessibilityIdentifier("settings_motion_smoothing_disclosure")

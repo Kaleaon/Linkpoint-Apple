@@ -59,14 +59,14 @@ struct VoiceMixerView: View {
         if let notice = voiceStore.selfModeratorMutedNotice {
             Section {
                 HStack(alignment: .top) {
-                    Text(notice)
-                        .linkpointFont(.callout)
+                    AccessibleStatusBanner(notice, role: .warning, font: .callout)
                     Spacer()
                     Button("Dismiss") {
                         voiceStore.dismissSelfModeratorMuteNotice()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                 }
             }
         }
@@ -99,9 +99,7 @@ struct VoiceMixerView: View {
                     .foregroundStyle(.secondary)
 
                 if let status = voiceStore.voiceStatusMessage {
-                    Text(status)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleStatusBanner(status, role: .status, font: .footnote)
                 }
             }
 
@@ -158,15 +156,18 @@ struct VoiceMixerView: View {
 
             if voiceStore.voiceMicrophonePermissionDenied {
                 HStack {
-                    Text("Microphone access is off in iOS Settings. Voice runs in listen-only mode.")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    AccessibleStatusBanner(
+                        "Microphone access is off in iOS Settings. Voice runs in listen-only mode.",
+                        role: .warning,
+                        font: .footnote
+                    )
                     Spacer()
                     Button("Settings") {
                         PlatformBridge.openAppSettings()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                 }
             }
         }
@@ -187,7 +188,9 @@ struct VoiceMixerView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                        .linkpointEntityActionLabel(action: "Join", entity: group.name, fallbackEntity: "group")
                     }
                 }
             }
@@ -220,8 +223,7 @@ struct VoiceMixerView: View {
         // Embedded moderation status line (D-VMM-7)
         if let moderationStatus = voiceStore.voiceModerationStatus {
             Section("Moderation") {
-                Text(moderationStatus)
-                    .linkpointFont(.callout)
+                AccessibleStatusBanner(moderationStatus, role: .status, font: .callout)
             }
         }
     }

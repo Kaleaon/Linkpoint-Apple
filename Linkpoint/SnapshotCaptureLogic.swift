@@ -303,22 +303,44 @@ enum SnapshotLlsdCodec {
         request: SnapshotPreviewPolicy.QuoteRequest,
         expectedUploadCost: Int = 10
     ) -> Data {
-        let escapedName = xmlEscape(request.name)
-        let escapedDescription = xmlEscape(request.description)
-        let escapedAssetType = xmlEscape(request.assetType)
-        let escapedInventoryType = xmlEscape(request.inventoryType)
+        encodeNewFileAgentInventoryQuote(
+            folderId: folderId,
+            name: request.name,
+            description: request.description,
+            assetType: request.assetType,
+            inventoryType: request.inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: request.nextOwnerMask
+        )
+    }
+
+    static func encodeNewFileAgentInventoryQuote(
+        folderId: UUID,
+        name: String,
+        description: String,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        nextOwnerMask: Int,
+        everyoneMask: Int = 0,
+        groupMask: Int = 0
+    ) -> Data {
+        let escapedName = xmlEscape(name)
+        let escapedDescription = xmlEscape(description)
+        let escapedAssetType = xmlEscape(assetType)
+        let escapedInventoryType = xmlEscape(inventoryType)
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <llsd><map>\
         <key>asset_type</key><string>\(escapedAssetType)</string>\
         <key>description</key><string>\(escapedDescription)</string>\
-        <key>everyone_mask</key><integer>0</integer>\
+        <key>everyone_mask</key><integer>\(everyoneMask)</integer>\
         <key>expected_upload_cost</key><integer>\(expectedUploadCost)</integer>\
         <key>folder_id</key><uuid>\(folderId.uuidString.lowercased())</uuid>\
-        <key>group_mask</key><integer>0</integer>\
+        <key>group_mask</key><integer>\(groupMask)</integer>\
         <key>inventory_type</key><string>\(escapedInventoryType)</string>\
         <key>name</key><string>\(escapedName)</string>\
-        <key>next_owner_mask</key><integer>\(request.nextOwnerMask)</integer>\
+        <key>next_owner_mask</key><integer>\(nextOwnerMask)</integer>\
         </map></llsd>
         """
         return Data(xml.utf8)
@@ -387,7 +409,7 @@ enum SnapshotLlsdCodec {
         return out
     }
 
-    private static func isAllowedUploadURL(_ url: URL, allowInsecureLocalHttp: Bool) -> Bool {
+    static func isAllowedUploadURL(_ url: URL, allowInsecureLocalHttp: Bool) -> Bool {
         guard let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty else {
             return false
         }
