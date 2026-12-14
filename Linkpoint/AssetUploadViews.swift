@@ -12,11 +12,11 @@
 //    max width 1160 / 720 pt. Safe areas + notch respected via the
 //    sheet's standard presentation; no hard-coded insets.
 //  - The Upload button is enabled only when the payload is ready, no
-//    upload is in flight, and the region advertises
-//    `NewFileAgentInventory`. Until the base upload verbs land
-//    (F120-B1), `SessionBridge.uploadAsset` fails closed with a typed
-//    error and the button shows the gap honestly — it never pretends a
-//    live upload path exists.
+//    upload is in flight, no unsupported raw encoding (.bvh / .wav) is
+//    selected, and the region advertises `NewFileAgentInventory`.
+//    Tapping Upload runs Step 1 (LLSD quote POST) and asks for explicit
+//    user confirmation whenever `upload_price > 0` or differs from
+//    `expectedUploadCostLinden` before executing Step 2 (binary POST).
 //
 // Test tags mirror the trunk's (vectors.py R37): `upload_kind_<name>`,
 // `upload_pick_photo_btn`, `upload_pick_file_btn`, `upload_parse_error`,
@@ -61,11 +61,34 @@ struct AssetUploadView: View {
     @State private var showGlbSaver: Bool = false
     @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
+    @State private var pendingUploadConfirmation: PendingAssetUploadConfirmation?
+
+    private struct PendingAssetUploadConfirmation {
+        let quote: NewFileAgentInventoryQuote
+        let payload: Data
+        let displayName: String
+        let fileName: String
+        let kind: UploadAssetKind
+        let convertedFromCollada: Bool
+    }
+
+    private var unsupportedFormatMessage: String? {
+        AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        )
+    }
 
     private var payloadReady: Bool {
         AssetUploadLogic.isReadyForGridUpload(
-            kind: kind, meshStage: meshStage, inspection: inspection,
-            rawBytes: rawBytes, parseError: parseError
+            kind: kind,
+            meshStage: meshStage,
+            inspection: inspection,
+            rawBytes: rawBytes,
+            parseError: parseError,
+            fileName: fileName
         )
     }
 
@@ -85,6 +108,10 @@ struct AssetUploadView: View {
                     if let parseError {
                         AccessibleStatusBanner(parseError, role: .error, font: .body)
                             .accessibilityIdentifier("upload_parse_error")
+                    }
+                    if let unsupportedFormatMessage {
+                        AccessibleStatusBanner(unsupportedFormatMessage, role: .error, font: .body)
+                            .accessibilityIdentifier("upload_format_error")
                     }
                     if wide {
                         HStack(alignment: .top, spacing: 16) {
@@ -159,6 +186,48 @@ struct AssetUploadView: View {
                 )
             }
         }
+        .alert(
+            pendingUploadConfirmation.map { pending in
+                pending.quote.uploadPrice > 0
+                    ? "Confirm Asset Upload (L$\(pending.quote.uploadPrice))"
+                    : "Confirm Asset Upload"
+            } ?? "Confirm Asset Upload",
+            isPresented: Binding(
+                get: { pendingUploadConfirmation != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingUploadConfirmation = nil
+                    }
+                }
+            ),
+            presenting: pendingUploadConfirmation
+        ) { pending in
+            Button(
+                pending.quote.uploadPrice > 0
+                    ? "Upload for L$\(pending.quote.uploadPrice)"
+                    : "Confirm Upload"
+            ) {
+                Task { await confirmPendingUpload(pending) }
+            }
+            Button(L10n.Common.cancel.localized(in: locale), role: .cancel) {
+                pendingUploadConfirmation = nil
+                statusNotice = "Upload cancelled — no L$ charged."
+            }
+        } message: { pending in
+            Text(
+                AssetUploadLogic.feeConfirmationMessage(
+                    assetName: pending.displayName,
+                    quotedPrice: pending.quote.uploadPrice,
+                    expectedPrice: pending.kind.expectedUploadCostLinden
+                )
+            )
+        }
+        .onChange(of: nameText) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: descriptionText) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permModify) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permCopy) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permTransfer) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: useCurrentFolder) { _, _ in pendingUploadConfirmation = nil }
     }
 
     // MARK: - Panes
@@ -205,7 +274,7 @@ struct AssetUploadView: View {
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                 ? "Grid upload capability available"
-                : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                : "This region does not support asset uploads — uploads are disabled")
                 .linkpointFont(.callout)
         }
         .accessibilityElement(children: .combine)
@@ -337,6 +406,7 @@ struct AssetUploadView: View {
         statusNotice = nil
         imagePreview = nil
         nameText = ""
+        pendingUploadConfirmation = nil
     }
 
     private func loadFile(data: Data, fileName: String) {
@@ -346,6 +416,7 @@ struct AssetUploadView: View {
         self.errorText = nil
         self.statusNotice = nil
         self.imagePreview = nil
+        self.pendingUploadConfirmation = nil
         self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
         let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
         kind = detected
@@ -359,9 +430,16 @@ struct AssetUploadView: View {
         case .image:
             if let uiImage = PlatformImage(data: data) {
                 imagePreview = downsampled(uiImage, maxDimension: 512)
+                let dims = SnapshotImageRenderer.pixelDimensions(of: uiImage)
                 inspection = .image(AssetUploadLogic.inspectImage(
                     bytes: data, fileName: fileName,
-                    widthPx: Int(uiImage.size.width), heightPx: Int(uiImage.size.height)
+                    widthPx: dims.width, heightPx: dims.height
+                ))
+            } else if let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: data) {
+                let dims = AssetUploadLogic.parseJ2kCodestreamDimensions(codestream)
+                inspection = .image(AssetUploadLogic.inspectImage(
+                    bytes: data, fileName: fileName,
+                    widthPx: dims?.width ?? 0, heightPx: dims?.height ?? 0
                 ))
             } else {
                 parseError = "Could not decode this image."
@@ -427,42 +505,115 @@ struct AssetUploadView: View {
     }
 
     private func runUpload() async {
-        guard rawBytes != nil, let name = fileName, payloadReady else { return }
+        guard let rawBytes, let name = fileName, payloadReady else { return }
         uploading = true
         errorText = nil
         statusNotice = nil
+        pendingUploadConfirmation = nil
         defer { uploading = false }
         do {
+            let preparedPayload = try await prepareUploadPayload(rawBytes: rawBytes)
             let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
             let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
-            let assetId = try await commerceInventoryStore.uploadAsset(
+            let clampedName = String(nameText.prefix(63))
+            let clampedDescription = String(descriptionText.prefix(127))
+            let quote = try await commerceInventoryStore.requestAssetUploadQuote(
                 kind: kind,
-                name: String(nameText.prefix(63)),
-                description: String(descriptionText.prefix(127)),
-                bytes: uploadPayload(),
+                name: clampedName,
+                description: clampedDescription,
                 nextOwnerMask: nextOwnerMask,
                 targetFolderId: targetFolderId,
-                inspection: inspection
+                inspection: inspection,
+                fileName: name,
+                rawBytes: rawBytes
             )
-            let receipt = UploadedAssetReceipt(
-                kind: kind, name: name, assetId: assetId,
-                convertedFromCollada: kind == .mesh && (inspection.flatMap { if case let .mesh(m) = $0 { return m.isColladaSource } else { return nil } } ?? false)
+            let convertedFromCollada = kind == .mesh && (
+                inspection.flatMap {
+                    if case let .mesh(m) = $0 { return m.isColladaSource }
+                    return nil
+                } ?? false
             )
-            receipts.insert(receipt, at: 0)
-            receipts = Array(receipts.prefix(10))
-            statusNotice = "Uploaded \(name) — \(assetId.uuidString)"
+            let pending = PendingAssetUploadConfirmation(
+                quote: quote,
+                payload: preparedPayload,
+                displayName: clampedName.isEmpty ? name : clampedName,
+                fileName: name,
+                kind: kind,
+                convertedFromCollada: convertedFromCollada
+            )
+            if AssetUploadLogic.requiresFeeConfirmation(
+                quotedPrice: quote.uploadPrice,
+                expectedPrice: kind.expectedUploadCostLinden
+            ) {
+                pendingUploadConfirmation = pending
+                statusNotice = "Server quoted L$\(quote.uploadPrice) — confirm to complete upload."
+            } else {
+                try await completeConfirmedUpload(pending)
+            }
         } catch {
             errorText = error.localizedDescription
         }
     }
 
-    private func uploadPayload() -> Data {
-        if kind == .mesh, case let .mesh(mesh) = inspection {
-            return mesh.llMeshBytes
+    private func confirmPendingUpload(_ pending: PendingAssetUploadConfirmation) async {
+        pendingUploadConfirmation = nil
+        uploading = true
+        errorText = nil
+        statusNotice = nil
+        defer { uploading = false }
+        do {
+            try await completeConfirmedUpload(pending)
+        } catch {
+            errorText = error.localizedDescription
         }
-        return rawBytes ?? Data()
+    }
+
+    private func completeConfirmedUpload(_ pending: PendingAssetUploadConfirmation) async throws {
+        let completion = try await commerceInventoryStore.confirmAssetUpload(
+            quote: pending.quote,
+            payload: pending.payload
+        )
+        let receipt = UploadedAssetReceipt(
+            kind: pending.kind,
+            name: pending.fileName,
+            assetId: completion.assetId,
+            convertedFromCollada: pending.convertedFromCollada
+        )
+        receipts.insert(receipt, at: 0)
+        receipts = Array(receipts.prefix(10))
+        statusNotice = "Uploaded \(pending.fileName) — \(completion.assetId.uuidString)"
+    }
+
+    private func prepareUploadPayload(rawBytes: Data) async throws -> Data {
+        switch kind {
+        case .mesh:
+            if case let .mesh(mesh) = inspection {
+                return mesh.llMeshBytes
+            }
+            return rawBytes
+        case .image:
+            if let existingCodestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: rawBytes) {
+                return existingCodestream
+            }
+            guard let uiImage = UIImage(data: rawBytes) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            return try await Task.detached(priority: .userInitiated) {
+                do {
+                    return try SnapshotImageRenderer.encodeJ2kCodestream(
+                        source: uiImage,
+                        resolution: .screen,
+                        framingMode: .fit
+                    ).bytes
+                } catch {
+                    throw AssetUploadBridgeError.invalidImagePayload
+                }
+            }.value
+        case .animation, .sound, .material, .text:
+            return rawBytes
+        }
     }
 
     private func downsampled(_ image: PlatformImage, maxDimension: CGFloat) -> PlatformImage? {

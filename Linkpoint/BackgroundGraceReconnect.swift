@@ -195,12 +195,26 @@ enum BackgroundGraceReconnectPolicy {
     /// `LoginProfile.swift` and `docs/LOGIN-IOS.md`).
     struct InMemoryReconnectContext: Equatable {
         let gridKey: String
+        let gridLabel: String
+        let loginUrl: String
+        let allowInsecureHTTP: Bool
         let avatarName: String
         let startLocation: String
         private(set) var password: String?
 
-        init(gridKey: String, avatarName: String, startLocation: String, password: String?) {
+        init(
+            gridKey: String,
+            gridLabel: String = "",
+            loginUrl: String = "",
+            allowInsecureHTTP: Bool = false,
+            avatarName: String,
+            startLocation: String,
+            password: String?
+        ) {
             self.gridKey = gridKey
+            self.gridLabel = gridLabel
+            self.loginUrl = loginUrl
+            self.allowInsecureHTTP = allowInsecureHTTP
             self.avatarName = avatarName
             self.startLocation = startLocation
             self.password = (password?.isEmpty == false) ? password : nil
