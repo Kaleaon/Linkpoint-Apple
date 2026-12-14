@@ -38,10 +38,12 @@ changed files and skips the macOS `package` job for documentation-only or
 other non-build edits, while the `ci-gate` (**CI gate**) job always runs to
 report a completed status check so branch protection does not stall. When the
 macOS `package` job runs, it runs under read-only `contents: read` permissions,
-builds the `linkpoint_base` XCFramework from
-`Kaleaon/linkpoint-base`, builds the simulator app unsigned, zips it,
+caches SwiftPM (`.build`), Gradle/Kotlin-Native, and Xcode `DerivedData`,
+builds the `linkpoint_base` XCFramework from `Kaleaon/linkpoint-base`, builds
+the simulator app unsigned into a shared `DerivedData` directory, zips it,
 generates `Linkpoint.appetize.zip.sha256`, verifies both the bundle and
-checksum, and uploads **`Linkpoint.appetize.zip`** and
+checksum, runs `LinkpointTests` against that same build without recompiling
+`Linkpoint.app`, and uploads **`Linkpoint.appetize.zip`** and
 **`Linkpoint.appetize.zip.sha256`** together as the `linkpoint-appetize`
 artifact.
 
@@ -75,8 +77,22 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 scripts/package-appetize.sh            # or: scripts/package-appetize.sh /path/to/linkpoint-base
 ```
 
-That produces `build-appetize/Linkpoint.appetize.zip` and
+That performs a clean build into `build-appetize/DerivedData`, produces
+`build-appetize/Linkpoint.appetize.zip` and
 `build-appetize/Linkpoint.appetize.zip.sha256`, then verifies both.
+
+Optional environment variables for `scripts/package-appetize.sh`:
+
+- `DERIVED_DATA_PATH` — override the Xcode `DerivedData` directory
+  (default: `build-appetize/DerivedData`).
+- `CLEAN_DERIVED_DATA` — set to `0` to skip `rm -rf "$DERIVED_DATA_PATH"`
+  for incremental/cached builds (default: `1`, clean build).
+- `XCODE_DESTINATION` — override `xcodebuild -destination` (default:
+  `generic/platform=iOS Simulator`). Pass a specific simulator destination
+  (e.g. `platform=iOS Simulator,name=iPhone 16` or
+  `platform=iOS Simulator,id=<UDID>`) together with a shared
+  `DERIVED_DATA_PATH` to reuse `Linkpoint.app` in a subsequent
+  `xcodebuild test` run without recompiling it.
 The pieces, if you want them separately:
 
 - `scripts/build-linkpoint-base-xcframework.sh` — runs

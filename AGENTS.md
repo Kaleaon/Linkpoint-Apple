@@ -102,6 +102,15 @@ sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
 sh scripts/package-appetize.sh
 sh scripts/verify-appetize-zip.sh build-appetize/Linkpoint.appetize.zip app.linkpoint.viewer
+```
+
+To share `DerivedData` between packaging and `xcodebuild test` (compiling `Linkpoint.app` once, matching CI):
+
+```sh
+DERIVED_DATA_PATH=build-appetize/DerivedData \
+CLEAN_DERIVED_DATA=0 \
+XCODE_DESTINATION="platform=iOS Simulator,name=iPhone 16" \
+  sh scripts/package-appetize.sh ../linkpoint-base
 
 xcodebuild test \
   -project Linkpoint/Linkpoint.xcodeproj \
@@ -109,7 +118,7 @@ xcodebuild test \
   -configuration Debug \
   -sdk iphonesimulator \
   -destination "platform=iOS Simulator,name=iPhone 16" \
-  -derivedDataPath build-test/DerivedData \
+  -derivedDataPath build-appetize/DerivedData \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
@@ -117,7 +126,11 @@ xcodebuild test \
   ONLY_ACTIVE_ARCH=YES
 ```
 
-`scripts/package-appetize.sh` builds `Linkpoint.app` for the arm64 iOS Simulator (unsigned), writes both `build-appetize/Linkpoint.appetize.zip` and `build-appetize/Linkpoint.appetize.zip.sha256` (in relative filename format `<sha256>  Linkpoint.appetize.zip`), and automatically runs `scripts/verify-appetize-zip.sh`.
+`scripts/package-appetize.sh` builds `Linkpoint.app` for the arm64 iOS Simulator (unsigned), writes both `build-appetize/Linkpoint.appetize.zip` and `build-appetize/Linkpoint.appetize.zip.sha256` (in relative filename format `<sha256>  Linkpoint.appetize.zip`), and automatically runs `scripts/verify-appetize-zip.sh`. It accepts three optional environment variables (preserving clean local defaults when unset):
+
+- `DERIVED_DATA_PATH` — Xcode `DerivedData` directory (default: `build-appetize/DerivedData`).
+- `CLEAN_DERIVED_DATA` — set to `0` to preserve `DERIVED_DATA_PATH` for incremental builds (default: `1`, clean build).
+- `XCODE_DESTINATION` — `xcodebuild -destination` value (default: `generic/platform=iOS Simulator`).
 
 `scripts/verify-appetize-zip.sh` (works on both macOS and Linux):
 - Computes and prints the SHA-256 digest (`shasum -a 256` on macOS, `sha256sum` on Linux).
@@ -157,6 +170,9 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 - **Never bypass Git hooks** or unset `core.hooksPath` to force a commit or push through.
 - **Never suppress errors or disable/skip tests** to make a check pass. Do **not** mask lint or format failures with `|| true`, `continue-on-error: true`, or ad-hoc `swiftlint:disable` suppressions. Fix the underlying compile error, failing test, lint violation, or shell syntax issue.
 - **Never allow missing toolchains to pass silently**: if `swift` is missing on a host, local hooks and `scripts/local-ci-check.sh` must fail non-zero with installation instructions.
+- **Shared `DerivedData` & packaging order**: always package and zip `Linkpoint.app` **before** running `xcodebuild test` against a shared `DerivedData` directory, keep `Linkpoint.app` inside `Linkpoint.appetize.zip` free of `LinkpointTests.xctest` plugins, and keep `xcodebuild` flags identical between `scripts/package-appetize.sh` and `xcodebuild test` so `Linkpoint.app` is not recompiled.
+- **Keep build outputs ignored**: `build-appetize/` and `build-test/` must remain ignored in `.gitignore` so cached or generated outputs never appear in `git status`.
+- **GitHub Actions secrets guard**: in `.github/workflows/appetize.yml`, never reference `${{ secrets.* }}` inside an `if:` condition; guard secret-dependent steps in shell instead.
 - **Do not add Xcode shell build-phase scripts** to `Linkpoint/Linkpoint.xcodeproj/project.pbxproj`.
 - **Keep `.swiftlint.yml`, `.swiftformat`, and `.pre-commit-config.yaml` in sync** with `.github/workflows/swift-lint.yml`.
 
