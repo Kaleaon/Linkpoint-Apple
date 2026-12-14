@@ -198,6 +198,7 @@ enum BackgroundGraceReconnectPolicy {
         let gridLabel: String
         let loginUrl: String
         let gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin
+        let allowInsecureHTTP: Bool
         let avatarName: String
         let startLocation: String
         private(set) var password: String?
@@ -207,6 +208,7 @@ enum BackgroundGraceReconnectPolicy {
             gridLabel: String = "",
             loginUrl: String = "",
             gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn,
+            allowInsecureHTTP: Bool = false,
             avatarName: String,
             startLocation: String,
             password: String?
@@ -215,6 +217,7 @@ enum BackgroundGraceReconnectPolicy {
             self.gridLabel = gridLabel
             self.loginUrl = loginUrl
             self.gridOrigin = gridOrigin
+            self.allowInsecureHTTP = allowInsecureHTTP
             self.avatarName = avatarName
             self.startLocation = startLocation
             self.password = (password?.isEmpty == false) ? password : nil

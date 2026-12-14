@@ -174,15 +174,15 @@ final class CustomGridAndLocalLoginPolicyTests: XCTestCase {
         store.setRememberName(true)
         store.persistLoginSuccessPrefs(
             gridKey: gridOne.key,
-            customUrl: gridOne.loginUrl,
             name: "Alice Resident",
-            start: "home"
+            start: "home",
+            customUrl: gridOne.loginUrl
         )
         store.persistLoginSuccessPrefs(
             gridKey: gridTwo.key,
-            customUrl: gridTwo.loginUrl,
             name: "Bob Resident",
-            start: "last"
+            start: "last",
+            customUrl: gridTwo.loginUrl
         )
 
         XCTAssertEqual(store.savedProfiles.count, 2)

@@ -487,7 +487,7 @@
             let bundle = Bundle.main
             for name in FilamentMaterialPackageValidator.requiredMaterialNames {
                 guard let url = bundle.url(forResource: name, withExtension: "filamat", subdirectory: "Materials")
-                        ?? bundle.url(forResource: name, withExtension: "filamat") else {
+                    ?? bundle.url(forResource: name, withExtension: "filamat") else {
                     throw FilamentMaterialError.missingResource(name)
                 }
                 let data = try Data(contentsOf: url)

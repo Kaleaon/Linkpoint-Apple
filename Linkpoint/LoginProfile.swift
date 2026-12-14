@@ -104,14 +104,20 @@ struct LoginProfile: Codable, Equatable {
         return "\(lower(gridKey))|\(lower(name))"
     }
 
-    /// Grid keys a profile may name (O3 spec §6, PC
-    /// `PcLoginProfile.KNOWN_GRID_KEYS`), plus persisted custom
-    /// grid keys (`custom:<uuid>`); anything else loads as Agni
-    /// (fail-open, V-O3-5).
+    /// Built-in grid keys a profile may name (O3 spec §6, PC
+    /// `PcLoginProfile.KNOWN_GRID_KEYS`); custom grids use unique
+    /// `custom:<id>` keys validated by `isValidGridKey(_:)`.
     static let knownGridKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely", "custom", "local"]
 
+    /// True when `gridKey` is either a built-in grid key or a unique
+    /// `custom:<id>` custom grid key.
+    static func isValidGridKey(_ gridKey: String) -> Bool {
+        let trimmed = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return knownGridKeys.contains(trimmed) || CustomGridRecord.isCustomGridKey(trimmed)
+    }
+
     static func isKnownOrCustomGridKey(_ gridKey: String) -> Bool {
-        knownGridKeys.contains(gridKey) || CustomGridStore.isPersistedCustomKey(gridKey)
+        isValidGridKey(gridKey)
     }
 
     /// A profile with the PC fail-open rules applied: the name
@@ -123,7 +129,7 @@ struct LoginProfile: Codable, Equatable {
         let trimmedGridKey = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
         return LoginProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            gridKey: isKnownOrCustomGridKey(trimmedGridKey) ? trimmedGridKey : "agni",
+            gridKey: isValidGridKey(trimmedGridKey) ? trimmedGridKey : "agni",
             customUrl: customUrl.trimmingCharacters(in: .whitespacesAndNewlines),
             start: sanitizedStart(start),
             lastLoginMs: lastLoginMs
@@ -197,25 +203,25 @@ enum LoginProfileStore {
         else {
             return []
         }
-        var didMigrateLegacyCustom = false
+        var didMigrate = false
         let loaded = stored
             .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map { raw in
+            .map { raw -> LoginProfile in
                 let sanitized = LoginProfile.sanitized(
                     name: raw.name, gridKey: raw.gridKey,
                     customUrl: raw.customUrl, start: raw.start,
                     lastLoginMs: raw.lastLoginMs
                 )
                 let migrated = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
-                if migrated.gridKey != sanitized.gridKey {
-                    didMigrateLegacyCustom = true
+                if migrated != sanitized {
+                    didMigrate = true
                 }
                 return migrated
             }
             .sorted { $0.lastLoginMs > $1.lastLoginMs }
             .prefix(maxProfiles)
             .map { $0 }
-        if didMigrateLegacyCustom {
+        if didMigrate {
             save(loaded, to: defaults)
         }
         return loaded

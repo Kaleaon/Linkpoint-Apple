@@ -144,11 +144,20 @@ enum InventoryBridgeError: LocalizedError {
     }
 }
 
-/// Failures the asset-upload store can report before the base is involved.
-enum AssetUploadBridgeError: LocalizedError {
+/// Failures the asset-upload store can report during local preparation or
+/// two-step `NewFileAgentInventory` HTTP LLSD uploads.
+enum AssetUploadBridgeError: LocalizedError, Equatable {
     case noSession
     case noUploadCapability
     case baseVerbMissing
+    case invalidCapabilityURL
+    case invalidUploaderURL
+    case httpStatus(Int)
+    case malformedResponse(String)
+    case serverError(String)
+    case unsupportedRawEncoding(String)
+    case invalidImagePayload
+    case emptyPayload
 
     var errorDescription: String? {
         switch self {
@@ -158,6 +167,22 @@ enum AssetUploadBridgeError: LocalizedError {
             return "This region does not offer asset uploads."
         case .baseVerbMissing:
             return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
+        case .invalidCapabilityURL:
+            return "The region returned an invalid NewFileAgentInventory capability URL."
+        case .invalidUploaderURL:
+            return "The region returned an invalid or insecure one-time uploader URL."
+        case .httpStatus(let code):
+            return "Asset upload request failed with HTTP \(code)."
+        case .malformedResponse(let detail):
+            return "Unexpected server response during asset upload: \(detail)"
+        case .serverError(let message):
+            return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .unsupportedRawEncoding(let message):
+            return message
+        case .invalidImagePayload:
+            return "Could not prepare a valid power-of-two JPEG 2000 (.j2c) image payload for upload."
+        case .emptyPayload:
+            return "Cannot upload an empty asset payload."
         }
     }
 }
@@ -395,10 +420,10 @@ final class SessionLifecycleStore {
         criticalMessageSeenGridKey == gridKey
     }
 
-    func persistLoginSuccessPrefs(gridKey: String, customUrl: String = "", name: String, start: String) {
+    func persistLoginSuccessPrefs(gridKey: String, name: String, start: String, customUrl: String = "") {
         let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedCustomUrl = trimmedCustomUrl.isEmpty
-            ? (CustomGridStore.grid(forKey: gridKey, in: defaults)?.loginUrl ?? "")
+            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
             : trimmedCustomUrl
         defaults.set(gridKey, forKey: Prefs.gridKey)
         defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
@@ -409,7 +434,7 @@ final class SessionLifecycleStore {
         rememberedName = rememberName ? name : ""
         startLocation = start
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            recordSavedAccount(gridKey: gridKey, customUrl: resolvedCustomUrl, name: name, start: start)
+            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: resolvedCustomUrl)
         }
     }
 
@@ -449,10 +474,10 @@ final class SessionLifecycleStore {
         defaults.set(value, forKey: Prefs.rememberName)
     }
 
-    func recordSavedAccount(gridKey: String, customUrl: String = "", name: String, start: String) {
+    func recordSavedAccount(gridKey: String, name: String, start: String, customUrl: String = "") {
         let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedCustomUrl = trimmedCustomUrl.isEmpty
-            ? (CustomGridStore.grid(forKey: gridKey, in: defaults)?.loginUrl ?? "")
+            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
             : trimmedCustomUrl
         let sanitized = LoginProfile.sanitized(
             name: name, gridKey: gridKey, customUrl: resolvedCustomUrl, start: start,
