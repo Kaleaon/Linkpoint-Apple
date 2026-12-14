@@ -155,8 +155,8 @@ final class EepSettingsPolicyTests: XCTestCase {
             .valid(kind: .water, name: "Linkpoint Water",
                    dayLength: 14_400, dayOffset: 57_600))
         XCTAssertEqual(EepSettingsPolicy.classify(payload(
-            keys: ["tracks", "frames"], frames: 4,
-            dayLength: 21_600, dayOffset: 25_200)),
+            keys: ["tracks", "frames"],
+            dayLength: 21_600, dayOffset: 25_200, frames: 4)),
             .valid(kind: .dayCycle, name: "Linkpoint Day Cycle",
                    dayLength: 21_600, dayOffset: 3_600))
     }
@@ -170,12 +170,12 @@ final class EepSettingsPolicyTests: XCTestCase {
             keys: ["type"], type: "daycycle")),
             .invalid(reason: "noFramesOrTracks"))
         XCTAssertEqual(EepSettingsPolicy.classify(payload(
-            keys: ["frames"], type: "day_cycle", frames: 2,
-            dayLength: -5)),
+            keys: ["frames"], type: "day_cycle",
+            dayLength: -5, frames: 2)),
             .invalid(reason: "invalidDayLength"))
         XCTAssertEqual(EepSettingsPolicy.classify(payload(
-            keys: ["frames"], type: "day_cycle", frames: 2,
-            dayOffset: .nan)),
+            keys: ["frames"], type: "day_cycle",
+            dayOffset: .nan, frames: 2)),
             .invalid(reason: "invalidDayOffset"))
         XCTAssertEqual(EepSettingsPolicy.classify(payload(
             keys: [], bytes: 0)), .invalid(reason: "emptyPayload"))

@@ -165,8 +165,8 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
             state: .connected, microphoneMuted: true
         )), .micOff)
         XCTAssertEqual(P.voiceIcon(.init(
-            state: .connected, activeCallLabel: "Ann",
-            microphoneMuted: true
+            state: .connected, microphoneMuted: true,
+            activeCallLabel: "Ann"
         )), .call)
         XCTAssertEqual(P.voiceIcon(.init(state: .connecting)),
                        .connecting)
