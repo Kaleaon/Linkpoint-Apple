@@ -127,21 +127,25 @@ final class NavigationCoordinator: ObservableObject {
     // MARK: Internal state
 
     private let teleportStore: TeleportSessionStore
+    private let worldMapTileDebounceNanoseconds: UInt64
     private var driver: NavigationSessionDriver?
     private var pendingHistoryTransition: TeleportHistoryTransition?
     private var teleportObservationTask: Task<Void, Never>?
     private var autoPilotTask: Task<Void, Never>?
+    private var worldMapTileDebounceTask: Task<Void, Never>?
     private(set) var isForegroundActive: Bool = true
     private var isMapOrRadarVisible: Bool = false
 
     init(
         driver: NavigationSessionDriver? = nil,
         teleportStore: TeleportSessionStore = TeleportSessionStore(),
-        tileLoader: MapTileLoader? = nil
+        tileLoader: MapTileLoader? = nil,
+        worldMapTileDebounceNanoseconds: UInt64 = UInt64(MapSearchTeleportPolicy.mapBlockDebounceMs) * 1_000_000
     ) {
         self.driver = driver
         self.teleportStore = teleportStore
         self.tileLoader = tileLoader ?? MapTileLoader()
+        self.worldMapTileDebounceNanoseconds = worldMapTileDebounceNanoseconds
         self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver?.mapServerURL)
     }
 
@@ -166,6 +170,7 @@ final class NavigationCoordinator: ObservableObject {
         if !active {
             stopTeleportObservation()
             stopAutoPilotLoop()
+            cancelPendingWorldMapTileSync()
             tileLoader.pauseAndCancelInFlight()
         } else {
             if isMapOrRadarVisible {
@@ -186,6 +191,7 @@ final class NavigationCoordinator: ObservableObject {
             tileLoader.resume()
             syncFromDriver()
         } else {
+            cancelPendingWorldMapTileSync()
             tileLoader.pauseAndCancelInFlight()
         }
     }
@@ -193,6 +199,7 @@ final class NavigationCoordinator: ObservableObject {
     func resetForDisconnect() {
         stopTeleportObservation()
         stopAutoPilot()
+        cancelPendingWorldMapTileSync()
         tileLoader.clear()
         teleportStore.cancelTeleportSession()
         teleportSession = nil
@@ -557,15 +564,43 @@ final class NavigationCoordinator: ObservableObject {
         selectedMapTap = result
     }
 
+    func scheduleVisibleWorldMapTiles(width: Float, height: Float) {
+        guard isForegroundActive, isMapOrRadarVisible, mapServerURL != nil else { return }
+        worldMapTileDebounceTask?.cancel()
+        let debounceNs = worldMapTileDebounceNanoseconds
+        worldMapTileDebounceTask = Task { @MainActor [weak self] in
+            if debounceNs > 0 {
+                try? await Task.sleep(nanoseconds: debounceNs)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.worldMapTileDebounceTask = nil
+            self.requestVisibleWorldMapTiles(width: width, height: height)
+        }
+    }
+
+    func cancelPendingWorldMapTileSync() {
+        worldMapTileDebounceTask?.cancel()
+        worldMapTileDebounceTask = nil
+    }
+
     func requestVisibleWorldMapTiles(width: Float, height: Float) {
+        cancelPendingWorldMapTileSync()
         guard isForegroundActive, isMapOrRadarVisible, let server = mapServerURL else { return }
         let visible = worldMapViewport.visibleGridBounds(width: width, height: height)
         let render = worldMapViewport.renderGridBounds(visible: visible)
+        var coordinates: [(x: Int, y: Int)] = []
+        coordinates.reserveCapacity((render.maxX - render.minX + 1) * (render.maxY - render.minY + 1))
         for gx in render.minX ... render.maxX {
             for gy in render.minY ... render.maxY {
-                tileLoader.requestTile(x: gx, y: gy, mapServerURL: server, zoomLevel: 1)
+                coordinates.append((x: gx, y: gy))
             }
         }
+        tileLoader.syncVisibleTiles(
+            coordinates: coordinates,
+            center: (x: worldMapViewport.centerGridX, y: worldMapViewport.centerGridY),
+            mapServerURL: server,
+            zoomLevel: 1
+        )
     }
 
     // MARK: - Group join

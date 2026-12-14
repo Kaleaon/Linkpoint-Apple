@@ -736,6 +736,11 @@ struct PendingOffersBannerView: View {
             return text.isEmpty
                 ? "\(offer.badgeTitle) from \(sender)"
                 : "\(offer.badgeTitle) from \(sender): \(text)"
+        case .teleportRequest(_, _, let fromName, let text):
+            let sender = fromName.isEmpty ? "Unknown" : fromName
+            return text.isEmpty
+                ? "\(offer.badgeTitle) from \(sender)"
+                : "\(offer.badgeTitle) from \(sender): \(text)"
         case .friend(_, _, let fromName, let text):
             let sender = fromName.isEmpty ? "Unknown" : fromName
             return text.isEmpty
@@ -793,6 +798,9 @@ private struct PendingOfferBodyView: View {
             }
         case .lure(_, _, let fromName, let text):
             Text("\(fromName.isEmpty ? "—" : fromName): teleport offer\(text.isEmpty ? "" : " — \(text)")")
+                .linkpointFont(.body)
+        case .teleportRequest(_, _, let fromName, let text):
+            Text("\(fromName.isEmpty ? "—" : fromName): teleport request\(text.isEmpty ? "" : " — \(text)")")
                 .linkpointFont(.body)
         case .friend(_, _, let fromName, let text):
             Text("\(fromName.isEmpty ? "—" : fromName): friend request\(text.isEmpty ? "" : " — \(text)")")

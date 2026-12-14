@@ -148,10 +148,8 @@ enum Sculpt {
         }
         if wrapsY {
             let lastRow = (outRows - 1) * outCols
-            for x in 0 ..< outCols {
-                if sameVertex(pos, x, lastRow + x) {
-                    average([x, lastRow + x])
-                }
+            for x in 0 ..< outCols where sameVertex(pos, x, lastRow + x) {
+                average([x, lastRow + x])
             }
         }
         if baseType == 1 {
