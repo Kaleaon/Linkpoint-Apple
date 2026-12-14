@@ -123,6 +123,64 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         XCTAssertTrue(LoginFormValidator.canSubmit(nonCustomWithLeftoverText))
     }
 
+    func testLoginFormValidatorEnforcesMfaTokenWhenNeedsMfa() {
+        let emptyMfa = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: true,
+            mfaInput: ""
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(emptyMfa))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: emptyMfa), .emptyMfaToken)
+
+        let whitespaceAndUnicodeDashOnly = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: true,
+            mfaInput: " \u{00A0}-\u{2014}\u{2212} "
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(whitespaceAndUnicodeDashOnly))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: whitespaceAndUnicodeDashOnly), .emptyMfaToken)
+
+        let validRecoveryCode = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: true,
+            mfaInput: "AB12-CD34 EF56"
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(validRecoveryCode))
+        XCTAssertNil(LoginFormValidator.blockingReason(for: validRecoveryCode))
+
+        let nonMfaEmptyToken = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: false,
+            mfaInput: ""
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(nonMfaEmptyToken))
+        XCTAssertNil(LoginFormValidator.blockingReason(for: nonMfaEmptyToken))
+    }
+
     // MARK: - LaunchModalCoordinator
 
     @MainActor

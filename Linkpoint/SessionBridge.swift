@@ -1604,12 +1604,13 @@ final class SessionBridge {
             return
         }
         let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
-        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(
-            effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
-        )
+        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
         let resolvedMfaHash: String
         if resolvedRememberName {
-            resolvedMfaHash = mfaHash(gridKey: grid.key, name: name)
+            resolvedMfaHash = MfaHardeningPolicy.wireMfaHash(
+                sanitizedToken: resolvedMfaToken,
+                storedHash: mfaHash(gridKey: grid.key, name: name)
+            )
         } else {
             deleteMfaHash(gridKey: grid.key, name: name)
             resolvedMfaHash = ""
@@ -1646,6 +1647,9 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    if failure.mfaRequired {
+                        self.deleteMfaHash(gridKey: grid.key, name: name)
                     }
                     self.lifecycleStore.updateState(
                         failure.mfaRequired
@@ -1768,7 +1772,10 @@ final class SessionBridge {
         let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(mfaToken)
         let resolvedMfaHash: String
         if lifecycleStore.rememberName {
-            resolvedMfaHash = mfaHash(gridKey: grid.key, name: context.avatarName)
+            resolvedMfaHash = MfaHardeningPolicy.wireMfaHash(
+                sanitizedToken: resolvedMfaToken,
+                storedHash: mfaHash(gridKey: grid.key, name: context.avatarName)
+            )
         } else {
             deleteMfaHash(gridKey: grid.key, name: context.avatarName)
             resolvedMfaHash = ""
@@ -1819,6 +1826,9 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    if failure.mfaRequired {
+                        self.deleteMfaHash(gridKey: grid.key, name: context.avatarName)
                     }
                     let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
                         code: failure.code,

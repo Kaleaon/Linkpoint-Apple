@@ -173,6 +173,8 @@ struct LoginView: View {
             customStartMode: customStartMode,
             customStartInput: customStartInput,
             selectedDestination: selectedDest,
+            needsMfa: mfaMessage != nil,
+            mfaInput: mfaCode,
             gridKey: grid.key,
             gridOrigin: gridOrigin
         )
@@ -367,6 +369,10 @@ struct LoginView: View {
             // Equatable conformance to hang onChange on.
             .onChange(of: grid.key) { _, newGridKey in
                 tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
+                mfaCode = ""
+            }
+            .onChange(of: name) { _, _ in
+                mfaCode = ""
             }
             // Mirror cycle 341: the login list follows the bridge's
             // published saved profiles (a login-time record lands
@@ -801,16 +807,36 @@ struct LoginView: View {
                 // translation posts it to VoiceOver when
                 // it appears or changes.
                 .linkpointPoliteStatus(mfaMessage)
+        }
+
+        if MfaHardeningPolicy.showsMfaField(
+            needsMfa: mfaMessage != nil,
+            grid: grid.key,
+            input: mfaCode
+        ) {
             AccessibleLabeledField(L10n.Login.authenticatorCode.key) {
                 TextField(L10n.Login.authenticatorCode.key, text: $mfaCode)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .textContentType(.oneTimeCode)
                     .focused($focusedField, equals: .mfa)
-                    .numericKeyboardDismissToolbar { focusedField = nil }
                     .disabled(working)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    .submitLabel(.go)
+                    .onSubmit {
+                        if canSubmitLogin {
+                            attemptLogin()
+                        }
+                    }
+                    .onChange(of: mfaCode) { _, newValue in
+                        let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
+                        if filtered != newValue {
+                            mfaCode = filtered
+                        }
+                    }
             }
         }
 
@@ -1063,7 +1089,8 @@ struct LoginView: View {
                     // the spinner appears.
                     .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
             } else {
-                Text(L10n.Shell.Login.logIn.key)
+                Text(mfaMessage != nil ? L10n.Shell.Login.verifyAndLogIn.key : L10n.Shell.Login.logIn.key)
+                    .linkpointFont(.body)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
@@ -1246,6 +1273,7 @@ struct LoginView: View {
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
         guard let profile else { return }
+        mfaCode = ""
         let migrated = CustomGridStore.migrateLegacyCustomProfile(profile)
         customGrids = CustomGridStore.load()
         name = migrated.name
@@ -1328,10 +1356,7 @@ struct LoginView: View {
             return
         }
         focusedField = nil
-        let submittedMfaCode = mfaMessage != nil ? mfaCode : ""
-        if mfaMessage == nil {
-            mfaCode = ""
-        }
+        let submittedMfaCode = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
         lifecycleStore.login(
             grid: grid,
             name: name,
