@@ -819,6 +819,7 @@ enum InventoryActionLogic {
     }
 
     // MARK: - Current Outfit / Trash guards (Android PR #609, cycle 579)
+
     //
     // Raw inventory mutations must never corrupt the Current
     // Outfit folder, create self-referential AT_LINK_FOLDER

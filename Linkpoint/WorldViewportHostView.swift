@@ -561,7 +561,9 @@
                     }
                 )
                 .ignoresSafeArea()
-                .background(SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor))
+                .background {
+                    SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
+                }
             } else {
                 ZStack {
                     Color.black
