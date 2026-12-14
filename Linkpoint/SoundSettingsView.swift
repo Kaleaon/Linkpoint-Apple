@@ -105,7 +105,7 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_parcel_stream_status")
 
                 AccessibleLabeledSlider(
-                    label: "Parcel stream volume",
+                    label: "Parcel media stream",
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.parcelStreamVolume },
                         set: { voiceStore.setParcelStreamVolume($0) }

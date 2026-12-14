@@ -8,7 +8,7 @@
 import Foundation
 
 /// High-level playback state reported for the active parcel audio stream.
-enum ParcelAudioPlaybackState: Equatable, Sendable {
+enum ParcelAudioStreamPlaybackState: Equatable, Sendable {
     case stopped
     case buffering(url: String)
     case playing(url: String)
@@ -110,7 +110,7 @@ struct ParcelAudioStreamStateMachine: Equatable, Sendable {
     private(set) var isAudioInterrupted: Bool = false
     private(set) var backendStatus: BackendStatus = .idle
 
-    var playbackState: ParcelAudioPlaybackState {
+    var playbackState: ParcelAudioStreamPlaybackState {
         if case .failed(let message) = backendStatus {
             return .error(message)
         }

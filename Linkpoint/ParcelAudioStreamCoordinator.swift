@@ -29,9 +29,9 @@ final class ParcelAudioStreamCoordinator {
     #endif
 
     /// Dispatched on `@MainActor` whenever playback state or user toggle state changes.
-    var onStateChanged: (@MainActor (ParcelAudioPlaybackState, Bool) -> Void)?
+    var onStateChanged: (@MainActor (ParcelAudioStreamPlaybackState, Bool) -> Void)?
 
-    var playbackState: ParcelAudioPlaybackState {
+    var playbackState: ParcelAudioStreamPlaybackState {
         stateMachine.playbackState
     }
 
