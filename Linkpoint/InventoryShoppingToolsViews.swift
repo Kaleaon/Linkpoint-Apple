@@ -302,10 +302,10 @@ struct NotecardEditorView: View {
                 }
                 TextEditor(text: $bodyText)
                     .frame(minHeight: 180)
-                    .overlay(
+                    .overlay {
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(.separator, lineWidth: 1)
-                    )
+                    }
                     .disabled(saving)
                     .accessibilityIdentifier("notecard_editor_body_input")
                 HStack {
@@ -423,10 +423,10 @@ struct InventoryUnpackStatusBanner: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(bannerBackground, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(bannerBorder.opacity(0.65), lineWidth: 1)
-            )
+            }
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .accessibilityIdentifier("inventory_unpack_banner")
@@ -459,4 +459,3 @@ struct InventoryUnpackStatusBanner: View {
         }
     }
 }
-
