@@ -145,6 +145,12 @@
       "kind": "zero-caller",
       "reason": "linkpoint-base HTTP response byte-cap transport wrapper"
     },
+    "Linkpoint/HudOverlayLayoutPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "UserDefaults persistence, SwiftUI Quick Prefs / settings controls, cockpit insets, and Metal HUD fit/pick-ray wiring (cycle 583)"
+    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
@@ -277,6 +283,12 @@
       "kind": "zero-caller",
       "reason": "iOS WidgetKit presence widget and Control Center extension"
     },
+    "Linkpoint/ProgressTrackTokensPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "Theme resolver exposes progressTrackShape; track, state, banner, destination, and skeleton views consume progress track tokens policy (cycle 581)"
+    },
     "Linkpoint/RebindDialogInputForwardingPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -316,7 +328,7 @@
     "Linkpoint/SemanticLookPrimitivesPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
+      "kind": "dead-island",
       "reason": "Semantic look primitives and canonical layout token sync (cycle 544)"
     },
     "Linkpoint/SharedStateSimStatsPolicy.swift": {
