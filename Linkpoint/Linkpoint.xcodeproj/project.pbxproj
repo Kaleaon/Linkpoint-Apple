@@ -656,6 +656,10 @@
 		A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */; };
 		A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F219 /* LocalContactsStore.swift */; };
 		A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */; };
+		C7A1B20000000001 /* ParcelAudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000002 /* ParcelAudioModel.swift */; };
+		C7A1B20000000003 /* ParcelAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000004 /* ParcelAudioPlayer.swift */; };
+		C7A1B20000000005 /* LinkpointBaseGateways.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000006 /* LinkpointBaseGateways.swift */; };
+		C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */; };
 		A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F21D /* ParcelInfoView.swift */; };
 		A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */; };
 		A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */; };
@@ -1350,6 +1354,10 @@
 		A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F219 /* LocalContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalContactsStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoModel.swift; sourceTree = "<group>"; };
+		C7A1B20000000002 /* ParcelAudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioModel.swift; sourceTree = "<group>"; };
+		C7A1B20000000004 /* ParcelAudioPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioPlayer.swift; sourceTree = "<group>"; };
+		C7A1B20000000006 /* LinkpointBaseGateways.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointBaseGateways.swift; sourceTree = "<group>"; };
+		C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioAndLiveGatewaysTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F21D /* ParcelInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelInfoView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerAndAudioSettingsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSharedComponents.swift; sourceTree = "<group>"; };
@@ -1821,6 +1829,9 @@
 				A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */,
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
 				A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */,
+				C7A1B20000000002 /* ParcelAudioModel.swift */,
+				C7A1B20000000004 /* ParcelAudioPlayer.swift */,
+				C7A1B20000000006 /* LinkpointBaseGateways.swift */,
 				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
 				A1B2C3D4E5F6F901 /* PlatformBridge.swift */,
 				F18100000000000000000021 /* FilamentMetalRenderEngine.swift */,
@@ -2078,6 +2089,7 @@
 				5A500000000000000000000A /* ShapeStudioIntegrationTests.swift */,
 				A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */,
 				A1B2C3D4E5F60F17 /* VoiceMixerAndAudioSettingsTests.swift */,
+				C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */,
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
 				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 			);
@@ -2610,6 +2622,9 @@
 				A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */,
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
 				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
+				C7A1B20000000001 /* ParcelAudioModel.swift in Sources */,
+				C7A1B20000000003 /* ParcelAudioPlayer.swift in Sources */,
+				C7A1B20000000005 /* LinkpointBaseGateways.swift in Sources */,
 				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
 				A1B2C3D4E5F6F900 /* PlatformBridge.swift in Sources */,
 				A1B2C3D4E5F60521 /* SceneStore.swift in Sources */,
@@ -2851,6 +2866,7 @@
 				5A5000000000000000000009 /* ShapeStudioIntegrationTests.swift in Sources */,
 				A1B2C3D4E5F6F322 /* AppearanceWire148PolicyTests.swift in Sources */,
 				A1B2C3D4E5F60F16 /* VoiceMixerAndAudioSettingsTests.swift in Sources */,
+				C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */,
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
 				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 			);

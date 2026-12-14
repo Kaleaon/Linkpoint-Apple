@@ -192,6 +192,20 @@ struct GroupMembership: Identifiable, Equatable {
     let id: UUID
     let name: String
     let acceptNotices: Bool
+    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers`).
+    let powers: UInt64
+
+    init(
+        id: UUID,
+        name: String,
+        acceptNotices: Bool,
+        powers: UInt64 = 0
+    ) {
+        self.id = id
+        self.name = name
+        self.acceptNotices = acceptNotices
+        self.powers = powers
+    }
 }
 
 /// One row of the Groups list: a member group, or a group the

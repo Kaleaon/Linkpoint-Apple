@@ -79,6 +79,12 @@ struct SoundAudioSettings: Equatable {
     var remoteVoiceTracksEnabled: Bool {
         !mainMuted
     }
+
+    /// Effective parcel audio stream volume in `[0.0, 1.0]` combining master
+    /// mute, master volume, parcel stream volume, and `MediaAudioState` ducking.
+    func effectiveParcelStreamVolume(mediaState: MediaAudioState = .gained) -> Float {
+        ParcelAudioPolicy.effectiveVolume(settings: self, mediaState: mediaState)
+    }
 }
 
 /// `UserDefaults` persistence for `SoundAudioSettings`.
