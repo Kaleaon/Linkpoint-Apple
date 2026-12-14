@@ -221,6 +221,7 @@ struct ChatLogHistoryView: View {
             Button(L10n.Common.save.key) { showingSaveExporter = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .disabled(filteredChronological.isEmpty)
                 .accessibilityIdentifier("chat_logs_save_button")
                 .accessibilityLabel("Save logs as text file")
@@ -229,12 +230,14 @@ struct ChatLogHistoryView: View {
                       subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)"))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .disabled(filteredChronological.isEmpty)
                 .accessibilityIdentifier("chat_logs_share_button")
                 .accessibilityLabel("Share chat logs")
             Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .disabled(allRecords.isEmpty)
                 .accessibilityIdentifier("chat_logs_clear_button")
                 .accessibilityLabel("Clear chat logs")
@@ -270,6 +273,7 @@ struct ChatLogHistoryView: View {
                     Button(label) { selectedChannel = channel.key }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .tint(selectedChannel == channel.key ? .accentColor : .secondary)
                         .accessibilityIdentifier("chat_logs_filter_\(channel.key)")
                 }

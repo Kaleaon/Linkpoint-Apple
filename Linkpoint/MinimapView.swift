@@ -353,7 +353,9 @@ struct MinimapView: View {
                     Circle()
                         .fill(Color.yellow)
                         .frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                        .overlay {
+                            Circle().stroke(Color.white, lineWidth: 2)
+                        }
                         .position(x: size / 2, y: size / 2)
                     Text(L10n.Shell.Minimap.you.key)
                         .linkpointFont(.caption2)
@@ -559,7 +561,9 @@ struct MinimapView: View {
                 Circle()
                     .fill(friendColor)
                     .frame(width: 12, height: 12)
-                    .overlay(Circle().stroke(friendColor, lineWidth: 2).padding(-4))
+                    .overlay {
+                        Circle().stroke(friendColor, lineWidth: 2).padding(-4)
+                    }
                     .overlay {
                         if selected {
                             Circle().stroke(Color.white, lineWidth: 2)
