@@ -3,10 +3,10 @@
 // UNVERIFIED-ON-APPLE: no Xcode on the Linux VM.
 
 import Foundation
+import XCTest
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
