@@ -181,10 +181,6 @@ enum HeadTrackedSpatialAudioPolicy {
         /// toggle this policy may assert on its own).
         var systemSpatialEnabled = false
 
-        /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
-        /// stored flag — OS, preference, available, system-enabled
-        /// (incl. motion authorization), head tracker, multichannel
-        /// (headphone/multichannel route). Any gate false => stereo.
         func gate(_ gate: Gate) -> Bool {
             switch gate {
             case .os: return osSupportsHeadTracking

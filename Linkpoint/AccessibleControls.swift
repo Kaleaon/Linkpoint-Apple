@@ -84,6 +84,32 @@ enum LinkpointAnnouncementPriority: Equatable {
     case assertive
 }
 
+/// Semantic tone for `AccessibleStatusBanner`, pairing non-colour iconography
+/// with polite or assertive VoiceOver live-region routing.
+enum AccessibleStatusBannerRole: CaseIterable, Equatable {
+    /// Non-urgent status, confirmation, or informational notice (`.polite`).
+    case status
+    /// Conflict or warning requiring immediate attention (`.assertive`).
+    case warning
+    /// Failure or validation error requiring immediate attention (`.assertive`).
+    case error
+
+    var priority: LinkpointAnnouncementPriority {
+        switch self {
+        case .status: return .polite
+        case .warning, .error: return .assertive
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .status: return "info.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "exclamationmark.octagon.fill"
+        }
+    }
+}
+
 /// Pure-Swift announcement payload describing a normalized VoiceOver
 /// announcement and whether it should queue behind ongoing speech.
 struct AccessibilityAnnouncementPayload: Equatable {
@@ -1033,32 +1059,6 @@ extension AccessibleControlsDefaults {
     }
 
     // MARK: - Shared status banners & loading rows (WCAG 2.2 SC 4.1.3 / 3.3.1)
-
-    /// Semantic tone for `AccessibleStatusBanner`, pairing non-colour iconography
-    /// with polite or assertive VoiceOver live-region routing.
-    enum AccessibleStatusBannerRole {
-        /// Non-urgent status, confirmation, or informational notice (`.polite`).
-        case status
-        /// Conflict or warning requiring immediate attention (`.assertive`).
-        case warning
-        /// Failure or validation error requiring immediate attention (`.assertive`).
-        case error
-
-        var priority: LinkpointAnnouncementPriority {
-            switch self {
-            case .status: return .polite
-            case .warning, .error: return .assertive
-            }
-        }
-
-        var iconName: String {
-            switch self {
-            case .status: return "info.circle.fill"
-            case .warning: return "exclamationmark.triangle.fill"
-            case .error: return "exclamationmark.octagon.fill"
-            }
-        }
-    }
 
     /// Compact inline status, conflict, or error banner bound to
     /// `.linkpointPoliteStatus` or `.linkpointAssertiveAlert`. Designed to
