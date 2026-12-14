@@ -649,7 +649,7 @@ struct DesignPackPresenceChip: View {
             .clipShape(RoundedRectangle(
                 cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
             ))
-            .overlay(
+            .overlay {
                 RoundedRectangle(
                     cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
                 )
@@ -657,7 +657,7 @@ struct DesignPackPresenceChip: View {
                     borderColor,
                     lineWidth: DesignPackPresenceChipStyle.borderWidth(for: chrome)
                 )
-            )
+            }
         }
         .buttonStyle(LinkpointFocusableButtonStyle(
             cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
@@ -726,7 +726,9 @@ struct DesignPackHeaderActions: View {
                     .padding(.vertical, 5)
                     .background(scheme.primaryContainer.color.opacity(0.55))
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1))
+                    .overlay {
+                        Capsule().stroke(scheme.primary.color.opacity(0.5), lineWidth: 1)
+                    }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -758,10 +760,12 @@ struct DesignPackHeaderActions: View {
                     Circle()
                         .fill(presenceStatus.dotColor(scheme))
                         .frame(width: Self.presenceDotSize, height: Self.presenceDotSize)
-                        .overlay(Circle().stroke(
-                            scheme.surface.color,
-                            lineWidth: Self.presenceDotBorderWidth
-                        ))
+                        .overlay {
+                            Circle().stroke(
+                                scheme.surface.color,
+                                lineWidth: Self.presenceDotBorderWidth
+                            )
+                        }
                 }
                 .frame(minWidth: 44, minHeight: 44)
             }
@@ -844,10 +848,12 @@ struct AccountHubSheet: View {
                         Circle()
                             .fill(presenceStatus.dotColor(scheme))
                             .frame(width: Self.sheetDotSize, height: Self.sheetDotSize)
-                            .overlay(Circle().stroke(
-                                scheme.surfaceContainerLow.color,
-                                lineWidth: Self.sheetDotBorderWidth
-                            ))
+                            .overlay {
+                                Circle().stroke(
+                                    scheme.surfaceContainerLow.color,
+                                    lineWidth: Self.sheetDotBorderWidth
+                                )
+                            }
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(accountLabel)
@@ -952,13 +958,13 @@ struct AccountHubSheet: View {
                 .buttonStyle(.plain)
                 .background(scheme.surfaceContainerHigh.color.opacity(Self.altRowBackgroundAlpha))
                 .clipShape(RoundedRectangle(cornerRadius: layout.cornerMedium))
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: layout.cornerMedium)
                         .stroke(
                             scheme.outlineVariant.color.opacity(0.5),
                             lineWidth: layout.borderWidth
                         )
-                )
+                }
                 .accessibilityIdentifier("topbar_alt_switcher_button")
 
                 Divider()
@@ -976,13 +982,13 @@ struct AccountHubSheet: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(scheme.error.color)
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: layout.cornerSmall)
                         .stroke(
                             scheme.error.color.opacity(Self.logoutBorderAlpha),
                             lineWidth: 1
                         )
-                )
+                }
                 .accessibilityIdentifier("topbar_logout_button")
             }
             .padding(.horizontal, Self.sheetHorizontalPadding)
@@ -1141,13 +1147,13 @@ struct PipBoyConsoleShellView<Content: View>: View {
                             ? scheme.primaryContainer.color.opacity(PipBoyShellStyle.activeBackgroundAlpha)
                             : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
-                        .overlay(
+                        .overlay {
                             RoundedRectangle(cornerRadius: PipBoyShellStyle.tabCornerRadius)
                                 .stroke(
                                     active ? scheme.primary.color : scheme.outlineVariant.color.opacity(PipBoyShellStyle.inactiveBorderAlpha),
                                     lineWidth: active ? PipBoyShellStyle.activeBorderWidth : PipBoyShellStyle.inactiveBorderWidth
                                 )
-                        )
+                        }
                     }
                     .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
                     .accessibilityIdentifier(tab.identifier)
@@ -1212,22 +1218,23 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                         .padding(.vertical, PipBoyShellStyle.topTabVerticalPadding)
                                         .frame(minWidth: PipBoyShellStyle.topTabMinWidth, minHeight: PipBoyShellStyle.topTabMinHeight)
                                         .background(active ? scheme.background.color : .clear)
-                                        .overlay(active
-                                            ? PipBoyNotchBorder()
-                                            .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
-                                            : nil)
+                                        .overlay {
+                                            if active {
+                                                PipBoyNotchBorder()
+                                                    .stroke(scheme.primary.color, lineWidth: PipBoyShellStyle.dividerThickness)
+                                            }
+                                        }
                                 }
                                 .buttonStyle(LinkpointFocusableButtonStyle(shape: Rectangle()))
                                 .accessibilityIdentifier(tab.identifier)
                             }
                         }
                     }
-                    .background(
+                    .background(alignment: .bottom) {
                         Divider()
                             .background(scheme.primary.color.opacity(PipBoyShellStyle.topTabBaselineAlpha))
-                            .frame(height: PipBoyShellStyle.dividerThickness),
-                        alignment: .bottom
-                    )
+                            .frame(height: PipBoyShellStyle.dividerThickness)
+                    }
                     .accessibilityIdentifier(PipBoyShellStyle.topTabsIdentifier)
                 } else {
                     Divider()
@@ -1290,13 +1297,13 @@ private struct PipBoyTelemetryCellView: View {
         .padding(.vertical, PipBoyShellStyle.cellVerticalPadding)
         .background(scheme.primaryContainer.color.opacity(PipBoyShellStyle.cellBackgroundAlpha))
         .clipShape(RoundedRectangle(cornerRadius: PipBoyShellStyle.cellCornerRadius))
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: PipBoyShellStyle.cellCornerRadius)
                 .stroke(
                     scheme.primary.color.opacity(PipBoyShellStyle.cellBorderAlpha),
                     lineWidth: PipBoyShellStyle.cellBorderWidth
                 )
-        )
+        }
     }
 }
 
@@ -1351,13 +1358,13 @@ struct StargateCommandShellView<Content: View>: View {
                                 ? scheme.primaryContainer.color.opacity(StargateShellStyle.activeBackgroundAlpha)
                                 : scheme.surfaceContainer.color)
                             .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius))
-                            .overlay(
+                            .overlay {
                                 RoundedRectangle(cornerRadius: StargateShellStyle.tabCornerRadius)
                                     .stroke(
                                         active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.inactiveBorderAlpha),
                                         lineWidth: active ? StargateShellStyle.activeBorderWidth : StargateShellStyle.inactiveBorderWidth
                                     )
-                            )
+                            }
                         }
                         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.tabCornerRadius))
                         .accessibilityIdentifier(tab.identifier)
@@ -1447,13 +1454,13 @@ struct StargateCommandShellView<Content: View>: View {
                                         ? scheme.primaryContainer.color.opacity(StargateShellStyle.dockActiveBackgroundAlpha)
                                         : .clear)
                                     .clipShape(RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
-                                    .overlay(
+                                    .overlay {
                                         RoundedRectangle(cornerRadius: StargateShellStyle.dockTabCornerRadius)
                                             .stroke(
                                                 active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha),
                                                 lineWidth: active ? StargateShellStyle.dockActiveBorderWidth : StargateShellStyle.dockInactiveBorderWidth
                                             )
-                                    )
+                                    }
                                 }
                                 .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
                                 .accessibilityIdentifier(tab.identifier)
@@ -1591,10 +1598,10 @@ struct LiquidGlassShellView<Content: View>: View {
                 .frame(width: LiquidGlassShellStyle.railWidth)
                 .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.railSurfaceAlpha))
                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius))
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius)
                         .stroke(rimGradient, lineWidth: LiquidGlassShellStyle.railBorderWidth)
-                )
+                }
                 .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.railElevation, x: 0, y: 3)
                 .padding(.leading, LiquidGlassShellStyle.railPadding)
                 .padding(.top, LiquidGlassShellStyle.railPadding)
@@ -1625,10 +1632,10 @@ struct LiquidGlassShellView<Content: View>: View {
                 .padding(.vertical, LiquidGlassShellStyle.canopyRowVerticalPadding)
                 .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.canopySurfaceAlpha))
                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius))
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius)
                         .stroke(rimGradient, lineWidth: 1)
-                )
+                }
                 .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.canopyElevation, x: 0, y: 3)
                 .padding(.horizontal, LiquidGlassShellStyle.canopyHorizontalPadding)
                 .padding(.vertical, LiquidGlassShellStyle.canopyVerticalPadding)
@@ -1668,10 +1675,10 @@ struct LiquidGlassShellView<Content: View>: View {
                     .padding(.vertical, LiquidGlassShellStyle.dockRowVerticalPadding)
                     .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.dockSurfaceAlpha))
                     .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius))
-                    .overlay(
+                    .overlay {
                         RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius)
                             .stroke(rimGradient, lineWidth: 1)
-                    )
+                    }
                     .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.dockElevation, x: 0, y: 3)
                     .padding(.horizontal, LiquidGlassShellStyle.dockHorizontalPadding)
                     .padding(.vertical, LiquidGlassShellStyle.dockVerticalPadding)
@@ -2074,13 +2081,13 @@ struct AdaptiveFallbackShellView<Content: View>: View {
             .padding(.horizontal, isRail ? 6 : 2)
             .background(active ? scheme.primaryContainer.color : .clear)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(
                         active ? scheme.primary.color.opacity(0.45) : .clear,
                         lineWidth: max(layout.borderWidth, 1)
                     )
-            )
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: cornerRadius))

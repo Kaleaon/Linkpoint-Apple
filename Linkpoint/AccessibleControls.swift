@@ -84,6 +84,32 @@ enum LinkpointAnnouncementPriority: Equatable {
     case assertive
 }
 
+/// Semantic tone for `AccessibleStatusBanner`, pairing non-colour iconography
+/// with polite or assertive VoiceOver live-region routing.
+enum AccessibleStatusBannerRole: CaseIterable, Equatable {
+    /// Non-urgent status, confirmation, or informational notice (`.polite`).
+    case status
+    /// Conflict or warning requiring immediate attention (`.assertive`).
+    case warning
+    /// Failure or validation error requiring immediate attention (`.assertive`).
+    case error
+
+    var priority: LinkpointAnnouncementPriority {
+        switch self {
+        case .status: return .polite
+        case .warning, .error: return .assertive
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .status: return "info.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "exclamationmark.octagon.fill"
+        }
+    }
+}
+
 /// Pure-Swift announcement payload describing a normalized VoiceOver
 /// announcement and whether it should queue behind ongoing speech.
 struct AccessibilityAnnouncementPayload: Equatable {
@@ -1034,32 +1060,6 @@ extension AccessibleControlsDefaults {
 
     // MARK: - Shared status banners & loading rows (WCAG 2.2 SC 4.1.3 / 3.3.1)
 
-    /// Semantic tone for `AccessibleStatusBanner`, pairing non-colour iconography
-    /// with polite or assertive VoiceOver live-region routing.
-    enum AccessibleStatusBannerRole {
-        /// Non-urgent status, confirmation, or informational notice (`.polite`).
-        case status
-        /// Conflict or warning requiring immediate attention (`.assertive`).
-        case warning
-        /// Failure or validation error requiring immediate attention (`.assertive`).
-        case error
-
-        var priority: LinkpointAnnouncementPriority {
-            switch self {
-            case .status: return .polite
-            case .warning, .error: return .assertive
-            }
-        }
-
-        var iconName: String {
-            switch self {
-            case .status: return "info.circle.fill"
-            case .warning: return "exclamationmark.triangle.fill"
-            case .error: return "exclamationmark.octagon.fill"
-            }
-        }
-    }
-
     /// Compact inline status, conflict, or error banner bound to
     /// `.linkpointPoliteStatus` or `.linkpointAssertiveAlert`. Designed to
     /// replace bare inline status `Text` elements in forms, lists, and sheets
@@ -1855,6 +1855,19 @@ extension AccessibleControlsDefaults {
         }
     }
 
+    extension View {
+        /// Enforces the iOS 44pt minimum touch-target floor (Apple HIG,
+        /// WCAG 2.2 SC 2.5.8 / SC 2.5.5) and attaches `.contentShape(Rectangle())`
+        /// so the full target area receives taps.
+        func linkpointTouchTarget(
+            minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) -> some View {
+            frame(minWidth: minWidth, minHeight: minHeight)
+                .contentShape(Rectangle())
+        }
+    }
+
 #endif
 
 #if canImport(SwiftUI) && canImport(UIKit)
@@ -1926,10 +1939,10 @@ extension AccessibleControlsDefaults {
                     isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color,
                     in: RoundedRectangle(cornerRadius: 10)
                 )
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
-                )
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
@@ -2066,7 +2079,9 @@ extension AccessibleControlsDefaults {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(colors.containerColor.color, in: Capsule())
-            .overlay(Capsule().stroke(colors.borderColor.color, lineWidth: 1))
+            .overlay {
+                Capsule().stroke(colors.borderColor.color, lineWidth: 1)
+            }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(semantics.label ?? label)
             .accessibilityValue(semantics.value)

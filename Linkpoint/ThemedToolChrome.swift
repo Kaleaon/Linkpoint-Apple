@@ -647,7 +647,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 // queued Android LookResolver migration.
             }
         }
-        .background(
+        .background {
             GeometryReader { proxy in
                 Color.clear
                     .onAppear { measuredWidth = proxy.size.width }
@@ -655,8 +655,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                         measuredWidth = width
                     }
             }
-        )
-        .background(shape.fill(fill.color))
+        }
+        .background(fill.color, in: shape)
         .overlay {
             if let border {
                 shape.stroke(border.color, lineWidth: border.width)
@@ -1222,7 +1222,7 @@ struct ThemedHudChip: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
-            .background(shape.fill(bg.color))
+            .background(bg.color, in: shape)
             .overlay {
                 if let border {
                     shape.stroke(border.color, lineWidth: border.width)

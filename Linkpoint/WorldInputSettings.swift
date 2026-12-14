@@ -387,11 +387,11 @@ struct WorldInputSettingsView: View {
             .padding()
             .linkpointFormSurface()
             .linkpointFont(.body)
-            .background(
+            .background {
                 WorldHardwareKeyCaptureView(controller: controller, captureOnly: true)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
-            )
+            }
             .navigationTitle("Rebind key")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
