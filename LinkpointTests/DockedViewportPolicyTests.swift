@@ -278,4 +278,161 @@ final class DockedViewportPolicyTests: XCTestCase {
         XCTAssertEqual(swipe.outcome, .noChange)
         XCTAssertTrue(swipe.toolRemainsOpen)
     }
+
+    // Cycle 582: modal-only overlay gating (PR #645).
+    func testDockedToolsAndCameraNeverGateOverlay() {
+        for tool in DockedWorldTool.allCases
+            where tool.hostKind == .dockedViewport {
+            XCTAssertFalse(DockedViewportPolicy.overlayOpen(
+                activeTool: tool, cameraControlsExpanded: true
+            ),
+            "\(tool)")
+        }
+        XCTAssertFalse(DockedViewportPolicy.overlayOpen(
+            activeTool: nil, cameraControlsExpanded: true
+        ))
+        XCTAssertFalse(DockedViewportPolicy.overlayOpen(
+            activeTool: nil, cameraControlsExpanded: false
+        ))
+    }
+
+    func testModalToolsGateOverlay() {
+        for tool in [DockedWorldTool.toolsMenu, .voiceMixer,
+                     .rlvaAudit, .lovenseControl, .avatarHealth] {
+            XCTAssertEqual(tool.hostKind, .modalSheet, "\(tool)")
+            XCTAssertTrue(DockedViewportPolicy.overlayOpen(
+                activeTool: tool, cameraControlsExpanded: false
+            ),
+            "\(tool)")
+        }
+    }
+
+    func testEveryBlockingSurfaceGatesOverlay() {
+        var variants: [ModalOverlaySurfaces] = []
+        var s = ModalOverlaySurfaces(); s.selectedPick = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.sharedMediaTarget = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.hudMenuOpen = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.hudEditLayoutMode = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.chatMiniFeedExpanded = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.snapshotPreviewShown = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.capturing360 = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.pendingTeleportPrompt = true
+        variants.append(s)
+        s = ModalOverlaySurfaces()
+        s.pendingChatCommandPrompt = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.groupInspectorShown = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.parcelInspectorShown = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.activeTeleport = true
+        variants.append(s)
+        s = ModalOverlaySurfaces(); s.activeError = true
+        variants.append(s)
+        XCTAssertEqual(variants.count, 13)
+        for surface in variants {
+            XCTAssertTrue(DockedViewportPolicy.overlayOpen(
+                activeTool: .cameraControls,
+                cameraControlsExpanded: true, surfaces: surface
+            ))
+        }
+    }
+
+    func testDockedPanelKeepsHardwareLocomotion() {
+        let plan = DockedViewportPolicy.hardwareInputPlan(
+            worldActive: true, viewportFocused: true,
+            textInputFocused: false, activeTool: .quickPrefs,
+            cameraControlsExpanded: true
+        )
+        XCTAssertFalse(plan.overlayOpen)
+        XCTAssertTrue(plan.keyboardLocomotionAllowed)
+        XCTAssertTrue(plan.gamepadLocomotionAllowed)
+        XCTAssertTrue(plan.touchJoystickAllowed)
+        XCTAssertFalse(plan.navigationKeysPassThrough)
+    }
+
+    func testPanelFocusPassesNavigationKeys() {
+        // Focus inside the dock: keyboard locomotion off,
+        // navigation keys pass through, gamepad and touch
+        // joystick stay live (viewport-focus gate is
+        // keyboard-only on iOS).
+        let plan = DockedViewportPolicy.hardwareInputPlan(
+            worldActive: true, viewportFocused: false,
+            textInputFocused: false, activeTool: .ao,
+            cameraControlsExpanded: false
+        )
+        XCTAssertFalse(plan.keyboardLocomotionAllowed)
+        XCTAssertTrue(plan.navigationKeysPassThrough)
+        XCTAssertTrue(plan.gamepadLocomotionAllowed)
+        XCTAssertTrue(plan.touchJoystickAllowed)
+    }
+
+    func testTextFieldAndModalSuppressEverything() {
+        let typing = DockedViewportPolicy.hardwareInputPlan(
+            worldActive: true, viewportFocused: true,
+            textInputFocused: true, activeTool: .cameraControls,
+            cameraControlsExpanded: true
+        )
+        XCTAssertFalse(typing.overlayOpen)
+        XCTAssertFalse(typing.keyboardLocomotionAllowed)
+        XCTAssertFalse(typing.gamepadLocomotionAllowed)
+        XCTAssertFalse(typing.touchJoystickAllowed)
+        let modal = DockedViewportPolicy.hardwareInputPlan(
+            worldActive: true, viewportFocused: true,
+            textInputFocused: false, activeTool: .avatarHealth,
+            cameraControlsExpanded: false
+        )
+        XCTAssertTrue(modal.overlayOpen)
+        XCTAssertFalse(modal.keyboardLocomotionAllowed)
+        XCTAssertFalse(modal.gamepadLocomotionAllowed)
+        XCTAssertTrue(modal.navigationKeysPassThrough)
+        let inactive = DockedViewportPolicy.hardwareInputPlan(
+            worldActive: false, viewportFocused: true,
+            textInputFocused: false, activeTool: nil,
+            cameraControlsExpanded: false
+        )
+        XCTAssertFalse(inactive.gamepadLocomotionAllowed)
+    }
+
+    func testHeldAxesClearOnlyOnGateTransitions() {
+        // Docked panel opening/closing: no transition.
+        XCTAssertFalse(DockedViewportPolicy.shouldClearHeldAxes(
+            previousOverlayOpen: false, overlayOpen: false,
+            previousViewportFocused: true, viewportFocused: true,
+            previousTextInputFocused: false,
+            textInputFocused: false
+        ))
+        XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
+            previousOverlayOpen: false, overlayOpen: true,
+            previousViewportFocused: true, viewportFocused: true,
+            previousTextInputFocused: false,
+            textInputFocused: false
+        ))
+        XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
+            previousOverlayOpen: false, overlayOpen: false,
+            previousViewportFocused: true, viewportFocused: false,
+            previousTextInputFocused: false,
+            textInputFocused: false
+        ))
+        XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
+            previousOverlayOpen: false, overlayOpen: false,
+            previousViewportFocused: true, viewportFocused: true,
+            previousTextInputFocused: false,
+            textInputFocused: true
+        ))
+        // Closing a modal never clears (already cleared).
+        XCTAssertFalse(DockedViewportPolicy.shouldClearHeldAxes(
+            previousOverlayOpen: true, overlayOpen: false,
+            previousViewportFocused: true, viewportFocused: true,
+            previousTextInputFocused: false,
+            textInputFocused: false
+        ))
+    }
 }

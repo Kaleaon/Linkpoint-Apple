@@ -167,15 +167,6 @@ enum HeadTrackedSpatialAudioPolicy {
     /// here: iOS exposes no Spatializer-style system toggle to read,
     /// so head-tracker presence/authorization come from
     /// CMHeadphoneMotionManager + AVAudioSession route state.
-    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
-    /// stored flag — OS, preference, available, system-enabled
-    /// (incl. motion authorization), head tracker, multichannel
-    /// (headphone/multichannel route). Any gate false => stereo.
-    enum Gate: CaseIterable, Equatable {
-        case os, preference, available, systemEnabled
-        case headTracker, multichannel
-    }
-
     struct Status: Equatable {
         var osSupportsHeadTracking = false
         var headTrackerAvailable = false
@@ -232,14 +223,12 @@ enum HeadTrackedSpatialAudioPolicy {
         status.isActive ? .spatializer51 : .stereoFallback
     }
 
-    enum AnnouncementPriority: Equatable { case polite }
-
     /// Polite atomic live region, iOS form: a VoiceOver announcement
     /// posted whole on status change. There is deliberately no
     /// assertive case — spatial-audio status never interrupts.
     struct Announcement: Equatable {
         var text: String
-        var priority: AnnouncementPriority = .polite
+        var priority: Priority = .polite
         var isAtomic: Bool = true
     }
 
@@ -406,9 +395,16 @@ enum HeadTrackedSpatialAudioPolicy {
 }
 
 extension HeadTrackedSpatialAudioPolicy.Status {
-    typealias Gate = HeadTrackedSpatialAudioPolicy.Gate
+    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
+    /// stored flag — OS, preference, available, system-enabled
+    /// (incl. motion authorization), head tracker, multichannel
+    /// (headphone/multichannel route). Any gate false => stereo.
+    enum Gate: CaseIterable, Equatable {
+        case os, preference, available, systemEnabled
+        case headTracker, multichannel
+    }
 }
 
 extension HeadTrackedSpatialAudioPolicy.Announcement {
-    typealias Priority = HeadTrackedSpatialAudioPolicy.AnnouncementPriority
+    enum Priority: Equatable { case polite }
 }
