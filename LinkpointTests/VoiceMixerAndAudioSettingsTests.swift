@@ -45,8 +45,8 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertTrue(SoundAudioSettings.default.remoteVoiceTracksEnabled)
 
         let scaled = SoundAudioSettings(
-            masterMuted: false,
-            masterVolume: 0.5,
+            mainMuted: false,
+            mainVolume: 0.5,
             voiceVolume: 0.4,
             parcelStreamVolume: 0.7,
             earsAtCamera: true
@@ -55,13 +55,13 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertTrue(scaled.remoteVoiceTracksEnabled)
 
         var muted = scaled
-        muted.masterMuted = true
+        muted.mainMuted = true
         XCTAssertEqual(muted.effectiveVoiceOutputGain, 0.0, accuracy: 1e-6)
         XCTAssertFalse(muted.remoteVoiceTracksEnabled)
 
         let outOfRange = SoundAudioSettings(
-            masterMuted: false,
-            masterVolume: 2.5,
+            mainMuted: false,
+            mainVolume: 2.5,
             voiceVolume: -0.3,
             parcelStreamVolume: 0.7,
             earsAtCamera: true
@@ -69,8 +69,8 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertEqual(outOfRange.effectiveVoiceOutputGain, 0.0, accuracy: 1e-6)
 
         let nonFinite = SoundAudioSettings(
-            masterMuted: false,
-            masterVolume: .nan,
+            mainMuted: false,
+            mainVolume: .nan,
             voiceVolume: .infinity,
             parcelStreamVolume: 0.7,
             earsAtCamera: true

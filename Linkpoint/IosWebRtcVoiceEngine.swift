@@ -921,7 +921,7 @@ import Foundation
         func applySoundAudioSettings(_ settings: SoundAudioSettings) {
             setRemoteOutputGain(
                 settings.effectiveVoiceOutputGain,
-                muted: settings.masterMuted
+                muted: settings.mainMuted
             )
         }
 

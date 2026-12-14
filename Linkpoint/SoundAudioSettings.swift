@@ -68,16 +68,16 @@ struct SoundAudioSettings: Equatable {
     }
 
     /// Effective remote WebRTC voice output gain in `[0.0, 1.0]`.
-    /// Returns `0.0` when `masterMuted` is enabled; otherwise scales
-    /// `masterVolume * voiceVolume` after clamping both to `[0.0, 1.0]`.
+    /// Returns `0.0` when `mainMuted` is enabled; otherwise scales
+    /// `mainVolume * voiceVolume` after clamping both to `[0.0, 1.0]`.
     var effectiveVoiceOutputGain: Double {
         let safe = clamped()
-        return safe.masterMuted ? 0.0 : Double(safe.masterVolume * safe.voiceVolume)
+        return safe.mainMuted ? 0.0 : Double(safe.mainVolume * safe.voiceVolume)
     }
 
-    /// Whether remote WebRTC voice tracks should be enabled (`!masterMuted`).
+    /// Whether remote WebRTC voice tracks should be enabled (`!mainMuted`).
     var remoteVoiceTracksEnabled: Bool {
-        !masterMuted
+        !mainMuted
     }
 }
 

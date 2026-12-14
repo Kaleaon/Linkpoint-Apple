@@ -57,20 +57,20 @@ struct SoundSettingsView: View {
             // Master audio toggles and volume sliders
             Section("Master audio") {
                 AccessibleSwitchRow(title: "Mute all audio", isOn: Binding(
-                    get: { voiceStore.soundAudioSettings.masterMuted },
+                    get: { voiceStore.soundAudioSettings.mainMuted },
                     set: { voiceStore.setMasterMuted($0) }
                 ))
 
                 AccessibleLabeledSlider(
                     label: "Master volume",
                     value: Binding(
-                        get: { voiceStore.soundAudioSettings.masterVolume },
+                        get: { voiceStore.soundAudioSettings.mainVolume },
                         set: { voiceStore.setMasterVolume($0) }
                     ),
                     range: 0.0 ... 1.0,
                     step: 0.05,
                     unit: .percent,
-                    enabled: !voiceStore.soundAudioSettings.masterMuted
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
                 AccessibleLabeledSlider(
@@ -82,7 +82,7 @@ struct SoundSettingsView: View {
                     range: 0.0 ... 1.0,
                     step: 0.05,
                     unit: .percent,
-                    enabled: !voiceStore.soundAudioSettings.masterMuted
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
                 VStack(alignment: .leading, spacing: 4) {

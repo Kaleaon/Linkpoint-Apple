@@ -840,7 +840,7 @@ final class SessionBridge {
             }
             completion(InventoryBridgeError.unsupportedVerb)
         }
-        commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, _, _, completion in
+        commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
@@ -857,7 +857,7 @@ final class SessionBridge {
             _ = session.rezInventoryItem(itemId: item, position: nil)
             completion(nil)
         }
-        commerceInventoryStore.onSetGestureActive = { [weak self] itemId, _, completion in
+        commerceInventoryStore.onSetGestureActive = { [weak self] itemId, active, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
                 completion(InventoryBridgeError.noSession)
                 return
@@ -3454,7 +3454,7 @@ final class SessionBridge {
     /// modal alert, or automatic `LoadURL` popup surfaces while Do Not Disturb
     /// is off. Respects master mute and haptic preference settings.
     private func playAlertFeedback() {
-        if !voiceStore.soundAudioSettings.masterMuted {
+        if !voiceStore.soundAudioSettings.mainMuted {
             AudioServicesPlaySystemSound(1007)
         }
         #if os(iOS)

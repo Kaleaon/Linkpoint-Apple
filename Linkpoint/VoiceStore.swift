@@ -405,13 +405,13 @@ final class VoiceStore {
 
     func setMainMuted(_ muted: Bool) {
         var next = soundAudioSettings
-        next.masterMuted = muted
+        next.mainMuted = muted
         updateSoundAudioSettings(next)
     }
 
     func setMainVolume(_ volume: Float) {
         var next = soundAudioSettings
-        next.masterVolume = volume
+        next.mainVolume = volume
         updateSoundAudioSettings(next)
     }
 
