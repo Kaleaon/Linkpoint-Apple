@@ -59,6 +59,7 @@ struct ChatLogHistoryView: View {
 
     @State private var allRecords: [ChatLogRecord] = []
     @State private var loading = true
+    @State private var clearing = false
     @State private var searchQuery = ""
     @State private var selectedChannel = ChatLogStore.channelAll
     @State private var statusMessage: String?
@@ -164,9 +165,18 @@ struct ChatLogHistoryView: View {
             }
             .alert("Clear Chat Logs?", isPresented: $confirmClear) {
                 Button(L10n.Common.clear.key, role: .destructive) {
-                    socialChatStore.clearChatLogs()
-                    allRecords = []
-                    statusMessage = "Cleared saved logs."
+                    guard !clearing else { return }
+                    clearing = true
+                    Task {
+                        await socialChatStore.clearChatLogs()
+                        guard !Task.isCancelled else {
+                            clearing = false
+                            return
+                        }
+                        allRecords = []
+                        statusMessage = "Cleared saved logs."
+                        clearing = false
+                    }
                 }
                 Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
@@ -189,7 +199,9 @@ struct ChatLogHistoryView: View {
         .accessibilityIdentifier("chat_log_history_sheet")
         .task {
             loading = true
-            allRecords = socialChatStore.loadChatLogs()
+            let loaded = await socialChatStore.loadChatLogs()
+            guard !Task.isCancelled else { return }
+            allRecords = loaded
             loading = false
         }
     }
@@ -224,7 +236,7 @@ struct ChatLogHistoryView: View {
             Button(L10n.Common.clear.key, role: .destructive) { confirmClear = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(allRecords.isEmpty)
+                .disabled(allRecords.isEmpty || clearing)
                 .accessibilityIdentifier("chat_logs_clear_button")
                 .accessibilityLabel("Clear chat logs")
         }
