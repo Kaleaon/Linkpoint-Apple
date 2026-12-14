@@ -1,4 +1,5 @@
-// Linkpoint for iOS — head-tracked spatial audio tests (cycle 553).
+// Linkpoint for iOS — head-tracked spatial audio tests (cycle 553;
+// cycle 556 pins the D627 Appendix C.8 status contract).
 // Pins Android PR #568 (merge 44ab1157) in iOS parameters.
 // UNVERIFIED-ON-APPLE until Appetize runs them.
 
@@ -13,6 +14,13 @@ import XCTest
 final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
     private typealias P = HeadTrackedSpatialAudioPolicy
     private typealias V = P.Vec3
+
+    private func allGates() -> P.Status {
+        P.Status(osSupportsHeadTracking: true, headTrackerAvailable: true,
+                 motionAuthorized: true, routeIsHeadphones: true,
+                 userPreferenceEnabled: true, spatializerAvailable: true,
+                 systemSpatialEnabled: true)
+    }
 
     func testChannelStateListenerBasis() {
         // Listener at origin facing +Y (SL north), up +Z.
@@ -80,10 +88,7 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
     }
 
     func testStatusActiveGateAndRoute() {
-        var s = P.Status(
-            osSupportsHeadTracking: true, headTrackerAvailable: true,
-            motionAuthorized: true, routeIsHeadphones: true,
-            userPreferenceEnabled: true)
+        var s = allGates()
         XCTAssertTrue(s.isActive)
         XCTAssertEqual(P.route(for: s), .headTrackedHRTF)
         s.routeIsHeadphones = false
@@ -100,8 +105,10 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
         s.headTrackerAvailable = true
         XCTAssertEqual(P.summary(for: s), .disabledHeadphonesReady)
         s.userPreferenceEnabled = true
-        XCTAssertEqual(P.summary(for: s), .motionNotAuthorized)
+        XCTAssertEqual(P.summary(for: s), .systemOff)
         s.motionAuthorized = true
+        s.systemSpatialEnabled = true
+        s.spatializerAvailable = true
         XCTAssertEqual(P.summary(for: s), .waitingForHeadphones)
         s.routeIsHeadphones = true
         XCTAssertEqual(P.summary(for: s), .active)
@@ -128,14 +135,75 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
                         .sourcePose(channel: 3)])
         XCTAssertEqual(P.tickOps(channel: 3, isNew: false).first,
                        .volume(channel: 3))
-        let active = P.Status(
-            osSupportsHeadTracking: true, headTrackerAvailable: true,
-            motionAuthorized: true, routeIsHeadphones: true)
+        let active = allGates()
         XCTAssertTrue(P.mayRenderSpatial(
             status: active, isForeground: true, sessionInterrupted: false))
         XCTAssertFalse(P.mayRenderSpatial(
             status: active, isForeground: false, sessionInterrupted: false))
         XCTAssertFalse(P.mayRenderSpatial(
             status: active, isForeground: true, sessionInterrupted: true))
+    }
+    func testSixGateDerivedActiveEachGateRequired() {
+        let full = allGates()
+        XCTAssertTrue(full.isActive)
+        XCTAssertEqual(P.Status.Gate.allCases.count, 6)
+        XCTAssertTrue(full.gates.values.allSatisfy { $0 })
+        var variants: [P.Status] = []
+        var v = full; v.osSupportsHeadTracking = false; variants.append(v)
+        v = full; v.userPreferenceEnabled = false; variants.append(v)
+        v = full; v.spatializerAvailable = false; variants.append(v)
+        v = full; v.systemSpatialEnabled = false; variants.append(v)
+        v = full; v.motionAuthorized = false; variants.append(v)
+        v = full; v.headTrackerAvailable = false; variants.append(v)
+        v = full; v.routeIsHeadphones = false; variants.append(v)
+        for variant in variants {
+            XCTAssertFalse(variant.isActive)
+            XCTAssertEqual(P.route(for: variant), .stereoFallback)
+            XCTAssertEqual(P.routeChip(for: variant), .stereoFallback)
+        }
+    }
+
+    func testRouteChipAndScopeSuffixOnEverySummary() {
+        XCTAssertEqual(P.routeChip(for: allGates()).label, "5.1 SPATIALIZER")
+        XCTAssertEqual(P.routeChip(for: P.Status()).label, "STEREO FALLBACK")
+        XCTAssertFalse(P.voiceRerouted)
+        let summaries: [P.Summary] = [.unsupported, .disabledHeadphonesReady,
+            .disabled, .active, .systemOff, .waitingForHeadphones]
+        for summary in summaries {
+            XCTAssertTrue(summary.englishDefault.hasSuffix(
+                "Object sounds only \u{2014} voice is not rerouted"),
+                summary.labelKey)
+        }
+    }
+
+    func testAnnouncementPoliteAtomicAndDeduped() {
+        let active = allGates()
+        let ann = P.announcement(for: active, previous: P.Status())
+        XCTAssertEqual(ann?.priority, .polite)
+        XCTAssertEqual(ann?.isAtomic, true)
+        XCTAssertTrue(ann?.text.hasPrefix("5.1 SPATIALIZER. ") ?? false)
+        XCTAssertTrue(ann?.text.hasSuffix(P.scopeSuffix) ?? false)
+        XCTAssertNil(P.announcement(for: active, previous: active))
+    }
+
+    func testHotSwapCrossfadesWithoutRestart() {
+        let active = allGates()
+        var dropped = active; dropped.headTrackerAvailable = false
+        let swap = P.transition(from: active, to: dropped)
+        XCTAssertEqual(swap?.from, .headTrackedHRTF)
+        XCTAssertEqual(swap?.to, .stereoFallback)
+        XCTAssertEqual(swap?.restartsVoices, false)
+        XCTAssertEqual(swap?.preservesVoices, true)
+        XCTAssertGreaterThan(swap?.crossfadeMilliseconds ?? 0, 0)
+        XCTAssertNil(P.transition(from: active, to: active))
+        let start = P.crossfadeGains(progress: 0)
+        XCTAssertEqual(start.out, 1, accuracy: 1e-6)
+        XCTAssertEqual(start.into, 0, accuracy: 1e-6)
+        let mid = P.crossfadeGains(progress: 0.5)
+        XCTAssertEqual(mid.out * mid.out + mid.into * mid.into, 1, accuracy: 1e-5)
+        let end = P.crossfadeGains(progress: 2)
+        XCTAssertEqual(end.out, 0, accuracy: 1e-6)
+        XCTAssertEqual(end.into, 1, accuracy: 1e-6)
+        XCTAssertEqual(P.crossfadeGains(progress: .nan).out, 1, accuracy: 1e-6)
     }
 }

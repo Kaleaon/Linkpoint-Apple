@@ -1,4 +1,7 @@
-// Linkpoint for iOS — head-tracked spatial audio policy (mirror cycle 553).
+// Linkpoint for iOS — head-tracked spatial audio policy (mirror cycle 553;
+// cycle 556 adds the D627 Appendix C.8 status contract: derived six-gate
+// active, route chip, object-only scope copy, polite atomic VoiceOver
+// announcement, crossfade-not-restart hot-swap, pinned precedence).
 //
 // Translation of Android PR #568 (merge 44ab1157, head-tracked spatial
 // audio via the Android 13+ Spatializer + 5.1 AudioTrack mixer) into
@@ -168,12 +171,108 @@ enum HeadTrackedSpatialAudioPolicy {
         var motionAuthorized = false
         var routeIsHeadphones = false
         var userPreferenceEnabled = HeadTrackedSpatialAudioPolicy.preferenceDefault
+        /// HRTFHQ environment rendering available on this device/route
+        /// (D627 "available" gate; probe-supplied, never assumed).
+        var spatializerAvailable = false
+        /// System-level spatial audio enabled for the route (D627
+        /// "system-enabled" gate; probe-supplied — iOS exposes no
+        /// toggle this policy may assert on its own).
+        var systemSpatialEnabled = false
 
-        var isActive: Bool {
-            osSupportsHeadTracking && userPreferenceEnabled
-                && headTrackerAvailable && motionAuthorized
-                && routeIsHeadphones
+        /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
+        /// stored flag — OS, preference, available, system-enabled
+        /// (incl. motion authorization), head tracker, multichannel
+        /// (headphone/multichannel route). Any gate false => stereo.
+        enum Gate: CaseIterable, Equatable {
+            case os, preference, available, systemEnabled
+            case headTracker, multichannel
         }
+
+        func gate(_ gate: Gate) -> Bool {
+            switch gate {
+            case .os: return osSupportsHeadTracking
+            case .preference: return userPreferenceEnabled
+            case .available: return spatializerAvailable
+            case .systemEnabled:
+                return systemSpatialEnabled && motionAuthorized
+            case .headTracker: return headTrackerAvailable
+            case .multichannel: return routeIsHeadphones
+            }
+        }
+
+        var gates: [Gate: Bool] {
+            Dictionary(uniqueKeysWithValues: Gate.allCases.map { ($0, gate($0)) })
+        }
+
+        var isActive: Bool { Gate.allCases.allSatisfy { gate($0) } }
+    }
+
+    /// Object sounds only: voice keeps its own WebRTC spatial path
+    /// (VoiceParityPolicy) and is never rerouted by this policy.
+    static let voiceRerouted = false
+    static let scopeSuffix = "Object sounds only \u{2014} voice is not rerouted"
+
+    /// Route chip shown beside the settings switch (D627 C.8). On iOS
+    /// the spatial route renders via HRTFHQ; the chip names the
+    /// multichannel spatial route vs the stereo fallback.
+    enum RouteChip: Equatable {
+        case spatializer51
+        case stereoFallback
+        var label: String {
+            switch self {
+            case .spatializer51: return "5.1 SPATIALIZER"
+            case .stereoFallback: return "STEREO FALLBACK"
+            }
+        }
+    }
+
+    static func routeChip(for status: Status) -> RouteChip {
+        status.isActive ? .spatializer51 : .stereoFallback
+    }
+
+    /// Polite atomic live region, iOS form: a VoiceOver announcement
+    /// posted whole on status change. There is deliberately no
+    /// assertive case — spatial-audio status never interrupts.
+    struct Announcement: Equatable {
+        enum Priority: Equatable { case polite }
+        var text: String
+        var priority: Priority = .polite
+        var isAtomic: Bool = true
+    }
+
+    static func announcement(
+        for status: Status, previous: Status?
+    ) -> Announcement? {
+        let current = summary(for: status)
+        if let previous, summary(for: previous) == current,
+           routeChip(for: previous) == routeChip(for: status) {
+            return nil
+        }
+        return Announcement(
+            text: routeChip(for: status).label + ". " + current.englishDefault)
+    }
+
+    /// Hot-swap (route/head-tracker change mid-playback) crossfades
+    /// between routes; voices are preserved, never restarted.
+    struct RouteTransition: Equatable {
+        var from: Route
+        var to: Route
+        var crossfadeMilliseconds: Int = 250
+        var restartsVoices: Bool = false
+        var preservesVoices: Bool = true
+    }
+
+    static func transition(from: Status, to: Status) -> RouteTransition? {
+        let a = route(for: from), b = route(for: to)
+        guard a != b else { return nil }
+        return RouteTransition(from: a, to: b)
+    }
+
+    /// Constant-power crossfade gains (out, in) for progress 0...1;
+    /// non-finite progress holds the outgoing route.
+    static func crossfadeGains(progress: Float) -> (out: Float, into: Float) {
+        let p = progress.isFinite ? min(1, max(0, progress)) : 0
+        return (cos(p * .pi / 2), sin(p * .pi / 2))
     }
 
     enum Route: Equatable {
@@ -194,7 +293,7 @@ enum HeadTrackedSpatialAudioPolicy {
         case disabledHeadphonesReady
         case disabled
         case active
-        case motionNotAuthorized
+        case systemOff
         case waitingForHeadphones
 
         var labelKey: String {
@@ -204,14 +303,14 @@ enum HeadTrackedSpatialAudioPolicy {
                 return "world_sound_spatial_status_disabled_earbuds_ready"
             case .disabled: return "world_sound_spatial_status_disabled"
             case .active: return "world_sound_spatial_status_active"
-            case .motionNotAuthorized:
-                return "world_sound_spatial_status_motion_not_authorized"
+            case .systemOff:
+                return "world_sound_spatial_status_system_off"
             case .waitingForHeadphones:
                 return "world_sound_spatial_status_no_head_tracker"
             }
         }
 
-        var englishDefault: String {
+        var baseEnglishDefault: String {
             switch self {
             case .unsupported:
                 return "Head tracking needs iOS 14+ with supported headphones (stereo fallback active)."
@@ -222,10 +321,15 @@ enum HeadTrackedSpatialAudioPolicy {
             case .active:
                 return "Active · Head-tracking headphones connected (HRTF)."
             case .motionNotAuthorized:
-                return "Motion access not authorized for head tracking (stereo fallback active)."
+                return "System spatial audio is off or motion access is not authorized (stereo fallback active)."
             case .waitingForHeadphones:
                 return "Waiting for head-tracking headphones (stereo fallback active)."
             }
+        }
+
+        /// Every summary ends with the object-only scope copy (D627).
+        var englishDefault: String {
+            baseEnglishDefault + " " + HeadTrackedSpatialAudioPolicy.scopeSuffix
         }
     }
 
@@ -236,9 +340,9 @@ enum HeadTrackedSpatialAudioPolicy {
                 ? .disabledHeadphonesReady : .disabled
         }
         if status.isActive { return .active }
-        if status.headTrackerAvailable && !status.motionAuthorized {
-            return .motionNotAuthorized
-        }
+        // Precedence (D627 C.8): unsupported -> off-earbuds-ready ->
+        // off -> active -> system-off -> waiting.
+        if !status.gate(.systemEnabled) { return .systemOff }
         return .waitingForHeadphones
     }
 
