@@ -190,7 +190,12 @@ final class EepDraftStateTests: XCTestCase {
             parcelLocalId: 12,
             parcelName: "Sky Garden"
         )
-        var session = EepEditorSessionState(environment: envWithParcel, isConnected: true)
+        var session = EepEditorSessionState(
+            environment: envWithParcel,
+            isConnected: true,
+            supportsParcelGridApply: true,
+            supportsRegionGridApply: true
+        )
 
         XCTAssertTrue(session.canApplyToParcel)
         XCTAssertTrue(session.canApplyToRegion)
@@ -339,5 +344,262 @@ final class EepDraftStateTests: XCTestCase {
     func testEepDrawerGeometryConstants() {
         XCTAssertEqual(WorldDrawerGeometry.eepDrawerTopOffset, 60)
         XCTAssertEqual(WorldDrawerGeometry.eepDrawerMaxWidth, 400)
+    }
+
+    // MARK: - Capability-Gated Grid Apply
+
+    func testGridApplyDisabledByDefaultWhenCapabilitiesUnsupported() {
+        let envWithParcel = EepEnvironmentSnapshot(
+            regionName: "Aurelia",
+            parcelLocalId: 12,
+            parcelName: "Sky Garden"
+        )
+        var session = EepEditorSessionState(environment: envWithParcel, isConnected: true)
+
+        XCTAssertFalse(session.supportsParcelGridApply)
+        XCTAssertFalse(session.supportsRegionGridApply)
+        XCTAssertFalse(session.canApplyToParcel)
+        XCTAssertFalse(session.canApplyToRegion)
+        XCTAssertNil(session.requestGridApply(.parcel))
+        XCTAssertNil(session.requestGridApply(.region))
+        XCTAssertNil(session.pendingGridApply)
+
+        // Enabling only parcel capability leaves region disabled.
+        session.supportsParcelGridApply = true
+        XCTAssertTrue(session.canApplyToParcel)
+        XCTAssertFalse(session.canApplyToRegion)
+        XCTAssertNotNil(session.requestGridApply(.parcel))
+        XCTAssertNil(session.requestGridApply(.region))
+
+        // Enabling only region capability leaves parcel disabled.
+        session.cancelPendingGridApply()
+        session.supportsParcelGridApply = false
+        session.supportsRegionGridApply = true
+        XCTAssertFalse(session.canApplyToParcel)
+        XCTAssertTrue(session.canApplyToRegion)
+        XCTAssertNil(session.requestGridApply(.parcel))
+        XCTAssertNotNil(session.requestGridApply(.region))
+    }
+
+    // MARK: - Local EEP Preset Persistence
+
+    func testEepPresetStoreRoundTripPersistenceAndClamping() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eep-presets-roundtrip-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = EepPresetStore(rootDirectory: tempRoot)
+        XCTAssertTrue(store.load(gridKey: "secondlife", name: "Alice Resident").isEmpty)
+
+        var skyDraft = EepDraftState.fromEnvironment(.fallback, assetName: "  Golden Hour  ", saveTarget: .sky)
+        skyDraft.sunAzimuth = 500 // clamped to 360
+        skyDraft.sunElevation = -90 // clamped to -45
+        skyDraft.starBrightness = 250
+
+        var waterDraft = EepDraftState.fromEnvironment(.fallback, assetName: "Deep Reef", saveTarget: .water)
+        waterDraft.fogR = 0.05
+        waterDraft.fogB = 0.92
+        waterDraft.waterFogDensity = 20 // clamped to 10
+        waterDraft.waveSpeed = -1.5
+
+        var dayDraft = EepDraftState.fromEnvironment(.fallback, assetName: "Solstice Cycle", saveTarget: .dayCycle)
+        dayDraft.useFourPhaseCycle = true
+        dayDraft.dayLengthHours = 8
+        dayDraft.timeOfDayFraction = 0.75
+
+        let skyRecord = EepPresetRecord.fromDraft(skyDraft, id: "preset-sky", updatedAtEpochSeconds: 100)
+        let waterRecord = EepPresetRecord.fromDraft(waterDraft, id: "preset-water", updatedAtEpochSeconds: 200)
+        let dayRecord = EepPresetRecord.fromDraft(dayDraft, id: "preset-day", updatedAtEpochSeconds: 300)
+
+        try store.upsert(skyRecord, gridKey: "secondlife", name: "Alice Resident")
+        try store.upsert(waterRecord, gridKey: "secondlife", name: "Alice Resident")
+        try store.upsert(dayRecord, gridKey: "secondlife", name: "Alice Resident")
+
+        // Reload via a fresh store instance simulating app restart.
+        let reloadedStore = EepPresetStore(rootDirectory: tempRoot)
+        let loaded = reloadedStore.load(gridKey: "secondlife", name: "Alice Resident")
+        XCTAssertEqual(loaded.count, 3)
+        XCTAssertEqual(loaded[0].name, "Solstice Cycle")
+        XCTAssertEqual(loaded[0].target, .dayCycle)
+        XCTAssertTrue(loaded[0].useFourPhaseCycle)
+        XCTAssertEqual(loaded[0].dayLengthHours, 8, accuracy: 1e-4)
+        XCTAssertEqual(loaded[0].timeOfDayFraction, 0.75, accuracy: 1e-4)
+
+        XCTAssertEqual(loaded[1].name, "Deep Reef")
+        XCTAssertEqual(loaded[1].target, .water)
+        XCTAssertEqual(loaded[1].water.waterFogDensity, 10, accuracy: 1e-4)
+        XCTAssertEqual(loaded[1].water.waveSpeed, -1.5, accuracy: 1e-4)
+
+        XCTAssertEqual(loaded[2].name, "Golden Hour")
+        XCTAssertEqual(loaded[2].target, .sky)
+        XCTAssertEqual(loaded[2].sky.sunAzimuth, 360, accuracy: 1e-4)
+        XCTAssertEqual(loaded[2].sky.sunElevation, -45, accuracy: 1e-4)
+        XCTAssertEqual(loaded[2].sky.starBrightness, 250, accuracy: 1e-4)
+
+        // Updating by matching name + target replaces existing record without duplicating.
+        var updatedSkyDraft = skyDraft
+        updatedSkyDraft.starBrightness = 410
+        let updatedSky = EepPresetRecord.fromDraft(updatedSkyDraft, id: "different-id", updatedAtEpochSeconds: 400)
+        let afterUpsert = try reloadedStore.upsert(updatedSky, gridKey: "secondlife", name: "Alice Resident")
+        XCTAssertEqual(afterUpsert.count, 3)
+        XCTAssertEqual(afterUpsert[0].id, "preset-sky")
+        XCTAssertEqual(afterUpsert[0].sky.starBrightness, 410, accuracy: 1e-4)
+
+        // Deleting a preset removes it from disk.
+        let afterDelete = try reloadedStore.delete(id: "preset-water", gridKey: "secondlife", name: "Alice Resident")
+        XCTAssertEqual(afterDelete.count, 2)
+        XCTAssertFalse(reloadedStore.load(gridKey: "secondlife", name: "Alice Resident").contains { $0.id == "preset-water" })
+    }
+
+    func testApplyPresetUpdatesDraftAccordingToTarget() {
+        var session = EepEditorSessionState(environment: .fallback, isConnected: true)
+        session.draft.fogB = 0.66
+
+        let skyPreset = EepPresetRecord(
+            id: "sky-1",
+            name: "Amber Dusk",
+            target: .sky,
+            sky: EepSkyParameters(sunAzimuth: 245, sunElevation: 12),
+            water: EepWaterParameters(fogB: 0.11),
+            useFourPhaseCycle: true,
+            dayLengthHours: 10,
+            timeOfDayFraction: 0.8
+        )
+        let skyPayload = session.applyPreset(skyPreset)
+        XCTAssertEqual(skyPayload.sky.sunAzimuth, 245, accuracy: 1e-4)
+        XCTAssertEqual(skyPayload.sky.sunElevation, 12, accuracy: 1e-4)
+        // Sky preset leaves existing water fogB untouched.
+        XCTAssertEqual(skyPayload.water.fogB, 0.66, accuracy: 1e-4)
+        XCTAssertEqual(session.draft.assetName, "Amber Dusk")
+        XCTAssertEqual(session.draft.saveTarget, .sky)
+        XCTAssertTrue(session.hasLocalOverride)
+        XCTAssertNil(session.errorMessage)
+
+        let waterPreset = EepPresetRecord(
+            id: "water-1",
+            name: "Lagoon",
+            target: .water,
+            sky: EepSkyParameters(sunAzimuth: 10),
+            water: EepWaterParameters(fogB: 0.91, waveSpeed: 1.8),
+            useFourPhaseCycle: false,
+            dayLengthHours: 4,
+            timeOfDayFraction: 0.5
+        )
+        let waterPayload = session.applyPreset(waterPreset)
+        // Water preset updates water while preserving current sky azimuth.
+        XCTAssertEqual(waterPayload.sky.sunAzimuth, 245, accuracy: 1e-4)
+        XCTAssertEqual(waterPayload.water.fogB, 0.91, accuracy: 1e-4)
+        XCTAssertEqual(waterPayload.water.waveSpeed, 1.8, accuracy: 1e-4)
+        XCTAssertEqual(session.draft.saveTarget, .water)
+
+        let dayPreset = EepPresetRecord(
+            id: "day-1",
+            name: "Full Cycle",
+            target: .dayCycle,
+            sky: EepSkyParameters(sunAzimuth: 90),
+            water: EepWaterParameters(fogB: 0.44),
+            useFourPhaseCycle: true,
+            dayLengthHours: 6,
+            timeOfDayFraction: 0.25
+        )
+        let dayPayload = session.applyPreset(dayPreset)
+        XCTAssertEqual(dayPayload.sky.sunAzimuth, 90, accuracy: 1e-4)
+        XCTAssertEqual(dayPayload.water.fogB, 0.44, accuracy: 1e-4)
+        XCTAssertTrue(dayPayload.useFourPhaseCycle)
+        XCTAssertEqual(dayPayload.dayLengthSeconds, 21_600, accuracy: 1e-2)
+        XCTAssertEqual(dayPayload.timeOfDayFraction, 0.25, accuracy: 1e-4)
+    }
+
+    func testEepPresetStoreCorruptFileRecovery() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eep-presets-corrupt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let rawFileStore = AccountFileStore(category: EepPresetStore.category, rootDirectory: tempRoot)
+        try rawFileStore.saveStringThrowing(
+            "{ not valid json !!!",
+            fileName: EepPresetStore.fileName,
+            gridKey: "secondlife",
+            name: "Bob Resident"
+        )
+
+        let store = EepPresetStore(rootDirectory: tempRoot)
+        XCTAssertTrue(store.load(gridKey: "secondlife", name: "Bob Resident").isEmpty)
+
+        // Subsequent save overwrites corrupt file cleanly.
+        let draft = EepDraftState.fromEnvironment(.fallback, assetName: "Recovered Sky", saveTarget: .sky)
+        let saved = try store.upsert(
+            EepPresetRecord.fromDraft(draft),
+            gridKey: "secondlife",
+            name: "Bob Resident"
+        )
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(store.load(gridKey: "secondlife", name: "Bob Resident").first?.name, "Recovered Sky")
+    }
+
+    func testEepPresetStoreWriteFailureThrows() throws {
+        let blockingFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eep-presets-blocker-\(UUID().uuidString)")
+        try "blocker".write(to: blockingFile, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: blockingFile) }
+
+        let store = EepPresetStore(rootDirectory: blockingFile)
+        let draft = EepDraftState.fromEnvironment(.fallback, assetName: "Blocked", saveTarget: .sky)
+        XCTAssertThrowsError(
+            try store.upsert(
+                EepPresetRecord.fromDraft(draft),
+                gridKey: "secondlife",
+                name: "Blocked Resident"
+            )
+        )
+    }
+
+    @MainActor
+    func testRenderingSettingsStorePresetLifecycleAndApplyPreview() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eep-store-lifecycle-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let presetStore = EepPresetStore(rootDirectory: tempRoot)
+        let settingsStore = RenderingSettingsStore(eepPresetStore: presetStore)
+        settingsStore.bindSession(gridKey: "secondlife", name: "Clara Resident")
+        XCTAssertTrue(settingsStore.eepPresets.isEmpty)
+
+        var session = EepEditorSessionState(environment: .fallback, isConnected: true)
+        _ = session.updateDraftAndPreview {
+            $0.sunAzimuth = 275
+            $0.fogB = 0.77
+            $0.assetName = "Twilight Bay"
+            $0.saveTarget = .sky
+        }
+
+        let saved = try settingsStore.saveEepPreset(from: session.draft)
+        XCTAssertEqual(saved.name, "Twilight Bay")
+        XCTAssertEqual(settingsStore.eepPresets.count, 1)
+
+        // Revert session and re-apply saved preset; verify immediate local preview update.
+        session.revert(to: .fallback)
+        XCTAssertEqual(session.draft.sunAzimuth, EepSkyParameters.default.sunAzimuth, accuracy: 1e-4)
+
+        let preview = settingsStore.applyEepPreset(saved, to: &session)
+        XCTAssertEqual(preview.sky.sunAzimuth, 275, accuracy: 1e-4)
+        XCTAssertEqual(settingsStore.eepLocalPreview, preview)
+        XCTAssertTrue(session.hasLocalOverride)
+        XCTAssertEqual(session.draft.sunAzimuth, 275, accuracy: 1e-4)
+
+        // Fresh store simulates app restart and reloads persisted preset on bindSession.
+        let restartedStore = RenderingSettingsStore(eepPresetStore: presetStore)
+        restartedStore.bindSession(gridKey: "secondlife", name: "Clara Resident")
+        XCTAssertEqual(restartedStore.eepPresets.count, 1)
+        XCTAssertEqual(restartedStore.eepPresets.first?.name, "Twilight Bay")
+
+        // Delete preset and verify removal and logout reset.
+        let removed = try restartedStore.deleteEepPreset(id: saved.id)
+        XCTAssertEqual(removed.id, saved.id)
+        XCTAssertTrue(restartedStore.eepPresets.isEmpty)
+
+        restartedStore.resetForLogout()
+        XCTAssertTrue(restartedStore.eepPresets.isEmpty)
+        XCTAssertNil(restartedStore.eepLocalPreview)
     }
 }

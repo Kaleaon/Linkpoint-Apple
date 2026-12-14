@@ -52,6 +52,9 @@
 //   identical (skip blank, trim, one trim check at the end).
 
 import Foundation
+#if canImport(CoreTransferable)
+    import CoreTransferable
+#endif
 
 /// One persisted local-chat, direct-IM, or group-chat transcript line.
 /// Field-for-field the Android `ChatLogRecord`.
@@ -135,9 +138,13 @@ struct ChatLogStore: Sendable {
     /// The account's transcript directory:
     /// `<rootDir>/<sanitized accountKey>/`.
     func transcriptDirectory(accountKey: String) -> URL {
-        rootDir.appendingPathComponent(
+        let candidate = rootDir.appendingPathComponent(
             Self.sanitizeKey(accountKey), isDirectory: true
         )
+        if AccountFileStore.isContained(candidate, within: rootDir) {
+            return candidate
+        }
+        return rootDir.appendingPathComponent("default", isDirectory: true)
     }
 
     /// The account's transcript file URL.
@@ -307,7 +314,7 @@ struct ChatLogStore: Sendable {
 
     // MARK: - Key + codec (verbatim from ChatLogStore.kt)
 
-    /// Lowercase, `[^a-z0-9._-]` → `_`, blank → `"default"`
+    /// Lowercase, `[^a-z0-9._-]` → `_`, blank or dot-only → `"default"`
     /// (Android `sanitizeKey`). Non-ASCII folds to `_` — the
     /// regex admits ASCII only, so a grid or name with accents
     /// lands in the same sanitized bucket on both platforms.
@@ -324,7 +331,10 @@ struct ChatLogStore: Sendable {
                 out.append("_")
             }
         }
-        return out.isEmpty ? "default" : out
+        if out.trimmingCharacters(in: CharacterSet(charactersIn: ".")).isEmpty {
+            return "default"
+        }
+        return out
     }
 
     /// Escape one field: `\` → `\\`, tab → `\t`, newline → `\n`,
@@ -412,11 +422,13 @@ struct ChatLogStore: Sendable {
     /// latest name) but keeps its first-appearance position.
     static func channels(records: [ChatLogRecord]) -> [(key: String, label: String)] {
         var result: [(key: String, label: String)] = [(key: channelAll, label: "All")]
+        var indexByKey: [String: Int] = [channelAll: 0]
         for record in records where !record.channelKey.isEmpty {
             let label = record.channelLabel.isEmpty ? record.channelKey : record.channelLabel
-            if let index = result.firstIndex(where: { $0.key == record.channelKey }) {
+            if let index = indexByKey[record.channelKey] {
                 result[index].label = label
             } else {
+                indexByKey[record.channelKey] = result.count
                 result.append((key: record.channelKey, label: label))
             }
         }
@@ -432,16 +444,31 @@ struct ChatLogStore: Sendable {
         query: String,
         channelKey: String = channelAll
     ) -> [ChatLogRecord] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
+        let matchAllChannels = channelKey == channelAll
+        if matchAllChannels && trimmedQuery.isEmpty {
+            return records
+        }
+        if trimmedQuery.isEmpty {
+            return records.filter { $0.channelKey == channelKey }
+        }
         return records.filter { record in
-            let channelOk = channelKey == channelAll || record.channelKey == channelKey
-            let queryOk = q.isEmpty
-                || record.message.lowercased().contains(q)
-                || record.senderName.lowercased().contains(q)
-                || record.channelLabel.lowercased().contains(q)
-            return channelOk && queryOk
+            if !matchAllChannels && record.channelKey != channelKey {
+                return false
+            }
+            return record.message.range(of: trimmedQuery, options: .caseInsensitive) != nil
+                || record.senderName.range(of: trimmedQuery, options: .caseInsensitive) != nil
+                || record.channelLabel.range(of: trimmedQuery, options: .caseInsensitive) != nil
         }
     }
+
+    private static let exportDateFormatterLock = NSLock()
+    private static let exportDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
 
     /// Format filtered records as a clean UTF-8 plain-text
     /// transcript for export/sharing (Android
@@ -454,13 +481,17 @@ struct ChatLogStore: Sendable {
         accountLabel: String,
         channelLabel: String = "All Channels"
     ) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        var text = "# Linkpoint Chat Log — \(accountLabel) (\(channelLabel))\n"
-        text += "# Entries: \(records.count)\n\n"
+        let header = "# Linkpoint Chat Log — \(accountLabel) (\(channelLabel))\n# Entries: \(records.count)\n\n"
+        var text = ""
+        text.reserveCapacity(header.utf8.count + records.count * 96)
+        text += header
+        guard !records.isEmpty else { return text }
+
+        exportDateFormatterLock.lock()
+        defer { exportDateFormatterLock.unlock() }
+        exportDateFormatter.timeZone = .current
         for record in records {
-            let ts = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(record.timestampMs) / 1000))
+            let ts = exportDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(record.timestampMs) / 1000))
             let dir = record.outgoing ? "You" : (record.senderName.isEmpty ? "Unknown" : record.senderName)
             text += "[\(ts)] [\(record.channelLabel)] \(dir): \(record.message)\n"
         }
@@ -484,3 +515,30 @@ enum ChatLogPreferences {
         defaults.set(enabled, forKey: enabledKey)
     }
 }
+
+#if canImport(CoreTransferable)
+    /// Lazy `Transferable` wrapper for sharing a filtered chat transcript via
+    /// `ShareLink`. Plain-text export formatting does not run during SwiftUI
+    /// `body` evaluation — it runs on demand inside `ProxyRepresentation` only
+    /// when the user invokes Share.
+    struct ChatLogExportTransferable: Transferable, Sendable, Equatable {
+        let records: [ChatLogRecord]
+        let accountLabel: String
+        let channelLabel: String
+
+        /// Format the transcript on demand using `ChatLogStore.formatPlainTextExport`.
+        func exportPlainText() -> String {
+            ChatLogStore.formatPlainTextExport(
+                records: records,
+                accountLabel: accountLabel,
+                channelLabel: channelLabel
+            )
+        }
+
+        static var transferRepresentation: some TransferRepresentation {
+            ProxyRepresentation(exporting: { item in
+                item.exportPlainText()
+            })
+        }
+    }
+#endif
