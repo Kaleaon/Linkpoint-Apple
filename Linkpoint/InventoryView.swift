@@ -709,12 +709,19 @@ struct InventoryView: View {
         if isDeepSearching {
             HStack(spacing: 10) {
                 ProgressView()
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Searching unloaded folders (\(deepSearchCompleted)/\(max(deepSearchTotal, deepSearchCompleted)))…")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
-                        ProgressView(value: Double(deepSearchCompleted), total: Double(max(deepSearchTotal, 1)))
+                        AccessibleDeterminateProgressView(
+                            label: "Searching unloaded folders",
+                            value: Double(deepSearchCompleted),
+                            total: Double(max(deepSearchTotal, 1)),
+                            valueText: "\(deepSearchCompleted) of \(max(deepSearchTotal, deepSearchCompleted)) folders",
+                            announce: true
+                        )
                     }
                 }
                 Spacer()
@@ -727,6 +734,7 @@ struct InventoryView: View {
                 .accessibilityIdentifier("inventory_deep_search_cancel")
             }
             .padding(.horizontal, 16)
+            .linkpointPoliteStatus(deepSearchTotal == 0 ? "Searching unloaded folders" : nil)
         } else if unloadedCount > 0 {
             HStack {
                 Button {

@@ -269,12 +269,8 @@ struct ChatLogHistoryView: View {
     @ViewBuilder
     private var transcriptList: some View {
         if loading {
-            HStack {
-                Spacer()
-                ProgressView("Loading chat logs…")
-                Spacer()
-            }
-            .frame(maxHeight: .infinity)
+            AccessibleLoadingStateView("Loading chat logs…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if filteredNewestFirst.isEmpty {
             Text(allRecords.isEmpty
                 ? "No saved chat transcripts yet for this account."
