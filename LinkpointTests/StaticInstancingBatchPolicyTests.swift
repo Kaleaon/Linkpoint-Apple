@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 589 (iOS): instanced batch bounds +
 // kinematic exclusion. Android PR #694 merge a2f1efe7;
