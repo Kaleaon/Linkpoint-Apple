@@ -74,11 +74,15 @@ enum VoiceProcessingConstraintMapper {
         ]
     }
 
-    static func offerConstraints() -> [String: String] {
-        [
+    static func offerConstraints(iceRestart: Bool = false) -> [String: String] {
+        var constraints: [String: String] = [
             "OfferToReceiveAudio": WebRtcAdapterContract.offerToReceiveAudio ? "true" : "false",
             "OfferToReceiveVideo": WebRtcAdapterContract.offerToReceiveVideo ? "true" : "false",
         ]
+        if iceRestart {
+            constraints["IceRestart"] = "true"
+        }
+        return constraints
     }
 }
 

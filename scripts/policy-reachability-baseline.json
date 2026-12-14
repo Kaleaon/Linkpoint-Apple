@@ -127,12 +127,6 @@
       "kind": "zero-caller",
       "reason": "HRTFHQ and motion/system probes plus Settings toggle/chip/announcement wiring (cycle 556)"
     },
-    "Linkpoint/HttpResponseCapPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "linkpoint-base HTTP response byte-cap transport wrapper"
-    },
     "Linkpoint/HudOverlayLayoutPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "disposition": "deferred-ui-wiring",
@@ -186,12 +180,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "VoiceOver live-region focus announcer across docked panels"
-    },
-    "Linkpoint/LocalSimulatorAutoStartPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Passwordless local simulator auto-start lifecycle host (cycle 543)"
     },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
