@@ -30,6 +30,54 @@ final class ReliabilityAndLifecycleTests: XCTestCase {
         XCTAssertEqual(confirmedCount, 1)
     }
 
+    func testPendingDestructiveActionPolicyBridgeForLogoutRemoveAndSwitch() {
+        var logoutCount = 0
+        let logoutAction = PendingDestructiveAction.fromPolicy(.logout) {
+            logoutCount += 1
+        }
+        XCTAssertEqual(logoutAction.title, "Log Out?")
+        XCTAssertEqual(logoutAction.confirmLabel, "Log Out")
+        XCTAssertEqual(logoutAction.cancelLabel, "Cancel")
+        XCTAssertEqual(logoutAction.confirmAccessibilityIdentifier, "topbar_logout_confirm")
+        XCTAssertEqual(logoutAction.cancelAccessibilityIdentifier, "confirm_destructive_dismiss")
+        XCTAssertEqual(logoutCount, 0)
+        logoutAction.confirm()
+        XCTAssertEqual(logoutCount, 1)
+
+        var removeCount = 0
+        let removeAction = PendingDestructiveAction.fromPolicy(
+            .removeSavedAccount,
+            name: "Ada Resident",
+            secondary: "Example OpenSim"
+        ) {
+            removeCount += 1
+        }
+        XCTAssertEqual(removeAction.title, "Remove Saved Account?")
+        XCTAssertTrue(removeAction.message.contains("Ada Resident"))
+        XCTAssertTrue(removeAction.message.contains("Example OpenSim"))
+        XCTAssertFalse(removeAction.message.localizedCaseInsensitiveContains("keystore"))
+        XCTAssertEqual(removeAction.confirmAccessibilityIdentifier, "alt_remove_confirm")
+        XCTAssertEqual(removeCount, 0)
+        removeAction.confirm()
+        XCTAssertEqual(removeCount, 1)
+
+        var switchCount = 0
+        let switchAction = PendingDestructiveAction.switchSavedAccount(
+            name: "Alt Resident",
+            gridLabel: "Example OpenSim"
+        ) {
+            switchCount += 1
+        }
+        XCTAssertEqual(switchAction.title, "Switch Account?")
+        XCTAssertTrue(switchAction.message.contains("Alt Resident"))
+        XCTAssertTrue(switchAction.message.contains("Example OpenSim"))
+        XCTAssertEqual(switchAction.confirmLabel, "Switch Account")
+        XCTAssertEqual(switchAction.confirmAccessibilityIdentifier, "alt_switch_confirm")
+        XCTAssertEqual(switchCount, 0)
+        switchAction.confirm()
+        XCTAssertEqual(switchCount, 1)
+    }
+
     // MARK: - ActionErrorFeedbackState
 
     @MainActor

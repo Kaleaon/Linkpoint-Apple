@@ -175,7 +175,13 @@ struct InventoryView: View {
                 }
             }
         }
-        .onAppear { commerceInventoryStore.refreshInventorySnapshot() }
+        .onAppear {
+            commerceInventoryStore.refreshInventorySnapshot()
+            commerceInventoryStore.currentInventoryFolderId = current
+        }
+        .onChange(of: current) { _, newFolderId in
+            commerceInventoryStore.currentInventoryFolderId = newFolderId
+        }
         .onDisappear { cancelDeepSearch() }
         .onChange(of: filterQuery) { _, newValue in
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -225,31 +231,43 @@ struct InventoryView: View {
                 },
                 onEmptyTrashRequest: { folder in
                     activeSheetTarget = nil
-                    confirmEmptyTrashFolder = folder
+                    deferModalPresentation {
+                        confirmEmptyTrashFolder = folder
+                    }
                 },
                 onPrimaryLandmarkTeleport: { item in
                     activeSheetTarget = nil
-                    confirmLandmarkTeleport = item
+                    deferModalPresentation {
+                        confirmLandmarkTeleport = item
+                    }
                 },
                 onPrimaryReadNotecard: { item in
                     activeSheetTarget = nil
-                    notecardReloadNonce = 0
-                    readingNotecard = item
+                    deferModalPresentation {
+                        notecardReloadNonce = 0
+                        readingNotecard = item
+                    }
                 },
                 onCreateSubfolder: { parentId in
                     activeSheetTarget = nil
-                    newFolderName = ""
-                    createFolderParentId = parentId
+                    deferModalPresentation {
+                        newFolderName = ""
+                        createFolderParentId = parentId
+                    }
                 },
                 onRename: { target in
                     activeSheetTarget = nil
-                    renameText = target.name
-                    renamingTarget = target
+                    deferModalPresentation {
+                        renameText = target.name
+                        renamingTarget = target
+                    }
                 },
                 onMove: { target in
                     activeSheetTarget = nil
-                    moveSearchQuery = ""
-                    moveRequest = .single(target)
+                    deferModalPresentation {
+                        moveSearchQuery = ""
+                        moveRequest = .single(target)
+                    }
                 },
                 onMoveToTrash: { target in
                     activeSheetTarget = nil
@@ -264,7 +282,9 @@ struct InventoryView: View {
                 },
                 onDeletePermanentlyRequest: { target in
                     activeSheetTarget = nil
-                    confirmPermanentDelete = target
+                    deferModalPresentation {
+                        confirmPermanentDelete = target
+                    }
                 },
                 onToggleFavourite: { item in
                     activeSheetTarget = nil
@@ -272,18 +292,7 @@ struct InventoryView: View {
                 },
                 onEditNotecard: { item in
                     activeSheetTarget = nil
-                    if let assetId = item.assetId {
-                        Task {
-                            let existing = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
-                                commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, _ in
-                                    continuation.resume(returning: body ?? "")
-                                }
-                            }
-                            notecardEditorMode = .edit(item: item, initialText: existing)
-                        }
-                    } else {
-                        notecardEditorMode = .edit(item: item, initialText: "")
-                    }
+                    openNotecardEditor(for: item)
                 },
                 onUnpackBox: { item in
                     activeSheetTarget = nil
@@ -304,11 +313,13 @@ struct InventoryView: View {
                 onAttach: { item in
                     activeSheetTarget = nil
                     if OutfitActionPolicy.isAttachableObject(snapshot: snapshot, item: item) {
-                        attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
-                            itemName: item.name,
-                            addMode: true
-                        )
-                        attachmentPickerItem = item
+                        deferModalPresentation {
+                            attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
+                                itemName: item.name,
+                                addMode: true
+                            )
+                            attachmentPickerItem = item
+                        }
                     } else {
                         Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
                     }
@@ -319,7 +330,9 @@ struct InventoryView: View {
                 },
                 onGiveToResident: { item in
                     activeSheetTarget = nil
-                    giveTargetItem = item
+                    deferModalPresentation {
+                        giveTargetItem = item
+                    }
                 }
             )
         }
@@ -558,17 +571,25 @@ struct InventoryView: View {
                 bodyText: notecardBody,
                 loading: notecardLoading,
                 error: notecardError,
-                canEdit: commerceInventoryStore.hasUpdateNotecardCapability,
+                supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
                 onRetry: { notecardReloadNonce += 1 },
                 onEdit: {
+                    guard NotecardEditorRules.canOpenEditorFromReader(
+                        loading: notecardLoading,
+                        error: notecardError,
+                        supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing
+                    ), let card = readingNotecard else { return }
                     let currentBody = notecardBody ?? ""
-                    guard let card = readingNotecard else { return }
                     readingNotecard = nil
-                    notecardEditorMode = .edit(item: card, initialText: currentBody)
+                    deferModalPresentation {
+                        notecardEditorMode = .edit(item: card, initialText: currentBody)
+                    }
                 },
                 onOpenSlurl: { dest in
                     readingNotecard = nil
-                    commerceInventoryStore.queueTeleportPrompt(dest)
+                    deferModalPresentation {
+                        commerceInventoryStore.queueTeleportPrompt(dest)
+                    }
                 },
                 onClose: { readingNotecard = nil }
             )
@@ -1571,6 +1592,52 @@ struct InventoryView: View {
         }
     }
 
+    private func deferModalPresentation(_ action: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            await Task.yield()
+            action()
+        }
+    }
+
+    private func openNotecardEditor(for item: InventoryItemInfo) {
+        guard commerceInventoryStore.supportsNotecardEditing else { return }
+        guard let assetId = item.assetId else {
+            actionErrorFeedback.show(
+                "Could not open \"\(item.name)\" for editing because its content is unavailable."
+            )
+            return
+        }
+        mutationBusy = true
+        actionErrorFeedback.dismiss()
+        Task { @MainActor in
+            await Task.yield()
+            let result: Result<String, Error> = await withCheckedContinuation { continuation in
+                commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, err in
+                    if let err {
+                        continuation.resume(returning: .failure(err))
+                    } else {
+                        continuation.resume(returning: .success(body ?? ""))
+                    }
+                }
+            }
+            mutationBusy = false
+            switch result {
+            case .success(let existing):
+                actionErrorFeedback.dismiss()
+                notecardEditorMode = .edit(item: item, initialText: existing)
+            case .failure(let err):
+                let detail = err.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                let message = detail.isEmpty
+                    ? "Could not load \"\(item.name)\" for editing. Try again."
+                    : "Could not load \"\(item.name)\" for editing: \(detail)"
+                actionErrorFeedback.show(
+                    message,
+                    onRetry: { openNotecardEditor(for: item) }
+                )
+            }
+        }
+    }
+
     private func loadNotecardIfNeeded() async {
         guard let card = readingNotecard, let assetId = card.assetId else {
             notecardBody = nil
@@ -1771,6 +1838,17 @@ private struct InventoryActionSheetView: View {
         InventoryActionLogic.capabilitiesFor(state: snapshot, target: target)
     }
 
+    private func sheetVisibility(showsWearableAttachRow: Bool) -> InventoryActionSheetVisibility {
+        InventoryActionSheetVisibility.evaluate(
+            target: target,
+            capabilities: caps,
+            showsWearableAttachRow: showsWearableAttachRow,
+            supportsPurgeInventoryFolder: commerceInventoryStore.supportsPurgeInventoryFolder,
+            supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
+            supportsBoxUnpacking: commerceInventoryStore.supportsBoxUnpacking
+        )
+    }
+
     private var meta: String {
         switch target {
         case .folder(let folder):
@@ -1818,6 +1896,7 @@ private struct InventoryActionSheetView: View {
                             snapshot: snapshot,
                             worn: commerceInventoryStore.wearablesController.wornSorted
                         )
+                        let visibility = sheetVisibility(showsWearableAttachRow: wearableSpec.showsAttachRow)
                         if wearableSpec.showsWearRow {
                             Button {
                                 onWear(item)
@@ -1899,13 +1978,14 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label(L10n.Shell.Inventory.readNotecard.key, systemImage: "doc.text")
                             }
-                            Button {
-                                onEditNotecard(item)
-                            } label: {
-                                Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
+                            if visibility.showsEditNotecard {
+                                Button {
+                                    onEditNotecard(item)
+                                } label: {
+                                    Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
+                                }
+                                .accessibilityIdentifier("inventory_sheet_edit_notecard")
                             }
-                            .disabled(!commerceInventoryStore.hasUpdateNotecardCapability)
-                            .accessibilityIdentifier("inventory_sheet_edit_notecard")
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 onPlayGesture(item)
@@ -1927,9 +2007,7 @@ private struct InventoryActionSheetView: View {
                         default:
                             EmptyView()
                         }
-                        if caps.canWearOrAttach,
-                           item.assetType != InventoryActionLogic.assetClothing,
-                           item.assetType != InventoryActionLogic.assetBodyPart {
+                        if visibility.showsAddAttachment {
                             Button {
                                 onWearOrAttach(item, false)
                             } label: {
@@ -1937,7 +2015,7 @@ private struct InventoryActionSheetView: View {
                             }
                             .accessibilityIdentifier("inventory_sheet_add_attachment")
                         }
-                        if caps.canRezInWorld {
+                        if visibility.showsRezInWorld {
                             Button {
                                 onRezInWorld(item)
                             } label: {
@@ -1953,8 +2031,7 @@ private struct InventoryActionSheetView: View {
                             }
                             .accessibilityIdentifier("inventory_sheet_rez_in_world")
                         }
-                        if item.assetType == InventoryActionLogic.assetObject,
-                           commerceInventoryStore.supportsQuickUnpack {
+                        if visibility.showsUnpackBox {
                             Button {
                                 onUnpackBox(item)
                             } label: {
@@ -1977,16 +2054,6 @@ private struct InventoryActionSheetView: View {
                                 .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
                         }
                         .accessibilityIdentifier("inventory_sheet_give")
-                    }
-                    if case .folder(let folder) = target,
-                       caps.canEmptyTrashWithConfirm,
-                       commerceInventoryStore.supportsPurgeInventoryFolder {
-                        Button(role: .destructive) {
-                            onEmptyTrashRequest(folder)
-                        } label: {
-                            Label("Empty Trash…", systemImage: "trash.slash")
-                        }
-                        .accessibilityIdentifier("inventory_sheet_empty_trash")
                     }
                     if caps.canCreateSubfolder {
                         Button {
@@ -2021,7 +2088,7 @@ private struct InventoryActionSheetView: View {
                             Label(L10n.Shell.Inventory.moveToTrash.key, systemImage: "trash")
                         }
                     }
-                    if caps.canEmptyTrashWithConfirm && commerceInventoryStore.supportsPurgeInventoryFolder,
+                    if sheetVisibility(showsWearableAttachRow: false).showsEmptyTrash,
                        case .folder(let folder) = target {
                         Button(role: .destructive) {
                             onEmptyTrashRequest(folder)
@@ -2240,7 +2307,7 @@ private struct InventoryNotecardReaderView: View {
     let bodyText: String?
     let loading: Bool
     let error: String?
-    let canEdit: Bool
+    let supportsNotecardEditing: Bool
     let onRetry: () -> Void
     let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
@@ -2293,10 +2360,13 @@ private struct InventoryNotecardReaderView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.Common.close.key) { onClose() }
                 }
-                if !loading {
+                if NotecardEditorRules.canOpenEditorFromReader(
+                    loading: loading,
+                    error: error,
+                    supportsNotecardEditing: supportsNotecardEditing
+                ) {
                     ToolbarItem(placement: .primaryAction) {
                         Button(L10n.Shell.Common.edit.key) { onEdit() }
-                            .disabled(!canEdit)
                             .accessibilityIdentifier("inventory_notecard_edit_button")
                     }
                 }

@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 96,
+  "max_deferred_files": 97,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -66,11 +66,6 @@
       "owner_wave": "wave-3-security-release",
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
-    },
-    "Linkpoint/DockedTierOnePanels.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Legacy tier-one docked panel views superseded by DockedPanelHostViews (PR #120)"
     },
     "Linkpoint/DockedViewportPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -246,6 +241,21 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
       "dependency": "base session bridge feeds RLVa restriction keys into run/sit lock gates (@alwaysrun/@temprun/@sitground/@sittp), movement masking, sit distance decisions and touch UI lock states (cycle 591)"
+    },
+    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ffi_blocked",
+      "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
+    },
+    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ffi_blocked",
+      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
+    },
+    "Linkpoint/LoginDraftRestorePolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
     },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -466,11 +476,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/WorldChatBarGeometry.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Floating world-viewport quick chat bar overlay"
     },
     "Linkpoint/WorldToolHostPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
