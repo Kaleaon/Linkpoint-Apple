@@ -41,10 +41,11 @@ final class VoiceStore {
 
     // MARK: - Wave 2: Incoming Voice Call Lifecycle (IncomingVoiceCallPolicy)
 
-    /// `linkpoint-base` does not yet export live incoming voice-call signaling
-    /// (U-67). The lifecycle state machine and persistence plan run locally
-    /// while wire invite accept/reject signaling stays capability-gated.
-    let supportsIncomingVoiceCallSignaling = false
+    /// True when the bridge has wired live incoming voice call accept/decline
+    /// signaling (`SessionBridge` + `linkpoint-base` `ChatSessionRequest`).
+    var supportsIncomingVoiceCallSignaling: Bool {
+        onAcceptIncomingVoiceCall != nil
+    }
     @ObservationIgnored private var incomingCallLifecycle = IncomingVoiceCallLifecycle482()
     private(set) var ringingIncomingCall: IncomingVoiceCall482?
     private(set) var activeVoiceCallLabel: String?
@@ -92,6 +93,9 @@ final class VoiceStore {
     @ObservationIgnored var onApplyCoreVoiceProcessing: ((VoiceProcessingSettingsValue) -> Void)?
     @ObservationIgnored var onJoinSpatialVoice: ((Int?, Bool) -> Void)?
     @ObservationIgnored var onJoinGroupVoice: ((String, String, Bool) -> Void)?
+    @ObservationIgnored var onCallResident: ((String, String) -> Void)?
+    @ObservationIgnored var onAcceptIncomingVoiceCall: ((String?) -> Void)?
+    @ObservationIgnored var onRejectIncomingVoiceCall: ((String?) -> Void)?
     @ObservationIgnored var onLeaveVoice: ((Bool, Bool) -> Void)?
     @ObservationIgnored var onSetMicrophoneMuted: ((Bool) -> Void)?
     @ObservationIgnored var onToggleMicrophoneMute: (() -> Void)?
@@ -208,6 +212,31 @@ final class VoiceStore {
             return
         }
         onJoinGroupVoice?(groupId, groupName, isIceRetry)
+    }
+
+    func callResident(agentId: String, residentName: String) {
+        guard hasActiveSession else {
+            voiceStatusMessage = "Connect to a region before calling a resident."
+            return
+        }
+        let trimmedId = agentId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedId.isEmpty else {
+            voiceStatusMessage = "Invalid resident for voice call."
+            return
+        }
+        let trimmedName = residentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmedName.isEmpty ? "Resident" : trimmedName
+        if let handler = onCallResident {
+            handler(trimmedId, label)
+        } else {
+            voiceChannelLabel = label
+            voiceStatusMessage = "Calling \(label)…"
+            updateVoiceSessionState(.connecting)
+        }
+    }
+
+    func callResident(agentId: UUID, residentName: String) {
+        callResident(agentId: agentId.uuidString.lowercased(), residentName: residentName)
     }
 
     func leaveVoice(userInitiated: Bool = true, isDisconnect: Bool = false) {
@@ -525,10 +554,25 @@ final class VoiceStore {
         return events
     }
 
+    func applyRingingIncomingCall(_ call: IncomingVoiceCall482?) {
+        ringingIncomingCall = call
+    }
+
+    func clearRingingIncomingCall(matching callId: String? = nil) {
+        if let callId, ringingIncomingCall?.callId != callId {
+            return
+        }
+        ringingIncomingCall = nil
+    }
+
     @discardableResult
     func acceptIncomingVoiceCall(callId: String? = nil) -> [IncomingVoiceCallEvent482] {
         guard supportsIncomingVoiceCallSignaling else {
             voiceStatusMessage = "Incoming voice call signaling is not yet available in linkpoint-base."
+            return []
+        }
+        if let handler = onAcceptIncomingVoiceCall {
+            handler(callId ?? ringingIncomingCall?.callId)
             return []
         }
         let events = incomingCallLifecycle.accept(callId: callId)
@@ -545,6 +589,12 @@ final class VoiceStore {
 
     @discardableResult
     func rejectIncomingVoiceCall(callId: String? = nil) -> [IncomingVoiceCallEvent482] {
+        if let handler = onRejectIncomingVoiceCall {
+            let targetId = callId ?? ringingIncomingCall?.callId
+            clearRingingIncomingCall(matching: targetId)
+            handler(targetId)
+            return []
+        }
         let events = incomingCallLifecycle.reject(callId: callId)
         ringingIncomingCall = incomingCallLifecycle.ringing
         return events

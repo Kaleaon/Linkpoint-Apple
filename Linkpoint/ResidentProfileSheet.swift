@@ -11,6 +11,7 @@ import SwiftUI
 struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     let target: ResidentProfileTarget
@@ -124,6 +125,20 @@ struct ResidentProfileSheet: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("resident_profile_message_button")
+
+                        Button {
+                            let id = target.id
+                            let name = resolvedName
+                            socialChatStore.dismissProfile()
+                            dismiss()
+                            voiceStore.callResident(agentId: id, residentName: name)
+                        } label: {
+                            Label("Call \(resolvedName)", systemImage: "phone.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                        .accessibilityIdentifier("resident_profile_call_button")
                     }
                 }
 

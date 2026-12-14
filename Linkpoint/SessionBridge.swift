@@ -393,10 +393,28 @@ final class SessionBridge {
             }
         #endif
         // Register the LINKPOINT_VOICE_INCOMING_CALL notification category and
-        // bind CallKit mute, end-call, and incoming-call actions to the voice shell.
+        // bind CallKit mute, end-call, credential resolution, and incoming-call
+        // actions to the voice shell and linkpoint-base signaling verbs.
         self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
-        self.voiceCallKitCoordinator.onAcceptCall = { [weak self] call, _, _, label in
-            self?.joinGroupVoice(groupId: call.sessionId.uuidString, groupName: label, isIceRetry: false)
+        self.voiceCallKitCoordinator.credentialResolver = { [weak self] call in
+            await self?.resolveIncomingVoiceCallCredentials(for: call)
+        }
+        self.voiceCallKitCoordinator.onAcceptCall = { [weak self] call, channelUri, credentials, label in
+            self?.voiceStore.clearRingingIncomingCall(matching: call.callId)
+            self?.joinMultiagentVoice(
+                sessionId: call.sessionId.uuidString.lowercased(),
+                label: label,
+                channelUri: channelUri,
+                credentials: credentials,
+                isIceRetry: false,
+                reportOutgoingToCallKit: false
+            )
+        }
+        self.voiceCallKitCoordinator.onDeclineInvite = { [weak self] call in
+            self?.declineIncomingVoiceCallInvite(call)
+        }
+        self.voiceCallKitCoordinator.onRingingInviteChanged = { [weak self] invite in
+            self?.voiceStore.applyRingingIncomingCall(invite)
         }
         self.voiceCallKitCoordinator.onMuteChanged = { [weak self] muted in
             self?.setMicrophoneMuted(muted, fromCallKit: true)
@@ -644,6 +662,15 @@ final class SessionBridge {
         }
         voiceStore.onJoinGroupVoice = { [weak self] groupId, groupName, isIceRetry in
             self?.joinGroupVoice(groupId: groupId, groupName: groupName, isIceRetry: isIceRetry)
+        }
+        voiceStore.onCallResident = { [weak self] agentId, residentName in
+            self?.callResident(agentId: agentId, residentName: residentName)
+        }
+        voiceStore.onAcceptIncomingVoiceCall = { [weak self] callId in
+            self?.voiceCallKitCoordinator.acceptIncomingCall(callId: callId)
+        }
+        voiceStore.onRejectIncomingVoiceCall = { [weak self] callId in
+            self?.voiceCallKitCoordinator.rejectIncomingCall(callId: callId)
         }
         voiceStore.onLeaveVoice = { [weak self] userInitiated, isDisconnect in
             self?.leaveVoice(userInitiated: userInitiated, isDisconnect: isDisconnect)
@@ -1851,9 +1878,10 @@ final class SessionBridge {
         }
     }
 
-    /// Join a group (multi-agent) WebRTC voice channel.
+    /// Join a group (multi-agent) WebRTC voice channel by resolving credentials
+    /// through `ChatSessionRequest` and connecting `IosWebRtcVoiceEngine`.
     private func joinGroupVoice(groupId: String, groupName: String, isIceRetry: Bool = false) {
-        guard session != nil, Uuid.companion.parse(text: groupId) != nil else {
+        guard let session, let coreSessionId = Uuid.companion.parse(text: groupId) else {
             voiceStore.applyVoiceStatusMessage("Invalid group for voice call.")
             return
         }
@@ -1864,21 +1892,215 @@ final class SessionBridge {
             voiceStore.applyVoiceStatusMessage(voiceStore.voiceAvailability.statusText)
             return
         }
-        voiceLastGroupTarget = (id: groupId, name: groupName)
-        // Base VoiceController has no joinGroup(groupId:): a group
-        // channel + credentials come from ChatSessionRequest, which
-        // the base does not expose to the shell yet (U-67 surface
-        // owed). Fail honestly instead of faking a Connected state;
-        // an ICE retry cannot succeed either until that surface lands.
-        _ = isIceRetry
-        let failure = "Group voice join is not available yet — the core does not expose group channel credentials."
-        voiceStore.updateVoiceSessionState(.failed, failure: failure)
-        voiceStore.applyVoiceFailure(failure)
-        voiceStore.applyVoiceStatusMessage(failure)
+        let label = groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Group Voice"
+            : groupName
+        voiceLastGroupTarget = (id: groupId, name: label)
+        voiceStore.applyVoiceStatusMessage(
+            isIceRetry ? "Retrying \(label) with TURN relay…" : "Joining \(label)…"
+        )
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            do {
+                guard let resolved = try await session.resolveVoiceCallCredentials(sessionId: coreSessionId),
+                      !resolved.channelUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    guard self.session === session else { return }
+                    let failure = "Could not obtain voice channel credentials for \(label)."
+                    self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
+                    self.voiceStore.applyVoiceFailure(failure)
+                    self.voiceStore.applyVoiceStatusMessage(failure)
+                    return
+                }
+                guard self.session === session else { return }
+                self.joinMultiagentVoice(
+                    sessionId: resolved.sessionId.description,
+                    label: label,
+                    channelUri: resolved.channelUri,
+                    credentials: resolved.channelCredentials,
+                    isIceRetry: isIceRetry,
+                    reportOutgoingToCallKit: true
+                )
+            } catch {
+                guard self.session === session else { return }
+                let failure = error.localizedDescription
+                self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
+                self.voiceStore.applyVoiceFailure(failure)
+                self.voiceStore.applyVoiceStatusMessage(failure)
+            }
+        }
     }
 
-    /// Injectable bridge hook for incoming voice call invites (ChatterBoxInvitation
-    /// wire detection remains in shared Kotlin/Native base work).
+    /// Place an outgoing 1-on-1 resident WebRTC voice call via `ChatSessionRequest`.
+    private func callResident(agentId: String, residentName: String) {
+        guard let session, let targetUuid = Uuid.companion.parse(text: agentId) else {
+            voiceStore.applyVoiceStatusMessage("Invalid resident for voice call.")
+            return
+        }
+        guard voiceStore.voiceAvailability.permitsJoin else {
+            if case .unavailable(let reason) = voiceStore.voiceAvailability {
+                voiceStore.applyVoiceFailure(reason)
+            }
+            voiceStore.applyVoiceStatusMessage(voiceStore.voiceAvailability.statusText)
+            return
+        }
+        let label = residentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Voice Call"
+            : residentName
+        voiceStore.applyVoiceFailure(nil)
+        voiceStore.applyVoiceChannelLabel(label)
+        voiceStore.applyVoiceStatusMessage("Calling \(label)…")
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            do {
+                guard let resolved = try await session.startResidentVoiceCall(targetAgentId: targetUuid),
+                      !resolved.channelUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    guard self.session === session else { return }
+                    let failure = "Could not start voice call with \(label)."
+                    self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
+                    self.voiceStore.applyVoiceFailure(failure)
+                    self.voiceStore.applyVoiceStatusMessage(failure)
+                    return
+                }
+                guard self.session === session else { return }
+                self.joinMultiagentVoice(
+                    sessionId: resolved.sessionId.description,
+                    label: label,
+                    channelUri: resolved.channelUri,
+                    credentials: resolved.channelCredentials,
+                    isIceRetry: false,
+                    reportOutgoingToCallKit: true
+                )
+            } catch {
+                guard self.session === session else { return }
+                let failure = error.localizedDescription
+                self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
+                self.voiceStore.applyVoiceFailure(failure)
+                self.voiceStore.applyVoiceStatusMessage(failure)
+            }
+        }
+    }
+
+    /// Join a multi-agent (P2P or group) WebRTC voice channel with resolved
+    /// credentials, cleanly leaving any prior spatial channel, stopping the
+    /// 10 Hz spatial pose tick, and honoring listen-only fallback when
+    /// microphone permission is denied.
+    private func joinMultiagentVoice(
+        sessionId: String,
+        label: String,
+        channelUri: String,
+        credentials: String,
+        isIceRetry: Bool,
+        reportOutgoingToCallKit: Bool
+    ) {
+        guard let session else {
+            voiceStore.applyVoiceStatusMessage("Connect to a region before joining voice.")
+            return
+        }
+        guard voiceStore.voiceAvailability.permitsJoin else {
+            if case .unavailable(let reason) = voiceStore.voiceAvailability {
+                voiceStore.applyVoiceFailure(reason)
+            }
+            voiceStore.applyVoiceStatusMessage(voiceStore.voiceAvailability.statusText)
+            return
+        }
+        let trimmedUri = channelUri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedUri.isEmpty else {
+            let failure = "Missing voice channel URI for \(label)."
+            voiceStore.updateVoiceSessionState(.failed, failure: failure)
+            return
+        }
+
+        stopVoiceSpatialTick()
+        voiceLastGroupTarget = (id: sessionId, name: label)
+        voiceStore.applyVoiceFailure(nil)
+
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
+            self.voiceStore.applyVoiceMicrophonePermissionDenied(!micGranted)
+            self.voiceStore.applyVoiceListenOnly(!micGranted)
+            if !micGranted {
+                let muted = self.voiceCoordinator.applyListenOnlyMute()
+                self.voiceStore.applyVoiceMicrophoneMuted(muted)
+                self.voiceStore.applyPushToTalkActive(false)
+                session.voice.setMicrophoneMuted(muted: true)
+                self.voiceEngine?.setAllMicrophonesEnabled(false)
+            } else {
+                _ = self.voiceCoordinator.setListenOnly(false)
+                session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
+                self.voiceEngine?.setAllMicrophonesEnabled(
+                    VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
+                )
+            }
+
+            let target = VoiceParityCoordinator.GroupCallTarget(groupId: sessionId, groupName: label)
+            let initialIce = self.voiceCoordinator.beginJoin(
+                spec: .multiagent,
+                gridKey: self.lifecycleStore.selectedGrid.key,
+                isIceRetry: isIceRetry,
+                groupTarget: target
+            )
+            self.voiceEngine?.setInitialIceServersOverride(initialIce)
+            self.voiceStore.applyVoiceActiveSpec(.multiagent)
+            self.voiceStore.applyVoiceChannelLabel(
+                self.voiceStore.voiceListenOnly ? "\(label) (Listen-Only)" : label
+            )
+            self.voiceStore.applyVoiceStatusMessage(
+                isIceRetry ? "Retrying \(label) with TURN relay…" : "Connecting to \(label)…"
+            )
+            self.voiceStore.updateVoiceSessionState(.connecting)
+
+            if reportOutgoingToCallKit {
+                self.voiceCallKitCoordinator.reportOutgoingCallStarted(
+                    label: label,
+                    persistencePlan: self.makeVoicePersistencePlan(label: label, connecting: true)
+                )
+            }
+
+            do {
+                try await session.voice.joinMultiagent(channel: trimmedUri, credentials: credentials)
+            } catch {
+                guard self.session === session else { return }
+                self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
+                self.voiceStore.updateVoiceSessionState(.failed, failure: error.localizedDescription)
+                self.stopVoiceSpatialTick()
+            }
+        }
+    }
+
+    private func resolveIncomingVoiceCallCredentials(
+        for call: IncomingVoiceCall482
+    ) async -> (channelUri: String, credentials: String)? {
+        guard let session,
+              let coreSessionId = Uuid.companion.parse(text: call.sessionId.uuidString) else {
+            return nil
+        }
+        do {
+            guard let resolved = try await session.resolveVoiceCallCredentials(sessionId: coreSessionId) else {
+                return nil
+            }
+            let uri = resolved.channelUri.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !uri.isEmpty else { return nil }
+            return (channelUri: uri, credentials: resolved.channelCredentials)
+        } catch {
+            return nil
+        }
+    }
+
+    private func declineIncomingVoiceCallInvite(_ call: IncomingVoiceCall482) {
+        voiceStore.clearRingingIncomingCall(matching: call.callId)
+        guard let session,
+              let coreSessionId = Uuid.companion.parse(text: call.sessionId.uuidString) else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            _ = try? await session.declineVoiceCallInvite(sessionId: coreSessionId)
+        }
+    }
+
+    /// Bridge entry point for incoming voice call invites emitted by
+    /// `linkpoint-base` on `session.voice.events` (ChatterBoxInvitation).
     func receiveIncomingVoiceCallInvite(_ invite: IncomingVoiceCall482) {
         voiceCallKitCoordinator.receiveIncomingCallInvite(invite)
     }
@@ -2060,6 +2282,21 @@ final class SessionBridge {
             }
         } else if let trickle = event as? linkpoint_base.VoiceEventTrickleFailed {
             voiceStore.applyVoiceFailure(trickle.message)
+        } else if let incoming = event as? linkpoint_base.VoiceEventIncomingCall {
+            let sessionUUID = UUID(uuidString: incoming.sessionId.description) ?? UUID()
+            let callerUUID = incoming.callerId.flatMap { UUID(uuidString: $0.description) }
+            let invite = IncomingVoiceCall482(
+                callId: incoming.sessionId.description,
+                sessionId: sessionUUID,
+                callerId: callerUUID,
+                callerName: incoming.callerName,
+                sessionName: incoming.sessionName,
+                channelUri: incoming.channelUri,
+                channelCredentials: incoming.channelCredentials,
+                isGroupCall: incoming.isGroupCall,
+                receivedAtMonotonic: ProcessInfo.processInfo.systemUptime
+            )
+            receiveIncomingVoiceCallInvite(invite)
         }
     }
 

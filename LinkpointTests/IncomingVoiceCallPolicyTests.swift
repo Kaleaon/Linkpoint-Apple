@@ -204,4 +204,91 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
         life.onCallEnded()
         XCTAssertNil(life.activeCallLabel)
     }
+
+    @MainActor
+    func testVoiceStoreCallResidentStateTransitions() {
+        let store = VoiceStore()
+        let targetId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+
+        // Disconnected session refuses outgoing call without faking .connecting.
+        store.callResident(agentId: targetId, residentName: "Ada Resident")
+        XCTAssertEqual(store.voiceSessionState, .idle)
+        XCTAssertEqual(store.voiceStatusMessage, "Connect to a region before calling a resident.")
+
+        // Connected session with blank agent ID refuses outgoing call.
+        store.bindSession(gridKey: "agni", name: "Tester Resident")
+        store.callResident(agentId: "   ", residentName: "Ada Resident")
+        XCTAssertEqual(store.voiceSessionState, .idle)
+        XCTAssertEqual(store.voiceStatusMessage, "Invalid resident for voice call.")
+
+        // Unwired connected store transitions locally to .connecting with resident label.
+        store.callResident(agentId: targetId, residentName: "Ada Resident")
+        XCTAssertEqual(store.voiceSessionState, .connecting)
+        XCTAssertEqual(store.voiceChannelLabel, "Ada Resident")
+        XCTAssertEqual(store.voiceStatusMessage, "Calling Ada Resident…")
+
+        // Wired handler receives normalized target UUID and trimmed label.
+        var captured: (id: String, name: String)?
+        store.onCallResident = { id, name in
+            captured = (id, name)
+        }
+        store.callResident(agentId: targetId, residentName: "  Ada Resident  ")
+        XCTAssertEqual(captured?.id, targetId.uuidString.lowercased())
+        XCTAssertEqual(captured?.name, "Ada Resident")
+    }
+
+    @MainActor
+    func testVoiceStoreRingingInviteForwardingAndAcceptRejectDispatch() {
+        let store = VoiceStore()
+        XCTAssertFalse(store.supportsIncomingVoiceCallSignaling)
+
+        var acceptedCallId: String?
+        var rejectedCallId: String?
+        store.onAcceptIncomingVoiceCall = { callId in
+            acceptedCallId = callId
+        }
+        store.onRejectIncomingVoiceCall = { callId in
+            rejectedCallId = callId
+        }
+        XCTAssertTrue(store.supportsIncomingVoiceCallSignaling)
+
+        let invite = call(id: "invite-1", caller: "Ada Resident", uri: "", creds: "")
+        store.applyRingingIncomingCall(invite)
+        XCTAssertEqual(store.ringingIncomingCall, invite)
+
+        // Accepting dispatches to the wired CallKit/signaling handler without dropping
+        // the ringing state prematurely (credential resolution may fail and keep ringing).
+        _ = store.acceptIncomingVoiceCall(callId: "invite-1")
+        XCTAssertEqual(acceptedCallId, "invite-1")
+        XCTAssertEqual(store.ringingIncomingCall?.callId, "invite-1")
+
+        // Rejecting clears the ringing banner immediately and dispatches the decline verb.
+        _ = store.rejectIncomingVoiceCall(callId: "invite-1")
+        XCTAssertEqual(rejectedCallId, "invite-1")
+        XCTAssertNil(store.ringingIncomingCall)
+
+        // Logout clears any ringing invite cleanly.
+        store.applyRingingIncomingCall(invite)
+        XCTAssertNotNil(store.ringingIncomingCall)
+        store.resetForLogout()
+        XCTAssertNil(store.ringingIncomingCall)
+    }
+
+    func testVoiceParityCoordinatorSpatialToP2PMultiagentTransition() {
+        let coordinator = VoiceParityCoordinator()
+        _ = coordinator.beginJoin(spec: .local(parcelLocalId: 42), gridKey: "agni")
+        XCTAssertTrue(coordinator.spatialJoinDesired)
+        XCTAssertEqual(coordinator.activeSpec, .local(parcelLocalId: 42))
+
+        // Switching to a 1-on-1 P2P call clears spatial intent and sets multiagent target.
+        let p2pTarget = VoiceParityCoordinator.GroupCallTarget(
+            groupId: "33333333-3333-3333-3333-333333333333",
+            groupName: "Ada Resident"
+        )
+        _ = coordinator.beginJoin(spec: .multiagent, gridKey: "agni", groupTarget: p2pTarget)
+        XCTAssertFalse(coordinator.spatialJoinDesired)
+        XCTAssertEqual(coordinator.activeSpec, .multiagent)
+        XCTAssertEqual(coordinator.activeGroupTarget, p2pTarget)
+        XCTAssertEqual(coordinator.onRegionEntered(), .preserveMultiagent)
+    }
 }

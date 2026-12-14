@@ -1,0 +1,431 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 7d10f33..06ec56b 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -1212,8 +1212,22 @@ class ViewerSession(
+                 }
+             }
+             "ChatterBoxInvitation" -> {
++                val voiceInvite = app.linkpoint.core.voice.VoiceSignaling.parseVoiceInvitation(e.body) { sid ->
++                    _groups.value.any { it.id == sid }
++                }
++                if (voiceInvite != null) {
++                    val callerMuted = voiceInvite.callerId != null &&
++                        muteStore.isMuted(voiceInvite.callerId, voiceInvite.callerName, app.linkpoint.core.mute.MuteFlags.VOICE_CHAT)
++                    val groupMuted = voiceInvite.isGroupCall &&
++                        muteStore.isMuted(voiceInvite.sessionId, voiceInvite.sessionName, app.linkpoint.core.mute.MuteFlags.VOICE_CHAT)
++                    if (!callerMuted && !groupMuted) {
++                        voice.emitIncomingCall(voiceInvite)
++                    }
++                }
+                 groupStore.applyInvitation(e.body)?.let { invite ->
+-                    system("${invite.fromName} invited you to a chat session")
++                    if (!invite.voice) {
++                        system("${invite.fromName} invited you to a chat session")
++                    }
+                 }
+             }
+             "ForceCloseChatterBoxSession" -> {
+@@ -4331,6 +4345,48 @@ class ViewerSession(
+         groupStore.removeInvite(invite.sessionId)
+     }
+ 
++    /**
++     * Start a 1-on-1 resident WebRTC voice call through `ChatSessionRequest`
++     * (`method = "call"`), returning the multi-agent channel URI and
++     * credentials for [VoiceController.joinMultiagent]. Returns null when the
++     * capability is absent or the grid refuses the call.
++     */
++    suspend fun startResidentVoiceCall(targetAgentId: Uuid): app.linkpoint.core.voice.VoiceChannelCredentials? {
++        val cap = _capabilities.value["ChatSessionRequest"] ?: return null
++        val p2pSessionId = app.linkpoint.core.voice.p2pVoiceSessionId(agentId, targetAgentId)
++        return app.linkpoint.core.voice.VoiceSignaling(http).requestCallCredentials(
++            capUrl = cap,
++            sessionId = p2pSessionId,
++            targetAgentId = targetAgentId,
++        )
++    }
++
++    /**
++     * Resolve missing multi-agent voice channel credentials for an incoming
++     * call or group voice session via `ChatSessionRequest` (`method = "call"`).
++     */
++    suspend fun resolveVoiceCallCredentials(sessionId: Uuid): app.linkpoint.core.voice.VoiceChannelCredentials? {
++        val cap = _capabilities.value["ChatSessionRequest"] ?: return null
++        return app.linkpoint.core.voice.VoiceSignaling(http).requestCallCredentials(
++            capUrl = cap,
++            sessionId = sessionId,
++            targetAgentId = null,
++        )
++    }
++
++    /**
++     * Send a `ChatSessionRequest` decline (`method = "decline invitation"`)
++     * when the user rejects an incoming voice call or the ring timer expires.
++     */
++    suspend fun declineVoiceCallInvite(sessionId: Uuid): Boolean {
++        groupStore.removeInvite(sessionId)
++        val cap = _capabilities.value["ChatSessionRequest"] ?: return false
++        return app.linkpoint.core.voice.VoiceSignaling(http).declineVoiceInvitation(
++            capUrl = cap,
++            sessionId = sessionId,
++        )
++    }
++
+     /** Ask for a group's notice summaries; the answer fills `groupStore.noticeLists`. */
+     fun requestGroupNotices(groupId: Uuid) {
+         requireConnected()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
+index 24c5eb2..48ac7e5 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
+@@ -234,6 +234,11 @@ class VoiceController(
+         session?.setPeerVolume(agentId, volume, initialJoin)
+     }
+ 
++    /** Emit a typed incoming voice call invite detected by [app.linkpoint.core.ViewerSession] on [events]. */
++    fun emitIncomingCall(invite: VoiceEvent.IncomingCall) {
++        _events.tryEmit(invite)
++    }
++
+     /** Offer the latest spatial state (speaker + listener, global centimetres / scaled quaternions). */
+     fun updateSpatial(
+         sp: SlData.GlobalPos, sh: SlData.Heading,
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
+index 955bb9c..88e1d90 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
+@@ -222,7 +222,7 @@ class VoiceChannelSession(
+             _state.value = VoiceSessionState.CONNECTED
+             maybeSendJoin()
+             startTrickleFlush()
+-            startSpatialTicker()
++            if (isSpatial) startSpatialTicker()
+         } catch (e: VoiceException) {
+             fail(e.message ?: "Voice failed")
+             closePeer()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
+index 6ee8a7c..fd8100b 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
+@@ -175,6 +175,49 @@ class VoiceSignaling(private val http: Http) {
+         return post(capUrl, fields).successful
+     }
+ 
++    /**
++     * POST a `ChatSessionRequest` (`method = "call"`) to start a 1-on-1 P2P
++     * voice call or resolve multi-agent channel credentials for a group /
++     * incoming call session. Returns null on HTTP error or when the response
++     * omits a non-blank `channel_uri`.
++     */
++    suspend fun requestCallCredentials(
++        capUrl: String,
++        sessionId: Uuid,
++        targetAgentId: Uuid? = null,
++    ): VoiceChannelCredentials? {
++        val fields = LinkedHashMap<String, Any?>()
++        fields["method"] = "call"
++        fields["session-id"] = sessionId
++        fields["voice_server_type"] = WEBRTC_VOICE_SERVER_TYPE
++        if (targetAgentId != null) {
++            fields["params"] = listOf(targetAgentId)
++        }
++        val root = post(capUrl, fields).body ?: return null
++        val creds = root["voice_credentials"].asLlsdMap()
++        val channelUri = (creds?.get("channel_uri") ?: root["channel_uri"])?.toString()?.trim().orEmpty()
++        if (channelUri.isEmpty()) return null
++        val channelCredentials = (creds?.get("channel_credentials") ?: root["channel_credentials"])?.toString().orEmpty()
++        val resolvedSessionId = (root["session_id"] as? Uuid) ?: sessionId
++        return VoiceChannelCredentials(
++            sessionId = resolvedSessionId,
++            channelUri = channelUri,
++            channelCredentials = channelCredentials,
++        )
++    }
++
++    /**
++     * POST a `ChatSessionRequest` (`method = "decline invitation"`) when a
++     * user rejects an incoming voice call or the ring timer expires.
++     */
++    suspend fun declineVoiceInvitation(capUrl: String, sessionId: Uuid): Boolean {
++        val fields = mapOf(
++            "method" to "decline invitation",
++            "session-id" to sessionId,
++        )
++        return post(capUrl, fields).successful
++    }
++
+     private fun parseIceServers(node: Any?): List<IceServerConfig> {
+         val array = node.asLlsdList() ?: return emptyList()
+         val servers = ArrayList<IceServerConfig>(array.size)
+@@ -196,4 +239,58 @@ class VoiceSignaling(private val http: Http) {
+         }
+         return servers
+     }
++
++    companion object {
++        private const val IM_DIALOG_SESSION_INVITE = 20
++        private const val IM_DIALOG_P2P_INVITE = 42
++
++        /**
++         * Parse a `ChatterBoxInvitation` caps event body into a typed
++         * [VoiceEvent.IncomingCall] when the invitation represents a voice call
++         * (either the dedicated voice form without `instantmessage`, or an IM
++         * form carrying `voice_credentials` / P2P voice invite dialog). Returns
++         * null for plain text-chat invitations or malformed payloads.
++         */
++        fun parseVoiceInvitation(
++            body: Map<String, Any?>,
++            isKnownGroup: (Uuid) -> Boolean = { false },
++        ): VoiceEvent.IncomingCall? {
++            val im = body["instantmessage"].asLlsdMap()
++            val params = im?.get("message_params").asLlsdMap()
++            val creds = body["voice_credentials"].asLlsdMap()
++                ?: params?.get("voice_credentials").asLlsdMap()
++            val channelUri = (creds?.get("channel_uri") ?: body["channel_uri"])?.toString()?.trim().orEmpty()
++            val channelCredentials = (creds?.get("channel_credentials") ?: body["channel_credentials"])?.toString().orEmpty()
++            val dialog = (params?.get("dialog") as? Number)?.toInt()
++
++            val isVoiceInvite =
++                im == null ||
++                    creds != null ||
++                    channelUri.isNotEmpty() ||
++                    dialog == IM_DIALOG_P2P_INVITE ||
++                    (dialog == IM_DIALOG_SESSION_INVITE && body["voice_channel_info"] != null)
++            if (!isVoiceInvite) return null
++
++            val sessionId = (body["session_id"] as? Uuid)
++                ?: (params?.get("id") as? Uuid)
++                ?: return null
++            val callerId = (body["from_id"] as? Uuid)
++                ?: (params?.get("from_id") as? Uuid)
++            val callerName = (body["from_name"] ?: params?.get("from_name"))?.toString()?.trim().orEmpty()
++            val sessionName = (body["session_name"] ?: body["name"])?.toString()?.trim().orEmpty()
++            val fromGroup = (body["from_group"] as? Boolean) == true ||
++                (params?.get("from_group") as? Boolean) == true
++            val isGroupCall = fromGroup || isKnownGroup(sessionId)
++
++            return VoiceEvent.IncomingCall(
++                sessionId = sessionId,
++                callerId = callerId,
++                callerName = callerName,
++                sessionName = sessionName,
++                channelUri = channelUri,
++                channelCredentials = channelCredentials,
++                isGroupCall = isGroupCall,
++            )
++        }
++    }
+ }
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
+index 7f3c286..055de2d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
+@@ -126,6 +126,23 @@ data class VoiceParticipant(
+     val gain: Int? = null,
+ )
+ 
++/** Multi-agent voice channel credentials returned by `ChatSessionRequest`. */
++data class VoiceChannelCredentials(
++    val sessionId: Uuid,
++    val channelUri: String,
++    val channelCredentials: String,
++)
++
++/**
++ * Second Life 1-on-1 P2P IM/voice session UUID formula: XOR of the two
++ * participant agent IDs.
++ */
++fun p2pVoiceSessionId(agentId: Uuid, targetAgentId: Uuid): Uuid =
++    Uuid(
++        agentId.mostSignificantBits xor targetAgentId.mostSignificantBits,
++        agentId.leastSignificantBits xor targetAgentId.leastSignificantBits,
++    )
++
+ /** Notable voice happenings an app may want to surface; state flows carry the rest. */
+ sealed interface VoiceEvent {
+     /** ICE trickle POST failed; the session stays up (the viewer retries the whole session from its own policy layer). */
+@@ -144,6 +161,23 @@ sealed interface VoiceEvent {
+      * viewer (`setMutedInfo` + `setUserPTTState(false)`).
+      */
+     data class SelfModeratorMuted(val muted: Boolean) : VoiceEvent
++
++    /**
++     * An incoming 1-on-1 P2P or group voice call invitation detected from a
++     * `ChatterBoxInvitation` caps event (already filtered against
++     * `MuteFlags.VOICE_CHAT`). [channelUri] and [channelCredentials] may be
++     * empty when the grid defers credential allocation until accept via
++     * `ChatSessionRequest`.
++     */
++    data class IncomingCall(
++        val sessionId: Uuid,
++        val callerId: Uuid?,
++        val callerName: String,
++        val sessionName: String,
++        val channelUri: String,
++        val channelCredentials: String,
++        val isGroupCall: Boolean,
++    ) : VoiceEvent
+ }
+ 
+ class VoiceException(message: String) : Exception(message)
+diff --git a/src/commonTest/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt b/src/commonTest/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt
+new file mode 100644
+index 0000000..716b569
+--- /dev/null
++++ b/src/commonTest/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt
+@@ -0,0 +1,154 @@
++package app.linkpoint.core.voice
++
++import app.linkpoint.base.Uuid
++import app.linkpoint.core.llsd.Llsd
++import app.linkpoint.core.llsd.asLlsdMap
++import app.linkpoint.core.net.Http
++import app.linkpoint.core.net.HttpResponse
++import kotlinx.coroutines.test.runTest
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertNotNull
++import kotlin.test.assertNull
++import kotlin.test.assertTrue
++
++class VoiceCallSignalingTest {
++
++    private class RecordingHttp(
++        private val responder: (url: String, body: ByteArray) -> HttpResponse,
++    ) : Http {
++        val postedBodies = mutableListOf<Map<String, Any?>>()
++
++        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
++            HttpResponse(404, ByteArray(0))
++
++        override suspend fun post(
++            url: String,
++            body: ByteArray,
++            contentType: String,
++            headers: Map<String, String>,
++            timeoutMs: Int,
++        ): HttpResponse {
++            postedBodies += Llsd.parseXml(body).asLlsdMap().orEmpty()
++            return responder(url, body)
++        }
++    }
++
++    @Test
++    fun p2pVoiceSessionIdIsSymmetricXor() {
++        val a = Uuid.parse("11111111-2222-3333-4444-555555555555")!!
++        val b = Uuid.parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!!
++        assertEquals(p2pVoiceSessionId(a, b), p2pVoiceSessionId(b, a))
++        assertEquals(Uuid.ZERO, p2pVoiceSessionId(a, a))
++    }
++
++    @Test
++    fun parseVoiceInvitationDetectsVoiceFormAndInlineCredentials() {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val callerId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val body = mapOf(
++            "session_id" to sessionId,
++            "from_id" to callerId,
++            "from_name" to "Ada Resident",
++            "session_name" to "Private Call",
++            "voice_credentials" to mapOf(
++                "channel_uri" to "https://voice.example/p2p/1",
++                "channel_credentials" to "tok-abc",
++            ),
++        )
++        val invite = VoiceSignaling.parseVoiceInvitation(body)
++        assertNotNull(invite)
++        assertEquals(sessionId, invite.sessionId)
++        assertEquals(callerId, invite.callerId)
++        assertEquals("Ada Resident", invite.callerName)
++        assertEquals("Private Call", invite.sessionName)
++        assertEquals("https://voice.example/p2p/1", invite.channelUri)
++        assertEquals("tok-abc", invite.channelCredentials)
++        assertFalse(invite.isGroupCall)
++    }
++
++    @Test
++    fun parseVoiceInvitationIgnoresPlainTextChatInvite() {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val callerId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val body = mapOf(
++            "instantmessage" to mapOf(
++                "message_params" to mapOf(
++                    "id" to sessionId,
++                    "from_id" to callerId,
++                    "from_name" to "Ada Resident",
++                    "message" to "Hello group",
++                    "dialog" to 17,
++                ),
++            ),
++        )
++        assertNull(VoiceSignaling.parseVoiceInvitation(body))
++    }
++
++    @Test
++    fun parseVoiceInvitationMarksKnownGroupSession() {
++        val groupId = Uuid.parse("33333333-3333-3333-3333-333333333333")!!
++        val callerId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val body = mapOf(
++            "session_id" to groupId,
++            "from_id" to callerId,
++            "from_name" to "Ada Resident",
++            "session_name" to "Builders",
++        )
++        val invite = VoiceSignaling.parseVoiceInvitation(body) { it == groupId }
++        assertNotNull(invite)
++        assertTrue(invite.isGroupCall)
++        assertEquals("", invite.channelUri)
++    }
++
++    @Test
++    fun requestCallCredentialsPostsCallVerbAndParsesCredentials() = runTest {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val targetId = Uuid.parse("22222222-2222-2222-2222-222222222222")!!
++        val responseXml = Llsd.toXml(
++            mapOf(
++                "session_id" to sessionId,
++                "voice_credentials" to mapOf(
++                    "channel_uri" to "https://voice.example/chan/42",
++                    "channel_credentials" to "secret-42",
++                ),
++            ),
++        ).encodeToByteArray()
++
++        val http = RecordingHttp { _, _ -> HttpResponse(200, responseXml) }
++        val signaling = VoiceSignaling(http)
++
++        val creds = signaling.requestCallCredentials("https://sim.example/cap/chat", sessionId, targetId)
++        assertNotNull(creds)
++        assertEquals(sessionId, creds.sessionId)
++        assertEquals("https://voice.example/chan/42", creds.channelUri)
++        assertEquals("secret-42", creds.channelCredentials)
++
++        val posted = http.postedBodies.single()
++        assertEquals("call", posted["method"])
++        assertEquals(sessionId, posted["session-id"])
++        assertEquals(WEBRTC_VOICE_SERVER_TYPE, posted["voice_server_type"])
++    }
++
++    @Test
++    fun requestCallCredentialsReturnsNullWhenUriBlank() = runTest {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val responseXml = Llsd.toXml(
++            mapOf("voice_credentials" to mapOf("channel_uri" to "  ")),
++        ).encodeToByteArray()
++        val http = RecordingHttp { _, _ -> HttpResponse(200, responseXml) }
++        assertNull(VoiceSignaling(http).requestCallCredentials("https://sim.example/cap/chat", sessionId))
++    }
++
++    @Test
++    fun declineVoiceInvitationPostsDeclineVerb() = runTest {
++        val sessionId = Uuid.parse("11111111-1111-1111-1111-111111111111")!!
++        val http = RecordingHttp { _, _ -> HttpResponse(200, ByteArray(0)) }
++        val ok = VoiceSignaling(http).declineVoiceInvitation("https://sim.example/cap/chat", sessionId)
++        assertTrue(ok)
++        val posted = http.postedBodies.single()
++        assertEquals("decline invitation", posted["method"])
++        assertEquals(sessionId, posted["session-id"])
++    }
++}
