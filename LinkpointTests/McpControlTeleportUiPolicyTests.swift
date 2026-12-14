@@ -134,6 +134,31 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
         XCTAssertFalse(RootMcpNavPolicy.useSplitCockpit(
             isWorldTab: true, isZen: false, width: 839, enabled: true
         ))
+        XCTAssertFalse(RootMcpNavPolicy.useSplitCockpit(
+            isWorldTab: false, isZen: false, width: 1024, enabled: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.useSplitCockpit(
+            isWorldTab: true, isZen: true, width: 1024, enabled: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.useSplitCockpit(
+            isWorldTab: true, isZen: false, width: 1024, enabled: false
+        ))
+
+        XCTAssertTrue(RootMcpNavPolicy.showsSplitExpand(
+            isWorldTab: true, isZen: false, width: 840, enabled: false
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.showsSplitExpand(
+            isWorldTab: true, isZen: false, width: 840, enabled: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.showsSplitExpand(
+            isWorldTab: true, isZen: false, width: 839, enabled: false
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.showsSplitExpand(
+            isWorldTab: true, isZen: true, width: 1024, enabled: false
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.showsSplitExpand(
+            isWorldTab: false, isZen: false, width: 1024, enabled: false
+        ))
     }
 
     func testPrefsPolicy() {

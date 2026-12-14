@@ -1206,6 +1206,8 @@ struct SessionShellHost: View {
         )
     }
 
+    @State private var isWorldZenMode = false
+
     var body: some View {
         AppContentDispatcherView(
             layout: renderingSettingsStore.appearanceTheme.layout,
@@ -1214,6 +1216,7 @@ struct SessionShellHost: View {
             shell: shellInputs,
             initialTab: .chat,
             selectedTab: $selectedTab,
+            isZenMode: $isWorldZenMode,
             worldContent: { AnyView(worldTabView) }
         )
         .background(
@@ -1242,6 +1245,9 @@ struct SessionShellHost: View {
             },
             onOpenVoiceControls: {
                 presentedSheet = .tool(.voiceMixer)
+            },
+            onZenModeChanged: { isZen in
+                isWorldZenMode = isZen
             }
         )
         .id(renderingSettingsStore.renderBackend)
