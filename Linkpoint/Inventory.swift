@@ -1125,15 +1125,14 @@ enum NotecardParser {
 /// and private notecard payloads are never persisted to disk.
 enum NotecardFetchSession {
     static func makeConfiguration() -> URLSessionConfiguration {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.httpCookieStorage = nil
-        return configuration
+        EndpointPolicySessionFactory.makeEphemeralConfiguration()
     }
 
-    static func makeSession() -> URLSession {
-        URLSession(configuration: makeConfiguration())
+    static func makeSession(policy: EndpointSecurityPolicy = .publicOnly) -> URLSession {
+        EndpointPolicySessionFactory.makeSession(
+            configuration: makeConfiguration(),
+            policy: policy
+        )
     }
 
     static func makeRequest(url: URL) -> URLRequest {

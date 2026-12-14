@@ -30,35 +30,82 @@ final class MapTileLoader: ObservableObject {
     @Published private(set) var revision: Int = 0
 
     private let cache: MapTileLRUCache<MapTileEntry>
-    private let fetcher: TileFetcher
+    private let sessionHolder: EndpointPolicySessionHolder
+    private let customFetcher: TileFetcher?
     private var inFlight: [String: Task<Void, Never>] = [:]
     private(set) var isPaused: Bool = false
 
-    init(
-        maxEntries: Int = 64,
-        fetcher: @escaping TileFetcher = MapTileLoader.defaultFetcher
-    ) {
-        self.cache = MapTileLRUCache<MapTileEntry>(maxEntries: maxEntries)
-        self.fetcher = fetcher
+    var endpointSecurityPolicy: EndpointSecurityPolicy {
+        sessionHolder.currentPolicy
     }
 
-    static let defaultFetcher: TileFetcher = { url in
-        let (data, response) = try await URLSession.shared.data(from: url)
-        if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
+    /// Exposes the active ephemeral `URLSessionConfiguration` for unit tests.
+    var sessionConfiguration: URLSessionConfiguration {
+        sessionHolder.currentConfiguration
+    }
+
+    /// Exposes the active `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        sessionHolder.currentSession.delegate
+    }
+
+    init(
+        maxEntries: Int = 64,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
+        fetcher: TileFetcher? = nil
+    ) {
+        self.cache = MapTileLRUCache<MapTileEntry>(maxEntries: maxEntries)
+        self.sessionHolder = EndpointPolicySessionHolder(policy: endpointSecurityPolicy)
+        self.customFetcher = fetcher
+    }
+
+    /// Updates the active grid's `EndpointSecurityPolicy`, cancelling in-flight
+    /// requests, clearing cached tiles, and invalidating the previous `URLSession`.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        guard policy != sessionHolder.currentPolicy else { return }
+        cancelAllInFlight()
+        cache.clear()
+        sessionHolder.updatePolicy(policy)
+        revision &+= 1
+    }
+
+    static func makeDefaultFetcher(sessionHolder: EndpointPolicySessionHolder) -> TileFetcher {
+        { url in
+            let (data, response) = try await sessionHolder.data(from: url)
+            if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            guard !data.isEmpty else { throw URLError(.zeroByteResource) }
+            return data
         }
-        guard !data.isEmpty else { throw URLError(.zeroByteResource) }
-        return data
     }
 
     /// Cache key incorporating sanitized host, zoom, and grid coords.
-    static func cacheKey(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> String? {
-        MapSearchTeleportPolicy.tileURL(x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel)
+    static func cacheKey(
+        x: Int,
+        y: Int,
+        mapServerURL: String?,
+        zoomLevel: Int = 1,
+        policy: EndpointSecurityPolicy = .publicOnly
+    ) -> String? {
+        MapSearchTeleportPolicy.tileURL(
+            x: x,
+            y: y,
+            mapServerURL: mapServerURL,
+            zoomLevel: zoomLevel,
+            policy: policy
+        )
     }
 
     /// Synchronous read of cached tile image bytes, or nil if not yet loaded / failed / invalid URL.
     func cachedData(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> Data? {
-        guard let key = Self.cacheKey(x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel),
+        guard let key = Self.cacheKey(
+                  x: x,
+                  y: y,
+                  mapServerURL: mapServerURL,
+                  zoomLevel: zoomLevel,
+                  policy: endpointSecurityPolicy
+              ),
               case .loaded(let data) = cache.get(key) else {
             return nil
         }
@@ -87,10 +134,15 @@ final class MapTileLoader: ObservableObject {
     @discardableResult
     func requestTile(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> Task<Void, Never>? {
         guard !isPaused else { return nil }
+        let policy = endpointSecurityPolicy
         guard let urlString = MapSearchTeleportPolicy.tileURL(
-                  x: x, y: y, mapServerURL: mapServerURL, zoomLevel: zoomLevel
+                  x: x,
+                  y: y,
+                  mapServerURL: mapServerURL,
+                  zoomLevel: zoomLevel,
+                  policy: policy
               ),
-              let url = URL(string: urlString) else {
+              let url = try? policy.validateUrl(urlString) else {
             return nil
         }
         if cache.get(urlString) != nil {
@@ -99,7 +151,7 @@ final class MapTileLoader: ObservableObject {
         if let existing = inFlight[urlString] {
             return existing
         }
-        let fetcher = self.fetcher
+        let fetcher = customFetcher ?? Self.makeDefaultFetcher(sessionHolder: sessionHolder)
         let task = Task { @MainActor [weak self] in
             defer { self?.inFlight.removeValue(forKey: urlString) }
             do {
@@ -137,10 +189,12 @@ final class MapTileLoader: ObservableObject {
         inFlight.removeAll()
     }
 
-    /// Clear both cached tiles and in-flight requests (e.g. on logout or grid switch).
+    /// Clear both cached tiles and in-flight requests (e.g. on logout or grid switch),
+    /// invalidating the active `URLSession` so stale policies never persist.
     func clear() {
         cancelAllInFlight()
         cache.clear()
+        sessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
         revision &+= 1
     }
 }

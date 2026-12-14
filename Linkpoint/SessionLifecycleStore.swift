@@ -432,8 +432,9 @@ final class SessionLifecycleStore {
     // MARK: - Capabilities (Reactive StateFlow Feed)
 
     func applyCapabilities(_ capabilities: [String: String]) {
-        sessionCapabilities = capabilities
-        onCapabilitiesChanged?(capabilities)
+        let filtered = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
+        sessionCapabilities = filtered
+        onCapabilitiesChanged?(filtered)
     }
 
     // MARK: - Saved Accounts
@@ -810,6 +811,7 @@ final class SessionLifecycleStore {
         clearNotificationsForSessionEnd(summary: "Expired (logged out)")
         clearViewerNotices()
         sessionCapabilities = [:]
+        endpointSecurityPolicy = .publicOnly
         lastNetworkHandoverAction = nil
         state = .idle
     }

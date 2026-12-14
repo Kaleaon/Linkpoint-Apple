@@ -60,6 +60,7 @@ protocol NavigationSessionDriver: AnyObject {
     var currentPosition: (x: Float, y: Float, z: Float)? { get }
     var currentBodyYaw: Float { get }
     var mapServerURL: String? { get }
+    var endpointSecurityPolicy: EndpointSecurityPolicy { get }
     var nearbyAvatars: [RadarNearbyAvatar] { get }
     var luaCommandPrefix: String { get }
 
@@ -79,6 +80,7 @@ protocol NavigationSessionDriver: AnyObject {
 }
 
 extension NavigationSessionDriver {
+    var endpointSecurityPolicy: EndpointSecurityPolicy { .publicOnly }
     func notifyTeleportCompleted() {}
 }
 
@@ -139,10 +141,14 @@ final class NavigationCoordinator: ObservableObject {
         teleportStore: TeleportSessionStore = TeleportSessionStore(),
         tileLoader: MapTileLoader? = nil
     ) {
+        let policy = driver?.endpointSecurityPolicy ?? .publicOnly
         self.driver = driver
         self.teleportStore = teleportStore
-        self.tileLoader = tileLoader ?? MapTileLoader()
-        self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver?.mapServerURL)
+        self.tileLoader = tileLoader ?? MapTileLoader(endpointSecurityPolicy: policy)
+        self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(
+            driver?.mapServerURL,
+            policy: policy
+        )
     }
 
     func attach(driver: NavigationSessionDriver) {
@@ -152,7 +158,12 @@ final class NavigationCoordinator: ObservableObject {
 
     func syncFromDriver() {
         guard let driver else { return }
-        mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver.mapServerURL)
+        let policy = driver.endpointSecurityPolicy
+        tileLoader.updateEndpointSecurityPolicy(policy)
+        mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(
+            driver.mapServerURL,
+            policy: policy
+        )
         seedCurrentRegionBlock()
         if let current = driver.currentTeleportSession() {
             adoptTeleportSession(current)
@@ -193,6 +204,7 @@ final class NavigationCoordinator: ObservableObject {
     func resetForDisconnect() {
         stopTeleportObservation()
         stopAutoPilot()
+        tileLoader.updateEndpointSecurityPolicy(.publicOnly)
         tileLoader.clear()
         teleportStore.cancelTeleportSession()
         teleportSession = nil
@@ -903,6 +915,10 @@ final class NavigationCoordinator: ObservableObject {
 
         var mapServerURL: String? {
             bridge?.teleportStore.mapServerURL
+        }
+
+        var endpointSecurityPolicy: EndpointSecurityPolicy {
+            bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
         }
 
         var nearbyAvatars: [RadarNearbyAvatar] {
