@@ -217,6 +217,10 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
     },
+    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
+    },
     "Linkpoint/LoginDraftRestorePolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
