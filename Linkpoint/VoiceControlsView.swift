@@ -28,8 +28,8 @@ struct VoicePushToTalkControl: View {
                 minHeight: 44
             )
             .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18),
+                in: RoundedRectangle(cornerRadius: 10)
             )
             .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
             .opacity(isDisabled ? 0.5 : 1.0)
