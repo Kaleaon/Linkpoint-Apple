@@ -89,6 +89,162 @@ final class EntityStatusAccessibilityTests: XCTestCase {
         )
     }
 
+    func testFormatEntityActionLabelCoversAllSevenListRowTypesAndFallbacks() {
+        // 1. VoiceMixerView — group voice Join button
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Join", entity: "Builders Guild", fallbackEntity: "group"
+            ),
+            "Join, Builders Guild"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Join", entity: "   ", fallbackEntity: "group"
+            ),
+            "Join, group"
+        )
+
+        // 2. SavedAccountsSheet — Switch and Remove buttons
+        let accountEntity = "Maya Vance · Second Life"
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Switch", entity: accountEntity, fallbackEntity: "account"
+            ),
+            "Switch, Maya Vance · Second Life"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Remove", entity: accountEntity, fallbackEntity: "account"
+            ),
+            "Remove, Maya Vance · Second Life"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Switch", entity: "\u{2014}", fallbackEntity: "account"
+            ),
+            "Switch, account"
+        )
+
+        // 3. CacheSettingsView — Clear bucket button
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Clear", entity: "Textures", fallbackEntity: "cache"
+            ),
+            "Clear, Textures"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Clear", entity: "-", fallbackEntity: "cache"
+            ),
+            "Clear, cache"
+        )
+
+        // 4. ClientAoSettings — Remove animation entry button
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Remove", entity: "Casual Stand 01", fallbackEntity: "animation"
+            ),
+            "Remove, Casual Stand 01"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Remove", entity: "", fallbackEntity: "animation"
+            ),
+            "Remove, animation"
+        )
+
+        // 5. DiagnosticsViews — crash report Details button
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Details", entity: "EXC_BAD_ACCESS in MeshDecoder", fallbackEntity: "crash report"
+            ),
+            "Details, EXC_BAD_ACCESS in MeshDecoder"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Details", entity: "\u{2013}", fallbackEntity: "crash report"
+            ),
+            "Details, crash report"
+        )
+
+        // 6. ShoppingSheetsViews — Copy and Remove item buttons
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Copy", entity: "Vintage Jacket", fallbackEntity: "item"
+            ),
+            "Copy, Vintage Jacket"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Remove", entity: "Vintage Jacket", fallbackEntity: "item"
+            ),
+            "Remove, Vintage Jacket"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Copy", entity: nil, fallbackEntity: "item"
+            ),
+            "Copy, item"
+        )
+
+        // 7. TextModeView — Touch, Grab, and Release object buttons
+        let objectEntity = "Object 42 · a1b2c3d4…"
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Touch", entity: objectEntity, fallbackEntity: "object"
+            ),
+            "Touch, Object 42 · a1b2c3d4…"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Grab", entity: objectEntity, fallbackEntity: "object"
+            ),
+            "Grab, Object 42 · a1b2c3d4…"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Release", entity: objectEntity, fallbackEntity: "object"
+            ),
+            "Release, Object 42 · a1b2c3d4…"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatEntityActionLabel(
+                action: "Touch", entity: "-", fallbackEntity: "object"
+            ),
+            "Touch, object"
+        )
+    }
+
+    func testAccessibleStatusBannerRolePriorityAndIconMapping() {
+        XCTAssertEqual(AccessibleStatusBannerRole.allCases.count, 3)
+        XCTAssertEqual(AccessibleStatusBannerRole.status.priority, .polite)
+        XCTAssertEqual(AccessibleStatusBannerRole.warning.priority, .assertive)
+        XCTAssertEqual(AccessibleStatusBannerRole.error.priority, .assertive)
+
+        let icons = AccessibleStatusBannerRole.allCases.map(\.iconName)
+        XCTAssertEqual(Set(icons).count, icons.count)
+        XCTAssertTrue(icons.allSatisfy { !$0.isEmpty })
+
+        // Verify live-region queuing semantics align with role priority.
+        let statusPayload = AccessibleControlsDefaults.announcementPayload(
+            "Connected to spatial voice.", priority: AccessibleStatusBannerRole.status.priority
+        )
+        XCTAssertEqual(statusPayload?.priority, .polite)
+        XCTAssertEqual(statusPayload?.queueBehindSpeech, true)
+
+        let warningPayload = AccessibleControlsDefaults.announcementPayload(
+            "Microphone access is off in iOS Settings.", priority: AccessibleStatusBannerRole.warning.priority
+        )
+        XCTAssertEqual(warningPayload?.priority, .assertive)
+        XCTAssertEqual(warningPayload?.queueBehindSpeech, false)
+
+        let errorPayload = AccessibleControlsDefaults.announcementPayload(
+            "Could not play gesture.", priority: AccessibleStatusBannerRole.error.priority
+        )
+        XCTAssertEqual(errorPayload?.priority, .assertive)
+        XCTAssertEqual(errorPayload?.queueBehindSpeech, false)
+    }
+
     func testStatusSemanticsExposesNameAndStateSeparately() {
         let semantics = AccessibleControlsDefaults.statusSemantics(
             label: "Mesh health", state: "Flagged"

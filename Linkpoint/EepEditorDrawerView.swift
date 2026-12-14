@@ -477,7 +477,8 @@ struct EepEditorDrawerView: View {
                             sessionState.draft.saveTarget = target
                         }
                     )
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .frame(maxWidth: .infinity)
+                    .linkpointTouchTarget()
                 }
             }
 
@@ -499,7 +500,7 @@ struct EepEditorDrawerView: View {
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                     }
-                                    .frame(minHeight: 36)
+                                    .linkpointTouchTarget()
                                 }
                                 .buttonStyle(.bordered)
                                 .accessibilityLabel("Apply \(preset.target.label) preset \(preset.name)")
@@ -511,7 +512,7 @@ struct EepEditorDrawerView: View {
                                 } label: {
                                     Image(systemName: "trash")
                                         .linkpointFont(.footnote)
-                                        .frame(minWidth: 32, minHeight: 36)
+                                        .linkpointTouchTarget()
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(theme.scheme.error.color)
