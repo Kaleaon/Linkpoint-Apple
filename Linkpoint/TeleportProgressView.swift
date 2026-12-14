@@ -153,7 +153,7 @@ enum TeleportProgressLogic {
     static func attemptDebugText(for session: TeleportSessionState?) -> String? {
         guard let session else { return nil }
         if session.attemptId > 0 { return "Attempt #\(session.attemptId)" }
-        return "Attempt — unstamped (core)"
+        return "Attempt — unstamped (core)" // linkpoint-copy-opt-out: Debug-only helper gated by #if DEBUG in TeleportProgressView
     }
 }
 
@@ -257,7 +257,9 @@ struct TeleportProgressView: View {
                             .padding(.horizontal, 10)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1)
+                            }
                             .foregroundStyle(colors.textTint.color)
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("Milestone \(milestone.label), \(state)")
@@ -327,16 +329,18 @@ struct TeleportProgressView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("Elapsed time: \(TeleportProgressLogic.elapsedText(from: session.startedAt, to: session.completedAt ?? timeline.date))")
                     }
-                    // Attempt id — debug display only, never a user
-                    // action. Unstamped (0) means the state came from
-                    // the core flow, which carries no epoch until the
-                    // base s236 port lands.
-                    if let attemptText = TeleportProgressLogic.attemptDebugText(for: session) {
-                        Text(attemptText)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel(attemptText)
-                    }
+                    #if DEBUG
+                        // Attempt id — debug display only, never a user
+                        // action. Unstamped (0) means the state came from
+                        // the core flow, which carries no epoch until the
+                        // base s236 port lands.
+                        if let attemptText = TeleportProgressLogic.attemptDebugText(for: session) {
+                            Text(attemptText)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(attemptText)
+                        }
+                    #endif
                     if !isConnected && session.phase == .failed {
                         Text(L10n.Shell.Teleport.notConnectedRetryWillFail.key)
                             .linkpointFont(.footnote)
