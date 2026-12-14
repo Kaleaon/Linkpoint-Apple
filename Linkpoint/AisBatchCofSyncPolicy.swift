@@ -39,7 +39,7 @@
 
 import Foundation
 
-struct AisLinkRequest: Equatable {
+struct AisLinkRequest: Equatable, Sendable {
     var targetId: String
     var assetType: Int = 24 // AT_LINK
     var invType: Int = 18
@@ -47,7 +47,7 @@ struct AisLinkRequest: Equatable {
     var description: String = ""
 }
 
-struct AisParsedLinkEntry: Equatable {
+struct AisParsedLinkEntry: Equatable, Sendable {
     var linkId: String
     var targetId: String?
 }
@@ -189,7 +189,7 @@ enum AisBatchCofSyncPolicy {
 
     // MARK: Fallback / concurrency plans
 
-    enum Transport: Equatable { case ais, udpSequential }
+    enum Transport: Equatable, Sendable { case ais, udpSequential }
 
     /// withFallback: AIS absent, or capability-unavailable 405/501,
     /// routes to strictly sequential UDP. Other statuses surface.
@@ -239,7 +239,7 @@ enum AisBatchCofSyncPolicy {
 
     // MARK: Concurrent folder fetch
 
-    enum FetchPlan: Equatable {
+    enum FetchPlan: Equatable, Sendable {
         case none, outfitOnly, cofOnly, concurrent
     }
 
@@ -330,7 +330,7 @@ enum AisBatchCofSyncPolicy {
         return pending
     }
 
-    enum BatchSlot: Equatable {
+    enum BatchSlot: Equatable, Sendable {
         case created(linkId: String)
         case needsRefresh // empty / null / target / COF id returned
         case invalidUuid(String)
@@ -354,7 +354,7 @@ enum AisBatchCofSyncPolicy {
     /// Batch create error routing: cancellation propagates; a 2xx
     /// AisHttpException means "created, id unknown" -> refresh COF,
     /// not failure; anything else is the first-create error.
-    enum BatchErrorRoute: Equatable {
+    enum BatchErrorRoute: Equatable, Sendable {
         case propagateCancellation, refreshOnly, failure
     }
 

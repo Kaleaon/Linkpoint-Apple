@@ -108,8 +108,6 @@ private struct LocalChatPaneView: View {
     @State private var customChannelText = "0"
     @State private var showingChannelPopover = false
     @State private var lastOutcome: String?
-    @State private var coalescer = ChatAnnouncementCoalescer()
-    @State private var announceTask: Task<Void, Never>?
     @FocusState private var composerFocused: Bool
 
     private var mentionCandidates: [String] {
@@ -129,45 +127,6 @@ private struct LocalChatPaneView: View {
             LocalChatTranscriptView(lines: socialChatStore.localChatEntries)
             Divider()
             composerArea
-        }
-        .onAppear {
-            socialChatStore.markLocalChatRead()
-            // Establish high-water mark so existing scrollback is never
-            // re-announced on mount.
-            _ = coalescer.ingest(socialChatStore.localChatEntries.map(\.accessibleEntry))
-        }
-        .onDisappear {
-            announceTask?.cancel()
-            announceTask = nil
-        }
-        .onChange(of: socialChatStore.localChatEntries.last?.id) { _, _ in
-            socialChatStore.markLocalChatRead()
-            ingestAndScheduleAnnouncement()
-        }
-        .onChange(of: socialChatStore.localChatEntries.count) { _, _ in
-            socialChatStore.markLocalChatRead()
-            ingestAndScheduleAnnouncement()
-        }
-    }
-
-    private func ingestAndScheduleAnnouncement() {
-        let added = coalescer.ingest(socialChatStore.localChatEntries.map(\.accessibleEntry))
-        guard added || coalescer.hasPending else { return }
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
-            LinkpointAccessibilityAnnouncer.announcePolite(immediate)
-            return
-        }
-        let delayMs = coalescer.remainingDelayMs(nowMs: nowMs)
-        guard delayMs > 0 else { return }
-        announceTask?.cancel()
-        announceTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
-            guard !Task.isCancelled else { return }
-            let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            if let text = coalescer.flush(nowMs: flushNowMs, force: true) {
-                LinkpointAccessibilityAnnouncer.announcePolite(text)
-            }
         }
     }
 
@@ -364,9 +323,13 @@ private struct ChannelSelectorSheet: View {
 
 private struct LocalChatTranscriptView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
+
+    @State private var coalescer = ChatAnnouncementCoalescer()
+    @State private var announceTask: Task<Void, Never>?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -378,9 +341,13 @@ private struct LocalChatTranscriptView: View {
                             .padding(14)
                     } else {
                         ForEach(lines) { line in
-                            LocalChatRowView(line: line)
-                                .id(line.id)
-                                .padding(.horizontal, 12)
+                            LocalChatRowView(
+                                line: line,
+                                links: socialChatStore.parseInlineChatLinks(in: line.text),
+                                onTapLink: { span in handleInlineLink(span, for: line) }
+                            )
+                            .id(line.id)
+                            .padding(.horizontal, 12)
                         }
                     }
                 }
@@ -388,11 +355,25 @@ private struct LocalChatTranscriptView: View {
             }
             .accessibilityIdentifier("local_chat_transcript")
             .onAppear {
+                socialChatStore.markLocalChatRead()
+                // Establish high-water mark so existing scrollback is never
+                // re-announced on mount or segment switch.
+                _ = coalescer.ingest(lines.map(\.accessibleEntry))
                 if let last = lines.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
             }
+            .onDisappear {
+                announceTask?.cancel()
+                announceTask = nil
+            }
+            .onChange(of: lines.last?.id) { _, _ in
+                socialChatStore.markLocalChatRead()
+                ingestAndScheduleAnnouncement()
+            }
             .onChange(of: lines.count) { _, _ in
+                socialChatStore.markLocalChatRead()
+                ingestAndScheduleAnnouncement()
                 guard let last = lines.last else { return }
                 AccessibilityMotion.withMotionSafeAnimation(
                     inApp: linkpointReduceMotion,
@@ -403,11 +384,48 @@ private struct LocalChatTranscriptView: View {
             }
         }
     }
+
+    private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
+        guard let route = socialChatStore.tapRouteForInlineLink(span) else { return }
+        switch route {
+        case .slurlConfirmation(let url):
+            _ = lifecycleStore.handleExternalSlurl(url)
+        case .webCaution:
+            _ = socialChatStore.openWebLinkCaution(
+                span: span,
+                senderName: line.fromName.isEmpty ? nil : line.fromName,
+                body: line.text
+            )
+        }
+    }
+
+    private func ingestAndScheduleAnnouncement() {
+        let added = coalescer.ingest(lines.map(\.accessibleEntry))
+        guard added || coalescer.hasPending else { return }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
+            LinkpointAccessibilityAnnouncer.announcePolite(immediate)
+            return
+        }
+        let delayMs = coalescer.remainingDelayMs(nowMs: nowMs)
+        guard delayMs > 0 else { return }
+        announceTask?.cancel()
+        announceTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+            guard !Task.isCancelled else { return }
+            let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            if let text = coalescer.flush(nowMs: flushNowMs, force: true) {
+                LinkpointAccessibilityAnnouncer.announcePolite(text)
+            }
+        }
+    }
 }
 
 private struct LocalChatRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     let line: LocalChatEntry
+    let links: [InlineChatLinkSpan]
+    let onTapLink: (InlineChatLinkSpan) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -462,8 +480,29 @@ private struct LocalChatRowView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
                 }
+
+                if !links.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(links, id: \.utf16Start) { span in
+                            Button {
+                                onTapLink(span)
+                            } label: {
+                                Label(
+                                    span.rawText,
+                                    systemImage: span.kind == .slurl ? "location.fill" : "safari"
+                                )
+                                .linkpointFont(.footnote)
+                                .underline()
+                                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints), alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                }
             }
         }
+        .accessibilityElement(children: .contain)
     }
 
     private var timestampView: some View {

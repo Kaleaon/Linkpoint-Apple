@@ -149,6 +149,14 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             chatScreenSource.contains("ChatAnnouncementCoalescer()"),
             "ChatScreenView.swift must announce new messages through ChatAnnouncementCoalescer"
         )
+        XCTAssertTrue(
+            chatScreenSource.contains("parseInlineChatLinks"),
+            "ChatScreenView.swift must parse inline chat links for local chat rows"
+        )
+        XCTAssertTrue(
+            chatScreenSource.contains("markLocalChatRead()"),
+            "ChatScreenView.swift must clear local chat read state via markLocalChatRead()"
+        )
 
         let fm = FileManager.default
         let root = repoRoot()
