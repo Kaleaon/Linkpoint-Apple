@@ -104,6 +104,7 @@ let package = Package(
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
+                "HelpAndAboutView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",
                 "LanguagePreference.swift",

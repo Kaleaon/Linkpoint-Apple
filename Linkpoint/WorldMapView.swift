@@ -194,6 +194,21 @@ struct WorldMapView: View {
     var body: some View {
         VStack(spacing: 0) {
             controlsBar
+            AccessibleDirectionalPanBar(
+                accessibilityIdPrefix: "world_map_pan",
+                resetTitle: "Center",
+                resetSystemImage: "location.fill",
+                resetAccessibilityLabel: "Center map on current region",
+                onPan: { direction in
+                    panWorldMap(direction)
+                },
+                onReset: {
+                    navigation.centerWorldMapOnCurrentRegion()
+                    return centeredRegionAnnouncement()
+                }
+            )
+            .padding(.horizontal)
+            .padding(.vertical, 4)
             mapCanvas
             if let selected = navigation.selectedMapTap {
                 selectedRegionCard(selected)
@@ -350,8 +365,66 @@ struct WorldMapView: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(worldMapAccessibilitySummary)
+            .accessibilityAction(named: "Pan North") {
+                LinkpointAccessibilityAnnouncer.announcePolite(panWorldMap(.north))
+            }
+            .accessibilityAction(named: "Pan South") {
+                LinkpointAccessibilityAnnouncer.announcePolite(panWorldMap(.south))
+            }
+            .accessibilityAction(named: "Pan East") {
+                LinkpointAccessibilityAnnouncer.announcePolite(panWorldMap(.east))
+            }
+            .accessibilityAction(named: "Pan West") {
+                LinkpointAccessibilityAnnouncer.announcePolite(panWorldMap(.west))
+            }
+            .accessibilityAction(named: "Center on current region") {
+                navigation.centerWorldMapOnCurrentRegion()
+                LinkpointAccessibilityAnnouncer.announcePolite(centeredRegionAnnouncement())
+            }
+            .accessibilityAction(named: "Inspect centered region") {
+                navigation.handleWorldMapTap(
+                    tapX: width / 2,
+                    tapY: height / 2,
+                    width: width,
+                    height: height
+                )
+                LinkpointAccessibilityAnnouncer.announcePolite(selectedRegionAnnouncement())
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func panWorldMap(_ direction: AccessiblePanDirection) -> String {
+        let next = AccessibleControlsDefaults.worldMapPanViewport(
+            navigation.worldMapViewport,
+            direction: direction
+        )
+        navigation.worldMapViewport = next
+        let gx = Int(floor(next.centerGridX))
+        let gy = Int(floor(next.centerGridY))
+        if let name = navigation.mapBlocks["\(gx),\(gy)"]?.name, !name.isEmpty {
+            return "Panned \(direction.defaultTitle.lowercased()) to \(name), grid \(gx), \(gy)"
+        }
+        return "Panned \(direction.defaultTitle.lowercased()) to grid \(gx), \(gy)"
+    }
+
+    private func centeredRegionAnnouncement() -> String {
+        if let region = teleportStore.minimapSnapshot?.regionName, !region.isEmpty {
+            return "Centered map on \(region)"
+        }
+        return "Centered map on current region"
+    }
+
+    private func selectedRegionAnnouncement() -> String {
+        guard let tap = navigation.selectedMapTap else {
+            return "No region selected"
+        }
+        switch tap {
+        case .onlineRegion(_, _, let localX, let localY, let name, _, _):
+            return "Selected \(name) at \(Int(localX)), \(Int(localY))"
+        case .offlineWater(let gx, let gy):
+            return "Selected offline water at grid \(gx), \(gy)"
+        }
     }
 
     @ViewBuilder

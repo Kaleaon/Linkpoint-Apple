@@ -122,14 +122,34 @@ public enum WearableResolutionPolicy {
 
     // Flattened loaded inventory; order = first-match order.
     public struct Inventory: Equatable {
-        public var items: [Item]
+        public var items: [Item] {
+            didSet {
+                itemsById = Self.buildIndex(for: items)
+            }
+        }
+
+        private var itemsById: [UUID: Item]
 
         public init(items: [Item] = []) {
             self.items = items
+            itemsById = Self.buildIndex(for: items)
+        }
+
+        public static func == (lhs: Inventory, rhs: Inventory) -> Bool {
+            lhs.items == rhs.items
+        }
+
+        private static func buildIndex(for items: [Item]) -> [UUID: Item] {
+            var index: [UUID: Item] = [:]
+            index.reserveCapacity(items.count)
+            for item in items where index[item.id] == nil {
+                index[item.id] = item
+            }
+            return index
         }
 
         public func findItem(_ id: UUID) -> Item? {
-            items.first { $0.id == id }
+            itemsById[id]
         }
 
         // Follow AT_LINK chain while target loaded; cycle-safe
