@@ -185,10 +185,6 @@
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "VoiceOver live-region focus announcer across docked panels"
     },
-    "Linkpoint/LocalChatView.swift": {
-      "owner_wave": "wave-2-social-chat",
-      "dependency": "Standalone local chat view superseded in primary shell by DockedPanelHostViews (PR #120)"
-    },
     "Linkpoint/LocalSimulatorAutoStartPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "dependency": "Passwordless local simulator auto-start lifecycle host (cycle 543)"
