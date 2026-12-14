@@ -58,14 +58,14 @@ struct SoundSettingsView: View {
             Section("Master audio") {
                 AccessibleSwitchRow(title: "Mute all audio", isOn: Binding(
                     get: { voiceStore.soundAudioSettings.mainMuted },
-                    set: { voiceStore.setMasterMuted($0) }
+                    set: { voiceStore.setMainMuted($0) }
                 ))
 
                 AccessibleLabeledSlider(
                     label: "Master volume",
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.mainVolume },
-                        set: { voiceStore.setMasterVolume($0) }
+                        set: { voiceStore.setMainVolume($0) }
                     ),
                     range: 0.0 ... 1.0,
                     step: 0.05,

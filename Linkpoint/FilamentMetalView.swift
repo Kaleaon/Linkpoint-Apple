@@ -65,7 +65,11 @@ import SwiftUI
         }
 
         deinit {
-            teardown()
+            // teardown() is @MainActor (UIView lifecycle); deinit is
+            // nonisolated. dismantleUIView tears down first in the
+            // normal path, so this is the backstop for a view released
+            // on the main actor without dismantling.
+            MainActor.assumeIsolated { teardown() }
         }
 
         /// Initializes the Filament 1.81 Metal engine for `requestedBackend` with
@@ -373,7 +377,7 @@ import SwiftUI
 
             // Submit frame to Filament Metal backend.
             let vsyncNs = UInt64(max(timestamp, 0) * 1_000_000_000.0)
-            _ = engineBridge.renderFrame(with: swapChain, vsyncTimeNs: vsyncNs)
+            _ = engineBridge.renderFrame(withSwapChain: swapChain, vsyncTimeNs: vsyncNs)
 
             // Push live LOD & diagnostics snapshots to RenderingSettingsStore at ~1 Hz (D1 rule).
             if timestamp - lastUiStatsPushTime >= 1.0 || lastUiStatsPushTime == 0 {
