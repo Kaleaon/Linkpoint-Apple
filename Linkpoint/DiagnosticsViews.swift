@@ -141,7 +141,11 @@ struct BugReportsView: View {
                                             .frame(maxWidth: .infinity, minHeight: 44)
                                     }
                                     .buttonStyle(.bordered)
-                                    .accessibilityLabel("Inspect crash details for \(report.title)")
+                                    .linkpointEntityActionLabel(
+                                        action: L10n.Shell.Common.details.localized(in: locale),
+                                        entity: report.title,
+                                        fallbackEntity: "crash report"
+                                    )
                                     .accessibilityIdentifier("login_review_crash_button")
                                 }
                                 Button(role: .destructive) {
