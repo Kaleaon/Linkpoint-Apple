@@ -156,6 +156,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -171,11 +172,13 @@ final class CommerceInventoryStore {
     init(
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
         aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
-        uploadTransport: (any CapabilityHTTPTransport)? = nil
+        uploadTransport: (any CapabilityHTTPTransport)? = nil,
+        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient()
     ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
+        self.uploadClient = uploadClient
     }
 
     /// Active grid `EndpointSecurityPolicy` enforced on capability URLs and
@@ -297,6 +300,23 @@ final class CommerceInventoryStore {
         return url
     }
 
+    /// Bulk inventory transport mode derived from `inventoryApiV3CapUrl`:
+    /// `.ais` when the region advertises a non-blank `InventoryAPIv3` capability,
+    /// otherwise `.udpFallback` (which paces mutations with the 50 ms UDP throttle).
+    var bulkInventoryTransport: InventoryMultiSelectBulkPolicy.Transport {
+        guard let url = inventoryApiV3CapUrl,
+              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .udpFallback
+        }
+        return .ais
+    }
+
+    /// True when the outbound inventory share hook is wired and bulk/outbound Share
+    /// can dispatch. Stays `false` until `linkpoint-base` exports the share verb.
+    var supportsInventoryShare: Bool {
+        onShareInventoryTarget != nil
+    }
+
     /// The `UpdateAgentInventory` capability URL for in-place shape updates.
     var updateAgentInventoryCapUrl: String? {
         guard let url = capabilities[BodyShapeEditorPolicy.updateAgentInventoryCap], !url.isEmpty else {
@@ -345,6 +365,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRemoveInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRemoveInventoryItem: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onPurgeInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
+    @ObservationIgnored var onShareInventoryTarget: ((InventoryTarget, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onAttachInventoryItem: ((UUID, Int, Bool, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRezInventoryItem: ((UUID, Float, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onSetGestureActive: ((UUID, Bool, @escaping (Error?) -> Void) -> Void)?
@@ -363,6 +384,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onMoveGrabbedObject: ((Int64, [Float], [Float], Int64) -> Bool)?
     @ObservationIgnored var onReleaseGrab: ((Int64) -> Void)?
     @ObservationIgnored var onSitOnGround: (() -> Void)?
+    @ObservationIgnored var onSitOnObject: ((UUID?, Int64) -> Bool)?
     @ObservationIgnored var onStandUp: (() -> Void)?
     @ObservationIgnored var onQueueTeleportPrompt: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onTeleportToLandmark: ((String, String) -> Bool)?
@@ -456,6 +478,10 @@ final class CommerceInventoryStore {
 
     func applyCapabilities(_ caps: [String: String]) {
         capabilities = endpointSecurityPolicy.filterCapabilityUrls(caps)
+    }
+
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
     }
 
     // MARK: - L$ Payments
@@ -691,6 +717,11 @@ final class CommerceInventoryStore {
 
     func sitOnGround() {
         onSitOnGround?()
+    }
+
+    @discardableResult
+    func sitOnObject(objectId: UUID?, localId: Int64) -> Bool {
+        onSitOnObject?(objectId, localId) ?? false
     }
 
     func standUp() {
@@ -1446,6 +1477,81 @@ final class CommerceInventoryStore {
         handler(folderId, completion)
     }
 
+    /// Dispatches an outbound inventory share (folder or item) to `recipientId`
+    /// when `onShareInventoryTarget` is wired on an active session.
+    func shareInventoryTarget(
+        _ target: InventoryTarget,
+        recipientId: UUID,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard hasActiveSession, let handler = onShareInventoryTarget else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        handler(target, recipientId, completion)
+    }
+
+    /// Derives `InventoryBulkTargetFacts` for the given targets using the current
+    /// snapshot, worn wearables, COF attachments, and item permission masks.
+    func bulkTargetFacts(for targets: [InventoryTarget]) -> [InventoryBulkTargetFacts] {
+        Self.deriveBulkTargetFacts(
+            snapshot: inventorySnapshot,
+            targets: targets,
+            worn: wearablesController.wornSorted
+        )
+    }
+
+    /// Pure derivation of `InventoryBulkTargetFacts` from a snapshot, target list,
+    /// and worn wearable list using `InventoryWearableActionSpec.evaluate` and
+    /// `InventoryItemInfo` permission helpers (`isLink`, `canOwnerTransfer`, `canOwnerCopy`).
+    nonisolated static func deriveBulkTargetFacts(
+        snapshot: InventorySnapshot,
+        targets: [InventoryTarget],
+        worn: [WearableResolutionPolicy.Worn]
+    ) -> [InventoryBulkTargetFacts] {
+        var wornWearableIds = Set<UUID>()
+        var attachedIds = Set<UUID>()
+        var mandatoryBodyPartIds = Set<UUID>()
+        var transferableItemIds = Set<UUID>()
+        var noCopyItemIds = Set<UUID>()
+
+        for target in targets {
+            guard case .item(let item) = target else { continue }
+            let spec = InventoryWearableActionSpec.evaluate(
+                item: item,
+                snapshot: snapshot,
+                worn: worn
+            )
+            if spec.isWearable && (spec.isCurrentlyWorn || spec.isInCurrentOutfit) {
+                wornWearableIds.insert(item.id)
+            }
+            if spec.isAttachment && (spec.isInCurrentOutfit || spec.isCurrentlyWorn) {
+                attachedIds.insert(item.id)
+            }
+            if spec.isMandatoryBodyPart {
+                mandatoryBodyPartIds.insert(item.id)
+            }
+            if !item.isLink && item.canOwnerTransfer {
+                transferableItemIds.insert(item.id)
+            }
+            if !item.isLink && !item.canOwnerCopy {
+                noCopyItemIds.insert(item.id)
+            }
+        }
+
+        return targets.map { target in
+            InventoryMultiSelectBulkPolicy.facts(
+                snapshot: snapshot,
+                target: target,
+                wornWearableIds: wornWearableIds,
+                attachedIds: attachedIds,
+                mandatoryBodyPartIds: mandatoryBodyPartIds,
+                transferableItemIds: transferableItemIds,
+                noCopyItemIds: noCopyItemIds
+            )
+        }
+    }
+
     func attachInventoryItem(
         itemId: UUID,
         attachPoint: Int = 0,
@@ -1561,9 +1667,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -1623,9 +1735,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -1731,6 +1849,46 @@ final class CommerceInventoryStore {
         return completion.assetId
     }
 
+    /// Policy-enforced two-step `NewFileAgentInventory` upload routed through
+    /// `uploadClient` (`NewFileAgentInventoryClient`).
+    func uploadNewFileAgentInventory(
+        name: String,
+        description: String,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        targetFolderId: UUID? = nil,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        bytes: Data = Data(),
+        urlSession: URLSession? = nil
+    ) async throws -> UUID {
+        guard hasActiveSession else {
+            throw AssetUploadBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw AssetUploadBridgeError.noUploadCapability
+        }
+        let folderId = targetFolderId ?? inventorySnapshot.rootId
+            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        let quoteRequest = NewFileAgentInventoryQuoteRequest(
+            folderId: folderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask
+        )
+        let client = urlSession.map { NewFileAgentInventoryClient(urlSession: $0) } ?? uploadClient
+        let confirm = try await client.upload(
+            capabilityUrl: capUrl,
+            request: quoteRequest,
+            bytes: bytes,
+            endpointPolicy: endpointSecurityPolicy
+        )
+        return confirm.assetId
+    }
+
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
 
     /// Step 1 of Phototools snapshot upload: requests a fee quote and one-time
@@ -1765,9 +1923,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -1806,9 +1970,15 @@ final class CommerceInventoryStore {
 
         let (data, response): (Data, URLResponse)
         if let urlSession {
-            (data, response) = try await urlSession.data(for: httpRequest)
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         } else {
-            (data, response) = try await capabilityHttpSessionHolder.data(for: httpRequest)
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
@@ -2743,7 +2913,10 @@ extension CommerceInventoryStore: WearablesTransport {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             return (data, status)
         }
-        let (data, response) = try await capabilityHttpSessionHolder.data(for: request)
+        let (data, response) = try await capabilityHttpSessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return (data, status)
     }

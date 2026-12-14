@@ -150,6 +150,7 @@
 		C467467467467460 /* GltfPbrShadowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467461 /* GltfPbrShadowPolicy.swift */; };
 		C468468468468460 /* ShellChromePanelPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468461 /* ShellChromePanelPolicy.swift */; };
 		C469469469469460 /* EndpointSecurityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C469469469469461 /* EndpointSecurityPolicy.swift */; };
+		C57341FF201B4F5FB00F0001 /* NewFileAgentInventoryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57341FF201B4F5FB00F0002 /* NewFileAgentInventoryClient.swift */; };
 		C470470470470460 /* SystemDialogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470470461 /* SystemDialogPolicy.swift */; };
 		C471471471471460 /* StagedMaterialPreloadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471461 /* StagedMaterialPreloadPolicy.swift */; };
 		C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473461 /* InventoryTabsSharingPolicy.swift */; };
@@ -352,6 +353,7 @@
 		C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467463 /* GltfPbrShadowPolicyTests.swift */; };
 		C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468463 /* ShellChromePanelPolicyTests.swift */; };
 		C469469469469462 /* EndpointSecurityPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C469469469469463 /* EndpointSecurityPolicyTests.swift */; };
+		C57341FF201B4F5FB00F0003 /* CapabilityGatewaysAndUploadsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57341FF201B4F5FB00F0004 /* CapabilityGatewaysAndUploadsTests.swift */; };
 		C470470470470462 /* SystemDialogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470470463 /* SystemDialogPolicyTests.swift */; };
 		C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */; };
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
@@ -409,6 +411,7 @@
 		C552552552552460 /* PlanetHoldPadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C552552552552461 /* PlanetHoldPadPolicy.swift */; };
 		C553553553553460 /* HeadTrackedSpatialAudioPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */; };
 		C554554554554460 /* LitShaderContractPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C554554554554461 /* LitShaderContractPolicy.swift */; };
+		C560560560560460 /* WorldViewportActionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C560560560560461 /* WorldViewportActionCoordinator.swift */; };
 		C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557461 /* FilamentHandleLifecyclePolicy.swift */; };
 		C558558558558460 /* RenderPipelineHygienePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C558558558558461 /* RenderPipelineHygienePolicy.swift */; };
 		C559559559559460 /* BinauralHrtfMixerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C559559559559461 /* BinauralHrtfMixerPolicy.swift */; };
@@ -477,6 +480,7 @@
 		C552552552552462 /* PlanetHoldPadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C552552552552463 /* PlanetHoldPadPolicyTests.swift */; };
 		C553553553553462 /* HeadTrackedSpatialAudioPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */; };
 		C554554554554462 /* LitShaderContractPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C554554554554463 /* LitShaderContractPolicyTests.swift */; };
+		C560560560560464 /* WorldViewportActionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C560560560560465 /* WorldViewportActionCoordinatorTests.swift */; };
 		C557557557557462 /* FilamentHandleLifecyclePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */; };
 		C558558558558462 /* RenderPipelineHygienePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C558558558558463 /* RenderPipelineHygienePolicyTests.swift */; };
 		C559559559559462 /* BinauralHrtfMixerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */; };
@@ -895,6 +899,7 @@
 		C467467467467461 /* GltfPbrShadowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicy.swift; sourceTree = "<group>"; };
 		C468468468468461 /* ShellChromePanelPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicy.swift; sourceTree = "<group>"; };
 		C469469469469461 /* EndpointSecurityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityPolicy.swift; sourceTree = "<group>"; };
+		C57341FF201B4F5FB00F0002 /* NewFileAgentInventoryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewFileAgentInventoryClient.swift; sourceTree = "<group>"; };
 		C470470470470461 /* SystemDialogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDialogPolicy.swift; sourceTree = "<group>"; };
 		C471471471471461 /* StagedMaterialPreloadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicy.swift; sourceTree = "<group>"; };
 		C473473473473461 /* InventoryTabsSharingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicy.swift; sourceTree = "<group>"; };
@@ -1097,6 +1102,7 @@
 		C467467467467463 /* GltfPbrShadowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicyTests.swift; sourceTree = "<group>"; };
 		C468468468468463 /* ShellChromePanelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicyTests.swift; sourceTree = "<group>"; };
 		C469469469469463 /* EndpointSecurityPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityPolicyTests.swift; sourceTree = "<group>"; };
+		C57341FF201B4F5FB00F0004 /* CapabilityGatewaysAndUploadsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityGatewaysAndUploadsTests.swift; sourceTree = "<group>"; };
 		C470470470470463 /* SystemDialogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDialogPolicyTests.swift; sourceTree = "<group>"; };
 		C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicyTests.swift; sourceTree = "<group>"; };
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
@@ -1154,6 +1160,7 @@
 		C552552552552461 /* PlanetHoldPadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetHoldPadPolicy.swift; sourceTree = "<group>"; };
 		C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadTrackedSpatialAudioPolicy.swift; sourceTree = "<group>"; };
 		C554554554554461 /* LitShaderContractPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitShaderContractPolicy.swift; sourceTree = "<group>"; };
+		C560560560560461 /* WorldViewportActionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportActionCoordinator.swift; sourceTree = "<group>"; };
 		C557557557557461 /* FilamentHandleLifecyclePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicy.swift; sourceTree = "<group>"; };
 		C558558558558461 /* RenderPipelineHygienePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderPipelineHygienePolicy.swift; sourceTree = "<group>"; };
 		C559559559559461 /* BinauralHrtfMixerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinauralHrtfMixerPolicy.swift; sourceTree = "<group>"; };
@@ -1222,6 +1229,7 @@
 		C552552552552463 /* PlanetHoldPadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetHoldPadPolicyTests.swift; sourceTree = "<group>"; };
 		C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadTrackedSpatialAudioPolicyTests.swift; sourceTree = "<group>"; };
 		C554554554554463 /* LitShaderContractPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitShaderContractPolicyTests.swift; sourceTree = "<group>"; };
+		C560560560560465 /* WorldViewportActionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportActionCoordinatorTests.swift; sourceTree = "<group>"; };
 		C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicyTests.swift; sourceTree = "<group>"; };
 		C558558558558463 /* RenderPipelineHygienePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderPipelineHygienePolicyTests.swift; sourceTree = "<group>"; };
 		C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinauralHrtfMixerPolicyTests.swift; sourceTree = "<group>"; };
@@ -1646,6 +1654,7 @@
 				C467467467467461 /* GltfPbrShadowPolicy.swift */,
 				C468468468468461 /* ShellChromePanelPolicy.swift */,
 				C469469469469461 /* EndpointSecurityPolicy.swift */,
+				C57341FF201B4F5FB00F0002 /* NewFileAgentInventoryClient.swift */,
 				C470470470470461 /* SystemDialogPolicy.swift */,
 				C471471471471461 /* StagedMaterialPreloadPolicy.swift */,
 				C473473473473461 /* InventoryTabsSharingPolicy.swift */,
@@ -1706,6 +1715,7 @@
 				C552552552552461 /* PlanetHoldPadPolicy.swift */,
 				C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */,
 				C554554554554461 /* LitShaderContractPolicy.swift */,
+				C560560560560461 /* WorldViewportActionCoordinator.swift */,
 				C557557557557461 /* FilamentHandleLifecyclePolicy.swift */,
 				C558558558558461 /* RenderPipelineHygienePolicy.swift */,
 				C559559559559461 /* BinauralHrtfMixerPolicy.swift */,
@@ -2072,6 +2082,7 @@
 				C467467467467463 /* GltfPbrShadowPolicyTests.swift */,
 				C468468468468463 /* ShellChromePanelPolicyTests.swift */,
 				C469469469469463 /* EndpointSecurityPolicyTests.swift */,
+				C57341FF201B4F5FB00F0004 /* CapabilityGatewaysAndUploadsTests.swift */,
 				C470470470470463 /* SystemDialogPolicyTests.swift */,
 				C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */,
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
@@ -2131,6 +2142,7 @@
 				C552552552552463 /* PlanetHoldPadPolicyTests.swift */,
 				C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */,
 				C554554554554463 /* LitShaderContractPolicyTests.swift */,
+				C560560560560465 /* WorldViewportActionCoordinatorTests.swift */,
 				C557557557557463 /* FilamentHandleLifecyclePolicyTests.swift */,
 				C558558558558463 /* RenderPipelineHygienePolicyTests.swift */,
 				C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */,
@@ -2492,6 +2504,7 @@
 				C467467467467460 /* GltfPbrShadowPolicy.swift in Sources */,
 				C468468468468460 /* ShellChromePanelPolicy.swift in Sources */,
 				C469469469469460 /* EndpointSecurityPolicy.swift in Sources */,
+				C57341FF201B4F5FB00F0001 /* NewFileAgentInventoryClient.swift in Sources */,
 				C470470470470460 /* SystemDialogPolicy.swift in Sources */,
 				C471471471471460 /* StagedMaterialPreloadPolicy.swift in Sources */,
 				C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */,
@@ -2552,6 +2565,7 @@
 				C552552552552460 /* PlanetHoldPadPolicy.swift in Sources */,
 				C553553553553460 /* HeadTrackedSpatialAudioPolicy.swift in Sources */,
 				C554554554554460 /* LitShaderContractPolicy.swift in Sources */,
+				C560560560560460 /* WorldViewportActionCoordinator.swift in Sources */,
 				C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */,
 				C558558558558460 /* RenderPipelineHygienePolicy.swift in Sources */,
 				C559559559559460 /* BinauralHrtfMixerPolicy.swift in Sources */,
@@ -2897,6 +2911,7 @@
 				C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */,
 				C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */,
 				C469469469469462 /* EndpointSecurityPolicyTests.swift in Sources */,
+				C57341FF201B4F5FB00F0003 /* CapabilityGatewaysAndUploadsTests.swift in Sources */,
 				C470470470470462 /* SystemDialogPolicyTests.swift in Sources */,
 				C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */,
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
@@ -2956,6 +2971,7 @@
 				C552552552552462 /* PlanetHoldPadPolicyTests.swift in Sources */,
 				C553553553553462 /* HeadTrackedSpatialAudioPolicyTests.swift in Sources */,
 				C554554554554462 /* LitShaderContractPolicyTests.swift in Sources */,
+				C560560560560464 /* WorldViewportActionCoordinatorTests.swift in Sources */,
 				C557557557557462 /* FilamentHandleLifecyclePolicyTests.swift in Sources */,
 				C558558558558462 /* RenderPipelineHygienePolicyTests.swift in Sources */,
 				C559559559559462 /* BinauralHrtfMixerPolicyTests.swift in Sources */,

@@ -49,6 +49,31 @@ struct DisconnectedSession: Equatable {
     let needsPassword: Bool
     let needsMfa: Bool
     let errorMessage: String?
+    let isAutoReconnecting: Bool
+    let reconnectingStatusText: String?
+    let reconnectingAttempt: Int
+
+    init(
+        session: ConnectedSession,
+        reasonKey: String?,
+        isReconnecting: Bool,
+        needsPassword: Bool,
+        needsMfa: Bool,
+        errorMessage: String?,
+        isAutoReconnecting: Bool = false,
+        reconnectingStatusText: String? = nil,
+        reconnectingAttempt: Int = 0
+    ) {
+        self.session = session
+        self.reasonKey = reasonKey
+        self.isReconnecting = isReconnecting
+        self.needsPassword = needsPassword
+        self.needsMfa = needsMfa
+        self.errorMessage = errorMessage
+        self.isAutoReconnecting = isAutoReconnecting
+        self.reconnectingStatusText = reconnectingStatusText
+        self.reconnectingAttempt = reconnectingAttempt
+    }
 }
 
 /// What the connected screen needs from a LoginResult.
@@ -225,10 +250,12 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
     case invalidUploaderURL
     case invalidCapabilityUrl
     case invalidUploaderUrl
+    case blockedBySecurityPolicy(String)
     case invalidPayload(String)
     case httpStatus(Int)
     case malformedResponse(String)
     case serverError(String)
+    case networkFailure(String)
     case transportError(String)
     case unsupportedRawEncoding(String)
     case invalidImagePayload
@@ -250,6 +277,8 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
             return "The upload capability URL is invalid or uses an untrusted scheme."
         case .invalidUploaderUrl:
             return "The server returned an invalid or untrusted uploader URL."
+        case .blockedBySecurityPolicy(let reason):
+            return "Asset upload blocked by endpoint security policy: \(reason)"
         case .invalidPayload(let reason):
             return reason
         case .httpStatus(let code):
@@ -258,6 +287,8 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
             return detail.isEmpty ? "The region returned an unexpected upload response." : detail
         case .serverError(let message):
             return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .networkFailure(let message):
+            return "Asset upload network error: \(message)"
         case .transportError(let detail):
             return "Upload network request failed: \(detail)"
         case .unsupportedRawEncoding(let message):
@@ -730,6 +761,19 @@ final class SessionLifecycleStore {
         isAutoReconnecting = active
         reconnectingStatusText = statusText
         reconnectingAttempt = attempt
+        if case .disconnected(let current) = state {
+            state = .disconnected(DisconnectedSession(
+                session: current.session,
+                reasonKey: current.reasonKey,
+                isReconnecting: active ? current.isReconnecting : false,
+                needsPassword: current.needsPassword,
+                needsMfa: current.needsMfa,
+                errorMessage: current.errorMessage,
+                isAutoReconnecting: active,
+                reconnectingStatusText: active ? statusText : nil,
+                reconnectingAttempt: active ? attempt : 0
+            ))
+        }
     }
 
     // MARK: - SLurl Deep Links
