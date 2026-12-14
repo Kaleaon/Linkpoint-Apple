@@ -269,6 +269,8 @@ struct WorldViewportView: View {
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+    @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
 
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: () -> Void = {}
@@ -334,12 +336,15 @@ struct WorldViewportView: View {
         .onAppear {
             cockpit.aoEnabled = clientAoAdapter.runtime.enabled
             cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
+            onWorldZenModeChanged?(cockpit.zenMode)
             onZenModeChanged?(cockpit.zenMode)
         }
         .onDisappear {
+            onWorldZenModeChanged?(false)
             onZenModeChanged?(false)
         }
         .onChange(of: cockpit.zenMode) { _, isZen in
+            onWorldZenModeChanged?(isZen)
             onZenModeChanged?(isZen)
         }
     }
@@ -395,7 +400,13 @@ struct WorldViewportView: View {
                             aoAdapter: clientAoAdapter,
                             isPickOpen: false,
                             bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar,
-                            onSelectToolItem: onSelectToolItem,
+                            onSelectToolItem: { item in
+                                if item == .search {
+                                    cockpit.closeTool()
+                                    openWorldAreaSearch?()
+                                }
+                                onSelectToolItem(item)
+                            },
                             onCycleCameraMode: {
                                 cameraPose = .default
                             },

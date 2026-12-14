@@ -746,7 +746,23 @@ struct DockedSessionHost: View {
                 packKey: layoutPackKey,
                 viewport: LpViewport(widthPx: 390, heightPx: 844)
             ),
-            panelBuilders: Self.panelBuilders(session: session),
+            panelBuilders: Self.panelBuilders(
+                session: session,
+                onOpenGraphicsSettings: { ref.window?.raisePanel("settings") },
+                onOpenVoiceControls: { ref.window?.raisePanel("voice") },
+                onOpenAreaSearch: {
+                    let route = SplitCockpitHeaderPolicy.areaSearchRoute(
+                        cockpitDocked: true,
+                        hasPaneOpener: ref.window != nil
+                    )
+                    switch route {
+                    case .dockedPane:
+                        ref.window?.raisePanel("area_search")
+                    case .moreDestination:
+                        ref.window?.raisePanel("area_search")
+                    }
+                }
+            ),
             onStateChange: {
                 DockedSessionWindow.saveLayoutState($0)
             },
@@ -812,10 +828,22 @@ struct DockedSessionHost: View {
     /// (D-O2-9 carried). Each builder reads its scoped `@Observable`
     /// domain stores (or `@EnvironmentObject` stores) from the
     /// SwiftUI environment injected by `LinkpointApp`.
-    static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
+    static func panelBuilders(
+        session: ConnectedSession,
+        onOpenGraphicsSettings: @escaping () -> Void = {},
+        onOpenVoiceControls: (() -> Void)? = nil,
+        onOpenAreaSearch: (() -> Void)? = nil
+    ) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(FilamentWorldViewportView().linkpointScreenSurface())
+                AnyView(
+                    KeyedWorldViewportHost(
+                        onOpenGraphicsSettings: onOpenGraphicsSettings,
+                        onOpenVoiceControls: onOpenVoiceControls,
+                        onOpenAreaSearch: onOpenAreaSearch
+                    )
+                    .linkpointScreenSurface()
+                )
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -926,14 +954,29 @@ struct DockedSessionHost: View {
     }
 }
 
-/// Wrapper that keys `WorldViewportView` by `renderingSettingsStore.renderBackend`
+/// Wrapper that keys `WorldViewportHostView` by `renderingSettingsStore.renderBackend`
 /// inside static panel-builder closures (`DockedSessionHost`).
 private struct KeyedWorldViewportHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    var onOpenGraphicsSettings: () -> Void = {}
+    var onOpenVoiceControls: (() -> Void)?
+    var onOpenAreaSearch: (() -> Void)?
 
     var body: some View {
-        WorldViewportView()
+        #if canImport(UIKit)
+            WorldViewportHostView(
+                onOpenGraphicsSettings: onOpenGraphicsSettings,
+                onOpenVoiceControls: onOpenVoiceControls,
+                onOpenAreaSearch: onOpenAreaSearch
+            )
             .id(renderingSettingsStore.renderBackend)
+        #else
+            WorldViewportView(
+                onOpenGraphicsSettings: onOpenGraphicsSettings,
+                onOpenVoiceControls: onOpenVoiceControls ?? {}
+            )
+            .id(renderingSettingsStore.renderBackend)
+        #endif
     }
 }
 
