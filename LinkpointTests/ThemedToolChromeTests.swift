@@ -408,6 +408,87 @@ final class ThemedToolChromeTests: XCTestCase {
         XCTAssertEqual(AdaptiveSplitCockpitGeometry.collapseTestTag, "split_cockpit_collapse")
         XCTAssertEqual(AdaptiveSplitCockpitGeometry.collapseContentDescription, "Collapse side cockpit")
         XCTAssertEqual(AdaptiveSplitCockpitGeometry.wideLayoutMinWidth, 840)
+        XCTAssertGreaterThanOrEqual(AdaptiveSplitCockpitGeometry.minTouchTarget, 44)
+    }
+
+    func testSplitCockpitPaneWidthClamping() {
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.paneWidth(for: 0), 0)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.paneWidth(for: -100), 0)
+
+        // At 840 pt (36% = 302.4), clamps up to 320 pt while leaving 520 pt (> 50%) for 3D world.
+        let atThreshold = AdaptiveSplitCockpitGeometry.paneWidth(for: 840)
+        XCTAssertEqual(atThreshold, 320, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(840 - atThreshold, 420)
+
+        // At 1024 pt (36% = 368.64), stays within [320, 420].
+        let at1024 = AdaptiveSplitCockpitGeometry.paneWidth(for: 1024)
+        XCTAssertEqual(at1024, 1024 * 0.36, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(at1024, AdaptiveSplitCockpitGeometry.minPaneWidth)
+        XCTAssertLessThanOrEqual(at1024, AdaptiveSplitCockpitGeometry.maxPaneWidth)
+        XCTAssertGreaterThanOrEqual(1024 - at1024, 512)
+
+        // At 1194 pt and 1366 pt, clamps down to 420 pt max.
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.paneWidth(for: 1194), 420, accuracy: 0.01)
+        XCTAssertEqual(AdaptiveSplitCockpitGeometry.paneWidth(for: 1366), 420, accuracy: 0.01)
+
+        // Even below 640 pt, never exceeds half of available width.
+        let at500 = AdaptiveSplitCockpitGeometry.paneWidth(for: 500)
+        XCTAssertLessThanOrEqual(at500, 250)
+    }
+
+    func testSplitCockpitStateTransitions() {
+        var state = AdaptiveSplitCockpitState()
+        XCTAssertEqual(state.selectedPane, .chat)
+        XCTAssertEqual(state.visitedPanes, [.chat])
+        XCTAssertTrue(state.isEnabled)
+        XCTAssertTrue(state.isSplitVisible(isWorldTab: true, isZen: false, width: 1024))
+        XCTAssertFalse(state.showsExpandControl(isWorldTab: true, isZen: false, width: 1024))
+
+        // Lazy visited-pane accumulation across all five tabs.
+        state.selectPane(.radar)
+        XCTAssertEqual(state.selectedPane, .radar)
+        XCTAssertEqual(state.visitedPanes, [.chat, .radar])
+
+        state.selectPane(.search)
+        state.selectPane(.outfits)
+        state.selectPane(.voice)
+        XCTAssertEqual(state.selectedPane, .voice)
+        XCTAssertEqual(state.visitedPanes, Set(SplitCockpitPane.allCases))
+
+        // Collapse hides split pane and shows expand control while preserving selection & visited panes.
+        state.collapse()
+        XCTAssertFalse(state.isEnabled)
+        XCTAssertEqual(state.selectedPane, .voice)
+        XCTAssertEqual(state.visitedPanes, Set(SplitCockpitPane.allCases))
+        XCTAssertFalse(state.isSplitVisible(isWorldTab: true, isZen: false, width: 1024))
+        XCTAssertTrue(state.showsExpandControl(isWorldTab: true, isZen: false, width: 1024))
+
+        // Zen mode hides both split pane and expand control; leaving Zen restores collapsed state.
+        XCTAssertFalse(state.isSplitVisible(isWorldTab: true, isZen: true, width: 1024))
+        XCTAssertFalse(state.showsExpandControl(isWorldTab: true, isZen: true, width: 1024))
+        XCTAssertTrue(state.showsExpandControl(isWorldTab: true, isZen: false, width: 1024))
+
+        // Expanding restores split pane on the last selected pane.
+        state.expand()
+        XCTAssertTrue(state.isEnabled)
+        XCTAssertEqual(state.selectedPane, .voice)
+        XCTAssertTrue(state.isSplitVisible(isWorldTab: true, isZen: false, width: 1024))
+        XCTAssertFalse(state.showsExpandControl(isWorldTab: true, isZen: false, width: 1024))
+
+        // Zen mode while expanded hides cockpit and restores expanded state when turned off.
+        XCTAssertFalse(state.isSplitVisible(isWorldTab: true, isZen: true, width: 1024))
+        XCTAssertFalse(state.showsExpandControl(isWorldTab: true, isZen: true, width: 1024))
+        XCTAssertTrue(state.isSplitVisible(isWorldTab: true, isZen: false, width: 1024))
+
+        // Shrinking below 840 pt hides both split pane and expand control; growing back restores it.
+        XCTAssertFalse(state.isSplitVisible(isWorldTab: true, isZen: false, width: 839))
+        XCTAssertFalse(state.showsExpandControl(isWorldTab: true, isZen: false, width: 839))
+        XCTAssertTrue(state.isSplitVisible(isWorldTab: true, isZen: false, width: 840))
+        XCTAssertEqual(state.selectedPane, .voice)
+
+        // Non-World tabs never show split cockpit or expand control.
+        XCTAssertFalse(state.isSplitVisible(isWorldTab: false, isZen: false, width: 1024))
+        XCTAssertFalse(state.showsExpandControl(isWorldTab: false, isZen: false, width: 1024))
     }
 
     // MARK: - Header-colour contrast floor (all 12 chromes)

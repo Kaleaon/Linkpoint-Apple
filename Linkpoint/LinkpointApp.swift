@@ -218,10 +218,12 @@ struct LinkpointApp: App {
                 VStack(spacing: 12) {
                     Text(LocalizedStrings.resolve(
                         L10nKey(rawValue: "shell_xr_spatial_world"),
-                        locale: locale))
+                        locale: locale
+                    ))
                     Button(LocalizedStrings.resolve(
                         L10nKey(rawValue: "shell_xr_return_to_window"),
-                        locale: locale)) {
+                        locale: locale
+                    )) {
                         Task { await dismissImmersiveSpace() }
                     }
                 }
@@ -1199,6 +1201,8 @@ struct SessionShellHost: View {
         )
     }
 
+    @State private var isWorldZenMode = false
+
     var body: some View {
         AppContentDispatcherView(
             layout: renderingSettingsStore.appearanceTheme.layout,
@@ -1207,6 +1211,7 @@ struct SessionShellHost: View {
             shell: shellInputs,
             initialTab: .chat,
             selectedTab: $selectedTab,
+            isZenMode: $isWorldZenMode,
             worldContent: { AnyView(worldTabView) }
         )
         .background(
@@ -1235,6 +1240,9 @@ struct SessionShellHost: View {
             },
             onOpenVoiceControls: {
                 presentedSheet = .tool(.voiceMixer)
+            },
+            onZenModeChanged: { isZen in
+                isWorldZenMode = isZen
             }
         )
         .id(renderingSettingsStore.renderBackend)
