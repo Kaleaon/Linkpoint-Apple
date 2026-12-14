@@ -57,6 +57,22 @@ final class TeleportStore {
     /// Bounded LRU cache (64 entries) and sanitized login `map-server-url`
     /// for grid-aware world map tiles. Cleared on logout and grid switch.
     let worldMapTileStore = WorldMapTileStore()
+    /// Policy-enforcing ephemeral `URLSession` holder for world map tile fetches.
+    @ObservationIgnored private let mapTileSessionHolder = EndpointPolicySessionHolder(policy: .publicOnly)
+    /// Active grid `EndpointSecurityPolicy` enforced on `map-server-url` and tile fetches.
+    var endpointSecurityPolicy: EndpointSecurityPolicy {
+        mapTileSessionHolder.currentPolicy
+    }
+
+    /// Exposes the active map-tile `URLSessionConfiguration` for unit tests.
+    var mapTileSessionConfiguration: URLSessionConfiguration {
+        mapTileSessionHolder.currentConfiguration
+    }
+
+    /// Exposes the active map-tile `URLSessionDelegate` for unit tests.
+    var mapTileSessionDelegate: URLSessionDelegate? {
+        mapTileSessionHolder.currentSession.delegate
+    }
     /// Known map blocks keyed by `"gridX,gridY"`.
     private(set) var worldMapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
 
@@ -80,6 +96,8 @@ final class TeleportStore {
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
+    @ObservationIgnored var onResetForLogout: (() -> Void)?
 
     /// Host-scoped task for inspector-launched teleports so dismissing `GridSearchView`
     /// never cancels an in-flight teleport (`SearchActionsPolicy.teleportLaunchScope`).
@@ -135,15 +153,41 @@ final class TeleportStore {
 
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String) {
+    func bindSession(
+        gridKey: String,
+        name: String,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         hasActiveSession = true
         minimapAccount = (gridKey: gridKey, name: name)
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
-        worldMapTileStore.setGridContext(gridKey: gridKey, rawMapServerURL: nil)
+        mapTileSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
+        worldMapTileStore.setGridContext(
+            gridKey: gridKey,
+            rawMapServerURL: nil,
+            policy: endpointSecurityPolicy
+        )
         worldMapBlocks = [:]
         lastTeleportTarget = nil
         gridSearchResults = .empty
         gridSearchStatusMessage = nil
+        rebuildMinimapSnapshot()
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy` and invalidates any prior
+    /// map-tile `URLSession` if the policy changed.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        mapTileSessionHolder.updatePolicy(policy)
+        if let existing = mapServerURL {
+            mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(existing, policy: policy)
+        }
+        if !worldMapTileStore.currentGridKey.isEmpty || worldMapTileStore.mapServerURL != nil {
+            worldMapTileStore.setGridContext(
+                gridKey: worldMapTileStore.currentGridKey,
+                rawMapServerURL: worldMapTileStore.mapServerURL,
+                policy: policy
+            )
+        }
         rebuildMinimapSnapshot()
     }
 
@@ -287,18 +331,31 @@ final class TeleportStore {
 
     /// Updates the login `map-server-url` after sanitizing through
     /// `MapSearchTeleportPolicy.loginMapServerURL`. Clears the bounded LRU
-    /// tile cache when the grid or map server URL changes.
-    func configureMapServerURL(_ raw: Any?, gridKey: String) {
-        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
-        worldMapTileStore.setGridContext(gridKey: gridKey, rawMapServerURL: raw)
+    /// tile cache when the grid, map server URL, or endpoint policy changes.
+    func configureMapServerURL(
+        _ raw: Any?,
+        gridKey: String,
+        policy: EndpointSecurityPolicy? = nil
+    ) {
+        let effectivePolicy = policy ?? endpointSecurityPolicy
+        if let policy {
+            mapTileSessionHolder.updatePolicy(policy)
+        }
+        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw, policy: effectivePolicy)
+        worldMapTileStore.setGridContext(
+            gridKey: gridKey,
+            rawMapServerURL: raw,
+            policy: effectivePolicy
+        )
         rebuildMinimapSnapshot()
     }
 
     /// Set the grid-supplied `map-server-url` after sanitizing through
     /// `MapSearchTeleportPolicy.loginMapServerURL`. Never falls back to
     /// Second Life tile hosts on OpenSim or local grids.
-    func setMapServerURL(_ raw: Any?) {
-        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw)
+    func setMapServerURL(_ raw: Any?, policy: EndpointSecurityPolicy? = nil) {
+        let effectivePolicy = policy ?? endpointSecurityPolicy
+        mapServerURL = MapSearchTeleportPolicy.loginMapServerURL(raw, policy: effectivePolicy)
         rebuildMinimapSnapshot()
     }
 
@@ -603,11 +660,12 @@ final class TeleportStore {
                let image = UIImage(data: cached) {
                 return image
             }
-            guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel) else {
+            guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel),
+                  (try? endpointSecurityPolicy.validateUrl(url.absoluteString)) != nil else {
                 return nil
             }
             do {
-                let (data, response) = try await URLSession.shared.data(from: url)
+                let (data, response) = try await mapTileSessionHolder.data(from: url)
                 guard let http = response as? HTTPURLResponse,
                       (200 ... 299).contains(http.statusCode),
                       let image = UIImage(data: data) else {
@@ -1099,7 +1157,10 @@ final class TeleportStore {
 
         let gridKey = minimapAccount?.gridKey ?? ""
         let isKnownVectorGrid = ["osgrid", "kitely", "mock", "local", "opensim-local"].contains(gridKey)
-        let hasTileHost = MapSearchTeleportPolicy.sanitizeMapServerBase(mapServerURL) != nil
+        let hasTileHost = MapSearchTeleportPolicy.sanitizeMapServerBase(
+            mapServerURL,
+            policy: endpointSecurityPolicy
+        ) != nil
         let isVectorGrid = isKnownVectorGrid && !hasTileHost
         var verifiedCameraYaw = latestCameraYawRadians
         if verifiedCameraYaw == nil, let focusYaw = latestCameraFocusYawRadians {
@@ -1139,6 +1200,7 @@ final class TeleportStore {
 
     func applyParcelInfo(_ parcel: ParcelSnapshot?) {
         currentParcel = parcel
+        onParcelChanged?(parcel)
     }
 
     // MARK: - Logout Reset
@@ -1149,6 +1211,7 @@ final class TeleportStore {
         teleportSession = nil
         pendingTeleportPrompt = nil
         currentParcel = nil
+        onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil
         waypoint = nil
@@ -1161,6 +1224,7 @@ final class TeleportStore {
         hasVerifiedHeadingYaw = false
         minimapSnapshot = nil
         worldMapTileStore.clear()
+        mapTileSessionHolder.resetAndInvalidate(policy: .publicOnly)
         worldMapBlocks = [:]
         lastTeleportTarget = nil
         gridSearchTimeoutTask?.cancel()

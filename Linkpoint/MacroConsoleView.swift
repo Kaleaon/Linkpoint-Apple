@@ -117,7 +117,7 @@ struct MacroConsoleView: View {
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityHint("Runs the entered macro command")
                     }
-                    Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
+                    Text("One `/lua …` line — Linkpoint strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -182,16 +182,18 @@ struct MacroConsoleView: View {
                 }
 
                 Section {
-                    TextField(L10n.Shell.Macro.commandPrefix.key, text: $settings.commandPrefix)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(L10n.Shell.Macro.commandPrefix.key)
-                    TextField(L10n.Shell.Macro.scriptFileName.key, text: $settings.automationScriptName)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Script file name")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Macro.commandPrefix.key,
+                        text: $settings.commandPrefix
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Macro.scriptFileName.key,
+                        text: $settings.automationScriptName
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     Stepper("Max steps per run: \(settings.maxStepsPerRun)", value: $settings.maxStepsPerRun, in: MacroPreferences.maxStepsRange)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     AccessibleSwitchRow(
@@ -201,11 +203,12 @@ struct MacroConsoleView: View {
                             ? "ON: an object that says \(settings.lslCommandPrefix) … to you can drive this viewer. Keep the LSL prefix private — it is the password. Turn this off when you do not need it."
                             : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
                     )
-                    TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("LSL command prefix")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Macro.lslPrefix.key,
+                        text: $settings.lslCommandPrefix
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     Button(L10n.Shell.Macro.saveSettings.key) {
                         socialChatStore.updateMacroPreferences(settings.clamped())
                         settings = socialChatStore.macroPreferences
@@ -215,7 +218,7 @@ struct MacroConsoleView: View {
                     Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    Text("Settings file (core format): \(settings.coreFormatText)")
+                    Text("Settings export: \(settings.coreFormatText)")
                         .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)

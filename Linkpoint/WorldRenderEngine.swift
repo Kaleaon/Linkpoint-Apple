@@ -556,26 +556,34 @@ enum WorldCameraMath {
         ))
     }
 
-    /// Compose a column-major model matrix from position, quaternion rotation, and scale.
+    /// Compose a column-major model matrix from position, quaternion rotation, and scale
+    /// directly on the stack (matching `SceneMath.composeTrsMatrix` with zero heap allocations).
     static func modelMatrix(
         position: SIMD3<Float>,
         rotation: simd_quatf,
         scale: SIMD3<Float>
     ) -> simd_float4x4 {
-        var raw = [Float](repeating: 0, count: 16)
-        SceneMath.composeTrsMatrix(
-            position: SceneMath.Vec3(position.x, position.y, position.z),
-            rotation: SceneMath.Quat(rotation.imag.x, rotation.imag.y, rotation.imag.z, rotation.real),
-            sx: scale.x,
-            sy: scale.y,
-            sz: scale.z,
-            into: &raw
-        )
+        let qx = rotation.imag.x
+        let qy = rotation.imag.y
+        let qz = rotation.imag.z
+        let qw = rotation.real
+        let xx = qx * qx
+        let yy = qy * qy
+        let zz = qz * qz
+        let xy = qx * qy
+        let xz = qx * qz
+        let yz = qy * qz
+        let wx = qw * qx
+        let wy = qw * qy
+        let wz = qw * qz
+        let sx = scale.x
+        let sy = scale.y
+        let sz = scale.z
         return simd_float4x4(columns: (
-            SIMD4<Float>(raw[0], raw[1], raw[2], raw[3]),
-            SIMD4<Float>(raw[4], raw[5], raw[6], raw[7]),
-            SIMD4<Float>(raw[8], raw[9], raw[10], raw[11]),
-            SIMD4<Float>(raw[12], raw[13], raw[14], raw[15])
+            SIMD4<Float>((1 - 2 * (yy + zz)) * sx, 2 * (xy + wz) * sx, 2 * (xz - wy) * sx, 0),
+            SIMD4<Float>(2 * (xy - wz) * sy, (1 - 2 * (xx + zz)) * sy, 2 * (yz + wx) * sy, 0),
+            SIMD4<Float>(2 * (xz + wy) * sz, 2 * (yz - wx) * sz, (1 - 2 * (xx + yy)) * sz, 0),
+            SIMD4<Float>(position.x, position.y, position.z, 1)
         ))
     }
 }
@@ -1363,6 +1371,170 @@ enum WorldSceneRayPicker {
     }
 }
 
+// MARK: - Pure-Swift Water Prim Buffer Cache & Instanced Batching Helpers
+
+/// Cached GPU buffer entry for a single marked water prim surface.
+struct WaterPrimBufferCacheEntry<BufferPair> {
+    let localId: Int64
+    let fingerprint: Int
+    let indexCount: Int
+    let buffers: BufferPair
+}
+
+/// Pure-Swift fingerprint & reuse cache for per-water-prim GPU vertex/index buffer pairs.
+/// Parameterized by `BufferPair` so `MetalWorldRenderEngine` stores `(MTLBuffer, MTLBuffer)`
+/// while `LinkpointCore` unit tests verify cache reuse, invalidation, and teardown without a GPU.
+struct WaterPrimBufferCache<BufferPair> {
+    private(set) var entries: [Int64: WaterPrimBufferCacheEntry<BufferPair>] = [:]
+    private(set) var orderedLocalIds: [Int64] = []
+    private(set) var buildCount: Int = 0
+    private(set) var reuseCount: Int = 0
+
+    static func fingerprint(for waterPrim: WorldWaterPrimSurface) -> Int {
+        var hasher = Hasher()
+        hasher.combine(waterPrim.localId)
+        hasher.combine(waterPrim.fullId)
+        hasher.combine(waterPrim.waterHeight.bitPattern)
+        hasher.combine(waterPrim.tintColor.x.bitPattern)
+        hasher.combine(waterPrim.tintColor.y.bitPattern)
+        hasher.combine(waterPrim.tintColor.z.bitPattern)
+        hasher.combine(waterPrim.tintColor.w.bitPattern)
+        hasher.combine(waterPrim.positions.count)
+        for value in waterPrim.positions {
+            hasher.combine(value.bitPattern)
+        }
+        hasher.combine(waterPrim.indices.count)
+        for idx in waterPrim.indices {
+            hasher.combine(idx)
+        }
+        return hasher.finalize()
+    }
+
+    static func buildVertices(for waterPrim: WorldWaterPrimSurface) -> [WorldLitVertex] {
+        let vCount = waterPrim.positions.count / 3
+        guard vCount >= 3, waterPrim.indices.count >= 3 else { return [] }
+        var verts: [WorldLitVertex] = []
+        verts.reserveCapacity(vCount)
+        for i in 0 ..< vCount {
+            verts.append(WorldLitVertex(
+                position: SIMD3<Float>(
+                    waterPrim.positions[i * 3],
+                    waterPrim.positions[i * 3 + 1],
+                    waterPrim.waterHeight
+                ),
+                normal: SIMD3<Float>(0, 0, 1),
+                color: waterPrim.tintColor,
+                uv: SIMD2<Float>(0, 0)
+            ))
+        }
+        return verts
+    }
+
+    mutating func sync(
+        waterPrims: [WorldWaterPrimSurface],
+        makeBuffers: (_ vertices: [WorldLitVertex], _ indices: [UInt32]) -> BufferPair?
+    ) {
+        var nextEntries: [Int64: WaterPrimBufferCacheEntry<BufferPair>] = [:]
+        nextEntries.reserveCapacity(waterPrims.count)
+        var nextOrder: [Int64] = []
+        nextOrder.reserveCapacity(waterPrims.count)
+
+        for waterPrim in waterPrims {
+            let vCount = waterPrim.positions.count / 3
+            guard vCount >= 3, waterPrim.indices.count >= 3 else { continue }
+            let fp = Self.fingerprint(for: waterPrim)
+            if let existing = entries[waterPrim.localId], existing.fingerprint == fp {
+                nextEntries[waterPrim.localId] = existing
+                nextOrder.append(waterPrim.localId)
+                reuseCount += 1
+                continue
+            }
+            let verts = Self.buildVertices(for: waterPrim)
+            guard !verts.isEmpty,
+                  let pair = makeBuffers(verts, waterPrim.indices) else {
+                continue
+            }
+            nextEntries[waterPrim.localId] = WaterPrimBufferCacheEntry(
+                localId: waterPrim.localId,
+                fingerprint: fp,
+                indexCount: waterPrim.indices.count,
+                buffers: pair
+            )
+            nextOrder.append(waterPrim.localId)
+            buildCount += 1
+        }
+
+        entries = nextEntries
+        orderedLocalIds = nextOrder
+    }
+
+    var orderedEntries: [WaterPrimBufferCacheEntry<BufferPair>] {
+        orderedLocalIds.compactMap { entries[$0] }
+    }
+
+    mutating func clear() {
+        entries.removeAll()
+        orderedLocalIds.removeAll()
+    }
+}
+
+/// One instanced draw batch referencing a contiguous slice of packed per-instance uniforms.
+struct InstancedDrawBatch<Key: Hashable> {
+    let key: Key
+    let firstInstance: Int
+    let instanceCount: Int
+}
+
+/// Packed instanced draw plan produced by `InstancedDrawBatchBuilder`.
+struct InstancedDrawBatchPlan<Key: Hashable, Uniform> {
+    let instances: [Uniform]
+    let batches: [InstancedDrawBatch<Key>]
+}
+
+/// Pure-Swift instanced draw-batch grouping helper.
+/// Preserves first-seen batch order while grouping identical `(geometry, texture)` keys
+/// into contiguous slices of packed per-instance uniforms.
+struct InstancedDrawBatchBuilder<Key: Hashable, Uniform> {
+    private var orderedKeys: [Key] = []
+    private var buckets: [Key: [Uniform]] = [:]
+
+    mutating func reset() {
+        orderedKeys.removeAll(keepingCapacity: true)
+        buckets.removeAll(keepingCapacity: true)
+    }
+
+    mutating func append(key: Key, uniform: Uniform) {
+        if buckets[key] == nil {
+            orderedKeys.append(key)
+            buckets[key] = [uniform]
+        } else {
+            buckets[key]?.append(uniform)
+        }
+    }
+
+    func buildPlan() -> InstancedDrawBatchPlan<Key, Uniform> {
+        var totalCount = 0
+        for key in orderedKeys {
+            totalCount += buckets[key]?.count ?? 0
+        }
+        var packed: [Uniform] = []
+        packed.reserveCapacity(totalCount)
+        var batches: [InstancedDrawBatch<Key>] = []
+        batches.reserveCapacity(orderedKeys.count)
+        for key in orderedKeys {
+            guard let items = buckets[key], !items.isEmpty else { continue }
+            let first = packed.count
+            packed.append(contentsOf: items)
+            batches.append(InstancedDrawBatch(
+                key: key,
+                firstInstance: first,
+                instanceCount: items.count
+            ))
+        }
+        return InstancedDrawBatchPlan(instances: packed, batches: batches)
+    }
+}
+
 // MARK: - Pure-Swift Headless / Base Engine Logic
 
 /// Pure-Swift implementation of the shared `WorldRenderEngine` state machine.
@@ -1394,6 +1566,17 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var lastSyncedSceneVersion: Int64 = -1
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
 
+    /// Precomputed prim `simd_float4x4` model matrices keyed by `localId` (updated on scene sync).
+    private(set) var cachedPrimModelMatrices: [Int64: simd_float4x4] = [:]
+    /// Fast `localId -> WorldRenderPrim` lookup table synchronized with `scenePrims`.
+    private(set) var primsByLocalId: [Int64: WorldRenderPrim] = [:]
+    /// Precomputed set of marked water prim local IDs hidden from the opaque pass.
+    private(set) var waterHiddenLocalIds: Set<Int64> = []
+    /// Octree-backed spatial index queried each frame via `SharedSceneCuller.collectCandidates`.
+    let sceneCullIndex = SceneCullOctreeIndex()
+    /// Effective draw distance (meters) used for frustum & octree range culling.
+    var drawDistanceMeters: Float
+
     /// Texture fetch source (e.g. `CommerceInventoryStore.textureFetchSource`) driving `SharedTextureStreamer`.
     var textureFetchSource: TextureFetchSource?
     /// Optional cached mesh/sculpt geometry supply shared with `WaterPrimRenderer`.
@@ -1423,6 +1606,123 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     init(backend: RenderBackend = .metalReduced) {
         self.backend = backend
+        self.drawDistanceMeters = backend == .metalReduced ? 128.0 : 256.0
+        rebuildSceneCaches()
+    }
+
+    /// Rebuild cached prim model matrices, lookup maps, and the `SceneCullOctreeIndex`.
+    func rebuildSceneCaches() {
+        cachedPrimModelMatrices.removeAll(keepingCapacity: true)
+        primsByLocalId.removeAll(keepingCapacity: true)
+        waterHiddenLocalIds.removeAll(keepingCapacity: true)
+        sceneCullIndex.clear()
+
+        for prim in scenePrims {
+            cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                position: prim.position,
+                rotation: prim.rotation,
+                scale: prim.scale
+            )
+            primsByLocalId[prim.localId] = prim
+            if prim.isWaterPrim {
+                waterHiddenLocalIds.insert(prim.localId)
+            }
+            let cullSculptKind: SceneSculptKind
+            switch prim.sculptKind {
+            case .mesh:
+                cullSculptKind = .mesh
+            case .other:
+                cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
+            case .none:
+                cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
+            }
+            sceneCullIndex.put(SceneCullObject(
+                localId: prim.localId,
+                fullId: prim.fullId ?? UUID(),
+                isAvatar: prim.isAvatar,
+                parentId: nil,
+                attachmentPoint: nil,
+                isHud: false,
+                position: prim.position,
+                rotation: prim.rotation,
+                scale: prim.scale,
+                sculptKind: cullSculptKind
+            ))
+        }
+    }
+
+    /// Query visible prims and avatars via `SceneCullOctreeIndex` + `FrustumCuller.fromCamera`.
+    func queryVisibleScene(
+        pose: WorldEngineCameraPose,
+        viewportAspect: Float,
+        drawDistanceMeters overrideDrawDistance: Float? = nil
+    ) -> SceneCullingResult {
+        let effectiveDrawDistance = max(overrideDrawDistance ?? drawDistanceMeters, 1.0)
+        let frustumPose = CameraPose(
+            eye: pose.eye,
+            center: pose.center,
+            up: pose.up,
+            fovYDegrees: pose.fovDegrees
+        )
+        let culler = FrustumCuller.fromCamera(
+            pose: frustumPose,
+            aspect: max(viewportAspect, 0.2),
+            near: WorldCameraMath.nearPlaneMeters,
+            far: effectiveDrawDistance
+        )
+        let resolvedSelfId = selfAvatarLocalId ?? scenePrims.first(where: \.isSelfAvatar)?.localId
+        return SharedSceneCuller.collectCandidates(
+            index: sceneCullIndex,
+            camera: pose.eye,
+            drawDistanceMeters: effectiveDrawDistance,
+            culler: culler,
+            filter: .allowAll,
+            selfLocalId: resolvedSelfId,
+            isMouselook: cameraState.mode == .mouselook,
+            waterHiddenLocalIds: waterHiddenLocalIds,
+            isJellyDolled: { _ in false }
+        )
+    }
+
+    /// Record live culling counts and drawn records into `BaseWorldRenderEngine` diagnostics.
+    func recordCullingDiagnostics(from result: SceneCullingResult) {
+        measuredCulledCount = result.culledCount
+        measuredAvatarCount = result.avatarsCount
+        var records: [DiagnosticDrawnRecord] = []
+        records.reserveCapacity(result.candidates.count)
+        for candidate in result.candidates {
+            let localId = candidate.object.localId
+            if let prim = primsByLocalId[localId] {
+                let kind: String
+                let skinning: String
+                if prim.isAvatar {
+                    kind = "avatar"
+                    skinning = "cpu"
+                } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
+                    kind = "animesh"
+                    skinning = "cpu"
+                } else {
+                    kind = prim.sculptAssetId != nil ? "mesh" : "prim"
+                    skinning = "rigid"
+                }
+                records.append(DiagnosticDrawnRecord(
+                    localId: prim.localId,
+                    geometryKind: kind,
+                    meshLod: nil,
+                    skinningMode: skinning,
+                    faceCount: max(prim.faceAppearances.count, 1)
+                ))
+            } else {
+                records.append(DiagnosticDrawnRecord(
+                    localId: localId,
+                    geometryKind: candidate.object.isAvatar ? "avatar" : (candidate.object.isMesh ? "mesh" : "prim"),
+                    meshLod: nil,
+                    skinningMode: candidate.object.isAvatar ? "cpu" : "rigid",
+                    faceCount: 1
+                ))
+            }
+        }
+        measuredDrawnRecords = records
     }
 
     var cameraPose: WorldEngineCameraPose {
@@ -1568,6 +1868,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             onCoupledAvatarYawChanged?(avatarYaw)
         }
 
+        // Connected live sessions keep own-avatar position server-echo-only
+        // (`syncLiveScene` updates `avatarPosition` from simulator object
+        // updates); only offline preview steps `avatarPosition` locally
+        // (docs/MOTION-INTERPOLATION-IOS.md §3, T20).
+        guard !hasLiveSceneSnapshot else { return }
+
         let moveSpeedMps: Float = locomotion.isRunning ? 5.2 : 3.2
         if locomotion.forward != 0 || locomotion.strafe != 0 {
             let fwd = SIMD3<Float>(cos(avatarYaw), sin(avatarYaw), 0)
@@ -1600,6 +1906,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
         if hasLiveSceneSnapshot || !prims.isEmpty {
             scenePrims = prims
+            rebuildSceneCaches()
         }
         hudLayout.wornHuds = wornHuds
         if let displayed = hudLayout.displayedHudId,
@@ -1610,11 +1917,17 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
+        var primsUpdated = false
         if snapshot.isConnected {
             hasLiveSceneSnapshot = true
             scenePrims = snapshot.prims
-        } else if !snapshot.prims.isEmpty {
-            scenePrims = snapshot.prims
+            primsUpdated = true
+        } else {
+            hasLiveSceneSnapshot = false
+            if !snapshot.prims.isEmpty {
+                scenePrims = snapshot.prims
+                primsUpdated = true
+            }
         }
         lastSyncedSceneVersion = snapshot.sceneVersion
         hudLayout.wornHuds = snapshot.wornHuds
@@ -1632,6 +1945,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         selfAvatarLocalId = snapshot.selfAvatarLocalId
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
+        }
+        if primsUpdated {
+            rebuildSceneCaches()
         }
         onVirtualNodesInvalidated?()
     }
