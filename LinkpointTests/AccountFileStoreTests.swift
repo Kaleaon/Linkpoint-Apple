@@ -104,6 +104,82 @@ final class AccountFileStoreTests: XCTestCase {
         }
     }
 
+    func testDotOnlySegmentRejectionAndContainment() {
+        for dotOnly in [".", "..", "...", ""] {
+            XCTAssertEqual(
+                AccountFileStore.sanitize(dotOnly, policy: .preserveUnderscoreRuns),
+                "default"
+            )
+            XCTAssertEqual(
+                AccountFileStore.sanitize(dotOnly, policy: .collapseUnderscoreRuns),
+                "default"
+            )
+        }
+
+        // Valid names containing dots remain unchanged.
+        for valid in ["first.last", "grid.osgrid.org", "a..b"] {
+            XCTAssertEqual(
+                AccountFileStore.sanitize(valid, policy: .preserveUnderscoreRuns),
+                valid
+            )
+            XCTAssertEqual(
+                AccountFileStore.sanitize(valid, policy: .collapseUnderscoreRuns),
+                valid
+            )
+        }
+
+        let store = AccountFileStore(
+            category: "client-ao",
+            sanitizationPolicy: .preserveUnderscoreRuns,
+            rootDirectory: tempRoot
+        )
+        let baseDir = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("client-ao", isDirectory: true)
+        let basePrefix = baseDir.standardizedFileURL.path + "/"
+
+        for dotOnly in [".", "..", "..."] {
+            let singleDir = store.directory(account: dotOnly)
+            XCTAssertNotNil(singleDir)
+            if let singleDir {
+                XCTAssertTrue(singleDir.standardizedFileURL.path.hasPrefix(basePrefix))
+                XCTAssertEqual(singleDir.lastPathComponent, "default")
+            }
+
+            let pairDir = store.directory(gridKey: dotOnly, name: dotOnly)
+            XCTAssertNotNil(pairDir)
+            if let pairDir {
+                XCTAssertTrue(pairDir.standardizedFileURL.path.hasPrefix(basePrefix))
+                XCTAssertEqual(pairDir.lastPathComponent, "default_default")
+            }
+        }
+
+        // Direct containment helper rejects parent, current, equal, and sibling-prefix URLs.
+        XCTAssertTrue(
+            AccountFileStore.isContained(
+                baseDir.appendingPathComponent("first.last", isDirectory: true),
+                within: baseDir
+            )
+        )
+        XCTAssertFalse(
+            AccountFileStore.isContained(
+                baseDir.appendingPathComponent("..", isDirectory: true),
+                within: baseDir
+            )
+        )
+        XCTAssertFalse(
+            AccountFileStore.isContained(
+                baseDir.appendingPathComponent(".", isDirectory: true),
+                within: baseDir
+            )
+        )
+        XCTAssertFalse(AccountFileStore.isContained(baseDir, within: baseDir))
+        let sibling = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent("client-ao-evil", isDirectory: true)
+        XCTAssertFalse(AccountFileStore.isContained(sibling, within: baseDir))
+    }
+
     // MARK: - Store policy delegation
 
     func testStoreSanitizersMatchDeclaredPolicies() {

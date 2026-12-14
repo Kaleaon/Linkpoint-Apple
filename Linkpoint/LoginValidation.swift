@@ -17,6 +17,30 @@ enum LoginFormValidator {
         let customStartMode: Bool
         let customStartInput: String
         let selectedDestination: SlurlDestination?
+        let gridKey: String
+        let gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin
+
+        init(
+            isWorking: Bool,
+            avatarName: String,
+            password: String,
+            tosAccepted: Bool,
+            customStartMode: Bool,
+            customStartInput: String,
+            selectedDestination: SlurlDestination?,
+            gridKey: String = "agni",
+            gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
+        ) {
+            self.isWorking = isWorking
+            self.avatarName = avatarName
+            self.password = password
+            self.tosAccepted = tosAccepted
+            self.customStartMode = customStartMode
+            self.customStartInput = customStartInput
+            self.selectedDestination = selectedDestination
+            self.gridKey = gridKey
+            self.gridOrigin = gridOrigin
+        }
     }
 
     enum BlockingReason: Equatable {
@@ -30,17 +54,24 @@ enum LoginFormValidator {
     /// Returns the first reason login submission must be blocked, or `nil`
     /// when all form requirements are satisfied.
     static func blockingReason(for input: Input) -> BlockingReason? {
-        if input.isWorking {
-            return .working
-        }
-        if input.avatarName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .emptyAvatarName
-        }
-        if input.password.isEmpty {
-            return .emptyPassword
-        }
-        if !input.tosAccepted {
-            return .tosNotAccepted
+        if let blocker = LocalSimulatorAutoStartPolicy.submitBlocker(
+            isWorking: input.isWorking,
+            avatarName: input.avatarName,
+            password: input.password,
+            tosAccepted: input.tosAccepted,
+            gridKey: input.gridKey,
+            origin: input.gridOrigin
+        ) {
+            switch blocker {
+            case .working:
+                return .working
+            case .emptyAvatarName:
+                return .emptyAvatarName
+            case .emptyPassword:
+                return .emptyPassword
+            case .tosNotAccepted:
+                return .tosNotAccepted
+            }
         }
         if input.customStartMode
             && !input.customStartInput.isEmpty

@@ -221,12 +221,8 @@ final class AccessibilityMotionTests: XCTestCase {
         let chatScreen = try readSource("ChatScreenView.swift")
         XCTAssertFalse(chatScreen.contains("UIAccessibility.isReduceMotionEnabled"))
         XCTAssertFalse(chatScreen.contains("PlatformBridge.isReduceMotionEnabled"))
+        XCTAssertTrue(chatScreen.contains("\\.linkpointReduceMotion"))
         XCTAssertTrue(chatScreen.contains("AccessibilityMotion.withMotionSafeAnimation("))
-
-        let localChat = try readSource("LocalChatView.swift")
-        XCTAssertFalse(localChat.contains("UIAccessibility.isReduceMotionEnabled"))
-        XCTAssertTrue(localChat.contains("\\.linkpointReduceMotion"))
-        XCTAssertTrue(localChat.contains("AccessibilityMotion.withMotionSafeAnimation("))
 
         let messages = try readSource("MessagesView.swift")
         XCTAssertFalse(messages.contains("UIAccessibility.isReduceMotionEnabled"))
