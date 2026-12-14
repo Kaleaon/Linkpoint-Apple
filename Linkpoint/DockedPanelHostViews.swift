@@ -341,29 +341,31 @@ struct ObjectInteractionSheetView: View {
                 }
 
                 Section {
-                    HStack(spacing: 10) {
-                        Button("Touch") {
-                            commerceInventoryStore.touchObject(localId: object.localId)
-                            actionFeedback = "Touched \(objectTitle)."
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                    if !object.isAvatar {
+                        HStack(spacing: 10) {
+                            Button("Touch") {
+                                commerceInventoryStore.touchObject(localId: object.localId)
+                                actionFeedback = "Touched \(objectTitle)."
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 48)
 
-                        Button("Grab") {
-                            commerceInventoryStore.grabObject(localId: object.localId)
-                            actionFeedback = "Grabbed \(objectTitle)."
+                            Button("Grab") {
+                                commerceInventoryStore.grabObject(localId: object.localId)
+                                actionFeedback = "Grabbed \(objectTitle)."
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                         }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                    }
 
-                    Button("Purchase Preview…") {
-                        showingBuySheet = true
+                        Button("Purchase Preview…") {
+                            showingBuySheet = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canPreviewPurchase)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .accessibilityIdentifier("object_interaction_buy_preview")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canPreviewPurchase)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .accessibilityIdentifier("object_interaction_buy_preview")
 
                     if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                         Button("Pay L$…") {
@@ -373,10 +375,22 @@ struct ObjectInteractionSheetView: View {
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
+                    } else if object.isAvatar {
+                        Text("Pay L$ becomes available once the resident UUID resolves from region updates.")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Actions")
                         .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    if object.isAvatar {
+                        Text("Avatar picks support inspection and L$ payment; build tools and object actions are hidden.")
+                            .linkpointFont(.footnote)
+                    } else {
+                        Text("Object Sit, Take to Inventory, and live Buy execution are not yet supported in this build.")
+                            .linkpointFont(.footnote)
+                    }
                 }
 
                 Section {
@@ -586,6 +600,7 @@ struct DockedAreaSearchPanelHost: View {
     @State private var queryText = ""
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
+    var onClose: (() -> Void)?
 
     private var filteredObjects: [TextModeObject] {
         let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -654,7 +669,14 @@ struct DockedAreaSearchPanelHost: View {
             .navigationTitle("Area Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if showCloseButton {
+                if let onClose {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            onClose()
+                        }
+                        .frame(minHeight: 48)
+                    }
+                } else if showCloseButton {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { dismiss() }
                             .frame(minHeight: 44)
@@ -724,6 +746,7 @@ struct DockedParcelPanelHost: View {
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @State private var statusMessage: String?
+    var onClose: (() -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -764,6 +787,16 @@ struct DockedPoserPanelHost: View {
             .linkpointFont(.body)
             .navigationTitle("Poser")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            onClose()
+                        }
+                        .frame(minHeight: 48)
+                    }
+                }
+            }
         }
     }
 }

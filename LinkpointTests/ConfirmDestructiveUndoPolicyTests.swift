@@ -37,8 +37,10 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         )
         XCTAssertEqual(
             account.message,
-            "Removes \"Kal\" (Second Life) and any Keystore-encrypted password stored on this device."
+            "Removes the saved profile for \"Kal\" (Second Life) from this device."
         )
+        XCTAssertFalse(account.message.localizedCaseInsensitiveContains("keystore"))
+        XCTAssertFalse(account.message.localizedCaseInsensitiveContains("password"))
         XCTAssertEqual(account.confirmAccessibilityId, "alt_remove_confirm")
         let audit1 = P.spec(for: .clearMcpAuditLog, count: 1)
         XCTAssertEqual(
