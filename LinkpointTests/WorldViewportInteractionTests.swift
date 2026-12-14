@@ -1,0 +1,212 @@
+// WorldViewportInteractionTests.swift — Unit tests for WorldChatBarGeometry
+// helpers, WorldPickActionResolver, RlvaAuditPolicy, and WorldToolsMenuItem.poser.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class WorldViewportInteractionTests: XCTestCase {
+    // MARK: - WorldChatBarGeometry & WorldChatRange
+
+    func testWorldChatRangeSpeechRangeMapping() {
+        XCTAssertEqual(WorldChatRange.say.speechRange, .say)
+        XCTAssertEqual(WorldChatRange.shout.speechRange, .shout)
+        XCTAssertEqual(WorldChatRange.whisper.speechRange, .whisper)
+        XCTAssertEqual(WorldChatRange.say.speechRange.chatType, WorldChatRange.say.chatType)
+        XCTAssertEqual(WorldChatRange.shout.speechRange.chatType, WorldChatRange.shout.chatType)
+        XCTAssertEqual(WorldChatRange.whisper.speechRange.chatType, WorldChatRange.whisper.chatType)
+    }
+
+    func testWorldChatBarRecentEntriesCapsAtTwelveInChronologicalOrder() {
+        let entries: [LocalChatEntry] = (1 ... 18).map { index in
+            LocalChatEntry(
+                id: Int64(index),
+                kind: .local,
+                fromId: nil,
+                fromName: "Resident \(index)",
+                text: "Message \(index)",
+                outgoing: false,
+                timestampMs: Int64(index * 1000),
+                history: false,
+                isMention: false
+            )
+        }
+
+        let recent = WorldChatBarGeometry.recentEntries(from: entries)
+        XCTAssertEqual(recent.count, WorldChatBarGeometry.recentLineLimit)
+        XCTAssertEqual(recent.first?.id, 7)
+        XCTAssertEqual(recent.last?.id, 18)
+    }
+
+    func testWorldChatBarDisplaySenderFallbacks() {
+        let named = LocalChatEntry(
+            id: 1,
+            kind: .local,
+            fromId: nil,
+            fromName: "Ada Lovelace",
+            text: "Hello",
+            outgoing: false,
+            timestampMs: 1,
+            history: false,
+            isMention: false
+        )
+        let system = LocalChatEntry(
+            id: 2,
+            kind: .system,
+            fromId: nil,
+            fromName: "   ",
+            text: "Region notice",
+            outgoing: false,
+            timestampMs: 2,
+            history: false,
+            isMention: false
+        )
+        let unnamedLocal = LocalChatEntry(
+            id: 3,
+            kind: .local,
+            fromId: nil,
+            fromName: "",
+            text: "Ping",
+            outgoing: false,
+            timestampMs: 3,
+            history: false,
+            isMention: false
+        )
+
+        XCTAssertEqual(WorldChatBarGeometry.displaySender(for: named), "Ada Lovelace")
+        XCTAssertEqual(WorldChatBarGeometry.displaySender(for: system), "System")
+        XCTAssertEqual(WorldChatBarGeometry.displaySender(for: unnamedLocal), "Nearby")
+    }
+
+    // MARK: - WorldPickActionResolver
+
+    func testObjectPickWithValidUuidResolvesTouchInspectBuildAndObjectPayment() throws {
+        let objectUuid = try XCTUnwrap(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
+        let pick = WorldPickResult(
+            localId: 42,
+            label: "Vendor Kiosk",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 2,
+            uv: SIMD2<Float>(0.5, 0.5),
+            st: SIMD2<Float>(0.5, 0.5),
+            worldPosition: SIMD3<Float>(10, 20, 30),
+            distanceMeters: 4.5
+        )
+        let nearby = [
+            TextModeObject(
+                localId: 42,
+                fullId: objectUuid.uuidString,
+                isAvatar: false,
+                isAnimeshRoot: false
+            ),
+        ]
+
+        let resolved = WorldPickActionResolver.resolve(pick: pick, nearbyObjects: nearby)
+        XCTAssertFalse(resolved.isAvatar)
+        XCTAssertTrue(resolved.showTouch)
+        XCTAssertTrue(resolved.showBuild)
+        XCTAssertEqual(resolved.object.localId, 42)
+        XCTAssertEqual(resolved.object.fullId, objectUuid.uuidString)
+        XCTAssertEqual(
+            resolved.paymentTarget,
+            .inWorldObject(id: objectUuid, name: "Vendor Kiosk", localId: 42, ownerId: nil)
+        )
+    }
+
+    func testObjectPickWithoutResolvedUuidOmitsPaymentTarget() {
+        let pick = WorldPickResult(
+            localId: 77,
+            label: "Crate",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: SIMD2<Float>(0, 0),
+            st: SIMD2<Float>(0, 0),
+            worldPosition: SIMD3<Float>(1, 2, 3),
+            distanceMeters: 2.0
+        )
+
+        let resolved = WorldPickActionResolver.resolve(pick: pick, nearbyObjects: [])
+        XCTAssertFalse(resolved.isAvatar)
+        XCTAssertTrue(resolved.showTouch)
+        XCTAssertTrue(resolved.showBuild)
+        XCTAssertNil(resolved.paymentTarget)
+        XCTAssertEqual(resolved.object.localId, 77)
+    }
+
+    func testAvatarPickOmitsBuildAndTouchAndRoutesResidentPayment() throws {
+        let residentUuid = try XCTUnwrap(UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
+        let pick = WorldPickResult(
+            localId: 99,
+            label: "Alex Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: SIMD2<Float>(0, 0),
+            st: SIMD2<Float>(0, 0),
+            worldPosition: SIMD3<Float>(5, 6, 7),
+            distanceMeters: 3.2
+        )
+        let nearby = [
+            TextModeObject(
+                localId: 99,
+                fullId: residentUuid.uuidString,
+                isAvatar: true,
+                isAnimeshRoot: false
+            ),
+        ]
+
+        let resolved = WorldPickActionResolver.resolve(pick: pick, nearbyObjects: nearby)
+        XCTAssertTrue(resolved.isAvatar)
+        XCTAssertFalse(resolved.showTouch)
+        XCTAssertFalse(resolved.showBuild)
+        XCTAssertEqual(resolved.paymentTarget, .resident(id: residentUuid, name: "Alex Resident"))
+    }
+
+    // MARK: - RlvaAuditPolicy
+
+    func testRlvaAuditSnapshotDisabledDefaultsToAllowAll() {
+        let store = RlvaRestrictionStore()
+        let snapshot = RlvaAuditPolicy.snapshot(from: store)
+        XCTAssertFalse(snapshot.enabled)
+        XCTAssertEqual(snapshot.totalRestrictionCount, 0)
+        XCTAssertTrue(snapshot.objectGroups.isEmpty)
+        XCTAssertTrue(snapshot.gates.allSatisfy(\.allowed))
+        XCTAssertFalse(snapshot.visionSphereActive)
+    }
+
+    func testRlvaAuditSnapshotReflectsActiveRestrictionsAndGates() throws {
+        var store = RlvaRestrictionStore()
+        store.enabled = true
+        let collarId = try XCTUnwrap(UUID(uuidString: "12345678-1234-1234-1234-1234567890ab"))
+        _ = store.handle(object: collarId, behaviour: "setenv", option: "", param: "n")
+        _ = store.handle(object: collarId, behaviour: "showinv", option: "", param: "n")
+
+        let snapshot = RlvaAuditPolicy.snapshot(from: store)
+        XCTAssertTrue(snapshot.enabled)
+        XCTAssertEqual(snapshot.totalRestrictionCount, 2)
+        XCTAssertEqual(snapshot.objectGroups.count, 1)
+        XCTAssertEqual(snapshot.objectGroups.first?.id, collarId)
+        XCTAssertEqual(snapshot.objectGroups.first?.restrictions, ["setenv", "showinv"])
+        XCTAssertEqual(snapshot.gates.first { $0.id == "setenv" }?.allowed, false)
+        XCTAssertEqual(snapshot.gates.first { $0.id == "showinv" }?.allowed, false)
+        XCTAssertEqual(snapshot.gates.first { $0.id == "showworldmap" }?.allowed, true)
+    }
+
+    // MARK: - WorldToolsMenuItem.poser
+
+    func testWorldToolsMenuPoserGatingPreservesRestState() {
+        var cockpit = WorldCockpitState()
+        XCTAssertFalse(WorldToolsMenu(cockpit: cockpit).visibleItems.contains(.poser))
+
+        cockpit.poserAvailable = true
+        XCTAssertTrue(WorldToolsMenu(cockpit: cockpit).visibleItems.contains(.poser))
+        XCTAssertEqual(WorldToolsMenuItem.poser.testTag, "world_poser_chip")
+        XCTAssertEqual(WorldToolsMenuItem.poser.label, "Poser")
+    }
+}
