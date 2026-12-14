@@ -63,8 +63,10 @@ enum LocalWorldGroundedTerrainPolicy {
             Vec3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z)
         }
 
-        static func += (a: inout Vec3, b: Vec3) {
-            a = a + b
+        static func += (lhs: inout Vec3, rhs: Vec3) {
+            lhs.x += rhs.x
+            lhs.y += rhs.y
+            lhs.z += rhs.z
         }
 
         static func * (a: Vec3, scale: Double) -> Vec3 {

@@ -71,6 +71,7 @@ struct TextModeView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
                         }
                         .accessibilityIdentifier("text_mode_inline_error")
@@ -452,6 +453,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Teleport to landmark \(landmark.name)")
                 }
             }
@@ -491,6 +493,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Play gesture \(gesture.name)")
                 }
             }
@@ -518,6 +521,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Start animation \(animation.name)")
                     Button(L10n.Shell.Common.stop.key) {
                         commerceInventoryStore.stopAnimation(id: animation.id)
@@ -525,6 +529,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Stop animation \(animation.name)")
                 }
             }
