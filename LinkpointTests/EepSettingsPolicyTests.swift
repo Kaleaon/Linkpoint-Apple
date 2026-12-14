@@ -1,0 +1,273 @@
+// Mirror cycle 564 — XCTest mirror of Android PR #538
+// (merge 8e18e321): unified EEP Settings fetcher, inventory
+// actions, My Environments picker, translated to the iOS
+// policy. Not executed here: no Xcode on this VM —
+// UNVERIFIED-ON-APPLE, Appetize owed (G-564-2).
+
+import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
+@testable import Linkpoint
+#endif
+
+final class EepSettingsPolicyTests: XCTestCase {
+
+    private func item(
+        _ name: String,
+        asset: UUID? = UUID(),
+        type: Int = 56,
+        flags: Int32 = 0,
+        trash: Bool = false,
+        description: String = "",
+        resolvedName: String? = nil,
+        cachedKind: EepSettingsKind? = nil
+    ) -> EepSettingsItemInput {
+        EepSettingsItemInput(
+            itemID: UUID(), assetID: asset, name: name,
+            description: description, resolvedName: resolvedName,
+            resolvedDescription: nil, effectiveAssetType: type,
+            flags: flags, inTrash: trash, cachedKind: cachedKind)
+    }
+
+    func testCollectFiltersTypeTrashAndSortsDeterministically() {
+        let rows = EepSettingsPolicy.collectRows(items: [
+            item("beta Sky"), item("Alpha water", flags: 1),
+            item("Not settings", type: 6),
+            item("Trashed sky", trash: true),
+        ])
+        XCTAssertEqual(rows.map(\.item.name), ["Alpha water", "beta Sky"])
+        XCTAssertEqual(rows.map(\.kind), [.water, .sky])
+    }
+
+    func testCollectSearchMatchesResolvedNameAndDescription() {
+        let rows = EepSettingsPolicy.collectRows(items: [
+            item("Link", resolvedName: "Alpine Sunset"),
+            item("Other", description: "deep lagoon"),
+            item("Nope"),
+        ], query: "  ALPINE ")
+        XCTAssertEqual(rows.map(\.item.name), ["Link"])
+        let byDescription = EepSettingsPolicy.collectRows(items: [
+            item("Other", description: "deep lagoon"),
+        ], query: "lagoon")
+        XCTAssertEqual(byDescription.count, 1)
+    }
+
+    func testUnknownSubtypeIsUnknownNotSky() {
+        // Origin defect: subtype 7 fell through to SKY.
+        let rows = EepSettingsPolicy.collectRows(items: [
+            item("Mystery", flags: 7), item("Cycle", flags: 2),
+        ])
+        XCTAssertNil(rows.first { $0.item.name == "Mystery" }?.kind)
+        XCTAssertEqual(
+            EepSettingsPolicy.visibleRows(rows, filter: .sky).count, 0)
+        XCTAssertEqual(
+            EepSettingsPolicy.visibleRows(rows, filter: .all).count, 2)
+        XCTAssertEqual(
+            EepSettingsPolicy.visibleRows(rows, filter: .dayCycle)
+                .map(\.item.name), ["Cycle"])
+    }
+
+    func testCachedKindWinsOverFlagsAndActiveMarking() {
+        let asset = UUID()
+        let rows = EepSettingsPolicy.collectRows(items: [
+            item("Cached", asset: asset, flags: 0, cachedKind: .water),
+            item("Zero asset",
+                 asset: UUID(uuidString:
+                    "00000000-0000-0000-0000-000000000000")),
+        ], activeAssetID: asset)
+        XCTAssertEqual(rows[0].kind, .water)
+        XCTAssertTrue(rows[0].isActive)
+        XCTAssertFalse(rows[1].hasUsableAssetID)
+        XCTAssertFalse(rows[1].isActive)
+    }
+
+    func testFetchPlanBuildsViewerAssetURL() {
+        let asset = UUID()
+        let result = EepSettingsPolicy.fetchPlan(
+            capability: "https://sim.example/ViewerAsset?x=1&settings_id=old",
+            assetID: asset)
+        guard case .plan(let plan) = result else {
+            return XCTFail("expected plan, got \(result)")
+        }
+        XCTAssertTrue(plan.url.absoluteString.contains("x=1"))
+        XCTAssertTrue(plan.url.absoluteString.contains(
+            "settings_id=" + asset.uuidString.lowercased()))
+        XCTAssertFalse(plan.url.absoluteString.contains("settings_id=old"))
+        XCTAssertEqual(plan.acceptHeader, "application/llsd+xml")
+        XCTAssertEqual(plan.timeoutSeconds, 30)
+        XCTAssertEqual(plan.cacheKey,
+                       "settings/" + asset.uuidString.lowercased())
+    }
+
+    func testFetchPlanRejectsBadCapabilityAndAsset() {
+        XCTAssertEqual(EepSettingsPolicy.fetchPlan(
+            capability: "  ", assetID: UUID()), .missingCapability)
+        XCTAssertEqual(EepSettingsPolicy.fetchPlan(
+            capability: "http://sim.example/ViewerAsset",
+            assetID: UUID()), .invalidCapability)
+        XCTAssertEqual(EepSettingsPolicy.fetchPlan(
+            capability: "https://user:pw@sim.example/ViewerAsset",
+            assetID: UUID()), .invalidCapability)
+        XCTAssertEqual(EepSettingsPolicy.fetchPlan(
+            capability: "https://sim.example/ViewerAsset",
+            assetID: nil), .missingAssetID)
+        // Loopback http stays legal for local OpenSim.
+        if case .invalidCapability = EepSettingsPolicy.fetchPlan(
+            capability: "http://127.0.0.1:9000/ViewerAsset",
+            assetID: UUID()) {
+            XCTFail("loopback http must be allowed")
+        }
+    }
+
+    func testFetcherConfigClampsAndEstimatesCountTracks() {
+        let config = EepFetcherConfig(maxConcurrent: 0, maxCachedBytes: 1)
+        XCTAssertEqual(config.maxConcurrent, 1)
+        XCTAssertEqual(config.maxCachedBytes, 64 * 1024)
+        XCTAssertEqual(EepFetcherConfig().maxConcurrent, 4)
+        XCTAssertEqual(EepFetcherConfig().maxCachedBytes, 2 * 1024 * 1024)
+        XCTAssertEqual(EepSettingsPolicy.estimatedCachedBytes(
+            kind: .dayCycle, frameCount: 4, trackEntryCount: 8),
+            1_024 + 4 * 2_048 + 8 * 512)
+    }
+
+    private func payload(
+        keys: Set<String>, type: String? = nil, name: String? = nil,
+        dayLength: Double? = nil, dayOffset: Double? = nil,
+        frames: Int = 0, tracks: Int = 0, envelope: Bool = false,
+        bytes: Int = 128
+    ) -> EepPayloadDescriptor {
+        EepPayloadDescriptor(
+            byteCount: bytes, rootKeys: keys, typeValue: type,
+            name: name, dayLength: dayLength, dayOffset: dayOffset,
+            frameCount: frames, trackEntryCount: tracks,
+            hasEnvelopeDayCycle: envelope)
+    }
+
+    func testClassifyTypedAndInferredPayloads() {
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["type", "name", "sunlight_color"], type: " Sky ",
+            name: "  Alpine  ")),
+            .valid(kind: .sky, name: "Alpine",
+                   dayLength: 14_400, dayOffset: 57_600))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["water_fog_color"])),
+            .valid(kind: .water, name: "Linkpoint Water",
+                   dayLength: 14_400, dayOffset: 57_600))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["tracks", "frames"], frames: 4,
+            dayLength: 21_600, dayOffset: 25_200)),
+            .valid(kind: .dayCycle, name: "Linkpoint Day Cycle",
+                   dayLength: 21_600, dayOffset: 3_600))
+    }
+
+    func testClassifyRejectsFabricatedAndCorruptPayloads() {
+        // Origin defect: type+name only passed as a sky.
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["type", "name"], type: "sky", name: "Empty")),
+            .invalid(reason: "noParameters"))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["type"], type: "daycycle")),
+            .invalid(reason: "noFramesOrTracks"))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["frames"], type: "day_cycle", frames: 2,
+            dayLength: -5)),
+            .invalid(reason: "invalidDayLength"))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["frames"], type: "day_cycle", frames: 2,
+            dayOffset: .nan)),
+            .invalid(reason: "invalidDayOffset"))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: [], bytes: 0)), .invalid(reason: "emptyPayload"))
+        XCTAssertEqual(EepSettingsPolicy.classify(payload(
+            keys: ["type", "x"], type: "clouds")),
+            .invalid(reason: "unsupportedType"))
+    }
+
+    func testApplyPreservesOtherHalfAndDayCycleIsLocal() {
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .sky, target: .local,
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: false, confirmed: false),
+            .apply(preserve: .water, selectionIsLocal: true))
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .water, target: .local,
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: false, confirmed: false),
+            .apply(preserve: .sky, selectionIsLocal: true))
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .dayCycle, target: .local,
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: false, confirmed: false),
+            .apply(preserve: nil, selectionIsLocal: true))
+    }
+
+    func testApplyGridNeedsRlvaConnectionParcelAndConfirm() {
+        // Origin defect: grid apply had no RLVa check at all.
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .sky, target: .parcel(localID: 42),
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: false,
+            connected: true, confirmed: true), .blockedByRlva)
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .sky, target: .parcel(localID: 0),
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: true, confirmed: true), .invalidParcel)
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .sky, target: .region,
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: false, confirmed: true), .blockedDisconnected)
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .sky, target: .parcel(localID: 42),
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: true, confirmed: false), .needsConfirmation)
+        XCTAssertEqual(EepSettingsPolicy.applyDecision(
+            kind: .sky, target: .parcel(localID: 42),
+            rlvaCanSetEnvironmentBeforeFetch: true,
+            rlvaCanSetEnvironmentAfterFetch: true,
+            connected: true, confirmed: true),
+            .apply(preserve: .water, selectionIsLocal: false))
+    }
+
+    func testInventoryActionsDisableParcelUnderRlva() {
+        let locked = EepSettingsPolicy.inventoryActions(
+            rlvaLocked: true, hasCurrentParcel: true)
+        XCTAssertEqual(locked.map(\.id), [
+            "inventory_sheet_settings_apply_local",
+            "inventory_sheet_settings_apply_parcel",
+            "inventory_sheet_settings_open_eep",
+            "inventory_sheet_settings_use_shared",
+        ])
+        XCTAssertTrue(locked.allSatisfy { !$0.isEnabled })
+        let open = EepSettingsPolicy.inventoryActions(
+            rlvaLocked: false, hasCurrentParcel: false)
+        XCTAssertEqual(open.count, 3)
+        XCTAssertTrue(open.allSatisfy(\.isEnabled))
+    }
+
+    func testPickerLoadIsSingleFlightWithGeneration() {
+        var state = EepPickerLoadState()
+        let first = UUID()
+        let token = state.begin(itemID: first)
+        XCTAssertNotNil(token)
+        XCTAssertNil(state.begin(itemID: UUID()))
+        XCTAssertFalse(state.finish(generation: (token ?? 0) + 99))
+        XCTAssertEqual(state.loadingItemID, first)
+        XCTAssertTrue(state.finish(generation: token ?? -1))
+        XCTAssertNil(state.loadingItemID)
+        XCTAssertNotNil(state.begin(itemID: UUID()))
+    }
+
+    func testIosSheetParameters() {
+        XCTAssertEqual(EepSettingsPolicy.minTouchTargetPoints, 44)
+        XCTAssertEqual(EepSettingsPolicy.sheetDetents, ["medium", "large"])
+        XCTAssertTrue(EepSettingsPolicy.searchStaysVisibleAboveKeyboard)
+        XCTAssertEqual(EepSettingsPolicy.assetTypeSettings, 56)
+    }
+}
