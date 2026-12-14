@@ -16,6 +16,7 @@ import SwiftUI
 #endif
 
 #if os(iOS)
+
     // MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
 
     /// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
@@ -272,6 +273,7 @@ struct WorldViewportView: View {
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: () -> Void = {}
     var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+    var onZenModeChanged: ((Bool) -> Void)?
 
     @State private var cameraPose: WorldOrbitCameraPose = .default
     @State private var cockpit = WorldCockpitState()
@@ -332,6 +334,13 @@ struct WorldViewportView: View {
         .onAppear {
             cockpit.aoEnabled = clientAoAdapter.runtime.enabled
             cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
+            onZenModeChanged?(cockpit.zenMode)
+        }
+        .onDisappear {
+            onZenModeChanged?(false)
+        }
+        .onChange(of: cockpit.zenMode) { _, isZen in
+            onZenModeChanged?(isZen)
         }
     }
 

@@ -20,12 +20,12 @@
 
 import Foundation
 #if canImport(SwiftUI)
-import SwiftUI
+    import SwiftUI
 #endif
 #if os(iOS)
-import CoreMotion
-import Observation
-import UIKit
+    import CoreMotion
+    import Observation
+    import UIKit
 #endif
 
 /// Interface orientation, the iOS analogue of Android display rotation.
@@ -105,7 +105,7 @@ enum GyroCameraPolicy {
         guard inR.count >= 9, inR.allSatisfy({ $0.isFinite }) else { return nil }
         let xAxis = abs(axisX)
         let yAxis = abs(axisY)
-        guard (1...3).contains(xAxis), (1...3).contains(yAxis), xAxis != yAxis else {
+        guard (1 ... 3).contains(xAxis), (1 ... 3).contains(yAxis), xAxis != yAxis else {
             return nil
         }
         let xSign = axisX < 0 ? -1.0 : 1.0
@@ -116,8 +116,8 @@ enum GyroCameraPolicy {
         let colForOriginal = [xAxis - 1, yAxis - 1, zAxis - 1]
         let signForOriginal = [xSign, ySign, zSign]
         var out = [Double](repeating: 0, count: 9)
-        for row in 0..<3 {
-            for origCol in 0..<3 {
+        for row in 0 ..< 3 {
+            for origCol in 0 ..< 3 {
                 out[row * 3 + colForOriginal[origCol]] =
                     inR[row * 3 + origCol] * signForOriginal[origCol]
             }
@@ -135,7 +135,8 @@ enum GyroCameraPolicy {
         return GyroYawPitchSample(
             yawRad: atan2(fwdY, fwdX),
             pitchRad: asin(min(max(fwdZ, -1), 1)),
-            horizontalMagnitude: hypot(fwdX, fwdY))
+            horizontalMagnitude: hypot(fwdX, fwdY)
+        )
     }
 }
 
@@ -203,7 +204,8 @@ struct GyroCameraState: Equatable {
         guard isTracking else { return nil }
         let axis = GyroCameraPolicy.axes(for: orientation)
         guard let remapped = GyroCameraPolicy.remapMatrix(
-            rotationMatrix, axisX: axis.x, axisY: axis.y) else { return nil }
+            rotationMatrix, axisX: axis.x, axisY: axis.y
+        ) else { return nil }
 
         if lastOrientation != orientation {
             // Orientation change re-baselines; never a spurious jump.
@@ -291,7 +293,8 @@ struct GyroCameraPreferences: Equatable {
         prefs.enabled = defaults.bool(forKey: enabledKey)
         if defaults.object(forKey: sensitivityKey) != nil {
             prefs.sensitivity = GyroCameraPolicy.validatedSensitivity(
-                defaults.double(forKey: sensitivityKey))
+                defaults.double(forKey: sensitivityKey)
+            )
         }
         return prefs
     }
@@ -304,112 +307,113 @@ struct GyroCameraPreferences: Equatable {
 }
 
 #if os(iOS)
-/// CoreMotion-backed controller. Gracefully unavailable when the
-/// device has no device-motion hardware (simulator included):
-/// hasSensor is false, start is a no-op, the HUD chip stays hidden.
-@Observable
-final class GyroCameraController {
-    private(set) var isTracking = false
-    @ObservationIgnored let hasSensor: Bool
-    @ObservationIgnored var onGyroDelta: ((Double, Double) -> Void)?
+    /// CoreMotion-backed controller. Gracefully unavailable when the
+    /// device has no device-motion hardware (simulator included):
+    /// hasSensor is false, start is a no-op, the HUD chip stays hidden.
+    @Observable
+    final class GyroCameraController {
+        private(set) var isTracking = false
+        @ObservationIgnored let hasSensor: Bool
+        @ObservationIgnored var onGyroDelta: ((Double, Double) -> Void)?
 
-    @ObservationIgnored private let motionManager: CMMotionManager
-    @ObservationIgnored private let orientationProvider: () -> GyroInterfaceOrientation
-    @ObservationIgnored private var state = GyroCameraState()
+        @ObservationIgnored private let motionManager: CMMotionManager
+        @ObservationIgnored private let orientationProvider: () -> GyroInterfaceOrientation
+        @ObservationIgnored private var state = GyroCameraState()
 
-    init(motionManager: CMMotionManager = CMMotionManager(),
-         sensitivity: Double = GyroCameraPolicy.defaultSensitivity,
-         orientationProvider: @escaping () -> GyroInterfaceOrientation
-            = GyroCameraController.deviceOrientation) {
-        self.motionManager = motionManager
-        self.hasSensor = motionManager.isDeviceMotionAvailable
-        self.orientationProvider = orientationProvider
-        state.setSensitivity(sensitivity)
-    }
-
-    static func deviceOrientation() -> GyroInterfaceOrientation {
-        // UIDevice landscapeLeft = interface landscapeRight and back.
-        switch UIDevice.current.orientation {
-        case .landscapeLeft: return .landscapeRight
-        case .landscapeRight: return .landscapeLeft
-        case .portraitUpsideDown: return .portraitUpsideDown
-        default: return .portrait
+        init(motionManager: CMMotionManager = CMMotionManager(),
+             sensitivity: Double = GyroCameraPolicy.defaultSensitivity,
+             orientationProvider: @escaping () -> GyroInterfaceOrientation
+                 = GyroCameraController.deviceOrientation) {
+            self.motionManager = motionManager
+            self.hasSensor = motionManager.isDeviceMotionAvailable
+            self.orientationProvider = orientationProvider
+            state.setSensitivity(sensitivity)
         }
-    }
 
-    func setSensitivity(_ raw: Double) { state.setSensitivity(raw) }
-
-    func startTracking() {
-        guard state.start(hasSensor: hasSensor) else {
-            isTracking = false
-            return
-        }
-        guard !motionManager.isDeviceMotionActive else {
-            isTracking = true
-            return
-        }
-        motionManager.deviceMotionUpdateInterval = 1.0 / 60.0
-        motionManager.startDeviceMotionUpdates(
-            using: .xArbitraryZVertical, to: .main
-        ) { [weak self] motion, _ in
-            guard let self, let motion else { return }
-            let m = motion.attitude.rotationMatrix
-            let matrix = [m.m11, m.m12, m.m13,
-                          m.m21, m.m22, m.m23,
-                          m.m31, m.m32, m.m33]
-            if let delta = self.state.process(
-                rotationMatrix: matrix, orientation: self.orientationProvider()) {
-                self.onGyroDelta?(delta.deltaYaw, delta.deltaPitch)
+        static func deviceOrientation() -> GyroInterfaceOrientation {
+            // UIDevice landscapeLeft = interface landscapeRight and back.
+            switch UIDevice.current.orientation {
+            case .landscapeLeft: return .landscapeRight
+            case .landscapeRight: return .landscapeLeft
+            case .portraitUpsideDown: return .portraitUpsideDown
+            default: return .portrait
             }
         }
-        isTracking = true
-    }
 
-    func stopTracking() {
-        state.stop()
-        if motionManager.isDeviceMotionActive {
-            motionManager.stopDeviceMotionUpdates()
+        func setSensitivity(_ raw: Double) { state.setSensitivity(raw) }
+
+        func startTracking() {
+            guard state.start(hasSensor: hasSensor) else {
+                isTracking = false
+                return
+            }
+            guard !motionManager.isDeviceMotionActive else {
+                isTracking = true
+                return
+            }
+            motionManager.deviceMotionUpdateInterval = 1.0 / 60.0
+            motionManager.startDeviceMotionUpdates(
+                using: .xArbitraryZVertical, to: .main
+            ) { [weak self] motion, _ in
+                guard let self, let motion else { return }
+                let m = motion.attitude.rotationMatrix
+                let matrix = [m.m11, m.m12, m.m13,
+                              m.m21, m.m22, m.m23,
+                              m.m31, m.m32, m.m33]
+                if let delta = self.state.process(
+                    rotationMatrix: matrix, orientation: self.orientationProvider()
+                ) {
+                    self.onGyroDelta?(delta.deltaYaw, delta.deltaPitch)
+                }
+            }
+            isTracking = true
         }
-        isTracking = false
-    }
 
-    func recenter() { state.recenter() }
+        func stopTracking() {
+            state.stop()
+            if motionManager.isDeviceMotionActive {
+                motionManager.stopDeviceMotionUpdates()
+            }
+            isTracking = false
+        }
 
-    /// Scene-lifecycle hook: track only while the scene is active
-    /// and the WorldScreen gate (active && enabled && !stereo) holds.
-    func syncTracking(isActive: Bool, enabled: Bool,
-                      stereoEnabled: Bool, sceneActive: Bool) {
-        if GyroCameraPolicy.shouldTrack(isActive: isActive, enabled: enabled,
-                                        stereoEnabled: stereoEnabled,
-                                        sceneActive: sceneActive) {
-            startTracking()
-        } else {
-            stopTracking()
+        func recenter() { state.recenter() }
+
+        /// Scene-lifecycle hook: track only while the scene is active
+        /// and the WorldScreen gate (active && enabled && !stereo) holds.
+        func syncTracking(isActive: Bool, enabled: Bool,
+                          stereoEnabled: Bool, sceneActive: Bool) {
+            if GyroCameraPolicy.shouldTrack(isActive: isActive, enabled: enabled,
+                                            stereoEnabled: stereoEnabled,
+                                            sceneActive: sceneActive) {
+                startTracking()
+            } else {
+                stopTracking()
+            }
         }
     }
-}
 #endif
 
 #if canImport(SwiftUI)
-/// HUD recenter chip (Android world_gyro_recenter_chip). The hosting
-/// HUD owns safe-area placement; the chip keeps a 44 pt target and
-/// a VoiceOver label, and renders nothing when gated off.
-struct GyroRecenterChipView: View {
-    var isVisible: Bool
-    var action: () -> Void
+    /// HUD recenter chip (Android world_gyro_recenter_chip). The hosting
+    /// HUD owns safe-area placement; the chip keeps a 44 pt target and
+    /// a VoiceOver label, and renders nothing when gated off.
+    struct GyroRecenterChipView: View {
+        var isVisible: Bool
+        var action: () -> Void
 
-    var body: some View {
-        if isVisible {
-            Button(action: action) {
-                Label("Recenter gyro", systemImage: "gyroscope")
-                    .linkpointFont(.footnote)
-                    .padding(.horizontal, 10)
-                    .frame(minWidth: 44, minHeight: 44)
+        var body: some View {
+            if isVisible {
+                Button(action: action) {
+                    Label("Recenter gyro", systemImage: "gyroscope")
+                        .linkpointFont(.footnote)
+                        .padding(.horizontal, 10)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Recenter gyro")
+                .accessibilityIdentifier("world_gyro_recenter_chip")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Recenter gyro")
-            .accessibilityIdentifier("world_gyro_recenter_chip")
         }
     }
-}
 #endif

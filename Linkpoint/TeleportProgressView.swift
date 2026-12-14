@@ -399,6 +399,8 @@ struct TeleportProgressView: View {
 struct TeleportProgressOverlayModifier: ViewModifier {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
 
     private var isConnected: Bool {
         if case .connected = lifecycleStore.state { return true }
@@ -423,11 +425,22 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
                 .padding()
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .transition(
+                    AccessibilityMotion.overlayTransition(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    )
+                )
                 .zIndex(100)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: navigation.teleportSession != nil)
+        .animation(
+            AccessibilityMotion.overlayAnimation(
+                inApp: linkpointReduceMotion,
+                system: systemReduceMotion
+            ),
+            value: navigation.teleportSession != nil
+        )
     }
 }
 

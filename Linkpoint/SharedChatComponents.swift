@@ -1,5 +1,5 @@
 // SharedChatComponents.swift — reusable SwiftUI chat transcript and
-// message composer views shared across GroupChatView, MessagesPanelView,
+// message composer views shared across GroupChatView, MessagesView,
 // and DetachedConversationSheet.
 //
 // Pure SwiftUI + Foundation (no UIKit or SessionBridge imports) so both
@@ -27,7 +27,19 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     let lines: [Entry]
     let emptyMessage: String
     var transcriptAccessibilityIdentifier: String?
+    var fallbackSenderName: String?
     var onOpenProfile: ((Entry) -> Void)?
+
+    /// Returns `fromName` when non-empty, otherwise falls back to `fallback`.
+    static func resolvedSenderName(_ fromName: String, fallback: String?) -> String {
+        if !fromName.isEmpty {
+            return fromName
+        }
+        if let fallback, !fallback.isEmpty {
+            return fallback
+        }
+        return fromName
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -39,15 +51,11 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                 }
                 .onChange(of: lines.last?.id) { _, lastId in
                     guard let lastId else { return }
-                    if AccessibilityMotion.shouldReduceMotion(
+                    AccessibilityMotion.withMotionSafeAnimation(
                         inApp: linkpointReduceMotion,
                         system: systemReduceMotion
                     ) {
                         proxy.scrollTo(lastId, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(lastId, anchor: .bottom)
-                        }
                     }
                 }
         }
@@ -102,7 +110,8 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 
     @ViewBuilder
     private func senderHeader(for line: Entry) -> some View {
-        let senderText = Text(line.fromName)
+        let senderName = Self.resolvedSenderName(line.fromName, fallback: fallbackSenderName)
+        let senderText = Text(senderName)
             .linkpointFont(.subheadline)
             .fontWeight(.bold)
             .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
@@ -115,7 +124,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                     .frame(minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open profile for \(line.fromName)")
+            .accessibilityLabel("Open profile for \(senderName)")
         } else {
             senderText
         }
@@ -123,7 +132,8 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 
     @ViewBuilder
     private func mentionBadge(for line: Entry) -> some View {
-        let badgeText = Text("\(line.fromName) mentioned you")
+        let senderName = Self.resolvedSenderName(line.fromName, fallback: fallbackSenderName)
+        let badgeText = Text("\(senderName) mentioned you")
             .linkpointFont(.caption)
             .fontWeight(.bold)
             .foregroundStyle(Color.accentColor)
@@ -136,12 +146,12 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                     .frame(minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
-            .linkpointPoliteStatus("\(line.fromName) mentioned you")
+            .accessibilityLabel("\(senderName) mentioned you. Tap to open profile.")
+            .linkpointPoliteStatus("\(senderName) mentioned you")
         } else {
             badgeText
-                .accessibilityLabel("\(line.fromName) mentioned you")
-                .linkpointPoliteStatus("\(line.fromName) mentioned you")
+                .accessibilityLabel("\(senderName) mentioned you")
+                .linkpointPoliteStatus("\(senderName) mentioned you")
         }
     }
 }

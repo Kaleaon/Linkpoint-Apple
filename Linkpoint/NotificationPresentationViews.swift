@@ -36,14 +36,11 @@ struct AlertToastHostView: View {
         lifecycleStore.notificationPresentation
     }
 
-    private var reduceMotion: Bool {
-        systemReduceMotion || appReduceMotion
-    }
-
     private var cardTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .move(edge: .top).combined(with: .opacity)
+        AccessibilityMotion.toastTransition(
+            inApp: appReduceMotion,
+            system: systemReduceMotion
+        )
     }
 
     var body: some View {
@@ -69,7 +66,11 @@ struct AlertToastHostView: View {
             }
         }
         .animation(
-            reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86),
+            AccessibilityMotion.overlayAnimation(
+                inApp: appReduceMotion,
+                system: systemReduceMotion,
+                standard: .spring(response: 0.32, dampingFraction: 0.86)
+            ),
             value: toasts.map(\.id)
         )
         .onChange(of: toasts.map(\.id)) { oldIds, _ in
@@ -496,8 +497,11 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
             || teleportStore.pendingTeleportPrompt != nil
     }
 
-    private var reduceMotion: Bool {
-        systemReduceMotion || appReduceMotion
+    private var modalTransition: AnyTransition {
+        AccessibilityMotion.overlayTransition(
+            inApp: appReduceMotion,
+            system: systemReduceMotion
+        )
     }
 
     func body(content: Content) -> some View {
@@ -518,7 +522,7 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
                                     coordinator.acknowledgeModalAlert(id: id)
                                 }
                             )
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+                            .transition(modalTransition)
                         }
                         .zIndex(80)
                     } else if let webLink = coordinator.pendingWebLinkModal {
@@ -539,14 +543,17 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
                                     coordinator.markWebLinkOpenedAndDismiss()
                                 }
                             )
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+                            .transition(modalTransition)
                         }
                         .zIndex(80)
                     }
                 }
             }
             .animation(
-                reduceMotion ? .easeInOut(duration: 0.15) : .easeInOut(duration: 0.2),
+                AccessibilityMotion.overlayAnimation(
+                    inApp: appReduceMotion,
+                    system: systemReduceMotion
+                ),
                 value: coordinator.activeModalAlert?.id ?? coordinator.pendingWebLinkModal?.id
             )
     }
