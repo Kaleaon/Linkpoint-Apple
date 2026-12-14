@@ -102,6 +102,9 @@ enum WorldDrawerGeometry {
         /// 16 pt when hidden.
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithChatBar
 
+        /// Capability filter forwarded to `WorldToolsMenu`.
+        var supportedItems: Set<WorldToolsMenuItem> = Set(WorldToolsMenuItem.allCases)
+
         /// A TOOLS_MENU chip was tapped (Photo / Gestures / Search
         /// / RLVa / Inspect 3D). Forwarded to the host — see
         /// `WorldToolsMenu`.
@@ -129,6 +132,7 @@ enum WorldDrawerGeometry {
                     case .toolsMenu:
                         WorldToolsMenu(
                             cockpit: cockpit,
+                            supportedItems: supportedItems,
                             onSelectItem: { item in
                                 if item == .buildStudio, let onOpenBuildStudio {
                                     cockpit.closeTool()
