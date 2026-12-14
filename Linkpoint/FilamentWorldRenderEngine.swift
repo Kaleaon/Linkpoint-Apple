@@ -1016,6 +1016,13 @@
                     guard let self, !self.isDestroyed, let view = viewObj as? LPFilamentView else { return }
                     self.bridge.renderView(view)
                 },
+                detachRenderTarget: { [weak self] viewObj, _ in
+                    // Cycle 557 (Android PR #549): detach the
+                    // pass's view from its target before the
+                    // target is destroyed (resize + teardown).
+                    guard let self, let view = viewObj as? LPFilamentView else { return }
+                    self.bridge.setRenderTarget(nil, on: view)
+                },
                 destroyTarget: { [weak self] targetObj in
                     guard let self, let rt = targetObj as? LPFilamentRenderTarget else { return }
                     self.bridge.destroy(rt)

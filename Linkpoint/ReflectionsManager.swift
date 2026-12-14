@@ -81,12 +81,15 @@
 //   installs `skybox` on the scene itself; after
 //   `uninstall` it installs the returned flat skybox; on
 //   `destroy` it nulls the scene skybox first. (Divergence
-//   D93.2: the trunk installs the scene skybox inside
-//   `update` before destroying the old one; on iOS the
-//   install is the caller's next statement, so the old
-//   skybox is destroyed one call earlier — the view must
-//   install from `skybox` immediately after `update`
-//   returns true, before the next frame.)
+//   D93.2, closed cycle 557 (Android PR #549): the trunk
+//   installs the scene skybox inside `update` before
+//   destroying the old one; on iOS the install is the
+//   caller's next statement, so the old skybox is now
+//   RETIRED, not destroyed, inside `update`/`uninstall`
+//   and destroyed by `destroyRetired` — which the caller
+//   runs after repointing the scene at `activeSkybox`.
+//   The scene therefore never points at a destroyed
+//   skybox, even for one statement.)
 // - The fingerprint is an input (`Int64`, the trunk's
 //   `Long`): iOS has no DynamicSH yet, so the caller
 //   supplies `DynamicSH.fingerprint(shIrradiance,
@@ -155,6 +158,20 @@ final class ReflectionsManager {
     /// caller installs this on the scene after `update`
     /// returns true.
     private(set) var skybox: AnyObject?
+    /// The currently owned world skybox (initial flat
+    /// colour, cubemap, or uninstalled flat colour) —
+    /// the single source of truth a scene restore reads
+    /// (Android PR #549 `activeSkybox`, cycle 557). There
+    /// is deliberately no second skybox field anywhere.
+    var activeSkybox: AnyObject? { skybox }
+    /// A replaced skybox, destroyed by `destroyRetired`
+    /// once the caller has repointed the scene at
+    /// `activeSkybox` (cycle 557: never destroy the
+    /// skybox the scene still points at). Bounded to
+    /// one: a further transition flushes the previous
+    /// retired skybox first, by which time the scene
+    /// points at the then-current one.
+    private var retiredSkybox: AnyObject?
     /// A replaced reflections cubemap, destroyed once all
     /// consumers have rebound (see `destroyRetired`).
     private var retiredTexture: AnyObject?
@@ -213,16 +230,18 @@ final class ReflectionsManager {
             engine.destroyTexture(newTexture)
             return false
         }
-        // Install: point the manager at the new skybox first,
-        // then destroy the old skybox. Defer destroying the
-        // old texture until after consumers (water,
-        // IndirectLight) have switched to the new texture
-        // via destroyRetired(engine:).
+        // Install: point the manager at the new skybox
+        // first, then RETIRE the old skybox (cycle 557) —
+        // the caller repoints the scene at `activeSkybox`
+        // and calls destroyRetired, which destroys it.
+        // Defer destroying the old texture likewise until
+        // consumers (water, IndirectLight) have switched.
         let oldSkybox = skybox
         let oldTexture = reflections
         skybox = newSkybox
         reflections = newTexture
-        if let oldSkybox { engine.destroySkybox(oldSkybox) }
+        if let retired = retiredSkybox { engine.destroySkybox(retired) }
+        retiredSkybox = oldSkybox
         if let retired = retiredTexture { engine.destroyTexture(retired) }
         retiredTexture = oldTexture
         lastFingerprint = fingerprint
@@ -233,6 +252,8 @@ final class ReflectionsManager {
     /// Destroys a replaced reflections cubemap once all
     /// consumers have rebound.
     func destroyRetired(engine: ReflectionsEngine) {
+        if let retired = retiredSkybox { engine.destroySkybox(retired) }
+        retiredSkybox = nil
         if let retired = retiredTexture { engine.destroyTexture(retired) }
         retiredTexture = nil
     }
@@ -259,9 +280,19 @@ final class ReflectionsManager {
         let oldTexture = reflections
         skybox = flat
         reflections = nil
-        if let oldSkybox { engine.destroySkybox(oldSkybox) }
+        // Retire, don't destroy (cycle 557): the caller
+        // installs the returned flat skybox on the scene
+        // (unless a backdrop overrides the world sky —
+        // FilamentHandleLifecyclePolicy.shouldAttachToScene)
+        // and destroyRetired destroys the old one.
+        if let retired = retiredSkybox { engine.destroySkybox(retired) }
+        retiredSkybox = oldSkybox
         if let oldTexture { engine.destroyTexture(oldTexture) }
-        destroyRetired(engine: engine)
+        // Flush only the retired TEXTURE here; the retired
+        // skybox above must survive until the caller has
+        // installed the flat skybox and calls destroyRetired.
+        if let retired = retiredTexture { engine.destroyTexture(retired) }
+        retiredTexture = nil
         lastFingerprint = nil
         return flat
     }
@@ -271,6 +302,8 @@ final class ReflectionsManager {
     func destroy(engine: ReflectionsEngine) {
         if let sb = skybox { engine.destroySkybox(sb) }
         skybox = nil
+        if let retired = retiredSkybox { engine.destroySkybox(retired) }
+        retiredSkybox = nil
         if let tex = reflections { engine.destroyTexture(tex) }
         reflections = nil
         destroyRetired(engine: engine)
@@ -287,6 +320,7 @@ final class ReflectionsManager {
     func forget() {
         skybox = nil
         reflections = nil
+        retiredSkybox = nil
         retiredTexture = nil
         lastFingerprint = nil
         rebuilds = 0

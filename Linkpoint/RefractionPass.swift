@@ -157,6 +157,14 @@ struct RefractionPassEngine {
     /// beginFrame and endFrame (the trunk's
     /// `Renderer.render(view)`).
     var renderView: (AnyObject) -> Void
+    /// Detach the pass's own target from its view
+    /// (`view.renderTarget = nil`) BEFORE the target is
+    /// destroyed (Android PR #549, cycle 557). Receives
+    /// (view, target); the engine detaches only that
+    /// pair. Nil in engines that predate the contract —
+    /// the live engine supplies it; other constructors
+    /// are a recorded catch-up, not a silent default.
+    var detachRenderTarget: ((AnyObject, AnyObject) -> Void)? = nil
     /// Destroy a target (colour + depth textures with
     /// it).
     var destroyTarget: (AnyObject) -> Void
@@ -256,6 +264,12 @@ final class RefractionPass {
 
     private func destroyTarget() {
         if let target {
+            // Detach before destroy (cycle 557): the view
+            // must never reference a destroyed target,
+            // on either the resize or the destroy path.
+            if let view {
+                engine.detachRenderTarget?(view, target)
+            }
             engine.destroyTarget(target)
         }
         target = nil
