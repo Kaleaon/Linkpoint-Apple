@@ -1145,7 +1145,7 @@ enum AppContentDispatcher {
                             Text("World Controls Staging")
                                 .linkpointFont(.headline)
                                 .linkpointHeading(.h2)
-                            Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
+                            Text("The 3D world viewport is coming in a future update. Movement pad, hardware keyboard, and GameController inputs are active below.")
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }

@@ -89,7 +89,7 @@ struct ResidentProfileView: View {
                     } else {
                         switch profile.loadState {
                         case .pendingBaseVerb:
-                            Text("Grid profile bio, born-on date, and group list will load automatically once the linkpoint-base resident profile bridge verb is linked.")
+                            Text("Grid profile bio, join date, and group list are not available in this build yet.")
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         case .loaded:

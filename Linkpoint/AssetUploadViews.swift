@@ -203,7 +203,7 @@ struct AssetUploadView: View {
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                 ? "Grid upload capability available"
-                : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                : "This region does not support asset uploads — uploads are disabled")
                 .linkpointFont(.callout)
         }
         .accessibilityElement(children: .combine)
