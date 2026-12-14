@@ -37,6 +37,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case omnifilter
     case bugReports
     case diagnostics
+    case helpAndAbout
     case localRegion
     case dockedLayout
     case appearance

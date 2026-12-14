@@ -59,7 +59,7 @@ import Foundation
 /// passes in; `reconfigure` moves / resizes / enables them
 /// the way the trunk's does. No player is attached — see the
 /// file header (D75.2).
-final class StreamingCacheController {
+final class StreamingCacheController: @unchecked Sendable {
     static let streamingDir = "streaming"
     static let httpCacheDir = "downloads_http"
     static let imageCacheDir = "downloads_coil"
@@ -83,6 +83,7 @@ final class StreamingCacheController {
     /// (iOS mapping of the trunk's client shape, D75.6).
     static let resourceTimeoutSeconds: TimeInterval = 120
 
+    private let stateLock = NSLock()
     private var rootDir: URL
     private var streamingLimitBytes: Int64
     private var downloadsLimitBytes: Int64
@@ -95,13 +96,13 @@ final class StreamingCacheController {
 
     /// The streaming segment cache, or nil when streaming is
     /// disabled / the limit is below the 1 MiB minimum.
-    var streamingCache: DiskByteCache? { segmentCache }
+    var streamingCache: DiskByteCache? { stateLock.withLock { segmentCache } }
     /// The downloads HTTP response cache (nil when disabled or
     /// the downloads third is below 1 MiB).
-    var downloadsHttpCache: DiskByteCache? { httpCache }
+    var downloadsHttpCache: DiskByteCache? { stateLock.withLock { httpCache } }
     /// The web-image cache (nil when disabled or the downloads
     /// third is below 1 MiB).
-    var downloadsImageCache: DiskByteCache? { imageCache }
+    var downloadsImageCache: DiskByteCache? { stateLock.withLock { imageCache } }
 
     init(
         rootDir: URL,
@@ -115,8 +116,10 @@ final class StreamingCacheController {
         self.downloadsLimitBytes = max(0, downloadsLimitBytes)
         self.streamingEnabled = streamingEnabled
         self.downloadsEnabled = downloadsEnabled
-        rebuildSegmentCache()
-        rebuildDownloadCaches()
+        stateLock.withLock {
+            rebuildSegmentCacheLocked()
+            rebuildDownloadCachesLocked()
+        }
     }
 
     /// Re-point / resize / enable the caches (trunk
@@ -124,6 +127,9 @@ final class StreamingCacheController {
     /// without deleting the old directory (the trunk releases
     /// the SimpleCache with `deleteDir = false` on reconfigure;
     /// the bytes stay on disk under the old account root).
+    /// When `rootDir` is unchanged and a store stays enabled at
+    /// or above its 1 MiB minimum, `setMaxBytes` is called in
+    /// place to avoid redundant directory rescans.
     func reconfigure(
         newRootDir: URL,
         newStreamingLimitBytes: Int64,
@@ -131,20 +137,28 @@ final class StreamingCacheController {
         newStreamingEnabled: Bool,
         newDownloadsEnabled: Bool
     ) {
-        let rootChanged = rootDir.path != newRootDir.path
-        let streamingChanged = rootChanged
-            || streamingLimitBytes != newStreamingLimitBytes
-            || streamingEnabled != newStreamingEnabled
-        let downloadsChanged = rootChanged
-            || downloadsLimitBytes != newDownloadsLimitBytes
-            || downloadsEnabled != newDownloadsEnabled
-        rootDir = newRootDir
-        streamingLimitBytes = max(0, newStreamingLimitBytes)
-        downloadsLimitBytes = max(0, newDownloadsLimitBytes)
-        streamingEnabled = newStreamingEnabled
-        downloadsEnabled = newDownloadsEnabled
-        if streamingChanged { rebuildSegmentCache() }
-        if downloadsChanged { rebuildDownloadCaches() }
+        stateLock.withLock {
+            let clampedStreaming = max(0, newStreamingLimitBytes)
+            let clampedDownloads = max(0, newDownloadsLimitBytes)
+            let rootChanged = rootDir.path != newRootDir.path
+            let streamingChanged = rootChanged
+                || streamingLimitBytes != clampedStreaming
+                || streamingEnabled != newStreamingEnabled
+            let downloadsChanged = rootChanged
+                || downloadsLimitBytes != clampedDownloads
+                || downloadsEnabled != newDownloadsEnabled
+            rootDir = newRootDir
+            streamingLimitBytes = clampedStreaming
+            downloadsLimitBytes = clampedDownloads
+            streamingEnabled = newStreamingEnabled
+            downloadsEnabled = newDownloadsEnabled
+            if streamingChanged {
+                updateSegmentCacheLocked(rootChanged: rootChanged)
+            }
+            if downloadsChanged {
+                updateDownloadCachesLocked(rootChanged: rootChanged)
+            }
+        }
     }
 
     /// The cache key for a stream URL (the segment cache is a
@@ -186,23 +200,28 @@ final class StreamingCacheController {
     /// else the streaming directory's size on disk (trunk
     /// `streamingBytesUsed`).
     func streamingBytesUsed() -> Int64 {
-        if let cache = segmentCache { return cache.bytesUsed() }
-        return StreamingCacheController.directorySizeBytes(
-            rootDir.appendingPathComponent(Self.streamingDir)
-        )
+        let (cache, dir) = stateLock.withLock {
+            (segmentCache, rootDir.appendingPathComponent(Self.streamingDir))
+        }
+        if let cache { return cache.bytesUsed() }
+        return StreamingCacheController.directorySizeBytes(dir)
     }
 
     /// Downloads bytes used: the HTTP + image caches' usage
     /// (trunk `downloadsExtraBytesUsed`).
     func downloadsExtraBytesUsed() -> Int64 {
-        let httpBytes = httpCache?.bytesUsed()
-            ?? StreamingCacheController.directorySizeBytes(
-                rootDir.appendingPathComponent(Self.httpCacheDir)
-            )
-        let imageBytes = imageCache?.bytesUsed()
-            ?? StreamingCacheController.directorySizeBytes(
+        let (http, image, httpDir, imageDir) = stateLock.withLock {
+            (
+                httpCache,
+                imageCache,
+                rootDir.appendingPathComponent(Self.httpCacheDir),
                 rootDir.appendingPathComponent(Self.imageCacheDir)
             )
+        }
+        let httpBytes = http?.bytesUsed()
+            ?? StreamingCacheController.directorySizeBytes(httpDir)
+        let imageBytes = image?.bytesUsed()
+            ?? StreamingCacheController.directorySizeBytes(imageDir)
         return httpBytes + imageBytes
     }
 
@@ -210,26 +229,30 @@ final class StreamingCacheController {
     /// `clearStreamingCache`): drop the cache and delete the
     /// directory contents.
     func clearStreamingCache() {
-        segmentCache = nil
-        DiskByteCache.deleteDirectoryContents(
-            rootDir.appendingPathComponent(Self.streamingDir)
-        )
-        rebuildSegmentCache()
+        stateLock.withLock {
+            segmentCache = nil
+            DiskByteCache.deleteDirectoryContents(
+                rootDir.appendingPathComponent(Self.streamingDir)
+            )
+            rebuildSegmentCacheLocked()
+        }
     }
 
     /// Clear the downloads caches (trunk
     /// `clearDownloadsExtraCache`): drop both stores, delete
     /// both directories' contents, rebuild.
     func clearDownloadsExtraCache() {
-        httpCache = nil
-        imageCache = nil
-        DiskByteCache.deleteDirectoryContents(
-            rootDir.appendingPathComponent(Self.httpCacheDir)
-        )
-        DiskByteCache.deleteDirectoryContents(
-            rootDir.appendingPathComponent(Self.imageCacheDir)
-        )
-        rebuildDownloadCaches()
+        stateLock.withLock {
+            httpCache = nil
+            imageCache = nil
+            DiskByteCache.deleteDirectoryContents(
+                rootDir.appendingPathComponent(Self.httpCacheDir)
+            )
+            DiskByteCache.deleteDirectoryContents(
+                rootDir.appendingPathComponent(Self.imageCacheDir)
+            )
+            rebuildDownloadCachesLocked()
+        }
     }
 
     /// Release the caches (trunk `release`): drop the
@@ -237,16 +260,29 @@ final class StreamingCacheController {
     /// has no close — dropping the reference is the whole
     /// release on iOS.
     func release() {
-        segmentCache = nil
-        httpCache = nil
-        imageCache = nil
+        stateLock.withLock {
+            segmentCache = nil
+            httpCache = nil
+            imageCache = nil
+        }
     }
 
     // MARK: - Private
 
-    private func rebuildSegmentCache() {
+    private func rebuildSegmentCacheLocked() {
         segmentCache = nil
-        guard streamingEnabled, streamingLimitBytes >= Self.minSimpleCacheBytes else { return }
+        updateSegmentCacheLocked(rootChanged: true)
+    }
+
+    private func updateSegmentCacheLocked(rootChanged: Bool) {
+        guard streamingEnabled, streamingLimitBytes >= Self.minSimpleCacheBytes else {
+            segmentCache = nil
+            return
+        }
+        if !rootChanged, let existing = segmentCache {
+            existing.setMaxBytes(streamingLimitBytes)
+            return
+        }
         segmentCache = DiskByteCache(
             directory: rootDir.appendingPathComponent(Self.streamingDir),
             maxBytes: streamingLimitBytes
@@ -258,22 +294,40 @@ final class StreamingCacheController {
     /// built only at or above the 1 MiB minimum. The remaining
     /// third is unallocated headroom (the trunk builds the same
     /// two thirds and leaves the rest).
-    private func rebuildDownloadCaches() {
+    private func rebuildDownloadCachesLocked() {
         httpCache = nil
         imageCache = nil
+        updateDownloadCachesLocked(rootChanged: true)
+    }
+
+    private func updateDownloadCachesLocked(rootChanged: Bool) {
         let httpBytes = downloadsEnabled ? downloadsLimitBytes / 3 : 0
         let imageBytes = downloadsEnabled ? downloadsLimitBytes / 3 : 0
+
         if httpBytes >= Self.minDownloadCacheBytes {
-            httpCache = DiskByteCache(
-                directory: rootDir.appendingPathComponent(Self.httpCacheDir),
-                maxBytes: httpBytes
-            )
+            if !rootChanged, let existing = httpCache {
+                existing.setMaxBytes(httpBytes)
+            } else {
+                httpCache = DiskByteCache(
+                    directory: rootDir.appendingPathComponent(Self.httpCacheDir),
+                    maxBytes: httpBytes
+                )
+            }
+        } else {
+            httpCache = nil
         }
+
         if imageBytes >= Self.minDownloadCacheBytes {
-            imageCache = DiskByteCache(
-                directory: rootDir.appendingPathComponent(Self.imageCacheDir),
-                maxBytes: imageBytes
-            )
+            if !rootChanged, let existing = imageCache {
+                existing.setMaxBytes(imageBytes)
+            } else {
+                imageCache = DiskByteCache(
+                    directory: rootDir.appendingPathComponent(Self.imageCacheDir),
+                    maxBytes: imageBytes
+                )
+            }
+        } else {
+            imageCache = nil
         }
     }
 

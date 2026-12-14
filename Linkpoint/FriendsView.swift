@@ -11,6 +11,7 @@ struct FriendsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(VoiceStore.self) private var voiceStore
     @State private var searchQuery = ""
 
     private var filteredFriends: [FriendRow] {
@@ -43,7 +44,7 @@ struct FriendsView: View {
         }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { break }
                 refreshFeeds()
             }
@@ -84,6 +85,10 @@ struct FriendsView: View {
                         ForEach(filteredFriends) { friend in
                             FriendDirectoryRowView(
                                 friend: friend,
+                                canCall: voiceStore.voiceAvailability.permitsJoin && !voiceStore.voiceConnecting,
+                                onCall: {
+                                    voiceStore.callResident(agentId: friend.id, residentName: friend.name)
+                                },
                                 onMessage: {
                                     socialChatStore.openIm(partnerId: friend.id, partnerName: friend.name)
                                 },
@@ -105,6 +110,10 @@ struct FriendsView: View {
                         ForEach(filteredNearby) { resident in
                             NearbyDirectoryRowView(
                                 resident: resident,
+                                canCall: voiceStore.voiceAvailability.permitsJoin && !voiceStore.voiceConnecting,
+                                onCall: {
+                                    voiceStore.callResident(agentId: resident.id, residentName: resident.name)
+                                },
                                 onMessage: {
                                     socialChatStore.openIm(partnerId: resident.id, partnerName: resident.name)
                                 },
@@ -132,6 +141,8 @@ struct FriendsView: View {
 
 private struct FriendDirectoryRowView: View {
     let friend: FriendRow
+    let canCall: Bool
+    let onCall: () -> Void
     let onMessage: () -> Void
     let onProfile: () -> Void
 
@@ -159,6 +170,15 @@ private struct FriendDirectoryRowView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("friend_row_\(friend.id.uuidString)")
 
+            Button(action: onCall) {
+                Image(systemName: "phone.fill")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canCall)
+            .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
+            .accessibilityLabel("Call \(friend.name)")
+
             Button(action: onMessage) {
                 Image(systemName: "bubble.left.fill")
                     .frame(minWidth: 48, minHeight: 48)
@@ -185,6 +205,8 @@ private struct FriendDirectoryRowView: View {
 
 private struct NearbyDirectoryRowView: View {
     let resident: NearbyResidentRow
+    let canCall: Bool
+    let onCall: () -> Void
     let onMessage: () -> Void
     let onProfile: () -> Void
 
@@ -227,6 +249,15 @@ private struct NearbyDirectoryRowView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("nearby_row_\(resident.id.uuidString)")
+
+            Button(action: onCall) {
+                Image(systemName: "phone.fill")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canCall)
+            .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
+            .accessibilityLabel("Call \(resident.name)")
 
             Button(action: onMessage) {
                 Image(systemName: "bubble.left.fill")

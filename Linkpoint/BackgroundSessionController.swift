@@ -122,6 +122,7 @@ final class BackgroundSessionLifecycleController {
     private(set) var sceneActivity: BackgroundSessionPolicy.SceneActivity = .active
     private(set) var chatFreshness = BackgroundSessionPolicy.ChatFreshness()
     private(set) var groupFreshness = BackgroundSessionPolicy.GroupFreshness()
+    private(set) var backgroundGraceTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
     private(set) var backgroundTaskActive = false
     private(set) var isAutoReconnecting = false
     private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
@@ -129,6 +130,7 @@ final class BackgroundSessionLifecycleController {
 
     private var autoReloginTask: Task<Void, Never>?
 
+    var now: () -> Date
     var beginBackgroundTask: () -> Bool
     var endBackgroundTask: () -> Void
     var postNotification: (BackgroundSessionNotificationPayload) -> Void
@@ -136,13 +138,17 @@ final class BackgroundSessionLifecycleController {
     var currentConnectionState: () -> BackgroundSessionPolicy.ConnectionState
     var isNeedsMfa: () -> Bool
     var isLoginFailed: () -> Bool
+    var isFatalAuthFailure: () -> Bool
     var performRelogin: (String, String, String, BackgroundSessionPolicy.ReloginRequest) -> Void
+    var onDisconnectDetected: (String) -> Void
+    var onForegroundStayConnected: (Bool) -> Void
     var onReloginStateChanged: (Bool, String, Int) -> Void
     var onReloginGaveUp: () -> Void
     var sleepMs: (Int64) async -> Void
 
     init(
         defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = Date.init,
         beginBackgroundTask: @escaping () -> Bool = { false },
         endBackgroundTask: @escaping () -> Void = {},
         postNotification: @escaping (BackgroundSessionNotificationPayload) -> Void = { _ in },
@@ -150,15 +156,19 @@ final class BackgroundSessionLifecycleController {
         currentConnectionState: @escaping () -> BackgroundSessionPolicy.ConnectionState = { .disconnected },
         isNeedsMfa: @escaping () -> Bool = { false },
         isLoginFailed: @escaping () -> Bool = { false },
+        isFatalAuthFailure: @escaping () -> Bool = { false },
         performRelogin: @escaping (String, String, String, BackgroundSessionPolicy.ReloginRequest) -> Void = { _, _, _, _ in },
+        onDisconnectDetected: @escaping (String) -> Void = { _ in },
+        onForegroundStayConnected: @escaping (Bool) -> Void = { _ in },
         onReloginStateChanged: @escaping (Bool, String, Int) -> Void = { _, _, _ in },
         onReloginGaveUp: @escaping () -> Void = {},
         sleepMs: @escaping (Int64) async -> Void = { ms in
             let clamped = max(ms, 0)
-            try? await Task.sleep(nanoseconds: UInt64(clamped) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(clamped))
         }
     ) {
         self.defaults = defaults
+        self.now = now
         self.settings = BackgroundSessionSettingsStore.load(defaults: defaults)
         self.beginBackgroundTask = beginBackgroundTask
         self.endBackgroundTask = endBackgroundTask
@@ -167,7 +177,10 @@ final class BackgroundSessionLifecycleController {
         self.currentConnectionState = currentConnectionState
         self.isNeedsMfa = isNeedsMfa
         self.isLoginFailed = isLoginFailed
+        self.isFatalAuthFailure = isFatalAuthFailure
         self.performRelogin = performRelogin
+        self.onDisconnectDetected = onDisconnectDetected
+        self.onForegroundStayConnected = onForegroundStayConnected
         self.onReloginStateChanged = onReloginStateChanged
         self.onReloginGaveUp = onReloginGaveUp
         self.sleepMs = sleepMs
@@ -237,22 +250,38 @@ final class BackgroundSessionLifecycleController {
         retainedLogin.clearForLogoutOrAltSwitch()
         retainedLogin.wasConnected = false
         cancelAutoRelogin()
+        _ = backgroundGraceTracker.resetForLogoutOrTermination()
         endBackgroundGraceTaskIfActive()
     }
 
-    // MARK: - Scene lifecycle
+    /// Immediately clears in-memory credentials and stops automatic relogin
+    /// after a fatal authentication failure (`bad_credentials`,
+    /// `account_disabled`, `mfa_failed`).
+    func handleFatalAuthFailure() {
+        retainedLogin.clearForLogoutOrAltSwitch()
+        cancelAutoRelogin()
+    }
+
+    // MARK: - Scene lifecycle & unified reconnect orchestration
 
     /// Handles `.active`, `.inactive`, and `.background` transitions per
-    /// `BackgroundSessionPolicy`.
-    func handleSceneActivityChanged(_ activity: BackgroundSessionPolicy.SceneActivity) {
+    /// `BackgroundSessionPolicy` and `BackgroundGraceReconnectPolicy`.
+    func handleSceneActivityChanged(
+        _ activity: BackgroundSessionPolicy.SceneActivity,
+        allowBackgroundGraceTask: Bool = true
+    ) {
         sceneActivity = activity
         switch activity {
         case .background:
+            let isConnected = currentConnectionState() == .connected
+            if isConnected {
+                _ = backgroundGraceTracker.prepareForBackground(isConnected: true, now: now())
+            }
             let promise = BackgroundSessionPolicy.backgroundPromise(
                 scene: .background,
                 settings: settings
             )
-            if promise == .finiteGraceThenSuspend, currentConnectionState() == .connected {
+            if allowBackgroundGraceTask, promise == .finiteGraceThenSuspend, isConnected {
                 beginBackgroundGraceTaskIfNeeded()
             } else {
                 endBackgroundGraceTaskIfActive()
@@ -270,8 +299,61 @@ final class BackgroundSessionLifecycleController {
         }
     }
 
+    /// Ends any active background grace task on return to `.active` and returns
+    /// the elapsed background window and expiration state for foreground health
+    /// evaluation before auto-relogin runs.
+    func consumeForegroundTransitionSnapshot() -> BackgroundGraceReconnectPolicy.ForegroundTransitionSnapshot {
+        endBackgroundGraceTaskIfActive()
+        return backgroundGraceTracker.handleBecomeActive(now: now())
+    }
+
+    /// Evaluates foreground session health on return to `.active` BEFORE
+    /// running `handleSceneActivityChanged(.active)` so expired or dead
+    /// backgrounded sessions transition to `.disconnected` and immediately
+    /// schedule inline auto-relogin.
+    @discardableResult
+    func evaluateForegroundHealthAndReconnect(
+        isSessionConnected: Bool,
+        coreIsConnected: Bool,
+        savedPassword: String = ""
+    ) -> BackgroundGraceReconnectPolicy.ForegroundHealthDecision? {
+        let snapshot = consumeForegroundTransitionSnapshot()
+        var decision: BackgroundGraceReconnectPolicy.ForegroundHealthDecision?
+        if isSessionConnected {
+            let evaluated = BackgroundGraceReconnectPolicy.evaluateForegroundHealth(
+                coreIsConnected: coreIsConnected,
+                elapsedBackgroundSeconds: snapshot.elapsedBackgroundSeconds,
+                didExpire: snapshot.didExpire
+            )
+            decision = evaluated
+            switch evaluated {
+            case .stayConnectedAndRefresh(let scheduleWatchdogRecheck):
+                onForegroundStayConnected(scheduleWatchdogRecheck)
+            case .transitionToDisconnected(let reasonKey):
+                onDisconnectDetected(reasonKey)
+            }
+        }
+        handleSceneActivityChanged(.active)
+        if !savedPassword.isEmpty, currentConnectionState() == .disconnected {
+            _ = evaluateReloginIfNeeded(savedPassword: savedPassword)
+        }
+        return decision
+    }
+
+    /// Unified disconnect-edge handler for foreground `ConnectionState.disconnected`
+    /// emissions and post-foreground watchdog timeouts.
+    @discardableResult
+    func handleDisconnectEdge(
+        reasonKey: String = BackgroundGraceReconnectPolicy.disconnectedBySimulatorKey,
+        savedPassword: String = ""
+    ) -> BackgroundSessionPolicy.ReloginDecision {
+        onDisconnectDetected(reasonKey)
+        return evaluateReloginIfNeeded(savedPassword: savedPassword)
+    }
+
     /// Invoked by the system background task expiration handler.
     func handleBackgroundTaskExpired() {
+        _ = backgroundGraceTracker.handleExpiration()
         endBackgroundGraceTaskIfActive()
     }
 
@@ -503,6 +585,11 @@ final class BackgroundSessionLifecycleController {
 
             var waitedMs: Int64 = 0
             while !Task.isCancelled {
+                if isFatalAuthFailure() {
+                    retainedLogin.clearForLogoutOrAltSwitch()
+                    setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
+                    return
+                }
                 if let outcome = BackgroundSessionPolicy.resolveOutcome(
                     state: currentConnectionState(),
                     needsMfa: isNeedsMfa(),

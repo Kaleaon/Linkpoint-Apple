@@ -22,9 +22,14 @@ protocol CapabilityHTTPTransport: Sendable {
 /// `URLSession` matching `NotecardFetchSession.makeConfiguration()`.
 final class EphemeralCapabilityHTTPTransport: CapabilityHTTPTransport, @unchecked Sendable {
     let session: URLSession
+    let maxResponseBytes: Int
 
-    init(configuration: URLSessionConfiguration = NotecardFetchSession.makeConfiguration()) {
+    init(
+        configuration: URLSessionConfiguration = NotecardFetchSession.makeConfiguration(),
+        maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes
+    ) {
         self.session = URLSession(configuration: configuration)
+        self.maxResponseBytes = maxResponseBytes
     }
 
     deinit {
@@ -36,7 +41,10 @@ final class EphemeralCapabilityHTTPTransport: CapabilityHTTPTransport, @unchecke
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.boundedData(
+            for: request,
+            maxResponseBytes: maxResponseBytes
+        )
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }
@@ -178,7 +186,7 @@ final class HoverSyncCoordinator {
         let delay = debounceNanoseconds
         debounceTask = Task { @MainActor [weak self] in
             if delay > 0 {
-                try? await Task.sleep(nanoseconds: delay)
+                try? await Task.sleep(for: .nanoseconds(delay))
             }
             guard let self, !Task.isCancelled else { return }
             guard self.gate.generation == expectedGeneration else { return }

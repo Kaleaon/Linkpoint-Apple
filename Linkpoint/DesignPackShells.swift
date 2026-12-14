@@ -687,6 +687,7 @@ struct DesignPackPresenceChip: View {
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
+    @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.scenePhase) private var scenePhase
 
     let balance: String
@@ -780,25 +781,36 @@ struct DesignPackHeaderActions: View {
                 .accessibilityLabel("More header actions")
             }
 
-            // Anchor 3: unified Account Hub — avatar icon + presence
-            // dot; the sheet holds profile, presence, teleport
-            // history, alts, and Log Out.
+            // Anchor 3: unified Account Hub — avatar icon + shape-encoded
+            // presence indicator; the sheet holds profile, presence,
+            // teleport history, alts, and Log Out.
             Button {
                 modalCoordinator?.present(.accountHub)
             } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    Image(systemName: "person.crop.circle.fill")
-                        .linkpointFont(22)
-                        .foregroundStyle(scheme.onSurfaceVariant.color)
-                    Circle()
-                        .fill(presenceStatus.dotColor(scheme))
-                        .frame(width: Self.presenceDotSize, height: Self.presenceDotSize)
-                        .overlay {
-                            Circle().stroke(
-                                scheme.surface.color,
-                                lineWidth: Self.presenceDotBorderWidth
-                            )
-                        }
+                HStack(spacing: 4) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .linkpointFont(22)
+                            .foregroundStyle(scheme.onSurfaceVariant.color)
+                        MorePresenceIndicator(
+                            status: presenceStatus,
+                            size: Self.presenceDotSize,
+                            borderWidth: Self.presenceDotBorderWidth,
+                            surfaceColor: scheme.surface.color
+                        )
+                    }
+                    if differentiateWithoutColor {
+                        Text(presenceStatus.shortLabel)
+                            .linkpointFont(.caption2, weight: .semibold)
+                            .foregroundStyle(scheme.onSurface.color)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(scheme.surfaceContainerHigh.color, in: Capsule())
+                            .overlay {
+                                Capsule().stroke(scheme.outlineVariant.color, lineWidth: 1)
+                            }
+                            .accessibilityHidden(true)
+                    }
                 }
                 .frame(minWidth: 44, minHeight: 44)
             }
@@ -939,15 +951,12 @@ struct AccountHubSheet: View {
                         Image(systemName: "person.crop.circle.fill")
                             .linkpointFont(Self.avatarSize)
                             .foregroundStyle(scheme.primary.color)
-                        Circle()
-                            .fill(presenceStatus.dotColor(scheme))
-                            .frame(width: Self.sheetDotSize, height: Self.sheetDotSize)
-                            .overlay {
-                                Circle().stroke(
-                                    scheme.surfaceContainerLow.color,
-                                    lineWidth: Self.sheetDotBorderWidth
-                                )
-                            }
+                        MorePresenceIndicator(
+                            status: presenceStatus,
+                            size: Self.sheetDotSize,
+                            borderWidth: Self.sheetDotBorderWidth,
+                            surfaceColor: scheme.surfaceContainerLow.color
+                        )
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(accountLabel)

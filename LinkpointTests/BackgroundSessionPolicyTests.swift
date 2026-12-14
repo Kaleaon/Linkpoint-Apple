@@ -1,5 +1,6 @@
 // XCTest mirror of BackgroundSessionVectors.py (cycle 426,
 // STAGED). Apple proof pending — no Xcode on this VM.
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -582,5 +583,375 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertFalse(controller.retainedLogin.userWantsConnected)
         XCTAssertEqual(controller.retainedLogin.secret, "")
         XCTAssertEqual(controller.evaluateReloginIfNeeded(), .notEligible)
+    }
+
+    @MainActor
+    func testForegroundDisconnectEdgeStartsInlineAutoReloginAtLastAndKeepsShellMounted() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        let session = ConnectedSession(
+            agentId: "11111111-1111-1111-1111-111111111111",
+            sessionId: "sess-1",
+            displayName: "Alice Resident",
+            regionName: "Sandbox"
+        )
+        store.updateState(.connected(session))
+
+        var connectionState: P.ConnectionState = .connected
+        var loginFailed = false
+        var reloginCalls: [(String, String, String, P.ReloginRequest)] = []
+        var observedAttempts: [Int] = []
+        var shellEverUnmounted = false
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { connectionState },
+            isNeedsMfa: { false },
+            isLoginFailed: { loginFailed },
+            performRelogin: { gridKey, name, secret, request in
+                reloginCalls.append((gridKey, name, secret, request))
+                if store.activeShellSession == nil {
+                    shellEverUnmounted = true
+                }
+                if reloginCalls.count == 1 {
+                    loginFailed = true
+                    connectionState = .disconnected
+                } else {
+                    loginFailed = false
+                    connectionState = .connected
+                    store.updateState(.connected(session))
+                }
+            },
+            onDisconnectDetected: { reasonKey in
+                connectionState = .disconnected
+                store.updateState(.disconnected(DisconnectedSession(
+                    session: session,
+                    reasonKey: reasonKey,
+                    isReconnecting: false,
+                    needsPassword: false,
+                    needsMfa: false,
+                    errorMessage: nil
+                )))
+            },
+            onReloginStateChanged: { active, status, attempt in
+                store.applyReloginState(active: active, statusText: status, attempt: attempt)
+                if store.activeShellSession == nil {
+                    shellEverUnmounted = true
+                }
+                if active && attempt > 0 {
+                    observedAttempts.append(attempt)
+                }
+            },
+            sleepMs: { _ in }
+        )
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Alice Resident", secret: "ram-only-secret")
+        let decision = controller.handleDisconnectEdge(
+            reasonKey: BackgroundGraceReconnectPolicy.disconnectedBySimulatorKey
+        )
+        XCTAssertEqual(decision, .schedule)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertFalse(shellEverUnmounted)
+        XCTAssertEqual(store.activeShellSession, session)
+        XCTAssertEqual(reloginCalls.count, 2)
+        XCTAssertEqual(reloginCalls[0].3.start, "last")
+        XCTAssertEqual(reloginCalls[0].3.mfaToken, "")
+        XCTAssertEqual(observedAttempts, [1, 2])
+        XCTAssertEqual(store.state, .connected(session))
+        XCTAssertFalse(controller.isAutoReconnecting)
+    }
+
+    @MainActor
+    func testPostSuspensionExpiredForegroundReturnEvaluatesHealthFirstAndStartsAutoRelogin() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var currentTime = Date(timeIntervalSince1970: 10_000)
+        var beginCount = 0
+        var endCount = 0
+        var connectionState: P.ConnectionState = .connected
+        var events: [String] = []
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            now: { currentTime },
+            beginBackgroundTask: {
+                beginCount += 1
+                return true
+            },
+            endBackgroundTask: {
+                endCount += 1
+            },
+            currentConnectionState: { connectionState },
+            performRelogin: { _, _, _, request in
+                events.append("relogin:\(request.start)")
+                connectionState = .connected
+            },
+            onDisconnectDetected: { reasonKey in
+                events.append("disconnect:\(reasonKey)")
+                connectionState = .disconnected
+            },
+            sleepMs: { _ in }
+        )
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Alice Resident", secret: "pw")
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(beginCount, 1)
+        XCTAssertEqual(endCount, 0)
+
+        // OS expires the grace window and 75 seconds pass (>= 60 s UDP silence timeout).
+        controller.handleBackgroundTaskExpired()
+        XCTAssertEqual(endCount, 1)
+        currentTime = currentTime.addingTimeInterval(75)
+
+        // Return to .active: health evaluation runs BEFORE handleSceneActivityChanged(.active).
+        let healthDecision = controller.evaluateForegroundHealthAndReconnect(
+            isSessionConnected: true,
+            coreIsConnected: true
+        )
+        XCTAssertEqual(
+            healthDecision,
+            .transitionToDisconnected(reasonKey: BackgroundGraceReconnectPolicy.disconnectedNoResponseKey)
+        )
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(
+            events,
+            [
+                "disconnect:\(BackgroundGraceReconnectPolicy.disconnectedNoResponseKey)",
+                "relogin:last",
+            ]
+        )
+        XCTAssertEqual(beginCount, 1)
+        XCTAssertEqual(endCount, 1)
+    }
+
+    @MainActor
+    func testDisablingAutoReconnectCancelsActiveLoopAndFallsBackToManualBanner() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        let session = ConnectedSession(
+            agentId: "22222222-2222-2222-2222-222222222222",
+            sessionId: "sess-2",
+            displayName: "Bob Resident",
+            regionName: "Main"
+        )
+        store.updateState(.disconnected(DisconnectedSession(
+            session: session,
+            reasonKey: BackgroundGraceReconnectPolicy.disconnectedBySimulatorKey,
+            isReconnecting: false,
+            needsPassword: false,
+            needsMfa: false,
+            errorMessage: nil
+        )))
+
+        var reloginCalls = 0
+        var controllerRef: BackgroundSessionLifecycleController?
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .disconnected },
+            performRelogin: { _, _, _, _ in
+                reloginCalls += 1
+            },
+            onReloginStateChanged: { active, status, attempt in
+                store.applyReloginState(active: active, statusText: status, attempt: attempt)
+            },
+            sleepMs: { _ in
+                if let ctrl = controllerRef {
+                    var updated = ctrl.settings
+                    updated.autoReconnect = false
+                    ctrl.updateSettings(updated)
+                }
+                await Task.yield()
+            }
+        )
+        controllerRef = controller
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Bob Resident", secret: "pw")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .schedule)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(reloginCalls, 0)
+        XCTAssertFalse(controller.isAutoReconnecting)
+        XCTAssertEqual(store.activeShellSession, session)
+        if case .disconnected(let disconnected) = store.state {
+            XCTAssertFalse(disconnected.isAutoReconnecting)
+            XCTAssertEqual(disconnected.reconnectingAttempt, 0)
+        } else {
+            XCTFail("Expected state to remain .disconnected with mounted shell")
+        }
+    }
+
+    @MainActor
+    func testFatalAuthFailureStopsAutoReloginImmediatelyAndClearsInMemoryCredentials() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var fatalAuth = false
+        var reloginCount = 0
+        var controllerRef: BackgroundSessionLifecycleController?
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .disconnected },
+            isNeedsMfa: { false },
+            isLoginFailed: { fatalAuth },
+            isFatalAuthFailure: { fatalAuth },
+            performRelogin: { _, _, _, _ in
+                reloginCount += 1
+                fatalAuth = BackgroundGraceReconnectPolicy.isFatalAuthFailure(code: "bad_credentials")
+                controllerRef?.handleFatalAuthFailure()
+            },
+            sleepMs: { _ in }
+        )
+        controllerRef = controller
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Alice", secret: "wrong-pw")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .schedule)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(reloginCount, 1)
+        XCTAssertFalse(controller.isAutoReconnecting)
+        XCTAssertFalse(controller.retainedLogin.userWantsConnected)
+        XCTAssertEqual(controller.retainedLogin.secret, "")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .notEligible)
+    }
+
+    @MainActor
+    func testExhaustingTenAttemptsCallsOnReloginGaveUpAndKeepsShellMountedInManualMode() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        let session = ConnectedSession(
+            agentId: "33333333-3333-3333-3333-333333333333",
+            sessionId: "sess-3",
+            displayName: "Carol Resident",
+            regionName: "Ahern"
+        )
+        store.updateState(.disconnected(DisconnectedSession(
+            session: session,
+            reasonKey: BackgroundGraceReconnectPolicy.disconnectedNoResponseKey,
+            isReconnecting: false,
+            needsPassword: false,
+            needsMfa: false,
+            errorMessage: nil
+        )))
+
+        var reloginCount = 0
+        var gaveUpCount = 0
+        var recordedAttempts: [Int] = []
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .disconnected },
+            isNeedsMfa: { false },
+            isLoginFailed: { true },
+            performRelogin: { _, _, _, _ in
+                reloginCount += 1
+            },
+            onReloginStateChanged: { active, status, attempt in
+                store.applyReloginState(active: active, statusText: status, attempt: attempt)
+                if active && attempt > 0 {
+                    recordedAttempts.append(attempt)
+                }
+            },
+            onReloginGaveUp: {
+                gaveUpCount += 1
+            },
+            sleepMs: { _ in }
+        )
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Carol Resident", secret: "pw")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .schedule)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(reloginCount, P.maxAutoReloginAttempts)
+        XCTAssertEqual(recordedAttempts, Array(1 ... P.maxAutoReloginAttempts))
+        XCTAssertEqual(gaveUpCount, 1)
+        XCTAssertFalse(controller.isAutoReconnecting)
+        XCTAssertEqual(store.activeShellSession, session)
+        if case .disconnected(let disconnected) = store.state {
+            XCTAssertFalse(disconnected.isAutoReconnecting)
+            XCTAssertEqual(disconnected.reconnectingAttempt, 0)
+        } else {
+            XCTFail("Expected state to remain .disconnected after 10 attempts")
+        }
+    }
+
+    @MainActor
+    func testLeavingActiveDefersReloginWithoutBurningAttemptsAndResumesOnActive() async {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var connectionState: P.ConnectionState = .disconnected
+        var reloginCount = 0
+        var didMoveInactive = false
+        var controllerRef: BackgroundSessionLifecycleController?
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { connectionState },
+            performRelogin: { _, _, _, _ in
+                reloginCount += 1
+                connectionState = .connected
+            },
+            sleepMs: { _ in
+                if !didMoveInactive {
+                    didMoveInactive = true
+                    controllerRef?.handleSceneActivityChanged(.inactive)
+                }
+            }
+        )
+        controllerRef = controller
+
+        controller.recordConnectedLogin(gridKey: "agni", name: "Dave Resident", secret: "pw")
+        XCTAssertEqual(controller.evaluateReloginIfNeeded(), .schedule)
+        await controller.waitForAutoReloginTask()
+
+        // Left .active during the 3 s delay: zero login attempts burned.
+        XCTAssertEqual(reloginCount, 0)
+        XCTAssertFalse(controller.isAutoReconnecting)
+
+        // Returning to .active resumes relogin and connects on the first attempt.
+        controller.handleSceneActivityChanged(.active)
+        await controller.waitForAutoReloginTask()
+
+        XCTAssertEqual(reloginCount, 1)
+        XCTAssertEqual(connectionState, .connected)
+    }
+
+    @MainActor
+    func testAllowBackgroundGraceTaskFalseTracksElapsedTimeWithoutRequestingTask() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var currentTime = Date(timeIntervalSince1970: 5_000)
+        var beginCount = 0
+
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            now: { currentTime },
+            beginBackgroundTask: {
+                beginCount += 1
+                return true
+            },
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+
+        controller.handleSceneActivityChanged(.background, allowBackgroundGraceTask: false)
+        XCTAssertEqual(beginCount, 0)
+        XCTAssertFalse(controller.backgroundTaskActive)
+
+        currentTime = currentTime.addingTimeInterval(30)
+        let snapshot = controller.consumeForegroundTransitionSnapshot()
+        XCTAssertEqual(snapshot.elapsedBackgroundSeconds ?? -1, 30, accuracy: 0.001)
+        XCTAssertFalse(snapshot.didExpire)
     }
 }
