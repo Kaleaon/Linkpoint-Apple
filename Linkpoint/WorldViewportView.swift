@@ -239,7 +239,10 @@ import SwiftUI
                         backend: backend,
                         drawDistanceMeters: qualityConfig.drawDistanceMeters,
                         shadowDetail: qualityConfig.shadowDetail,
-                        glowOn: qualityConfig.glowEnabled
+                        glowOn: qualityConfig.glowEnabled,
+                        ssaoQuality: qualityConfig.ssaoQuality,
+                        antiAliasingMode: qualityConfig.antiAliasingMode,
+                        ssrEnabled: qualityConfig.ssrEnabled
                     )
                     candidate.applyQuality(effectiveQuality)
                     candidate.updateCamera(currentPose)
@@ -278,12 +281,7 @@ struct WorldViewportView: View {
     @State private var fallbackPlaceholderReason: String?
 
     private var activeQualityConfig: WorldRenderQualityConfig {
-        WorldRenderQualityConfig.resolve(
-            backend: renderingSettingsStore.renderBackend,
-            drawDistanceMeters: renderingSettingsStore.graphicsRenderPreferences.drawDistanceMeters,
-            shadowDetail: renderingSettingsStore.shadowDetail,
-            glowOn: renderingSettingsStore.glowOn
-        )
+        renderingSettingsStore.activeWorldRenderQualityConfig
     }
 
     private var isForegroundActive: Bool {

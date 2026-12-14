@@ -73,6 +73,16 @@ public enum LocalizedStrings {
         return String(localized: resource)
     }
 
+    /// English plural category ("one" / "other") backed by `LocalizationCatalogPolicy`.
+    public static func englishPluralCategory(count: Int) -> String {
+        LocalizationCatalogPolicy.englishCategory(count: count)
+    }
+
+    /// Validates positional format specifiers using `LocalizationCatalogPolicy`.
+    public static func isValidFormatTemplate(_ text: String) -> Bool {
+        LocalizationCatalogPolicy.formatIsValid(text)
+    }
+
     /// Resolves a key in `locale` and substitutes `{var}` placeholders,
     /// leaving any unknown placeholders literal.
     public static func format(

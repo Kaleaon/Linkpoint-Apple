@@ -89,14 +89,15 @@ if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
 fi
 echo "OK: no whitespace errors or merge-conflict markers found."
 
-echo "== [3/5] Verifying Xcode project manifest parity"
+echo "== [3/5] Verifying Xcode project manifest parity and policy reachability"
 if ! command -v python3 >/dev/null 2>&1; then
   echo "FAIL: 'python3' command not found in PATH." >&2
   echo "Install Python 3 before running local CI checks." >&2
   exit 1
 fi
 python3 scripts/check-pbxproj-manifest.py
-echo "OK: Xcode project manifest matches Swift sources on disk."
+python3 scripts/check-policy-reachability.py
+echo "OK: Xcode project manifest and policy reachability checks passed."
 
 echo "== [4/5] Checking Swift toolchain and running swift build"
 if ! command -v swift >/dev/null 2>&1; then

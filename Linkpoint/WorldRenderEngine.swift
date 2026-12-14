@@ -1829,13 +1829,19 @@ struct WorldRenderQualityConfig: Equatable {
     var postProcessingEnabled: Bool
     var fxaaEnabled: Bool
     var maxLocalLights: Int
+    var ssaoQuality: SsaoQuality = .default
+    var antiAliasingMode: AntiAliasingMode = .default
+    var ssrEnabled: Bool = false
 
     static func resolve(
         backend: RenderBackend,
         drawDistanceMeters: Float,
         shadowDetail: Int,
         glowOn: Bool,
-        maxLocalLights: Int = 256
+        maxLocalLights: Int = 256,
+        ssaoQuality: SsaoQuality = .default,
+        antiAliasingMode: AntiAliasingMode = .default,
+        ssrEnabled: Bool = false
     ) -> WorldRenderQualityConfig {
         let clampedDraw = min(max(drawDistanceMeters, 32.0), 512.0)
         switch backend {
@@ -1856,8 +1862,11 @@ struct WorldRenderQualityConfig: Equatable {
                 sunShadowCascades: cascades,
                 glowEnabled: glowOn,
                 postProcessingEnabled: true,
-                fxaaEnabled: true,
-                maxLocalLights: min(max(maxLocalLights, 1), 256)
+                fxaaEnabled: antiAliasingMode == .fxaa,
+                maxLocalLights: min(max(maxLocalLights, 1), 256),
+                ssaoQuality: ssaoQuality,
+                antiAliasingMode: antiAliasingMode,
+                ssrEnabled: ssrEnabled
             )
         case .metalReduced:
             return WorldRenderQualityConfig(
@@ -1871,7 +1880,10 @@ struct WorldRenderQualityConfig: Equatable {
                 glowEnabled: false,
                 postProcessingEnabled: false,
                 fxaaEnabled: false,
-                maxLocalLights: min(max(maxLocalLights, 1), 32)
+                maxLocalLights: min(max(maxLocalLights, 1), 32),
+                ssaoQuality: .off,
+                antiAliasingMode: .none,
+                ssrEnabled: false
             )
         }
     }

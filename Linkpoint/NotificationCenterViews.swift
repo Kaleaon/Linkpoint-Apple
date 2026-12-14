@@ -147,6 +147,7 @@ struct NotificationCenterDrawerView: View {
                 }
             }
         }
+        .linkpointOverlayPane(.notifications)
         .accessibilityIdentifier("notification_center_drawer")
     }
 }

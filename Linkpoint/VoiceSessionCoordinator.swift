@@ -122,6 +122,37 @@ final class VoiceParityCoordinator {
     private(set) var moderatorMuted: Bool = false
     private(set) var suspendedForBackground: Bool = false
     private(set) var lastSentSpatialFrame: VoiceParityPolicy.SpatialFrame?
+    private(set) var lastGridKey: String?
+    let mirrorGate = VoiceMirrorGate()
+
+    /// Evaluate grid transition using `IceRestartReconnectPolicy` so same-grid
+    /// reconnects preserve voice rejoin intent while cross-grid switches reset.
+    func evaluateGridTransition(nextGridKey: String?) -> IceRestartReconnectPolicy.GridTransition {
+        let transition = IceRestartReconnectPolicy.gridTransition(previous: lastGridKey, next: nextGridKey)
+        switch transition {
+        case .initialAdopt(let next), .sameGridPreserve(let next), .crossGridReset(_, let next):
+            lastGridKey = next
+        case .rejectedBlankTarget:
+            break
+        }
+        return transition
+    }
+
+    func teardownIntentOutcome(_ kind: IceRestartReconnectPolicy.TeardownKind) -> IceRestartReconnectPolicy.IntentOutcome {
+        IceRestartReconnectPolicy.intentOutcome(kind)
+    }
+
+    func beginMirrorSession(sessionId: String) -> VoiceMirrorIdentity? {
+        mirrorGate.beginSession(sessionId: sessionId)
+    }
+
+    func commitMirrorEmission(
+        _ identity: VoiceMirrorIdentity,
+        channel: VoiceMirrorChannel,
+        sequence: UInt64
+    ) -> Bool {
+        mirrorGate.commit(identity, channel: channel, sequence: sequence)
+    }
 
     // MARK: - Join & ICE / TURN policy
 
