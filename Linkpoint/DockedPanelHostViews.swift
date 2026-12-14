@@ -249,11 +249,44 @@ struct ObjectInteractionSheetView: View {
 
     @State private var showingBuySheet = false
     @State private var paymentTarget: PaymentTarget?
+    @State private var saleMetadata: ObjectSaleMetadata?
+    @State private var loadingMetadata = false
+    @State private var taskContents: [ShoppingTaskItem]?
     @State private var contentsStatusMessage: String? = "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
     @State private var actionFeedback: String?
 
+    private var objectUUID: UUID? {
+        guard let fullId = object.fullId else { return nil }
+        return UUID(uuidString: fullId)
+    }
+
     private var objectTitle: String {
-        "Object \(object.localId)"
+        let resolved = saleMetadata?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return resolved.isEmpty ? "Object \(object.localId)" : resolved
+    }
+
+    private var resolvedSaleType: Int {
+        saleMetadata?.saleType ?? 0
+    }
+
+    private var resolvedSaleTypeLabel: String {
+        ObjectBuySheetLogic.saleTypeLabel(for: resolvedSaleType)
+    }
+
+    private var resolvedSalePrice: Int {
+        saleMetadata?.salePrice ?? 0
+    }
+
+    private var resolvedOwnerLabel: String? {
+        guard let objectUUID else { return nil }
+        let target = PaymentTarget.objectTarget(
+            id: objectUUID,
+            name: objectTitle,
+            localId: object.localId,
+            knownOwnerId: saleMetadata?.ownerId,
+            objectOwnerId: saleMetadata?.groupId
+        )
+        return commerceInventoryStore.paymentOwnerName(for: target)
     }
 
     var body: some View {
@@ -265,6 +298,19 @@ struct ObjectInteractionSheetView: View {
                         LabeledContent("Object UUID", value: fullId)
                     }
                     LabeledContent("Kind", value: object.isAvatar ? "Avatar" : (object.isAnimeshRoot ? "Animesh" : "In-World Object"))
+                    if let ownerLabel = resolvedOwnerLabel, !ownerLabel.isEmpty {
+                        LabeledContent("Owner", value: ownerLabel)
+                    }
+                    if let saleMetadata {
+                        LabeledContent(
+                            "Sale",
+                            value: saleMetadata.isForSale
+                                ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
+                                : saleMetadata.saleTypeLabel
+                        )
+                    } else if loadingMetadata {
+                        LabeledContent("Sale", value: "Loading…")
+                    }
                     LabeledContent("Your Balance", value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance))
                 } header: {
                     Text("Object Details")
@@ -295,11 +341,19 @@ struct ObjectInteractionSheetView: View {
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .accessibilityIdentifier("object_interaction_buy_preview")
 
-                    if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
+                    if let uuid = objectUUID {
                         Button("Pay L$…") {
-                            paymentTarget = object.isAvatar
-                                ? .resident(id: uuid, name: "")
-                                : .inWorldObject(id: uuid, name: "", localId: object.localId, ownerId: nil)
+                            if object.isAvatar {
+                                paymentTarget = .resident(id: uuid, name: objectTitle)
+                            } else {
+                                paymentTarget = PaymentTarget.objectTarget(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    localId: object.localId,
+                                    knownOwnerId: saleMetadata?.ownerId,
+                                    objectOwnerId: saleMetadata?.groupId
+                                )
+                            }
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -311,7 +365,7 @@ struct ObjectInteractionSheetView: View {
 
                 Section {
                     ContentsActionsView(
-                        items: [],
+                        items: taskContents ?? [],
                         copyBusy: false,
                         statusMessage: contentsStatusMessage,
                         onCopyToInventory: {
@@ -351,22 +405,35 @@ struct ObjectInteractionSheetView: View {
                         .frame(minHeight: 44)
                 }
             }
-            .onAppear {
-                commerceInventoryStore.refreshLindenBalance()
+            .task {
+                await refreshObjectMetadata()
             }
             .sheet(isPresented: $showingBuySheet) {
                 ObjectBuySheetView(
                     objectName: objectTitle,
-                    saleType: 2,
-                    saleTypeLabel: "Copy",
-                    salePrice: 0,
+                    saleType: resolvedSaleType,
+                    saleTypeLabel: resolvedSaleTypeLabel,
+                    salePrice: resolvedSalePrice,
                     balance: commerceInventoryStore.lindenBalance,
-                    contents: [],
+                    contents: taskContents,
                     onAppearRequest: {
                         commerceInventoryStore.refreshLindenBalance()
+                        Task {
+                            await refreshObjectMetadata()
+                            await refreshTaskContents()
+                        }
                     },
                     onConfirmBuy: {
-                        .invalidSale(reason: "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build).")
+                        guard let objectUUID else {
+                            return .invalidSale(reason: "This object does not have a valid UUID yet.")
+                        }
+                        return await commerceInventoryStore.buyObject(
+                            objectId: objectUUID,
+                            localId: object.localId,
+                            saleType: resolvedSaleType,
+                            salePrice: resolvedSalePrice,
+                            objectName: objectTitle
+                        )
                     },
                     onPurchased: { message in
                         actionFeedback = message
@@ -379,6 +446,31 @@ struct ObjectInteractionSheetView: View {
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
+        }
+    }
+
+    @MainActor
+    private func refreshObjectMetadata() async {
+        commerceInventoryStore.refreshLindenBalance()
+        guard !object.isAvatar, let objectUUID else { return }
+        loadingMetadata = true
+        defer { loadingMetadata = false }
+        if let fetched = await commerceInventoryStore.requestObjectProperties(objectId: objectUUID) {
+            saleMetadata = fetched
+        }
+    }
+
+    @MainActor
+    private func refreshTaskContents() async {
+        guard let objectUUID else {
+            taskContents = []
+            return
+        }
+        if let items = await commerceInventoryStore.requestTaskInventory(objectId: objectUUID) {
+            taskContents = items
+            contentsStatusMessage = items.isEmpty ? "No contained items reported for this object." : nil
+        } else {
+            taskContents = []
         }
     }
 }
