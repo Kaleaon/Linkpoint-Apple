@@ -398,7 +398,7 @@ struct TeleportProgressView: View {
 /// the presenter.
 struct TeleportProgressOverlayModifier: ViewModifier {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
 
     private var isConnected: Bool {
         if case .connected = lifecycleStore.state { return true }

@@ -76,6 +76,7 @@
 // card badge default (false) and staged-351 view default (false)
 // flip to the pref at LANDING — this file does not edit them.
 
+import Observation
 import SwiftUI
 
 // MARK: - §0. Tabs
@@ -242,17 +243,18 @@ struct CrtScanlineOverlayView: View {
 /// `CrtEffectsPreference.shared.isEnabled` into the
 /// `crtEffectsEnabled` environment value (the Root.kt:76,81 wiring)
 /// and passes it to the staged-350 preview card.
-final class CrtEffectsPreference: ObservableObject {
+@Observable
+final class CrtEffectsPreference {
     static let userDefaultsKey = "crt_effects_enabled"
     static let defaultValue = true
 
     static let shared = CrtEffectsPreference()
 
-    @Published var isEnabled: Bool {
+    var isEnabled: Bool {
         didSet { defaults.set(isEnabled, forKey: Self.userDefaultsKey) }
     }
 
-    private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

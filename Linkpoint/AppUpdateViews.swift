@@ -29,8 +29,8 @@ import SwiftUI
 /// the root content view so it pops on the login screen as well as
 /// in session — the Android gate is root-level too.
 struct AppUpdateGateModifier: ViewModifier {
-    @ObservedObject var controller: AppUpdateController
-    @ObservedObject var coordinator: LaunchModalCoordinator
+    var controller: AppUpdateController
+    var coordinator: LaunchModalCoordinator
 
     private var availableRelease: AppStoreRelease? {
         coordinator.activeUpdateAvailable?.release
@@ -178,7 +178,7 @@ extension View {
 /// ConnectedView until the iOS shell grows a unified Settings
 /// screen, the same pattern as Camera and Text Mode.
 struct UpdateSettingsView: View {
-    @ObservedObject var controller: AppUpdateController
+    var controller: AppUpdateController
     var embeddedInNavigationStack: Bool = false
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss

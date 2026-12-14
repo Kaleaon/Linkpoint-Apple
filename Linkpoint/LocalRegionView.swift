@@ -26,7 +26,7 @@ import SwiftUI
 ///   address then).
 struct LocalRegionView: View {
     @Environment(\.locale) private var locale
-    @StateObject private var runtime = LocalRegionRuntime()
+    @State private var runtime = LocalRegionRuntime()
     @State private var shareable: Bool
 
     init() {

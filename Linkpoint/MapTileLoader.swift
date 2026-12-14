@@ -9,6 +9,7 @@
 // disappear or when the app leaves `.active`.
 
 import Foundation
+import Observation
 import SwiftUI
 #if canImport(UIKit)
     import UIKit
@@ -24,17 +25,18 @@ enum MapTileEntry: Equatable {
 
 /// Async grid-aware map tile loader backed by `MapTileLRUCache`.
 @MainActor
-final class MapTileLoader: ObservableObject {
+@Observable
+final class MapTileLoader {
     typealias TileFetcher = @Sendable (URL) async throws -> Data
 
     /// Incremented whenever a tile finishes loading so SwiftUI views
     /// re-render newly arrived tiles without exposing raw cache internals.
-    @Published private(set) var revision: Int = 0
+    private(set) var revision: Int = 0
 
-    private let cache: MapTileLRUCache<MapTileEntry>
-    private let fetcher: TileFetcher
-    private var inFlight: [String: Task<Void, Never>] = [:]
-    private(set) var isPaused: Bool = false
+    @ObservationIgnored private let cache: MapTileLRUCache<MapTileEntry>
+    @ObservationIgnored private let fetcher: TileFetcher
+    @ObservationIgnored private var inFlight: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private(set) var isPaused: Bool = false
 
     init(
         maxEntries: Int = 64,

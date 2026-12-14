@@ -5,8 +5,8 @@
 // the active modal dismisses, the coordinator promotes the highest-priority
 // queued modal automatically.
 
-import Combine
 import Foundation
+import Observation
 
 /// A launch-time or root-level modal managed by `LaunchModalCoordinator`.
 enum LaunchModal: Equatable {
@@ -44,9 +44,10 @@ enum LaunchModal: Equatable {
 /// Serializes launch-time alerts and sheets so only one modal displays at a
 /// time and dismissing one advances the next pending prompt in priority order.
 @MainActor
-final class LaunchModalCoordinator: ObservableObject {
-    @Published private(set) var activeModal: LaunchModal?
-    @Published private(set) var queuedModals: [LaunchModal] = []
+@Observable
+final class LaunchModalCoordinator {
+    private(set) var activeModal: LaunchModal?
+    private(set) var queuedModals: [LaunchModal] = []
 
     /// Enqueue a modal for presentation. If no modal is active, it becomes
     /// active immediately; otherwise it is queued in priority order without

@@ -38,7 +38,7 @@ struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     // Mirror cycle 140: the active filter tab — in-memory view
@@ -63,7 +63,7 @@ struct InventoryView: View {
     // exactly as the trunk's inventoryLoadAttempt does.
     @State private var inventoryLoadAttempt = 0
     @State private var canRetryInventoryLoad = false
-    @StateObject private var actionErrorFeedback = ActionErrorFeedbackState()
+    @State private var actionErrorFeedback = ActionErrorFeedbackState()
     // Mirror cycle 463 (#117B): Refresh bypasses the loaded
     // guard (Android forceRefreshNonce / lastHandledRefreshNonce).
     @State private var forceRefreshNonce = 0
@@ -2100,7 +2100,7 @@ private struct InventoryAttachmentPickerSheet: View {
 // MARK: - Wearables notice banner
 
 private struct InventoryWearablesNoticeBanner: View {
-    @ObservedObject var controller: WearablesController
+    var controller: WearablesController
 
     var body: some View {
         if let notice = controller.lastNotice {

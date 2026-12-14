@@ -13,26 +13,28 @@
 // continue to compile cleanly without UIKit or MetalKit.
 
 #if canImport(UIKit)
+    import Observation
     import SwiftUI
 
     // MARK: - Host Controller (owns engine lifecycle & HUD state)
 
     @MainActor
-    final class WorldViewportHostController: ObservableObject {
-        @Published var cockpit = WorldCockpitState()
-        @Published var bottomEnd = WorldBottomEndState()
-        @Published var eepSession = EepEditorSessionState()
-        @Published var selectedPick: WorldPickResult?
-        @Published var initErrorMessage: String?
+    @Observable
+    final class WorldViewportHostController {
+        var cockpit = WorldCockpitState()
+        var bottomEnd = WorldBottomEndState()
+        var eepSession = EepEditorSessionState()
+        var selectedPick: WorldPickResult?
+        var initErrorMessage: String?
 
-        private(set) var engine: (any WorldRenderEngine)?
-        private(set) var focusController: WorldInputFocusController?
-        private weak var boundRenderingStore: RenderingSettingsStore?
-        private weak var boundTeleportStore: TeleportStore?
-        private weak var boundLifecycleStore: SessionLifecycleStore?
-        private weak var boundCommerceStore: CommerceInventoryStore?
-        private var sceneSyncTimer: Timer?
-        private(set) var isSnapshotPreviewPresented: Bool = false
+        @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
+        @ObservationIgnored private(set) var focusController: WorldInputFocusController?
+        @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
+        @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
+        @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
+        @ObservationIgnored private weak var boundCommerceStore: CommerceInventoryStore?
+        @ObservationIgnored private var sceneSyncTimer: Timer?
+        @ObservationIgnored private(set) var isSnapshotPreviewPresented: Bool = false
 
         var isBlockingOverlayOpen: Bool {
             (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
@@ -335,11 +337,11 @@
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-        @EnvironmentObject private var clientAoStore: ClientAoStore
-        @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+        @Environment(ClientAoStore.self) private var clientAoStore
+        @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
         @Environment(\.scenePhase) private var scenePhase
 
-        @StateObject private var controller = WorldViewportHostController()
+        @State private var controller = WorldViewportHostController()
         @State private var showingGesturesSheet = false
         @State private var showingCameraSheet = false
         @State private var showingDiagnosticsSheet = false
@@ -537,6 +539,7 @@
 
         @ViewBuilder
         private var hudOverlayLayer: some View {
+            @Bindable var controller = controller
             ZStack {
                 // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
                 VStack(alignment: .leading, spacing: 8) {

@@ -249,7 +249,7 @@ struct GridSearchView: View {
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
 
     let selection: GridSearchInspectorSelection

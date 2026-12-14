@@ -12,6 +12,7 @@
 // (Xcode iOS) compile and test these primitives directly.
 
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - Destructive confirmation
@@ -121,9 +122,10 @@ struct ActionErrorItem: Identifiable, Equatable {
 /// an optional retry callback so views can present `ActionErrorBanner`
 /// cleanly without duplicating error/retry state boilerplate.
 @MainActor
-final class ActionErrorFeedbackState: ObservableObject {
-    @Published private(set) var currentError: ActionErrorItem?
-    private var retryHandler: (() -> Void)?
+@Observable
+final class ActionErrorFeedbackState {
+    private(set) var currentError: ActionErrorItem?
+    @ObservationIgnored private var retryHandler: (() -> Void)?
 
     var hasError: Bool { currentError != nil }
     var canRetry: Bool { retryHandler != nil }

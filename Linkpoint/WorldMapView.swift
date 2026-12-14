@@ -39,7 +39,7 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 struct MapTabView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
 
     @State private var mode: MapTabMode = .worldMap
@@ -142,7 +142,7 @@ struct MapTabView: View {
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
     @Environment(TeleportStore.self) private var teleportStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
 
     var onOpenSearch: () -> Void = {}
@@ -533,7 +533,7 @@ struct WorldMapView: View {
 struct MapLandmarksSectionView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
 
     @State private var landmarkName = ""
     @State private var landmarkDescription = ""
@@ -644,7 +644,7 @@ struct MapLandmarksSectionView: View {
 /// OpenSim, Local Region, and custom grids show an honest empty state and never
 /// emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
 
     let gridKey: String
     var customCatalog: [DestinationGuideItem] = []
@@ -771,7 +771,7 @@ struct MapDestinationGuideSectionView: View {
 /// `NavigationCoordinator.teleportHistory` Back/Forward controls and stacks so
 /// residents can revisit any recently visited location in one tap.
 struct MapTeleportHistorySectionView: View {
-    @EnvironmentObject private var navigation: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigation
 
     private var historyEntries: [TeleportHistoryEntry] {
         Array(navigation.teleportHistory.backStack.reversed())

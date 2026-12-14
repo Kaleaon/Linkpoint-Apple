@@ -24,6 +24,7 @@ import SwiftUI
 #endif
 #if os(iOS)
 import CoreMotion
+import Observation
 import UIKit
 #endif
 
@@ -306,14 +307,15 @@ struct GyroCameraPreferences: Equatable {
 /// CoreMotion-backed controller. Gracefully unavailable when the
 /// device has no device-motion hardware (simulator included):
 /// hasSensor is false, start is a no-op, the HUD chip stays hidden.
-final class GyroCameraController: ObservableObject {
-    @Published private(set) var isTracking = false
-    let hasSensor: Bool
-    var onGyroDelta: ((Double, Double) -> Void)?
+@Observable
+final class GyroCameraController {
+    private(set) var isTracking = false
+    @ObservationIgnored let hasSensor: Bool
+    @ObservationIgnored var onGyroDelta: ((Double, Double) -> Void)?
 
-    private let motionManager: CMMotionManager
-    private let orientationProvider: () -> GyroInterfaceOrientation
-    private var state = GyroCameraState()
+    @ObservationIgnored private let motionManager: CMMotionManager
+    @ObservationIgnored private let orientationProvider: () -> GyroInterfaceOrientation
+    @ObservationIgnored private var state = GyroCameraState()
 
     init(motionManager: CMMotionManager = CMMotionManager(),
          sensitivity: Double = GyroCameraPolicy.defaultSensitivity,

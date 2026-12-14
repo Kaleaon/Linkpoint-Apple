@@ -265,8 +265,8 @@ struct WorldViewportView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(\.scenePhase) private var scenePhase
 
     var onOpenGraphicsSettings: () -> Void = {}

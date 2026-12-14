@@ -157,7 +157,7 @@ struct RadarScreenView: View {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-        @EnvironmentObject private var navigation: NavigationCoordinator
+        @Environment(NavigationCoordinator.self) private var navigation
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.scenePhase) private var scenePhase
         @State private var pollTimer: Timer?
@@ -192,6 +192,7 @@ struct RadarScreenView: View {
         }
 
         var body: some View {
+            @Bindable var navigation = navigation
             let snapshot = teleportStore.minimapSnapshot
             let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
             ScrollView {
@@ -1132,7 +1133,7 @@ enum AppContentDispatcher {
 
     private struct WorldControlHostContent: View {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-        @ObservedObject var inputController: WorldInputController
+        var inputController: WorldInputController
         @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
 
         private var axes: WorldInputAxes { inputController.axes }
@@ -1243,7 +1244,7 @@ enum AppContentDispatcher {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
-        @EnvironmentObject private var navigation: NavigationCoordinator
+        @Environment(NavigationCoordinator.self) private var navigation
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()

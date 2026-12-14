@@ -19,7 +19,7 @@ struct OutfitsView: View {
 
 private struct OutfitsContentView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @ObservedObject var controller: WearablesController
+    var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedOutfitFolder: InventoryFolderInfo?

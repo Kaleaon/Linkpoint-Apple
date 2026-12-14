@@ -85,7 +85,7 @@ import SwiftUI
 /// until the world view exists the settings persist only, and the
 /// input controller picks the new value up on the next apply.
 struct GamepadMappingDiagramView: View {
-    @ObservedObject var controller: WorldInputController
+    var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
 
     @State private var rebindButton: WorldGamepadButton?

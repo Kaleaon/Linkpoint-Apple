@@ -42,8 +42,8 @@ import SwiftUI
 // and says so, rather than faking a picker.
 
 struct ClientAoSettingsView: View {
-    @ObservedObject var store: ClientAoStore
-    @ObservedObject var adapter: ClientAoSessionAdapter
+    var store: ClientAoStore
+    var adapter: ClientAoSessionAdapter
     var embeddedInNavigationStack: Bool = false
     @Environment(\.locale) private var locale
 

@@ -13,8 +13,8 @@ import SwiftUI
 // MARK: - Animation Override Docked Wrapper
 
 struct DockedAnimationOverridePanelView: View {
-    @EnvironmentObject private var clientAoStore: ClientAoStore
-    @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
 
     var body: some View {
         ClientAoSettingsView(
@@ -167,7 +167,7 @@ struct TeleportPanelView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var navigationCoordinator: NavigationCoordinator
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
     let session: ConnectedSession
 
@@ -585,7 +585,7 @@ struct ObjectsPanelView: View {
 struct ParcelPanelView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @StateObject private var localRegionRuntime = LocalRegionRuntime()
+    @State private var localRegionRuntime = LocalRegionRuntime()
 
     let session: ConnectedSession
 

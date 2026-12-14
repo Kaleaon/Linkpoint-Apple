@@ -36,7 +36,7 @@ import SwiftUI
 
 struct LoginView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @EnvironmentObject private var launchModals: LaunchModalCoordinator
+    @Environment(LaunchModalCoordinator.self) private var launchModals
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).

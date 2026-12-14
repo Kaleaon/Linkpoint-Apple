@@ -48,6 +48,7 @@
 // two-parameter form (already used for scenePhase in LinkpointApp).
 
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - The docked-layout flag (V-O2-1)
@@ -209,18 +210,17 @@ public struct DockedPanelBuilder {
 ///     for the Groups panel (the one list lives in the Groups panel
 ///     — O4-groups D-O4-groups-2 — so GROUP mode carries a chip +
 ///     a GROUPS raise button, not a second list).
-public final class DockedSessionWindow: ObservableObject {
+@Observable
+public final class DockedSessionWindow {
     /// The live layout model. The view reads `state` through
-    /// @Published; the setter is private so every mutation flows
+    /// Observation; the setter is private so every mutation flows
     /// through `transition(_:)` — a computed property cannot carry
     /// a `private set` accessor (Xcode 16.4 rejects it; Appetize
-    /// run 128, step 11), so `state` itself is the @Published
-    /// store, the same `@Published public private(set)` shape
-    /// SessionBridge uses for its state.
-    @Published public private(set) var state: LpLayoutState
+    /// run 128, step 11), so `state` itself is the stored property.
+    public private(set) var state: LpLayoutState
 
     /// The Chat panel's mode (LOCAL / IM / GROUP).
-    @Published public var chatMode: DockedChatMode = .local
+    public var chatMode: DockedChatMode = .local
 
     /// The floating panel currently presented as a sheet, if any.
     /// iOS presents one sheet at a time (D-O2-IOS-4): the presented
@@ -229,7 +229,7 @@ public final class DockedSessionWindow: ObservableObject {
     /// moves a panel to the top, which is the iOS form of "raise
     /// brings to front" (the bridge shows all floating dialogs at
     /// once — a desktop affordance with no iOS equivalent).
-    @Published public private(set) var presentedFloatingId: String?
+    public private(set) var presentedFloatingId: String?
 
     /// Live floating panels, in raise order — one entry per floating
     /// panel id. A closed panel stays in this stack (hidden,
@@ -238,21 +238,21 @@ public final class DockedSessionWindow: ObservableObject {
     /// `disposeFloatingSheets()` at session close. This mirrors the
     /// bridge's `floating` handle map, whose `floatingCount()` also
     /// counts hidden handles.
-    public private(set) var floatingStack: [String] = []
+    @ObservationIgnored public private(set) var floatingStack: [String] = []
 
     /// The live legacy list (rebuilt on every render).
-    public private(set) var legacyStripIds: [String] = []
+    @ObservationIgnored public private(set) var legacyStripIds: [String] = []
 
     /// Built panel views, cached by id (builders run once, lazily —
     /// D-O2-9 carried).
-    private var built: [String: AnyView] = [:]
+    @ObservationIgnored private var built: [String: AnyView] = [:]
 
-    private let panelBuilders: [String: () -> AnyView]
-    private let navigationStackOwners: Set<String>
-    private let closeToolbarProviders: Set<String>
-    private let titles: [String: String]
-    private let onStateChange: (LpLayoutState) -> Void
-    private let onRaiseGroups: () -> Void
+    @ObservationIgnored private let panelBuilders: [String: () -> AnyView]
+    @ObservationIgnored private let navigationStackOwners: Set<String>
+    @ObservationIgnored private let closeToolbarProviders: Set<String>
+    @ObservationIgnored private let titles: [String: String]
+    @ObservationIgnored private let onStateChange: (LpLayoutState) -> Void
+    @ObservationIgnored private let onRaiseGroups: () -> Void
 
     public init(
         initialState: LpLayoutState,
@@ -981,7 +981,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// floating sheet's rect comes from the model (the bridge's drag
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
-    @ObservedObject public var window: DockedSessionWindow
+    @Bindable public var window: DockedSessionWindow
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var showingLegacyList = false
