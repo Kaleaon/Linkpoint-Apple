@@ -55,6 +55,8 @@ final class SessionBridge {
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
+    let parcelAudioPlayer: ParcelAudioPlayerController
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -411,8 +413,21 @@ final class SessionBridge {
             motionGateway: motionGateway,
             streamingGateway: streamingGateway
         )
+        self.parcelAudioPlayer = ParcelAudioPlayerController(
+            audioSessionCoordinator: audioSessionCoordinator
+        )
 
         wireStoreCallbacks()
+        self.parcelAudioPlayer.attach(
+            teleportStore: teleportStore,
+            endpointPolicyProvider: { [weak self] in
+                self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            },
+            soundSettings: voiceStore.soundAudioSettings
+        )
+        self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
+            self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
+        }
         // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
@@ -713,6 +728,7 @@ final class SessionBridge {
         }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
+            self?.parcelAudioPlayer.applySoundAudioSettings(settings)
         }
 
         // Camera & Director wiring
@@ -1905,6 +1921,8 @@ final class SessionBridge {
         bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
+        parcelAudioPlayer.stopAndResetForLogout()
+        audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
 

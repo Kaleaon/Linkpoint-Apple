@@ -25,10 +25,6 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
     },
-    "Linkpoint/AudioFocusPolicy.swift": {
-      "owner_wave": "wave-3-voice-audio",
-      "dependency": "AVAudioSession voice/ambient audio focus arbitration hook"
-    },
     "Linkpoint/AvatarTextureSlotRegistryPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
