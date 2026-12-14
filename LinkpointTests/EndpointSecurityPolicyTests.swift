@@ -3,6 +3,9 @@
 // UNVERIFIED-ON-APPLE: no Xcode on the Linux VM.
 
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -176,6 +179,388 @@ final class EndpointSecurityPolicyTests: XCTestCase {
     func testAtsContractPinned() {
         XCTAssertFalse(P.atsAllowsArbitraryLoads)
         XCTAssertTrue(P.atsAllowsLocalNetworking)
+    }
+
+    // MARK: - Redirect Delegate & Ephemeral Session Factory
+
+    private func makeHttpResponse(
+        url: String,
+        statusCode: Int,
+        location: String
+    ) -> HTTPURLResponse {
+        HTTPURLResponse(
+            url: URL(string: url)!,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Location": location]
+        )!
+    }
+
+    func testRedirectDelegateBlocksLoopbackDowngradeAndCrossOriginPost() {
+        let delegate = EndpointPolicyRedirectDelegate(policy: .publicOnly)
+
+        // 302 from public HTTPS URL to loopback HTTP target is blocked.
+        let initialGet = URLRequest(url: URL(string: "https://sim.example.com/cap/asset")!)
+        let loopbackTarget = URLRequest(url: URL(string: "http://127.0.0.1:8080/internal-probe")!)
+        let loopbackResp = makeHttpResponse(
+            url: "https://sim.example.com/cap/asset",
+            statusCode: 302,
+            location: "http://127.0.0.1:8080/internal-probe"
+        )
+        XCTAssertNil(delegate.resolveRedirect(
+            taskIdentifier: 1,
+            response: loopbackResp,
+            originalRequest: initialGet,
+            newRequest: loopbackTarget
+        ))
+
+        // HTTPS-to-HTTP downgrade to same public host is blocked.
+        let downgradeTarget = URLRequest(url: URL(string: "http://sim.example.com/cap/asset")!)
+        let downgradeResp = makeHttpResponse(
+            url: "https://sim.example.com/cap/asset",
+            statusCode: 302,
+            location: "http://sim.example.com/cap/asset"
+        )
+        XCTAssertNil(delegate.resolveRedirect(
+            taskIdentifier: 2,
+            response: downgradeResp,
+            originalRequest: initialGet,
+            newRequest: downgradeTarget
+        ))
+
+        // Cross-origin POST redirect is blocked.
+        var initialPost = URLRequest(url: URL(string: "https://sim.example.com/cap/inventory")!)
+        initialPost.httpMethod = "POST"
+        initialPost.httpBody = Data("{}".utf8)
+        let crossOriginTarget = URLRequest(url: URL(string: "https://other.example.com/cap/inventory")!)
+        let crossOriginResp = makeHttpResponse(
+            url: "https://sim.example.com/cap/inventory",
+            statusCode: 307,
+            location: "https://other.example.com/cap/inventory"
+        )
+        XCTAssertNil(delegate.resolveRedirect(
+            taskIdentifier: 3,
+            response: crossOriginResp,
+            originalRequest: initialPost,
+            newRequest: crossOriginTarget
+        ))
+    }
+
+    func testRedirectDelegateStripsHeadersDropsBodyAndEnforcesMaxHops() {
+        let delegate = EndpointPolicyRedirectDelegate(policy: .publicOnly)
+
+        // Cross-host GET redirect strips Authorization and Cookie headers.
+        let initialGet = URLRequest(url: URL(string: "https://a.example.com/start")!)
+        var crossHostNext = URLRequest(url: URL(string: "https://b.example.com/next")!)
+        crossHostNext.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+        crossHostNext.setValue("sid=123", forHTTPHeaderField: "Cookie")
+        crossHostNext.setValue("application/json", forHTTPHeaderField: "Accept")
+        let crossHostResp = makeHttpResponse(
+            url: "https://a.example.com/start",
+            statusCode: 302,
+            location: "https://b.example.com/next"
+        )
+        let sanitizedCross = delegate.resolveRedirect(
+            taskIdentifier: 10,
+            response: crossHostResp,
+            originalRequest: initialGet,
+            newRequest: crossHostNext
+        )
+        XCTAssertEqual(sanitizedCross?.url?.absoluteString, "https://b.example.com/next")
+        XCTAssertNil(sanitizedCross?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(sanitizedCross?.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertEqual(sanitizedCross?.value(forHTTPHeaderField: "Accept"), "application/json")
+
+        // 302 on same-host POST rewrites to GET and drops body + body headers.
+        var initialPost = URLRequest(url: URL(string: "https://a.example.com/submit")!)
+        initialPost.httpMethod = "POST"
+        initialPost.httpBody = Data("payload".utf8)
+        var postNext = URLRequest(url: URL(string: "https://a.example.com/done")!)
+        postNext.httpMethod = "POST"
+        postNext.httpBody = Data("payload".utf8)
+        postNext.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        postNext.setValue("7", forHTTPHeaderField: "Content-Length")
+        let postResp = makeHttpResponse(
+            url: "https://a.example.com/submit",
+            statusCode: 302,
+            location: "https://a.example.com/done"
+        )
+        let sanitizedPost = delegate.resolveRedirect(
+            taskIdentifier: 11,
+            response: postResp,
+            originalRequest: initialPost,
+            newRequest: postNext
+        )
+        XCTAssertEqual(sanitizedPost?.httpMethod, "GET")
+        XCTAssertNil(sanitizedPost?.httpBody)
+        XCTAssertNil(sanitizedPost?.value(forHTTPHeaderField: "Content-Type"))
+        XCTAssertNil(sanitizedPost?.value(forHTTPHeaderField: "Content-Length"))
+
+        // Redirect chain exceeding 5 hops is halted on the 6th hop.
+        let hopResp = makeHttpResponse(
+            url: "https://a.example.com/hop",
+            statusCode: 302,
+            location: "https://a.example.com/hop-next"
+        )
+        let hopReq = URLRequest(url: URL(string: "https://a.example.com/hop-next")!)
+        for hop in 0 ..< P.maxRedirects {
+            let allowed = delegate.resolveRedirect(
+                taskIdentifier: 99,
+                response: hopResp,
+                originalRequest: initialGet,
+                newRequest: hopReq
+            )
+            XCTAssertNotNil(allowed, "Expected hop \(hop + 1) to succeed")
+        }
+        let sixth = delegate.resolveRedirect(
+            taskIdentifier: 99,
+            response: hopResp,
+            originalRequest: initialGet,
+            newRequest: hopReq
+        )
+        XCTAssertNil(sixth, "Expected hop 6 to be blocked by maxRedirects")
+
+        // Under .allowLocal, HTTP local-to-local redirect is permitted.
+        let localDelegate = EndpointPolicyRedirectDelegate(policy: .allowLocal)
+        let localInitial = URLRequest(url: URL(string: "http://127.0.0.1:9000/start")!)
+        let localNext = URLRequest(url: URL(string: "http://127.0.0.1:9000/next")!)
+        let localResp = makeHttpResponse(
+            url: "http://127.0.0.1:9000/start",
+            statusCode: 302,
+            location: "http://127.0.0.1:9000/next"
+        )
+        XCTAssertNotNil(localDelegate.resolveRedirect(
+            taskIdentifier: 20,
+            response: localResp,
+            originalRequest: localInitial,
+            newRequest: localNext
+        ))
+    }
+
+    func testSessionFactoryHolderAndNotecardSessionAttachRedirectDelegate() {
+        let holder = EndpointPolicySessionHolder(policy: .publicOnly)
+        XCTAssertNil(holder.currentConfiguration.urlCache)
+        XCTAssertNil(holder.currentConfiguration.httpCookieStorage)
+        XCTAssertEqual(holder.currentConfiguration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertFalse(holder.currentConfiguration.httpShouldSetCookies)
+        let initialDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(initialDelegate?.policy, .publicOnly)
+
+        let initialSession = holder.currentSession
+        holder.updatePolicy(.allowLocal)
+        XCTAssertTrue(holder.currentSession !== initialSession)
+        let updatedDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(updatedDelegate?.policy, .allowLocal)
+
+        holder.resetAndInvalidate(policy: .publicOnly)
+        let resetDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(resetDelegate?.policy, .publicOnly)
+
+        let notecardSession = NotecardFetchSession.makeSession(policy: .publicOnly)
+        defer { notecardSession.invalidateAndCancel() }
+        let notecardDelegate = notecardSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(notecardDelegate?.policy, .publicOnly)
+    }
+
+    @MainActor
+    func testSessionLifecycleStoreFiltersCapabilitiesByActivePolicy() {
+        let suiteName = "linkpoint.test.endpoint-policy.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        var forwarded: [String: String] = [:]
+        store.onCapabilitiesChanged = { caps in forwarded = caps }
+
+        store.updateEndpointSecurityPolicy(allowsLocal: false)
+        store.applyCapabilities([
+            "ViewerAsset": "https://sim.example.com/cap/viewer-asset",
+            "InventoryAPIv3": "http://127.0.0.1:8080/internal-probe",
+            "NewFileAgentInventory": "http://192.168.1.1/upload",
+            "BadLinkLocal": "http://169.254.169.254/latest",
+            "BadScheme": "file:///etc/passwd",
+        ])
+        XCTAssertEqual(store.sessionCapabilities, [
+            "ViewerAsset": "https://sim.example.com/cap/viewer-asset",
+        ])
+        XCTAssertEqual(forwarded, store.sessionCapabilities)
+
+        // Under .allowLocal, explicit local OpenSimulator capabilities are preserved.
+        store.updateEndpointSecurityPolicy(allowsLocal: true)
+        store.applyCapabilities([
+            "ViewerAsset": "http://127.0.0.1:9000/cap/viewer-asset",
+            "InventoryAPIv3": "http://192.168.1.50:9000/cap/ais3",
+            "BadScheme": "ftp://127.0.0.1:9000/cap",
+        ])
+        XCTAssertEqual(store.sessionCapabilities, [
+            "ViewerAsset": "http://127.0.0.1:9000/cap/viewer-asset",
+            "InventoryAPIv3": "http://192.168.1.50:9000/cap/ais3",
+        ])
+
+        store.resetForLogout()
+        XCTAssertEqual(store.endpointSecurityPolicy, .publicOnly)
+        XCTAssertTrue(store.sessionCapabilities.isEmpty)
+    }
+
+    @MainActor
+    func testMapTileLoaderAndTeleportStoreEnforceEndpointSecurityPolicy() async {
+        final class RecordedURLs: @unchecked Sendable {
+            private let lock = NSLock()
+            private var urls: [URL] = []
+            func append(_ url: URL) {
+                lock.lock()
+                urls.append(url)
+                lock.unlock()
+            }
+
+            var snapshot: [URL] {
+                lock.lock()
+                defer { lock.unlock() }
+                return urls
+            }
+        }
+        let fetchedURLs = RecordedURLs()
+        let loader = MapTileLoader(maxEntries: 8, endpointSecurityPolicy: .publicOnly) { url in
+            fetchedURLs.append(url)
+            return Data([0x89, 0x50, 0x4E, 0x47])
+        }
+        XCTAssertNil(loader.sessionConfiguration.urlCache)
+        XCTAssertNil(loader.sessionConfiguration.httpCookieStorage)
+        XCTAssertEqual((loader.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        XCTAssertNil(loader.requestTile(x: 1000, y: 1000, mapServerURL: "http://127.0.0.1:8080/internal-probe"))
+        XCTAssertNil(loader.requestTile(x: 1000, y: 1000, mapServerURL: "http://192.168.1.1/tile"))
+        XCTAssertTrue(fetchedURLs.snapshot.isEmpty)
+
+        loader.updateEndpointSecurityPolicy(.allowLocal)
+        XCTAssertEqual((loader.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+        let localTask = loader.requestTile(x: 1000, y: 1000, mapServerURL: "http://127.0.0.1:9000/map")
+        await localTask?.value
+        XCTAssertEqual(fetchedURLs.snapshot.count, 1)
+        XCTAssertEqual(fetchedURLs.snapshot.first?.absoluteString, "http://127.0.0.1:9000/map/map-1-1000-1000-objects.jpg")
+
+        let teleportStore = TeleportStore()
+        XCTAssertNil(teleportStore.mapTileSessionConfiguration.urlCache)
+        XCTAssertEqual((teleportStore.mapTileSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        teleportStore.configureMapServerURL("http://127.0.0.1:8080/internal-probe", gridKey: "osgrid")
+        XCTAssertNil(teleportStore.mapServerURL)
+        XCTAssertNil(teleportStore.worldMapTileStore.tileURL(x: 1000, y: 1000))
+
+        teleportStore.configureMapServerURL("http://127.0.0.1:9000/map/", gridKey: "local", policy: .allowLocal)
+        XCTAssertEqual(teleportStore.mapServerURL, "http://127.0.0.1:9000/map")
+        XCTAssertEqual(
+            teleportStore.worldMapTileStore.tileURL(x: 1000, y: 1000)?.absoluteString,
+            "http://127.0.0.1:9000/map/map-1-1000-1000-objects.jpg"
+        )
+
+        teleportStore.resetForLogout()
+        XCTAssertEqual(teleportStore.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual((teleportStore.mapTileSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreEnforcesEndpointSecurityPolicy() async {
+        let store = CommerceInventoryStore()
+        store.bindSession(
+            gridKey: "osgrid",
+            name: "Tester Resident",
+            agentId: UUID(),
+            endpointSecurityPolicy: .publicOnly
+        )
+
+        XCTAssertNil(store.notecardSessionConfiguration.urlCache)
+        XCTAssertNil(store.notecardSessionConfiguration.httpCookieStorage)
+        XCTAssertEqual((store.notecardSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+        XCTAssertNil(store.capabilitySessionConfiguration.urlCache)
+        XCTAssertEqual((store.capabilitySessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        var networkCalls = 0
+        store.onPerformInventoryLinkRequest = { _ in
+            networkCalls += 1
+            let resp = HTTPURLResponse(
+                url: URL(string: "http://127.0.0.1:9000/cap/ais3")!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: nil
+            )!
+            return (Data("{}".utf8), resp)
+        }
+
+        // Under .publicOnly, disallowed capability URLs are dropped and createInventoryLink issues no network traffic.
+        let blockedCaps = [
+            "http://127.0.0.1:8080/cap/ais3",
+            "http://192.168.1.1/cap/ais3",
+            "http://169.254.169.254/latest",
+            "file:///etc/passwd",
+        ]
+        for cap in blockedCaps {
+            store.applyCapabilities(["InventoryAPIv3": cap])
+            _ = await store.createInventoryLink(
+                folderId: UUID(),
+                targetId: UUID(),
+                assetType: 0,
+                invType: 0,
+                name: "Test",
+                description: ""
+            )
+        }
+        XCTAssertEqual(networkCalls, 0)
+
+        // Under .publicOnly, ViewerAsset loopback cap is rejected before invoking onFetchNotecardText.
+        var notecardHandlerCalls = 0
+        store.onFetchNotecardText = { _, _, _, completion in
+            notecardHandlerCalls += 1
+            completion("ok", nil)
+        }
+        store.applyCapabilities(["ViewerAsset": "http://127.0.0.1:8080/cap/viewer-asset"])
+        var notecardError: Error?
+        store.fetchNotecardText(assetId: UUID()) { _, error in
+            notecardError = error
+        }
+        XCTAssertNotNil(notecardError)
+        XCTAssertEqual(notecardHandlerCalls, 0)
+
+        // Under .publicOnly, confirmSnapshotUpload rejects loopback uploader URL without issuing network traffic.
+        do {
+            _ = try await store.confirmSnapshotUpload(
+                uploaderURL: URL(string: "http://127.0.0.1:8080/internal-probe")!,
+                j2kBytes: Data([0xFF, 0x4F, 0xFF, 0x51]),
+                width: 64,
+                height: 64
+            )
+            XCTFail("Expected .invalidCapabilityURL for loopback uploaderURL under .publicOnly")
+        } catch let error as SnapshotUploadError {
+            XCTAssertEqual(error, .invalidCapabilityURL)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Under .allowLocal, explicit local OpenSimulator InventoryAPIv3 capability is permitted.
+        store.bindSession(
+            gridKey: "local",
+            name: "Local Dev",
+            agentId: UUID(),
+            endpointSecurityPolicy: .allowLocal
+        )
+        XCTAssertEqual((store.notecardSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+        XCTAssertEqual((store.capabilitySessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+        store.applyCapabilities(["InventoryAPIv3": "http://127.0.0.1:9000/cap/ais3"])
+        _ = await store.createInventoryLink(
+            folderId: UUID(),
+            targetId: UUID(),
+            assetType: 0,
+            invType: 0,
+            name: "LocalLink",
+            description: ""
+        )
+        XCTAssertEqual(networkCalls, 1)
+
+        // Logout resets policy and invalidates sessions back to .publicOnly.
+        store.resetForLogout()
+        XCTAssertEqual(store.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual((store.notecardSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+        XCTAssertEqual((store.capabilitySessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
     }
 
     func testTrailingDotAndSubdomainLocalhostBlocked() {
