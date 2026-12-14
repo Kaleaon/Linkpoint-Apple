@@ -113,17 +113,20 @@ enum BinauralHrtfMixerPolicy {
         static func - (a: Vec3, b: Vec3) -> Vec3 {
             Vec3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
         }
+
         func dot(_ o: Vec3) -> Float { x * o.x + y * o.y + z * o.z }
         func cross(_ o: Vec3) -> Vec3 {
             Vec3(x: y * o.z - z * o.y, y: z * o.x - x * o.z,
                  z: x * o.y - y * o.x)
         }
+
         func normalizedOrZero() -> Vec3 {
             guard isFinite else { return .zero }
             let len = length
             guard len > 1e-9, len.isFinite else { return .zero }
             return Vec3(x: x / len, y: y / len, z: z / len)
         }
+
         func normalizedOr(_ fallback: Vec3) -> Vec3 {
             let n = normalizedOrZero()
             return n.length > 1e-6 ? n : fallback
@@ -273,8 +276,8 @@ enum BinauralHrtfMixerPolicy {
             ? dist / nearFieldMeters : 1
         let cap = delayCapSamples(sampleRateHz: rate)
         let itd = min(cap, max(-cap,
-            (headRadiusMeters / speedOfSoundMps)
-                * (latAngle + latSin) * fs * nearScale))
+                               (headRadiusMeters / speedOfSoundMps)
+                                   * (latAngle + latSin) * fs * nearScale))
 
         // Brown-Duda 1st-order head-shadow shelf, unity DC gain.
         let omegaZero = speedOfSoundMps / headRadiusMeters
@@ -318,7 +321,8 @@ enum BinauralHrtfMixerPolicy {
             pinnaB2: (1 - alphaBq * aAmp) * a0Inv,
             pinnaA1: (-2 * cosW0) * a0Inv,
             pinnaA2: (1 - alphaBq / aAmp) * a0Inv,
-            rearGain: 1 - 0.16 * rearFactor)
+            rearGain: 1 - 0.16 * rearFactor
+        )
     }
 
     /// Soft limiter: linear to 0.85, tanh knee above, |out| < 1.
@@ -361,6 +365,7 @@ enum BinauralHrtfMixerPolicy {
             return Quaternion(x: x * inv, y: y * inv,
                               z: z * inv, w: w * inv)
         }
+
         var isEffectivelyIdentity: Bool {
             guard let n = normalized() else { return true }
             return abs(n.w) >= 0.999999
@@ -381,7 +386,8 @@ enum BinauralHrtfMixerPolicy {
         return Vec3(
             x: v.x + n.w * tx + (ry * tz - rz * ty),
             y: v.y + n.w * ty + (rz * tx - rx * tz),
-            z: v.z + n.w * tz + (rx * ty - ry * tx))
+            z: v.z + n.w * tz + (rx * ty - ry * tx)
+        )
     }
 
     // MARK: - Voice admission (16 slots, quietest-steal)
@@ -433,7 +439,8 @@ enum BinauralHrtfMixerPolicy {
         return DecodePlan(
             monoSamples: min(maxDecodedMonoSamples, max(0, wanted)),
             needsResample: rate != sampleRateHz,
-            truncated: wanted > maxDecodedMonoSamples)
+            truncated: wanted > maxDecodedMonoSamples
+        )
     }
 
     /// LRU eviction: ids to drop (oldest first) until both bounds hold.
@@ -533,7 +540,7 @@ enum BinauralHrtfMixerPolicy {
             let stepL = (c.delayLeft - dL) * invFrames
             let stepR = (c.delayRight - dR) * invFrames
             let mask = delayRingSize - 1
-            for i in 0..<frames {
+            for i in 0 ..< frames {
                 let raw = mono[i]
                 let sample = raw.isFinite
                     ? min(1, max(-1, raw)) : 0

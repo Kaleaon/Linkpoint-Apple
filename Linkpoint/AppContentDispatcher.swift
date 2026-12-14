@@ -1211,11 +1211,11 @@ enum AppContentDispatcher {
                     joystickHorizontalMode: horizontalMode
                 )
             }
-            .background(
+            .background {
                 WorldHardwareKeyCaptureView(controller: inputController, captureOnly: false)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
-            )
+            }
             .onAppear {
                 horizontalMode = MovementPreferences.horizontalMode()
             }
@@ -1244,6 +1244,7 @@ enum AppContentDispatcher {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @EnvironmentObject private var navigation: NavigationCoordinator
+        @Environment(\.linkpointTheme) private var theme
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -1251,10 +1252,13 @@ enum AppContentDispatcher {
         var shell: AppContentShellInputs
         var initialTab: DesignPackTab = .chat
         private var externalSelectedTab: Binding<DesignPackTab>?
+        private var externalIsZenMode: Binding<Bool>?
         private var worldContent: (() -> AnyView)?
 
         @State private var internalSelectedTab: DesignPackTab
         @State private var visitedTabs: Set<DesignPackTab>
+        @State private var internalIsZenMode = false
+        @State private var splitCockpitState = AdaptiveSplitCockpitState()
         @State private var showingMessagesSheet = false
         @State private var showingGridSearch = false
         @State private var showingOutfits = false
@@ -1266,6 +1270,7 @@ enum AppContentDispatcher {
             shell: AppContentShellInputs,
             initialTab: DesignPackTab = .chat,
             selectedTab: Binding<DesignPackTab>? = nil,
+            isZenMode: Binding<Bool>? = nil,
             worldContent: (() -> AnyView)? = nil
         ) {
             self.layout = layout
@@ -1274,6 +1279,7 @@ enum AppContentDispatcher {
             self.shell = shell
             self.initialTab = initialTab
             self.externalSelectedTab = selectedTab
+            self.externalIsZenMode = isZenMode
             self.worldContent = worldContent
             let startTab = selectedTab?.wrappedValue ?? initialTab
             _internalSelectedTab = State(initialValue: startTab)
@@ -1282,6 +1288,10 @@ enum AppContentDispatcher {
 
         private var activeTab: DesignPackTab {
             externalSelectedTab?.wrappedValue ?? internalSelectedTab
+        }
+
+        private var isZenMode: Bool {
+            externalIsZenMode?.wrappedValue ?? internalIsZenMode
         }
 
         private func selectTab(_ tab: DesignPackTab) {
@@ -1307,7 +1317,7 @@ enum AppContentDispatcher {
                 DesignPackShellHost(layout: layout, context: context) {
                     VStack(spacing: 0) {
                         PendingOffersBannerView()
-                        activeContent
+                        activeContent(availableWidth: proxy.size.width)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -1371,7 +1381,17 @@ enum AppContentDispatcher {
         /// in-session `@State` (draft chat text, open group thread,
         /// minimap zoom/selection, scroll position).
         @ViewBuilder
-        private var activeContent: some View {
+        private func activeContent(availableWidth: CGFloat) -> some View {
+            let showSplitCockpit = splitCockpitState.isSplitVisible(
+                isWorldTab: activeTab == .world,
+                isZen: isZenMode,
+                width: availableWidth
+            )
+            let showSplitExpand = splitCockpitState.showsExpandControl(
+                isWorldTab: activeTab == .world,
+                isZen: isZenMode,
+                width: availableWidth
+            )
             ZStack {
                 if visitedTabs.contains(.chat) {
                     ChatScreenView()
@@ -1398,12 +1418,36 @@ enum AppContentDispatcher {
                         .accessibilityHidden(activeTab != .map)
                 }
                 if activeTab == .world {
-                    if let worldContent {
-                        worldContent()
-                    } else {
-                        WorldViewportView()
-                            .id(renderingSettingsStore.renderBackend)
+                    HStack(spacing: 0) {
+                        ZStack(alignment: .topTrailing) {
+                            if let worldContent {
+                                worldContent()
+                            } else {
+                                WorldViewportView(
+                                    onZenModeChanged: { isZen in
+                                        internalIsZenMode = isZen
+                                    }
+                                )
+                                .id(renderingSettingsStore.renderBackend)
+                            }
+
+                            if showSplitExpand {
+                                splitCockpitExpandButton
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        if showSplitCockpit {
+                            AdaptiveSplitCockpitView(
+                                state: $splitCockpitState,
+                                layout: layout,
+                                radar: radar
+                            )
+                            .frame(width: AdaptiveSplitCockpitGeometry.paneWidth(for: availableWidth))
+                            .frame(maxHeight: .infinity)
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if visitedTabs.contains(.more) {
                     MoreHubView(
@@ -1433,6 +1477,34 @@ enum AppContentDispatcher {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+
+        private var splitCockpitExpandButton: some View {
+            Button {
+                splitCockpitState.expand()
+            } label: {
+                Image(systemName: "sidebar.right")
+                    .linkpointFont(.body, weight: .semibold)
+                    .foregroundStyle(theme.scheme.onSurface.color)
+                    .frame(
+                        minWidth: CGFloat(RootMcpNavPolicy.splitExpandMinSize),
+                        minHeight: CGFloat(RootMcpNavPolicy.splitExpandMinSize)
+                    )
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(theme.scheme.surfaceContainerHigh.color.opacity(0.92))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(theme.scheme.outlineVariant.color.opacity(0.6), lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 64)
+            .padding(.trailing, CGFloat(RootMcpNavPolicy.splitExpandPadding))
+            .accessibilityLabel(RootMcpNavPolicy.splitExpandLabel)
+            .accessibilityIdentifier(RootMcpNavPolicy.splitExpandTag)
         }
     }
 #endif

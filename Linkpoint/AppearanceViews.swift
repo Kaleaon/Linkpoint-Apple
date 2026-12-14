@@ -259,13 +259,13 @@ private struct LayoutPackTile: View {
             .frame(minHeight: 96, alignment: .topLeading)
             .background(theme.scheme.surfaceContainerLow.color)
             .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
                         lineWidth: selected ? 2 : 1
                     )
-            )
+            }
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -561,10 +561,10 @@ private struct ActivePresetSummaryCard: View {
                     RoundedRectangle(cornerRadius: 3)
                         .fill(palette.color(token).color)
                         .frame(width: 14, height: 14)
-                        .overlay(
+                        .overlay {
                             RoundedRectangle(cornerRadius: 3)
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
-                        )
+                        }
                 }
             }
             .accessibilityHidden(true)
@@ -585,10 +585,10 @@ private struct ActivePresetSummaryCard: View {
         .padding(.vertical, 8)
         .background(theme.scheme.surfaceContainerLow.color)
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-        )
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Active colour preset: \(palette.name), \(group.label) group")
         .accessibilityHint("Tap any preset group below to expand")
@@ -676,7 +676,7 @@ private struct PresetGroupSection: View {
             (isExpanded ? theme.scheme.surfaceContainer : theme.scheme.surfaceContainerLow).color
         )
         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .stroke(
                     (containsActive || isExpanded)
@@ -684,7 +684,7 @@ private struct PresetGroupSection: View {
                         : theme.scheme.outlineVariant.color,
                     lineWidth: (containsActive || isExpanded) ? 1.5 : 1
                 )
-        )
+        }
     }
 }
 
@@ -783,10 +783,10 @@ private struct PresetGroupHeaderStrip: View {
                             RoundedRectangle(cornerRadius: SettingsThemeStyle.badgeShape(theme.layout).cornerRadius(forHeight: 8))
                                 .fill(swatch)
                                 .frame(width: 16, height: 8)
-                                .overlay(
+                                .overlay {
                                     RoundedRectangle(cornerRadius: SettingsThemeStyle.badgeShape(theme.layout).cornerRadius(forHeight: 8))
                                         .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
-                                )
+                                }
                         }
                     }
                     .padding(.top, 2)
@@ -849,10 +849,10 @@ private struct PaletteRow: View {
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(palette.color(token).color)
                                 .frame(width: 18, height: 18)
-                                .overlay(
+                                .overlay {
                                     RoundedRectangle(cornerRadius: 3)
                                         .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
-                                )
+                                }
                         }
                     }
                     .accessibilityHidden(true)
@@ -884,13 +884,13 @@ private struct PaletteRow: View {
                         : theme.scheme.surfaceContainerLow.color
                 )
                 .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .stroke(
                             selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
                             lineWidth: selected ? 2 : 1
                         )
-                )
+                }
             }
         )
         .buttonStyle(.plain)
