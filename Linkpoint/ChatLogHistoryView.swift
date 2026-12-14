@@ -63,6 +63,7 @@ struct ChatLogHistoryView: View {
     @State private var cachedFilteredChronological: [ChatLogRecord] = []
     @State private var cachedFilteredNewestFirst: [ChatLogRecord] = []
     @State private var loading = true
+    @State private var clearing = false
     @State private var searchQuery = ""
     @State private var selectedChannel = ChatLogStore.channelAll
     @State private var statusMessage: String?
@@ -163,7 +164,9 @@ struct ChatLogHistoryView: View {
         }
         .task {
             loading = true
-            allRecords = socialChatStore.loadChatLogs()
+            let loaded = await socialChatStore.loadChatLogs()
+            guard !Task.isCancelled else { return }
+            allRecords = loaded
             recomputeChannels()
             recomputeFiltered()
             loading = false
@@ -202,11 +205,20 @@ struct ChatLogHistoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .alert("Clear Chat Logs?", isPresented: $confirmClear) {
             Button(L10n.Common.clear.key, role: .destructive) {
-                socialChatStore.clearChatLogs()
-                allRecords = []
-                recomputeChannels()
-                recomputeFiltered()
-                statusMessage = "Cleared saved logs."
+                guard !clearing else { return }
+                clearing = true
+                Task {
+                    await socialChatStore.clearChatLogs()
+                    guard !Task.isCancelled else {
+                        clearing = false
+                        return
+                    }
+                    allRecords = []
+                    recomputeChannels()
+                    recomputeFiltered()
+                    statusMessage = "Cleared saved logs."
+                    clearing = false
+                }
             }
             Button(L10n.Common.cancel.key, role: .cancel) {}
         } message: {
@@ -272,7 +284,7 @@ struct ChatLogHistoryView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .linkpointTouchTarget()
-                .disabled(allRecords.isEmpty)
+                .disabled(allRecords.isEmpty || clearing)
                 .accessibilityIdentifier("chat_logs_clear_button")
                 .accessibilityLabel("Clear chat logs")
         }

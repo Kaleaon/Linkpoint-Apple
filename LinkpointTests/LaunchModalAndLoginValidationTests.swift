@@ -123,6 +123,64 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         XCTAssertTrue(LoginFormValidator.canSubmit(nonCustomWithLeftoverText))
     }
 
+    func testLoginFormValidatorEnforcesMfaTokenWhenNeedsMfa() {
+        let emptyMfa = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: true,
+            mfaInput: ""
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(emptyMfa))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: emptyMfa), .emptyMfaToken)
+
+        let whitespaceAndUnicodeDashOnly = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: true,
+            mfaInput: " \u{00A0}-\u{2014}\u{2212} "
+        )
+        XCTAssertFalse(LoginFormValidator.canSubmit(whitespaceAndUnicodeDashOnly))
+        XCTAssertEqual(LoginFormValidator.blockingReason(for: whitespaceAndUnicodeDashOnly), .emptyMfaToken)
+
+        let validRecoveryCode = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: true,
+            mfaInput: "AB12-CD34 EF56"
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(validRecoveryCode))
+        XCTAssertNil(LoginFormValidator.blockingReason(for: validRecoveryCode))
+
+        let nonMfaEmptyToken = LoginFormValidator.Input(
+            isWorking: false,
+            avatarName: "Test Resident",
+            password: "secret",
+            tosAccepted: true,
+            customStartMode: false,
+            customStartInput: "",
+            selectedDestination: nil,
+            needsMfa: false,
+            mfaInput: ""
+        )
+        XCTAssertTrue(LoginFormValidator.canSubmit(nonMfaEmptyToken))
+        XCTAssertNil(LoginFormValidator.blockingReason(for: nonMfaEmptyToken))
+    }
+
     // MARK: - LaunchModalCoordinator
 
     @MainActor
@@ -237,5 +295,30 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         )
         XCTAssertTrue(payload.body.contains("- **Device:** iPhone (iOS 18.0)"))
         XCTAssertTrue(payload.body.contains("typing notes"))
+    }
+
+    @MainActor
+    func testLaunchModalCoordinatorTracksExternalOverlayState() {
+        let coordinator = LaunchModalCoordinator()
+        XCTAssertFalse(coordinator.isExternalOverlayOpen)
+
+        coordinator.setExternalOverlayOpen(true)
+        XCTAssertTrue(coordinator.isExternalOverlayOpen)
+
+        // Idempotent repeat does not break state.
+        coordinator.setExternalOverlayOpen(true)
+        XCTAssertTrue(coordinator.isExternalOverlayOpen)
+
+        coordinator.setExternalOverlayOpen(false)
+        XCTAssertFalse(coordinator.isExternalOverlayOpen)
+    }
+
+    func testCollectorConfigurationRequiresValidEndpointAndNonEmptyKey() {
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "", authKey: ""))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: ""))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: "   "))
+        XCTAssertFalse(DiagnosticsSettings.isCollectorConfigured(endpoint: "$(BUG_REPORT_ENDPOINT)", authKey: "secret"))
+        XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(endpoint: "https://collector.example/ingest", authKey: "bearer-token"))
+        XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(endpoint: "http://127.0.0.1:8080/ingest", authKey: "bearer-token"))
     }
 }

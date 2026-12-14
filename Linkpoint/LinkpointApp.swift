@@ -278,8 +278,12 @@ struct ContentView: View {
         // App Store update gate (mirror cycle 76): the throttled
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session,
-        // coordinated with LoginView's post-crash sheet.
+        // coordinated with the root post-crash sheet.
         .appUpdateGate(lifecycleStore.updates, coordinator: lifecycleStore.launchModals)
+        // Root post-crash prompt gate: mirrors AppUpdateGateModifier so
+        // automatic post-crash prompts present across both login and
+        // connected sessions without colliding with update alerts or sheets.
+        .crashPromptGate(coordinator: lifecycleStore.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()
@@ -341,7 +345,7 @@ private struct ReconnectRecoveryBannerView: View {
     private var canSubmitRetry: Bool {
         if disconnected.isReconnecting { return false }
         if disconnected.needsPassword && password.isEmpty { return false }
-        if disconnected.needsMfa && mfaCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if disconnected.needsMfa && MfaHardeningPolicy.sanitizeMfaToken(mfaCode).isEmpty {
             return false
         }
         return true
@@ -397,16 +401,24 @@ private struct ReconnectRecoveryBannerView: View {
                     accessibilityIdentifier: "reconnect_mfa_field",
                     minHeight: minTouchTarget
                 )
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapable)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .textContentType(.oneTimeCode)
                 .textFieldStyle(.roundedBorder)
                 .disabled(disconnected.isReconnecting)
+                .onChange(of: mfaCode) { _, newValue in
+                    let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
+                    if filtered != newValue {
+                        mfaCode = filtered
+                    }
+                }
             }
 
             HStack(spacing: 12) {
                 Button {
                     let enteredPassword = password.isEmpty ? nil : password
-                    let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                     lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
                 } label: {
                     Text(LocalizedStringKey("offlinegrid.retry_reconnection"))
@@ -682,6 +694,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case cache
     case diagnostics
     case bugReports
+    case helpAndAbout
     case updates
 
     var id: String { rawValue }
@@ -868,6 +881,14 @@ struct UnifiedSettingsHubView: View {
                             destination: .bugReports
                         )
                         settingsRow(
+                            title: "Help & About",
+                            subtitle: "Version, renderer info & support links",
+                            systemImage: "questionmark.circle",
+                            role: .advanced,
+                            destination: .helpAndAbout,
+                            accessibilityId: "session_help_about_button"
+                        )
+                        settingsRow(
                             title: "Updates",
                             subtitle: "App version & update checks",
                             systemImage: "arrow.triangle.2.circlepath",
@@ -1002,6 +1023,11 @@ struct UnifiedSettingsHubView: View {
             )
         case .bugReports:
             BugReportsView(embeddedInNavigationStack: true)
+        case .helpAndAbout:
+            HelpAndAboutView(
+                regionName: session.regionName ?? "",
+                embeddedInNavigationStack: true
+            )
         case .updates:
             UpdateSettingsView(
                 controller: lifecycleStore.updates,
@@ -1291,6 +1317,7 @@ private enum SessionToolSheet: String, Identifiable {
     case omnifilter
     case bugReports
     case diagnostics
+    case helpAndAbout
     case localRegion
     case dockedLayout
     case appearance
@@ -1390,6 +1417,8 @@ private struct SessionToolSheetDestinationView: View {
             BugReportsView()
         case .diagnostics:
             DiagnosticsSummaryView(regionName: session.regionName ?? "")
+        case .helpAndAbout:
+            HelpAndAboutView(regionName: session.regionName ?? "")
         case .localRegion:
             LocalRegionView()
         case .dockedLayout:
@@ -1759,6 +1788,7 @@ private struct SessionToolHubSheetView: View {
                 ToolSection(title: "Diagnostics & Reports", rows: [
                     ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
                     ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
+                    ToolRow(title: "Help & About", subtitle: "Version, renderer info & support links", systemImage: "questionmark.circle", tool: .helpAndAbout, accessibilityId: "session_help_about_button"),
                     ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
                     ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
                     ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),

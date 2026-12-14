@@ -138,7 +138,11 @@ final class SocialChatStore {
         @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
     #endif
 
-    init(muteDefaults: UserDefaults = .standard) {
+    init(
+        chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
+        muteDefaults: UserDefaults = .standard
+    ) {
+        self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
@@ -442,7 +446,7 @@ final class SocialChatStore {
         #endif
     }
 
-    @ObservationIgnored private let chatLogStore = ChatLogStore.appStore()
+    @ObservationIgnored private let chatLogStore: ChatLogStore?
 
     func openGroupChat(groupId: UUID) {
         let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
@@ -628,14 +632,14 @@ final class SocialChatStore {
         ChatLogPreferences.setEnabled(enabled)
     }
 
-    func loadChatLogs() -> [ChatLogRecord] {
+    func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
-        return store.loadAll(accountKey: key)
+        return await store.loadAllAsync(accountKey: key)
     }
 
-    func clearChatLogs() {
+    func clearChatLogs() async {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return }
-        store.clear(accountKey: key)
+        await store.clearAsync(accountKey: key)
     }
 
     private func recordChatLogEntries(_ records: [ChatLogRecord]) {
@@ -646,7 +650,7 @@ final class SocialChatStore {
             lastRecordedChatId = max(lastRecordedChatId, record.timestampMs)
         }
         if !fresh.isEmpty {
-            store.appendBatch(accountKey: key, records: fresh)
+            store.enqueueAppendBatch(accountKey: key, records: fresh)
         }
     }
 
@@ -831,7 +835,11 @@ final class SocialChatStore {
             guard let handler = onAnswerScriptDialogText else {
                 return .refused("Not connected")
             }
-            return handler(dialog, text)
+            let outcome = handler(dialog, text)
+            if case .sent = outcome {
+                scriptDialogs.removeAll { $0.id == dialog.id }
+            }
+            return outcome
         }
 
         func dismissScriptDialog(_ dialog: ScriptDialog) {
@@ -1010,6 +1018,22 @@ final class SocialChatStore {
 
     var notificationBadgeLabel: String? {
         NotificationCenterPolicy.badgeLabel(unread: unreadNotificationCount)
+    }
+
+    /// iOS notification category identifier for inline direct-reply actions (Mirror Cycle 532).
+    func directReplyCategoryIdentifier(for target: ChatDirectReplyTarget) -> String {
+        target.isGroup ? ChatDirectReplyPolicy.categoryGroupChat : ChatDirectReplyPolicy.categoryPrivateIm
+    }
+
+    /// Resolves reconnect action when a user taps a disconnected inline-reply failure notification.
+    func directReplyReconnectDecision(
+        state: ChatDirectReplyConnectionState,
+        reconnect: Bool
+    ) -> ChatDirectReplyReconnectDecision {
+        chatDirectReplyReconnectDecision(
+            state: state,
+            reconnect: reconnect
+        )
     }
 
     var hasCautionNotification: Bool {
