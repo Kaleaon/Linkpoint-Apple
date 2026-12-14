@@ -878,3 +878,78 @@ struct DockedGridConsolePanelHost: View {
         }
     }
 }
+
+// MARK: - Split Cockpit Header & Tab Chrome (Mirror Cycle 548, G-548-1)
+
+/// Reusable docked split-cockpit tab strip and body-padding helper powered by
+/// `SplitCockpitHeaderPolicy` (10-pane routing, unread badges, 48 pt targets,
+/// and VOICE/OBJECTS 10 pt body padding).
+struct DockedSplitCockpitTabBarView: View {
+    @Binding var selectedPane: SplitCockpitHeaderPolicy.Pane
+    var chatUnread: Int = 0
+    var peopleUnread: Int = 0
+    var voiceInputs: SplitCockpitHeaderPolicy.VoiceInputs?
+    var onOpenVoiceControls: (() -> Void)?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(SplitCockpitHeaderPolicy.Pane.allCases, id: \.self) { pane in
+                    let isSelected = pane == selectedPane
+                    let badge = SplitCockpitHeaderPolicy.badgePlan(
+                        for: pane,
+                        chatUnread: chatUnread,
+                        peopleUnread: peopleUnread,
+                        isSelected: isSelected
+                    )
+                    Button {
+                        selectedPane = pane
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(pane.label)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(isSelected ? .semibold : .regular)
+                            if SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
+                               let badgeLabel = badge.label {
+                                Text(badgeLabel)
+                                    .linkpointFont(.caption2)
+                                    .padding(.horizontal, CGFloat(badge.horizontalPadding))
+                                    .padding(.vertical, CGFloat(badge.verticalPadding))
+                                    .frame(minWidth: CGFloat(badge.minSize), minHeight: CGFloat(badge.minSize))
+                                    .background(.tint.opacity(badge.usesSelectedColors ? 0.25 : 0.15), in: Capsule())
+                                    .accessibilityIdentifier(badge.identifier)
+                                    .accessibilityHidden(badge.pillHiddenFromAccessibility)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier(pane.tabIdentifier)
+                    .accessibilityValue(badge.accessibilityValue ?? "")
+                }
+
+                if let voiceInputs, let onOpenVoiceControls {
+                    Button(action: onOpenVoiceControls) {
+                        Text(SplitCockpitHeaderPolicy.voiceLabel(voiceInputs))
+                            .linkpointFont(.subheadline)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("split_cockpit_header_voice")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+    }
+
+    static func contentPadding(for pane: SplitCockpitHeaderPolicy.Pane) -> CGFloat {
+        CGFloat(SplitCockpitHeaderPolicy.bodyPadding(for: pane))
+    }
+
+    static func destination(for pane: SplitCockpitHeaderPolicy.Pane) -> SplitCockpitHeaderPolicy.Destination {
+        SplitCockpitHeaderPolicy.destination(for: pane)
+    }
+}

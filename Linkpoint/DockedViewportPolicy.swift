@@ -431,7 +431,6 @@ extension DockedViewportPolicy {
 
 // MARK: - Cycle 582: modal-only overlay gating
 
-//
 // Android PR #645 (merge 906752ac, head f96e0097):
 // anyOverlayOpen gates a tool only when its presentation
 // is MODAL_SHEET and no longer includes the expanded
