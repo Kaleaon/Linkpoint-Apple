@@ -73,6 +73,16 @@ public enum LocalizedStrings {
         return String(localized: resource)
     }
 
+    /// English plural category ("one" / "other") backed by `LocalizationCatalogPolicy`.
+    public static func englishPluralCategory(count: Int) -> String {
+        LocalizationCatalogPolicy.englishCategory(count: count)
+    }
+
+    /// Validates positional format specifiers using `LocalizationCatalogPolicy`.
+    public static func isValidFormatTemplate(_ text: String) -> Bool {
+        LocalizationCatalogPolicy.formatIsValid(text)
+    }
+
     /// Resolves a key in `locale` and substitutes `{var}` placeholders,
     /// leaving any unknown placeholders literal.
     public static func format(
@@ -1044,7 +1054,6 @@ extension LocalizedStrings.Shell {
         public static let pushFailed = L10nKey(rawValue: "shell.language.push_failed")
         public static let pushNoCap = L10nKey(rawValue: "shell.language.push_no_cap")
         public static let pushNoSession = L10nKey(rawValue: "shell.language.push_no_session")
-        public static let pushPendingBase = L10nKey(rawValue: "shell.language.push_pending_base")
         public static let pushPushed = L10nKey(rawValue: "shell.language.push_pushed")
         public static let pushSending = L10nKey(rawValue: "shell.language.push_sending")
         public static let saveFailed = L10nKey(rawValue: "shell.language.save_failed")
@@ -1054,7 +1063,7 @@ extension LocalizedStrings.Shell {
         public static let systemDefault = L10nKey(rawValue: "shell.language.system_default")
         public static let title = L10nKey(rawValue: "shell.language.title")
         public static let usingLanguage = L10nKey(rawValue: "shell.language.using_language")
-        public static let allKeys: [L10nKey] = [applyAccessibility, applySaved, gridToldNow, gridToldOnConnect, notAvailable, purgePending, pushFailed, pushNoCap, pushNoSession, pushPendingBase, pushPushed, pushSending, saveFailed, savedChoiceHint, shareExplainer, shareWithScripts, systemDefault, title, usingLanguage]
+        public static let allKeys: [L10nKey] = [applyAccessibility, applySaved, gridToldNow, gridToldOnConnect, notAvailable, purgePending, pushFailed, pushNoCap, pushNoSession, pushPushed, pushSending, saveFailed, savedChoiceHint, shareExplainer, shareWithScripts, systemDefault, title, usingLanguage]
     }
 
     public enum LocalRegion {
