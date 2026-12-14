@@ -63,9 +63,6 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "TextField(\"Filter by local ID, UUID, or type\", text: $queryText)",
             "TextField(\"Enter console command\", text: $commandLine)",
         ],
-        "DockedTierOnePanels.swift": [
-            "TextField(\"Region name or SLurl\", text: $destinationInput)",
-        ],
         "MacroConsoleView.swift": [
             "TextField(\"/lua say \\\"Hello\\\"\", text: $commandLine)",
         ],
