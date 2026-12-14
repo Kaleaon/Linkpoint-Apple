@@ -685,6 +685,7 @@ struct DesignPackPresenceChip: View {
 /// `PresenceSettingsDialog` have no iOS equivalent yet (D353-4).
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
 
     let balance: String
     let presenceStatus: MorePresenceStatus
@@ -702,8 +703,6 @@ struct DesignPackHeaderActions: View {
     let onTeleportForward: () -> Void
     let onOpenAltSwitcher: () -> Void
     let onOpenPresenceSettings: () -> Void
-
-    @State private var showAccountHub = false
 
     /// Presence dot: 9 pt, 1.5 pt border in the surface colour
     /// (Root.kt:689).
@@ -747,7 +746,7 @@ struct DesignPackHeaderActions: View {
             // dot; the sheet holds profile, presence, teleport
             // history, alts, and Log Out.
             Button {
-                showAccountHub = true
+                modalCoordinator?.present(.accountHub)
             } label: {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: "person.crop.circle.fill")
@@ -766,24 +765,6 @@ struct DesignPackHeaderActions: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_account_hub_button")
             .accessibilityLabel("Account menu (\(presenceStatus.label))")
-        }
-        .sheet(isPresented: $showAccountHub) {
-            AccountHubSheet(
-                balance: balance,
-                presenceStatus: presenceStatus,
-                canGoBack: canGoBack,
-                canGoForward: canGoForward,
-                savedAccountCount: savedAccountCount,
-                accountLabel: accountLabel,
-                gridLabel: gridLabel,
-                onOpenMyProfile: { showAccountHub = false; onOpenMyProfile() },
-                onLogout: { showAccountHub = false; onLogout() },
-                onSelectPresence: onSelectPresence,
-                onTeleportBack: { showAccountHub = false; onTeleportBack() },
-                onTeleportForward: { showAccountHub = false; onTeleportForward() },
-                onOpenAltSwitcher: { showAccountHub = false; onOpenAltSwitcher() },
-                onOpenPresenceSettings: { showAccountHub = false; onOpenPresenceSettings() }
-            )
         }
     }
 }

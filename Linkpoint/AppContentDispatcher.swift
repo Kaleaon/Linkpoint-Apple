@@ -1243,6 +1243,7 @@ enum AppContentDispatcher {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
         @EnvironmentObject private var navigation: NavigationCoordinator
 
         var layout: LayoutPack
@@ -1255,9 +1256,6 @@ enum AppContentDispatcher {
 
         @State private var internalSelectedTab: DesignPackTab
         @State private var visitedTabs: Set<DesignPackTab>
-        @State private var showingMessagesSheet = false
-        @State private var showingGridSearch = false
-        @State private var showingOutfits = false
 
         init(
             layout: LayoutPack,
@@ -1311,10 +1309,6 @@ enum AppContentDispatcher {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .sheet(isPresented: $showingGridSearch) {
-                    GridSearchView()
-                        .linkpointScreenSurface()
-                }
             }
             .linkpointScreenSurface()
             .onChange(of: activeTab) { _, tab in
@@ -1322,29 +1316,13 @@ enum AppContentDispatcher {
             }
             .onChange(of: socialChatStore.imTarget) { _, target in
                 if target != nil {
-                    showingMessagesSheet = true
+                    modalCoordinator?.transition(to: .messages)
                 }
-            }
-            .sheet(isPresented: $showingMessagesSheet) {
-                MessagesView()
-                    .linkpointScreenSurface()
-            }
-            .sheet(item: Binding(
-                get: { socialChatStore.profileTarget },
-                set: { target in if target == nil { socialChatStore.dismissProfile() } }
-            )) { target in
-                ResidentProfileSheet(target: target)
-                    .linkpointScreenSurface()
-            }
-            .sheet(isPresented: $showingOutfits) {
-                OutfitsView()
-                    .linkpointScreenSurface()
             }
         }
 
         private func resolvedShellInputs() -> AppContentShellInputs {
             var copy = shell
-            let originalMyProfile = shell.onOpenMyProfile
             copy.canGoBack = navigation.canGoBack
             copy.canGoForward = navigation.canGoForward
             copy.onOpenMyProfile = {
@@ -1352,7 +1330,6 @@ enum AppContentDispatcher {
                     id: lifecycleStore.selfId,
                     name: lifecycleStore.signedInDisplayName
                 )
-                originalMyProfile()
             }
             copy.onTeleportBack = {
                 navigation.teleportBack()
@@ -1414,14 +1391,13 @@ enum AppContentDispatcher {
                                 id: lifecycleStore.selfId,
                                 name: lifecycleStore.signedInDisplayName
                             )
-                            more.onOpenProfile()
                         },
                         onOpenScreen: { screen in
                             switch AppContentDispatcher.moreDestination(for: screen) {
                             case .gridSearch:
-                                showingGridSearch = true
+                                modalCoordinator?.present(.gridSearch)
                             case .outfits:
-                                showingOutfits = true
+                                modalCoordinator?.present(.outfits)
                             case .hostHandled:
                                 more.onOpenScreen(screen)
                             }
