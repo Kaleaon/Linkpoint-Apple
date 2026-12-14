@@ -502,6 +502,51 @@ struct GraphicsSettingsView: View {
             Section {
                 ShadowDetailPicker()
                 SpotShadowMapsStatusView()
+                Picker("Ambient Occlusion (SSAO)", selection: Binding(
+                    get: { prefs.ssaoQuality },
+                    set: { next in
+                        var updated = prefs
+                        updated.ssaoQualityKey = next.key
+                        commit(updated)
+                    }
+                )) {
+                    ForEach(SsaoQuality.allCases, id: \.self) { quality in
+                        Text(quality.label)
+                            .linkpointFont(.body)
+                            .tag(quality)
+                    }
+                }
+                .accessibilityIdentifier("settings_ssao_quality_picker")
+
+                Picker("Anti-Aliasing", selection: Binding(
+                    get: { prefs.antiAliasingMode },
+                    set: { next in
+                        var updated = prefs
+                        updated.antiAliasingModeKey = next.key
+                        commit(updated)
+                    }
+                )) {
+                    ForEach(AntiAliasingMode.allCases, id: \.self) { mode in
+                        Text(mode.label)
+                            .linkpointFont(.body)
+                            .tag(mode)
+                    }
+                }
+                .accessibilityIdentifier("settings_anti_aliasing_picker")
+
+                AccessibleSwitchRow(
+                    title: "Screen-Space Reflections (SSR)",
+                    isOn: Binding(
+                        get: { prefs.resolvedSsrEnabled },
+                        set: { next in
+                            var updated = prefs
+                            updated.ssrEnabled = next
+                            commit(updated)
+                        }
+                    ),
+                    summary: "Adds screen-space reflections on glossy and wet surfaces on the Metal Filament renderer.",
+                    accessibilityIdentifier: "settings_ssr_toggle"
+                )
             } header: {
                 Text(LocalizedStringKey("settings.graphics.lighting_shadows"))
                     .accessibilityAddTraits(.isHeader)

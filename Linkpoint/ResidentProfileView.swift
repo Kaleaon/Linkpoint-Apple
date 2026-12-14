@@ -12,6 +12,7 @@ struct ResidentProfileView: View {
 
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     let profile: ResidentProfile
@@ -44,6 +45,16 @@ struct ResidentProfileView: View {
                 }
 
                 Section("Actions") {
+                    Button {
+                        voiceStore.callResident(agentId: profile.id, residentName: profile.displayName)
+                        dismiss()
+                    } label: {
+                        Label("Voice Call", systemImage: "phone.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                    .accessibilityIdentifier("profile_call_button")
+
                     Button {
                         socialChatStore.openImConversation(partnerId: profile.id, partnerName: profile.displayName)
                         dismiss()
@@ -83,6 +94,12 @@ struct ResidentProfileView: View {
                             .truncationMode(.middle)
                     }
 
+                    if let bornOn = profile.bornOn, !bornOn.isEmpty {
+                        LabeledContent("Born On") {
+                            Text(bornOn)
+                        }
+                    }
+
                     if let distance = profile.distanceMeters {
                         LabeledContent("Nearby Distance") {
                             Text("\(Int(distance.rounded())) m")
@@ -98,6 +115,8 @@ struct ResidentProfileView: View {
                         }
                     } else {
                         switch profile.loadState {
+                        case .loading:
+                            AccessibleLoadingRow("Loading resident profile…", font: .footnote)
                         case .pendingBaseVerb:
                             Text(LocalizedStringKey("profile.view.bio_pending"))
                                 .linkpointFont(.footnote)

@@ -161,6 +161,14 @@ struct ShapeStudioSheet: View {
         commerceInventoryStore.wornShapeInventoryItem()?.name ?? wornShape?.name
     }
 
+    private var canonicalVisualParams: [UInt8] {
+        WearableCodecPolicy.ensureStandardParamArray(visualParams)
+    }
+
+    private var estimatedAvatarSize: AppearanceAvatarSize {
+        AppearanceWire148Policy.estimateAvatarSize(visualParams: canonicalVisualParams)
+    }
+
     private var canModifyWornShape: Bool {
         commerceInventoryStore.canModifyWornShape
     }

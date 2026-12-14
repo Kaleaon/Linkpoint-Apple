@@ -60,6 +60,7 @@ import SwiftUI
 
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @EnvironmentObject private var navigation: NavigationCoordinator
@@ -273,19 +274,56 @@ struct MinimapView: View {
 
     // MARK: - Canvas (§4/§5)
 
-    /// The vector-fallback water colour (§4.6):
-    /// `MapTiles.WATER_COLOR` (`0xFF1B3A5C`).
-    private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
+    /// Cartographic water fallback derived from the active theme's sky/scrim
+    /// tokens so tile-unavailable grids stay readable across light and dark palettes.
+    private var waterRGB: LinkpointRGB {
+        ColorContrast.blend(
+            theme.extra.sky2,
+            theme.scheme.scrim,
+            fraction: theme.extra.isLight ? 0.55 : 0.35
+        )
+    }
+
+    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
+    private var mapOverlayInk: LinkpointRGB {
+        ColorContrast.bestOnColor(
+            container: waterRGB,
+            preferred: theme.scheme.onSurface,
+            alternate: theme.scheme.inverseOnSurface
+        )
+    }
+
+    /// Scrim-backed badge fill and WCAG AA foreground for canvas callout labels.
+    private var mapBadgeBackground: Color {
+        theme.scheme.scrim.color.opacity(0.6)
+    }
+
+    private var mapBadgeForeground: Color {
+        ColorContrast.bestOnColor(
+            container: theme.scheme.scrim,
+            preferred: theme.scheme.onSurface,
+            alternate: theme.scheme.inverseOnSurface
+        ).color
+    }
+
+    /// Self marker & camera wedge accent contrast-checked against `waterRGB`.
+    private var selfMarkerColor: Color {
+        ColorContrast.ensureMinContrast(
+            fg: theme.extra.warn,
+            bg: waterRGB,
+            minRatio: ColorContrast.wcagAAChrome
+        ).color
+    }
 
     private func minimapCanvas(snapshot: MinimapSnapshot) -> some View {
         let heading = activeHeadingDegrees(for: snapshot)
         return GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
             ZStack {
-                // Grid-aware map tile backdrop with clean waterColor fallback
+                // Grid-aware map tile backdrop with clean themed water fallback
                 // on OpenSim/local grids or while loading.
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Self.waterColor)
+                    .fill(waterRGB.color)
                 if let tileImage = currentTileImage(for: snapshot) {
                     let tileScale = 256.0 / zoom.spanMetres
                     let tileSizePx = size * tileScale
@@ -306,20 +344,19 @@ struct MinimapView: View {
                         .accessibilityHidden(true)
                 }
                 RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.secondary, lineWidth: 1)
+                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
                 if let region = snapshot.regionName {
                     Text(region)
                         .linkpointFont(.caption)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(mapOverlayInk.color.opacity(0.85))
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
                 }
                 // Range rings (mirror cycle 141, pc pass 2):
-                // Whisper/Chat/Shout around SELF, white, drawn
-                // right after the edge circle like the pc — under
-                // the bearing line and the markers. A ring larger
-                // than the span is not drawn, never clipped into
-                // a lie (`visibleRangeRings`).
+                // Whisper/Chat/Shout around SELF, drawn right after
+                // the edge circle like the pc — under the bearing
+                // line and the markers. A ring larger than the span
+                // is not drawn, never clipped into a lie (`visibleRangeRings`).
                 if showRangeRings {
                     rangeRings(size: size)
                 }
@@ -347,20 +384,20 @@ struct MinimapView: View {
                 if let waypoint = snapshot.waypoint {
                     waypointFlag(snapshot: snapshot, waypoint: waypoint, headingDegrees: heading, size: size)
                 }
-                // Self marker (§5.1): filled circle + white ring +
+                // Self marker (§5.1): filled circle + contrasting ring +
                 // `YOU`, always centred.
                 if snapshot.selfPosition != nil {
                     Circle()
-                        .fill(Color.yellow)
+                        .fill(selfMarkerColor)
                         .frame(width: 14, height: 14)
                         .overlay {
-                            Circle().stroke(Color.white, lineWidth: 2)
+                            Circle().stroke(mapOverlayInk.color, lineWidth: 2)
                         }
                         .position(x: size / 2, y: size / 2)
                     Text(L10n.Shell.Minimap.you.key)
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(mapOverlayInk.color)
                         .position(x: size / 2, y: size / 2 + 18)
                 }
             }
@@ -400,19 +437,19 @@ struct MinimapView: View {
             ForEach(MinimapGeometry.visibleRangeRings(spanMetres: zoom.spanMetres, canvasSize: size), id: \.label) { ring in
                 let radius = MinimapGeometry.rangeRingRadiusPx(rangeMetres: ring.rangeMetres, spanMetres: zoom.spanMetres, canvasSize: size)
                 Circle()
-                    .stroke(Color.white.opacity(110 / 255), lineWidth: 1)
+                    .stroke(mapOverlayInk.color.opacity(110 / 255), lineWidth: 1)
                     .frame(width: radius * 2, height: radius * 2)
                     .position(x: centre, y: centre)
                 Text(ring.label)
                     .linkpointFont(.caption2)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(mapOverlayInk.color.opacity(0.85))
                     .position(x: centre + 3, y: centre - radius + 11)
             }
         }
         .accessibilityHidden(true)
     }
 
-    /// The camera FOV wedge (pc `cameraWedgePoints`): a yellow
+    /// The camera FOV wedge (pc `cameraWedgePoints`): a themed
     /// 70/255-alpha triangle from the centre, radius centre ×
     /// 0.55, ±30° around the camera bearing (pc
     /// `cameraBearingDegrees` from the real yaw, adjusted by
@@ -428,7 +465,7 @@ struct MinimapView: View {
             path.addLine(to: CGPoint(x: points[2].x, y: points[2].y))
             path.closeSubpath()
         }
-        .fill(Color.yellow.opacity(70 / 255))
+        .fill(selfMarkerColor.opacity(70 / 255))
         .accessibilityHidden(true)
     }
 
@@ -463,7 +500,7 @@ struct MinimapView: View {
                 path.move(to: CGPoint(x: centre, y: centre))
                 path.addLine(to: CGPoint(x: end.x, y: end.y))
             }
-            .stroke(Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            .stroke(mapOverlayInk.color.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
             .accessibilityHidden(true)
         )
     }
@@ -483,9 +520,14 @@ struct MinimapView: View {
         let selected = selectedMarkerId == marker.id
         let preset = renderingSettingsStore.accessibilitySettings.colourblind
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
-            ?? Color(red: 0, green: 0.62, blue: 0.45)
+            ?? theme.extra.ok.color
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
-            ?? Color(red: 0.84, green: 0.37, blue: 0)
+            ?? theme.scheme.error.color
+        let pingColor = ColorContrast.ensureMinContrast(
+            fg: theme.extra.warn,
+            bg: waterRGB,
+            minRatio: ColorContrast.wcagAAChrome
+        ).color
         // Edge arrow (§5.5): an avatar outside the span clamps
         // to the edge circle as a triangle pointing outward
         // (WoW/Forever shape, survey T3). Waypoint and ping pins
@@ -507,16 +549,16 @@ struct MinimapView: View {
                         Text("\(name)\(marker.isLeader ? " LEADER" : "")")
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(mapBadgeForeground)
                             .padding(.horizontal, 4)
-                            .background(Color.black.opacity(0.6))
+                            .background(mapBadgeBackground)
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .offset(y: -20)
                     }
                     if let distance = marker.distanceMetres {
                         Text("\(Int(distance.rounded())) m")
                             .linkpointFont(.caption2)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(mapOverlayInk.color)
                             .offset(y: 14)
                     }
                 }
@@ -534,7 +576,7 @@ struct MinimapView: View {
                     .frame(width: 12, height: 12)
                     .overlay {
                         if selected {
-                            Circle().stroke(Color.white, lineWidth: 2)
+                            Circle().stroke(mapOverlayInk.color, lineWidth: 2)
                         }
                     }
             )
@@ -548,7 +590,7 @@ struct MinimapView: View {
                     .overlay {
                         if selected {
                             Rectangle()
-                                .stroke(Color.white, lineWidth: 1)
+                                .stroke(mapOverlayInk.color, lineWidth: 1)
                                 .rotationEffect(.degrees(45))
                         }
                     }
@@ -566,7 +608,7 @@ struct MinimapView: View {
                     }
                     .overlay {
                         if selected {
-                            Circle().stroke(Color.white, lineWidth: 2)
+                            Circle().stroke(mapOverlayInk.color, lineWidth: 2)
                         }
                     }
             )
@@ -575,14 +617,14 @@ struct MinimapView: View {
             shape = AnyView(
                 VStack(spacing: 0) {
                     Circle()
-                        .fill(Color.orange)
+                        .fill(pingColor)
                         .frame(width: 10, height: 10)
-                    triangle(size: 8, color: .orange)
+                    triangle(size: 8, color: pingColor)
                     if let type = marker.pingType {
                         Text(type)
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(mapOverlayInk.color)
                     }
                 }
             )
@@ -599,9 +641,9 @@ struct MinimapView: View {
                     Text("\(name)\(marker.isLeader ? " LEADER" : "")\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")")
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(mapBadgeForeground)
                         .padding(.horizontal, 4)
-                        .background(Color.black.opacity(0.6))
+                        .background(mapBadgeBackground)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .offset(y: -20)
                 } else if point.clamped, let distance = marker.distanceMetres {
@@ -610,7 +652,7 @@ struct MinimapView: View {
                     // not a name.
                     Text("\(Int(distance.rounded())) m")
                         .linkpointFont(.caption2)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(mapOverlayInk.color)
                         .offset(y: 14)
                 }
             }
@@ -680,17 +722,17 @@ struct MinimapView: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
                 Rectangle()
-                    .fill(Color.white)
+                    .fill(mapOverlayInk.color)
                     .frame(width: 2, height: 18)
-                triangle(size: 10, color: .white)
+                triangle(size: 10, color: mapOverlayInk.color)
                     .rotationEffect(.degrees(90))
             }
             Text(label)
                 .linkpointFont(.caption2)
                 .fontWeight(.bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(mapBadgeForeground)
                 .padding(.horizontal, 4)
-                .background(Color.black.opacity(0.6))
+                .background(mapBadgeBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .position(x: point.x, y: point.y)
@@ -860,7 +902,7 @@ struct MinimapView: View {
             if hasInput && parsedWaypointCoordinates == nil {
                 Text(LocalizedStringKey("minimap.waypoint.invalid_coords"))
                     .linkpointFont(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.scheme.error.color)
             }
         }
     }
@@ -908,7 +950,7 @@ struct MinimapView: View {
                 } else {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.scheme.error.color)
                 }
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {

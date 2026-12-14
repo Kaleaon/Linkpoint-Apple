@@ -354,6 +354,7 @@
             .presentationDragIndicator(.visible)
             .presentationBackground(.ultraThinMaterial)
             .interactiveDismissDisabled(!state.canDismiss)
+            .linkpointOverlayPane(.snapshotPreview)
             .accessibilityIdentifier("snapshot_preview_sheet")
             .sheet(isPresented: $showingShareSheet, onDismiss: {
                 if let url = shareFileURL {

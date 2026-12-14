@@ -19,6 +19,7 @@ struct FriendsScreenView: View {
 
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(VoiceStore.self) private var voiceStore
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
 
@@ -143,6 +144,17 @@ struct FriendsScreenView: View {
             .accessibilityLabel("\(friend.displayName), \(friend.isOnline ? "Online" : "Offline"). Open profile.")
 
             Button {
+                voiceStore.callResident(agentId: friend.id, residentName: friend.displayName)
+            } label: {
+                Image(systemName: "phone.fill")
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+            .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+            .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
+            .accessibilityLabel("Call \(friend.displayName)")
+
+            Button {
                 socialChatStore.openImConversation(partnerId: friend.id, partnerName: friend.displayName)
             } label: {
                 Image(systemName: "message.fill")
@@ -193,6 +205,17 @@ struct FriendsScreenView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(resident.displayName), \(resident.distanceLabel). Open profile.")
+
+                        Button {
+                            voiceStore.callResident(agentId: resident.id, residentName: resident.displayName)
+                        } label: {
+                            Image(systemName: "phone.fill")
+                                .frame(minWidth: 48, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                        .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
+                        .accessibilityLabel("Call \(resident.displayName)")
 
                         Button {
                             socialChatStore.openImConversation(partnerId: resident.id, partnerName: resident.displayName)

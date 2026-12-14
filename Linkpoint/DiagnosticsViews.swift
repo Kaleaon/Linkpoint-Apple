@@ -15,6 +15,9 @@
 // composer sends, the list refreshes after a flush.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct BugReportsView: View {
 
@@ -27,9 +30,22 @@ struct BugReportsView: View {
     @State private var manualDetail = ""
     @State private var manualSentMessage: String?
     /// The share-sheet fallback when a GitHub URL cannot be
-    /// opened (mirror cycle 84, PR #20).
+    /// opened (mirror cycle 84, PR #20) or when the user taps Share.
     @State private var sharePayload: GitHubIssuePayload?
+    /// Local sheet for inspecting crash details directly over BugReportsView
+    /// in both login and connected hosts without routing through reopenCrashPrompt.
+    @State private var detailCrashReport: BugReport?
+    @State private var showingClearAllConfirmation = false
     @State private var githubNotice: String?
+
+    private var isCollectorConfigured: Bool {
+        let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
+        return DiagnosticsSettings.isCollectorConfigured(
+            endpoint: endpoint,
+            authKey: DiagnosticsSettings.authKey
+        )
+    }
 
     var body: some View {
         List {
@@ -78,7 +94,7 @@ struct BugReportsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(lifecycleStore.diagnosticsPendingReports) { report in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text(report.title)
                                 .linkpointFont(.body)
                             Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
@@ -103,25 +119,80 @@ struct BugReportsView: View {
                             .buttonStyle(.borderedProminent)
                             .accessibilityLabel("Send bug report \(report.title) to GitHub")
                             .accessibilityIdentifier("bug_card_send_github_\(report.id)")
-                            if report.kind == .crash {
-                                Button(L10n.Shell.Common.details.key) {
-                                    lifecycleStore.reopenCrashPrompt(reportId: report.id)
+                            HStack(spacing: 8) {
+                                Button {
+                                    copyReportMarkdown(report)
+                                } label: {
+                                    Label(L10n.Shell.Crash.copyMarkdown.key, systemImage: "doc.on.doc")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
                                 }
-                                .frame(minHeight: 44)
-                                .linkpointEntityActionLabel(
-                                    action: L10n.Shell.Common.details.localized(in: locale),
-                                    entity: report.title,
-                                    fallbackEntity: "crash report"
-                                )
-                                .accessibilityIdentifier("login_review_crash_button")
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Copy Markdown for \(report.title)")
+                                .accessibilityIdentifier("bug_card_copy_markdown_\(report.id)")
+                                Button {
+                                    shareReport(report)
+                                } label: {
+                                    Label(L10n.Shell.Common.share.key, systemImage: "square.and.arrow.up")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Share report \(report.title)")
+                                .accessibilityIdentifier("bug_card_share_\(report.id)")
+                            }
+                            HStack(spacing: 8) {
+                                if report.kind == .crash {
+                                    Button {
+                                        detailCrashReport = report
+                                    } label: {
+                                        Label(L10n.Shell.Common.details.key, systemImage: "doc.text.magnifyingglass")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .linkpointEntityActionLabel(
+                                        action: L10n.Shell.Common.details.localized(in: locale),
+                                        entity: report.title,
+                                        fallbackEntity: "crash report"
+                                    )
+                                    .accessibilityIdentifier("login_review_crash_button")
+                                }
+                                Button(role: .destructive) {
+                                    lifecycleStore.deleteBugReport(reportId: report.id)
+                                } label: {
+                                    Label(L10n.Shell.Common.delete.key, systemImage: "trash")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Delete report \(report.title)")
+                                .accessibilityIdentifier("bug_card_delete_\(report.id)")
                             }
                         }
+                        .padding(.vertical, 4)
                     }
                 }
-                Button(L10n.Shell.Diagnostics.sendNow.key) {
+                Button {
                     lifecycleStore.flushBugReports()
+                } label: {
+                    Text(L10n.Shell.Diagnostics.sendNow.key)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(lifecycleStore.diagnosticsPendingCount == 0 || !isCollectorConfigured)
+                .accessibilityLabel("Send queued reports to collector now")
+                .accessibilityIdentifier("bug_reports_send_now")
+                if !isCollectorConfigured {
+                    Text(L10n.Shell.Crash.collectorNotConfiguredGuidance.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("bug_reports_collector_guidance")
+                }
+                Button(role: .destructive) {
+                    showingClearAllConfirmation = true
+                } label: {
+                    Label(L10n.Shell.Diagnostics.clearAll.key, systemImage: "trash")
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .disabled(lifecycleStore.diagnosticsPendingCount == 0)
+                .accessibilityLabel("Clear all queued bug reports")
+                .accessibilityIdentifier("bug_reports_clear_all")
             }
             Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
                 AccessibleLabeledTextField(
@@ -189,13 +260,43 @@ struct BugReportsView: View {
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
         }
+        .sheet(item: $detailCrashReport) { report in
+            CrashDetectedDialog(report: report) { detailCrashReport = nil }
+                .linkpointScreenSurface()
+        }
         .sheet(item: $sharePayload) { payload in
             CrashReportShareSheet(text: payload.fullMarkdown)
+        }
+        .confirmationDialog(
+            L10n.Shell.Diagnostics.clearAllConfirmTitle.key,
+            isPresented: $showingClearAllConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.Shell.Diagnostics.clearAll.key, role: .destructive) {
+                lifecycleStore.clearAllBugReports()
+            }
+            .accessibilityIdentifier("bug_reports_clear_all_confirm")
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            Text(L10n.Shell.Diagnostics.clearAllConfirmMessage.key)
         }
         .linkpointSheetChrome(
             title: L10n.Shell.Connected.bugReports,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
+    }
+
+    private func copyReportMarkdown(_ report: BugReport) {
+        let payload = AutoBugReporter.shared.githubPayload(for: report, additionalNotes: "")
+        let sanitized = ReportRedactor.redact(payload.fullMarkdown)
+        #if canImport(UIKit)
+            UIPasteboard.general.string = sanitized
+        #endif
+        githubNotice = L10n.Shell.Diagnostics.copiedMarkdownNotice.localized(in: locale)
+    }
+
+    private func shareReport(_ report: BugReport) {
+        sharePayload = AutoBugReporter.shared.githubPayload(for: report, additionalNotes: "")
     }
 
     /// One queued report to GitHub (PR #20): the payload is

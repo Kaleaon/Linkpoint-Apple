@@ -103,8 +103,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .photo: return "camera.fill"
         case .eepEditor: return "sun.max.fill"
         case .gestures: return "hand.wave.fill"
-        case .search: return "magnifyingglass"
-        case .camera: return "video.fill"
+        case .search: return WorldHudSymbols.search
+        case .camera: return WorldHudSymbols.camera
         case .quickTouch: return "bolt.fill"
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
