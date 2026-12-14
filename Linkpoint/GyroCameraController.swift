@@ -400,7 +400,7 @@ struct GyroRecenterChipView: View {
         if isVisible {
             Button(action: action) {
                 Label("Recenter gyro", systemImage: "gyroscope")
-                    .font(.footnote)
+                    .linkpointFont(.footnote)
                     .padding(.horizontal, 10)
                     .frame(minWidth: 44, minHeight: 44)
             }

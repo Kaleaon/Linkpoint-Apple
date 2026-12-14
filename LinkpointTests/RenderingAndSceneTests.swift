@@ -613,7 +613,9 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertTrue(firstRebuilt)
         XCTAssertTrue(manager.installed)
         XCTAssertEqual(manager.rebuilds, 1)
-        XCTAssertTrue(destroyedSkyboxes.contains(ObjectIdentifier(initialFlat)))
+        // D93.2: replaced skybox is retired, not destroyed, until the
+        // next rebuild flushes it or destroyRetired runs.
+        XCTAssertFalse(destroyedSkyboxes.contains(ObjectIdentifier(initialFlat)))
         let firstTex = try XCTUnwrap(manager.reflections)
 
         // Unchanged fingerprint is a no-op and preserves reference identity.
@@ -639,6 +641,7 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertFalse(destroyedTextures.contains(ObjectIdentifier(firstTex)))
         manager.destroyRetired(engine: engine)
         XCTAssertTrue(destroyedTextures.contains(ObjectIdentifier(firstTex)))
+        XCTAssertTrue(destroyedSkyboxes.contains(ObjectIdentifier(initialFlat)))
 
         // Flag-off uninstall restores a flat skybox and clears reflections/fingerprint.
         let flat = manager.uninstall(flatSky: [0.2, 0.3, 0.5], engine: engine)

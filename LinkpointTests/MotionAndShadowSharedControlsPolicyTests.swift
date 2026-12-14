@@ -228,7 +228,7 @@ final class MotionAndShadowSharedControlsPolicyTests: XCTestCase {
         let graphicsSource = try readLinkpointFile("GraphicsSettingsView.swift")
 
         XCTAssertTrue(
-            graphicsSource.contains("Text(\"Lighting & Shadows\")\n                        .accessibilityAddTraits(.isHeader)"),
+            graphicsSource.contains("Text(\"Lighting & Shadows\")\n                    .accessibilityAddTraits(.isHeader)"),
             "GraphicsSettingsView Lighting & Shadows header must keep .accessibilityAddTraits(.isHeader)"
         )
         XCTAssertTrue(
