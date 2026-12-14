@@ -284,3 +284,135 @@ struct DockedViewportHostPlan: Equatable {
             accessibilityValue: "\(detent)")
     }
 }
+
+// MARK: - Cycle 573: AO docked-viewport convergence
+// Verify pass over cycle 572 (AO .dockedViewport, no scrim,
+// detents, velocity snap, safe-area/keyboard geometry, 44pt
+// touch target, VoiceOver label/value) found three gaps in
+// the contract: no Escape-equivalent collapse, no focus /
+// VoiceOver return on collapse or dismiss, and AO live
+// preview only implicit in viewportRemainsInteractive.
+// iOS parameters: the Escape equivalents are the VoiceOver
+// escape gesture (two-finger scrub), a hardware-keyboard
+// Escape key, a downward swipe past peek, the header
+// chevron, and an explicit close button. Collapse is
+// two-stage so a stray escape never loses the tool:
+// expanded/compact -> peek (tool stays open, preview stays
+// live, focus stays on the handle), peek -> dismiss (focus
+// returns to the invoking control, or to the viewport when
+// that control no longer exists). The close button is the
+// one deliberate single-step dismiss from any detent.
+
+/// Ways the user asks the dock to collapse or close.
+enum DockedCollapseTrigger: Equatable, CaseIterable {
+    case swipeDown
+    case voiceOverEscape
+    case hardwareEscapeKey
+    case chevronTap
+    case closeButton
+
+    /// Escape-equivalents share the two-stage behaviour;
+    /// only the close button dismisses in one step.
+    var isEscapeEquivalent: Bool { self != .closeButton }
+}
+
+enum DockedCollapseOutcome: Equatable {
+    case collapseToPeek
+    case dismissTool
+    case noChange
+}
+
+/// Where keyboard / VoiceOver focus lands afterwards.
+enum DockedFocusReturnTarget: Equatable {
+    case dockHandle
+    case invokingControl
+    case viewport
+}
+
+struct DockedCollapsePlan: Equatable {
+    var outcome: DockedCollapseOutcome
+    /// Nil exactly when the tool is dismissed.
+    var resultingDetent: DockedViewportDetent?
+    var focusReturn: DockedFocusReturnTarget
+    /// Posted via UIAccessibility announcement; nil when
+    /// focus movement alone already speaks the change.
+    var voiceOverAnnouncement: String?
+    /// AO and the other docked tools preview against the
+    /// live scene: true while the dock is open at any
+    /// detent, false once dismissed or for modal tools.
+    var previewRemainsLive: Bool
+    var toolRemainsOpen: Bool
+}
+
+extension DockedViewportHostPlan {
+    /// Explicit live-preview contract (cycle 573): a docked
+    /// tool never pauses or covers the scene it previews.
+    var previewRemainsLive: Bool { viewportRemainsInteractive }
+}
+
+extension DockedViewportPolicy {
+    /// Live preview is a property of the host, not the
+    /// detent: peek previews exactly as expanded does.
+    static func previewRemainsLive(tool: DockedWorldTool) -> Bool {
+        tool.hostKind == .dockedViewport
+    }
+
+    /// A downward swipe dismisses only from at/below peek:
+    /// dragged under half the peek height, or flung down
+    /// while already at peek height. Above peek the same
+    /// gesture is an ordinary snap (resolveSnapDetent), so
+    /// one swipe can never jump expanded -> dismissed.
+    static func swipeDismisses(
+        currentHeight: Double,
+        velocityPointsPerSecond: Double,
+        geometry: DockedViewportGeometry,
+        peekHeight: Double = defaultPeekHeight
+    ) -> Bool {
+        guard currentHeight.isFinite else { return false }
+        let peekH = height(for: .peek, geometry: geometry,
+                           peekHeight: peekHeight)
+        if currentHeight < peekH * 0.5 { return true }
+        return currentHeight <= peekH
+            && sanitised(velocityPointsPerSecond) >= flingVelocityThreshold
+    }
+
+    static func collapsePlan(
+        tool: DockedWorldTool,
+        detent: DockedViewportDetent,
+        trigger: DockedCollapseTrigger,
+        invokingControlAvailable: Bool = true
+    ) -> DockedCollapsePlan {
+        let dismissFocus: DockedFocusReturnTarget =
+            invokingControlAvailable ? .invokingControl : .viewport
+        guard tool.hostKind == .dockedViewport else {
+            // Modal tools have no peek stage: escape/close
+            // dismiss the sheet, chevron/swipe do nothing.
+            switch trigger {
+            case .voiceOverEscape, .hardwareEscapeKey, .closeButton:
+                return DockedCollapsePlan(
+                    outcome: .dismissTool, resultingDetent: nil,
+                    focusReturn: dismissFocus,
+                    voiceOverAnnouncement: nil,
+                    previewRemainsLive: false, toolRemainsOpen: false)
+            case .swipeDown, .chevronTap:
+                return DockedCollapsePlan(
+                    outcome: .noChange, resultingDetent: detent,
+                    focusReturn: .dockHandle,
+                    voiceOverAnnouncement: nil,
+                    previewRemainsLive: false, toolRemainsOpen: true)
+            }
+        }
+        if trigger == .closeButton || detent == .peek {
+            return DockedCollapsePlan(
+                outcome: .dismissTool, resultingDetent: nil,
+                focusReturn: dismissFocus,
+                voiceOverAnnouncement: "Panel closed",
+                previewRemainsLive: false, toolRemainsOpen: false)
+        }
+        return DockedCollapsePlan(
+            outcome: .collapseToPeek, resultingDetent: .peek,
+            focusReturn: .dockHandle,
+            voiceOverAnnouncement: "Docked panel, peek",
+            previewRemainsLive: true, toolRemainsOpen: true)
+    }
+}

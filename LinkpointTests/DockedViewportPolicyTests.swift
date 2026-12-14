@@ -164,4 +164,82 @@ final class DockedViewportPolicyTests: XCTestCase {
         XCTAssertFalse(modal.viewportRemainsInteractive)
         XCTAssertTrue(modal.chevronPointsUp)
     }
+
+    // Cycle 573: AO docked-viewport convergence.
+    func testAoLivePreviewAtEveryDetent() {
+        XCTAssertTrue(DockedViewportPolicy.previewRemainsLive(tool: .ao))
+        for detent in DockedViewportDetent.allCases {
+            let plan = DockedViewportHostPlan.plan(
+                tool: .ao, detent: detent, geometry: plain)
+            XCTAssertFalse(plan.presentsScrim)
+            XCTAssertTrue(plan.viewportRemainsInteractive)
+            XCTAssertTrue(plan.previewRemainsLive)
+        }
+        XCTAssertFalse(DockedViewportPolicy.previewRemainsLive(tool: .voiceMixer))
+    }
+
+    func testEscapeCollapseIsTwoStage() {
+        for trigger in [DockedCollapseTrigger.voiceOverEscape,
+                        .hardwareEscapeKey, .chevronTap, .swipeDown] {
+            XCTAssertTrue(trigger.isEscapeEquivalent)
+            for detent in [DockedViewportDetent.compact, .expanded] {
+                let plan = DockedViewportPolicy.collapsePlan(
+                    tool: .ao, detent: detent, trigger: trigger)
+                XCTAssertEqual(plan.outcome, .collapseToPeek)
+                XCTAssertEqual(plan.resultingDetent, .peek)
+                XCTAssertEqual(plan.focusReturn, .dockHandle)
+                XCTAssertEqual(plan.voiceOverAnnouncement, "Docked panel, peek")
+                XCTAssertTrue(plan.previewRemainsLive)
+                XCTAssertTrue(plan.toolRemainsOpen)
+            }
+            let gone = DockedViewportPolicy.collapsePlan(
+                tool: .ao, detent: .peek, trigger: trigger)
+            XCTAssertEqual(gone.outcome, .dismissTool)
+            XCTAssertNil(gone.resultingDetent)
+            XCTAssertEqual(gone.focusReturn, .invokingControl)
+            XCTAssertEqual(gone.voiceOverAnnouncement, "Panel closed")
+            XCTAssertFalse(gone.previewRemainsLive)
+            XCTAssertFalse(gone.toolRemainsOpen)
+        }
+    }
+
+    func testCloseButtonDismissesInOneStepAndFocusFallback() {
+        XCTAssertFalse(DockedCollapseTrigger.closeButton.isEscapeEquivalent)
+        let plan = DockedViewportPolicy.collapsePlan(
+            tool: .ao, detent: .expanded, trigger: .closeButton,
+            invokingControlAvailable: false)
+        XCTAssertEqual(plan.outcome, .dismissTool)
+        XCTAssertEqual(plan.focusReturn, .viewport)
+        let kept = DockedViewportPolicy.collapsePlan(
+            tool: .ao, detent: .peek, trigger: .voiceOverEscape,
+            invokingControlAvailable: false)
+        XCTAssertEqual(kept.focusReturn, .viewport)
+    }
+
+    func testSwipeDismissOnlyFromPeek() {
+        // Peek height at 800 is 112.
+        XCTAssertTrue(DockedViewportPolicy.swipeDismisses(
+            currentHeight: 40, velocityPointsPerSecond: 0, geometry: plain))
+        XCTAssertTrue(DockedViewportPolicy.swipeDismisses(
+            currentHeight: 112, velocityPointsPerSecond: 600, geometry: plain))
+        XCTAssertFalse(DockedViewportPolicy.swipeDismisses(
+            currentHeight: 112, velocityPointsPerSecond: 0, geometry: plain))
+        // A hard downward fling from expanded snaps, never dismisses.
+        XCTAssertFalse(DockedViewportPolicy.swipeDismisses(
+            currentHeight: 448, velocityPointsPerSecond: 2000, geometry: plain))
+        XCTAssertFalse(DockedViewportPolicy.swipeDismisses(
+            currentHeight: .nan, velocityPointsPerSecond: 2000, geometry: plain))
+    }
+
+    func testModalToolCollapse() {
+        let esc = DockedViewportPolicy.collapsePlan(
+            tool: .voiceMixer, detent: .compact, trigger: .hardwareEscapeKey)
+        XCTAssertEqual(esc.outcome, .dismissTool)
+        XCTAssertEqual(esc.focusReturn, .invokingControl)
+        XCTAssertFalse(esc.previewRemainsLive)
+        let swipe = DockedViewportPolicy.collapsePlan(
+            tool: .voiceMixer, detent: .compact, trigger: .swipeDown)
+        XCTAssertEqual(swipe.outcome, .noChange)
+        XCTAssertTrue(swipe.toolRemainsOpen)
+    }
 }
