@@ -1,5 +1,5 @@
-import XCTest
 @testable import Linkpoint
+import XCTest
 
 /// Mirror cycle 586: Android PR #649 locale catalog,
 /// BCP-47 alignment and parity gate, iOS parameters.
@@ -32,10 +32,12 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
         // Canonical/persisted zh-CN, Apple bundle zh-Hans.
         XCTAssertEqual(
             P.entry(forCanonicalTag: "zh-CN")?.bundleLocalization,
-            "zh-Hans")
+            "zh-Hans"
+        )
         XCTAssertEqual(
             P.entry(forCanonicalTag: "pt-BR")?.bundleLocalization,
-            "pt-BR")
+            "pt-BR"
+        )
     }
 
     func testLegacyTagsMigrate() {
@@ -79,7 +81,8 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
 
     func testRtlAndPluralSets() {
         XCTAssertTrue(
-            P.entry(forCanonicalTag: "ar")?.isRightToLeft ?? false)
+            P.entry(forCanonicalTag: "ar")?.isRightToLeft ?? false
+        )
         XCTAssertEqual(P.pluralQuantities(forCanonicalTag: "ar"),
                        ["zero", "one", "two", "few", "many", "other"])
         XCTAssertEqual(P.pluralQuantities(forCanonicalTag: "ja"),
@@ -108,8 +111,10 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
         XCTAssertEqual(
             P.parityViolations(
                 source: source, packs: packs,
-                globalAllowlist: ["brand"]),
-            [])
+                globalAllowlist: ["brand"]
+            ),
+            []
+        )
         // Passthrough, missing key, placeholder drift,
         // missing pack, unknown pack, plural gap.
         packs["it"] = ["hello": "Hello %1$@", "brand": "Linkpoint"]
@@ -121,24 +126,31 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
             source: source, packs: packs,
             pluralForms: ["ru": ["items": ["one": "a",
                                            "other": "b"]]],
-            globalAllowlist: ["brand"])
+            globalAllowlist: ["brand"]
+        )
         XCTAssertTrue(violations.contains(
-            "it: english passthrough hello"))
+            "it: english passthrough hello"
+        ))
         XCTAssertTrue(violations.contains("ru: missing key brand"))
         XCTAssertTrue(violations.contains(
-            "de: placeholder mismatch hello"))
+            "de: placeholder mismatch hello"
+        ))
         XCTAssertTrue(violations.contains("ko: missing pack"))
         XCTAssertTrue(violations.contains("xx: unknown pack"))
         XCTAssertTrue(violations.contains(
-            "ru: plural items missing few"))
+            "ru: plural items missing few"
+        ))
         XCTAssertTrue(violations.contains(
-            "ru: plural items missing many"))
+            "ru: plural items missing many"
+        ))
         // Per-locale cognate allowlist suppresses passthrough.
         let allowed = P.parityViolations(
             source: source, packs: packs,
             globalAllowlist: ["brand"],
-            perLocaleAllowlist: ["it": ["hello"]])
+            perLocaleAllowlist: ["it": ["hello"]]
+        )
         XCTAssertFalse(allowed.contains(
-            "it: english passthrough hello"))
+            "it: english passthrough hello"
+        ))
     }
 }

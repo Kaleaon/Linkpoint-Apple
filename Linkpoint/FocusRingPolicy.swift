@@ -367,16 +367,6 @@ struct LinkpointFocusableButtonStyle<ShapeType: InsettableShape>: ButtonStyle {
     var ringWidth: Double = FocusRingPolicy.defaultRingWidth
     var haloWidth: Double = FocusRingPolicy.defaultHaloWidth
 
-    init(
-        shape: ShapeType,
-        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
-        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
-    ) {
-        self.shape = shape
-        self.ringWidth = ringWidth
-        self.haloWidth = haloWidth
-    }
-
     func makeBody(configuration: Configuration) -> some View {
         LinkpointFocusableButtonBody(
             configuration: configuration,
