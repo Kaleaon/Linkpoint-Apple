@@ -401,8 +401,8 @@ enum SharedStateSimStatsPolicy {
     static let copyTelemetrySnapshotTitle =
         "Copy Telemetry Snapshot"
 
-
     // MARK: - SimStats freshness presentation (cycle 578, D645/C.17)
+
     //
     // DESIGN_LANGUAGE Appendix C.17: a figure without its age
     // is a claim the screen cannot back. Live figures carry
@@ -473,7 +473,8 @@ enum SharedStateSimStatsPolicy {
                 colourRole: .muted, figuresAreHistory: false,
                 stateBlockKind: .empty,
                 statusLine: "No SimStats received yet \u{00B7} \(source)",
-                accessibilityIdentifier: "simstats_freshness_never")
+                accessibilityIdentifier: "simstats_freshness_never"
+            )
         }
         let ageMs = max(0, nowMs - snapshot.updatedAtMs)
         let age = simStatsAgeText(ageMs: ageMs)
@@ -484,7 +485,8 @@ enum SharedStateSimStatsPolicy {
                 colourRole: .ok, figuresAreHistory: false,
                 stateBlockKind: nil,
                 statusLine: "Live \u{00B7} \(age) \u{00B7} \(source)",
-                accessibilityIdentifier: "simstats_freshness_live")
+                accessibilityIdentifier: "simstats_freshness_live"
+            )
         }
         let lastUpdate = nonBlank(lastUpdateText) ?? age
         return SimStatsFreshnessPlan(
@@ -494,7 +496,8 @@ enum SharedStateSimStatsPolicy {
             stateBlockKind: .stale,
             statusLine: "Stale \u{00B7} last update \(lastUpdate)"
                 + " \u{00B7} \(source) \u{00B7} figures are history",
-            accessibilityIdentifier: "simstats_freshness_stale")
+            accessibilityIdentifier: "simstats_freshness_stale"
+        )
     }
 
     /// Copyable snapshot with C.17 freshness: age+source when
@@ -508,9 +511,11 @@ enum SharedStateSimStatsPolicy {
     ) -> String {
         let plan = simStatsFreshnessPlan(
             snapshot: snapshot, nowMs: nowMs,
-            lastUpdateText: lastUpdateText)
+            lastUpdateText: lastUpdateText
+        )
         let base = snapshot.formatSnapshot(
-            regionName: regionName, nowMs: nowMs)
+            regionName: regionName, nowMs: nowMs
+        )
         return base + " | " + plan.statusLine
     }
 

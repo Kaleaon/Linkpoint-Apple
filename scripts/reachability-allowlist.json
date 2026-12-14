@@ -321,10 +321,6 @@
       "owner_wave": "wave-3-networking",
       "dependency": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
-    "Linkpoint/SitCameraTransitionPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "dependency": "Live sit/stand camera transition wiring in the world viewport (cycle 549)"
-    },
     "Linkpoint/SitLatchPauseHandoverPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "Monotonic sit-latch clock, AgentPause parity, and handover coalescing (cycle 533)"
@@ -388,10 +384,6 @@
     "Linkpoint/WorldChatBarGeometry.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Floating world-viewport quick chat bar overlay"
-    },
-    "Linkpoint/WorldToolHostPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Dockable viewport and flat modal sheet split for world tools (cycle 534)"
     },
     "Linkpoint/XmlSupportPolicy.swift": {
       "owner_wave": "wave-3-networking",

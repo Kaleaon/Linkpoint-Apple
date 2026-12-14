@@ -748,7 +748,8 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertEqual(Set(kinds.map(\.rawValue)).count, 4)
         XCTAssertEqual(Set(kinds.map(\.symbolName)).count, 4)
         XCTAssertEqual(
-            Set(kinds.map(\.accessibilityIdentifier)).count, 4)
+            Set(kinds.map(\.accessibilityIdentifier)).count, 4
+        )
         XCTAssertFalse(StateBlockKind.stale.announcesAssertively)
         XCTAssertTrue(StateBlockKind.error.announcesAssertively)
         // Offline stays its own kind, not folded into stale.
@@ -760,9 +761,11 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
             simFps: 44.8, timeDilation: 0.998, physicsFps: nil,
             pingRttMs: 48, packetLossRatio: 0.0002,
             activeAgents: nil, activeScripts: nil,
-            updatedAtMs: 10_000)
+            updatedAtMs: 10_000
+        )
         let plan = Policy.simStatsFreshnessPlan(
-            snapshot: snap, nowMs: 12_000, lastUpdateText: "ignored")
+            snapshot: snap, nowMs: 12_000, lastUpdateText: "ignored"
+        )
         XCTAssertEqual(plan.freshness, .live)
         XCTAssertEqual(plan.ageText, "updated 2s ago")
         XCTAssertEqual(plan.sourceLabel, "SimStats (Low 140)")
@@ -778,10 +781,12 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
             simFps: 44.8, timeDilation: 0.998, physicsFps: nil,
             pingRttMs: 48, packetLossRatio: nil,
             activeAgents: nil, activeScripts: nil,
-            updatedAtMs: 10_000)
+            updatedAtMs: 10_000
+        )
         let plan = Policy.simStatsFreshnessPlan(
             snapshot: snap, nowMs: 10_000 + 3_600_000,
-            lastUpdateText: "Dec 14, 2026, 9:00 AM")
+            lastUpdateText: "Dec 14, 2026, 9:00 AM"
+        )
         XCTAssertEqual(plan.freshness, .stale)
         XCTAssertEqual(plan.lastUpdateText, "Dec 14, 2026, 9:00 AM")
         XCTAssertEqual(plan.colourRole, .muted)
@@ -792,13 +797,15 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         // Missing date text falls back to age, never omitted.
         let fallback = Policy.simStatsFreshnessPlan(
             snapshot: snap, nowMs: 10_000 + 120_000,
-            lastUpdateText: "  ")
+            lastUpdateText: "  "
+        )
         XCTAssertEqual(fallback.lastUpdateText, "updated 2m ago")
         XCTAssertEqual(fallback.colourRole, .muted)
         let text = Policy.formatSnapshotWithFreshness(
             snapshot: snap, regionName: "Da Boom",
             nowMs: 10_000 + 3_600_000,
-            lastUpdateText: "Dec 14, 2026, 9:00 AM")
+            lastUpdateText: "Dec 14, 2026, 9:00 AM"
+        )
         XCTAssertTrue(text.contains("Stale"))
         XCTAssertTrue(text.contains("Dec 14, 2026"))
         XCTAssertFalse(text.contains("Live \u{00B7}"))
@@ -806,7 +813,8 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
 
     func testSimStatsFreshnessNeverReceivedIsEmptyNotStale() {
         let plan = Policy.simStatsFreshnessPlan(
-            snapshot: nil, nowMs: 12_000, lastUpdateText: nil)
+            snapshot: nil, nowMs: 12_000, lastUpdateText: nil
+        )
         XCTAssertEqual(plan.freshness, .neverReceived)
         XCTAssertNil(plan.ageText)
         XCTAssertNil(plan.lastUpdateText)
@@ -817,5 +825,4 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.simStatsAgeText(ageMs: 3_660_000),
                        "updated 1h ago")
     }
-
 }
