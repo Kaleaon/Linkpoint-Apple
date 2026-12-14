@@ -153,6 +153,10 @@ struct WorldMapView: View {
 
     private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
 
+    private var isGestureActive: Bool {
+        dragStartViewport != nil || zoomStartTileSize != nil
+    }
+
     private var parsedSlurl: SlurlDestination? {
         slurlInput.isEmpty ? nil : SlurlParser.parse(slurlInput)
     }
@@ -272,7 +276,9 @@ struct WorldMapView: View {
                     }
                     .onEnded { _ in
                         dragStartViewport = nil
-                        navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        if !isGestureActive {
+                            navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        }
                     }
             )
             .simultaneousGesture(
@@ -289,7 +295,9 @@ struct WorldMapView: View {
                     }
                     .onEnded { _ in
                         zoomStartTileSize = nil
-                        navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        if !isGestureActive {
+                            navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        }
                     }
             )
             .onTapGesture { point in
@@ -304,7 +312,11 @@ struct WorldMapView: View {
                 navigation.requestVisibleWorldMapTiles(width: width, height: height)
             }
             .onChange(of: navigation.worldMapViewport) { _, _ in
-                navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                if isGestureActive {
+                    navigation.scheduleVisibleWorldMapTiles(width: width, height: height)
+                } else {
+                    navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(worldMapAccessibilitySummary)
