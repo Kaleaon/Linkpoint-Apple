@@ -282,15 +282,18 @@ final class DockedViewportPolicyTests: XCTestCase {
     // Cycle 582: modal-only overlay gating (PR #645).
     func testDockedToolsAndCameraNeverGateOverlay() {
         for tool in DockedWorldTool.allCases
-        where tool.hostKind == .dockedViewport {
+            where tool.hostKind == .dockedViewport {
             XCTAssertFalse(DockedViewportPolicy.overlayOpen(
-                activeTool: tool, cameraControlsExpanded: true),
-                "\(tool)")
+                activeTool: tool, cameraControlsExpanded: true
+            ),
+            "\(tool)")
         }
         XCTAssertFalse(DockedViewportPolicy.overlayOpen(
-            activeTool: nil, cameraControlsExpanded: true))
+            activeTool: nil, cameraControlsExpanded: true
+        ))
         XCTAssertFalse(DockedViewportPolicy.overlayOpen(
-            activeTool: nil, cameraControlsExpanded: false))
+            activeTool: nil, cameraControlsExpanded: false
+        ))
     }
 
     func testModalToolsGateOverlay() {
@@ -298,8 +301,9 @@ final class DockedViewportPolicyTests: XCTestCase {
                      .rlvaAudit, .lovenseControl, .avatarHealth] {
             XCTAssertEqual(tool.hostKind, .modalSheet, "\(tool)")
             XCTAssertTrue(DockedViewportPolicy.overlayOpen(
-                activeTool: tool, cameraControlsExpanded: false),
-                "\(tool)")
+                activeTool: tool, cameraControlsExpanded: false
+            ),
+            "\(tool)")
         }
     }
 
@@ -336,7 +340,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         for surface in variants {
             XCTAssertTrue(DockedViewportPolicy.overlayOpen(
                 activeTool: .cameraControls,
-                cameraControlsExpanded: true, surfaces: surface))
+                cameraControlsExpanded: true, surfaces: surface
+            ))
         }
     }
 
@@ -344,7 +349,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let plan = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: true,
             textInputFocused: false, activeTool: .quickPrefs,
-            cameraControlsExpanded: true)
+            cameraControlsExpanded: true
+        )
         XCTAssertFalse(plan.overlayOpen)
         XCTAssertTrue(plan.keyboardLocomotionAllowed)
         XCTAssertTrue(plan.gamepadLocomotionAllowed)
@@ -360,7 +366,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let plan = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: false,
             textInputFocused: false, activeTool: .ao,
-            cameraControlsExpanded: false)
+            cameraControlsExpanded: false
+        )
         XCTAssertFalse(plan.keyboardLocomotionAllowed)
         XCTAssertTrue(plan.navigationKeysPassThrough)
         XCTAssertTrue(plan.gamepadLocomotionAllowed)
@@ -371,7 +378,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let typing = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: true,
             textInputFocused: true, activeTool: .cameraControls,
-            cameraControlsExpanded: true)
+            cameraControlsExpanded: true
+        )
         XCTAssertFalse(typing.overlayOpen)
         XCTAssertFalse(typing.keyboardLocomotionAllowed)
         XCTAssertFalse(typing.gamepadLocomotionAllowed)
@@ -379,7 +387,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let modal = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: true,
             textInputFocused: false, activeTool: .avatarHealth,
-            cameraControlsExpanded: false)
+            cameraControlsExpanded: false
+        )
         XCTAssertTrue(modal.overlayOpen)
         XCTAssertFalse(modal.keyboardLocomotionAllowed)
         XCTAssertFalse(modal.gamepadLocomotionAllowed)
@@ -387,7 +396,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let inactive = DockedViewportPolicy.hardwareInputPlan(
             worldActive: false, viewportFocused: true,
             textInputFocused: false, activeTool: nil,
-            cameraControlsExpanded: false)
+            cameraControlsExpanded: false
+        )
         XCTAssertFalse(inactive.gamepadLocomotionAllowed)
     }
 
@@ -397,27 +407,32 @@ final class DockedViewportPolicyTests: XCTestCase {
             previousOverlayOpen: false, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
         XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: false, overlayOpen: true,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
         XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: false, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: false,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
         XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: false, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: true))
+            textInputFocused: true
+        ))
         // Closing a modal never clears (already cleared).
         XCTAssertFalse(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: true, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
     }
 }
