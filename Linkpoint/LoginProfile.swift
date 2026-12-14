@@ -60,6 +60,7 @@ extension LoginProfile {
         name = try c.decode(String.self, forKey: .name)
         gridKey = try c.decode(String.self, forKey: .gridKey)
         customUrl = try c.decodeIfPresent(String.self, forKey: .customUrl) ?? ""
+        customGridLabel = try c.decodeIfPresent(String.self, forKey: .customGridLabel) ?? ""
         start = try c.decodeIfPresent(String.self, forKey: .start) ?? "last"
         lastLoginMs = try c.decodeIfPresent(Int64.self, forKey: .lastLoginMs) ?? 0
     }
@@ -71,6 +72,7 @@ struct LoginProfile: Codable, Equatable {
     var name: String
     var gridKey: String
     var customUrl: String
+    var customGridLabel: String = ""
     var start: String
     /// Last successful login, epoch ms (Android
     /// `SavedAccountProfile.lastLoginMs`, a60b1d1c). Old blobs
@@ -78,13 +80,21 @@ struct LoginProfile: Codable, Equatable {
     var lastLoginMs: Int64 = 0
 
     private enum CodingKeys: String, CodingKey {
-        case name, gridKey, customUrl, start, lastLoginMs
+        case name, gridKey, customUrl, customGridLabel, start, lastLoginMs
     }
 
-    init(name: String, gridKey: String, customUrl: String = "", start: String = "last", lastLoginMs: Int64 = 0) {
+    init(
+        name: String,
+        gridKey: String,
+        customUrl: String = "",
+        customGridLabel: String = "",
+        start: String = "last",
+        lastLoginMs: Int64 = 0
+    ) {
         self.name = name
         self.gridKey = gridKey
         self.customUrl = customUrl
+        self.customGridLabel = customGridLabel
         self.start = start
         self.lastLoginMs = lastLoginMs
     }
@@ -114,11 +124,22 @@ struct LoginProfile: Codable, Equatable {
     /// normalized (see `sanitizedStart`). A blank name is NOT
     /// repaired here — the store drops it on load and upsert
     /// never saves it, exactly like the PC halves.
-    static func sanitized(name: String, gridKey: String, customUrl: String, start: String, lastLoginMs: Int64 = 0) -> LoginProfile {
-        LoginProfile(
+    static func sanitized(
+        name: String,
+        gridKey: String,
+        customUrl: String,
+        customGridLabel: String = "",
+        start: String,
+        lastLoginMs: Int64 = 0
+    ) -> LoginProfile {
+        let resolvedGridKey = knownGridKeys.contains(gridKey) ? gridKey : "agni"
+        return LoginProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            gridKey: knownGridKeys.contains(gridKey) ? gridKey : "agni",
+            gridKey: resolvedGridKey,
             customUrl: customUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+            customGridLabel: resolvedGridKey == "custom"
+                ? customGridLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+                : "",
             start: sanitizedStart(start),
             lastLoginMs: lastLoginMs
         )
@@ -195,8 +216,11 @@ enum LoginProfileStore {
             .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map {
                 LoginProfile.sanitized(
-                    name: $0.name, gridKey: $0.gridKey,
-                    customUrl: $0.customUrl, start: $0.start,
+                    name: $0.name,
+                    gridKey: $0.gridKey,
+                    customUrl: $0.customUrl,
+                    customGridLabel: $0.customGridLabel,
+                    start: $0.start,
                     lastLoginMs: $0.lastLoginMs
                 )
             }
@@ -214,6 +238,44 @@ enum LoginProfileStore {
     }
 }
 
+/// Pure-Swift custom OpenSim grid descriptor shared between `SessionBridge`
+/// and `LinkpointCore` unit tests so custom grid URLs and labels resolve
+/// accurately without falling back to Agni.
+struct ResolvedCustomGrid: Equatable {
+    let key: String
+    let label: String
+    let loginUrl: String
+}
+
+enum CustomGridResolver {
+    static let customGridKey = "custom"
+
+    /// Resolves a custom OpenSim grid when `customUrl` is non-empty,
+    /// preserving an explicit label or deriving a readable label from the URL host.
+    /// Returns `nil` when `customUrl` is blank so callers can fail open.
+    static func resolveCustomGrid(
+        customUrl: String,
+        customLabel: String = ""
+    ) -> ResolvedCustomGrid? {
+        let trimmedUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedUrl.isEmpty else { return nil }
+        let trimmedLabel = customLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedLabel: String
+        if !trimmedLabel.isEmpty {
+            resolvedLabel = trimmedLabel
+        } else if let host = URL(string: trimmedUrl)?.host, !host.isEmpty {
+            resolvedLabel = host
+        } else {
+            resolvedLabel = trimmedUrl
+        }
+        return ResolvedCustomGrid(
+            key: customGridKey,
+            label: resolvedLabel,
+            loginUrl: trimmedUrl
+        )
+    }
+}
+
 /// Pure login-button gating rules and inline status copy shared between
 /// `LoginView` and unit tests.
 enum LoginGatingPolicy {
@@ -227,6 +289,29 @@ enum LoginGatingPolicy {
             && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !password.isEmpty
             && tosAccepted
+    }
+
+    static func canSubmit(_ input: LoginFormValidator.Input) -> Bool {
+        LoginFormValidator.canSubmit(input)
+    }
+
+    /// Returns an explicit inline explanation when `Log in` is disabled,
+    /// including invalid custom start locations enforced by
+    /// `LoginFormValidator.blockingReason(for:)`, or `nil` when submission
+    /// is enabled or already in flight.
+    static func disabledReason(for input: LoginFormValidator.Input) -> String? {
+        if let baseReason = disabledReason(
+            working: input.isWorking,
+            name: input.avatarName,
+            password: input.password,
+            tosAccepted: input.tosAccepted
+        ) {
+            return baseReason
+        }
+        if LoginFormValidator.blockingReason(for: input) == .invalidCustomStart {
+            return "Enter a valid custom start region or SLurl, or choose Last Location or Home to log in."
+        }
+        return nil
     }
 
     /// Returns an explicit inline explanation when `Log in` is disabled,

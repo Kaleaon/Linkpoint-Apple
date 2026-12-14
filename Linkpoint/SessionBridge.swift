@@ -154,8 +154,32 @@ final class SessionBridge {
         SessionLifecycleStore.migratedGridKey(key)
     }
 
-    static func grid(forKey key: String) -> linkpoint_base.Grid {
-        grids.first { $0.key == migratedGridKey(key) } ?? grids[0]
+    static func grid(
+        forKey key: String,
+        customUrl: String = "",
+        customLabel: String = ""
+    ) -> linkpoint_base.Grid {
+        let migrated = migratedGridKey(key)
+        if migrated == CustomGridResolver.customGridKey,
+           let resolved = CustomGridResolver.resolveCustomGrid(
+               customUrl: customUrl,
+               customLabel: customLabel
+           ) {
+            return linkpoint_base.Grid(
+                key: resolved.key,
+                label: resolved.label,
+                loginUrl: resolved.loginUrl
+            )
+        }
+        return grids.first { $0.key == migrated } ?? grids[0]
+    }
+
+    static func grid(for profile: LoginProfile) -> linkpoint_base.Grid {
+        grid(
+            forKey: profile.gridKey,
+            customUrl: profile.customUrl,
+            customLabel: profile.customGridLabel
+        )
     }
 
     static var viewerVersion: String { SessionLifecycleStore.viewerVersion }
@@ -1372,7 +1396,11 @@ final class SessionBridge {
             )))
             return
         }
-        let grid = Self.grid(forKey: context.gridKey)
+        let grid = Self.grid(
+            forKey: context.gridKey,
+            customUrl: lifecycleStore.lastCustomGridUrl,
+            customLabel: lifecycleStore.lastCustomGridLabel
+        )
         guard TosAcceptance.isAccepted(gridKey: grid.key) else {
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
@@ -1488,7 +1516,14 @@ final class SessionBridge {
         if let hash = result.mfaHash, rememberName {
             saveMfaHash(hash, gridKey: grid.key, name: name)
         }
-        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
+        let isCustomGrid = grid.key == CustomGridResolver.customGridKey
+        lifecycleStore.persistLoginSuccessPrefs(
+            gridKey: grid.key,
+            customUrl: isCustomGrid ? grid.loginUrl : "",
+            customGridLabel: isCustomGrid ? grid.label : "",
+            name: name,
+            start: start
+        )
 
         let session = ViewerSession(
             http: http,
@@ -2325,7 +2360,11 @@ final class SessionBridge {
                 self.session = nil
                 self.lifecycleStore.updateState(.idle)
                 self.login(
-                    grid: Self.grid(forKey: gridKey),
+                    grid: Self.grid(
+                        forKey: gridKey,
+                        customUrl: self.lifecycleStore.lastCustomGridUrl,
+                        customLabel: self.lifecycleStore.lastCustomGridLabel
+                    ),
                     name: name,
                     password: secret,
                     start: request.start,
