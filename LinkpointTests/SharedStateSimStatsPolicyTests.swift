@@ -439,4 +439,181 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertTrue(Policy.parityScreensSingleWindow)
         XCTAssertEqual(Policy.parityScreenRowHeightPt, 44)
     }
+
+    // MARK: NOTICES / PROFILE content (cycle 577)
+
+    func testProfileAndNoticesTabResolution() {
+        XCTAssertEqual(
+            Policy.resolveProfileTab(stored: nil),
+            Policy.TabResolution(
+                tab: Policy.ProfileTab.secondLife,
+                recognised: true))
+        XCTAssertEqual(
+            Policy.resolveProfileTab(stored: "picks").tab,
+            .picks)
+        let staleProfile = Policy.resolveProfileTab(
+            stored: "1st_life")
+        XCTAssertEqual(staleProfile.tab, .secondLife)
+        XCTAssertFalse(staleProfile.recognised)
+        XCTAssertEqual(
+            Policy.ProfileTab.secondLife.rawValue, "2nd_life")
+        XCTAssertEqual(
+            Policy.ProfileTab.picks.accessibilityIdentifier,
+            "profile_tab_picks")
+        XCTAssertEqual(
+            Policy.resolveNoticesTab(stored: nil).tab, .im)
+        XCTAssertEqual(
+            Policy.resolveNoticesTab(stored: "system").tab,
+            .system)
+        let staleNotices = Policy.resolveNoticesTab(
+            stored: "group")
+        XCTAssertEqual(staleNotices.tab, .im)
+        XCTAssertFalse(staleNotices.recognised)
+        XCTAssertEqual(
+            Policy.noticesTabIdentifier(.system),
+            "notices_tab_system")
+        XCTAssertEqual(Policy.parityPanelMaxWidthPt, 760)
+    }
+
+    func testMoreRoutePlacementAndCacheReuse() {
+        XCTAssertEqual(
+            Policy.moreRoutePlacement(routeKey: "PROFILE"),
+            .avatarCreation)
+        XCTAssertEqual(
+            Policy.moreRoutePlacement(routeKey: "NOTICES"),
+            .worldSocial)
+        XCTAssertEqual(
+            Policy.moreRoutePlacement(routeKey: "CACHE"),
+            .viewerSystem)
+        XCTAssertNil(
+            Policy.moreRoutePlacement(routeKey: "SETTINGS"))
+        XCTAssertTrue(Policy.cacheScreenReusesStorageSettings)
+        XCTAssertEqual(Policy.cacheScreenIdentifier,
+                       "cache_screen")
+    }
+
+    func testNoticesKindPartitionAndEmptyState() {
+        XCTAssertEqual(
+            Policy.noticesKinds(for: .im),
+            [.offer, .webLink])
+        XCTAssertEqual(
+            Policy.noticesKinds(for: .system),
+            [.simulatorAlert, .scriptDialog,
+             .scriptPermission])
+        let records = [
+            NotificationRecord(
+                id: "1", category: .actionable, kind: .offer,
+                title: "Offer", timestampMs: 1),
+            NotificationRecord(
+                id: "2", category: .alerts,
+                kind: .simulatorAlert, title: "",
+                subtitle: "Sim", timestampMs: 2,
+                status: .read),
+            NotificationRecord(
+                id: "3", category: .links, kind: .webLink,
+                title: "Link", timestampMs: 3,
+                status: .read),
+        ]
+        XCTAssertEqual(
+            Policy.filterNotices(records, tab: .im)
+                .map(\.id), ["1", "3"])
+        XCTAssertEqual(
+            Policy.filterNotices(records, tab: .system)
+                .map(\.id), ["2"])
+        XCTAssertTrue(Policy.groupNoticesVisible(
+            tab: .system))
+        XCTAssertFalse(Policy.groupNoticesVisible(tab: .im))
+        XCTAssertTrue(Policy.noticesShowsEmptyState(
+            tab: .im, filteredCount: 0, groupNoticeCount: 5))
+        XCTAssertFalse(Policy.noticesShowsEmptyState(
+            tab: .system, filteredCount: 0,
+            groupNoticeCount: 5))
+        XCTAssertTrue(Policy.noticesShowsEmptyState(
+            tab: .system, filteredCount: 0,
+            groupNoticeCount: 0))
+        XCTAssertFalse(Policy.noticesShowsEmptyState(
+            tab: .im, filteredCount: 1, groupNoticeCount: 0))
+        XCTAssertEqual(
+            Policy.noticesEmptyMessageKey(tab: .system),
+            "notices_empty_system")
+        XCTAssertTrue(
+            Policy.noticesMarkAllReadVisible(records))
+        XCTAssertFalse(Policy.noticesMarkAllReadVisible(
+            Array(records.dropFirst())))
+        let row = Policy.noticeRowDisplay(records[1])
+        XCTAssertEqual(row.title, "—")
+        XCTAssertEqual(row.subtitle, "Sim")
+        XCTAssertNil(row.body)
+        XCTAssertFalse(row.emphasised)
+        XCTAssertTrue(
+            Policy.noticeRowDisplay(records[0]).emphasised)
+    }
+
+    func testGroupNoticeDisplayFallbacks() {
+        let notice = Policy.GroupNoticeSummary(
+            id: "g1", subject: "  ", groupName: "Builders",
+            senderName: "", body: " Meet at noon ")
+        XCTAssertEqual(notice.displaySubject, "Builders")
+        XCTAssertEqual(notice.displayMeta, "Builders · —")
+        XCTAssertEqual(notice.displayBody, "Meet at noon")
+        let bare = Policy.GroupNoticeSummary(
+            id: "g2", subject: "", groupName: "",
+            senderName: "Ada", body: "")
+        XCTAssertEqual(bare.displaySubject, "—")
+        XCTAssertEqual(bare.displayMeta, "— · Ada")
+        XCTAssertNil(bare.displayBody)
+    }
+
+    func testProfileContentAndDisplayPlans() {
+        XCTAssertEqual(
+            Policy.profileFetchPlan(hasSelfId: true),
+            Policy.ProfileFetchPlan(
+                requestProfile: true, requestPicks: true))
+        XCTAssertEqual(
+            Policy.profileFetchPlan(hasSelfId: false),
+            Policy.ProfileFetchPlan(
+                requestProfile: false, requestPicks: false))
+        XCTAssertEqual(
+            Policy.profileContentPlan(
+                tab: .picks, isLoading: true, pickCount: 3),
+            .loadingSkeleton)
+        XCTAssertEqual(
+            Policy.profileContentPlan(
+                tab: .secondLife, isLoading: true,
+                pickCount: 0), .loadingSkeleton)
+        XCTAssertEqual(
+            Policy.profileContentPlan(
+                tab: .picks, isLoading: false, pickCount: 0),
+            .picksEmpty)
+        XCTAssertEqual(
+            Policy.profileContentPlan(
+                tab: .picks, isLoading: false, pickCount: 2),
+            .picksList)
+        XCTAssertEqual(
+            Policy.profileContentPlan(
+                tab: .secondLife, isLoading: false,
+                pickCount: 0), .secondLifeDetail)
+        let display = Policy.profileDisplay(
+            bornOn: " 2006-01-01 ", about: nil,
+            profileUrl: "https://example.com/me")
+        XCTAssertEqual(display.bornOn, "2006-01-01")
+        XCTAssertEqual(display.about, "—")
+        XCTAssertTrue(display.profileUrlIsOpenable)
+        let hostile = Policy.profileDisplay(
+            bornOn: nil, about: "Hi",
+            profileUrl: "javascript:alert(1)")
+        XCTAssertEqual(hostile.bornOn, "—")
+        XCTAssertFalse(hostile.profileUrlIsOpenable)
+        XCTAssertNil(Policy.profileDisplay(
+            bornOn: nil, about: nil, profileUrl: "  ")
+            .profileUrl)
+        XCTAssertEqual(
+            Policy.pickRowDisplay(name: " ", pickId: "abc"),
+            Policy.PickRowDisplay(
+                name: "—", subtitle: "abc"))
+        XCTAssertEqual(Policy.profileScreenIdentifier,
+                       "profile_screen")
+        XCTAssertEqual(Policy.profileOpenEditorIdentifier,
+                       "profile_open_editor_btn")
+    }
 }

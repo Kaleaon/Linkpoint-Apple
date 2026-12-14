@@ -226,7 +226,7 @@ struct MinimapView: View {
         navigation.tileLoader.requestTile(x: grid.x, y: grid.y, mapServerURL: server, zoomLevel: 1)
     }
 
-    private func currentTileImage(for snapshot: MinimapSnapshot) -> UIImage? {
+    private func currentTileImage(for snapshot: MinimapSnapshot) -> PlatformImage? {
         _ = navigation.tileLoader.revision
         guard !snapshot.isVectorGrid,
               snapshot.regionHandle != 0,
@@ -291,7 +291,7 @@ struct MinimapView: View {
                     let tileSizePx = size * tileScale
                     let selfOffsetX = snapshot.selfPosition.map { (128.0 - $0.x) * (size / zoom.spanMetres) } ?? 0
                     let selfOffsetY = snapshot.selfPosition.map { ($0.y - 128.0) * (size / zoom.spanMetres) } ?? 0
-                    Image(uiImage: tileImage)
+                    Image(platformImage: tileImage)
                         .resizable()
                         .interpolation(.medium)
                         .frame(width: tileSizePx, height: tileSizePx)
