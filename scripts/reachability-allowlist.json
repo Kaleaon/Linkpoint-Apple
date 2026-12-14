@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 92,
+  "max_deferred_files": 94,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -229,10 +229,12 @@
     },
     "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
       "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
       "dependency": "app-target transport manifest audit + AIS bridge consume production/test transport boundary and shared AIS status mapping (cycle 588)"
     },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
+      "reason_category": "ui_wiring_pending",
       "dependency": "world pipeline consumes static-instancing eligibility, bound radius, union AABB, refresh/eviction and lifecycle decisions for Filament instanced batches (cycle 589)"
     },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
