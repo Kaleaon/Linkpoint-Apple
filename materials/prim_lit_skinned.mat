@@ -35,12 +35,19 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         // Texture-entry transform after Filament's flipUV: rotate around center, repeat, offset.
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uvRotation);
         float sn = sin(materialParams.uvRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uvTransform.xy + vec2(0.5) + materialParams.uvTransform.zw;
+        // Normal map before prepareMaterial (cycle 554 / Android PR #546):
+        // Filament transforms material.normal to world space inside
+        // prepareMaterial; assigning after it is ignored by lighting.
+        // Linear sample, tangent-space decode * 2.0 - 1.0.
+        if (materialParams.useNormalMap > 0.5) {
+            material.normal = normalize(texture(materialParams_normalMap, uv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
         vec4 tex = texture(materialParams_baseColorMap, uv);
         tex.rgb = srgbToLinear(tex.rgb);
         vec4 base = materialParams.useBaseColorMap > 0.5 ? tex : vec4(1.0);
@@ -61,9 +68,8 @@ fragment {
             emissive *= srgbToLinear(texture(materialParams_emissiveMap, uv).rgb);
         }
         emissive += c.rgb * materialParams.glowStrength;
-        material.emissive = vec4(emissive, 1.0);
-        if (materialParams.useNormalMap > 0.5) {
-            material.normal = normalize(texture(materialParams_normalMap, uv).rgb * 2.0 - 1.0);
-        }
+        // Exposure weight 0.0 (cycle 554 / PR #546): emissive + glow
+        // independent of camera exposure, reaching bloom threshold.
+        material.emissive = vec4(emissive, 0.0);
     }
 }
