@@ -5,7 +5,8 @@
 // iOS parameters honoured:
 // - 48 pt minimum touch targets on interactive controls.
 // - Dynamic Type honest (no fixed row heights).
-// - Reduced-motion scroll behaviour (`UIAccessibility.isReduceMotionEnabled`).
+// - Reduced-motion scroll behaviour (`AccessibilityMotion` combining
+//   `accessibilityReduceMotion` and `linkpointReduceMotion`).
 // - Safe-area aware; no desktop window or hover assumptions.
 // - `/lua` macros and consumed CmdLine commands never go to public chat.
 // - Group chat sessions are NEVER auto-joined at login.
@@ -340,6 +341,8 @@ private struct ChannelSelectorSheet: View {
 
 private struct LocalChatTranscriptView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
 
     var body: some View {
@@ -367,14 +370,12 @@ private struct LocalChatTranscriptView: View {
                 }
             }
             .onChange(of: lines.count) { _, _ in
-                if let last = lines.last {
-                    if PlatformBridge.isReduceMotionEnabled {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    }
+                guard let last = lines.last else { return }
+                AccessibilityMotion.withMotionSafeAnimation(
+                    inApp: linkpointReduceMotion,
+                    system: systemReduceMotion
+                ) {
+                    proxy.scrollTo(last.id, anchor: .bottom)
                 }
             }
         }

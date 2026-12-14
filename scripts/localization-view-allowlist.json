@@ -51,6 +51,7 @@
     "ReliabilityPrimitives.swift",
     "ResidentProfileSheet.swift",
     "ResidentProfileView.swift",
+    "ResidentSocialActionsSection.swift",
     "SavedAccountsSheet.swift",
     "ScriptDialogView.swift",
     "SearchActionsViews.swift",

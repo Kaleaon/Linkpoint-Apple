@@ -147,7 +147,7 @@ extension EepSettingsPolicy {
             }
             let usable = isUsableAssetID(item.assetID)
             let active = usable && (item.assetID == activeAssetID
-                                    || item.assetID == fixedSkyAssetID)
+                || item.assetID == fixedSkyAssetID)
             return EepSettingsRow(item: item, kind: inferKind(of: item),
                                   isActive: active, hasUsableAssetID: usable)
         }
@@ -225,7 +225,8 @@ extension EepSettingsPolicy {
             url: url,
             acceptHeader: "application/llsd+xml",
             timeoutSeconds: fetchTimeoutSeconds,
-            cacheKey: "settings/" + assetID.uuidString.lowercased()))
+            cacheKey: "settings/" + assetID.uuidString.lowercased()
+        ))
     }
 
     /// Cache size estimate; day cycles count tracks too
@@ -282,14 +283,16 @@ extension EepSettingsPolicy {
             default: return .invalid(reason: "unsupportedType")
             }
         } else if payload.rootKeys.contains("tracks")
-                    && payload.rootKeys.contains("frames") {
+            && payload.rootKeys.contains("frames") {
             kind = .dayCycle
         } else if !payload.rootKeys.isDisjoint(with: [
-            "water_fog_color", "waterFogColor", "water_fog_density"]) {
+            "water_fog_color", "waterFogColor", "water_fog_density",
+        ]) {
             kind = .water
         } else if !payload.rootKeys.isDisjoint(with: [
             "sunlight_color", "sunlightColor",
-            "blue_horizon", "blueHorizon"]) {
+            "blue_horizon", "blueHorizon",
+        ]) {
             kind = .sky
         } else {
             return .invalid(reason: "unrecognizedPayload")
@@ -427,14 +430,17 @@ extension EepSettingsPolicy {
         if hasCurrentParcel {
             actions.append(EepInventoryAction(
                 id: "inventory_sheet_settings_apply_parcel",
-                isEnabled: !rlvaLocked, requiresConfirmation: true))
+                isEnabled: !rlvaLocked, requiresConfirmation: true
+            ))
         }
         actions.append(EepInventoryAction(
             id: "inventory_sheet_settings_open_eep",
-            isEnabled: !rlvaLocked, requiresConfirmation: false))
+            isEnabled: !rlvaLocked, requiresConfirmation: false
+        ))
         actions.append(EepInventoryAction(
             id: "inventory_sheet_settings_use_shared",
-            isEnabled: !rlvaLocked, requiresConfirmation: false))
+            isEnabled: !rlvaLocked, requiresConfirmation: false
+        ))
         return actions
     }
 }
