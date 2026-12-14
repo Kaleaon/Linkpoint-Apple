@@ -429,8 +429,8 @@ extension DockedViewportPolicy {
     }
 }
 
-
 // MARK: - Cycle 582: modal-only overlay gating
+
 //
 // Android PR #645 (merge 906752ac, head f96e0097):
 // anyOverlayOpen gates a tool only when its presentation
@@ -518,7 +518,8 @@ extension DockedViewportPolicy {
         let overlay = overlayOpen(
             activeTool: activeTool,
             cameraControlsExpanded: cameraControlsExpanded,
-            surfaces: surfaces)
+            surfaces: surfaces
+        )
         let shared = worldActive && !overlay && !textInputFocused
         let keyboard = shared && viewportFocused
         return DockedHardwareInputPlan(
@@ -526,7 +527,8 @@ extension DockedViewportPolicy {
             keyboardLocomotionAllowed: keyboard,
             gamepadLocomotionAllowed: shared,
             touchJoystickAllowed: shared,
-            navigationKeysPassThrough: !keyboard)
+            navigationKeysPassThrough: !keyboard
+        )
     }
 
     /// Held axes clear exactly on the gate transitions

@@ -63,6 +63,10 @@ enum LocalWorldGroundedTerrainPolicy {
             Vec3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z)
         }
 
+        static func += (a: inout Vec3, b: Vec3) {
+            a = a + b
+        }
+
         static func * (a: Vec3, scale: Double) -> Vec3 {
             Vec3(x: a.x * scale, y: a.y * scale, z: a.z * scale)
         }
@@ -107,7 +111,8 @@ enum LocalWorldGroundedTerrainPolicy {
             position: position,
             radialVelocity: previousRadialVelocity.isFinite
                 ? previousRadialVelocity : 0,
-            grounded: previousGrounded)
+            grounded: previousGrounded
+        )
         guard dtSeconds.isFinite, planetRadius.isFinite,
               planetRadius > 0, position.isFinite,
               previousRadialVelocity.isFinite
@@ -117,7 +122,8 @@ enum LocalWorldGroundedTerrainPolicy {
 
         var pos = position
         let groundedBefore = wasGrounded(
-            previousGrounded: previousGrounded, fly: fly)
+            previousGrounded: previousGrounded, fly: fly
+        )
         var radialVel = previousRadialVelocity
         let posDir = pos.normalized(fallback: .up)
         let groundHeight = heightAt(posDir)
@@ -150,13 +156,14 @@ enum LocalWorldGroundedTerrainPolicy {
         }
         if !grounded {
             let upNow = pos.normalized(fallback: .up)
-            pos = pos + upNow * (radialVel * dt)
+            pos += upNow * (radialVel * dt)
             let newDir = pos.normalized(fallback: .up)
             let newHeight = heightAt(newDir)
             guard newHeight.isFinite else {
                 return State(
                     position: pos, radialVelocity: radialVel,
-                    grounded: false)
+                    grounded: false
+                )
             }
             let newGroundR = planetRadius + newHeight
             if pos.length <= newGroundR {
@@ -173,7 +180,8 @@ enum LocalWorldGroundedTerrainPolicy {
         }
         return State(
             position: pos, radialVelocity: radialVel,
-            grounded: grounded)
+            grounded: grounded
+        )
     }
 
     /// Scene ticks run only while the single window scene is

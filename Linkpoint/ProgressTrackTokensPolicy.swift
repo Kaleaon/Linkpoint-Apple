@@ -112,14 +112,16 @@ enum ProgressTrackTokensPolicy {
         shapeOverride: TrackShape? = nil
     ) -> TrackChrome {
         let shape = shapeOverride ?? progressTrackShape(
-            card: card, cornerSmall: cornerSmall)
+            card: card, cornerSmall: cornerSmall
+        )
         let height = stacked
             ? stackedTrackHeight : linearTrackHeight
         return TrackChrome(
             shape: shape, height: height,
             borderWidth: max(sanitised(controlBorderWidth), 1),
             radius: resolvedRadius(shape: shape, height: height),
-            minimumRowHeight: minimumTouchTargetPoints)
+            minimumRowHeight: minimumTouchTargetPoints
+        )
     }
 
     static func clampedProgress(_ progress: Double) -> Double {
@@ -139,7 +141,8 @@ enum ProgressTrackTokensPolicy {
                   remaining > 0 else { return 0 }
             let granted = min(
                 max(fraction * width, minimumSegmentWidth),
-                remaining)
+                remaining
+            )
             remaining -= granted
             return granted
         }
@@ -198,7 +201,9 @@ enum ProgressTrackTokensPolicy {
             iconBoxUsesBadgeShape: true,
             detailBoxUsesTileShape: true,
             skeletonBarShape: progressTrackShape(
-                card: card, cornerSmall: cornerSmall))
+                card: card, cornerSmall: cornerSmall
+            )
+        )
     }
 
     /// State block: error 0.28 container + semantic
@@ -215,20 +220,24 @@ enum ProgressTrackTokensPolicy {
                 card: card, cornerSmall: cornerSmall,
                 controlBorderWidth: controlBorderWidth,
                 container: .errorContainer(
-                    alpha: errorContainerAlpha),
-                accent: .error, useDefaultBorder: false)
+                    alpha: errorContainerAlpha
+                ),
+                accent: .error, useDefaultBorder: false
+            )
         case .offline, .stale:
             return plan(
                 card: card, cornerSmall: cornerSmall,
                 controlBorderWidth: controlBorderWidth,
                 container: .themedDefault, accent: .warning,
-                useDefaultBorder: true)
+                useDefaultBorder: true
+            )
         case .empty, .loading:
             return plan(
                 card: card, cornerSmall: cornerSmall,
                 controlBorderWidth: controlBorderWidth,
                 container: .themedDefault, accent: .none,
-                useDefaultBorder: true)
+                useDefaultBorder: true
+            )
         }
     }
 
@@ -245,7 +254,8 @@ enum ProgressTrackTokensPolicy {
                 ? .errorContainerSolid
                 : .primaryContainerSolid,
             accent: isError ? .error : .primary,
-            useDefaultBorder: false)
+            useDefaultBorder: false
+        )
     }
 
     struct CompactCardPadding: Equatable {
@@ -265,6 +275,7 @@ enum ProgressTrackTokensPolicy {
         CompactCardPadding(
             leading: sanitised(accentBarWidth) > 0 ? 8 : 12,
             trailing: 12, vertical: 8,
-            maximumLines: 1, truncatesWithEllipsis: true)
+            maximumLines: 1, truncatesWithEllipsis: true
+        )
     }
 }
