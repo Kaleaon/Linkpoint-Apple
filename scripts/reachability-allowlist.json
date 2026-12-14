@@ -189,6 +189,14 @@
       "owner_wave": "wave-3-networking",
       "dependency": "Passwordless local simulator auto-start lifecycle host (cycle 543)"
     },
+    "Linkpoint/ProgressTrackTokensPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS resolver + track/state/banner/destination views consume progress track tokens and ThemedCard kit plans (cycle 581)"
+    },
+    "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
+    },
     "Linkpoint/LocalizationCatalogPolicy.swift": {
       "owner_wave": "wave-3-localization",
       "dependency": "Build-time Localizable.xcstrings completeness contract"
