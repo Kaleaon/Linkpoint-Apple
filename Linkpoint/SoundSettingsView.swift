@@ -85,17 +85,14 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
-                AccessibleSwitchRow(
-                    title: "Parcel music stream",
-                    isOn: Binding(
-                        get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
-                        set: { voiceStore.setParcelStreamEnabled($0) }
-                    )
-                )
+                AccessibleSwitchRow(title: "Parcel music stream", isOn: Binding(
+                    get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
+                    set: { voiceStore.setParcelStreamEnabled($0) }
+                ))
                 .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
 
                 AccessibleLabeledSlider(
-                    label: "Parcel music volume",
+                    label: "Parcel media stream",
                     value: Binding(
                         get: { voiceStore.soundAudioSettings.parcelStreamVolume },
                         set: { voiceStore.setParcelStreamVolume($0) }
@@ -107,34 +104,6 @@ struct SoundSettingsView: View {
                         && voiceStore.soundAudioSettings.parcelStreamEnabled
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_volume")
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Parcel music status")
-                        Spacer()
-                        Text(voiceStore.parcelStreamSnapshot.statusLabel)
-                            .linkpointFont(.caption, weight: .semibold)
-                            .foregroundStyle(
-                                voiceStore.parcelStreamSnapshot.errorMessage != nil
-                                    ? Color.red
-                                    : (voiceStore.parcelStreamSnapshot.state == .playing ? Color.green : Color.secondary)
-                            )
-                    }
-                    if let errorMessage = voiceStore.parcelStreamSnapshot.errorMessage {
-                        Text(errorMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(Color.red)
-                    } else if let url = voiceStore.parcelStreamSnapshot.rawURL,
-                              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(url)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("sound_settings_parcel_stream_status")
 
                 AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
                     get: { voiceStore.soundAudioSettings.earsAtCamera },

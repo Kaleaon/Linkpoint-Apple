@@ -85,17 +85,14 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- App Transport Security: production grids are https. Local
-	     networking allows the DEBUG-only local-OpenSim grid
-	     (http://127.0.0.1:9000/) from the iOS Simulator, and
-	     NSAllowsArbitraryLoadsForMedia allows legacy HTTP Shoutcast
-	     and Icecast parcel audio streams in AVFoundation without
-	     weakening HTTPS enforcement for grid API requests. -->
+	<!-- App Transport Security: production grids are https. The
+	     only cleartext exception is local networking, so the
+	     DEBUG-only local-OpenSim grid (http://127.0.0.1:9000/)
+	     works from the iOS Simulator, which shares the Mac's
+	     loopback. No per-host cleartext exception is declared. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsForMedia</key>
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -133,9 +133,10 @@ struct SheetChromeModifier: ViewModifier {
                     .toolbar {
                         if showsDismissButton {
                             ToolbarItem(placement: dismissPlacement) {
-                                Button(action: { dismiss() }, label: {
-                                    dismissButtonLabel
-                                })
+                                Button(
+                                    action: { dismiss() },
+                                    label: { dismissButtonLabel }
+                                )
                             }
                         }
                     }

@@ -94,12 +94,6 @@ struct SoundAudioSettings: Equatable {
         return safe.mainMuted ? 0.0 : Double(safe.mainVolume * safe.voiceVolume)
     }
 
-    /// Effective parcel music stream volume in `[0.0, 1.0]`, applying
-    /// `mainMuted`, `parcelStreamEnabled`, and `MediaAudioState.volumeScale`.
-    func effectiveParcelStreamVolume(mediaState: MediaAudioState = .gained) -> Float {
-        ParcelAudioStreamPolicy.effectiveVolume(settings: self, mediaState: mediaState)
-    }
-
     /// Whether remote WebRTC voice tracks should be enabled (`!mainMuted`).
     var remoteVoiceTracksEnabled: Bool {
         !mainMuted

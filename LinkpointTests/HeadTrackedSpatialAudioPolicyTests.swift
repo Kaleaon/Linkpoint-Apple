@@ -155,7 +155,7 @@ final class HeadTrackedSpatialAudioPolicyTests: XCTestCase {
     func testSixGateDerivedActiveEachGateRequired() {
         let full = allGates()
         XCTAssertTrue(full.isActive)
-        XCTAssertEqual(P.StatusGate.allCases.count, 6)
+        XCTAssertEqual(P.Status.Gate.allCases.count, 6)
         XCTAssertTrue(full.gates.values.allSatisfy { $0 })
         var variants: [P.Status] = []
         var v = full; v.osSupportsHeadTracking = false; variants.append(v)

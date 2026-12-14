@@ -1,0 +1,361 @@
+// Unit tests for ParcelAudioPolicy: volume scaling math, AudioFocusArbiter
+// transitions with AudioFocusCoordinatorCore (AvAudioSessionCoordinator),
+// EndpointSecurityPolicy stream/media URL filtering, and manifest/UI checks.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+private final class MockAudioSessionFocusBackend: AudioSessionFocusBackend {
+    var voiceActivationShouldSucceed = true
+    var mediaActivationShouldSucceed = true
+    var events: [String] = []
+
+    func activateVoiceSession(managedByCallKit: Bool) -> Bool {
+        events.append("activateVoice(callKit:\(managedByCallKit))")
+        return voiceActivationShouldSucceed
+    }
+
+    func activateMediaSession() -> Bool {
+        events.append("activateMedia")
+        return mediaActivationShouldSucceed
+    }
+
+    func deactivateSessionNotifyOthers() {
+        events.append("deactivateNotifyOthers")
+    }
+}
+
+final class ParcelAudioPolicyTests: XCTestCase {
+    // MARK: - Volume Scaling Math
+
+    func testEffectiveParcelStreamVolumeScalesAndDucks() {
+        let settings = SoundAudioSettings(
+            mainMuted: false,
+            mainVolume: 0.8,
+            voiceVolume: 1.0,
+            parcelStreamVolume: 0.5,
+            earsAtCamera: true
+        )
+
+        XCTAssertEqual(
+            settings.effectiveParcelStreamVolume(mediaState: .gained),
+            0.4,
+            accuracy: 1e-5
+        )
+        XCTAssertEqual(
+            settings.effectiveParcelStreamVolume(mediaState: .ducked),
+            0.08,
+            accuracy: 1e-5
+        )
+        XCTAssertEqual(
+            settings.effectiveParcelStreamVolume(mediaState: .paused),
+            0.0,
+            accuracy: 1e-5
+        )
+        XCTAssertEqual(
+            settings.effectiveParcelStreamVolume(mediaState: .gained, parcelMuted: true),
+            0.0,
+            accuracy: 1e-5
+        )
+    }
+
+    func testEffectiveParcelStreamVolumeRespectsMasterMuteAndClamping() {
+        var muted = SoundAudioSettings.default
+        muted.mainMuted = true
+        XCTAssertEqual(muted.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 1e-5)
+
+        let outOfRange = SoundAudioSettings(
+            mainMuted: false,
+            mainVolume: 2.5,
+            voiceVolume: 1.0,
+            parcelStreamVolume: 1.8,
+            earsAtCamera: true
+        )
+        XCTAssertEqual(outOfRange.effectiveParcelStreamVolume(mediaState: .gained), 1.0, accuracy: 1e-5)
+        XCTAssertEqual(outOfRange.effectiveParcelStreamVolume(mediaState: .ducked), 0.2, accuracy: 1e-5)
+
+        let negative = SoundAudioSettings(
+            mainMuted: false,
+            mainVolume: 0.5,
+            voiceVolume: 1.0,
+            parcelStreamVolume: -0.4,
+            earsAtCamera: true
+        )
+        XCTAssertEqual(negative.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 1e-5)
+
+        let nonFinite = SoundAudioSettings(
+            mainMuted: false,
+            mainVolume: .nan,
+            voiceVolume: 1.0,
+            parcelStreamVolume: .infinity,
+            earsAtCamera: true
+        )
+        // Non-finite values fall back to default (mainVolume=1.0, parcelStreamVolume=0.7).
+        XCTAssertEqual(nonFinite.effectiveParcelStreamVolume(mediaState: .gained), 0.7, accuracy: 1e-5)
+    }
+
+    // MARK: - AudioFocusArbiter + Coordinator Core Transitions
+
+    func testVoiceCallDucksParcelAudioAndEndingVoiceRestoresFullVolume() {
+        let backend = MockAudioSessionFocusBackend()
+        let coordinator = AudioFocusCoordinatorCore(backend: backend)
+        var mediaUpdates: [(MediaAudioState, AudioSuspensionReason)] = []
+        coordinator.onMediaAudioStateChanged = { state, reason in
+            mediaUpdates.append((state, reason))
+        }
+
+        coordinator.setMediaWanted(true)
+        XCTAssertEqual(coordinator.mediaState, .gained)
+        XCTAssertEqual(backend.events, ["activateMedia"])
+        XCTAssertEqual(mediaUpdates.last?.0, .gained)
+
+        coordinator.requestVoice(managedByCallKit: false)
+        XCTAssertEqual(coordinator.mediaState, .ducked)
+        XCTAssertEqual(coordinator.mediaState.volumeScale, 0.2, accuracy: 1e-5)
+        XCTAssertEqual(backend.events.last, "activateVoice(callKit:false)")
+        XCTAssertEqual(mediaUpdates.last?.0, .ducked)
+
+        coordinator.endVoice()
+        XCTAssertEqual(coordinator.mediaState, .gained)
+        XCTAssertEqual(coordinator.mediaState.volumeScale, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(backend.events.last, "activateMedia")
+        XCTAssertEqual(mediaUpdates.last?.0, .gained)
+
+        coordinator.setMediaWanted(false)
+        XCTAssertEqual(backend.events.last, "deactivateNotifyOthers")
+        XCTAssertFalse(coordinator.hasActiveAudio)
+    }
+
+    func testDeniedVoiceActivationRestoresParcelMediaInsteadOfLeavingDucked() {
+        let backend = MockAudioSessionFocusBackend()
+        backend.voiceActivationShouldSucceed = false
+        let coordinator = AudioFocusCoordinatorCore(backend: backend)
+
+        coordinator.setMediaWanted(true)
+        coordinator.requestVoice(managedByCallKit: false)
+
+        XCTAssertFalse(coordinator.voiceActive)
+        XCTAssertEqual(coordinator.mediaState, .gained)
+        XCTAssertEqual(coordinator.suspension, .activationDenied)
+        XCTAssertEqual(backend.events, ["activateMedia", "activateVoice(callKit:false)", "activateMedia"])
+    }
+
+    func testInterruptionAndRouteDisconnectPauseWithoutUnwantedAutoResume() {
+        let backend = MockAudioSessionFocusBackend()
+        let coordinator = AudioFocusCoordinatorCore(backend: backend)
+        var mediaStates: [MediaAudioState] = []
+        coordinator.onMediaAudioStateChanged = { state, _ in
+            mediaStates.append(state)
+        }
+
+        coordinator.setMediaWanted(true)
+        XCTAssertEqual(coordinator.mediaState, .gained)
+
+        // External phone call begins -> paused
+        coordinator.interruptionBegan()
+        XCTAssertEqual(coordinator.mediaState, .paused)
+        XCTAssertEqual(coordinator.suspension, .interruption)
+        XCTAssertEqual(mediaStates.last, .paused)
+
+        // Interruption ends with shouldResume=false -> parked, no auto-resume
+        let endActions = coordinator.interruptionEnded(shouldResume: false)
+        XCTAssertTrue(endActions.isEmpty)
+        XCTAssertEqual(coordinator.mediaState, .paused)
+        XCTAssertEqual(coordinator.suspension, .interruptionNeedsRecovery)
+
+        // Explicit user recovery resumes playback
+        coordinator.explicitRecovery()
+        XCTAssertEqual(coordinator.mediaState, .gained)
+        XCTAssertEqual(coordinator.suspension, .none)
+
+        // Headphone disconnect pauses playback; new device does NOT auto-resume
+        coordinator.routeOldDeviceUnavailable()
+        XCTAssertEqual(coordinator.mediaState, .paused)
+        XCTAssertEqual(coordinator.suspension, .routeDeviceLost)
+
+        let newDeviceActions = coordinator.routeNewDeviceAvailable()
+        XCTAssertTrue(newDeviceActions.isEmpty)
+        XCTAssertEqual(coordinator.mediaState, .paused)
+
+        // Interruption ending with shouldResume=true resumes cleanly
+        coordinator.explicitRecovery()
+        coordinator.interruptionBegan()
+        coordinator.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(coordinator.mediaState, .gained)
+        XCTAssertEqual(coordinator.suspension, .none)
+
+        // Release is idempotent and deactivates audio session once
+        let firstRelease = coordinator.release()
+        let secondRelease = coordinator.release()
+        XCTAssertEqual(firstRelease, [.deactivateNotifyOthers])
+        XCTAssertTrue(secondRelease.isEmpty)
+    }
+
+    // MARK: - EndpointSecurityPolicy Stream & Media URL Filtering
+
+    func testParcelStreamUrlValidationEnforcesPolicyAndStrictAts() {
+        XCTAssertEqual(ParcelStreamUrlValidation.validate(nil, policy: .publicOnly), .empty)
+        XCTAssertEqual(ParcelStreamUrlValidation.validate("   ", policy: .publicOnly), .empty)
+
+        // Valid HTTPS public stream passes
+        if case .allowed(let url) = ParcelStreamUrlValidation.validate(
+            "https://stream.venue.example.com:8443/live.mp3",
+            policy: .publicOnly
+        ) {
+            XCTAssertEqual(url.host, "stream.venue.example.com")
+        } else {
+            XCTFail("Expected valid HTTPS stream URL to be allowed")
+        }
+
+        // Remote cleartext HTTP is blocked by ATS even under allowLocal
+        for policy in [EndpointSecurityPolicy.publicOnly, EndpointSecurityPolicy.allowLocal] {
+            if case .blockedCleartextAts(let host, let message) = ParcelStreamUrlValidation.validate(
+                "http://radio.example.com:8000/stream",
+                policy: policy
+            ) {
+                XCTAssertEqual(host, "radio.example.com")
+                XCTAssertTrue(message.contains("App Transport Security"))
+            } else {
+                XCTFail("Expected remote cleartext HTTP stream to be blocked by ATS")
+            }
+        }
+
+        // Loopback HTTP is blocked under publicOnly but allowed under allowLocal
+        if case .blocked = ParcelStreamUrlValidation.validate(
+            "http://127.0.0.1:8000/local.mp3",
+            policy: .publicOnly
+        ) {
+            // Expected
+        } else {
+            XCTFail("Expected loopback stream to be blocked under publicOnly")
+        }
+
+        if case .allowed(let localUrl) = ParcelStreamUrlValidation.validate(
+            "http://127.0.0.1:8000/local.mp3",
+            policy: .allowLocal
+        ) {
+            XCTAssertEqual(localUrl.host, "127.0.0.1")
+        } else {
+            XCTFail("Expected loopback HTTP stream to be allowed under allowLocal")
+        }
+
+        // Private IP, userinfo, and non-HTTP schemes are blocked under publicOnly
+        for badUrl in [
+            "https://10.0.0.5/stream.mp3",
+            "https://192.168.1.20/stream.mp3",
+            "https://user:pass@stream.example.com/live.mp3",
+            "file:///etc/passwd",
+        ] {
+            if case .blocked = ParcelStreamUrlValidation.validate(badUrl, policy: .publicOnly) {
+                // Expected
+            } else {
+                XCTFail("Expected '\(badUrl)' to be blocked")
+            }
+        }
+    }
+
+    func testParcelMediaUrlValidationEnforcesHttpsNoUserinfoAndHostPolicy() {
+        XCTAssertEqual(ParcelMediaUrlValidation.validate(nil, policy: .publicOnly), .empty)
+
+        if case .allowed(let url, let host) = ParcelMediaUrlValidation.validate(
+            "https://events.example.org/schedule?room=main",
+            policy: .publicOnly
+        ) {
+            XCTAssertEqual(url.scheme, "https")
+            XCTAssertEqual(host, "events.example.org")
+        } else {
+            XCTFail("Expected valid HTTPS media URL to be allowed")
+        }
+
+        // Cleartext HTTP blocked with actionable message
+        if case .blocked(let reason) = ParcelMediaUrlValidation.validate(
+            "http://events.example.org/schedule",
+            policy: .publicOnly
+        ) {
+            XCTAssertTrue(reason.contains("HTTPS"))
+        } else {
+            XCTFail("Expected cleartext HTTP media URL to be blocked")
+        }
+
+        // Embedded userinfo blocked
+        if case .blocked(let reason) = ParcelMediaUrlValidation.validate(
+            "https://alice:secret@events.example.org/schedule",
+            policy: .publicOnly
+        ) {
+            XCTAssertTrue(reason.lowercased().contains("userinfo") || reason.lowercased().contains("credentials"))
+        } else {
+            XCTFail("Expected userinfo media URL to be blocked")
+        }
+
+        // Disallowed private/loopback hosts blocked under publicOnly
+        for privateUrl in [
+            "https://127.0.0.1/admin",
+            "https://localhost/admin",
+            "https://192.168.1.1/router",
+            "https://10.0.0.1/internal",
+            "javascript:alert(1)",
+        ] {
+            if case .blocked(let reason) = ParcelMediaUrlValidation.validate(privateUrl, policy: .publicOnly) {
+                XCTAssertFalse(reason.isEmpty)
+            } else {
+                XCTFail("Expected '\(privateUrl)' to be blocked")
+            }
+        }
+    }
+
+    // MARK: - Static Manifest, UI & ATS Guardrails
+
+    private static var repositoryRootDirectory: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private func readRepoFile(_ relativePath: String) throws -> String {
+        let url = Self.repositoryRootDirectory.appendingPathComponent(relativePath)
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func testSoundSettingsAndParcelInfoViewsWireParcelAudioAndSafeMediaHandoff() throws {
+        let soundSettings = try readRepoFile("Linkpoint/SoundSettingsView.swift")
+        XCTAssertTrue(soundSettings.contains("\"Parcel media stream\""))
+        XCTAssertTrue(soundSettings.contains("setParcelStreamVolume"))
+        XCTAssertFalse(soundSettings.contains("sound_settings_parcel_stream_unavailable"))
+
+        let parcelInfo = try readRepoFile("Linkpoint/ParcelInfoView.swift")
+        XCTAssertTrue(parcelInfo.contains("SFSafariViewController"))
+        XCTAssertTrue(parcelInfo.contains("ParcelMediaUrlValidation"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_play_pause_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_mute_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_media_open_button"))
+
+        let infoPlist = try readRepoFile("Linkpoint/Info.plist")
+        XCTAssertFalse(infoPlist.contains("NSAllowsArbitraryLoads"))
+        XCTAssertTrue(infoPlist.contains("<string>audio</string>"))
+    }
+
+    func testParcelStreamEnabledPersistsAndGatesEffectiveVolume() {
+        let suiteName = "ParcelAudioPolicyTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertTrue(SoundAudioSettingsStore.load(defaults: defaults).parcelStreamEnabled)
+
+        var disabled = SoundAudioSettings.default
+        disabled.parcelStreamEnabled = false
+        XCTAssertEqual(disabled.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
+
+        SoundAudioSettingsStore.save(disabled, defaults: defaults)
+        let loaded = SoundAudioSettingsStore.load(defaults: defaults)
+        XCTAssertFalse(loaded.parcelStreamEnabled)
+        XCTAssertEqual(loaded.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
+    }
+}
