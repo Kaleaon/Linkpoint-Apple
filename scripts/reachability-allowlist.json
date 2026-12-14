@@ -165,6 +165,14 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS object-buy sheet + L$ payment sheet consume grid buy-currency URL validation, shortfall offer placements and browser-return plan (cycle 587)"
     },
+    "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "app-target transport manifest audit + AIS bridge consume production/test transport boundary and shared AIS status mapping (cycle 588)"
+    },
+    "Linkpoint/StaticInstancingBatchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "world pipeline consumes static-instancing eligibility, bound radius, union AABB, refresh/eviction and lifecycle decisions for Filament instanced batches (cycle 589)"
+    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
