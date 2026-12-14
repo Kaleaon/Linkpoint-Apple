@@ -105,9 +105,14 @@ struct LoginProfile: Codable, Equatable {
     }
 
     /// Grid keys a profile may name (O3 spec §6, PC
-    /// `PcLoginProfile.KNOWN_GRID_KEYS`); anything else loads
-    /// as Agni (fail-open, V-O3-5).
+    /// `PcLoginProfile.KNOWN_GRID_KEYS`), plus persisted custom
+    /// grid keys (`custom:<uuid>`); anything else loads as Agni
+    /// (fail-open, V-O3-5).
     static let knownGridKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely", "custom", "local"]
+
+    static func isKnownOrCustomGridKey(_ gridKey: String) -> Bool {
+        knownGridKeys.contains(gridKey) || CustomGridStore.isPersistedCustomKey(gridKey)
+    }
 
     /// A profile with the PC fail-open rules applied: the name
     /// trimmed, an unknown grid key replaced by Agni, the start
@@ -115,9 +120,10 @@ struct LoginProfile: Codable, Equatable {
     /// repaired here — the store drops it on load and upsert
     /// never saves it, exactly like the PC halves.
     static func sanitized(name: String, gridKey: String, customUrl: String, start: String, lastLoginMs: Int64 = 0) -> LoginProfile {
-        LoginProfile(
+        let trimmedGridKey = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return LoginProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            gridKey: knownGridKeys.contains(gridKey) ? gridKey : "agni",
+            gridKey: isKnownOrCustomGridKey(trimmedGridKey) ? trimmedGridKey : "agni",
             customUrl: customUrl.trimmingCharacters(in: .whitespacesAndNewlines),
             start: sanitizedStart(start),
             lastLoginMs: lastLoginMs
@@ -191,18 +197,28 @@ enum LoginProfileStore {
         else {
             return []
         }
-        return stored
+        var didMigrateLegacyCustom = false
+        let loaded = stored
             .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map {
-                LoginProfile.sanitized(
-                    name: $0.name, gridKey: $0.gridKey,
-                    customUrl: $0.customUrl, start: $0.start,
-                    lastLoginMs: $0.lastLoginMs
+            .map { raw in
+                let sanitized = LoginProfile.sanitized(
+                    name: raw.name, gridKey: raw.gridKey,
+                    customUrl: raw.customUrl, start: raw.start,
+                    lastLoginMs: raw.lastLoginMs
                 )
+                let migrated = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
+                if migrated.gridKey != sanitized.gridKey {
+                    didMigrateLegacyCustom = true
+                }
+                return migrated
             }
             .sorted { $0.lastLoginMs > $1.lastLoginMs }
             .prefix(maxProfiles)
             .map { $0 }
+        if didMigrateLegacyCustom {
+            save(loaded, to: defaults)
+        }
+        return loaded
     }
 
     /// Store these profiles (most-recent-first, clamped to the
@@ -221,12 +237,18 @@ enum LoginGatingPolicy {
         working: Bool,
         name: String,
         password: String,
-        tosAccepted: Bool
+        tosAccepted: Bool,
+        gridKey: String = "agni",
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
     ) -> Bool {
-        !working
-            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !password.isEmpty
-            && tosAccepted
+        LocalSimulatorAutoStartPolicy.canSubmit(
+            isWorking: working,
+            avatarName: name,
+            password: password,
+            tosAccepted: tosAccepted,
+            gridKey: gridKey,
+            origin: origin
+        )
     }
 
     /// Returns an explicit inline explanation when `Log in` is disabled,
@@ -235,12 +257,21 @@ enum LoginGatingPolicy {
         working: Bool,
         name: String,
         password: String,
-        tosAccepted: Bool
+        tosAccepted: Bool,
+        gridKey: String = "agni",
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
     ) -> String? {
         if working { return nil }
         let nameBlank = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let passwordBlank = password.isEmpty
-        switch (nameBlank, passwordBlank, tosAccepted) {
+        let passwordMissing = !LocalSimulatorAutoStartPolicy.isPasswordOptional(
+            gridKey: gridKey,
+            origin: origin
+        ) && password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let tosSatisfied = !LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(
+            gridKey: gridKey,
+            origin: origin
+        ) || tosAccepted
+        switch (nameBlank, passwordMissing, tosSatisfied) {
         case (true, true, false):
             return "Enter your avatar name and password, and accept the Terms of Service to log in."
         case (true, true, true):
