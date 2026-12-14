@@ -914,4 +914,332 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(idleCpuElapsed, 0)
         XCTAssertGreaterThanOrEqual(legacyCpuElapsed, 0)
     }
+
+    // MARK: - Serial Cache Operations Coordinator & Off-Main-Actor Mutations
+
+    private final class RecordedCacheOperations: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [(op: String, isMainThread: Bool)] = []
+        private var armedReconfigureGate = false
+
+        func record(op: String, isMainThread: Bool) {
+            lock.withLock {
+                entries.append((op: op, isMainThread: isMainThread))
+            }
+        }
+
+        func armReconfigureGate() {
+            lock.withLock {
+                armedReconfigureGate = true
+            }
+        }
+
+        func consumeReconfigureGate() -> Bool {
+            lock.withLock {
+                guard armedReconfigureGate else { return false }
+                armedReconfigureGate = false
+                return true
+            }
+        }
+
+        func snapshot() -> [(op: String, isMainThread: Bool)] {
+            lock.withLock { entries }
+        }
+    }
+
+    func testAssetCacheManagerApplyPreferencesAtomicUpdate() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-apply-prefs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = AssetCacheManager(rootDir: tempDir, totalLimitBytes: 10_000)
+        manager.sounds.put(key: "s1", data: Data(repeating: 0x01, count: 100))
+        manager.textures.put(key: "t1", data: Data(repeating: 0x02, count: 200))
+        XCTAssertEqual(manager.sounds.entryCount(), 1)
+        XCTAssertEqual(manager.textures.entryCount(), 1)
+
+        // Atomically disable streaming + sounds and shrink total limit to 1,000 bytes.
+        manager.applyPreferences(
+            totalLimitBytes: 1_000,
+            bucketEnabled: [
+                .sounds: false,
+                .streaming: false,
+                .textures: true,
+                .meshesAssets: true,
+                .gltfAssets: true,
+                .downloads: true,
+            ]
+        )
+
+        XCTAssertEqual(manager.totalLimitBytes(), 1_000)
+        XCTAssertFalse(manager.isBucketEnabled(.sounds))
+        XCTAssertFalse(manager.isBucketEnabled(.streaming))
+        XCTAssertFalse(manager.sounds.enabled)
+        XCTAssertEqual(manager.sounds.maxBytes(), 0)
+        XCTAssertEqual(manager.sounds.entryCount(), 0)
+        XCTAssertEqual(manager.bucketLimitBytes(.streaming), 0)
+        // Active weights: textures 0.30 + meshes 0.20 + gltf 0.15 + downloads 0.07 = 0.72 -> 300/0.72 = 417
+        XCTAssertEqual(manager.bucketLimitBytes(.textures), 417)
+        XCTAssertEqual(manager.textures.maxBytes(), 417)
+        XCTAssertTrue(manager.textures.enabled)
+        XCTAssertEqual(manager.textures.entryCount(), 1)
+    }
+
+    func testStreamingCacheControllerReconfigureResizesInPlaceAndPreservesMinimums() {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-stream-inplace-\(UUID().uuidString)")
+        let altDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-stream-alt-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+            try? FileManager.default.removeItem(at: altDir)
+        }
+
+        let mib: Int64 = 1024 * 1024
+        let controller = StreamingCacheController(
+            rootDir: tempDir,
+            streamingLimitBytes: 4 * mib,
+            downloadsLimitBytes: 6 * mib,
+            streamingEnabled: true,
+            downloadsEnabled: true
+        )
+
+        guard let initialStream = controller.streamingCache,
+              let initialHttp = controller.downloadsHttpCache,
+              let initialImage = controller.downloadsImageCache
+        else {
+            XCTFail("Expected all three streaming/download caches to be initialized above 1 MiB")
+            return
+        }
+
+        let payload = Data(repeating: 0x7E, count: 1024)
+        initialStream.putImmediate(key: "seg-1", data: payload)
+        initialHttp.putImmediate(key: "http-1", data: payload)
+        initialImage.putImmediate(key: "img-1", data: payload)
+
+        // Resize with unchanged rootDir and limits >= 1 MiB: stores must be resized in place.
+        controller.reconfigure(
+            newRootDir: tempDir,
+            newStreamingLimitBytes: 8 * mib,
+            newDownloadsLimitBytes: 9 * mib,
+            newStreamingEnabled: true,
+            newDownloadsEnabled: true
+        )
+
+        XCTAssertTrue(controller.streamingCache === initialStream)
+        XCTAssertTrue(controller.downloadsHttpCache === initialHttp)
+        XCTAssertTrue(controller.downloadsImageCache === initialImage)
+        XCTAssertEqual(controller.streamingCache?.maxBytes(), 8 * mib)
+        XCTAssertEqual(controller.downloadsHttpCache?.maxBytes(), 3 * mib)
+        XCTAssertEqual(controller.downloadsImageCache?.maxBytes(), 3 * mib)
+        XCTAssertEqual(controller.streamingCache?.get(key: "seg-1"), payload)
+
+        // Dropping below the 1 MiB minimum or disabling clears the live store references.
+        controller.reconfigure(
+            newRootDir: tempDir,
+            newStreamingLimitBytes: 512 * 1024,
+            newDownloadsLimitBytes: 9 * mib,
+            newStreamingEnabled: true,
+            newDownloadsEnabled: false
+        )
+        XCTAssertNil(controller.streamingCache)
+        XCTAssertNil(controller.downloadsHttpCache)
+        XCTAssertNil(controller.downloadsImageCache)
+
+        // Switching rootDir creates new DiskByteCache instances under the new root.
+        controller.reconfigure(
+            newRootDir: altDir,
+            newStreamingLimitBytes: 4 * mib,
+            newDownloadsLimitBytes: 6 * mib,
+            newStreamingEnabled: true,
+            newDownloadsEnabled: true
+        )
+        XCTAssertNotNil(controller.streamingCache)
+        XCTAssertFalse(controller.streamingCache === initialStream)
+        XCTAssertEqual(
+            controller.streamingCache?.directory().path,
+            altDir.appendingPathComponent(StreamingCacheController.streamingDir).path
+        )
+    }
+
+    @MainActor
+    func testCacheOperationsRunOffMainThreadAndCoalescePreferences() async {
+        let gridKey = "agni"
+        let accountName = "cache-offmain-\(UUID().uuidString)"
+        let accountKey = CacheDirectory.accountKey(gridKey: gridKey, name: accountName)
+        let rootDir = CacheDirectory.rootURL(accountKey: accountKey)
+        defer {
+            try? FileManager.default.removeItem(at: rootDir)
+            UserDefaults.standard.removeObject(
+                forKey: CachePreferences.prefsKey(gridKey: gridKey, name: accountName)
+            )
+        }
+
+        let store = RenderingSettingsStore()
+        let recorded = RecordedCacheOperations()
+        let firstReconfigureEntered = DispatchSemaphore(value: 0)
+        let releaseFirstReconfigure = DispatchSemaphore(value: 0)
+
+        store.onCacheOperationExecuted = { op, isMainThread in
+            recorded.record(op: op, isMainThread: isMainThread)
+            if op == "reconfigure", recorded.consumeReconfigureGate() {
+                firstReconfigureEntered.signal()
+                _ = releaseFirstReconfigure.wait(timeout: .now() + 5)
+            }
+        }
+
+        store.loadCachePreferences(gridKey: gridKey, name: accountName)
+        await store.waitForPendingCacheOperations()
+        XCTAssertTrue(store.isCacheReady)
+        XCTAssertTrue(store.cacheReady)
+        XCTAssertNotNil(store.cacheOverview)
+
+        // Arm the gate so the first reconfigure holds the serial worker while
+        // five rapid preference mutations arrive and coalesce on @MainActor.
+        recorded.armReconfigureGate()
+        store.setCacheTotalLimitMb(512)
+        XCTAssertEqual(firstReconfigureEntered.wait(timeout: .now() + 5), .success)
+
+        store.setCacheTotalLimitMb(768)
+        store.setCacheTotalLimitMb(1024)
+        store.setCacheTotalLimitMb(1536)
+        store.setCacheBucketEnabled(.sounds, enabled: false)
+        store.setCacheTotalLimitMb(2048)
+
+        releaseFirstReconfigure.signal()
+        await store.waitForPendingCacheOperations()
+
+        // Final preferences and on-disk limits must converge on the latest burst state.
+        XCTAssertEqual(store.cachePreferences.totalLimitMb, 2048)
+        XCTAssertFalse(store.cachePreferences.isBucketEnabled(.sounds))
+        XCTAssertEqual(
+            store.cacheOverview?.totalLimitBytes,
+            Int64(2048) * AssetCacheManager.bytesPerMib
+        )
+        let soundsStats = store.cacheOverview?.buckets.first { $0.bucket == .sounds }
+        XCTAssertEqual(soundsStats?.enabled, false)
+        XCTAssertEqual(soundsStats?.limitBytes, 0)
+
+        let reconfigureCount = recorded.snapshot().filter { $0.op == "reconfigure" }.count
+        XCTAssertEqual(reconfigureCount, 2, "Expected 5 queued preference updates to coalesce into 1 trailing reconfigure")
+
+        store.clearCacheBucket(.textures)
+        store.clearAllCaches()
+        await store.waitForPendingCacheOperations()
+
+        let ops = recorded.snapshot()
+        let opNames = Set(ops.map(\.op))
+        XCTAssertTrue(opNames.contains("setup"))
+        XCTAssertTrue(opNames.contains("reconfigure"))
+        XCTAssertTrue(opNames.contains("clearBucket"))
+        XCTAssertTrue(opNames.contains("clearAll"))
+        for entry in ops {
+            XCTAssertFalse(
+                entry.isMainThread,
+                "Cache operation '\(entry.op)' unexpectedly executed on the main thread"
+            )
+        }
+    }
+
+    @MainActor
+    func testResetForLogoutCancelsInFlightCacheLoad() async {
+        let gridKey = "agni"
+        let accountName = "cache-logout-race-\(UUID().uuidString)"
+        let accountKey = CacheDirectory.accountKey(gridKey: gridKey, name: accountName)
+        let rootDir = CacheDirectory.rootURL(accountKey: accountKey)
+        defer {
+            try? FileManager.default.removeItem(at: rootDir)
+            UserDefaults.standard.removeObject(
+                forKey: CachePreferences.prefsKey(gridKey: gridKey, name: accountName)
+            )
+        }
+
+        let store = RenderingSettingsStore()
+        let setupEntered = DispatchSemaphore(value: 0)
+        let releaseSetup = DispatchSemaphore(value: 0)
+
+        store.onCacheOperationExecuted = { op, isMainThread in
+            XCTAssertFalse(isMainThread)
+            if op == "setup" {
+                setupEntered.signal()
+                _ = releaseSetup.wait(timeout: .now() + 5)
+            }
+        }
+
+        store.loadCachePreferences(gridKey: gridKey, name: accountName)
+        XCTAssertEqual(setupEntered.wait(timeout: .now() + 5), .success)
+        XCTAssertFalse(store.isCacheReady)
+
+        // Log out while the background cache setup is still running.
+        store.resetForLogout()
+        releaseSetup.signal()
+        await store.waitForPendingCacheOperations()
+
+        XCTAssertFalse(store.isCacheReady)
+        XCTAssertFalse(store.cacheReady)
+        XCTAssertNil(store.cacheOverview)
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreCacheDispatchBenchmark2000Files() async {
+        let gridKey = "agni"
+        let accountName = "cache-bench-2000-\(UUID().uuidString)"
+        let accountKey = CacheDirectory.accountKey(gridKey: gridKey, name: accountName)
+        let rootDir = CacheDirectory.rootURL(accountKey: accountKey)
+        defer {
+            try? FileManager.default.removeItem(at: rootDir)
+            UserDefaults.standard.removeObject(
+                forKey: CachePreferences.prefsKey(gridKey: gridKey, name: accountName)
+            )
+        }
+
+        // Seed 2,000 cached files across all five file-backed buckets (400 per bucket).
+        let seedManager = AssetCacheManager(rootDir: rootDir, totalLimitBytes: 512 * 1024 * 1024)
+        let payload = Data(repeating: 0x42, count: 64)
+        let fileBuckets: [(String, DiskByteCache)] = [
+            ("sound", seedManager.sounds),
+            ("tex", seedManager.textures),
+            ("mesh", seedManager.meshesAssets),
+            ("gltf", seedManager.gltfAssets),
+            ("dl", seedManager.downloads),
+        ]
+        for (prefix, cache) in fileBuckets {
+            for idx in 0 ..< 400 {
+                cache.putImmediate(key: "\(prefix)_\(idx)", data: payload)
+            }
+        }
+        XCTAssertEqual(seedManager.overview().buckets.reduce(0) { $0 + $1.entryCount }, 2_000)
+
+        let store = RenderingSettingsStore()
+
+        let loadStart = ProcessInfo.processInfo.systemUptime
+        store.loadCachePreferences(gridKey: gridKey, name: accountName)
+        let loadDispatchMs = (ProcessInfo.processInfo.systemUptime - loadStart) * 1000.0
+        XCTAssertLessThan(loadDispatchMs, 10.0, "loadCachePreferences @MainActor dispatch took \(loadDispatchMs) ms")
+
+        await store.waitForPendingCacheOperations()
+        XCTAssertTrue(store.isCacheReady)
+        XCTAssertEqual(store.cacheOverview?.buckets.reduce(0) { $0 + $1.entryCount }, 2_000)
+
+        var updatedPrefs = store.cachePreferences
+        updatedPrefs.totalLimitMb = 1024
+        let updateStart = ProcessInfo.processInfo.systemUptime
+        store.updateCachePreferences(updatedPrefs)
+        let updateDispatchMs = (ProcessInfo.processInfo.systemUptime - updateStart) * 1000.0
+        XCTAssertLessThan(updateDispatchMs, 10.0, "updateCachePreferences @MainActor dispatch took \(updateDispatchMs) ms")
+
+        let clearBucketStart = ProcessInfo.processInfo.systemUptime
+        store.clearCacheBucket(.textures)
+        let clearBucketDispatchMs = (ProcessInfo.processInfo.systemUptime - clearBucketStart) * 1000.0
+        XCTAssertLessThan(clearBucketDispatchMs, 10.0, "clearCacheBucket @MainActor dispatch took \(clearBucketDispatchMs) ms")
+
+        let clearAllStart = ProcessInfo.processInfo.systemUptime
+        store.clearAllCaches()
+        let clearAllDispatchMs = (ProcessInfo.processInfo.systemUptime - clearAllStart) * 1000.0
+        XCTAssertLessThan(clearAllDispatchMs, 10.0, "clearAllCaches @MainActor dispatch took \(clearAllDispatchMs) ms")
+
+        await store.waitForPendingCacheOperations()
+        XCTAssertEqual(store.cacheOverview?.totalBytesUsed, 0)
+        XCTAssertEqual(store.cacheOverview?.buckets.reduce(0) { $0 + $1.entryCount }, 0)
+    }
 }
