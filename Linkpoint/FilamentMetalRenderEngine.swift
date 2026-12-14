@@ -397,7 +397,7 @@
             _ = reclaimUnusedMaterials(activeHandles: activeHandles)
 
             // Execute beginFrame -> render -> endFrame.
-            let rendered = bridge.renderFrame(with: swapChain, timestampNs: timestampNs)
+            let rendered = bridge.renderFrame(withSwapChain: swapChain, timestampNs: timestampNs)
             if rendered {
                 totalFramesRendered += 1
                 recordRenderedFrameForFps(timestampNs: timestampNs)
