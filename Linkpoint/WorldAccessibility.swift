@@ -882,7 +882,7 @@ enum WorldVirtualNodeActivation {
         /// retire the swapchain without submitting background work.
         var onSurfaceDetached: (() -> Void)?
 
-        override class var layerClass: AnyClass {
+        override static var layerClass: AnyClass {
             CAMetalLayer.self
         }
 
