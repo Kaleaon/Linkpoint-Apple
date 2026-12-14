@@ -61,13 +61,15 @@ enum DockedWorldTool: Equatable, CaseIterable {
     case voiceMixer
     case rlvaAudit
     case lovenseControl
+    case avatarHealth
 
     var hostKind: DockedHostKind {
         switch self {
         case .quickPrefs, .cameraControls, .phototools, .eepEditor,
              .poser, .bodyShape, .buildStudio, .ao:
             return .dockedViewport
-        case .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl:
+        case .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl,
+             .avatarHealth:
             return .modalSheet
         }
     }
@@ -128,7 +130,8 @@ struct DockedViewportGeometry: Equatable {
         let top = max(0, DockedViewportPolicy.sanitised(topSafeInset))
         let bottom = max(
             max(0, DockedViewportPolicy.sanitised(bottomSafeInset)),
-            max(0, DockedViewportPolicy.sanitised(keyboardHeight)))
+            max(0, DockedViewportPolicy.sanitised(keyboardHeight))
+        )
         return max(0, window - top - bottom)
     }
 }
@@ -178,10 +181,12 @@ enum DockedViewportPolicy {
         }
         let expanded = min(
             available,
-            max(minimumExpandedHeight, available * expandedFraction))
+            max(minimumExpandedHeight, available * expandedFraction)
+        )
         let compact = min(
             expanded,
-            max(minimumCompactHeight, available * compactFraction))
+            max(minimumCompactHeight, available * compactFraction)
+        )
         switch detent {
         case .peek: return min(safePeek, compact)
         case .compact: return compact
@@ -274,18 +279,21 @@ struct DockedViewportHostPlan: Equatable {
             tool: tool,
             detent: detent,
             height: DockedViewportPolicy.height(
-                for: detent, geometry: geometry, peekHeight: peekHeight),
+                for: detent, geometry: geometry, peekHeight: peekHeight
+            ),
             handleTouchHeight: DockedViewportPolicy.minimumTouchTarget,
             indicatorDotCount: DockedViewportPolicy.indicatorDotCount,
             presentsScrim: tool.presentsScrim,
             viewportRemainsInteractive: docked,
             chevronPointsUp: DockedViewportPolicy.chevronPointsUp(detent: detent),
             accessibilityLabel: "Docked panel",
-            accessibilityValue: "\(detent)")
+            accessibilityValue: "\(detent)"
+        )
     }
 }
 
 // MARK: - Cycle 573: AO docked-viewport convergence
+
 // Verify pass over cycle 572 (AO .dockedViewport, no scrim,
 // detents, velocity snap, safe-area/keyboard geometry, 44pt
 // touch target, VoiceOver label/value) found three gaps in
@@ -393,13 +401,15 @@ extension DockedViewportPolicy {
                     outcome: .dismissTool, resultingDetent: nil,
                     focusReturn: dismissFocus,
                     voiceOverAnnouncement: nil,
-                    previewRemainsLive: false, toolRemainsOpen: false)
+                    previewRemainsLive: false, toolRemainsOpen: false
+                )
             case .swipeDown, .chevronTap:
                 return DockedCollapsePlan(
                     outcome: .noChange, resultingDetent: detent,
                     focusReturn: .dockHandle,
                     voiceOverAnnouncement: nil,
-                    previewRemainsLive: false, toolRemainsOpen: true)
+                    previewRemainsLive: false, toolRemainsOpen: true
+                )
             }
         }
         if trigger == .closeButton || detent == .peek {
@@ -407,12 +417,132 @@ extension DockedViewportPolicy {
                 outcome: .dismissTool, resultingDetent: nil,
                 focusReturn: dismissFocus,
                 voiceOverAnnouncement: "Panel closed",
-                previewRemainsLive: false, toolRemainsOpen: false)
+                previewRemainsLive: false, toolRemainsOpen: false
+            )
         }
         return DockedCollapsePlan(
             outcome: .collapseToPeek, resultingDetent: .peek,
             focusReturn: .dockHandle,
             voiceOverAnnouncement: "Docked panel, peek",
-            previewRemainsLive: true, toolRemainsOpen: true)
+            previewRemainsLive: true, toolRemainsOpen: true
+        )
+    }
+}
+
+// MARK: - Cycle 582: modal-only overlay gating
+
+//
+// Android PR #645 (merge 906752ac, head f96e0097):
+// anyOverlayOpen gates a tool only when its presentation
+// is MODAL_SHEET and no longer includes the expanded
+// Camera Controls dock, so hardware keyboard and gamepad
+// locomotion stay live while a non-modal docked panel is
+// open. Every modal/blocking surface still gates.
+// iOS already had the classification (cycles 569/572/573)
+// and the WorldInput overlayOpen gate; the missing piece
+// was the surface -> overlayOpen resolver, plus the
+// avatarHealth modal tool Android lists and iOS lacked.
+//
+// iOS parameters: single window, touch joystick beside
+// hardware input, viewport focus defaults false until a
+// surface tap affirmatively gains it, a focused text
+// field suppresses every world binding, and the gamepad
+// bypasses only the viewport-focus gate. Safe areas and
+// the software keyboard stay shell-owned geometry (569).
+// Defects not copied: Android source-grep contract
+// tests, and counting Camera Controls twice (tool case
+// plus a separate expanded flag) in the gate.
+
+/// Modal/blocking surfaces that gate world input even
+/// with no tool open — Android's thirteen retained
+/// anyOverlayOpen terms, verbatim in meaning.
+struct ModalOverlaySurfaces: Equatable {
+    var selectedPick = false
+    var sharedMediaTarget = false
+    var hudMenuOpen = false
+    var hudEditLayoutMode = false
+    var chatMiniFeedExpanded = false
+    var snapshotPreviewShown = false
+    var capturing360 = false
+    var pendingTeleportPrompt = false
+    var pendingChatCommandPrompt = false
+    var groupInspectorShown = false
+    var parcelInspectorShown = false
+    var activeTeleport = false
+    var activeError = false
+
+    var anyBlocking: Bool {
+        selectedPick || sharedMediaTarget || hudMenuOpen
+            || hudEditLayoutMode || chatMiniFeedExpanded
+            || snapshotPreviewShown || capturing360
+            || pendingTeleportPrompt || pendingChatCommandPrompt
+            || groupInspectorShown || parcelInspectorShown
+            || activeTeleport || activeError
+    }
+}
+
+/// What the shell may feed the world this frame.
+struct DockedHardwareInputPlan: Equatable {
+    var overlayOpen: Bool
+    var keyboardLocomotionAllowed: Bool
+    var gamepadLocomotionAllowed: Bool
+    var touchJoystickAllowed: Bool
+    /// Tab/Shift-Tab/Enter/Space/Escape/arrows belong to
+    /// the focused panel, not the world.
+    var navigationKeysPassThrough: Bool
+}
+
+extension DockedViewportPolicy {
+    /// The overlayOpen value for WorldInput: modal tools
+    /// and blocking surfaces only. A docked tool — Camera
+    /// Controls included, however it is expanded — never
+    /// gates by itself.
+    static func overlayOpen(
+        activeTool: DockedWorldTool?,
+        cameraControlsExpanded: Bool,
+        surfaces: ModalOverlaySurfaces = ModalOverlaySurfaces()
+    ) -> Bool {
+        _ = cameraControlsExpanded // non-modal dock (645)
+        return activeTool?.hostKind == .modalSheet
+            || surfaces.anyBlocking
+    }
+
+    static func hardwareInputPlan(
+        worldActive: Bool,
+        viewportFocused: Bool,
+        textInputFocused: Bool,
+        activeTool: DockedWorldTool?,
+        cameraControlsExpanded: Bool,
+        surfaces: ModalOverlaySurfaces = ModalOverlaySurfaces()
+    ) -> DockedHardwareInputPlan {
+        let overlay = overlayOpen(
+            activeTool: activeTool,
+            cameraControlsExpanded: cameraControlsExpanded,
+            surfaces: surfaces
+        )
+        let shared = worldActive && !overlay && !textInputFocused
+        let keyboard = shared && viewportFocused
+        return DockedHardwareInputPlan(
+            overlayOpen: overlay,
+            keyboardLocomotionAllowed: keyboard,
+            gamepadLocomotionAllowed: shared,
+            touchJoystickAllowed: shared,
+            navigationKeysPassThrough: !keyboard
+        )
+    }
+
+    /// Held axes clear exactly on the gate transitions
+    /// WorldInput already enforces: overlay opening,
+    /// viewport focus lost, text field gaining focus.
+    /// Opening or closing a docked panel alone clears
+    /// nothing.
+    static func shouldClearHeldAxes(
+        previousOverlayOpen: Bool, overlayOpen: Bool,
+        previousViewportFocused: Bool, viewportFocused: Bool,
+        previousTextInputFocused: Bool, textInputFocused: Bool
+    ) -> Bool {
+        (!previousOverlayOpen && overlayOpen)
+            || (previousViewportFocused && !viewportFocused)
+            || (!previousTextInputFocused && textInputFocused)
     }
 }

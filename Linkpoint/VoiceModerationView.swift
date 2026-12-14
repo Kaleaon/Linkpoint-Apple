@@ -90,6 +90,7 @@ struct VoiceModerationView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                     }
                 }
             }
@@ -99,9 +100,7 @@ struct VoiceModerationView: View {
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                 if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
-                    Text(failure)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                    AccessibleStatusBanner(failure, role: .error, font: .footnote)
                 }
                 HStack(spacing: 12) {
                     if voiceStore.voiceSessionState.isActive {
@@ -131,8 +130,8 @@ struct VoiceModerationView: View {
                     .linkpointFont(16, weight: .medium)
                     .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
+                        voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18),
+                        in: RoundedRectangle(cornerRadius: 10)
                     )
                     .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
                     .accessibleHoldOrToggleAction(
@@ -195,7 +194,6 @@ struct VoiceModerationView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
         .navigationTitle(L10n.Shell.Connected.voiceModeration.key)
         .toolbar {
             if !embeddedInNavigationStack {
