@@ -116,13 +116,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     private(set) var cacheOverview: CacheOverview?
     private(set) var cachePreferences: CachePreferences = .default
+    private(set) var isCacheReady: Bool = false
     @ObservationIgnored private var cacheManager: AssetCacheManager?
     @ObservationIgnored private var streamingCacheController: StreamingCacheController?
+    @ObservationIgnored private var cacheSessionGeneration: UInt64 = 0
     @ObservationIgnored private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
+    @ObservationIgnored private let cacheOperationsCoordinator = CacheOperationsCoordinator()
+    @ObservationIgnored var onCacheOperationExecuted: (@Sendable (String, Bool) -> Void)?
     private(set) var backgroundCacheEngine: BackgroundAssetCacheEngine?
     @ObservationIgnored let predictivePreloader = PredictiveTexturePreloader()
 
-    var cacheReady: Bool { cacheManager != nil }
+    var cacheReady: Bool { isCacheReady }
 
     // MARK: - Motion Interpolation (U-68) via Typed Capability Gateway
 
@@ -211,7 +215,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Provider reading the single authoritative `AutoPilotState` owned by
     /// `NavigationCoordinator`.
     @ObservationIgnored var autoPilotStateProvider: (() -> AutoPilotState)?
-    var movementWireState = MovementWireState.pendingBaseGapB346_1
+    var movementWireState: MovementWireState = .ready
     private(set) var lastDispatchedMovement: MovementControlState?
     var movementControlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     private(set) var movementJoystickResetEpoch: Int = 0
@@ -282,6 +286,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
     @ObservationIgnored var onApplyQuickCameraPreset: ((QuickCameraPreset) -> Bool)?
     @ObservationIgnored var onSetCoreHoverHeight: ((Float) -> Void)?
+    @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?
     @ObservationIgnored let hoverSyncCoordinator: HoverSyncCoordinator
 
     init(
@@ -339,7 +344,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func bindSession(gridKey: String, name: String) {
         hasActiveSession = true
-        movementWireState = (onDispatchCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
+        movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
@@ -595,6 +600,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Streaming Cache
 
+    private final class StreamingControllerBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: StreamingCacheController?
+
+        var controller: StreamingCacheController? {
+            get { lock.withLock { storage } }
+            set { lock.withLock { storage = newValue } }
+        }
+    }
+
+    private struct CacheInitializationResult: Sendable {
+        let manager: AssetCacheManager
+        let controller: StreamingCacheController
+        let overview: CacheOverview
+    }
+
+    func waitForPendingCacheOperations() async {
+        await cacheOperationsCoordinator.waitUntilIdle()
+    }
+
     func ensureDownloadsCache(gridKey: String, name: String) -> DiskByteCache {
         if let manager = cacheManager,
            let account = cacheAccount,
@@ -627,41 +652,75 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let prefs = CachePreferences.load(gridKey: gridKey, name: name)
         cacheAccount = (gridKey: gridKey, name: name)
         cachePreferences = prefs
+        cacheSessionGeneration &+= 1
+        let expectedGeneration = cacheSessionGeneration
+        cacheOperationsCoordinator.cancelPending()
+        cacheOverviewCoordinator.reset()
+        cacheManager = nil
+        streamingCacheController = nil
+        isCacheReady = false
+        cacheOverview = nil
+
         let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
-        let root = CacheDirectory.rootURL(accountKey: key)
-        var controller: StreamingCacheController?
-        let initialBucketEnabled = Dictionary(
-            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
-        )
-        let manager = AssetCacheManager(
-            rootDir: root,
-            totalLimitBytes: prefs.isEnabled
-                ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
-                : 0,
-            bucketEnabled: initialBucketEnabled,
-            externalBytesProvider: { bucket in
-                guard bucket == .streaming else { return 0 }
-                return controller?.streamingBytesUsed() ?? 0
+        let hook = onCacheOperationExecuted
+        cacheOperationsCoordinator.enqueue(
+            operation: {
+                hook?("setup", Thread.isMainThread)
+                let root = CacheDirectory.rootURL(accountKey: key)
+                let controllerBox = StreamingControllerBox()
+                let initialBucketEnabled = Dictionary(
+                    uniqueKeysWithValues: CacheBucket.allCases.map { ($0, prefs.isBucketEnabled($0)) }
+                )
+                let manager = AssetCacheManager(
+                    rootDir: root,
+                    totalLimitBytes: prefs.isEnabled
+                        ? Int64(prefs.totalLimitMb) * AssetCacheManager.bytesPerMib
+                        : 0,
+                    bucketEnabled: initialBucketEnabled,
+                    externalBytesProvider: { bucket in
+                        guard bucket == .streaming else { return 0 }
+                        return controllerBox.controller?.streamingBytesUsed() ?? 0
+                    },
+                    externalEntryCountProvider: { bucket in
+                        guard bucket == .streaming else { return 0 }
+                        return controllerBox.controller?.streamingCache?.entryCount() ?? 0
+                    },
+                    externalClearer: { bucket in
+                        guard bucket == .streaming else { return }
+                        controllerBox.controller?.clearStreamingCache()
+                    }
+                )
+                let controller = StreamingCacheController(
+                    rootDir: root,
+                    streamingLimitBytes: manager.bucketLimitBytes(.streaming),
+                    downloadsLimitBytes: manager.bucketLimitBytes(.downloads),
+                    streamingEnabled: prefs.isEnabled && prefs.isBucketEnabled(.streaming),
+                    downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads)
+                )
+                controllerBox.controller = controller
+                let initialOverview = manager.overview()
+                return CacheInitializationResult(
+                    manager: manager,
+                    controller: controller,
+                    overview: initialOverview
+                )
             },
-            externalEntryCountProvider: { bucket in
-                guard bucket == .streaming else { return 0 }
-                return controller?.streamingCache?.entryCount() ?? 0
-            },
-            externalClearer: { bucket in
-                guard bucket == .streaming else { return }
-                controller?.clearStreamingCache()
+            onComplete: { [weak self] result in
+                guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
+                self.streamingCacheController = result.controller
+                self.cacheManager = result.manager
+                self.isCacheReady = true
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    result.overview,
+                    from: result.manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+                if self.cachePreferences != prefs {
+                    self.enqueueCacheReconfigure(self.cachePreferences)
+                }
             }
         )
-        controller = StreamingCacheController(
-            rootDir: root,
-            streamingLimitBytes: manager.bucketLimitBytes(.streaming),
-            downloadsLimitBytes: manager.bucketLimitBytes(.downloads),
-            streamingEnabled: prefs.isEnabled && prefs.isBucketEnabled(.streaming),
-            downloadsEnabled: prefs.isEnabled && prefs.isBucketEnabled(.downloads)
-        )
-        streamingCacheController = controller
-        cacheManager = manager
-        refreshCacheOverview()
     }
 
     func refreshCacheOverview() {
@@ -678,21 +737,48 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         if let account = cacheAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
         }
+        guard cacheManager != nil else { return }
+        enqueueCacheReconfigure(clamped)
+    }
+
+    private func enqueueCacheReconfigure(_ clamped: CachePreferences) {
         guard let manager = cacheManager else { return }
-        manager.setTotalLimitBytes(clamped.isEnabled
+        let controller = streamingCacheController
+        let expectedGeneration = cacheSessionGeneration
+        let totalBytes = clamped.isEnabled
             ? Int64(clamped.totalLimitMb) * AssetCacheManager.bytesPerMib
-            : 0)
-        for bucket in CacheBucket.allCases {
-            manager.setBucketEnabled(bucket, enabled: clamped.isBucketEnabled(bucket))
-        }
-        streamingCacheController?.reconfigure(
-            newRootDir: manager.rootDirectory(),
-            newStreamingLimitBytes: manager.bucketLimitBytes(.streaming),
-            newDownloadsLimitBytes: manager.bucketLimitBytes(.downloads),
-            newStreamingEnabled: clamped.isEnabled && clamped.isBucketEnabled(.streaming),
-            newDownloadsEnabled: clamped.isEnabled && clamped.isBucketEnabled(.downloads)
+            : 0
+        let bucketEnabled = Dictionary(
+            uniqueKeysWithValues: CacheBucket.allCases.map { ($0, clamped.isBucketEnabled($0)) }
         )
-        refreshCacheOverview()
+        let streamingEnabled = clamped.isEnabled && clamped.isBucketEnabled(.streaming)
+        let downloadsEnabled = clamped.isEnabled && clamped.isBucketEnabled(.downloads)
+        let hook = onCacheOperationExecuted
+
+        cacheOperationsCoordinator.enqueue(
+            coalesceKey: "reconfigure",
+            operation: {
+                hook?("reconfigure", Thread.isMainThread)
+                manager.applyPreferences(totalLimitBytes: totalBytes, bucketEnabled: bucketEnabled)
+                controller?.reconfigure(
+                    newRootDir: manager.rootDirectory(),
+                    newStreamingLimitBytes: manager.bucketLimitBytes(.streaming),
+                    newDownloadsLimitBytes: manager.bucketLimitBytes(.downloads),
+                    newStreamingEnabled: streamingEnabled,
+                    newDownloadsEnabled: downloadsEnabled
+                )
+                return manager.overview()
+            },
+            onComplete: { [weak self] overview in
+                guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
+        )
     }
 
     func setCacheTotalLimitMb(_ limitMb: Int) {
@@ -718,13 +804,47 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func clearCacheBucket(_ bucket: CacheBucket) {
-        cacheManager?.clearBucket(bucket)
-        refreshCacheOverview()
+        guard let manager = cacheManager else { return }
+        let expectedGeneration = cacheSessionGeneration
+        let hook = onCacheOperationExecuted
+        cacheOperationsCoordinator.enqueue(
+            operation: {
+                hook?("clearBucket", Thread.isMainThread)
+                manager.clearBucket(bucket)
+                return manager.overview()
+            },
+            onComplete: { [weak self] overview in
+                guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
+        )
     }
 
     func clearAllCaches() {
-        cacheManager?.clearAll()
-        refreshCacheOverview()
+        guard let manager = cacheManager else { return }
+        let expectedGeneration = cacheSessionGeneration
+        let hook = onCacheOperationExecuted
+        cacheOperationsCoordinator.enqueue(
+            operation: {
+                hook?("clearAll", Thread.isMainThread)
+                manager.clearAll()
+                return manager.overview()
+            },
+            onComplete: { [weak self] overview in
+                guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
+                self.cacheOverviewCoordinator.publishPrecomputed(
+                    overview,
+                    from: manager,
+                    isCurrentManager: { [weak self] candidate in self?.cacheManager === candidate },
+                    apply: { [weak self] value in self?.cacheOverview = value }
+                )
+            }
+        )
     }
 
     // MARK: - Appearance (Layout Packs + Theme)
@@ -1252,9 +1372,15 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
         if let dispatch = onDispatchCoreMovement {
             movementWireState = dispatch(state) ? .ready : .pendingBaseGapB346_1
-        } else if hasActiveSession, let dispatch = onDispatchMovement {
-            dispatch(state)
-            movementWireState = .ready
+        } else if hasActiveSession {
+            if let sendMovement = onSetCoreMovement, sendMovement(state) {
+                movementWireState = .ready
+            } else if let dispatchMovement = onDispatchMovement {
+                dispatchMovement(state)
+                movementWireState = .ready
+            } else {
+                movementWireState = .pendingBaseGapB346_1
+            }
         } else {
             movementWireState = .pendingBaseGapB346_1
         }
@@ -1562,9 +1688,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         #endif
         sceneStore.clear()
         sceneDiagnostics = nil
+        cacheSessionGeneration &+= 1
+        cacheOperationsCoordinator.cancelPending()
         cacheAccount = nil
         cacheManager = nil
         streamingCacheController = nil
+        isCacheReady = false
         cacheOverviewCoordinator.reset()
         cacheOverview = nil
         backgroundCacheEngine?.stop()

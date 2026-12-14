@@ -100,12 +100,6 @@ struct TransportDeclaration: Equatable, Sendable {
     var name: String
     var kind: TransportKind
     var target: TransportTarget
-
-    init(name: String, kind: TransportKind, target: TransportTarget) {
-        self.name = name
-        self.kind = kind
-        self.target = target
-    }
 }
 
 enum AisTransportOutcome: Equatable, Sendable {
@@ -137,7 +131,8 @@ enum ProductionTransportBoundaryPolicy {
         for declaration: TransportDeclaration
     ) -> TransportBoundaryDecision {
         let name = declaration.name.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if name.isEmpty {
             return .forbidden(reason: "transport name is empty")
         }
@@ -147,12 +142,14 @@ enum ProductionTransportBoundaryPolicy {
                 return .forbidden(
                     reason: "\(name): test/legacy transport "
                         + "\(declaration.kind.rawValue) must not "
-                        + "compile into the app target")
+                        + "compile into the app target"
+                )
             }
             if hasHonestDoubleName(name) {
                 return .forbidden(
                     reason: "\(name): production transport "
-                        + "carries a test-double name")
+                        + "carries a test-double name"
+                )
             }
             return .allowed
         case .tests:
@@ -161,7 +158,8 @@ enum ProductionTransportBoundaryPolicy {
                 return .forbidden(
                     reason: "\(name): test double must carry "
                         + "an honest Fake/Mock/Stub name, not "
-                        + "a live-stack name")
+                        + "a live-stack name"
+                )
             }
             return .allowed
         }
@@ -190,7 +188,8 @@ enum ProductionTransportBoundaryPolicy {
             found.append(
                 "app target declares \(appStacks.count) HTTP "
                     + "stacks (\(names)); exactly one production "
-                    + "stack is allowed")
+                    + "stack is allowed"
+            )
         }
         return found.sorted()
     }
@@ -217,12 +216,13 @@ enum ProductionTransportBoundaryPolicy {
         if status == 405 || status == 501 {
             return .capabilityUnavailable(status: status)
         }
-        if (200...299).contains(status) {
+        if (200 ... 299).contains(status) {
             return .success(status: status)
         }
         return .httpError(
             status: status,
-            retryAfterSeconds: retryAfterSeconds(headers: headers))
+            retryAfterSeconds: retryAfterSeconds(headers: headers)
+        )
     }
 
     /// Delta-seconds Retry-After only, case-insensitive
@@ -237,7 +237,8 @@ enum ProductionTransportBoundaryPolicy {
         }?.value
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard let seconds = Int(trimmed), seconds >= 0 else {
             return nil
         }

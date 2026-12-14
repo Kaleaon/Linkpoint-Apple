@@ -1,10 +1,10 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 35566b2..5eee79b 100644
+index 86e1295..83ebe82 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -652,6 +652,16 @@ class ViewerSession(
-     /** Dedicated mutex serializing all Current Outfit Folder link additions, removals, and full syncs. */
-     private val cofMutex = Mutex()
+@@ -663,6 +663,16 @@ class ViewerSession(
+ 
+     private val inFlightOnDemandTextures = SynchronizedMap<Uuid, Job>()
  
 +    private val _ownAvatarSitStatus = MutableStateFlow(OwnAvatarSitStatus())
 +    /** Simulator-confirmed own-avatar seated / ground-sitting status stream. */
@@ -19,7 +19,7 @@ index 35566b2..5eee79b 100644
      /** The macro engine's view of this session's action surface (D59.8). */
      private val macroActions = object : MacroActions {
          override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
-@@ -781,6 +791,7 @@ class ViewerSession(
+@@ -795,6 +805,7 @@ class ViewerSession(
          for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
              createItemWaiters.remove(txId)?.cancel()
          }
@@ -27,7 +27,7 @@ index 35566b2..5eee79b 100644
          _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
          _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
          try {
-@@ -1053,6 +1064,7 @@ class ViewerSession(
+@@ -1067,6 +1078,7 @@ class ViewerSession(
          // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
          previousJobs.forEach { it.cancel() }
          scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
@@ -35,7 +35,7 @@ index 35566b2..5eee79b 100644
          _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
  
          if (initialPosition != null) {
-@@ -2980,11 +2992,13 @@ class ViewerSession(
+@@ -3021,11 +3033,13 @@ class ViewerSession(
          val signaled = m.animations.mapIndexed { i, ref ->
              AoSignaled(ref.animId, ref.sequenceId, m.sourceObjects.getOrNull(i))
          }
@@ -49,16 +49,16 @@ index 35566b2..5eee79b 100644
      }
  
      /**
-@@ -5933,6 +5947,8 @@ class ViewerSession(
-         centralBake.onDisconnected()
-         ownAppearance.onDisconnected()
-         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
+@@ -6017,6 +6031,8 @@ class ViewerSession(
+         objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
+         recordingConsentFlag = true; lastMotionTickMs = 0L
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
 +        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
 +        rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -5954,45 +5970,66 @@ class ViewerSession(
+@@ -6038,26 +6054,35 @@ class ViewerSession(
      @Volatile private var controlFlags = 0L
      /** The keyboard's share of [controlFlags] (setMovement); the controller's share is [controllerControlFlags]. */
      @Volatile private var keyboardControlFlags = 0L
@@ -100,47 +100,16 @@ index 35566b2..5eee79b 100644
          controlFlags = f
      }
  
-     /**
--     * Walk the avatar. [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
--     * rise or -1 to descend when flying, and [yaw] is the heading in radians (0 faces +X, east).
--     * The keyboard flags are also fed to the game-control engine, so keyboard
--     * movement is mirrored into outgoing GameControlData exactly as the
--     * viewer's setExternalInput does (U-55) — a keyboard-only user still
--     * produces meaningful ModeAxes for scripts.
--     */
--    fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
-+     * Walk, strafe, turn, fly, or autopilot-steer the avatar (B346-1 / B346-4).
-+     * [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
-+     * rise or -1 to descend when flying, [yaw] is the heading in radians (0 faces +X, east),
-+     * [turn] is 1 for left (CCW) or -1 for right (CW), [mouselook] sets MOUSELOOK,
-+     * and [fromAutoPilot] distinguishes autopilot steering from manual resident input.
-+     * Uses the trunk run rule `(fast || alwaysRun) && (forward != 0 || strafe != 0)`.
-+     */
-+    fun setMovement(
-+        forward: Int,
-+        strafe: Int,
-+        up: Int = 0,
-+        yaw: Float = bodyYaw,
-+        fly: Boolean = false,
-+        fast: Boolean = true,
-+        turn: Int = 0,
-+        mouselook: Boolean = false,
-+        fromAutoPilot: Boolean = false,
-+    ) {
-         var f = 0L
-         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
-         if (strafe > 0) f = f or AgentControl.LEFT_POS else if (strafe < 0) f = f or AgentControl.LEFT_NEG
-         if (up > 0) f = f or AgentControl.UP_POS else if (up < 0) f = f or AgentControl.UP_NEG
-+        if (turn > 0) f = f or AgentControl.TURN_LEFT else if (turn < 0) f = f or AgentControl.TURN_RIGHT
+@@ -6108,7 +6133,7 @@ class ViewerSession(
          if (fly) f = f or AgentControl.FLY
-+        if (mouselook) f = f or AgentControl.MOUSELOOK
+         if (mouselook) f = f or AgentControl.MOUSELOOK
          keyboardControlFlags = f
--        keyboardRunning = fast && forward != 0
+-        keyboardRunning = fast && (forward != 0 || strafe != 0)
 +        keyboardRunning = (fast || alwaysRun) && (forward != 0 || strafe != 0)
          gameControl.feedKeyboard(f, keyboardRunning)
          recomputeControlFlags()
          bodyYaw = yaw
-@@ -6818,6 +6855,113 @@ class ViewerSession(
+@@ -7106,6 +7131,113 @@ class ViewerSession(
          circuit?.send(Messages.agentRequestSit(agentId, sessionId, targetId, o.getOrElse(0) { 0f }, o.getOrElse(1) { 0f }, o.getOrElse(2) { 0f }))
      }
  
@@ -254,7 +223,7 @@ index 35566b2..5eee79b 100644
      /**
       * Sends a GameControlData when one is due (U-55): only when connected,
       * only when the region gate ([gameControlEnabled]) is open — the gate
-@@ -6850,6 +6994,7 @@ class ViewerSession(
+@@ -7138,6 +7270,7 @@ class ViewerSession(
  
      /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
      private fun followOwnAvatar() {
@@ -262,7 +231,7 @@ index 35566b2..5eee79b 100644
          val me = scene.findByFullId(agentId)?.takeIf { it.parentId == 0L } ?: return
          val p = _region.value?.position
          val x = me.position.x; val y = me.position.y; val z = me.position.z
-@@ -6857,6 +7002,23 @@ class ViewerSession(
+@@ -7145,6 +7278,23 @@ class ViewerSession(
          _region.update { it?.copy(position = floatArrayOf(x, y, z)) }
      }
  
@@ -287,7 +256,7 @@ index 35566b2..5eee79b 100644
          while (currentCoroutineContext().isActive) {
              followOwnAvatar()
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index e0ae6c3..a1459a4 100644
+index cb84b0e..b484321 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 @@ -100,7 +100,14 @@ data class RegionInfo(
@@ -335,10 +304,10 @@ index fb9322c..378b32c 100644
          // Send failure is ignored here; the resend logic covers reliable messages.
          socket.send(bytes)
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 79f8d82..a4fbb1e 100644
+index 9926f41..629255b 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-@@ -550,6 +550,14 @@ object Messages {
+@@ -557,6 +557,14 @@ object Messages {
          return Outgoing(Msg.AgentRequestSit, w.toByteArray(), true)
      }
  

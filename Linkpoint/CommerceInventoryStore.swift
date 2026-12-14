@@ -70,6 +70,7 @@ final class CommerceInventoryStore {
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
     private(set) var inventorySnapshot = InventorySnapshot()
+    var currentInventoryFolderId: UUID?
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var inventoryFavouriteIds: Set<UUID> = []
     var unpackProgress: UnpackProgressState = .idle
@@ -81,6 +82,19 @@ final class CommerceInventoryStore {
     /// verbs needed for automated box unpacking (D342.1). Gates `Unpack Box`
     /// in `InventoryView` while keeping `Rez in World` available.
     let supportsQuickUnpack = false
+    /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
+    /// Gates notecard editing UI in `InventoryView` so unavailable edit flows
+    /// stay hidden.
+    var supportsNotecardEditing: Bool {
+        hasUpdateNotecardCapability
+    }
+
+    /// Gates Unpack Box UI in `InventoryView` alongside `supportsQuickUnpack`
+    /// so unavailable unpack flows stay hidden.
+    var supportsBoxUnpacking: Bool {
+        supportsQuickUnpack
+    }
+
     /// True when `SessionBridge` wires `onGiveInventoryItem` to `linkpoint-base`'s
     /// `ViewerSession.giveInventoryItem` verb (`ImprovedInstantMessage` dialog 4).
     /// Remains `false` on unwired stores so UI surfaces an honest capability notice.
@@ -307,8 +321,12 @@ final class CommerceInventoryStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onRequestBalanceRefresh: (() -> Void)?
+    @ObservationIgnored var onRequestObjectPayPrice: ((UUID) -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onPayResident: ((UUID, Int, String) -> Void)?
     @ObservationIgnored var onPayObject: ((UUID, Int, String) -> Void)?
+    @ObservationIgnored var onUploadNewFileAgentInventory: (
+        (String, String, String, String, UUID, Data, Int, Int) async throws -> UUID
+    )?
     @ObservationIgnored var onFetchInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCreateInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRenameInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
@@ -459,7 +477,13 @@ final class CommerceInventoryStore {
         if let ownerId {
             objectOwnerIds[objectId] = ownerId
         }
-        return .pendingCoreVerb
+        guard hasActiveSession else {
+            return .loadFailed(reason: "Not connected to Second Life.")
+        }
+        guard let handler = onRequestObjectPayPrice else {
+            return .loadFailed(reason: "Pay-price service unavailable.")
+        }
+        return handler(objectId)
     }
 
     func paymentOwnerName(for target: PaymentTarget) -> String? {
@@ -520,8 +544,38 @@ final class CommerceInventoryStore {
             payPrice: payPrice,
             usingCustomInput: usingCustomInput
         )
-        if case .valid = validation {
-            return .transferGated
+        if case .valid(let validatedAmount) = validation {
+            let sanitized = PaymentValidator.sanitizeDescription(description)
+            if isResident {
+                guard let payResident = onPayResident else {
+                    return .disconnected
+                }
+                payResident(target.targetId, validatedAmount, sanitized)
+            } else {
+                guard let payObject = onPayObject else {
+                    return .disconnected
+                }
+                let objectDescription = sanitized.isEmpty ? target.targetName : sanitized
+                payObject(target.targetId, validatedAmount, objectDescription)
+            }
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            let nextId = (paymentNotices.map(\.id).max() ?? 0) + 1
+            let notice = PaymentNotice(
+                id: nextId,
+                direction: .outgoing,
+                status: .sent,
+                targetId: target.targetId,
+                targetName: target.targetName,
+                isResident: isResident,
+                ownerName: ownerName,
+                amount: validatedAmount,
+                description: sanitized,
+                simulatorMessage: "",
+                balanceAfter: lindenBalance.map { max(0, $0 - validatedAmount) },
+                timestampMs: nowMs
+            )
+            paymentNotices.insert(notice, at: 0)
+            return .sent(notice: notice)
         }
         return .rejected(reason: validation)
     }
@@ -826,7 +880,7 @@ final class CommerceInventoryStore {
             }
             if rezElapsedMs >= timing.rezTimeoutMs { break }
             let stepMs = max(1, timing.rezPollIntervalMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             rezElapsedMs += stepMs
         }
 
@@ -857,7 +911,7 @@ final class CommerceInventoryStore {
             }
             if invElapsedMs >= timing.taskInventoryTimeoutMs { break }
             let stepMs = max(1, timing.taskInventoryPollIntervalMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             invElapsedMs += stepMs
         }
 
@@ -897,7 +951,7 @@ final class CommerceInventoryStore {
                 copiedCount += 1
             }
             if timing.copySpacingMs > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(timing.copySpacingMs) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(timing.copySpacingMs))
             }
         }
 
@@ -938,7 +992,7 @@ final class CommerceInventoryStore {
                 break
             }
             let stepMs = max(1, timing.verifyPollMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             verifyElapsedMs += stepMs
         }
 
@@ -1450,6 +1504,25 @@ final class CommerceInventoryStore {
         }
         guard !payload.isEmpty else {
             throw AssetUploadBridgeError.emptyPayload
+        }
+        if urlSession == nil, let uploader = onUploadNewFileAgentInventory {
+            guard hasActiveSession else {
+                throw AssetUploadBridgeError.noSession
+            }
+            guard let capUrlString = uploadCapabilityUrl, !capUrlString.isEmpty else {
+                throw AssetUploadBridgeError.noUploadCapability
+            }
+            let folder = targetFolderId ?? uploadFolderId(forTypeDefault: 0)
+            return try await uploader(
+                name,
+                description,
+                assetType,
+                inventoryType,
+                folder,
+                payload,
+                expectedUploadCost,
+                nextOwnerMask
+            )
         }
         let quote = try await requestNewFileAgentInventoryQuote(
             name: name,
@@ -2116,6 +2189,7 @@ final class CommerceInventoryStore {
         capabilities = [:]
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        currentInventoryFolderId = nil
         activeGestureIds = []
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)
