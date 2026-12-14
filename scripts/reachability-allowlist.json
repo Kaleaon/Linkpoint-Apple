@@ -105,6 +105,10 @@
       "owner_wave": "wave-3-animation-rendering",
       "dependency": "Filament Metal GPU vertex skinning palette upload"
     },
+    "Linkpoint/GyroCameraController.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "QuickPrefs gyro toggle/sensitivity, HUD recenter placement, live camera-rig delta dispatch and scenePhase hookup (cycle 561)"
+    },
     "Linkpoint/HeadTrackedSpatialAudioPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
       "dependency": "HRTFHQ and motion/system probes plus Settings toggle/chip/announcement wiring (cycle 556)"
