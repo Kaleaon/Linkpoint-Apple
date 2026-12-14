@@ -940,7 +940,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedNoticesPanelHost().linkpointScreenSurface())
             },
             "mute_list": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(MuteAndBlacklistView(initialTab: .muted).linkpointScreenSurface())
             },
             "inventory": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(InventoryView().linkpointScreenSurface())
@@ -976,7 +976,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedAreaSearchPanelHost().linkpointScreenSurface())
             },
             "blacklist": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(MuteAndBlacklistView(initialTab: .blacklist).linkpointScreenSurface())
             },
             "animation_override": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedClientAoPanelHost().linkpointScreenSurface())
@@ -1072,6 +1072,9 @@ private enum SessionToolSheet: String, Identifiable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case objects
+    case areaSearch
+    case blocked
 
     var id: String { rawValue }
 }
@@ -1268,12 +1271,18 @@ struct SessionShellHost: View {
             presentedSheet = .tool(.assetUpload)
         case .controls:
             presentedSheet = .hub(.controls)
+        case .areaSearch:
+            presentedSheet = .tool(.areaSearch)
+        case .objects:
+            presentedSheet = .tool(.objects)
         case .parcel:
             presentedSheet = .tool(.parcelInfo)
         case .sound:
             presentedSheet = .tool(.soundSettings)
         case .contacts:
             presentedSheet = .tool(.contacts)
+        case .blocked:
+            presentedSheet = .tool(.blocked)
         case .calendar:
             presentedSheet = .tool(.calendarComposer)
         case .settings:
@@ -1403,6 +1412,12 @@ struct SessionShellHost: View {
             ContactsView()
         case .parcelInfo:
             ParcelInfoView()
+        case .objects:
+            DockedObjectsPanelHost(showsDoneButton: true)
+        case .areaSearch:
+            DockedAreaSearchPanelHost(showsDoneButton: true)
+        case .blocked:
+            MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
         }
     }
 }

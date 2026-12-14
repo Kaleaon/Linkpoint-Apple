@@ -184,4 +184,28 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "ContentView.connectedShell(for:) must preserve SessionShellHost routing"
         )
     }
+
+    func testWorldToolsAndModerationPanelsMountDedicatedViews() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        XCTAssertTrue(
+            appSource.contains("MuteAndBlacklistView(initialTab: .muted)"),
+            "Docked mute_list panel must mount MuteAndBlacklistView(.muted)"
+        )
+        XCTAssertTrue(
+            appSource.contains("MuteAndBlacklistView(initialTab: .blacklist)"),
+            "Docked blacklist panel must mount MuteAndBlacklistView(.blacklist)"
+        )
+        XCTAssertTrue(
+            appSource.contains("case .areaSearch:\n            DockedAreaSearchPanelHost("),
+            "MoreScreen.areaSearch must mount DockedAreaSearchPanelHost"
+        )
+        XCTAssertTrue(
+            appSource.contains("case .objects:\n            DockedObjectsPanelHost("),
+            "MoreScreen.objects must mount DockedObjectsPanelHost"
+        )
+        XCTAssertTrue(
+            appSource.contains("case .blocked:\n            MuteAndBlacklistView("),
+            "MoreScreen.blocked must mount MuteAndBlacklistView"
+        )
+    }
 }

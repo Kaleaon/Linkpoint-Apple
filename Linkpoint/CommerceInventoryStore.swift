@@ -41,6 +41,13 @@ final class CommerceInventoryStore {
     /// Cleared on logout so a disconnected session never fakes a login cutoff.
     private(set) var sessionLoginEpochSec: Int64?
 
+    /// Runtime capability flags probed on `linkpoint_base` (Requirement 7).
+    private(set) var baseCapabilities: LinkpointBaseCapabilities = .none
+    /// Cached object metadata keyed by region local ID (Slice 1).
+    private(set) var objectPropertiesByLocalId: [Int64: WorldObjectMetadata] = [:]
+    /// Cached task inventory items keyed by region local ID (Slice 1).
+    private(set) var taskInventoryByLocalId: [Int64: [ShoppingTaskItem]] = [:]
+
     static let giveInventoryCapabilityNotice =
         "Giving inventory items requires the linkpoint-base giveInventoryItem verb (not yet available on iOS)."
     static let bodyShapeCapabilityNotice =
@@ -221,6 +228,19 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
+    // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
+    @ObservationIgnored var onRequestObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
+    @ObservationIgnored var onRequestTaskInventory: ((Int64) async -> [ShoppingTaskItem]?)?
+    @ObservationIgnored var onCopyTaskInventoryToFolder: ((Int64, UUID, [UUID]) async -> Bool)?
+    @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
+    @ObservationIgnored var onBuyObject: ((Int64, Int, Int, UUID?) async -> BuyObjectResult)?
+    @ObservationIgnored var onDeleteObject: ((Int64) async -> Bool)?
+    @ObservationIgnored var onCreateNotecard: ((UUID, String, String) async throws -> Void)?
+    @ObservationIgnored var onSaveNotecardText: ((InventoryItemInfo, String) async throws -> Void)?
+    @ObservationIgnored var onWearFolderOutfitItems: ((UUID) async -> Bool)?
+    @ObservationIgnored var onVerifyInventoryDelivery: ((UUID, Set<UUID>, Int) async -> Int)?
+    @ObservationIgnored var unpackRezPollAttempts: Int = 12
+    @ObservationIgnored var unpackRezPollDelayNs: UInt64 = 250_000_000
 
     // MARK: - Session Binding
 
@@ -526,25 +546,170 @@ final class CommerceInventoryStore {
         return try await handler(objectId, sides, nextState)
     }
 
+    /// Updates runtime capability flags probed on `linkpoint_base`.
+    func applyBaseCapabilities(_ capabilities: LinkpointBaseCapabilities) {
+        baseCapabilities = capabilities
+    }
+
+    /// Caches live object metadata from `linkpoint_base` object-properties traffic.
+    func applyObjectProperties(_ metadata: WorldObjectMetadata) {
+        objectPropertiesByLocalId[metadata.localId] = metadata
+    }
+
+    /// Caches live task-inventory items for an inspected in-world object.
+    func applyTaskInventory(localId: Int64, items: [ShoppingTaskItem]) {
+        taskInventoryByLocalId[localId] = items
+    }
+
+    /// Requests live object properties when `baseCapabilities.objectProperties` is available.
+    func inspectObject(localId: Int64) async -> WorldObjectMetadata? {
+        guard hasActiveSession, baseCapabilities.objectProperties, let handler = onRequestObjectProperties else {
+            return objectPropertiesByLocalId[localId]
+        }
+        if let fetched = await handler(localId) {
+            objectPropertiesByLocalId[localId] = fetched
+            return fetched
+        }
+        return objectPropertiesByLocalId[localId]
+    }
+
+    /// Requests task inventory for an inspected object when `baseCapabilities.taskInventory` is available.
+    func loadTaskInventory(localId: Int64) async -> [ShoppingTaskItem]? {
+        guard hasActiveSession, baseCapabilities.taskInventory, let handler = onRequestTaskInventory else {
+            return nil
+        }
+        if let items = await handler(localId) {
+            taskInventoryByLocalId[localId] = items
+            return items
+        }
+        return taskInventoryByLocalId[localId]
+    }
+
+    /// Copies selected task-inventory items into a destination inventory folder.
+    @discardableResult
+    func copyTaskInventory(localId: Int64, destinationFolderId: UUID, itemIds: [UUID]) async -> Bool {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let handler = onCopyTaskInventoryToFolder, !itemIds.isEmpty else {
+            return false
+        }
+        return await handler(localId, destinationFolderId, itemIds)
+    }
+
+    /// Creates a folder named after the object, copies task inventory into it, and wears outfit items.
+    @discardableResult
+    func copyAndWearTaskInventory(localId: Int64, objectName: String, itemIds: [UUID]) async -> Bool {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let copyHandler = onCopyTaskInventoryToFolder,
+              let rootId = inventorySnapshot.rootFolderId, !itemIds.isEmpty else {
+            return false
+        }
+        let folderName = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Object \(localId)" : objectName
+        let createdFolderId: UUID? = await withCheckedContinuation { continuation in
+            createInventoryFolderReturningId(parentId: rootId, name: folderName) { folderId, _ in
+                continuation.resume(returning: folderId)
+            }
+        }
+        guard let folderId = createdFolderId else { return false }
+        let copied = await copyHandler(localId, folderId, itemIds)
+        guard copied else { return false }
+        if let wearHandler = onWearFolderOutfitItems {
+            return await wearHandler(folderId)
+        }
+        if let wearFolder = onWearOutfitFolder {
+            return wearFolder(folderId, false) > 0
+        }
+        return true
+    }
+
+    /// Removes one item from an in-world object's task inventory.
+    @discardableResult
+    func removeTaskInventoryItem(localId: Int64, itemId: UUID) async -> Bool {
+        guard hasActiveSession, baseCapabilities.taskInventory,
+              let handler = onRemoveTaskInventoryItem else {
+            return false
+        }
+        let removed = await handler(localId, itemId)
+        if removed, var existing = taskInventoryByLocalId[localId] {
+            existing.removeAll { $0.itemId == itemId }
+            taskInventoryByLocalId[localId] = existing
+        }
+        return removed
+    }
+
+    /// Executes an in-world object purchase when `baseCapabilities.buyObject` is available.
+    func buyObject(
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int,
+        categoryId: UUID? = nil
+    ) async -> BuyObjectResult {
+        guard hasActiveSession else { return .disconnected }
+        let clamped = ObjectBuySheetLogic.clampedPrice(salePrice)
+        if let balance = lindenBalance, clamped > 0, balance < clamped {
+            return .insufficientBalance(balance: balance, price: clamped)
+        }
+        guard baseCapabilities.buyObject, let handler = onBuyObject else {
+            return .invalidSale(
+                reason: "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build)."
+            )
+        }
+        let result = await handler(localId, saleType, clamped, categoryId)
+        if case .sent = result {
+            refreshLindenBalance()
+        }
+        return result
+    }
+
+    /// Deletes an in-world object when `baseCapabilities.deleteObject` is available.
+    @discardableResult
+    func deleteObject(localId: Int64) async -> Bool {
+        guard hasActiveSession, baseCapabilities.deleteObject, let handler = onDeleteObject else {
+            return false
+        }
+        let deleted = await handler(localId)
+        if deleted {
+            objectPropertiesByLocalId.removeValue(forKey: localId)
+            taskInventoryByLocalId.removeValue(forKey: localId)
+        }
+        return deleted
+    }
+
     func dismissUnpackProgress() {
         unpackProgress = .idle
     }
 
-    /// Cycle 463 (#117B): manually delete a temporary rezzed
-    /// box kept in-world after an unconfirmed unpack (Android
-    /// ViewerHost.deleteUnpackedBox: delete if connected, then
-    /// Idle). D342.1: base has no deleteObject verb on iOS, so
-    /// this reports the honest pending error (box local id in
-    /// the reason) instead of pretending the box is gone.
+    /// Cycle 463 (#117B) / Slice 1: manually delete a temporary rezzed
+    /// box kept in-world after an unconfirmed unpack. Uses the live
+    /// `deleteObject` verb when available, otherwise reports the honest
+    /// pending error instead of pretending the box is gone.
     func deleteUnpackedBox(localId: Int64) {
         guard case .unconfirmed(let name, _, _) = unpackProgress else {
             unpackProgress = .idle
             return
         }
-        unpackProgress = .error(
-            itemName: name,
-            reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world."
-        )
+        guard hasActiveSession, baseCapabilities.deleteObject, let handler = onDeleteObject else {
+            unpackProgress = .error(
+                itemName: name,
+                reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world."
+            )
+            return
+        }
+        unpackProgress = .working(itemName: name, stepLabel: UnpackStepLabels.cleaningUp)
+        Task { @MainActor [weak self] in
+            let deleted = await handler(localId)
+            guard let self else { return }
+            if deleted {
+                self.objectPropertiesByLocalId.removeValue(forKey: localId)
+                self.taskInventoryByLocalId.removeValue(forKey: localId)
+                self.unpackProgress = .idle
+            } else {
+                self.unpackProgress = .error(
+                    itemName: name,
+                    reason: "Could not delete temporary box (local id \(localId)). The box may still be in-world."
+                )
+            }
+        }
     }
 
     /// Cycle 463 (#117B): Rez in World row (Android
@@ -593,22 +758,183 @@ final class CommerceInventoryStore {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        unpackProgress = .error(
+        guard baseCapabilities.supportsSlice1Unpack,
+              onRezInventoryItem != nil,
+              onRequestTaskInventory != nil,
+              onCopyTaskInventoryToFolder != nil,
+              onDeleteObject != nil else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.baseVerbsPending
+            )
+            return
+        }
+        Task { @MainActor [weak self] in
+            await self?.unpackBoxItemAsync(item: item)
+        }
+    }
+
+    /// Full Quick Unpacker state machine (Slice 1).
+    /// Guardrail: NEVER deletes the temporary rezzed box when copy confirmation
+    /// times out (`confirmed == 0`), keeping `.unconfirmed` so no-copy items
+    /// cannot be lost.
+    func unpackBoxItemAsync(item: InventoryItemInfo) async {
+        guard hasActiveSession else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        guard baseCapabilities.supportsSlice1Unpack,
+              onRezInventoryItem != nil,
+              let requestTaskInventory = onRequestTaskInventory,
+              let copyHandler = onCopyTaskInventoryToFolder,
+              let deleteHandler = onDeleteObject else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.baseVerbsPending
+            )
+            return
+        }
+
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.rezzing)
+        let beforeIds = Set(nearbyObjects().map(\.localId))
+
+        let rezError: Error? = await withCheckedContinuation { continuation in
+            rezInventoryItem(itemId: item.id) { error in
+                continuation.resume(returning: error)
+            }
+        }
+        if let rezError {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: "Unable to rez \"\(item.name)\" in world: \(rezError.localizedDescription)"
+            )
+            return
+        }
+
+        var matchedCandidate: RezzedObjectCandidate?
+        let attempts = max(1, unpackRezPollAttempts)
+        for attempt in 0 ..< attempts {
+            let candidates = nearbyObjects().map { obj -> RezzedObjectCandidate in
+                let cachedName = objectPropertiesByLocalId[obj.localId]?.name ?? obj.name
+                return RezzedObjectCandidate(
+                    localId: obj.localId,
+                    parentId: obj.parentId,
+                    isAvatar: obj.isAvatar,
+                    name: cachedName
+                )
+            }
+            if let found = firstRezzedCandidate(
+                beforeLocalIds: beforeIds,
+                objects: candidates,
+                boxName: item.name
+            ) {
+                matchedCandidate = found
+                break
+            }
+            if attempt + 1 < attempts, unpackRezPollDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: unpackRezPollDelayNs)
+            }
+        }
+
+        guard let rezzedBox = matchedCandidate else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.boxDidNotRez)
+            return
+        }
+
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.reading)
+        let taskItems = await requestTaskInventory(rezzedBox.localId) ?? []
+        let copyable = taskItems.filter { $0.assetType != 10 }
+        guard !copyable.isEmpty else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.noCopyableItems(boxName: item.name)
+            )
+            return
+        }
+
+        unpackProgress = .working(
             itemName: item.name,
-            reason: UnpackStepLabels.baseVerbsPending
+            stepLabel: UnpackStepLabels.copying(copyable.count)
+        )
+        let parentFolderId = inventorySnapshot.rootFolderId ?? item.parentId
+        let destinationFolderId: UUID? = await withCheckedContinuation { continuation in
+            createInventoryFolderReturningId(parentId: parentFolderId, name: item.name) { folderId, _ in
+                continuation.resume(returning: folderId)
+            }
+        }
+        guard let destId = destinationFolderId else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: InventoryBridgeError.invalidCreatedFolderId.localizedDescription
+            )
+            return
+        }
+
+        let preExistingIds = Set(
+            inventorySnapshot.items.filter { $0.parentId == destId }.map(\.id)
+        )
+        let copiedOk = await copyHandler(rezzedBox.localId, destId, copyable.map(\.itemId))
+        guard copiedOk else {
+            unpackProgress = .unconfirmed(
+                itemName: item.name,
+                reason: SafeUnpackPolicy.unconfirmedReason(boxName: item.name),
+                boxLocalId: rezzedBox.localId
+            )
+            return
+        }
+
+        unpackProgress = .working(
+            itemName: item.name,
+            stepLabel: SafeUnpackPolicy.verifyingLabel(copied: copyable.count)
+        )
+        let confirmedCount: Int
+        if let verifier = onVerifyInventoryDelivery {
+            confirmedCount = await verifier(destId, preExistingIds, copyable.count)
+        } else {
+            let arrived = inventorySnapshot.items.filter {
+                $0.parentId == destId && !preExistingIds.contains($0.id)
+            }.count
+            confirmedCount = arrived
+        }
+
+        // Guardrail: never delete the temporary rezzed box when confirmation times out (confirmed == 0).
+        if confirmedCount <= 0 {
+            unpackProgress = UnpackVerificationTracker.finalState(
+                confirmed: 0,
+                copied: copyable.count,
+                boxName: item.name,
+                boxLocalId: rezzedBox.localId
+            )
+            return
+        }
+
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.cleaningUp)
+        _ = await deleteHandler(rezzedBox.localId)
+        objectPropertiesByLocalId.removeValue(forKey: rezzedBox.localId)
+        taskInventoryByLocalId.removeValue(forKey: rezzedBox.localId)
+        fetchInventoryFolder(id: destId) { _ in }
+        unpackProgress = UnpackVerificationTracker.finalState(
+            confirmed: confirmedCount,
+            copied: copyable.count,
+            boxName: item.name,
+            boxLocalId: rezzedBox.localId
         )
     }
 
     func createNotecard(folderId: UUID, name: String, body: String) async throws {
-        _ = (folderId, name, body)
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        throw InventoryBridgeError.notecardSaveUnavailable
+        guard baseCapabilities.notecardWrite, let handler = onCreateNotecard else {
+            throw InventoryBridgeError.notecardSaveUnavailable
+        }
+        try await handler(folderId, name, body)
     }
 
     func saveNotecardText(item: InventoryItemInfo, body: String) async throws {
-        _ = (item, body)
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        throw InventoryBridgeError.notecardSaveUnavailable
+        guard baseCapabilities.notecardWrite, let handler = onSaveNotecardText else {
+            throw InventoryBridgeError.notecardSaveUnavailable
+        }
+        try await handler(item, body)
     }
 
     func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
@@ -1315,6 +1641,9 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
         unpackProgress = .idle
+        baseCapabilities = .none
+        objectPropertiesByLocalId = [:]
+        taskInventoryByLocalId = [:]
         textureFetchSource.clearAll()
     }
 }

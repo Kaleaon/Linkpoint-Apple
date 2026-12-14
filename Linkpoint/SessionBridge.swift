@@ -999,14 +999,48 @@ final class SessionBridge {
             return created
         }
         commerceInventoryStore.onNearbyObjects = { [weak self] in
-            guard let session = self?.session else { return [] }
+            guard let self, let session = self.session else { return [] }
+            let cachedProps = self.commerceInventoryStore.objectPropertiesByLocalId
             return session.scene.snapshot().map { obj in
-                TextModeObject(
-                    localId: Int64(obj.localId),
+                let localId = Int64(obj.localId)
+                let cached = cachedProps[localId]
+                let nsObj = obj as NSObject
+                let dynamicName = Self.dynamicStringProperty(nsObj, keys: ["name"])
+                let dynamicDesc = Self.dynamicStringProperty(nsObj, keys: ["description_", "desc"])
+                let dynamicCreatorName = Self.dynamicStringProperty(nsObj, keys: ["creatorName"])
+                let dynamicOwnerName = Self.dynamicStringProperty(nsObj, keys: ["ownerName"])
+                let dynamicCreatorId = Self.dynamicUuidProperty(nsObj, keys: ["creatorId", "creatorID"])
+                let dynamicOwnerId = Self.dynamicUuidProperty(nsObj, keys: ["ownerId", "ownerID"])
+                let dynamicSaleType = Self.dynamicIntProperty(nsObj, keys: ["saleType"]) ?? 0
+                let dynamicSalePrice = Self.dynamicIntProperty(nsObj, keys: ["salePrice"]) ?? 0
+                let dynamicParentId = Int64(Self.dynamicIntProperty(nsObj, keys: ["parentId", "parentID"]) ?? 0)
+                return TextModeObject(
+                    localId: localId,
                     fullId: obj.fullId?.description,
                     isAvatar: obj.isAvatar,
-                    isAnimeshRoot: obj.isAnimeshRoot
+                    isAnimeshRoot: obj.isAnimeshRoot,
+                    name: cached?.name ?? dynamicName,
+                    descriptionText: cached?.descriptionText ?? dynamicDesc,
+                    creatorId: cached?.creatorId ?? dynamicCreatorId,
+                    creatorName: cached?.creatorName ?? dynamicCreatorName,
+                    ownerId: cached?.ownerId ?? dynamicOwnerId,
+                    ownerName: cached?.ownerName ?? dynamicOwnerName,
+                    saleType: cached?.saleType ?? dynamicSaleType,
+                    salePrice: cached?.salePrice ?? dynamicSalePrice,
+                    parentId: cached?.parentId ?? dynamicParentId
                 )
+            }
+        }
+        socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
+            guard let self, let session = self.session else { return }
+            let derenderedIds = snapshot.objectAndAvatarIds
+            guard !derenderedIds.isEmpty else { return }
+            for obj in session.scene.snapshot() {
+                if let rawId = obj.fullId?.description,
+                   let uuid = UUID(uuidString: rawId),
+                   derenderedIds.contains(uuid) {
+                    self.renderingSettingsStore.removeSceneObject(localId: Int64(obj.localId))
+                }
             }
         }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
@@ -2621,6 +2655,13 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
+        // Probe runtime linkpoint_base capabilities so older XCFrameworks
+        // cleanly fall back to read-only / pending states (Requirement 7).
+        let baseCaps = Self.probeBaseCapabilities(for: session)
+        commerceInventoryStore.applyBaseCapabilities(baseCaps)
+        teleportStore.applyParcelCapabilities(baseCaps)
+        socialChatStore.applyMuteCapabilities(baseCaps)
+
         // 0. ConnectionState StateFlow (feeds foreground health checks with zero `.value_` polling)
         FlowBridge.collectStateFlow(
             session.state,
@@ -2771,8 +2812,19 @@ final class SessionBridge {
                         self.stopVoiceSpatialTick()
                         self.voiceEngine?.closeActivePeerConnections()
                     }
+                    self.socialChatStore.handleRegionChangedForBlacklist()
                 }
                 self.lastObservedRegionHandle = handle
+                let regionObj = region as NSObject
+                let sessionObj = session as NSObject
+                let estateOwner = Self.dynamicUuidProperty(regionObj, keys: ["estateOwnerId", "estateOwnerID"])
+                    ?? Self.dynamicUuidProperty(sessionObj, keys: ["estateOwnerId", "estateOwnerID"])
+                let godlike = Self.dynamicBoolProperty(sessionObj, keys: ["isGodlike", "godlike"])
+                    || Self.dynamicBoolProperty(regionObj, keys: ["isGodlike", "godlike"])
+                teleportStore?.applyParcelAuthorityMeta(
+                    estateOwnerId: estateOwner,
+                    isGodlike: godlike
+                )
             }
             let mapped = region.map { Self.mapRegionInput($0) }
             teleportStore?.applyRegionInfo(mapped)
@@ -2891,10 +2943,12 @@ final class SessionBridge {
             let groupList: [linkpoint_base.GroupInfo] = groups ?? []
             let rows = groupList.compactMap { info -> GroupMembership? in
                 guard let id = UUID(uuidString: "\(info.id)") else { return nil }
+                let powers = Self.dynamicUInt64Property(info as NSObject, keys: ["powers", "groupPowers"]) ?? 0
                 return GroupMembership(
                     id: id,
                     name: info.name,
-                    acceptNotices: info.acceptNotices
+                    acceptNotices: info.acceptNotices,
+                    powers: powers
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
@@ -3387,8 +3441,115 @@ final class SessionBridge {
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
-            salePrice: intProperty(["salePrice"])
+            salePrice: intProperty(["salePrice"]),
+            revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
+            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"])
         )
+    }
+
+    // MARK: - Runtime Capability Probing (`linkpoint_base` Objective-C interop)
+
+    private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
+        let obj = session as NSObject
+        func hasAnySelector(_ selectors: [String]) -> Bool {
+            selectors.contains { obj.responds(to: NSSelectorFromString($0)) }
+        }
+        return LinkpointBaseCapabilities(
+            objectProperties: hasAnySelector([
+                "inspectObjectLocalId:",
+                "requestObjectPropertiesLocalId:",
+                "objectProperties",
+            ]),
+            taskInventory: hasAnySelector([
+                "requestTaskInventoryLocalId:",
+                "copyTaskInventoryToFolderLocalId:folderId:itemIds:",
+                "taskInventories",
+            ]),
+            buyObject: hasAnySelector([
+                "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:",
+                "buyObjectLocalId:saleType:salePrice:",
+            ]),
+            deleteObject: hasAnySelector([
+                "deleteObjectLocalId:",
+                "objectDeleteLocalId:",
+            ]),
+            notecardWrite: hasAnySelector([
+                "createNotecardAsyncFolderId:name:body:completionHandler:",
+                "saveNotecardTextItemId:body:completionHandler:",
+            ]),
+            groupPowers: linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString("powers"))
+                || linkpoint_base.GroupInfo.instancesRespond(to: NSSelectorFromString("groupPowers")),
+            parcelAdminMeta: hasAnySelector([
+                "isGodlike",
+                "estateOwnerId",
+            ]),
+            updateParcelProperties: hasAnySelector([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
+                "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
+            ]),
+            updateParcelAccessList: hasAnySelector([
+                "updateParcelAccessListLocalId:isBanList:entries:",
+                "updateParcelAccessListParcelId:flags:entries:",
+            ]),
+            returnParcelObjects: hasAnySelector([
+                "returnParcelObjectsLocalId:returnType:",
+                "returnParcelObjectsParcelId:returnType:",
+            ]),
+            muteListSync: hasAnySelector([
+                "requestMuteList",
+                "addMuteEntryId:name:type:",
+                "muteList",
+            ]),
+            localAssetDerender: true
+        )
+    }
+
+    private static func dynamicStringProperty(_ obj: NSObject, keys: [String]) -> String? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let value = obj.value(forKey: key) as? String {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicIntProperty(_ obj: NSObject, keys: [String]) -> Int? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.intValue
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicUInt64Property(_ obj: NSObject, keys: [String]) -> UInt64? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.uint64Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicBoolProperty(_ obj: NSObject, keys: [String]) -> Bool {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.boolValue
+            }
+        }
+        return false
+    }
+
+    private static func dynamicUuidProperty(_ obj: NSObject, keys: [String]) -> UUID? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let parsed = UUID(uuidString: text) {
+                return parsed
+            }
+        }
+        return nil
     }
 
     private static func mapCameraState(_ core: linkpoint_base.CameraState) -> CameraStateValue {
