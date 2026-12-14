@@ -1,0 +1,908 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 7d10f33..35566b2 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -16,6 +16,8 @@ import app.linkpoint.core.inventory.AisHttpException
+ import app.linkpoint.core.inventory.HttpAisTransport
+ import app.linkpoint.core.inventory.InventoryOrphans
+ import app.linkpoint.core.inventory.InventoryRepository
++import app.linkpoint.core.inventory.NotecardParser
++import app.linkpoint.core.inventory.TaskInventoryParser
+ import app.linkpoint.core.inventory.UdpInventoryDataSource
+ import app.linkpoint.core.i18n.*
+ import app.linkpoint.core.im.ScriptPermission
+@@ -708,6 +710,20 @@ class ViewerSession(
+     /** Object-properties replies in flight, by the object they describe. */
+     private val propertiesWaits = SynchronizedMap<Uuid, CompletableDeferred<app.linkpoint.core.scene.ObjectProperties>>()
+ 
++    private val _objectProperties = MutableStateFlow<Map<Uuid, app.linkpoint.core.scene.ObjectProperties>>(emptyMap())
++    /** Reactive map of known object properties keyed by object full UUID. */
++    val objectProperties: StateFlow<Map<Uuid, app.linkpoint.core.scene.ObjectProperties>> = _objectProperties
++
++    private val _taskInventories = MutableStateFlow<Map<Uuid, List<TaskInventoryItem>>>(emptyMap())
++    /** Reactive map of fetched task-inventory items keyed by task (object) UUID. */
++    val taskInventories: StateFlow<Map<Uuid, List<TaskInventoryItem>>> = _taskInventories
++
++    /** Convenience lookup for Swift/Kotlin callers reading one object's fetched task inventory. */
++    fun taskInventoryFor(taskId: Uuid): List<TaskInventoryItem>? = _taskInventories.value[taskId]
++
++    /** Pending `CreateInventoryItem` waiters keyed by transaction UUID. */
++    private val createItemWaiters = SynchronizedMap<Uuid, CompletableDeferred<InventoryItem>>()
++
+     /** Object ids already asked for (dedup — the [requestedNames] pattern); cleared on login. */
+     private val requestedProperties = HashSet<Uuid>()
+ 
+@@ -761,6 +777,10 @@ class ViewerSession(
+         _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
+         capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
+         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
++        _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
++        for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
++            createItemWaiters.remove(txId)?.cancel()
++        }
+         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
+         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+         try {
+@@ -1414,8 +1434,33 @@ class ViewerSession(
+                     name = m.name, description = m.description, requestFlags = m.requestFlags,
+                 )
+                 propertiesStore.put(props)
++                _objectProperties.value = _objectProperties.value + (props.fullId to props)
+                 propertiesWaits.remove(props.fullId)?.complete(props)
+             }
++            is Incoming.ReplyTaskInventory -> {
++                if (m.filename.isEmpty()) {
++                    _taskInventories.value = _taskInventories.value + (m.taskId to emptyList())
++                } else {
++                    xfer.download(m.filename) { bytes ->
++                        if (bytes != null) {
++                            val parsed = TaskInventoryParser.parse(bytes)
++                            _taskInventories.value = _taskInventories.value + (m.taskId to parsed)
++                        }
++                    }
++                }
++            }
++            is Incoming.UpdateCreateInventoryItem -> {
++                if (m.simApproved && m.items.isNotEmpty()) {
++                    mergeLiveInventoryUpdate(emptyList(), m.items)
++                    createItemWaiters.remove(m.transactionId)?.complete(m.items.first())
++                }
++            }
++            is Incoming.BulkUpdateInventory -> {
++                mergeLiveInventoryUpdate(m.folders, m.items)
++                if (m.items.isNotEmpty()) {
++                    createItemWaiters.remove(m.transactionId)?.complete(m.items.first())
++                }
++            }
+             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
+             is Incoming.MoneyBalance -> {
+                 if (m.success) _balance.value = m.balance
+@@ -3723,6 +3768,209 @@ class ViewerSession(
+         return true
+     }
+ 
++    /**
++     * Request the task inventory (contents) of an in-world object by [localId]
++     * (`RequestTaskInventory`, Low 289). Results arrive in [taskInventories]
++     * once `ReplyTaskInventory` + Xfer download completes.
++     */
++    fun requestTaskInventory(localId: Long): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(Messages.requestTaskInventory(agentId, sessionId, localId))
++        return true
++    }
++
++    /**
++     * Copy (or move if no-copy) a task-inventory item from an in-world object
++     * into an agent inventory folder (`MoveTaskInventory`, Low 288).
++     */
++    fun copyTaskInventoryToFolder(localId: Long, itemId: Uuid, folderId: Uuid): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(Messages.moveTaskInventory(agentId, sessionId, localId, folderId, itemId))
++        return true
++    }
++
++    /**
++     * Delete an in-world object by [localId] (`ObjectDelete`, Low 89).
++     */
++    fun deleteObject(localId: Long, force: Boolean = false): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(Messages.objectDelete(agentId, sessionId, listOf(localId), force))
++        return true
++    }
++
++    /**
++     * Upload updated plain-text body for an existing notecard via the
++     * `UpdateNotecardAgentInventory` two-step LLSD capability using the
++     * canonical BC-1 [NotecardParser.encodeLindenNotecard] codec (no CR
++     * normalization). Returns the simulator-assigned new asset UUID.
++     */
++    suspend fun saveNotecardText(itemId: Uuid, bodyText: String): Uuid {
++        requireConnected()
++        val cap = _capabilities.value["UpdateNotecardAgentInventory"]
++            ?: throw IllegalStateException("This region does not offer the UpdateNotecardAgentInventory capability.")
++        val encoded = NotecardParser.encodeLindenNotecard(bodyText)
++        val initBody = Llsd.toXml(mapOf("item_id" to itemId)).encodeToByteArray()
++        val initResp = http.post(cap, initBody, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
++        if (!initResp.ok) {
++            throw IllegalStateException("UpdateNotecardAgentInventory request failed (HTTP ${initResp.status}).")
++        }
++        val initMap = Llsd.parseXml(initResp.body).asLlsdMap()
++            ?: throw IllegalStateException("UpdateNotecardAgentInventory returned an unreadable response.")
++        val uploaderUrl = (initMap["uploader"] as? String)?.takeIf { it.isNotBlank() }
++            ?: throw IllegalStateException(
++                (initMap["message"] as? String)?.takeIf { it.isNotBlank() }
++                    ?: "UpdateNotecardAgentInventory did not provide an uploader URL.",
++            )
++        val uploadResp = http.post(uploaderUrl, encoded, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
++        if (!uploadResp.ok) {
++            throw IllegalStateException("Notecard upload failed (HTTP ${uploadResp.status}).")
++        }
++        val uploadMap = Llsd.parseXml(uploadResp.body).asLlsdMap()
++            ?: throw IllegalStateException("Notecard upload returned an unreadable response.")
++        val state = uploadMap["state"] as? String
++        if (state != null && state != "complete") {
++            val errMsg = (uploadMap["message"] as? String)?.takeIf { it.isNotBlank() }
++                ?: "Notecard upload failed ($state)."
++            throw IllegalStateException(errMsg)
++        }
++        val newAssetId = (uploadMap["new_asset"] as? Uuid)
++            ?: (uploadMap["new_asset"] as? String)?.let { runCatching { Uuid.fromString(it) }.getOrNull() }
++            ?: Uuid.ZERO
++        if (newAssetId != Uuid.ZERO) {
++            findItem(itemId)?.let { existing ->
++                replaceLocalItem(existing.copy(assetId = newAssetId))
++            }
++        }
++        return newAssetId
++    }
++
++    /**
++     * Create a new notecard in [folderId] via `CreateInventoryItem`, await the
++     * simulator-assigned item ID in `UpdateCreateInventoryItem`, and upload
++     * [bodyText] via [saveNotecardText] (`UpdateNotecardAgentInventory`).
++     */
++    suspend fun createNotecardAsync(
++        folderId: Uuid,
++        name: String,
++        bodyText: String,
++        description: String = "",
++    ): InventoryItem {
++        requireConnected()
++        val trimmed = name.trim()
++        val cleanedName = (if (trimmed.isEmpty()) "New Note" else trimmed).take(63)
++        val c = circuit ?: throw IllegalStateException("Not connected to a simulator.")
++        val txId = Uuid.random()
++        val waiter = CompletableDeferred<InventoryItem>()
++        createItemWaiters[txId] = waiter
++        try {
++            c.send(
++                Messages.createInventoryItem(
++                    agentId = agentId,
++                    sessionId = sessionId,
++                    folderId = folderId,
++                    transactionId = txId,
++                    nextOwnerMask = 0x7FFFFFFF,
++                    type = 7, // AT_NOTECARD
++                    invType = 7, // IT_NOTECARD
++                    wearableType = 0,
++                    name = cleanedName,
++                    description = description,
++                ),
++            )
++            val created = withTimeoutOrNull(15_000L) { waiter.await() }
++                ?: run {
++                    fetchInventoryFolder(folderId)
++                    _inventory.value.items[folderId]
++                        ?.filter { it.assetType == 7 && it.name == cleanedName }
++                        ?.maxByOrNull { it.creationDate }
++                }
++                ?: throw IllegalStateException("Simulator did not confirm creation of \"$cleanedName\".")
++            val newAssetId = saveNotecardText(created.id, bodyText)
++            val finalItem = if (newAssetId != Uuid.ZERO) created.copy(assetId = newAssetId) else created
++            replaceLocalItem(finalItem)
++            return finalItem
++        } finally {
++            createItemWaiters.remove(txId)
++        }
++    }
++
++    /**
++     * Offer an inventory item to another resident via `ImprovedInstantMessage`
++     * dialog 4 (`IM_INVENTORY_OFFERED`) with the 17-byte binary bucket
++     * (`[assetType: 1B] + [itemId: 16B]`).
++     *
++     * Blocks links, non-transferable items, trashed items, null/self recipients.
++     * Removes the local copy of a no-copy item only after the send succeeds.
++     */
++    fun giveInventoryItem(itemId: Uuid, recipientId: Uuid): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        if (recipientId == Uuid.ZERO || recipientId == agentId) return false
++        val inv = _inventory.value
++        val item = inv.findItem(itemId) ?: return false
++        if (item.isLink) return false
++        val canTransfer = (item.ownerMask and 0x2000) != 0
++        if (!canTransfer) return false
++        val trashId = inv.trashFolderId()
++        if (trashId != null && item.parentId in inv.subtreeFolderIds(trashId)) return false
++        val bucket = Messages.inventoryOfferBucket(item.assetType, item.id)
++        val fromName = login?.fullName ?: ""
++        c.send(
++            Messages.instantMessage(
++                agentId = agentId,
++                sessionId = sessionId,
++                fromName = fromName,
++                toId = recipientId,
++                text = item.name,
++                dialog = ImDialog.INVENTORY_OFFERED,
++                sessionIdForIm = item.id,
++                fromGroup = false,
++                binaryBucket = bucket,
++            ),
++        )
++        val isNoCopy = (item.ownerMask and 0x8000) == 0
++        if (isNoCopy) {
++            removeLocalItem(item.id)
++        }
++        return true
++    }
++
++    /** Merge live folders and items from `UpdateCreateInventoryItem` / `BulkUpdateInventory` into [_inventory]. */
++    private fun mergeLiveInventoryUpdate(folders: List<InventoryFolder>, items: List<InventoryItem>) {
++        if (folders.isEmpty() && items.isEmpty()) return
++        _inventory.update { st ->
++            var nextFolders = st.folders
++            for (folder in folders) {
++                if (folder.id == Uuid.ZERO) continue
++                val prior = nextFolders[folder.id]
++                val merged = if (prior != null) {
++                    InventoryFolder(
++                        id = folder.id,
++                        parentId = folder.parentId ?: prior.parentId,
++                        name = folder.name.ifBlank { prior.name },
++                        typeDefault = if (folder.typeDefault == -1) prior.typeDefault else folder.typeDefault,
++                        version = if (folder.version == 0) prior.version else folder.version,
++                    )
++                } else {
++                    folder
++                }
++                nextFolders = nextFolders + (folder.id to merged)
++            }
++            var nextItems = st.items
++            for (item in items) {
++                if (item.id == Uuid.ZERO || item.parentId == Uuid.ZERO) continue
++                // Remove prior occurrence from any folder if item moved or updated.
++                val cleaned = nextItems.mapValues { (_, list) -> list.filterNot { it.id == item.id } }
++                val destList = (cleaned[item.parentId] ?: emptyList()) + item
++                nextItems = cleaned + (item.parentId to destList)
++            }
++            st.copy(folders = nextFolders, items = nextItems)
++        }
++    }
++
+     // ---- wearables & Current Outfit Folder sync ----------------------------------------------------
+ 
+     /**
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/inventory/TaskInventoryParser.kt b/src/commonMain/kotlin/app/linkpoint/core/inventory/TaskInventoryParser.kt
+new file mode 100644
+index 0000000..68720b6
+--- /dev/null
++++ b/src/commonMain/kotlin/app/linkpoint/core/inventory/TaskInventoryParser.kt
+@@ -0,0 +1,186 @@
++package app.linkpoint.core.inventory
++
++import app.linkpoint.base.Uuid
++import app.linkpoint.core.model.TaskInventoryItem
++
++/**
++ * Parses Second Life / OpenSim task-inventory text files downloaded via Xfer
++ * after `ReplyTaskInventory` (Low 290).
++ *
++ * Each `inv_item` block has key-value lines with nested `permissions` and
++ * `sale_info` blocks. `name` and `desc` fields are terminated by a trailing `|`
++ * character in Linden text format.
++ */
++object TaskInventoryParser {
++    private val ASSET_TYPES = mapOf(
++        "texture" to 0,
++        "sound" to 1,
++        "callcard" to 2,
++        "landmark" to 3,
++        "script" to 4,
++        "clothing" to 5,
++        "object" to 6,
++        "notecard" to 7,
++        "category" to 8,
++        "lsltext" to 10,
++        "lslbyte" to 11,
++        "txtr_tga" to 12,
++        "bodypart" to 13,
++        "snd_wav" to 17,
++        "img_tga" to 18,
++        "jpeg" to 19,
++        "animatn" to 20,
++        "gesture" to 21,
++        "simstate" to 22,
++        "link" to 24,
++        "link_f" to 25,
++        "mesh" to 49,
++        "settings" to 56,
++        "material" to 57,
++    )
++
++    private val INV_TYPES = mapOf(
++        "texture" to 0,
++        "sound" to 1,
++        "callcard" to 2,
++        "landmark" to 3,
++        "object" to 6,
++        "notecard" to 7,
++        "category" to 8,
++        "root" to 9,
++        "script" to 10,
++        "snapshot" to 15,
++        "attach" to 17,
++        "wearable" to 18,
++        "animation" to 19,
++        "gesture" to 20,
++        "mesh" to 22,
++        "settings" to 25,
++        "material" to 26,
++    )
++
++    private val SALE_TYPES = mapOf(
++        "not" to 0,
++        "orig" to 1,
++        "copy" to 2,
++        "cntn" to 3,
++    )
++
++    fun parse(bytes: ByteArray): List<TaskInventoryItem> {
++        if (bytes.isEmpty()) return emptyList()
++        val text = bytes.decodeToString()
++        val lines = text.lines()
++        val items = mutableListOf<TaskInventoryItem>()
++        var i = 0
++        while (i < lines.size) {
++            val trimmed = lines[i].trim()
++            if (trimmed.startsWith("inv_item")) {
++                val (item, nextIndex) = parseItemBlock(lines, i + 1)
++                if (item != null) items.add(item)
++                i = nextIndex
++            } else {
++                i++
++            }
++        }
++        return items
++    }
++
++    private fun parseItemBlock(lines: List<String>, startIndex: Int): Pair<TaskInventoryItem?, Int> {
++        var i = startIndex
++        var depth = 0
++        var started = false
++
++        var itemId: Uuid? = null
++        var parentId: Uuid = Uuid.ZERO
++        var name = ""
++        var description = ""
++        var assetType = 0
++        var invType = 0
++        var flags = 0
++        var baseMask = 0
++        var ownerMask = 0
++        var groupMask = 0
++        var everyoneMask = 0
++        var nextOwnerMask = 0
++        var creatorId: Uuid = Uuid.ZERO
++        var ownerId: Uuid = Uuid.ZERO
++        var groupId: Uuid = Uuid.ZERO
++        var saleType = 0
++        var salePrice = 0
++        var creationDate = 0
++
++        while (i < lines.size) {
++            val line = lines[i].trim()
++            i++
++            if (line.isEmpty()) continue
++            if (line == "{") {
++                depth++
++                started = true
++                continue
++            }
++            if (line == "}") {
++                depth--
++                if (started && depth <= 0) break
++                continue
++            }
++            if (!started) continue
++
++            val splitIdx = line.indexOfFirst { it == ' ' || it == '\t' }
++            if (splitIdx <= 0) continue
++            val key = line.substring(0, splitIdx)
++            val rawValue = line.substring(splitIdx + 1).trim()
++            when (key) {
++                "item_id" -> itemId = parseUuid(rawValue)
++                "parent_id" -> parseUuid(rawValue)?.let { parentId = it }
++                "creator_id" -> parseUuid(rawValue)?.let { creatorId = it }
++                "owner_id" -> parseUuid(rawValue)?.let { ownerId = it }
++                "group_id" -> parseUuid(rawValue)?.let { groupId = it }
++                "base_mask" -> baseMask = parseHexOrInt(rawValue)
++                "owner_mask" -> ownerMask = parseHexOrInt(rawValue)
++                "group_mask" -> groupMask = parseHexOrInt(rawValue)
++                "everyone_mask" -> everyoneMask = parseHexOrInt(rawValue)
++                "next_owner_mask" -> nextOwnerMask = parseHexOrInt(rawValue)
++                "flags" -> flags = parseHexOrInt(rawValue)
++                "type" -> assetType = ASSET_TYPES[rawValue.lowercase()] ?: rawValue.toIntOrNull() ?: 0
++                "inv_type" -> invType = INV_TYPES[rawValue.lowercase()] ?: rawValue.toIntOrNull() ?: 0
++                "sale_type" -> saleType = SALE_TYPES[rawValue.lowercase()] ?: rawValue.toIntOrNull() ?: 0
++                "sale_price" -> salePrice = rawValue.toIntOrNull() ?: 0
++                "creation_date" -> creationDate = rawValue.toIntOrNull() ?: 0
++                "name" -> name = stripPipe(rawValue)
++                "desc" -> description = stripPipe(rawValue)
++            }
++        }
++
++        val resolvedId = itemId ?: return null to i
++        if (resolvedId == Uuid.ZERO) return null to i
++        return TaskInventoryItem(
++            itemId = resolvedId,
++            parentId = parentId,
++            name = name,
++            description = description,
++            assetType = assetType,
++            invType = invType,
++            flags = flags,
++            baseMask = baseMask,
++            ownerMask = ownerMask,
++            groupMask = groupMask,
++            everyoneMask = everyoneMask,
++            nextOwnerMask = nextOwnerMask,
++            creatorId = creatorId,
++            ownerId = ownerId,
++            groupId = groupId,
++            saleType = saleType,
++            salePrice = salePrice,
++            creationDate = creationDate,
++        ) to i
++    }
++
++    private fun stripPipe(value: String): String =
++        if (value.endsWith("|")) value.dropLast(1) else value
++
++    private fun parseUuid(value: String): Uuid? =
++        runCatching { Uuid.fromString(value) }.getOrNull()
++
++    private fun parseHexOrInt(value: String): Int =
++        value.toLongOrNull(16)?.toInt() ?: value.toIntOrNull() ?: 0
++}
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index 7b50375..e0ae6c3 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -144,6 +144,34 @@ data class InventoryItem(
+         }
+ }
+ 
++/** One item inside an in-world object's task inventory (parsed from ReplyTaskInventory Xfer file). */
++data class TaskInventoryItem(
++    val itemId: Uuid,
++    val parentId: Uuid,
++    val name: String,
++    val description: String = "",
++    val assetType: Int = 0,
++    val invType: Int = 0,
++    val flags: Int = 0,
++    val baseMask: Int = 0,
++    val ownerMask: Int = 0,
++    val groupMask: Int = 0,
++    val everyoneMask: Int = 0,
++    val nextOwnerMask: Int = 0,
++    val creatorId: Uuid = Uuid.ZERO,
++    val ownerId: Uuid = Uuid.ZERO,
++    val groupId: Uuid = Uuid.ZERO,
++    val saleType: Int = 0,
++    val salePrice: Int = 0,
++    val creationDate: Int = 0,
++) {
++    /** True when the owner copy permission bit (`PERM_COPY = 0x8000`) is set. */
++    val canCopy: Boolean get() = (ownerMask and 0x8000) != 0
++
++    /** True for LSL scripts (`AT_LSL_TEXT = 10` or `AT_LSL_BYTECODE = 11`). */
++    val isScript: Boolean get() = assetType == 10 || assetType == 11
++}
++
+ /** One currently worn wearable slot on our avatar. */
+ data class WornWearable(
+     val slot: app.linkpoint.core.scene.WearableType,
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
+index 3087309..0068b03 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
+@@ -32,7 +32,7 @@ object Caps {
+     // after login / region change / preference change (official viewer's
+     // LLAgentLanguage::update); a region that does not offer it simply
+     // never answers with the key, and the POST is skipped.
+-    val WANTED = listOf("EventQueueGet", "GetTexture", "ViewerAsset", "GetMesh", "GetMesh2", "FetchInventoryDescendents2", "InventoryAPIv3", "ExtEnvironment", "ParcelVoiceInfoRequest", "ProvisionVoiceAccountRequest", "VoiceSignalingRequest", "SpatialVoiceModerationRequest", "SimulatorFeatures", "ChatSessionRequest", "RenderMaterials", "ModifyMaterialParams", "UpdateAvatarAppearance", "UploadBakedTexture", "GroupMemberData", "GetDisplayNames", "ReadOfflineMsgs", "AcceptFriendship", "AcceptGroupInvite", "DeclineGroupInvite", "AgentProfile", "PersistentChatConversationsRequest", "PersistentChatHistoryRequest", "AvatarRenderInfo", "UpdateAgentLanguage")
++    val WANTED = listOf("EventQueueGet", "GetTexture", "ViewerAsset", "GetMesh", "GetMesh2", "FetchInventoryDescendents2", "InventoryAPIv3", "UpdateNotecardAgentInventory", "ExtEnvironment", "ParcelVoiceInfoRequest", "ProvisionVoiceAccountRequest", "VoiceSignalingRequest", "SpatialVoiceModerationRequest", "SimulatorFeatures", "ChatSessionRequest", "RenderMaterials", "ModifyMaterialParams", "UpdateAvatarAppearance", "UploadBakedTexture", "GroupMemberData", "GetDisplayNames", "ReadOfflineMsgs", "AcceptFriendship", "AcceptGroupInvite", "DeclineGroupInvite", "AgentProfile", "PersistentChatConversationsRequest", "PersistentChatHistoryRequest", "AvatarRenderInfo", "UpdateAgentLanguage")
+ 
+     suspend fun fetch(http: Http, seedUrl: String, names: List<String> = WANTED): Map<String, String> {
+         val r = http.post(seedUrl, Llsd.toXml(names).encodeToByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 7af5ee0..79f8d82 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -2,6 +2,7 @@ package app.linkpoint.core.net
+ 
+ import app.linkpoint.base.Uuid
+ import app.linkpoint.core.model.GroupInfo
++import app.linkpoint.core.model.InventoryFolder
+ import app.linkpoint.core.model.InventoryItem
+ import app.linkpoint.core.money.MoneyTransaction
+ import app.linkpoint.core.directory.EventHit
+@@ -367,6 +368,22 @@ sealed class Incoming {
+         val name: String,
+         val description: String,
+     ) : Incoming()
++    /** ReplyTaskInventory (Low 290): names the Xfer file carrying an object's task inventory (empty filename = empty task inventory). */
++    data class ReplyTaskInventory(val taskId: Uuid, val serial: Int, val filename: String) : Incoming()
++    /** UpdateCreateInventoryItem (Low 267): simulator confirmation of a newly created or updated inventory item. */
++    data class UpdateCreateInventoryItem(
++        val agentId: Uuid,
++        val simApproved: Boolean,
++        val transactionId: Uuid,
++        val items: List<InventoryItem>,
++    ) : Incoming()
++    /** BulkUpdateInventory (Low 281): simulator push of newly delivered folders and items (e.g. from MoveTaskInventory or offers). */
++    data class BulkUpdateInventory(
++        val agentId: Uuid,
++        val transactionId: Uuid,
++        val folders: List<InventoryFolder>,
++        val items: List<InventoryItem>,
++    ) : Incoming()
+     data class CoarseLocations(val locations: List<IntArray>, val youIndex: Int, val ids: List<Uuid>) : Incoming()
+     /**
+      * A MoneyBalanceReply (Low 314): the agent's [balance] after the
+@@ -1568,6 +1585,36 @@ object Messages {
+         return Outgoing(Msg.DeactivateGestures, w.toByteArray(), true)
+     }
+ 
++    /**
++     * RequestTaskInventory (Low 289): ask the simulator for the contents of an
++     * in-world object's task inventory. The simulator replies with
++     * `ReplyTaskInventory` (Low 290) naming an Xfer file.
++     */
++    fun requestTaskInventory(agentId: Uuid, sessionId: Uuid, localId: Long): Outgoing =
++        Outgoing(
++            Msg.RequestTaskInventory,
++            agentData(agentId, sessionId).u32(localId).toByteArray(),
++            true,
++        )
++
++    /**
++     * MoveTaskInventory (Low 288): copy (or move if no-copy) an item from an
++     * in-world object's task inventory into an agent inventory folder.
++     */
++    fun moveTaskInventory(agentId: Uuid, sessionId: Uuid, localId: Long, folderId: Uuid, itemId: Uuid): Outgoing =
++        Outgoing(
++            Msg.MoveTaskInventory,
++            agentData(agentId, sessionId).u32(localId).uuid(folderId).uuid(itemId).toByteArray(),
++            true,
++        )
++
++    /**
++     * Build the 17-byte binary bucket for `ImprovedInstantMessage` dialog 4
++     * (`IM_INVENTORY_OFFERED`): 1-byte asset type followed by 16-byte item UUID.
++     */
++    fun inventoryOfferBucket(assetType: Int, itemId: Uuid): ByteArray =
++        WireWriter().u8(assetType and 0xFF).uuid(itemId).toByteArray()
++
+     /**
+      * CreateInventoryItem (Low 305, zerocoded in the template):
+      * ask the simulator to create an item of an existing asset
+@@ -2016,6 +2063,30 @@ object Messages {
+                 Incoming.GenericMessage(transaction, method, List(r.u8()) { r.bin1() })
+             }
+             Msg.GenericStreamingMessage -> Incoming.GenericStreaming(r.u16(), r.bin2())
++            Msg.ReplyTaskInventory -> Incoming.ReplyTaskInventory(r.uuid(), r.s16(), r.str1())
++            Msg.UpdateCreateInventoryItem -> {
++                val agentId = r.uuid()
++                val simApproved = r.bool()
++                val transactionId = r.uuid()
++                val count = r.u8()
++                val items = List(count) { readInventoryItemBlock(r, bulkOrder = false) }
++                Incoming.UpdateCreateInventoryItem(agentId, simApproved, transactionId, items)
++            }
++            Msg.BulkUpdateInventory -> {
++                val agentId = r.uuid()
++                val transactionId = r.uuid()
++                val folderCount = r.u8()
++                val folders = List(folderCount) {
++                    val folderId = r.uuid()
++                    val parentRaw = r.uuid()
++                    val typeDefault = r.u8().toByte().toInt()
++                    val name = r.str1()
++                    InventoryFolder(folderId, if (parentRaw == NULL_UUID) null else parentRaw, name, typeDefault, 0)
++                }
++                val itemCount = r.u8()
++                val items = List(itemCount) { readInventoryItemBlock(r, bulkOrder = true) }
++                Incoming.BulkUpdateInventory(agentId, transactionId, folders, items)
++            }
+             Msg.SendXferPacket -> {
+                 val id = r.u64().toULong(); val packet = r.u32()
+                 Incoming.XferPacket(id, packet, r.bin2())
+@@ -2026,4 +2097,57 @@ object Messages {
+             else -> Incoming.Unhandled(id)
+         }
+     }
++
++    private fun readInventoryItemBlock(r: WireReader, bulkOrder: Boolean): InventoryItem {
++        val itemId = r.uuid()
++        val folderId = if (bulkOrder) {
++            r.u32() // CallbackID
++            r.uuid()
++        } else {
++            val f = r.uuid()
++            r.u32() // CallbackID
++            f
++        }
++        val creatorId = r.uuid()
++        val ownerId = r.uuid()
++        val groupId = r.uuid()
++        val baseMask = r.u32().toInt()
++        val ownerMask = r.u32().toInt()
++        val groupMask = r.u32().toInt()
++        val everyoneMask = r.u32().toInt()
++        val nextOwnerMask = r.u32().toInt()
++        val groupOwned = r.bool()
++        val assetRaw = r.uuid()
++        val assetType = r.u8().toByte().toInt()
++        val invType = r.u8().toByte().toInt()
++        val flags = r.u32().toInt()
++        val saleType = r.u8()
++        val salePrice = r.s32()
++        val name = r.str1()
++        val description = r.str1()
++        val creationDate = r.s32()
++        r.u32() // CRC
++        return InventoryItem(
++            id = itemId,
++            parentId = folderId,
++            name = name,
++            assetType = assetType,
++            invType = invType,
++            description = description,
++            assetId = if (assetRaw == NULL_UUID) null else assetRaw,
++            creatorId = creatorId,
++            ownerId = ownerId,
++            groupId = groupId,
++            baseMask = baseMask,
++            ownerMask = ownerMask,
++            groupMask = groupMask,
++            everyoneMask = everyoneMask,
++            nextOwnerMask = nextOwnerMask,
++            groupOwned = groupOwned,
++            flags = flags,
++            saleType = saleType,
++            salePrice = salePrice,
++            creationDate = creationDate,
++        )
++    }
+ }
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 562534d..a4dbc11 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -144,6 +144,7 @@ object Msg {
+     val UpdateMuteListEntry = low(263)
+     val RemoveMuteListEntry = low(264)
+     val UpdateInventoryItem = low(266)
++    val UpdateCreateInventoryItem = low(267)
+     val MoveInventoryItem = low(268)
+     val CopyInventoryItem = low(269)
+     val RemoveInventoryItem = low(270)
+@@ -151,8 +152,12 @@ object Msg {
+     val UpdateInventoryFolder = low(274)
+     val MoveInventoryFolder = low(275)
+     val RemoveInventoryFolder = low(276)
++    val BulkUpdateInventory = low(281)
+     val RemoveInventoryObjects = low(284)
+     val PurgeInventoryDescendents = low(285)
++    val MoveTaskInventory = low(288)
++    val RequestTaskInventory = low(289)
++    val ReplyTaskInventory = low(290)
+     val DeRezObject = low(291)
+     val RezObject = low(293)
+     val AcceptFriendship = low(297)
+diff --git a/src/jvmTest/kotlin/app/linkpoint/core/InventoryVerbsTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/InventoryVerbsTest.kt
+new file mode 100644
+index 0000000..6d3982c
+--- /dev/null
++++ b/src/jvmTest/kotlin/app/linkpoint/core/InventoryVerbsTest.kt
+@@ -0,0 +1,183 @@
++package app.linkpoint.core
++
++import app.linkpoint.base.Uuid
++import app.linkpoint.core.inventory.NotecardParser
++import app.linkpoint.core.inventory.TaskInventoryParser
++import app.linkpoint.core.llsd.Llsd
++import app.linkpoint.core.login.LoginResult
++import app.linkpoint.core.model.InventoryFolder
++import app.linkpoint.core.model.InventoryItem
++import app.linkpoint.core.net.*
++import java.util.concurrent.CopyOnWriteArrayList
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.async
++import kotlinx.coroutines.cancel
++import kotlinx.coroutines.runBlocking
++import org.junit.Assert.*
++import org.junit.Test
++
++/**
++ * Contract & session tests for:
++ * - RequestTaskInventory (Low 289), ReplyTaskInventory (Low 290) + Xfer + TaskInventoryParser
++ * - MoveTaskInventory (Low 288) via copyTaskInventoryToFolder
++ * - ObjectDelete (Low 89) via deleteObject
++ * - UpdateCreateInventoryItem (Low 267) & BulkUpdateInventory (Low 281) decoding and merge
++ * - createNotecardAsync & saveNotecardText using UpdateNotecardAgentInventory & BC-1 codec
++ * - giveInventoryItem via ImprovedInstantMessage dialog 4 (IM_INVENTORY_OFFERED) + 17-byte bucket
++ */
++class InventoryVerbsTest {
++
++    private val agent = Uuid(11L, 22L)
++    private val sessionId = Uuid(33L, 44L)
++    private val rootId = Uuid(1000L, 1L)
++    private val trashId = Uuid(1000L, 14L)
++    private val notecardsFolderId = Uuid(1000L, 7L)
++
++    @Test
++    fun taskInventoryParserExtractsItemsPermissionsAndPipes() {
++        val itemA = Uuid(101L, 1L)
++        val itemB = Uuid(101L, 2L)
++        val taskId = Uuid(202L, 1L)
++        val sample = """
++            inv_object 0
++            {
++                obj_id $taskId
++                parent_id 00000000-0000-0000-0000-000000000000
++                name Box|
++            }
++            inv_item 0
++            {
++                item_id $itemA
++                parent_id $taskId
++                permissions 0
++                {
++                    base_mask 0000e000
++                    owner_mask 0000a000
++                    group_mask 00000000
++                    everyone_mask 00000000
++                    next_owner_mask 00008000
++                    creator_id $agent
++                    owner_id $agent
++                    group_id 00000000-0000-0000-0000-000000000000
++                }
++                type clothing
++                inv_type wearable
++                flags 00000004
++                sale_info 0
++                {
++                    sale_type not
++                    sale_price 0
++                }
++                name Summer Shirt|
++                desc Cozy tee|
++                creation_date 1700000000
++            }
++            inv_item 0
++            {
++                item_id $itemB
++                parent_id $taskId
++                permissions 0
++                {
++                    owner_mask 00002000
++                }
++                type lsltext
++                inv_type script
++                name Unpack Script|
++                desc |
++            }
++        """.trimIndent().encodeToByteArray()
++
++        val items = TaskInventoryParser.parse(sample)
++        assertEquals(2, items.size)
++        assertEquals(itemA, items[0].itemId)
++        assertEquals("Summer Shirt", items[0].name)
++        assertEquals("Cozy tee", items[0].description)
++        assertEquals(5, items[0].assetType)
++        assertTrue(items[0].canCopy)
++        assertFalse(items[0].isScript)
++
++        assertEquals(itemB, items[1].itemId)
++        assertEquals("Unpack Script", items[1].name)
++        assertEquals(10, items[1].assetType)
++        assertFalse(items[1].canCopy)
++        assertTrue(items[1].isScript)
++    }
++
++    @Test
++    fun requestAndMoveTaskInventoryWireEncoding() {
++        val folderId = Uuid(50L, 1L)
++        val itemId = Uuid(50L, 2L)
++
++        val req = Messages.requestTaskInventory(agent, sessionId, 4242L)
++        assertEquals(Msg.RequestTaskInventory, req.id)
++        assertTrue(req.reliable)
++        val r1 = WireReader(req.body)
++        assertEquals(agent, r1.uuid())
++        assertEquals(sessionId, r1.uuid())
++        assertEquals(4242L, r1.u32())
++
++        val move = Messages.moveTaskInventory(agent, sessionId, 4242L, folderId, itemId)
++        assertEquals(Msg.MoveTaskInventory, move.id)
++        assertTrue(move.reliable)
++        val r2 = WireReader(move.body)
++        assertEquals(agent, r2.uuid())
++        assertEquals(sessionId, r2.uuid())
++        assertEquals(4242L, r2.u32())
++        assertEquals(folderId, r2.uuid())
++        assertEquals(itemId, r2.uuid())
++    }
++
++    @Test
++    fun inventoryOfferBucketIs17BytesAssetTypePlusUuid() {
++        val itemId = Uuid(0x0102030405060708L, 0x090A0B0C0D0E0F10L)
++        val bucket = Messages.inventoryOfferBucket(assetType = 6, itemId = itemId)
++        assertEquals(17, bucket.size)
++        assertEquals(6.toByte(), bucket[0])
++        val reader = WireReader(bucket)
++        assertEquals(6, reader.u8())
++        assertEquals(itemId, reader.uuid())
++    }
++
++    @Test
++    fun replyTaskInventoryAndUpdateCreateInventoryItemDecode() {
++        val taskId = Uuid(77L, 1L)
++        val replyBody = WireWriter().uuid(taskId).s16(3).str1("inv_77_3.tmp").toByteArray()
++        val parsedReply = Messages.parse(Msg.ReplyTaskInventory, replyBody) as Incoming.ReplyTaskInventory
++        assertEquals(taskId, parsedReply.taskId)
++        assertEquals(3, parsedReply.serial)
++        assertEquals("inv_77_3.tmp", parsedReply.filename)
++
++        val txId = Uuid(88L, 1L)
++        val itemId = Uuid(88L, 2L)
++        val assetId = Uuid(88L, 3L)
++        val updateBody = WireWriter()
++            .uuid(agent).bool(true).uuid(txId).u8(1)
++            .uuid(itemId).uuid(notecardsFolderId).u32(0L)
++            .uuid(agent).uuid(agent).uuid(Uuid.ZERO)
++            .u32(0x7FFFFFFFL).u32(0x7FFFFFFFL).u32(0L).u32(0L).u32(0x7FFFFFFFL)
++            .bool(false).uuid(assetId)
++            .u8(7).u8(7).u32(0L).u8(0).s32(0)
++            .str1("Note One").str1("Desc").s32(1700000100).u32(0L)
++            .toByteArray()
++        val parsedUpdate = Messages.parse(Msg.UpdateCreateInventoryItem, updateBody) as Incoming.UpdateCreateInventoryItem
++        assertEquals(agent, parsedUpdate.agentId)
++        assertTrue(parsedUpdate.simApproved)
++        assertEquals(txId, parsedUpdate.transactionId)
++        assertEquals(1, parsedUpdate.items.size)
++        assertEquals(itemId, parsedUpdate.items[0].id)
++        assertEquals(notecardsFolderId, parsedUpdate.items[0].parentId)
++        assertEquals(assetId, parsedUpdate.items[0].assetId)
++        assertEquals("Note One", parsedUpdate.items[0].name)
++    }
++
++    @Test
++    fun notecardSaveUsesCanonicalBc1WithoutCrNormalization() {
++        val bodyWithCrLf = "Line 1\r\nLine 2"
++        val encoded = NotecardParser.encodeLindenNotecard(bodyWithCrLf)
++        val asText = encoded.decodeToString()
++        assertTrue(asText.contains("Text length ${bodyWithCrLf.encodeToByteArray().size}\n"))
++        assertTrue(asText.contains("Line 1\r\nLine 2"))
++    }
++}

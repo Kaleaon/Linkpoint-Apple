@@ -562,4 +562,62 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertEqual((store.notecardSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
         XCTAssertEqual((store.capabilitySessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
     }
+
+    func testTrailingDotAndSubdomainLocalhostBlocked() {
+        for host in ["localhost.", "localhost...", "sub.localhost", "sub.localhost.", "127.0.0.1."] {
+            XCTAssertTrue(P.isLoopbackHost(host), host)
+        }
+        XCTAssertFalse(P.isLoopbackHost("notlocalhost"))
+        XCTAssertFalse(P.isLoopbackHost("localhost.attacker.example."))
+
+        for url in [
+            "https://localhost./",
+            "https://sub.localhost/",
+            "https://sub.localhost./",
+            "https://127.0.0.1./",
+            "https://./",
+        ] {
+            XCTAssertThrowsError(try P.publicOnly.validateUrl(url), url)
+        }
+
+        XCTAssertTrue(P.isExplicitLocalUrl("http://localhost.:9000/"))
+        XCTAssertTrue(P.isExplicitLocalUrl("http://sub.localhost:9000/"))
+        XCTAssertTrue(P.isExplicitLocalUrl("http://127.0.0.1.:9000/"))
+        XCTAssertNoThrow(try P.allowLocal.validateUrl("http://localhost.:9000/"))
+        XCTAssertNoThrow(try P.allowLocal.validateUrl("http://sub.localhost:9000/"))
+    }
+
+    func testAlternateIpv4LiteralsParsedAndBlocked() {
+        XCTAssertEqual(P.parseIpv4("127.0.0.1."), [127, 0, 0, 1])
+        XCTAssertEqual(P.parseIpv4("127.1"), [127, 0, 0, 1])
+        XCTAssertEqual(P.parseIpv4("2130706433"), [127, 0, 0, 1])
+        XCTAssertEqual(P.parseIpv4("0x7f000001"), [127, 0, 0, 1])
+        XCTAssertEqual(P.parseIpv4("0177.0.0.1"), [127, 0, 0, 1])
+        XCTAssertEqual(P.parseIpv4("0x7f.0.0.1"), [127, 0, 0, 1])
+        XCTAssertNil(P.parseIpv4("08.0.0.1"))
+        XCTAssertNil(P.parseIpv4("127.0.0.256"))
+
+        let blockedHosts = [
+            "127.0.0.1.",
+            "127.1",
+            "2130706433",
+            "0x7f000001",
+            "0177.0.0.1",
+            "08.0.0.1",
+            "127.0.0.256",
+        ]
+        let current = URL(string: "https://login.example.com/start")!
+        for host in blockedHosts {
+            XCTAssertThrowsError(try P.publicOnly.validateUrl("https://\(host)/"), host)
+            XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
+                method: "GET", current: current, location: "https://\(host)/next"
+            ), host)
+        }
+
+        XCTAssertTrue(P.isExplicitLocalUrl("http://127.1:9000/"))
+        XCTAssertTrue(P.isExplicitLocalUrl("http://0177.0.0.1:9000/"))
+        XCTAssertNoThrow(try P.publicOnly.validateUrl("https://8.8.8.8/"))
+        XCTAssertNoThrow(try P.publicOnly.validateUrl("https://login.agni.lindenlab.com/"))
+        XCTAssertNoThrow(try P.allowLocal.validateUrl("http://127.1:9000/"))
+    }
 }
