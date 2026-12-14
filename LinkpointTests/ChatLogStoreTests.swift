@@ -1,5 +1,11 @@
 import Foundation
 import XCTest
+#if canImport(CoreTransferable)
+    import CoreTransferable
+#endif
+#if canImport(UniformTypeIdentifiers)
+    import UniformTypeIdentifiers
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -31,6 +37,30 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertEqual(ChatLogStore.sanitizeKey("   "), "default")
         XCTAssertEqual(ChatLogStore.sanitizeKey("  spaced  "), "spaced")
         XCTAssertEqual(ChatLogStore.sanitizeKey("Jöhn Dœ"), "j_hn_d_")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("."), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey(".."), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("..."), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("  ..  "), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("first.last"), "first.last")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("grid.osgrid.org"), "grid.osgrid.org")
+    }
+
+    func testTranscriptDirectoryEnforcesContainmentForDotOnlyAndTraversalKeys() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let basePrefix = root.standardizedFileURL.path + "/"
+
+        for hostile in ["..", ".", "...", "  ..  ", "../../escape", "a/b\\c"] {
+            let dir = store.transcriptDirectory(accountKey: hostile)
+            XCTAssertTrue(
+                dir.standardizedFileURL.path.hasPrefix(basePrefix),
+                "Expected \(dir.standardizedFileURL.path) to stay strictly inside \(basePrefix)"
+            )
+            XCTAssertNotEqual(dir.lastPathComponent, "..")
+            XCTAssertNotEqual(dir.lastPathComponent, ".")
+        }
+        XCTAssertEqual(store.transcriptDirectory(accountKey: "..").lastPathComponent, "default")
+        XCTAssertEqual(store.transcriptDirectory(accountKey: ".").lastPathComponent, "default")
     }
 
     // MARK: - Codec round-trip (Android encodeRecord / decodeRecord)
@@ -296,5 +326,201 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertFalse(ChatLogPreferences.isEnabled(defaults: defaults))
         ChatLogPreferences.setEnabled(true, defaults: defaults)
         XCTAssertTrue(ChatLogPreferences.isEnabled(defaults: defaults))
+    }
+
+    // MARK: - Lazy Transferable export, parity, and 8,000-record benchmarks
+
+    #if canImport(CoreTransferable)
+        func testChatLogExportTransferableMatchesFormatPlainTextExport() async throws {
+            let records = [
+                ChatLogRecord(
+                    timestampMs: 1_700_000_000_000,
+                    channelKey: "local",
+                    channelLabel: "Local Chat",
+                    senderName: "Alice",
+                    message: "Hello world",
+                    outgoing: false
+                ),
+                ChatLogRecord(
+                    timestampMs: 1_700_000_005_000,
+                    channelKey: "im_bob",
+                    channelLabel: "IM · Bob",
+                    senderName: "Me",
+                    message: "Reply line",
+                    outgoing: true
+                ),
+            ]
+            let allTransferable = ChatLogExportTransferable(
+                records: records,
+                accountLabel: "Alice Liddell",
+                channelLabel: "All Channels"
+            )
+            let expectedAll = ChatLogStore.formatPlainTextExport(
+                records: records,
+                accountLabel: "Alice Liddell",
+                channelLabel: "All Channels"
+            )
+            XCTAssertEqual(allTransferable.exportPlainText(), expectedAll)
+
+            #if canImport(UniformTypeIdentifiers)
+                let exportedData = try await allTransferable.exported(as: .plainText)
+                XCTAssertEqual(String(decoding: exportedData, as: UTF8.self), expectedAll)
+            #endif
+
+            let channelTransferable = ChatLogExportTransferable(
+                records: [records[0]],
+                accountLabel: "Alice Liddell",
+                channelLabel: "Local Chat"
+            )
+            XCTAssertEqual(
+                channelTransferable.exportPlainText(),
+                ChatLogStore.formatPlainTextExport(
+                    records: [records[0]],
+                    accountLabel: "Alice Liddell",
+                    channelLabel: "Local Chat"
+                )
+            )
+
+            let emptyTransferable = ChatLogExportTransferable(
+                records: [],
+                accountLabel: "Nobody",
+                channelLabel: "All Channels"
+            )
+            XCTAssertEqual(
+                emptyTransferable.exportPlainText(),
+                ChatLogStore.formatPlainTextExport(
+                    records: [],
+                    accountLabel: "Nobody",
+                    channelLabel: "All Channels"
+                )
+            )
+        }
+    #endif
+
+    func testChannelsParityWithEmptyKeysBlankLabelsAndRenames() {
+        let records = [
+            ChatLogRecord(timestampMs: 1, channelKey: "", channelLabel: "Ignored", senderName: "A", message: "skip", outgoing: false),
+            ChatLogRecord(timestampMs: 2, channelKey: "group_1", channelLabel: "", senderName: "A", message: "m1", outgoing: false),
+            ChatLogRecord(timestampMs: 3, channelKey: "im_1", channelLabel: "IM · First", senderName: "B", message: "m2", outgoing: false),
+            ChatLogRecord(timestampMs: 4, channelKey: "group_1", channelLabel: "Group · One", senderName: "A", message: "m3", outgoing: false),
+            ChatLogRecord(timestampMs: 5, channelKey: "im_1", channelLabel: "IM · Updated", senderName: "B", message: "m4", outgoing: false),
+            ChatLogRecord(timestampMs: 6, channelKey: "local", channelLabel: "Local Chat", senderName: "C", message: "m5", outgoing: false),
+        ]
+        let channels = ChatLogStore.channels(records: records)
+        XCTAssertEqual(channels.map(\.key), ["all", "group_1", "im_1", "local"])
+        XCTAssertEqual(channels.map(\.label), ["All", "Group · One", "IM · Updated", "Local Chat"])
+    }
+
+    func testFilterFastPathsAndChannelShortCircuit() {
+        // Unfiltered fast path returns all records unchanged.
+        XCTAssertEqual(
+            ChatLogStore.filter(records: filterRecords, query: "", channelKey: ChatLogStore.channelAll),
+            filterRecords
+        )
+        XCTAssertEqual(
+            ChatLogStore.filter(records: filterRecords, query: "   ", channelKey: ChatLogStore.channelAll),
+            filterRecords
+        )
+        // Channel-only fast path without text query.
+        let localOnly = ChatLogStore.filter(records: filterRecords, query: "   ", channelKey: "local")
+        XCTAssertEqual(localOnly.map(\.timestampMs), [1, 3])
+        // Channel gate rejects records whose text matches in a different channel.
+        XCTAssertEqual(
+            ChatLogStore.filter(records: filterRecords, query: "Hello", channelKey: "group_g"),
+            []
+        )
+    }
+
+    func testFormatPlainTextExportIsThreadSafe() {
+        let records = [
+            ChatLogRecord(
+                timestampMs: 1_700_000_000_000,
+                channelKey: "local",
+                channelLabel: "Local Chat",
+                senderName: "Alice",
+                message: "Concurrent line",
+                outgoing: false
+            ),
+        ]
+        let expected = ChatLogStore.formatPlainTextExport(records: records, accountLabel: "Alice Liddell")
+        let iterations = 64
+        let lock = NSLock()
+        var results = Array(repeating: "", count: iterations)
+        DispatchQueue.concurrentPerform(iterations: iterations) { idx in
+            let output = ChatLogStore.formatPlainTextExport(records: records, accountLabel: "Alice Liddell")
+            lock.lock()
+            results[idx] = output
+            lock.unlock()
+        }
+        for idx in 0 ..< iterations {
+            XCTAssertEqual(results[idx], expected)
+        }
+    }
+
+    private func makeLargeDataset(count: Int = 8_000) -> [ChatLogRecord] {
+        var records: [ChatLogRecord] = []
+        records.reserveCapacity(count)
+        let channelCount = 25
+        for idx in 0 ..< count {
+            let channelIndex = idx % channelCount
+            let key: String
+            let label: String
+            if channelIndex == 0 {
+                key = ChatLogStore.channelLocal
+                label = "Local Chat"
+            } else if channelIndex <= 12 {
+                key = "im_partner_\(channelIndex)"
+                label = "IM · Resident \(channelIndex)"
+            } else {
+                key = "group_\(channelIndex)"
+                label = "Group · Builders \(channelIndex)"
+            }
+            records.append(ChatLogRecord(
+                timestampMs: 1_700_000_000_000 + Int64(idx) * 1_000,
+                channelKey: key,
+                channelLabel: label,
+                senderName: idx.isMultiple(of: 5) ? "Alice Liddell" : "Resident \(idx % 40)",
+                message: idx.isMultiple(of: 100)
+                    ? "Special keyword meeting at noon #\(idx)"
+                    : "Regular chat transcript message payload number \(idx)",
+                outgoing: idx.isMultiple(of: 7)
+            ))
+        }
+        return records
+    }
+
+    func testChannelsPerformance8000Records() {
+        let records = makeLargeDataset(count: 8_000)
+        var lastCount = 0
+        measure {
+            lastCount = ChatLogStore.channels(records: records).count
+        }
+        XCTAssertEqual(lastCount, 26)
+    }
+
+    func testFilterPerformance8000Records() {
+        let records = makeLargeDataset(count: 8_000)
+        var lastCount = 0
+        measure {
+            lastCount = ChatLogStore.filter(
+                records: records,
+                query: "KEYWORD",
+                channelKey: ChatLogStore.channelAll
+            ).count
+        }
+        XCTAssertEqual(lastCount, 80)
+    }
+
+    func testFormatPlainTextExportPerformance8000Records() {
+        let records = makeLargeDataset(count: 8_000)
+        var exported = ""
+        measure {
+            exported = ChatLogStore.formatPlainTextExport(
+                records: records,
+                accountLabel: "Alice Liddell",
+                channelLabel: "All Channels"
+            )
+        }
+        XCTAssertTrue(exported.hasPrefix("# Linkpoint Chat Log — Alice Liddell (All Channels)\n# Entries: 8000\n\n"))
     }
 }

@@ -56,17 +56,14 @@ struct LocalRegionView: View {
                     // (the embedded server engine) lands.
                     UnavailableCapabilityRow(
                         title: L10n.Shell.LocalRegion.runLocalRegion.localized(in: locale),
-                        detail: "On-device hosting is not available in this build yet. Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background.",
+                        detail: "On-device hosting is not available in this build yet. When available, hosting runs only while the app is open in the foreground because iOS pauses background network listeners.",
                         systemImage: "server.rack"
                     )
                     .accessibilityIdentifier("settings_local_region_toggle")
                 case .starting:
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Starting local region…")
-                    }
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityIdentifier("settings_local_region_toggle")
+                    AccessibleLoadingRow("Starting local region…")
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("settings_local_region_toggle")
                 case .hosting:
                     LabeledContent("Local region", value: "Hosting")
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)

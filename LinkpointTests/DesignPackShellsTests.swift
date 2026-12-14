@@ -9,6 +9,7 @@
 // Runs only once the staged files land (needs the Linkpoint
 // target + staged-349..352 files in the tree).
 
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -400,5 +401,32 @@ final class DesignPackShellsTests: XCTestCase {
                 "\(chrome) must continue using its bespoke shell"
             )
         }
+    }
+
+    // MARK: - §12. CRT hit-testing policy
+
+    func testCrtOverlayAndPipBoyMountDisableHitTesting() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+            .appendingPathComponent("DesignPackShells.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        let crtStart = try XCTUnwrap(source.range(of: "struct CrtScanlineOverlayView: View"))
+        let crtEnd = try XCTUnwrap(source.range(of: "final class CrtEffectsPreference {"))
+        let crtBlock = String(source[crtStart.lowerBound ..< crtEnd.lowerBound])
+        XCTAssertTrue(
+            crtBlock.contains(".allowsHitTesting(false)"),
+            "CrtScanlineOverlayView must disable hit-testing on its Canvas"
+        )
+
+        let pipBoyStart = try XCTUnwrap(source.range(of: "struct PipBoyConsoleShellView<Content: View>: View"))
+        let pipBoyEnd = try XCTUnwrap(source.range(of: "private var rail: some View"))
+        let pipBoyBody = String(source[pipBoyStart.lowerBound ..< pipBoyEnd.lowerBound])
+        XCTAssertTrue(
+            pipBoyBody.contains("CrtScanlineOverlayView(enabled: crtEnabled)\n                .allowsHitTesting(false)"),
+            "PipBoyConsoleShellView must apply .allowsHitTesting(false) to CrtScanlineOverlayView"
+        )
     }
 }

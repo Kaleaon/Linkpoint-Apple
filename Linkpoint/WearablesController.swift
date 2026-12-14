@@ -74,8 +74,15 @@ protocol WearablesTransport: AnyObject {
         name: String,
         description: String
     ) async -> UUID
+    func createInventoryLinks(
+        folderId: UUID,
+        requests: [AisLinkRequest]
+    ) async throws -> [UUID?]
     func deleteInventoryItem(itemId: UUID) async -> Bool
     func refreshInventorySnapshot() async -> InventorySnapshot
+    /// Delete transport mode for `WearablesCofCoordinator` bounded delete waves.
+    /// Defaults to `.udpSequential` (wave width 1) until AIS HTTP delete is wired.
+    var cofDeleteTransport: AisBatchCofSyncPolicy.Transport { get }
 
     // Optional ViewerSession single-source-of-truth delegation hooks.
     // When `delegatesMutationsToSession` is true, `WearablesController`
@@ -92,7 +99,34 @@ protocol WearablesTransport: AnyObject {
 }
 
 extension WearablesTransport {
+    var cofDeleteTransport: AisBatchCofSyncPolicy.Transport { .udpSequential }
     var delegatesMutationsToSession: Bool { false }
+    func createInventoryLinks(
+        folderId: UUID,
+        requests: [AisLinkRequest]
+    ) async throws -> [UUID?] {
+        guard !requests.isEmpty else { return [] }
+        var results: [UUID?] = []
+        results.reserveCapacity(requests.count)
+        for request in requests {
+            try Task.checkCancellation()
+            guard let targetId = UUID(uuidString: request.targetId) else {
+                results.append(nil)
+                continue
+            }
+            let created = await createInventoryLink(
+                folderId: folderId,
+                targetId: targetId,
+                assetType: request.assetType,
+                invType: request.invType,
+                name: request.name,
+                description: request.description
+            )
+            results.append(created)
+        }
+        return results
+    }
+
     func sessionWearInventoryItem(itemId: UUID) async -> Bool { false }
     func sessionTakeOffWearable(slotCode: Int) async -> Bool { false }
     func sessionDetachInventoryItem(itemId: UUID) async -> Bool { false }
@@ -262,7 +296,9 @@ actor WearablesCofCoordinator {
     /// without invoking the delete closure.
     func removeCofLinks(
         itemIds: [UUID],
-        deleteItem: @Sendable (UUID) async -> Bool
+        deleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential,
+        maxDeleteConcurrency: Int = AisBatchCofSyncPolicy.defaultDeleteConcurrency,
+        deleteItem: @Sendable @escaping (UUID) async -> Bool
     ) async -> [UUID] {
         await acquireOperationLock()
         defer { releaseOperationLock() }
@@ -270,22 +306,59 @@ actor WearablesCofCoordinator {
             .removeLinks(count: itemIds.count), alreadyHoldingLock: false
         )
         guard lockDecision.locks else { return [] }
-        return await removeCofLinksLocked(itemIds: itemIds, deleteItem: deleteItem)
+        return await removeCofLinksLocked(
+            itemIds: itemIds,
+            deleteTransport: deleteTransport,
+            maxConcurrency: maxDeleteConcurrency,
+            deleteItem: deleteItem
+        )
     }
 
     /// Internal locked variant called by actor-isolated compound
     /// operations (syncCof, takeOffStaleCleanup, outfitReplaceSweep).
+    /// Executes deletes in bounded waves from `AisBatchCofSyncPolicy.deleteWaves`
+    /// while holding the FIFO operation lock and preserving input order.
     private func removeCofLinksLocked(
         itemIds: [UUID],
-        deleteItem: @Sendable (UUID) async -> Bool
+        deleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential,
+        maxConcurrency: Int = AisBatchCofSyncPolicy.defaultDeleteConcurrency,
+        deleteItem: @Sendable @escaping (UUID) async -> Bool
     ) async -> [UUID] {
         guard !AgentWearablesFoundationPolicy.removeCofNoOps(count: itemIds.count) else {
             return []
         }
+        let idByString = Dictionary(
+            itemIds.map { ($0.uuidString.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let waves = AisBatchCofSyncPolicy.deleteWaves(
+            itemIds: itemIds.map { $0.uuidString.lowercased() },
+            transport: deleteTransport,
+            maxConcurrency: maxConcurrency
+        )
         var removed: [UUID] = []
-        for id in itemIds {
-            _ = await deleteItem(id)
-            removed.append(id)
+        removed.reserveCapacity(itemIds.count)
+        for wave in waves {
+            if Task.isCancelled { break }
+            let waveUUIDs = wave.compactMap { idByString[$0] }
+            if waveUUIDs.count <= 1 {
+                for id in waveUUIDs {
+                    if Task.isCancelled { break }
+                    _ = await deleteItem(id)
+                    removed.append(id)
+                }
+            } else {
+                await withTaskGroup(of: Void.self) { group in
+                    for id in waveUUIDs {
+                        group.addTask {
+                            guard !Task.isCancelled else { return }
+                            _ = await deleteItem(id)
+                        }
+                    }
+                    await group.waitForAll()
+                }
+                removed.append(contentsOf: waveUUIDs)
+            }
         }
         return removed
     }
@@ -295,7 +368,9 @@ actor WearablesCofCoordinator {
     func takeOffStaleCleanup(
         cofItems: [InventoryItemInfo],
         removedItemId: UUID,
-        deleteItem: @Sendable (UUID) async -> Bool
+        deleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential,
+        maxDeleteConcurrency: Int = AisBatchCofSyncPolicy.defaultDeleteConcurrency,
+        deleteItem: @Sendable @escaping (UUID) async -> Bool
     ) async -> [UUID] {
         await acquireOperationLock()
         defer { releaseOperationLock() }
@@ -307,7 +382,12 @@ actor WearablesCofCoordinator {
             )
             return isStale ? entry.id : nil
         }
-        return await removeCofLinksLocked(itemIds: staleIds, deleteItem: deleteItem)
+        return await removeCofLinksLocked(
+            itemIds: staleIds,
+            deleteTransport: deleteTransport,
+            maxConcurrency: maxDeleteConcurrency,
+            deleteItem: deleteItem
+        )
     }
 
     /// Computes stale COF entries for a detached attachment
@@ -316,7 +396,9 @@ actor WearablesCofCoordinator {
         cofItems: [InventoryItemInfo],
         itemId: UUID,
         targetId: UUID,
-        deleteItem: @Sendable (UUID) async -> Bool
+        deleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential,
+        maxDeleteConcurrency: Int = AisBatchCofSyncPolicy.defaultDeleteConcurrency,
+        deleteItem: @Sendable @escaping (UUID) async -> Bool
     ) async -> [UUID] {
         await acquireOperationLock()
         defer { releaseOperationLock() }
@@ -329,7 +411,12 @@ actor WearablesCofCoordinator {
             )
             return isStale ? entry.id : nil
         }
-        return await removeCofLinksLocked(itemIds: staleIds, deleteItem: deleteItem)
+        return await removeCofLinksLocked(
+            itemIds: staleIds,
+            deleteTransport: deleteTransport,
+            maxConcurrency: maxDeleteConcurrency,
+            deleteItem: deleteItem
+        )
     }
 
     /// Runs the `wearOutfit(replace: true)` COF sweep inside the
@@ -339,8 +426,10 @@ actor WearablesCofCoordinator {
         inventory: WearableResolutionPolicy.Inventory,
         worn: [WearableResolutionPolicy.Worn],
         incomingTargetIds: Set<UUID>,
+        deleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential,
+        maxDeleteConcurrency: Int = AisBatchCofSyncPolicy.defaultDeleteConcurrency,
         detachItem: @Sendable (UUID) async -> Bool,
-        deleteItem: @Sendable (UUID) async -> Bool
+        deleteItem: @Sendable @escaping (UUID) async -> Bool
     ) async -> SweepOutcome {
         await acquireOperationLock()
         defer { releaseOperationLock() }
@@ -348,6 +437,7 @@ actor WearablesCofCoordinator {
         var staleLinkIds: [UUID] = []
 
         for entry in cofItems {
+            if Task.isCancelled { break }
             let policyEntry = entry.toWearablePolicyItem()
             let decision = WearableResolutionPolicy.cofStaleDecision(
                 policyEntry,
@@ -368,12 +458,17 @@ actor WearablesCofCoordinator {
             }
         }
 
-        let removed = await removeCofLinksLocked(itemIds: staleLinkIds, deleteItem: deleteItem)
+        let removed = await removeCofLinksLocked(
+            itemIds: staleLinkIds,
+            deleteTransport: deleteTransport,
+            maxConcurrency: maxDeleteConcurrency,
+            deleteItem: deleteItem
+        )
         return SweepOutcome(detachedTargetIds: detached, removedLinkIds: removed)
     }
 
     /// Synchronizes COF links after wearing items or applying an outfit
-    /// inside the single actor lock.
+    /// inside the single actor lock using batched AIS v3 link creation.
     func syncCofAddItems(
         cofFolderId: UUID,
         existingCofItems: [InventoryItemInfo],
@@ -381,77 +476,105 @@ actor WearablesCofCoordinator {
         replacedItemIds: Set<UUID>,
         baseOutfitFolder: (id: UUID, name: String)?,
         inventory: WearableResolutionPolicy.Inventory,
-        deleteItem: @Sendable (UUID) async -> Bool,
-        createLink: @Sendable (UUID, UUID, Int, Int, String, String) async -> UUID
+        deleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential,
+        maxDeleteConcurrency: Int = AisBatchCofSyncPolicy.defaultDeleteConcurrency,
+        deleteItem: @Sendable @escaping (UUID) async -> Bool,
+        createLinks: @Sendable (UUID, [AisLinkRequest]) async throws -> [UUID?]
     ) async -> SyncOutcome {
         await acquireOperationLock()
         defer { releaseOperationLock() }
-        // 1. Remove stale links for replaced items.
-        var staleIds: [UUID] = []
-        if !replacedItemIds.isEmpty {
-            for entry in existingCofItems {
-                let isStale = AgentWearablesFoundationPolicy.isStaleForReplaced(
-                    entryIdInSet: replacedItemIds.contains(entry.id),
-                    entryIsLink: entry.assetType == AgentWearablesFoundationPolicy.assetLink,
-                    entryAssetIdInSet: entry.assetId.map { replacedItemIds.contains($0) } ?? false
-                )
-                if isStale {
-                    staleIds.append(entry.id)
-                }
-            }
+
+        // 1. Remove stale links for replaced items (and old AT_LINK_FOLDER in replace mode).
+        let cofEntries = existingCofItems.map {
+            AisBatchCofSyncPolicy.CofEntry(
+                id: $0.id.uuidString.lowercased(),
+                assetType: $0.assetType,
+                assetId: $0.assetId?.uuidString.lowercased()
+            )
         }
-        // In replace-outfit mode with a base folder, remove old AT_LINK_FOLDER entries.
-        if baseOutfitFolder != nil {
-            for entry in existingCofItems where entry.assetType == AgentWearablesFoundationPolicy.assetLinkFolder {
-                if !staleIds.contains(entry.id) {
-                    staleIds.append(entry.id)
-                }
-            }
+        let idByString = Dictionary(
+            existingCofItems.map { ($0.id.uuidString.lowercased(), $0.id) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let staleIdStrings = AisBatchCofSyncPolicy.staleLinkIds(
+            existingCof: cofEntries,
+            replacedItemIds: Set(replacedItemIds.map { $0.uuidString.lowercased() }),
+            hasBaseOutfitFolder: baseOutfitFolder != nil
+        )
+        let staleIds = staleIdStrings.compactMap { idByString[$0] }
+
+        let removed = await removeCofLinksLocked(
+            itemIds: staleIds,
+            deleteTransport: deleteTransport,
+            maxConcurrency: maxDeleteConcurrency,
+            deleteItem: deleteItem
+        )
+        if Task.isCancelled {
+            return SyncOutcome(removedStaleLinkIds: removed, createdLinkIds: [])
         }
 
-        let removed = await removeCofLinksLocked(itemIds: staleIds, deleteItem: deleteItem)
         let staleSet = Set(removed)
         let preAddCof = existingCofItems.filter { !staleSet.contains($0.id) }
+        var alreadyLinkedTargets = Set<UUID>()
+        for entry in preAddCof {
+            alreadyLinkedTargets.insert(entry.id)
+            if entry.assetType == AgentWearablesFoundationPolicy.assetLink, let assetId = entry.assetId {
+                alreadyLinkedTargets.insert(assetId)
+            }
+        }
 
-        // 2. Link incoming items not already linked in pre-add COF snapshot.
-        var created: [UUID] = []
+        // 2. Collect incoming wearable, attachment, and base-outfit AT_LINK_FOLDER link requests.
+        var pendingRequests: [AisLinkRequest] = []
         for item in itemsToLink {
             let targetId = inventory.linkTargetId(item)
-            let already = preAddCof.contains { entry in
-                AgentWearablesFoundationPolicy.alreadyLinked(
-                    entryIdIsTarget: entry.id == targetId,
-                    entryIsLink: entry.assetType == AgentWearablesFoundationPolicy.assetLink,
-                    entryAssetIdIsTarget: entry.assetId == targetId
-                )
-            }
-            if already { continue }
+            guard alreadyLinkedTargets.insert(targetId).inserted else { continue }
             let resolved = inventory.resolveItem(item)
             let invType = WearableResolutionPolicy.linkInvType(item, inventory: inventory)
             let name = AgentWearablesCofSyncPolicy.linkNameTruncated(
                 WearableResolutionPolicy.isBlank(resolved.name) ? item.name : resolved.name
             )
-            let linkId = await createLink(
-                cofFolderId,
-                targetId,
-                AgentWearablesCofSyncPolicy.assetLink,
-                invType,
-                name,
-                resolved.description
-            )
-            created.append(linkId)
+            pendingRequests.append(AisLinkRequest(
+                targetId: targetId.uuidString.lowercased(),
+                assetType: AgentWearablesCofSyncPolicy.assetLink,
+                invType: invType,
+                name: name,
+                description: resolved.description
+            ))
         }
 
-        // 3. Add base outfit folder link (AT_LINK_FOLDER / invType 8) in replace mode.
         if let base = baseOutfitFolder {
-            let linkId = await createLink(
-                cofFolderId,
-                base.id,
-                AgentWearablesFoundationPolicy.assetLinkFolder,
-                AgentWearablesFoundationPolicy.invTypeFolder,
-                AgentWearablesCofSyncPolicy.linkNameTruncated(base.name),
-                ""
-            )
-            created.append(linkId)
+            pendingRequests.append(AisLinkRequest(
+                targetId: base.id.uuidString.lowercased(),
+                assetType: AgentWearablesFoundationPolicy.assetLinkFolder,
+                invType: AgentWearablesFoundationPolicy.invTypeFolder,
+                name: AgentWearablesCofSyncPolicy.linkNameTruncated(base.name),
+                description: ""
+            ))
+        }
+
+        // 3. Submit links in AIS v3 batches of up to 50 links per request.
+        var created: [UUID] = []
+        for chunk in AisBatchCofSyncPolicy.chunks(
+            pendingRequests,
+            maxPerBatch: AisBatchCofSyncPolicy.maxLinksPerBatch
+        ) {
+            if Task.isCancelled { break }
+            do {
+                let returnedIds = try await createLinks(cofFolderId, chunk)
+                created.append(contentsOf: returnedIds.compactMap { $0 })
+            } catch {
+                let isCancel = (error is CancellationError) || Task.isCancelled
+                let status = (error as? AisBatchCofSyncPolicy.HttpError)?.statusCode
+                switch AisBatchCofSyncPolicy.batchErrorRoute(
+                    isCancellation: isCancel,
+                    aisStatus: status
+                ) {
+                case .propagateCancellation, .failure:
+                    return SyncOutcome(removedStaleLinkIds: removed, createdLinkIds: created)
+                case .refreshOnly:
+                    continue
+                }
+            }
         }
 
         return SyncOutcome(removedStaleLinkIds: removed, createdLinkIds: created)
@@ -662,18 +785,26 @@ final class WearablesController {
         return snapshot.children(of: myOutfitsId)
     }
 
-    /// Fetches Current Outfit (46) and My Outfits (48) folders via
-    /// existing inventory verbs and refreshes the snapshot.
+    /// Fetches Current Outfit (46) and My Outfits (48) folders concurrently
+    /// via existing inventory verbs and refreshes the snapshot.
     func refreshOutfitsInventory() async {
         guard let transport, transport.isConnected else { return }
         isBusy = true
         defer { isBusy = false }
         var snap = await transport.refreshInventorySnapshot()
-        if let cofId = snap.currentOutfitFolderId() {
-            try? await transport.fetchInventoryFolder(id: cofId)
-        }
-        if let myOutfitsId = snap.myOutfitsFolderId() {
-            try? await transport.fetchInventoryFolder(id: myOutfitsId)
+        let cofId = snap.currentOutfitFolderId()
+        let myOutfitsId = snap.myOutfitsFolderId()
+        switch (cofId, myOutfitsId) {
+        case (let cof?, let myOutfits?) where cof != myOutfits:
+            async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: cof) }()
+            async let outfitsFetch: Void = { try? await transport.fetchInventoryFolder(id: myOutfits) }()
+            _ = await (cofFetch, outfitsFetch)
+        case (let cof?, _):
+            try? await transport.fetchInventoryFolder(id: cof)
+        case (nil, let myOutfits?):
+            try? await transport.fetchInventoryFolder(id: myOutfits)
+        case (nil, nil):
+            break
         }
         snap = await transport.refreshInventorySnapshot()
         _ = snap
@@ -767,18 +898,16 @@ final class WearablesController {
                     replacedItemIds: replacedIds,
                     baseOutfitFolder: nil,
                     inventory: policyInv,
+                    deleteTransport: transport.cofDeleteTransport,
                     deleteItem: { [weak transport] id in
                         await transport?.deleteInventoryItem(itemId: id) ?? false
                     },
-                    createLink: { [weak transport] folderId, targetId, assetType, invType, name, desc in
-                        await transport?.createInventoryLink(
+                    createLinks: { [weak transport] folderId, requests in
+                        guard let transport else { return [] }
+                        return try await transport.createInventoryLinks(
                             folderId: folderId,
-                            targetId: targetId,
-                            assetType: assetType,
-                            invType: invType,
-                            name: name,
-                            description: desc
-                        ) ?? UUID()
+                            requests: requests
+                        )
                     }
                 )
             }
@@ -845,6 +974,7 @@ final class WearablesController {
                 _ = await cofCoordinator.takeOffStaleCleanup(
                     cofItems: cofItems,
                     removedItemId: removed.itemId,
+                    deleteTransport: transport.cofDeleteTransport,
                     deleteItem: { [weak transport] id in
                         await transport?.deleteInventoryItem(itemId: id) ?? false
                     }
@@ -938,6 +1068,7 @@ final class WearablesController {
                         cofItems: cofItems,
                         itemId: item.id,
                         targetId: targetId,
+                        deleteTransport: transport.cofDeleteTransport,
                         deleteItem: { [weak transport] id in
                             await transport?.deleteInventoryItem(itemId: id) ?? false
                         }
@@ -1004,6 +1135,7 @@ final class WearablesController {
             _ = await cofCoordinator.takeOffStaleCleanup(
                 cofItems: cofItems,
                 removedItemId: cofEntry.assetId ?? cofEntry.id,
+                deleteTransport: transport.cofDeleteTransport,
                 deleteItem: { [weak transport] id in
                     await transport?.deleteInventoryItem(itemId: id) ?? false
                 }
@@ -1106,18 +1238,16 @@ final class WearablesController {
                         replacedItemIds: [],
                         baseOutfitFolder: nil,
                         inventory: policyInv,
+                        deleteTransport: transport.cofDeleteTransport,
                         deleteItem: { [weak transport] id in
                             await transport?.deleteInventoryItem(itemId: id) ?? false
                         },
-                        createLink: { [weak transport] folderId, targetId, assetType, invType, name, desc in
-                            await transport?.createInventoryLink(
+                        createLinks: { [weak transport] folderId, requests in
+                            guard let transport else { return [] }
+                            return try await transport.createInventoryLinks(
                                 folderId: folderId,
-                                targetId: targetId,
-                                assetType: assetType,
-                                invType: invType,
-                                name: name,
-                                description: desc
-                            ) ?? UUID()
+                                requests: requests
+                            )
                         }
                     )
                 }
@@ -1168,9 +1298,36 @@ final class WearablesController {
         defer { isBusy = false }
 
         var snap = transport.currentInventorySnapshot
-        if !snap.loaded.contains(folder.id) {
+        let initialCofId = snap.currentOutfitFolderId()
+        let loadedIds = Set(snap.loaded.map { $0.uuidString.lowercased() })
+        let fetchPlan = AisBatchCofSyncPolicy.fetchPlan(
+            folderId: folder.id.uuidString.lowercased(),
+            cofId: initialCofId?.uuidString.lowercased(),
+            loaded: loadedIds
+        )
+        switch fetchPlan {
+        case .none:
+            break
+        case .outfitOnly:
             try? await transport.fetchInventoryFolder(id: folder.id)
             snap = await transport.refreshInventorySnapshot()
+        case .cofOnly:
+            if let initialCofId {
+                try? await transport.fetchInventoryFolder(id: initialCofId)
+                snap = await transport.refreshInventorySnapshot()
+            }
+        case .concurrent:
+            if let initialCofId {
+                async let outfitFetch: Void = { try? await transport.fetchInventoryFolder(id: folder.id) }()
+                async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: initialCofId) }()
+                _ = await (outfitFetch, cofFetch)
+            } else {
+                try? await transport.fetchInventoryFolder(id: folder.id)
+            }
+            snap = await transport.refreshInventorySnapshot()
+        }
+        if Task.isCancelled {
+            return false
         }
 
         if transport.delegatesMutationsToSession {
@@ -1215,14 +1372,16 @@ final class WearablesController {
         }
 
         var removedIds = Set<UUID>()
+        var sweptLinkIds = Set<UUID>()
         if replace {
             if let cofId = snap.currentOutfitFolderId() {
                 let cofItems = snap.items[cofId] ?? []
-                _ = await cofCoordinator.outfitReplaceSweep(
+                let sweep = await cofCoordinator.outfitReplaceSweep(
                     cofItems: cofItems,
                     inventory: policyInv,
                     worn: currentWorn,
                     incomingTargetIds: incomingTargetIds,
+                    deleteTransport: transport.cofDeleteTransport,
                     detachItem: { [weak transport] id in
                         await transport?.detachObject(itemId: id) ?? false
                     },
@@ -1230,6 +1389,10 @@ final class WearablesController {
                         await transport?.deleteInventoryItem(itemId: id) ?? false
                     }
                 )
+                sweptLinkIds = Set(sweep.removedLinkIds)
+            }
+            if Task.isCancelled {
+                return false
             }
             for entry in currentWorn {
                 if entry.isMandatoryBodyPart { continue }
@@ -1280,7 +1443,7 @@ final class WearablesController {
 
         let itemsToLink = appliedItems + incomingAttachments
         if let cofId = snap.currentOutfitFolderId(), !itemsToLink.isEmpty || replace {
-            let cofItems = snap.items[cofId] ?? []
+            let cofItems = (snap.items[cofId] ?? []).filter { !sweptLinkIds.contains($0.id) }
             _ = await cofCoordinator.syncCofAddItems(
                 cofFolderId: cofId,
                 existingCofItems: cofItems,
@@ -1288,18 +1451,16 @@ final class WearablesController {
                 replacedItemIds: removedIds,
                 baseOutfitFolder: replace ? (id: folder.id, name: folder.name) : nil,
                 inventory: policyInv,
+                deleteTransport: transport.cofDeleteTransport,
                 deleteItem: { [weak transport] id in
                     await transport?.deleteInventoryItem(itemId: id) ?? false
                 },
-                createLink: { [weak transport] folderId, targetId, assetType, invType, name, desc in
-                    await transport?.createInventoryLink(
+                createLinks: { [weak transport] folderId, requests in
+                    guard let transport else { return [] }
+                    return try await transport.createInventoryLinks(
                         folderId: folderId,
-                        targetId: targetId,
-                        assetType: assetType,
-                        invType: invType,
-                        name: name,
-                        description: desc
-                    ) ?? UUID()
+                        requests: requests
+                    )
                 }
             )
         }
@@ -1376,17 +1537,17 @@ final class WearablesController {
             )
             var seenTargets = Set<UUID>()
             var sentCount = 0
+            var linkRequests: [AisLinkRequest] = []
 
             for link in cofOnlyLinks {
                 guard seenTargets.insert(link.targetId).inserted else { continue }
-                _ = await transport.createInventoryLink(
-                    folderId: newFolderId,
-                    targetId: link.targetId,
+                linkRequests.append(AisLinkRequest(
+                    targetId: link.targetId.uuidString.lowercased(),
                     assetType: AgentWearablesCofSyncPolicy.assetLink,
                     invType: link.invType,
                     name: AgentWearablesCofSyncPolicy.linkNameTruncated(link.name),
                     description: link.description
-                )
+                ))
                 sentCount += 1
             }
 
@@ -1405,18 +1566,29 @@ final class WearablesController {
                 let resolved = policyInv.findItem(entry.itemId)
                 let label = !WearableResolutionPolicy.isBlank(entry.name)
                     ? entry.name : (resolved?.name ?? decision.name)
-                _ = await transport.createInventoryLink(
-                    folderId: newFolderId,
-                    targetId: entry.itemId,
+                linkRequests.append(AisLinkRequest(
+                    targetId: entry.itemId.uuidString.lowercased(),
                     assetType: AgentWearablesCofSyncPolicy.assetLink,
                     invType: AgentWearablesCofSyncPolicy.invTypeWearable,
                     name: AgentWearablesCofSyncPolicy.linkNameTruncated(label),
                     description: resolved?.description ?? ""
-                )
+                ))
                 supplementedCount += 1
                 if decision.countsTowardSent {
                     sentCount += 1
                 }
+            }
+
+            // 3. Submit all deduplicated links in AIS v3 batches of up to 50.
+            for chunk in AisBatchCofSyncPolicy.chunks(
+                linkRequests,
+                maxPerBatch: AisBatchCofSyncPolicy.maxLinksPerBatch
+            ) {
+                try Task.checkCancellation()
+                _ = try await transport.createInventoryLinks(
+                    folderId: newFolderId,
+                    requests: chunk
+                )
             }
 
             _ = await transport.refreshInventorySnapshot()
@@ -1492,18 +1664,16 @@ final class WearablesController {
                 replacedItemIds: replacedIds,
                 baseOutfitFolder: nil,
                 inventory: policyInv,
+                deleteTransport: transport.cofDeleteTransport,
                 deleteItem: { [weak transport] id in
                     await transport?.deleteInventoryItem(itemId: id) ?? false
                 },
-                createLink: { [weak transport] folderId, targetId, assetType, invType, linkName, linkDesc in
-                    await transport?.createInventoryLink(
+                createLinks: { [weak transport] folderId, requests in
+                    guard let transport else { return [] }
+                    return try await transport.createInventoryLinks(
                         folderId: folderId,
-                        targetId: targetId,
-                        assetType: assetType,
-                        invType: invType,
-                        name: linkName,
-                        description: linkDesc
-                    ) ?? UUID()
+                        requests: requests
+                    )
                 }
             )
         }
