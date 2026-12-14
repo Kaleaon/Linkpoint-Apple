@@ -273,7 +273,19 @@ struct InventorySnapshot: Equatable {
                         description: item.description_,
                         assetId: item.assetId.map { UUID(uuidString: "\($0)") } ?? nil,
                         invType: Int(item.invType),
-                        flags: Int(item.flags)
+                        flags: Int(item.flags),
+                        creatorId: UUID(uuidString: "\(item.creatorId)") ?? InventoryStreaming.nullUuid,
+                        ownerId: UUID(uuidString: "\(item.ownerId)") ?? InventoryStreaming.nullUuid,
+                        groupId: UUID(uuidString: "\(item.groupId)") ?? InventoryStreaming.nullUuid,
+                        groupOwned: item.groupOwned,
+                        baseMask: UInt32(bitPattern: item.baseMask),
+                        ownerMask: UInt32(bitPattern: item.ownerMask),
+                        groupMask: UInt32(bitPattern: item.groupMask),
+                        everyoneMask: UInt32(bitPattern: item.everyoneMask),
+                        nextOwnerMask: UInt32(bitPattern: item.nextOwnerMask),
+                        saleType: Int(item.saleType),
+                        salePrice: Int(item.salePrice),
+                        creationDate: item.creationDate
                     )
                 }
             }

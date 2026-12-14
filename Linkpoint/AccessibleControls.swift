@@ -1855,6 +1855,19 @@ extension AccessibleControlsDefaults {
         }
     }
 
+    extension View {
+        /// Enforces the iOS 44pt minimum touch-target floor (Apple HIG,
+        /// WCAG 2.2 SC 2.5.8 / SC 2.5.5) and attaches `.contentShape(Rectangle())`
+        /// so the full target area receives taps.
+        func linkpointTouchTarget(
+            minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+        ) -> some View {
+            frame(minWidth: minWidth, minHeight: minHeight)
+                .contentShape(Rectangle())
+        }
+    }
+
 #endif
 
 #if canImport(SwiftUI) && canImport(UIKit)
@@ -1926,10 +1939,10 @@ extension AccessibleControlsDefaults {
                     isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color,
                     in: RoundedRectangle(cornerRadius: 10)
                 )
-                .overlay(
+                .overlay {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
-                )
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
@@ -2066,7 +2079,9 @@ extension AccessibleControlsDefaults {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(colors.containerColor.color, in: Capsule())
-            .overlay(Capsule().stroke(colors.borderColor.color, lineWidth: 1))
+            .overlay {
+                Capsule().stroke(colors.borderColor.color, lineWidth: 1)
+            }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(semantics.label ?? label)
             .accessibilityValue(semantics.value)

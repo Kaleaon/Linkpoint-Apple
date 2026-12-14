@@ -433,6 +433,7 @@ struct WorldViewportView: View {
                 Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityIdentifier("render_fallback_dismiss_button")
                 Button("Open Graphics Settings") {
                     renderingSettingsStore.dismissRenderFallbackNotice()
@@ -440,6 +441,7 @@ struct WorldViewportView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .accessibilityIdentifier("render_fallback_settings_button")
             }
         }
