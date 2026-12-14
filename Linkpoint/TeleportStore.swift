@@ -80,6 +80,8 @@ final class TeleportStore {
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
+    @ObservationIgnored var onResetForLogout: (() -> Void)?
 
     /// Host-scoped task for inspector-launched teleports so dismissing `GridSearchView`
     /// never cancels an in-flight teleport (`SearchActionsPolicy.teleportLaunchScope`).
@@ -1132,6 +1134,7 @@ final class TeleportStore {
 
     func applyParcelInfo(_ parcel: ParcelSnapshot?) {
         currentParcel = parcel
+        onParcelChanged?(parcel)
     }
 
     // MARK: - Logout Reset
@@ -1142,6 +1145,7 @@ final class TeleportStore {
         teleportSession = nil
         pendingTeleportPrompt = nil
         currentParcel = nil
+        onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil
         waypoint = nil
