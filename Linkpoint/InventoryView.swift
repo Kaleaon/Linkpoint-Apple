@@ -79,10 +79,12 @@ struct InventoryView: View {
     @State private var moveSearchQuery = ""
     @State private var confirmPermanentDelete: InventoryTarget?
     @State private var confirmEmptyTrashFolder: InventoryFolderInfo?
-    // Multi-select bulk edit mode state.
+    // Multi-select bulk edit mode state (Mirror Cycle 547, G-547-1).
     @State private var isSelecting = false
+    @State private var multiSelectState = InventoryMultiSelectState()
     @State private var bulkSelection = InventoryBulkSelection()
     @State private var confirmBulkPermanentDelete = false
+    @State private var bulkSummaryMessage: String?
     // Deep-search unloaded-folder fetch state (throttled + cancellable).
     @State private var deepSearchTask: Task<Void, Never>?
     @State private var deepSearchTotal = 0
@@ -675,7 +677,10 @@ struct InventoryView: View {
             }
             Button {
                 isSelecting.toggle()
-                if !isSelecting {
+                if isSelecting {
+                    multiSelectState = multiSelectState.entered()
+                } else {
+                    multiSelectState = multiSelectState.exited()
                     bulkSelection.clear()
                 }
             } label: {
@@ -780,6 +785,8 @@ struct InventoryView: View {
         let hasSelection = !bulkSelection.isEmpty
         let canTrash = bulkSelection.canMoveToTrash(in: snapshot)
         let canDelete = bulkSelection.canDeletePermanently(in: snapshot)
+        let visibleIds = visible.folders.map(\.id) + visible.items.map(\.id)
+        let touchFloor = CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt)
         return VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
@@ -787,14 +794,27 @@ struct InventoryView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                Button(hasSelection ? "Clear" : "Select All") {
+                    if hasSelection {
+                        multiSelectState = multiSelectState.cleared()
+                        bulkSelection.clear()
+                    } else {
+                        multiSelectState = multiSelectState.selectedAll(visibleIds: visibleIds)
+                        bulkSelection = multiSelectState.bulkSelection(in: snapshot)
+                    }
+                }
+                .linkpointFont(.caption)
+                .frame(minHeight: touchFloor)
+                .disabled(visibleIds.isEmpty && !hasSelection)
+                .accessibilityIdentifier("inventory_bulk_select_all_toggle")
                 Spacer()
                 Button {
                     moveSearchQuery = ""
                     moveRequest = .bulk(bulkSelection)
                 } label: {
-                    Label("Move", systemImage: "folder")
+                    Label(InventoryBulkAction.move.label, systemImage: "folder")
                         .linkpointFont(.subheadline)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: touchFloor)
                 }
                 .disabled(!hasSelection || mutationBusy)
                 .accessibilityLabel("Move selected to folder")
@@ -804,7 +824,7 @@ struct InventoryView: View {
                     let targets = bulkSelection.resolvedTargets(in: snapshot).filter { target in
                         switch target {
                         case .folder(let folder):
-                            return !snapshot.isFolderInTrash(folder.id) && folder.typeDefault != 14
+                            return !snapshot.isFolderInTrash(folder.id) && folder.typeDefault != InventoryMultiSelectBulkPolicy.folderTypeTrash
                         case .item(let item):
                             return !snapshot.isItemInTrash(item)
                         }
@@ -820,7 +840,7 @@ struct InventoryView: View {
                 } label: {
                     Label("Trash", systemImage: "trash")
                         .linkpointFont(.subheadline)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: touchFloor)
                 }
                 .disabled(!canTrash || mutationBusy)
                 .accessibilityLabel("Move selected to Trash")
@@ -829,9 +849,9 @@ struct InventoryView: View {
                 Button(role: .destructive) {
                     confirmBulkPermanentDelete = true
                 } label: {
-                    Label("Delete", systemImage: "trash.fill")
+                    Label(InventoryBulkAction.deleteToTrash.label, systemImage: "trash.fill")
                         .linkpointFont(.subheadline)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: touchFloor)
                 }
                 .disabled(!canDelete || mutationBusy)
                 .accessibilityLabel("Delete selected permanently")
@@ -1160,11 +1180,21 @@ struct InventoryView: View {
                     }
                 }
             }
+            var result = InventoryBulkResult()
+            result.failed = failures.count
+            result.succeeded = targets.count - failures.count
+            result.failedIds = failures.compactMap { failure in
+                targets.indices.contains(failure.index) ? targets[failure.index].id : nil
+            }
+            result.errors = failures.map(\.errorDescription)
             mutationBusy = false
             let refreshSnapshot: () -> Void = commerceInventoryStore.refreshInventorySnapshot
             refreshSnapshot()
-            bulkSelection.clear()
-            isSelecting = false
+            multiSelectState = multiSelectState.afterBulkResult(result)
+            bulkSelection = multiSelectState.bulkSelection(in: snapshot)
+            isSelecting = multiSelectState.isMultiSelectMode
+            let action: InventoryBulkAction = actionLabel.contains("move") ? .move : .deleteToTrash
+            bulkSummaryMessage = result.summary(action: action)
             if let summary = InventoryBulkMutationLogic.formatErrorSummary(
                 actionLabel: actionLabel,
                 totalCount: targets.count,

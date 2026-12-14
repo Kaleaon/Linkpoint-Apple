@@ -422,9 +422,15 @@ func canAttemptLogin(phase: LoginAttemptPhase, hasActiveSession: Bool) -> Bool {
     }
 }
 
-/// Returns the MFA token to include in a login request: only when
-/// responding to an active `.needsMfa` challenge, preventing stale
-/// codes from leaking into non-MFA retries.
+/// Returns the sanitized MFA token to include in a login request
+/// during eligible login phases (`.idle`, `.failed`, `.needsMfa`),
+/// allowing pre-entered tokens while suppressing tokens during
+/// `.working` and `.connected` phases.
 func effectiveLoginMfaToken(phase: LoginAttemptPhase, mfaToken: String) -> String {
-    phase == .needsMfa ? mfaToken : ""
+    switch phase {
+    case .idle, .failed, .needsMfa:
+        return MfaHardeningPolicy.sanitizeMfaToken(mfaToken)
+    case .working, .connected:
+        return ""
+    }
 }

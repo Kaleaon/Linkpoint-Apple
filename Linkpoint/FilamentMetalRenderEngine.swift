@@ -24,6 +24,10 @@
     /// Live Filament 1.81.0 on Metal implementation of `FilamentMetalViewportEngine`.
     @MainActor
     final class FilamentMetalRenderEngine: FilamentMetalViewportEngine {
+        /// Filament Metal GPU skinning bone budget (`GpuSkinningPolicy.filamentMaxBones`).
+        static let maxSkinnedBones: Int = GpuSkinningPolicy.filamentMaxBones
+        static let defaultSkinnedMaskCutoff: Float = GpuSkinningPolicy.defaultMaskCutoff
+
         let backend: RenderBackend
         private(set) var isRunning: Bool = false
 
@@ -72,7 +76,10 @@
                 backend: backend,
                 drawDistanceMeters: 128.0,
                 shadowDetail: backend == .metal ? shadowDetailDefault : 0,
-                glowOn: backend == .metal
+                glowOn: backend == .metal,
+                ssaoQuality: backend == .metal ? SsaoQuality.default : .off,
+                antiAliasingMode: backend == .metal ? AntiAliasingMode.default : .none,
+                ssrEnabled: false
             )
         }
 
@@ -223,7 +230,7 @@
 
             bridge.configureViewPostProcessing(
                 effectivePostProcess,
-                fxaaEnabled: config.fxaaEnabled,
+                fxaaEnabled: config.antiAliasingMode == .fxaa && config.fxaaEnabled,
                 bloomEnabled: effectiveBloom,
                 bloomStrength: bloom.strength,
                 bloomResolution: UInt32(bloom.resolution),
@@ -232,6 +239,12 @@
                 bloomHighlight: 1000.0,
                 bloomAdditive: bloom.blendAdditive,
                 resolutionScale: config.resolutionScale
+            )
+
+            bridge.configureViewEffectsSsaoQuality(
+                UInt8(effectivePostProcess ? config.ssaoQuality.ordinal : 0),
+                antiAliasingMode: UInt8(effectivePostProcess ? config.antiAliasingMode.ordinal : 0),
+                ssrEnabled: effectivePostProcess && config.ssrEnabled
             )
 
             if viewportSize.isValid {
