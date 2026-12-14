@@ -175,8 +175,12 @@ final class CommerceInventoryStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onRequestBalanceRefresh: (() -> Void)?
+    @ObservationIgnored var onRequestObjectPayPrice: ((UUID) -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onPayResident: ((UUID, Int, String) -> Void)?
     @ObservationIgnored var onPayObject: ((UUID, Int, String) -> Void)?
+    @ObservationIgnored var onUploadNewFileAgentInventory: (
+        (String, String, String, String, UUID, Data, Int, Int) async throws -> UUID
+    )?
     @ObservationIgnored var onFetchInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCreateInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRenameInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
@@ -308,7 +312,13 @@ final class CommerceInventoryStore {
         if let ownerId {
             objectOwnerIds[objectId] = ownerId
         }
-        return .pendingCoreVerb
+        guard hasActiveSession else {
+            return .loadFailed(reason: "Not connected to Second Life.")
+        }
+        guard let handler = onRequestObjectPayPrice else {
+            return .loadFailed(reason: "Pay-price service unavailable.")
+        }
+        return handler(objectId)
     }
 
     func paymentOwnerName(for target: PaymentTarget) -> String? {
@@ -369,8 +379,38 @@ final class CommerceInventoryStore {
             payPrice: payPrice,
             usingCustomInput: usingCustomInput
         )
-        if case .valid = validation {
-            return .transferGated
+        if case .valid(let validatedAmount) = validation {
+            let sanitized = PaymentValidator.sanitizeDescription(description)
+            if isResident {
+                guard let payResident = onPayResident else {
+                    return .disconnected
+                }
+                payResident(target.targetId, validatedAmount, sanitized)
+            } else {
+                guard let payObject = onPayObject else {
+                    return .disconnected
+                }
+                let objectDescription = sanitized.isEmpty ? target.targetName : sanitized
+                payObject(target.targetId, validatedAmount, objectDescription)
+            }
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            let nextId = (paymentNotices.map(\.id).max() ?? 0) + 1
+            let notice = PaymentNotice(
+                id: nextId,
+                direction: .outgoing,
+                status: .sent,
+                targetId: target.targetId,
+                targetName: target.targetName,
+                isResident: isResident,
+                ownerName: ownerName,
+                amount: validatedAmount,
+                description: sanitized,
+                simulatorMessage: "",
+                balanceAfter: lindenBalance.map { max(0, $0 - validatedAmount) },
+                timestampMs: nowMs
+            )
+            paymentNotices.insert(notice, at: 0)
+            return .sent(notice: notice)
         }
         return .rejected(reason: validation)
     }
@@ -760,16 +800,29 @@ final class CommerceInventoryStore {
         inventoryType: String,
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
-        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        data: Data = Data()
     ) async throws -> UUID {
-        _ = (name, description, assetType, inventoryType, expectedUploadCost, targetFolderId, nextOwnerMask)
         guard hasActiveSession else {
             throw AssetUploadBridgeError.noSession
         }
         guard hasUploadCapability else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        throw AssetUploadBridgeError.baseVerbMissing
+        guard let uploader = onUploadNewFileAgentInventory else {
+            throw AssetUploadBridgeError.noUploadCapability
+        }
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: 0)
+        return try await uploader(
+            name,
+            description,
+            assetType,
+            inventoryType,
+            folder,
+            data,
+            expectedUploadCost,
+            nextOwnerMask
+        )
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -854,7 +907,6 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil
     ) async throws -> UUID {
-        _ = bytes
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
         let assetType: String
         let inventoryType: String
@@ -897,7 +949,8 @@ final class CommerceInventoryStore {
             inventoryType: inventoryType,
             expectedUploadCost: expectedUploadCost,
             targetFolderId: folder,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            data: bytes
         )
     }
 

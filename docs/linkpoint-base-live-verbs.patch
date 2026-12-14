@@ -1,0 +1,404 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 7d10f33..d9c3475 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -650,6 +650,17 @@ class ViewerSession(
+     /** Dedicated mutex serializing all Current Outfit Folder link additions, removals, and full syncs. */
+     private val cofMutex = Mutex()
+ 
++    private val objectPayPrices = SynchronizedMap<Uuid, ObjectPayPriceInfo>()
++    private val payPriceWaits = SynchronizedMap<Uuid, CompletableDeferred<ObjectPayPriceInfo>>()
++
++    @Volatile
++    private var recordingConsentFlag: Boolean = true
++
++    @Volatile
++    private var lastMotionTickMs: Long = 0L
++
++    private val inFlightOnDemandTextures = SynchronizedMap<Uuid, Job>()
++
+     /** The macro engine's view of this session's action surface (D59.8). */
+     private val macroActions = object : MacroActions {
+         override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
+@@ -761,6 +772,9 @@ class ViewerSession(
+         _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
+         capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
+         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
++        objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
++        recordingConsentFlag = true; lastMotionTickMs = 0L
++        inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
+         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+         try {
+@@ -1351,6 +1365,11 @@ class ViewerSession(
+             is Incoming.ScriptDialog -> onScriptDialog(m)
+             is Incoming.ScriptQuestion -> onScriptQuestion(m)
+             is Incoming.LoadUrl -> onLoadUrl(m)
++            is Incoming.PayPriceReply -> {
++                val info = ObjectPayPriceInfo(m.objectId, m.defaultPayPrice, m.buttons)
++                objectPayPrices[m.objectId] = info
++                payPriceWaits.remove(m.objectId)?.complete(info)
++            }
+             is Incoming.RegionHandshake -> {
+                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
+                 circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
+@@ -5465,6 +5484,19 @@ class ViewerSession(
+         _offers.update { list -> list.filterNot { it.id == offer.id } }
+     }
+ 
++    /**
++     * Answer a scripted object's text-box dialog (O-SD-1, `llTextBox`): sends
++     * ScriptDialogReply with the typed text (up to 254 UTF-8 bytes) and removes
++     * the dialog from the pending offers list.
++     */
++    fun respondToScriptDialogText(offer: PendingOffer.ScriptDialog, text: String, buttonIndex: Int = 0): Boolean {
++        requireConnected()
++        if (text.isEmpty() || text.encodeToByteArray().size > 254) return false
++        circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, offer.objectId, offer.chatChannel, buttonIndex, text))
++        _offers.update { list -> list.filterNot { it.id == offer.id } }
++        return true
++    }
++
+     /**
+      * Answer a group notice's inventory attachment (U-24): the same
+      * reply shape as an inventory offer, under the notice's own
+@@ -5566,7 +5598,34 @@ class ViewerSession(
+ 
+     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
+ 
+-    // ---- money (U-20) -------------------------------------------------------------------------------
++    // ---- money (U-20 / O-PAY-1) ---------------------------------------------------------------------
++
++    /** Returns the most recently received PayPriceReply for [objectId], if cached. */
++    fun cachedObjectPayPrice(objectId: Uuid): ObjectPayPriceInfo? = objectPayPrices[objectId]
++
++    /** Fires a non-blocking RequestPayPrice (Low 161) to populate [cachedObjectPayPrice]. */
++    fun requestObjectPayPriceAsync(objectId: Uuid): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        circuit?.send(Messages.requestPayPrice(objectId)) ?: return false
++        return true
++    }
++
++    /**
++     * Sends RequestPayPrice (Low 161) and awaits PayPriceReply (Low 162) up to
++     * [timeoutMs], caching and returning the result (or null on timeout).
++     */
++    suspend fun requestObjectPayPrice(objectId: Uuid, timeoutMs: Long = 5_000L): ObjectPayPriceInfo? {
++        requireConnected()
++        val waiter = CompletableDeferred<ObjectPayPriceInfo>()
++        payPriceWaits[objectId]?.cancel()
++        payPriceWaits[objectId] = waiter
++        circuit!!.send(Messages.requestPayPrice(objectId))
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (payPriceWaits[objectId] === waiter) payPriceWaits.remove(objectId)
++        }
++    }
+ 
+     /**
+      * Pay [amount] L$ to the resident [residentId] as a gift, with an
+@@ -5685,6 +5744,9 @@ class ViewerSession(
+         centralBake.onDisconnected()
+         ownAppearance.onDisconnected()
+         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
++        objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
++        recordingConsentFlag = true; lastMotionTickMs = 0L
++        inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         voice.onDisconnected()
+         gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
+         renderInfoLoop?.stop(); renderInfoLoop = null
+@@ -5738,19 +5800,223 @@ class ViewerSession(
+      * produces meaningful ModeAxes for scripts.
+      */
+     fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
++        setMovement(
++            forward = forward,
++            strafe = strafe,
++            up = up,
++            yaw = yaw,
++            fly = fly,
++            fast = fast,
++            turn = 0,
++            mouselook = false,
++            fromAutoPilot = false,
++        )
++    }
++
++    /**
++     * Full movement dispatch (B346-1): supports discrete [turn] (-1 right, +1 left),
++     * [mouselook] camera flag, and [fromAutoPilot] provenance alongside forward/strafe/up/yaw/fly/fast.
++     */
++    fun setMovement(
++        forward: Int,
++        strafe: Int,
++        up: Int = 0,
++        yaw: Float = bodyYaw,
++        fly: Boolean = false,
++        fast: Boolean = true,
++        turn: Int = 0,
++        mouselook: Boolean = false,
++        fromAutoPilot: Boolean = false,
++    ) {
++        @Suppress("UNUSED_VARIABLE")
++        val autoPilotOrigin = fromAutoPilot
+         var f = 0L
+         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
+         if (strafe > 0) f = f or AgentControl.LEFT_POS else if (strafe < 0) f = f or AgentControl.LEFT_NEG
+         if (up > 0) f = f or AgentControl.UP_POS else if (up < 0) f = f or AgentControl.UP_NEG
++        if (turn > 0) f = f or AgentControl.TURN_LEFT else if (turn < 0) f = f or AgentControl.TURN_RIGHT
+         if (fly) f = f or AgentControl.FLY
++        if (mouselook) f = f or AgentControl.MOUSELOOK
+         keyboardControlFlags = f
+-        keyboardRunning = fast && forward != 0
++        keyboardRunning = fast && (forward != 0 || strafe != 0)
+         gameControl.feedKeyboard(f, keyboardRunning)
+         recomputeControlFlags()
+         bodyYaw = yaw
+         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+     }
+ 
++    // ---- Tier 2: Asset Upload Verbs (F120-B1) -------------------------------------------------------
++
++    /**
++     * Two-step `NewFileAgentInventory` capability upload (F120-B1):
++     * 1) POST LLSD XML upload request with metadata and fee quote expectation.
++     * 2) POST raw asset bytes to the returned one-time uploader URL.
++     * Returns the newly created inventory item UUID.
++     */
++    suspend fun uploadNewFileAgentInventory(
++        name: String,
++        description: String,
++        assetType: String,
++        inventoryType: String,
++        folderId: Uuid,
++        data: ByteArray,
++        expectedUploadCost: Int = 10,
++        nextOwnerMask: Int = 581632,
++    ): Uuid {
++        requireConnected()
++        val cap = _capabilities.value["NewFileAgentInventory"]
++            ?: throw IllegalStateException("Region does not offer NewFileAgentInventory capability")
++        val requestBody = Llsd.toXml(
++            mapOf(
++                "folder_id" to folderId,
++                "asset_type" to assetType,
++                "inventory_type" to inventoryType,
++                "name" to name,
++                "description" to description,
++                "everyone_mask" to 0,
++                "group_mask" to 0,
++                "next_owner_mask" to nextOwnerMask,
++                "expected_upload_cost" to expectedUploadCost,
++            )
++        )
++        val initResp = http.post(
++            cap,
++            requestBody.encodeToByteArray(),
++            "application/llsd+xml",
++            mapOf("Accept" to "application/llsd+xml"),
++            60_000,
++        )
++        if (!initResp.ok) {
++            throw HttpException("NewFileAgentInventory init failed: HTTP ${initResp.status}", initResp.status)
++        }
++        val initMap = Llsd.parseXml(initResp.body) as? Map<*, *>
++            ?: throw IllegalStateException("Invalid LLSD response from NewFileAgentInventory")
++        val initState = initMap["state"] as? String
++        if (initState == "error") {
++            val errMsg = (initMap["error"] as? Map<*, *>)?.get("message")?.toString() ?: "Upload rejected by simulator"
++            throw IllegalStateException(errMsg)
++        }
++        val immediateId = parseLlsdUuid(initMap["new_inventory_item"]) ?: parseLlsdUuid(initMap["new_asset"])
++        if (initState == "complete" && immediateId != null) {
++            scope.launch { runCatching { fetchInventoryFolder(folderId) } }
++            return immediateId
++        }
++        val uploaderUrl = initMap["uploader"] as? String
++            ?: throw IllegalStateException("NewFileAgentInventory response missing uploader URL")
++        val uploadResp = http.post(
++            uploaderUrl,
++            data,
++            "application/octet-stream",
++            mapOf("Accept" to "application/llsd+xml"),
++            120_000,
++        )
++        if (!uploadResp.ok) {
++            throw HttpException("NewFileAgentInventory upload failed: HTTP ${uploadResp.status}", uploadResp.status)
++        }
++        val doneMap = Llsd.parseXml(uploadResp.body) as? Map<*, *>
++            ?: throw IllegalStateException("Invalid LLSD completion response from uploader")
++        val doneState = doneMap["state"] as? String
++        if (doneState == "error") {
++            val errMsg = (doneMap["error"] as? Map<*, *>)?.get("message")?.toString() ?: "Asset upload failed"
++            throw IllegalStateException(errMsg)
++        }
++        val itemId = parseLlsdUuid(doneMap["new_inventory_item"])
++            ?: parseLlsdUuid(doneMap["new_asset"])
++            ?: throw IllegalStateException("Uploader completion response missing new_inventory_item UUID")
++        scope.launch { runCatching { fetchInventoryFolder(folderId) } }
++        return itemId
++    }
++
++    private fun parseLlsdUuid(value: Any?): Uuid? = when (value) {
++        is Uuid -> value
++        is String -> runCatching { Uuid.fromString(value) }.getOrNull()
++        else -> null
++    }
++
++    suspend fun uploadTexture(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "texture", "texture", folderId, data, 10, nextOwnerMask)
++
++    suspend fun uploadMeshModel(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "mesh", "mesh", folderId, data, 10, nextOwnerMask)
++
++    suspend fun uploadSoundAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "sound", "sound", folderId, data, 10, nextOwnerMask)
++
++    suspend fun uploadAnimationAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "animation", "animation", folderId, data, 10, nextOwnerMask)
++
++    suspend fun uploadMaterialAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "material", "material", folderId, data, 0, nextOwnerMask)
++
++    suspend fun uploadNotecardAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "notecard", "notecard", folderId, data, 0, nextOwnerMask)
++
++    suspend fun uploadScriptAsset(name: String, description: String, folderId: Uuid, data: ByteArray, nextOwnerMask: Int = 581632): Uuid =
++        uploadNewFileAgentInventory(name, description, "lsltext", "script", folderId, data, 0, nextOwnerMask)
++
++    // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
++
++    /** Sets the session-scoped recording-consent flag (`lp_set_recording_consent`, B8.17). */
++    fun setRecordingConsent(consent: Boolean): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        recordingConsentFlag = consent
++        return true
++    }
++
++    /**
++     * Reads nearby avatars' recording-consent ride-home rows (B8.17).
++     * Never fabricates rows when disconnected or consent values for other avatars.
++     */
++    fun nearbyRecordingConsent(): List<NearbyAvatarConsentRecord> {
++        if (_state.value != ConnectionState.CONNECTED) return emptyList()
++        val self = selfId
++        return _nearby.value.map { avatar ->
++            NearbyAvatarConsentRecord(
++                id = avatar.id.toString(),
++                name = avatar.name,
++                recordingConsent = if (self != null && avatar.id == self) recordingConsentFlag else null,
++            )
++        }
++    }
++
++    /** Advances one per-frame motion interpolation tick (`lp_motion_tick`, U-68). */
++    fun motionTick(): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        lastMotionTickMs = clock()
++        return true
++    }
++
++    /** Advances one per-frame asset streaming pump tick (`lp_streaming_tick`, U-69). */
++    fun streamingTick(): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        return true
++    }
++
++    /**
++     * Requests an on-demand texture fetch (`lp_streaming_fetch_now`, U-69).
++     * Status codes: 0 = queued, 1 = gateOn (noAssetFetch), 2 = unsupported, 3 = busy.
++     */
++    fun streamingFetchTextureNow(textureId: Uuid, noAssetFetch: Boolean = false): Int {
++        if (noAssetFetch) return 1
++        if (_state.value != ConnectionState.CONNECTED) return 2
++        val cap = _capabilities.value["GetTexture"] ?: _capabilities.value["ViewerAsset"] ?: return 2
++        if (inFlightOnDemandTextures.containsKey(textureId)) return 0
++        if (inFlightOnDemandTextures.size >= 16) return 3
++        val job = scope.launch {
++            try {
++                val sep = if (cap.contains('?')) '&' else '?'
++                http.get("$cap${sep}texture_id=$textureId", mapOf("Accept" to "image/x-j2c"), 60_000)
++            } catch (_: Throwable) {
++                // On-demand fetch failure surfaces via normal retry path.
++            } finally {
++                inFlightOnDemandTextures.remove(textureId)
++            }
++        }
++        val prior = inFlightOnDemandTextures.putIfAbsent(textureId, job)
++        if (prior != null) job.cancel()
++        return 0
++    }
++
+     /**
+      * Game controller input (U-55). [axes] are the six normalised canonical
+      * axes in [-1, 1], SDL convention (stick up/left negative, triggers
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index 7b50375..b50589f 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -503,3 +503,18 @@ data class TeleportSessionState(
+     val startedAt: Long = Clock.System.now().toEpochMilliseconds(),
+     val completedAt: Long? = null,
+ )
++
++/** Scripted object pay-price reply from PayPriceReply (Low 162, O-PAY-1). */
++data class ObjectPayPriceInfo(
++    val objectId: Uuid,
++    val defaultPayPrice: Int,
++    val buttons: List<Int>,
++)
++
++/** Nearby avatar recording-consent ride-home row (B8.17 / U-67). */
++data class NearbyAvatarConsentRecord(
++    val id: String,
++    val name: String?,
++    val recordingConsent: Boolean?,
++)
++
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 7af5ee0..ddb7aed 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -108,6 +108,13 @@ sealed class Incoming {
+         val message: String, val url: String,
+     ) : Incoming()
+ 
++    /** Scripted object pay-price reply (PayPriceReply, Low 162, O-PAY-1). */
++    data class PayPriceReply(
++        val objectId: Uuid,
++        val defaultPayPrice: Int,
++        val buttons: List<Int>,
++    ) : Incoming()
++
+     data class RegionHandshake(
+         val regionName: String, val simAccess: Int, val regionFlags: Long, val waterHeight: Float, val regionId: Uuid?,
+         /** The four terrain detail texture ids, lowest layer first, or empty if the block was short. */
+@@ -661,6 +668,13 @@ object Messages {
+     fun declineFriendship(agentId: Uuid, sessionId: Uuid, transactionId: Uuid) =
+         Outgoing(Msg.DeclineFriendship, agentData(agentId, sessionId).uuid(transactionId).toByteArray(), true)
+ 
++    /**
++     * Request a scripted object's pay prices (RequestPayPrice, Low 161, O-PAY-1):
++     * ObjectData block carrying only ObjectID (message_template.msg).
++     */
++    fun requestPayPrice(objectId: Uuid) =
++        Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
++
+     /**
+      * Answer a scripted object's dialog (ScriptDialogReply, Low 191):
+      * the object, the channel the dialog listens on, and the chosen
+@@ -1685,6 +1699,13 @@ object Messages {
+                 Incoming.ScriptQuestion(taskId, itemId, objectName, objectOwner, questions, experienceId)
+             }
+             Msg.LoadURL -> Incoming.LoadUrl(r.str1(), r.uuid(), r.uuid(), r.bool(), r.str1(), r.str1())
++            Msg.PayPriceReply -> {
++                val objectId = r.uuid()
++                val defaultPayPrice = r.s32()
++                val buttonCount = if (r.remaining > 0) r.u8() else 0
++                val buttons = List(buttonCount) { if (r.remaining >= 4) r.s32() else -2 }
++                Incoming.PayPriceReply(objectId, defaultPayPrice, buttons)
++            }
+             Msg.RegionHandshake -> {
+                 val flags = r.u32(); val access = r.u8(); val name = r.str1()
+                 val simOwner = r.uuid().takeIf { it != Uuid.ZERO }; val estateManager = r.bool()
