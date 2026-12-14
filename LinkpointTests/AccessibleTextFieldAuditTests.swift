@@ -75,6 +75,9 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         "SharedChatComponents.swift": [
             "let field = TextField(hint, text: $text)",
         ],
+        "WorldChatBar.swift": [
+            "TextField(range.placeholder, text: $draftText)",
+        ],
         // Single-input search / filter bars
         "ChatLogHistoryView.swift": [
             "TextField(L10n.Shell.Chat.filterByResidentChannelOr.key,",

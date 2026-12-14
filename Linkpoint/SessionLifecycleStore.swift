@@ -67,7 +67,7 @@ struct AnimeshControlAvatar: Identifiable {
 }
 
 /// One scene object as the text-mode view sees it (U-60).
-struct TextModeObject: Identifiable {
+struct TextModeObject: Identifiable, Equatable {
     let localId: Int64
     let fullId: String?
     let isAvatar: Bool
