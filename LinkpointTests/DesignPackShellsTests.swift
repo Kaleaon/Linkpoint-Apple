@@ -287,6 +287,14 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(MorePresenceStatus.busy.label, "Busy (Do Not Disturb)")
     }
 
+    func testPresenceIndicatorShapesAreDistinct() {
+        XCTAssertEqual(MorePresenceStatus.online.indicatorSystemImage, "circle.fill")
+        XCTAssertEqual(MorePresenceStatus.away.indicatorSystemImage, "moon.fill")
+        XCTAssertEqual(MorePresenceStatus.busy.indicatorSystemImage, "minus.circle.fill")
+        let shapes = Set(MorePresenceStatus.allCases.map(\.indicatorSystemImage))
+        XCTAssertEqual(shapes.count, MorePresenceStatus.allCases.count)
+    }
+
     // MARK: - §4. Header actions + Account Hub
 
     func testHeaderActionConstants() {

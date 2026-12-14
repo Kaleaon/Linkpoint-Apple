@@ -441,6 +441,51 @@ enum MorePresenceStatus: String, CaseIterable {
         case .busy: return scheme.error.color
         }
     }
+
+    /// Distinct SF Symbol shape per presence state (WCAG 2.2 SC 1.4.1 / G111):
+    /// filled circle for Online, moon glyph for Away, minus-circle for Busy.
+    var indicatorSystemImage: String {
+        switch self {
+        case .online: return "circle.fill"
+        case .away: return "moon.fill"
+        case .busy: return "minus.circle.fill"
+        }
+    }
+}
+
+/// Shape-encoded presence indicator driven by `MorePresenceStatus` so Online,
+/// Away, and Busy states remain distinguishable without relying on color alone
+/// (WCAG 2.2 SC 1.4.1 / G111 / G182). Draws a higher-contrast outline when
+/// `linkpointDifferentiateWithoutColor` or high contrast is active.
+struct MorePresenceIndicator: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
+    @Environment(\.linkpointHighContrast) private var highContrast
+
+    let status: MorePresenceStatus
+    let size: CGFloat
+    var borderWidth: CGFloat = 1.5
+    var surfaceColor: Color
+
+    private var emphasizeOutline: Bool {
+        differentiateWithoutColor || highContrast || theme.highContrast
+    }
+
+    var body: some View {
+        let outlineColor = emphasizeOutline ? theme.scheme.onSurface.color : surfaceColor
+        let strokeWidth = emphasizeOutline ? max(borderWidth, 1.5) : borderWidth
+        Image(systemName: status.indicatorSystemImage)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(status.dotColor(theme.scheme))
+            .frame(width: size, height: size)
+            .padding(1)
+            .background(Circle().fill(surfaceColor))
+            .overlay(
+                Circle().stroke(outlineColor, lineWidth: strokeWidth)
+            )
+            .accessibilityHidden(true)
+    }
 }
 
 // MARK: - Style tables

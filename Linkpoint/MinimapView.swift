@@ -66,6 +66,7 @@ struct MinimapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     /// When true, show the standalone NavigationStack + Done toolbar
     /// (sheet presentation). When false, embed cleanly inside `MapTabView`.
@@ -481,9 +482,9 @@ struct MinimapView: View {
         let selected = selectedMarkerId == marker.id
         let preset = renderingSettingsStore.accessibilitySettings.colourblind
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
-            ?? Color(red: 0, green: 0.62, blue: 0.45)
+            ?? theme.extra.ok.color
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
-            ?? Color(red: 0.84, green: 0.37, blue: 0)
+            ?? theme.scheme.error.color
         // Edge arrow (§5.5): an avatar outside the span clamps
         // to the edge circle as a triangle pointing outward
         // (WoW/Forever shape, survey T3). Waypoint and ping pins

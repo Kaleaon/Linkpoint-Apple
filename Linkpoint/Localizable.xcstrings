@@ -10923,19 +10923,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "High-contrast theme arrives with the Ktheme mint."
+            "value": "Boosts text contrast to 7:1, strengthens borders and chrome to 4.5:1, and thickens card outlines across every palette. Also activates automatically when iOS Increase Contrast is on."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le thème à contraste élevé arrivera avec le jeu de thèmes Ktheme."
+            "value": "Augmente le contraste du texte à 7:1, renforce les bordures à 4,5:1 et épaissit les contours des cartes sur chaque palette. S’active aussi automatiquement avec Augmenter le contraste d’iOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハイコントラストテーマはKtheme対応時に追加されます。"
+            "value": "すべてのパレットで文字コントラストを7:1、枠線と装飾を4.5:1に引き上げ、カードの輪郭を太くします。iOSの「コントラストを上げる」有効時も自動で適用されます。"
           }
         }
       }
@@ -11153,19 +11153,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One Okabe-Ito cue mapping for every preset — cues are recoloured, never filtered. This shell has no chat screen yet, so no cue is recoloured in this build; the preset is saved and chat name colours will use it when the chat screen lands."
+            "value": "One Okabe-Ito cue mapping for every preset — radar markers, local chat speakers, and voice indicators are recoloured without filtering the screen, while keeping distinct shapes and labels."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une palette Okabe-Ito par préréglage — les repères sont recolorés, jamais filtrés. Le préréglage est enregistré pour la future vue de chat."
+            "value": "Une palette Okabe-Ito par préréglage — les repères radar, les noms du chat local et les indicateurs vocaux sont recolorés sans filtrer l’écran, tout en conservant formes et libellés distincts."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "各プリセットにOkabe-Ito配色を適用します（フィルターではなく再配色）。設定は保存され、チャット画面実装時に適用されます。"
+            "value": "各プリセットにOkabe-Ito配色を適用します。画面をフィルターせず、レーダー・ローカルチャット・ボイスの表示を形状やラベルを保ったまま再配色します。"
           }
         }
       }

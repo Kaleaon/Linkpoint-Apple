@@ -154,6 +154,9 @@ struct LocalChatView: View {
 }
 
 private struct LocalChatRowView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     let onOpenProfile: () -> Void
@@ -163,6 +166,42 @@ private struct LocalChatRowView: View {
         Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000)
     }
 
+    private var effectiveHighContrast: Bool {
+        highContrast || theme.highContrast
+    }
+
+    private var senderColor: Color {
+        let cue: AccessibilityCue
+        let fallback: LinkpointRGB
+        if line.kind == .objectIm {
+            cue = .chatObject
+            fallback = theme.scheme.tertiary
+        } else if line.outgoing {
+            cue = .chatSelf
+            fallback = theme.scheme.primary
+        } else {
+            cue = .chatOther
+            fallback = line.isMention ? theme.scheme.primary : theme.scheme.onSurfaceVariant
+        }
+        return AccessibilityCueColors.resolvedColor(
+            for: cue,
+            preset: colourblindPreset,
+            fallback: fallback,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
+
+    private var objectBadgeColor: Color {
+        AccessibilityCueColors.resolvedColor(
+            for: .chatObject,
+            preset: colourblindPreset,
+            fallback: theme.scheme.tertiary,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if line.kind == .system {
@@ -170,21 +209,22 @@ private struct LocalChatRowView: View {
                     Text("System")
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     Text(timestamp, format: .dateTime.hour().minute())
                         .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 Text(line.text)
                     .linkpointFont(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .italic()
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .padding(.vertical, 2)
             } else {
                 HStack(spacing: 8) {
                     Button(action: onOpenProfile) {
                         Text(line.fromName.isEmpty ? "Resident" : line.fromName)
                             .fontWeight(.bold)
-                            .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(senderColor)
                             .frame(minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
@@ -192,15 +232,16 @@ private struct LocalChatRowView: View {
                     if line.kind == .objectIm {
                         Text("Object")
                             .linkpointFont(.caption2)
+                            .foregroundStyle(objectBadgeColor)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.secondary.opacity(0.18))
+                            .background(objectBadgeColor.opacity(0.18))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .accessibilityLabel("Object chat")
                     }
                     Text(timestamp, format: .dateTime.hour().minute())
                         .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 Text(line.text)
                     .fontWeight(line.isMention ? .bold : .regular)

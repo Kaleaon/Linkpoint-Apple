@@ -133,8 +133,35 @@ struct VoiceModerationMenuButton: View {
 /// mixer layout (`VoiceMixerView`, `showMixerControls == true`).
 struct VoiceParticipantRowView: View {
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
     let row: VoiceParticipantRow
     var showMixerControls: Bool = false
+
+    private var effectiveHighContrast: Bool {
+        highContrast || theme.highContrast
+    }
+
+    private var speakingCueColor: Color {
+        AccessibilityCueColors.resolvedColor(
+            for: .speaking,
+            preset: colourblindPreset,
+            fallback: theme.extra.ok,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
+
+    private var voiceLevelCueColor: Color {
+        AccessibilityCueColors.resolvedColor(
+            for: .voiceLevel,
+            preset: colourblindPreset,
+            fallback: theme.extra.ok,
+            against: theme.scheme.surface,
+            highContrast: effectiveHighContrast
+        )
+    }
 
     private var gainBinding: Binding<Float> {
         Binding(
@@ -189,7 +216,7 @@ struct VoiceParticipantRowView: View {
                     if let speaking = row.speakingText {
                         Text(speaking)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(speakingCueColor)
                     }
                     Text("Level \(row.levelPercent)%")
                         .linkpointFont(.caption)
@@ -213,7 +240,7 @@ struct VoiceParticipantRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Image(systemName: row.speaking ? "waveform" : "person.fill")
-                            .foregroundStyle(row.speaking ? Color.green : Color.secondary)
+                            .foregroundStyle(row.speaking ? speakingCueColor : theme.scheme.onSurfaceVariant.color)
                         Text(row.displayName)
                             .linkpointFont(.body, weight: .medium)
                     }
@@ -221,15 +248,15 @@ struct VoiceParticipantRowView: View {
                         if let speaking = row.speakingText {
                             Text(speaking)
                                 .linkpointFont(.caption)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(speakingCueColor)
                         }
                         Text("Level \(row.levelPercent)%")
                             .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         if let muted = row.mutedTag {
                             Text(muted)
                                 .linkpointFont(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(theme.extra.warn.color)
                         }
                     }
                 }
@@ -238,7 +265,7 @@ struct VoiceParticipantRowView: View {
 
             // Speaking level meter
             ProgressView(value: Double(min(max(row.level, 0), 1)))
-                .tint(row.speaking ? Color.green : Color.secondary)
+                .tint(row.speaking ? voiceLevelCueColor : theme.scheme.onSurfaceVariant.color)
 
             // Per-speaker volume slider (server-side gain map, 0%–200%)
             AccessibleLabeledSlider(
