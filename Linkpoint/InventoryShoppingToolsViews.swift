@@ -108,7 +108,7 @@ struct InventoryTexturePreviewView: View {
                         }
                     }
                     if loading {
-                        ProgressView("Decoding J2K texture…")
+                        AccessibleLoadingStateView("Decoding J2K texture…")
                     } else if let error {
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle")
@@ -158,6 +158,7 @@ struct InventoryTexturePreviewView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(abs(displayZoom - preset) < 0.25 ? .accentColor : .secondary)
                             .accessibilityIdentifier("texture_preview_zoom_\(Int(preset))x")
                         }
@@ -169,6 +170,7 @@ struct InventoryTexturePreviewView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .tint(showCheckerboard ? .accentColor : .secondary)
                         .accessibilityIdentifier("texture_preview_checkerboard_toggle")
                     }
@@ -196,6 +198,7 @@ struct InventoryTexturePreviewView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .accessibilityIdentifier("texture_preview_copy_uuid")
                     }
                 }
@@ -296,17 +299,20 @@ struct NotecardEditorView: View {
         NavigationStack {
             VStack(spacing: 8) {
                 if mode.isCreate {
-                    TextField(L10n.Shell.Inventory.notecardTitle.key, text: $title)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(saving)
-                        .accessibilityIdentifier("notecard_editor_title_input")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Inventory.notecardTitle.key,
+                        text: $title,
+                        accessibilityIdentifier: "notecard_editor_title_input"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(saving)
                 }
                 TextEditor(text: $bodyText)
                     .frame(minHeight: 180)
-                    .overlay(
+                    .overlay {
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(.separator, lineWidth: 1)
-                    )
+                    }
                     .disabled(saving)
                     .accessibilityIdentifier("notecard_editor_body_input")
                 HStack {
@@ -412,6 +418,7 @@ struct InventoryUnpackStatusBanner: View {
                 case .working:
                     ProgressView()
                         .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
                 case .done:
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
@@ -455,10 +462,10 @@ struct InventoryUnpackStatusBanner: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(bannerBackground, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(bannerBorder.opacity(0.65), lineWidth: 1)
-            )
+            }
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .accessibilityIdentifier("inventory_unpack_banner")

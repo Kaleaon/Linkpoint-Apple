@@ -76,14 +76,8 @@ struct InventoryAssetPickerSheetView: View {
             Divider()
 
             if loadingFolder {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Loading folder…")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 4)
-                .linkpointPoliteStatus("Loading folder")
+                AccessibleLoadingRow("Loading folder…", font: .footnote)
+                    .padding(.horizontal, 4)
             }
 
             if visible.folders.isEmpty && visible.items.isEmpty && !loadingFolder {
@@ -194,7 +188,7 @@ struct InventoryAssetPickerSheetView: View {
                                     )
                                     .lineLimit(1)
                                     .padding(.horizontal, 4)
-                                    .frame(minHeight: 36)
+                                    .linkpointTouchTarget()
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Folder \(folder.name.isEmpty ? "Folder" : folder.name)")
