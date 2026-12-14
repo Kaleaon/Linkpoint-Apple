@@ -352,6 +352,7 @@
 
         var onOpenGraphicsSettings: () -> Void = {}
         var onOpenVoiceControls: (() -> Void)?
+        var onZenModeChanged: ((Bool) -> Void)?
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
         var body: some View {
@@ -375,9 +376,14 @@
                     aoAdapter: clientAoAdapter
                 )
                 syncEepConnectionState()
+                onZenModeChanged?(controller.cockpit.zenMode)
             }
             .onDisappear {
+                onZenModeChanged?(false)
                 controller.detach()
+            }
+            .onChange(of: controller.cockpit.zenMode) { _, isZen in
+                onZenModeChanged?(isZen)
             }
             .onChange(of: lifecycleStore.state) { _, _ in
                 syncEepConnectionState()
