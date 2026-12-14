@@ -20,7 +20,8 @@ final class BinauralHrtfMixerPolicyTests: XCTestCase {
         P.computeSourcePose(
             listenerPosition: .zero, listenerForward: V(x: 1, y: 0, z: 0),
             listenerUp: V(x: 0, y: 0, z: 1), source: source,
-            gain: gain, radius: radius, masterVolume: master)
+            gain: gain, radius: radius, masterVolume: master
+        )
     }
 
     func testPoseFrontRightBackUp() {
@@ -130,7 +131,7 @@ final class BinauralHrtfMixerPolicyTests: XCTestCase {
     }
 
     func testAdmissionStealReportsAndRejectsSilent() {
-        let full = (1...16).map { (channel: $0, gain: Float($0) / 16) }
+        let full = (1 ... 16).map { (channel: $0, gain: Float($0) / 16) }
         XCTAssertEqual(P.admission(active: full, newChannel: 99,
                                    newGain: 0.5), .steal(channel: 1))
         XCTAssertEqual(P.admission(active: full, newChannel: 3,
@@ -149,7 +150,7 @@ final class BinauralHrtfMixerPolicyTests: XCTestCase {
         XCTAssertEqual(plan.monoSamples, P.maxDecodedMonoSamples)
         XCTAssertTrue(plan.needsResample)
         XCTAssertTrue(plan.truncated)
-        let entries = (0..<50).map { (id: "s\($0)", bytes: 1024) }
+        let entries = (0 ..< 50).map { (id: "s\($0)", bytes: 1024) }
         XCTAssertEqual(P.cacheEvictions(lruOldestFirst: entries),
                        ["s0", "s1"])
         let big = [(id: "a", bytes: 20 * 1024 * 1024),
@@ -185,14 +186,16 @@ final class BinauralHrtfMixerPolicyTests: XCTestCase {
 
     func testHeadQuaternionInverseRotation() {
         let identity = P.applyingInverseHeadRotation(
-            .identity, to: V(x: 1, y: 0, z: 0))
+            .identity, to: V(x: 1, y: 0, z: 0)
+        )
         XCTAssertEqual(identity.x, 1, accuracy: 1e-5)
         // Head turned +90 deg about up (z): a world-front source
         // (+y) moves to the listener's right (+x) in ear space
         // (+x right, +y forward, +z up; inverse/conjugate rotation).
         let s = sqrt(Float(0.5))
         let turned = P.applyingInverseHeadRotation(
-            P.Quaternion(x: 0, y: 0, z: s, w: s), to: V(x: 0, y: 1, z: 0))
+            P.Quaternion(x: 0, y: 0, z: s, w: s), to: V(x: 0, y: 1, z: 0)
+        )
         XCTAssertEqual(turned.x, 1, accuracy: 1e-5)
         XCTAssertEqual(turned.y, 0, accuracy: 1e-5)
         XCTAssertNil(P.Quaternion(x: 0, y: 0, z: 0, w: 0).normalized())
