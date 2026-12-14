@@ -92,6 +92,11 @@ final class CommerceInventoryStore {
     /// across fetches and invalidated on `deinit`.
     @ObservationIgnored private let notecardSession: URLSession = NotecardFetchSession.makeSession()
 
+    /// Dedicated ephemeral URLSession for two-step `NewFileAgentInventory`
+    /// uploads so bearer capability URLs and asset bytes never enter
+    /// `URLCache.shared` or persistent cookie storage.
+    @ObservationIgnored private let assetUploadSession: URLSession = NotecardFetchSession.makeSession()
+
     /// Callback consulted before touching the network for texture preview
     /// fetches (wired by `SessionBridge` to `!socialChatStore.textModePreferences.noAssetFetch`).
     @ObservationIgnored var isAssetFetchAllowedProvider: (() -> Bool)?
@@ -112,8 +117,14 @@ final class CommerceInventoryStore {
         notecardSession.configuration
     }
 
+    /// Exposes the active ephemeral asset-upload URLSession configuration for unit tests.
+    var assetUploadSessionConfiguration: URLSessionConfiguration {
+        assetUploadSession.configuration
+    }
+
     deinit {
         notecardSession.invalidateAndCancel()
+        assetUploadSession.invalidateAndCancel()
     }
 
     // MARK: - Capabilities (Fed Reactively from session.capabilities StateFlow)
@@ -837,7 +848,7 @@ final class CommerceInventoryStore {
         handler(assetId, capUrl, notecardSession, completion)
     }
 
-    // MARK: - Asset Upload (mirror cycle 120)
+    // MARK: - Asset Upload (Two-Step NewFileAgentInventory HTTP LLSD)
 
     func uploadFolderId(forTypeDefault typeDefault: Int) -> UUID {
         if let folder = inventorySnapshot.folders.values.first(where: { $0.typeDefault == typeDefault }) {
@@ -846,23 +857,161 @@ final class CommerceInventoryStore {
         return inventorySnapshot.rootId ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     }
 
-    func uploadNewFileAgentInventory(
+    /// Step 1 of generalized `NewFileAgentInventory` upload: posts the LLSD XML
+    /// quote request to `uploadCapabilityUrl`, validates the returned one-time
+    /// `uploader` URL scheme, and returns the server-quoted `upload_price`
+    /// without charging L$.
+    func requestNewFileAgentInventoryQuote(
         name: String,
         description: String,
         assetType: String,
         inventoryType: String,
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
-        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask
-    ) async throws -> UUID {
-        _ = (name, description, assetType, inventoryType, expectedUploadCost, targetFolderId, nextOwnerMask)
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
         guard hasActiveSession else {
             throw AssetUploadBridgeError.noSession
         }
-        guard hasUploadCapability else {
+        guard let capUrlString = uploadCapabilityUrl, !capUrlString.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        throw AssetUploadBridgeError.baseVerbMissing
+        guard let capURL = URL(string: capUrlString),
+              SnapshotLlsdCodec.isAllowedUploadURL(
+                  capURL,
+                  allowInsecureLocalHttp: capURL.scheme?.lowercased() == "http"
+              ) else {
+            throw AssetUploadBridgeError.invalidCapabilityURL
+        }
+
+        let resolvedFolderId = targetFolderId
+            ?? inventorySnapshot.rootId
+            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        let body = SnapshotLlsdCodec.encodeNewFileAgentInventoryQuote(
+            folderId: resolvedFolderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask
+        )
+
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw AssetUploadBridgeError.httpStatus(status)
+        }
+
+        let allowLocalHttp = capURL.scheme?.lowercased() == "http"
+        let parsed = try mapSnapshotUploadError {
+            try SnapshotLlsdCodec.parseQuoteResponse(
+                data,
+                allowInsecureLocalHttp: allowLocalHttp
+            ).get()
+        }
+        return NewFileAgentInventoryQuote(
+            uploaderURL: parsed.uploaderURL,
+            uploadPrice: parsed.uploadPrice,
+            targetFolderId: resolvedFolderId,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost
+        )
+    }
+
+    /// Step 2 of generalized `NewFileAgentInventory` upload: posts the binary
+    /// `application/octet-stream` payload to the one-time `uploaderURL`, parses
+    /// `new_asset` and `new_inventory_item` from the LLSD XML response, and
+    /// refreshes the target inventory folder via `onFetchInventoryFolder`.
+    func confirmNewFileAgentInventoryUpload(
+        quote: NewFileAgentInventoryQuote,
+        payload: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryCompletion {
+        guard hasActiveSession else {
+            throw AssetUploadBridgeError.noSession
+        }
+        guard !payload.isEmpty else {
+            throw AssetUploadBridgeError.emptyPayload
+        }
+        let allowLocalHttp = uploadCapabilityUrl
+            .flatMap(URL.init(string:))?
+            .scheme?
+            .lowercased() == "http"
+        guard SnapshotLlsdCodec.isAllowedUploadURL(
+            quote.uploaderURL,
+            allowInsecureLocalHttp: allowLocalHttp
+        ) else {
+            throw AssetUploadBridgeError.invalidUploaderURL
+        }
+
+        var httpRequest = NotecardFetchSession.makeRequest(url: quote.uploaderURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = payload
+
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw AssetUploadBridgeError.httpStatus(status)
+        }
+
+        let confirm = try mapSnapshotUploadError {
+            try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+        }
+        guard let assetId = UUID(uuidString: confirm.assetID) else {
+            throw AssetUploadBridgeError.malformedResponse(
+                "Invalid new_asset UUID in upload completion: \(confirm.assetID)"
+            )
+        }
+        let itemId = confirm.inventoryItemID.flatMap(UUID.init(uuidString:))
+        onFetchInventoryFolder?(quote.targetFolderId) { _ in }
+        return NewFileAgentInventoryCompletion(assetId: assetId, inventoryItemId: itemId)
+    }
+
+    /// Executes both Step 1 (LLSD quote) and Step 2 (binary payload upload)
+    /// against `NewFileAgentInventory` and returns the created `new_asset` UUID.
+    func uploadNewFileAgentInventory(
+        name: String,
+        description: String,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        payload: Data,
+        targetFolderId: UUID? = nil,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        urlSession: URLSession? = nil
+    ) async throws -> UUID {
+        guard !payload.isEmpty else {
+            throw AssetUploadBridgeError.emptyPayload
+        }
+        let quote = try await requestNewFileAgentInventoryQuote(
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            targetFolderId: targetFolderId,
+            nextOwnerMask: nextOwnerMask,
+            urlSession: urlSession
+        )
+        let completion = try await confirmNewFileAgentInventoryUpload(
+            quote: quote,
+            payload: payload,
+            urlSession: urlSession
+        )
+        return completion.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -874,7 +1023,7 @@ final class CommerceInventoryStore {
     func requestSnapshotUploadQuote(
         request quoteRequest: SnapshotPreviewPolicy.QuoteRequest,
         expectedUploadCost: Int = 10,
-        urlSession: URLSession = .shared
+        urlSession: URLSession? = nil
     ) async throws -> SnapshotQuoteServerResponse {
         guard hasActiveSession else {
             throw SnapshotUploadError.notConnected
@@ -891,13 +1040,14 @@ final class CommerceInventoryStore {
             request: quoteRequest,
             expectedUploadCost: expectedUploadCost
         )
-        var httpRequest = URLRequest(url: capURL)
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
         httpRequest.httpMethod = "POST"
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = body
 
-        let (data, response) = try await urlSession.data(for: httpRequest)
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
@@ -916,7 +1066,7 @@ final class CommerceInventoryStore {
         j2kBytes: Data,
         width: Int,
         height: Int,
-        urlSession: URLSession = .shared
+        urlSession: URLSession? = nil
     ) async throws -> SnapshotConfirmServerResponse {
         guard hasActiveSession else {
             throw SnapshotUploadError.notConnected
@@ -924,18 +1074,68 @@ final class CommerceInventoryStore {
         guard SnapshotCaptureLogic.isValidJ2kPayload(bytes: j2kBytes, width: width, height: height) else {
             throw SnapshotUploadError.invalidJ2kPayload
         }
-        var httpRequest = URLRequest(url: uploaderURL)
+        var httpRequest = NotecardFetchSession.makeRequest(url: uploaderURL)
         httpRequest.httpMethod = "POST"
         httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = j2kBytes
 
-        let (data, response) = try await urlSession.data(for: httpRequest)
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
         }
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+    }
+
+    /// Step 1 for `AssetUploadView`: validates raw encoding support before any
+    /// network call, then requests a fee quote and one-time uploader URL.
+    func requestAssetUploadQuote(
+        kind: UploadAssetKind,
+        name: String,
+        description: String,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        targetFolderId: UUID? = nil,
+        inspection: AssetInspection? = nil,
+        fileName: String? = nil,
+        rawBytes: Data? = nil,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
+        if let unsupportedMessage = AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        ) {
+            throw AssetUploadBridgeError.unsupportedRawEncoding(unsupportedMessage)
+        }
+        let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        return try await requestNewFileAgentInventoryQuote(
+            name: name,
+            description: description,
+            assetType: descriptor.assetType,
+            inventoryType: descriptor.inventoryType,
+            expectedUploadCost: descriptor.expectedUploadCost,
+            targetFolderId: folder,
+            nextOwnerMask: nextOwnerMask,
+            urlSession: urlSession
+        )
+    }
+
+    /// Step 2 for `AssetUploadView`: commits the binary payload to the quoted
+    /// one-time uploader URL after user confirmation.
+    func confirmAssetUpload(
+        quote: NewFileAgentInventoryQuote,
+        payload: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryCompletion {
+        try await confirmNewFileAgentInventoryUpload(
+            quote: quote,
+            payload: payload,
+            urlSession: urlSession
+        )
     }
 
     func uploadAsset(
@@ -945,53 +1145,65 @@ final class CommerceInventoryStore {
         bytes: Data,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
         targetFolderId: UUID? = nil,
-        inspection: AssetInspection? = nil
+        inspection: AssetInspection? = nil,
+        fileName: String? = nil,
+        urlSession: URLSession? = nil
     ) async throws -> UUID {
-        _ = bytes
-        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
-        let assetType: String
-        let inventoryType: String
-        let expectedUploadCost: Int
-        switch kind {
-        case .mesh:
-            assetType = "mesh"
-            inventoryType = "mesh"
-            expectedUploadCost = 10
-        case .image:
-            assetType = "texture"
-            inventoryType = "texture"
-            expectedUploadCost = 10
-        case .animation:
-            assetType = "animation"
-            inventoryType = "animation"
-            expectedUploadCost = 10
-        case .sound:
-            assetType = "sound"
-            inventoryType = "sound"
-            expectedUploadCost = 10
-        case .material:
-            assetType = "material"
-            inventoryType = "material"
-            expectedUploadCost = 0
-        case .text:
-            if case .text(let textInspection) = inspection, textInspection.isLslScript {
-                assetType = "lsltext"
-                inventoryType = "script"
-            } else {
-                assetType = "notecard"
-                inventoryType = "notecard"
-            }
-            expectedUploadCost = 0
+        if let unsupportedMessage = AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: bytes,
+            inspection: inspection
+        ) {
+            throw AssetUploadBridgeError.unsupportedRawEncoding(unsupportedMessage)
         }
+        let payload: Data
+        if kind == .image {
+            payload = try AssetUploadLogic.prepareImagePayload(bytes: bytes).bytes
+        } else {
+            guard !bytes.isEmpty else {
+                throw AssetUploadBridgeError.emptyPayload
+            }
+            payload = bytes
+        }
+        let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
         return try await uploadNewFileAgentInventory(
             name: name,
             description: description,
-            assetType: assetType,
-            inventoryType: inventoryType,
-            expectedUploadCost: expectedUploadCost,
+            assetType: descriptor.assetType,
+            inventoryType: descriptor.inventoryType,
+            expectedUploadCost: descriptor.expectedUploadCost,
+            payload: payload,
             targetFolderId: folder,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            urlSession: urlSession
         )
+    }
+
+    private func mapSnapshotUploadError<T>(_ work: () throws -> T) throws -> T {
+        do {
+            return try work()
+        } catch let error as SnapshotUploadError {
+            switch error {
+            case .notConnected:
+                throw AssetUploadBridgeError.noSession
+            case .missingUploadCapability:
+                throw AssetUploadBridgeError.noUploadCapability
+            case .invalidCapabilityURL:
+                throw AssetUploadBridgeError.invalidCapabilityURL
+            case .invalidUploaderURL:
+                throw AssetUploadBridgeError.invalidUploaderURL
+            case .invalidJ2kPayload:
+                throw AssetUploadBridgeError.invalidImagePayload
+            case .httpStatus(let code):
+                throw AssetUploadBridgeError.httpStatus(code)
+            case .serverError(let message):
+                throw AssetUploadBridgeError.serverError(message)
+            case .malformedResponse(let detail):
+                throw AssetUploadBridgeError.malformedResponse(detail)
+            }
+        }
     }
 
     // MARK: - Wave 1 Policy Evaluation (Recent/Give, Batch Fetch, Outfits, Body Shape)
