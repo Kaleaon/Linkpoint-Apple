@@ -99,9 +99,7 @@ struct VoiceModerationView: View {
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                 if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
-                    Text(failure)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                    AccessibleStatusBanner(failure, role: .error, font: .footnote)
                 }
                 HStack(spacing: 12) {
                     if voiceStore.voiceSessionState.isActive {
@@ -198,7 +196,6 @@ struct VoiceModerationView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .linkpointPoliteStatus(voiceStore.voiceModerationStatus)
         .navigationTitle(L10n.Shell.Connected.voiceModeration.key)
         .toolbar {
             if !embeddedInNavigationStack {

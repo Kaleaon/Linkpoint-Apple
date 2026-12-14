@@ -195,7 +195,7 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "LinkpointApp.swift must mount WorldViewportHostView"
         )
         XCTAssertTrue(
-            dispatcherSource.contains("WorldViewportHostView()"),
+            dispatcherSource.contains("WorldViewportHostView("),
             "AppContentDispatcher.swift must mount WorldViewportHostView"
         )
         XCTAssertFalse(

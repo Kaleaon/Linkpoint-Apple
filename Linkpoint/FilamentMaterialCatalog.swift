@@ -327,7 +327,7 @@ struct FilamentFrameStepOutput {
 /// Pure-Swift frame coordinator wiring all nine previously-dormant rendering
 /// modules + `BackgroundFramePrepWorker` into a single deterministic frame loop.
 final class FilamentFramePipelineCoordinator {
-    let cullIndex = SceneCullOctreeIndex()
+    let cullIndex = SceneStore()
     let prepWorker = BackgroundFramePrepWorker(queueLabel: "linkpoint.filament.frame-prep")
     let reflectionsManager: ReflectionsManager
     private(set) var refractionPass: RefractionPass?
@@ -385,11 +385,11 @@ final class FilamentFramePipelineCoordinator {
         refractionPass?.resize(viewportWidth: viewportWidth, viewportHeight: viewportHeight)
     }
 
-    /// Rebuilds the `SpatialOctree`-backed `SceneCullOctreeIndex` from live scene prims.
+    /// Rebuilds the `SpatialOctree`-backed `SceneStore` from live scene prims.
     func syncScenePrims(_ prims: [WorldRenderPrim]) {
         cullIndex.clear()
-        for prim in prims {
-            let cullObj = SceneCullObject(
+        let cullObjects = prims.map { prim in
+            SceneCullObject(
                 localId: prim.localId,
                 fullId: UUID(),
                 isAvatar: prim.isAvatar,
@@ -401,8 +401,8 @@ final class FilamentFramePipelineCoordinator {
                 scale: prim.scale,
                 sculptKind: prim.isAvatar ? .mesh : .prim
             )
-            cullIndex.put(cullObj)
         }
+        cullIndex.upsertBatch(cullObjects)
         prepWorker.invalidate()
     }
 
@@ -609,7 +609,7 @@ final class FilamentFramePipelineCoordinator {
         return FilamentFrameStepOutput(
             visibleCandidates: culling.candidates,
             drawnRecords: drawnRecords,
-            objectsInRegion: cullIndex.size,
+            objectsInRegion: cullIndex.objectCount,
             culledCount: culling.culledCount,
             avatarCount: visibleAvatars,
             waterSwapPlan: waterSwapPlan,

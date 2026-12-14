@@ -11,13 +11,13 @@
 // - RenderBackendProbe.buildInitFailureFallback: fallback banner trigger on init error.
 
 import Foundation
+import simd
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import simd
-import XCTest
 
 final class FilamentMetalHostIntegrationTests: XCTestCase {
     // MARK: - Helper to build a minimal Filament MAT_VERS package
@@ -154,6 +154,252 @@ final class FilamentMetalHostIntegrationTests: XCTestCase {
         XCTAssertEqual(store.objectCount, 3)
         store.clear()
         XCTAssertEqual(store.objectCount, 0)
+    }
+
+    func testSceneStoreGuardsCyclicParentChainsInAttachmentRootAndWorldTransform() throws {
+        let store = SceneStore()
+        let identity = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+
+        // Two-node parent cycle: 500 <-> 501
+        let nodeA = SceneCullObject(
+            localId: 500,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: 501,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(1, 0, 0),
+            rotation: identity,
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .prim
+        )
+        let nodeB = SceneCullObject(
+            localId: 501,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: 500,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(2, 0, 0),
+            rotation: identity,
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .prim
+        )
+        // Self-cycle: 502 -> 502
+        let selfNode = SceneCullObject(
+            localId: 502,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: 502,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(5, 6, 7),
+            rotation: identity,
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .prim
+        )
+
+        store.upsertBatch([nodeA, nodeB, selfNode])
+
+        XCTAssertNil(store.attachmentRoot(of: nodeA))
+        XCTAssertNil(store.attachmentRoot(of: nodeB))
+        XCTAssertNil(store.attachmentRoot(of: selfNode))
+
+        let worldA = try XCTUnwrap(store.worldTransform(localId: 500))
+        XCTAssertEqual(worldA.position.x, 3, accuracy: 0.001)
+        XCTAssertEqual(worldA.position.y, 0, accuracy: 0.001)
+        XCTAssertEqual(worldA.position.z, 0, accuracy: 0.001)
+
+        let worldSelf = try XCTUnwrap(store.worldTransform(localId: 502))
+        XCTAssertEqual(worldSelf.position.x, 5, accuracy: 0.001)
+        XCTAssertEqual(worldSelf.position.y, 6, accuracy: 0.001)
+        XCTAssertEqual(worldSelf.position.z, 7, accuracy: 0.001)
+
+        var visibleWorld: [SceneCullObject] = []
+        store.queryVisibleWorldObjects(
+            camera: SIMD3<Float>(0, 0, 0),
+            maxDistanceMeters: 32,
+            culler: nil,
+            outObjects: &visibleWorld,
+            onCulled: { _ in }
+        )
+        let visibleIds = Set(visibleWorld.map(\.localId))
+        XCTAssertTrue(visibleIds.contains(500))
+        XCTAssertTrue(visibleIds.contains(501))
+        XCTAssertTrue(visibleIds.contains(502))
+    }
+
+    func testSceneStoreRefreshesChildOctreeEntriesWhenParentMoves() throws {
+        let store = SceneStore()
+        let identity = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        let rootId: Int64 = 600
+        let childId: Int64 = 601
+
+        let rootInitial = SceneCullObject(
+            localId: rootId,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(10, 10, 25),
+            rotation: identity,
+            scale: SIMD3<Float>(2, 2, 2),
+            sculptKind: .prim
+        )
+        let child = SceneCullObject(
+            localId: childId,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: rootId,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(2, 0, 0),
+            rotation: identity,
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .mesh
+        )
+        store.upsertBatch([rootInitial, child])
+
+        var nearOld: [SceneCullObject] = []
+        store.queryVisibleWorldObjects(
+            camera: SIMD3<Float>(10, 10, 25),
+            maxDistanceMeters: 20,
+            culler: nil,
+            outObjects: &nearOld,
+            onCulled: { _ in }
+        )
+        XCTAssertEqual(Set(nearOld.map(\.localId)), Set([rootId, childId]))
+
+        // Move only the parent root; SceneStore must refresh the child's octree entry.
+        let rootMoved = SceneCullObject(
+            localId: rootId,
+            fullId: rootInitial.fullId,
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(200, 200, 25),
+            rotation: identity,
+            scale: SIMD3<Float>(2, 2, 2),
+            sculptKind: .prim
+        )
+        store.upsert(rootMoved)
+
+        let movedChildWorld = try XCTUnwrap(store.worldTransform(localId: childId))
+        XCTAssertEqual(movedChildWorld.position.x, 202, accuracy: 0.001)
+        XCTAssertEqual(movedChildWorld.position.y, 200, accuracy: 0.001)
+        XCTAssertEqual(movedChildWorld.position.z, 25, accuracy: 0.001)
+
+        var nearOldAfterMove: [SceneCullObject] = []
+        store.queryVisibleWorldObjects(
+            camera: SIMD3<Float>(10, 10, 25),
+            maxDistanceMeters: 20,
+            culler: nil,
+            outObjects: &nearOldAfterMove,
+            onCulled: { _ in }
+        )
+        XCTAssertTrue(nearOldAfterMove.isEmpty)
+
+        var nearNewAfterMove: [SceneCullObject] = []
+        store.queryVisibleWorldObjects(
+            camera: SIMD3<Float>(200, 200, 25),
+            maxDistanceMeters: 20,
+            culler: nil,
+            outObjects: &nearNewAfterMove,
+            onCulled: { _ in }
+        )
+        XCTAssertEqual(Set(nearNewAfterMove.map(\.localId)), Set([rootId, childId]))
+    }
+
+    func testSceneStoreFiltersHudTogglesOnReadInBodyAttachments() {
+        let store = SceneStore()
+        let identity = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        let avatarId: Int64 = 700
+        let attachRootId: Int64 = 701
+        let attachChildId: Int64 = 702
+
+        let avatar = SceneCullObject(
+            localId: avatarId,
+            fullId: UUID(),
+            isAvatar: true,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(128, 128, 25),
+            rotation: identity,
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            sculptKind: .prim
+        )
+        let attachRoot = SceneCullObject(
+            localId: attachRootId,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: avatarId,
+            attachmentPoint: 5,
+            isHud: false,
+            position: SIMD3<Float>(0, 0, 0.2),
+            rotation: identity,
+            scale: SIMD3<Float>(0.3, 0.3, 0.3),
+            sculptKind: .mesh
+        )
+        let attachChild = SceneCullObject(
+            localId: attachChildId,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: attachRootId,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(0.1, 0, 0),
+            rotation: identity,
+            scale: SIMD3<Float>(0.2, 0.2, 0.2),
+            sculptKind: .prim
+        )
+
+        store.upsertBatch([avatar, attachRoot, attachChild])
+        XCTAssertEqual(
+            store.bodyAttachments(of: avatarId).map(\.localId).sorted(),
+            [attachRootId, attachChildId]
+        )
+
+        // Marking the root as a HUD hides both root and its linked child on read.
+        let hudRoot = SceneCullObject(
+            localId: attachRootId,
+            fullId: attachRoot.fullId,
+            isAvatar: false,
+            parentId: avatarId,
+            attachmentPoint: 31,
+            isHud: true,
+            position: attachRoot.position,
+            rotation: identity,
+            scale: attachRoot.scale,
+            sculptKind: .mesh
+        )
+        store.upsert(hudRoot)
+        XCTAssertTrue(store.bodyAttachments(of: avatarId).isEmpty)
+
+        // Clearing isHud restores both root and linked child without re-parenting.
+        store.upsert(attachRoot)
+        XCTAssertEqual(
+            store.bodyAttachments(of: avatarId).map(\.localId).sorted(),
+            [attachRootId, attachChildId]
+        )
+
+        // Marking only the linked child as a HUD excludes the child while keeping the root.
+        let hudChild = SceneCullObject(
+            localId: attachChildId,
+            fullId: attachChild.fullId,
+            isAvatar: false,
+            parentId: attachRootId,
+            attachmentPoint: nil,
+            isHud: true,
+            position: attachChild.position,
+            rotation: identity,
+            scale: attachChild.scale,
+            sculptKind: .prim
+        )
+        store.upsert(hudChild)
+        XCTAssertEqual(store.bodyAttachments(of: avatarId).map(\.localId), [attachRootId])
     }
 
     // MARK: - Requirements 5, 6, 7: Pipeline, BackgroundFramePrepWorker, Diagnostics & Fallback

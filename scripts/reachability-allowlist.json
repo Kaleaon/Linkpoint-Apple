@@ -1,10 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
   "deferred_files": {
-    "Linkpoint/AdaptiveSplitCockpit.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "iPad split-cockpit multi-pane shell surface"
-    },
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "linkpoint-base U-67 live coarse agent position stream"
@@ -200,6 +196,14 @@
     "Linkpoint/LocalSimulatorAutoStartPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "dependency": "Passwordless local simulator auto-start lifecycle host (cycle 543)"
+    },
+    "Linkpoint/ProgressTrackTokensPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS resolver + track/state/banner/destination views consume progress track tokens and ThemedCard kit plans (cycle 581)"
+    },
+    "Linkpoint/HudOverlayLayoutPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS settings/Quick Prefs controls + cockpit insets + Metal fit/pick consume HUD overlay layout settings (cycle 583)"
     },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
