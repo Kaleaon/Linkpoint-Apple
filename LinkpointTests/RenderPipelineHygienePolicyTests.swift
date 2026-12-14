@@ -17,15 +17,18 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
     func testColorCandidatesPreferHdrAndGateAlphaLess() {
         XCTAssertEqual(
             P.colorCandidates(hdrCapable: true, alphaRequired: false),
-            [.rgba16Float, .rg11b10Float, .rgba8Unorm])
+            [.rgba16Float, .rg11b10Float, .rgba8Unorm]
+        )
         // Alpha-less packed format never offered when
         // the pass reads alpha (origin defect).
         XCTAssertEqual(
             P.colorCandidates(hdrCapable: true, alphaRequired: true),
-            [.rgba16Float, .rgba8Unorm])
+            [.rgba16Float, .rgba8Unorm]
+        )
         XCTAssertEqual(
             P.colorCandidates(hdrCapable: false, alphaRequired: false),
-            [.rgba8Unorm])
+            [.rgba8Unorm]
+        )
         XCTAssertTrue(P.ColorFormat.rgba16Float.isHdrFloat)
         XCTAssertFalse(P.ColorFormat.rg11b10Float.hasAlpha)
     }
@@ -33,36 +36,44 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
     func testSelectColorFormatProbesInOrder() {
         XCTAssertEqual(
             P.selectColorFormat(hdrCapable: true, alphaRequired: true) { _ in true },
-            .rgba16Float)
+            .rgba16Float
+        )
         XCTAssertEqual(
             P.selectColorFormat(hdrCapable: true, alphaRequired: false) {
                 $0 != .rgba16Float
             },
-            .rg11b10Float)
+            .rg11b10Float
+        )
         XCTAssertEqual(
             P.selectColorFormat(hdrCapable: true, alphaRequired: true) {
                 $0 == .rgba8Unorm
             },
-            .rgba8Unorm)
+            .rgba8Unorm
+        )
         XCTAssertNil(
-            P.selectColorFormat(hdrCapable: true, alphaRequired: false) { _ in false })
+            P.selectColorFormat(hdrCapable: true, alphaRequired: false) { _ in false }
+        )
     }
 
     func testDepthCandidatesKeep24BitFloor() {
         XCTAssertEqual(
             P.depthCandidates(supports32Float: true, supports24: true),
-            [.depth32Float, .depth24UnormStencil8, .depth16Unorm])
+            [.depth32Float, .depth24UnormStencil8, .depth16Unorm]
+        )
         XCTAssertEqual(
             P.depthCandidates(supports32Float: false, supports24: true),
-            [.depth24UnormStencil8, .depth16Unorm])
+            [.depth24UnormStencil8, .depth16Unorm]
+        )
         XCTAssertEqual(
             P.depthCandidates(supports32Float: false, supports24: false),
-            [.depth16Unorm])
+            [.depth16Unorm]
+        )
         XCTAssertEqual(
             P.selectDepthFormat(supports32Float: true, supports24: true) {
                 $0.depthBits <= 24
             },
-            .depth24UnormStencil8)
+            .depth24UnormStencil8
+        )
     }
 
     func testSkyColorSpaceSingleToneMap() {
@@ -79,7 +90,8 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
             toneMappedZenith: [0.12, 0.18, 0.32],
             sunDiffuse: [1.0, 0.88, 0.65],
             lightDiffuse: [0.35, 0.45, 0.70],
-            directToScreen: false)
+            directToScreen: false
+        )
         XCTAssertEqual(resolved?.horizon, [0.10, 0.12, 0.20])
         XCTAssertEqual(resolved?.sunColor, [1.0, 0.88, 0.65])
         XCTAssertEqual(resolved?.sceneLightColor, [0.35, 0.45, 0.70])
@@ -90,13 +102,15 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
             toneMappedZenith: [0.12, 0.18, 0.32],
             sunDiffuse: [1.0, 0.88, 0.65],
             lightDiffuse: [0.35, 0.45, 0.70],
-            directToScreen: true)
+            directToScreen: true
+        )
         XCTAssertEqual(direct?.horizon, [0.30, 0.34, 0.45])
         XCTAssertNil(P.resolveSkyColors(
             linearHorizon: [.nan, 0, 0], linearZenith: [0, 0, 0],
             toneMappedHorizon: [0, 0, 0], toneMappedZenith: [0, 0, 0],
             sunDiffuse: [1, 1, 1], lightDiffuse: [1, 1, 1],
-            directToScreen: false))
+            directToScreen: false
+        ))
     }
 
     func testHorizonMaskGatesDiscs() {
@@ -133,16 +147,20 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
     func testClassifyPresent() {
         XCTAssertEqual(
             P.classifyPresent(succeeded: true, deviceLostError: true, ready: true),
-            .ok)
+            .ok
+        )
         XCTAssertEqual(
             P.classifyPresent(succeeded: false, deviceLostError: true, ready: true),
-            .deviceLost)
+            .deviceLost
+        )
         XCTAssertEqual(
             P.classifyPresent(succeeded: false, deviceLostError: false, ready: true),
-            .surfaceError)
+            .surfaceError
+        )
         XCTAssertEqual(
             P.classifyPresent(succeeded: false, deviceLostError: true, ready: false),
-            .notReady)
+            .notReady
+        )
     }
 
     func testRecoveryPlanOrderAndGates() {
@@ -151,35 +169,42 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
                            alreadyRecovering: false, drawableStillValid: true),
             [.dropStaleHandlesWithoutDestroy, .resetUniformHandles,
              .destroyEngine, .recreateEngine, .reattachDrawable,
-             .reinitialiseResources])
+             .reinitialiseResources]
+        )
         XCTAssertEqual(
             P.recoveryPlan(status: .deviceLost, sceneActive: true,
                            alreadyRecovering: false, drawableStillValid: false),
             [.dropStaleHandlesWithoutDestroy, .resetUniformHandles,
-             .destroyEngine, .recreateEngine, .reinitialiseResources])
+             .destroyEngine, .recreateEngine, .reinitialiseResources]
+        )
         // iOS strict lifecycle: no GPU recovery backgrounded.
         XCTAssertEqual(
             P.recoveryPlan(status: .deviceLost, sceneActive: false,
                            alreadyRecovering: false, drawableStillValid: true),
-            [.deferUntilSceneActive])
+            [.deferUntilSceneActive]
+        )
         XCTAssertEqual(
             P.recoveryPlan(status: .deviceLost, sceneActive: true,
                            alreadyRecovering: true, drawableStillValid: true),
-            [.alreadyRecovering])
+            [.alreadyRecovering]
+        )
         XCTAssertEqual(
             P.recoveryPlan(status: .surfaceError, sceneActive: true,
                            alreadyRecovering: false, drawableStillValid: true),
-            [.keepHandlesSkipFrame])
+            [.keepHandlesSkipFrame]
+        )
         XCTAssertEqual(
             P.recoveryPlan(status: .ok, sceneActive: true,
                            alreadyRecovering: false, drawableStillValid: true),
-            [])
+            []
+        )
     }
 
     func testPerViewCamera() {
         XCTAssertEqual(
             P.viewCamera(poseEye: [128, 128, 30], viewIndex: 1),
-            P.ViewCamera(eye: [128, 128, 30], viewIndex: 1))
+            P.ViewCamera(eye: [128, 128, 30], viewIndex: 1)
+        )
         XCTAssertNil(P.viewCamera(poseEye: [.nan, 0, 0], viewIndex: 0))
         XCTAssertNil(P.viewCamera(poseEye: [0, 0], viewIndex: 0))
         XCTAssertNil(P.viewCamera(poseEye: [0, 0, 0], viewIndex: -1))
@@ -212,9 +237,11 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
         XCTAssertEqual(P.resolveProgram(face(emissive: [.nan, 0, 0])), .primLit)
         XCTAssertEqual(
             P.resolveProgram(face(isPbr: true, rigged: true, bones: true)),
-            .riggedMesh)
+            .riggedMesh
+        )
         XCTAssertEqual(
-            P.resolveProgram(face(rigged: true, bones: false)), .primUnlit)
+            P.resolveProgram(face(rigged: true, bones: false)), .primUnlit
+        )
         XCTAssertEqual(P.resolveProgram(face(fullbright: false)), .primLit)
     }
 
@@ -223,29 +250,35 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
         XCTAssertEqual(
             P.composeLitChannel(shaded: 0.2, base: 0.8,
                                 fullbright: 1, emissive: 0.3),
-            1.1, accuracy: 0.0001)
+            1.1, accuracy: 0.0001
+        )
         // Not fullbright: shaded + emissive exactly once.
         XCTAssertEqual(
             P.composeLitChannel(shaded: 0.2, base: 0.8,
                                 fullbright: 0, emissive: 0.3),
-            0.5, accuracy: 0.0001)
+            0.5, accuracy: 0.0001
+        )
         XCTAssertEqual(
             P.composeLitChannel(shaded: 0.2, base: 0.8,
                                 fullbright: .nan, emissive: .nan),
-            0.2, accuracy: 0.0001)
+            0.2, accuracy: 0.0001
+        )
     }
 
     func testStateHygienePlans() {
         XCTAssertEqual(
             P.passStateRestore,
             [.restoreBlendFuncSrcAlphaOneMinusSrcAlpha, .disableBlend,
-             .enableCullFace, .restoreDepthWrite])
+             .enableCullFace, .restoreDepthWrite]
+        )
         XCTAssertEqual(
             P.uploadPlan(uploadSucceeded: true),
             [.activateTextureUnit0, .bindTarget, .upload,
-             .restorePriorBinding])
+             .restorePriorBinding]
+        )
         XCTAssertEqual(
             P.uploadPlan(uploadSucceeded: false),
-            P.uploadPlan(uploadSucceeded: true))
+            P.uploadPlan(uploadSucceeded: true)
+        )
     }
 }

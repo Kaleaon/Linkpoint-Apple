@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class DockedViewportPolicyTests: XCTestCase {
@@ -37,16 +37,19 @@ final class DockedViewportPolicyTests: XCTestCase {
     func testSafeAreaAndKeyboardReduceAvailable() {
         // 800 - 47 top - 34 bottom = 719 available.
         let notched = DockedViewportGeometry(
-            windowHeight: 800, topSafeInset: 47, bottomSafeInset: 34)
+            windowHeight: 800, topSafeInset: 47, bottomSafeInset: 34
+        )
         XCTAssertEqual(notched.availableHeight, 719)
         XCTAssertEqual(
             DockedViewportPolicy.height(for: .expanded, geometry: notched),
-            719 * 0.56, accuracy: 0.001)
+            719 * 0.56, accuracy: 0.001
+        )
         // Keyboard (336) covers the home indicator: subtract
         // the larger, not both. 800 - 47 - 336 = 417.
         let keyboard = DockedViewportGeometry(
             windowHeight: 800, topSafeInset: 47,
-            bottomSafeInset: 34, keyboardHeight: 336)
+            bottomSafeInset: 34, keyboardHeight: 336
+        )
         XCTAssertEqual(keyboard.availableHeight, 417)
     }
 
@@ -79,42 +82,55 @@ final class DockedViewportPolicyTests: XCTestCase {
 
     func testPeekFloorAndCap() {
         XCTAssertEqual(
-            DockedViewportPolicy.height(for: .peek, geometry: plain, peekHeight: 10), 72)
+            DockedViewportPolicy.height(for: .peek, geometry: plain, peekHeight: 10), 72
+        )
         XCTAssertEqual(
-            DockedViewportPolicy.height(for: .peek, geometry: plain, peekHeight: 500), 288, accuracy: 0.001)
+            DockedViewportPolicy.height(for: .peek, geometry: plain, peekHeight: 500), 288, accuracy: 0.001
+        )
         XCTAssertEqual(
-            DockedViewportPolicy.height(for: .peek, geometry: plain, peekHeight: .nan), 72)
+            DockedViewportPolicy.height(for: .peek, geometry: plain, peekHeight: .nan), 72
+        )
     }
 
     func testSlowReleaseSnapsToNearest() {
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 150, velocityPointsPerSecond: 0, geometry: plain), .peek)
+            currentHeight: 150, velocityPointsPerSecond: 0, geometry: plain
+        ), .peek)
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 300, velocityPointsPerSecond: 0, geometry: plain), .compact)
+            currentHeight: 300, velocityPointsPerSecond: 0, geometry: plain
+        ), .compact)
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 410, velocityPointsPerSecond: 0, geometry: plain), .expanded)
+            currentHeight: 410, velocityPointsPerSecond: 0, geometry: plain
+        ), .expanded)
     }
 
     func testFlingSnap() {
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 140, velocityPointsPerSecond: -900, geometry: plain), .compact)
+            currentHeight: 140, velocityPointsPerSecond: -900, geometry: plain
+        ), .compact)
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 290, velocityPointsPerSecond: -900, geometry: plain), .expanded)
+            currentHeight: 290, velocityPointsPerSecond: -900, geometry: plain
+        ), .expanded)
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 420, velocityPointsPerSecond: 900, geometry: plain), .compact)
+            currentHeight: 420, velocityPointsPerSecond: 900, geometry: plain
+        ), .compact)
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 280, velocityPointsPerSecond: 900, geometry: plain), .peek)
+            currentHeight: 280, velocityPointsPerSecond: 900, geometry: plain
+        ), .peek)
         // Exactly at threshold counts as a fling.
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: 140, velocityPointsPerSecond: -600, geometry: plain), .compact)
+            currentHeight: 140, velocityPointsPerSecond: -600, geometry: plain
+        ), .compact)
     }
 
     func testNonFiniteSnapInputs() {
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
-            currentHeight: .nan, velocityPointsPerSecond: 0, geometry: plain), .compact)
+            currentHeight: .nan, velocityPointsPerSecond: 0, geometry: plain
+        ), .compact)
         XCTAssertEqual(DockedViewportPolicy.resolveSnapDetent(
             currentHeight: 150, velocityPointsPerSecond: .infinity,
-            geometry: plain), .peek)
+            geometry: plain
+        ), .peek)
     }
 
     func testTapCycleOrder() {
@@ -126,12 +142,15 @@ final class DockedViewportPolicyTests: XCTestCase {
 
     func testTogglePeekAndChevronSync() {
         XCTAssertEqual(DockedViewportPolicy.togglePeek(
-            current: .compact, lastNonPeekDetent: .compact), .peek)
+            current: .compact, lastNonPeekDetent: .compact
+        ), .peek)
         XCTAssertEqual(DockedViewportPolicy.togglePeek(
-            current: .peek, lastNonPeekDetent: .expanded), .expanded)
+            current: .peek, lastNonPeekDetent: .expanded
+        ), .expanded)
         // No recorded non-peek detent: compact, not expanded.
         XCTAssertEqual(DockedViewportPolicy.togglePeek(
-            current: .peek, lastNonPeekDetent: .peek), .compact)
+            current: .peek, lastNonPeekDetent: .peek
+        ), .compact)
         XCTAssertTrue(DockedViewportPolicy.chevronPointsUp(detent: .peek))
         XCTAssertFalse(DockedViewportPolicy.chevronPointsUp(detent: .compact))
         XCTAssertFalse(DockedViewportPolicy.chevronPointsUp(detent: .expanded))
@@ -140,17 +159,21 @@ final class DockedViewportPolicyTests: XCTestCase {
     func testActionSheetCap() {
         XCTAssertEqual(DockedViewportPolicy.actionSheetMaxHeight(geometry: plain), 448, accuracy: 0.001)
         XCTAssertEqual(DockedViewportPolicy.actionSheetMaxHeight(
-            geometry: DockedViewportGeometry(windowHeight: 300)), 240)
+            geometry: DockedViewportGeometry(windowHeight: 300)
+        ), 240)
         XCTAssertEqual(DockedViewportPolicy.actionSheetMaxHeight(
-            geometry: DockedViewportGeometry(windowHeight: 0)), 420)
+            geometry: DockedViewportGeometry(windowHeight: 0)
+        ), 420)
         // Never taller than the available height.
         XCTAssertEqual(DockedViewportPolicy.actionSheetMaxHeight(
-            geometry: DockedViewportGeometry(windowHeight: 200)), 200)
+            geometry: DockedViewportGeometry(windowHeight: 200)
+        ), 200)
     }
 
     func testHostPlan() {
         let plan = DockedViewportHostPlan.plan(
-            tool: .cameraControls, detent: .compact, geometry: plain)
+            tool: .cameraControls, detent: .compact, geometry: plain
+        )
         XCTAssertEqual(plan.height, 288, accuracy: 0.001)
         XCTAssertEqual(plan.handleTouchHeight, 44)
         XCTAssertEqual(plan.indicatorDotCount, 3)
@@ -159,7 +182,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         XCTAssertFalse(plan.chevronPointsUp)
         XCTAssertEqual(plan.accessibilityValue, "compact")
         let modal = DockedViewportHostPlan.plan(
-            tool: .voiceMixer, detent: .peek, geometry: plain)
+            tool: .voiceMixer, detent: .peek, geometry: plain
+        )
         XCTAssertTrue(modal.presentsScrim)
         XCTAssertFalse(modal.viewportRemainsInteractive)
         XCTAssertTrue(modal.chevronPointsUp)
@@ -170,7 +194,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         XCTAssertTrue(DockedViewportPolicy.previewRemainsLive(tool: .ao))
         for detent in DockedViewportDetent.allCases {
             let plan = DockedViewportHostPlan.plan(
-                tool: .ao, detent: detent, geometry: plain)
+                tool: .ao, detent: detent, geometry: plain
+            )
             XCTAssertFalse(plan.presentsScrim)
             XCTAssertTrue(plan.viewportRemainsInteractive)
             XCTAssertTrue(plan.previewRemainsLive)
@@ -184,7 +209,8 @@ final class DockedViewportPolicyTests: XCTestCase {
             XCTAssertTrue(trigger.isEscapeEquivalent)
             for detent in [DockedViewportDetent.compact, .expanded] {
                 let plan = DockedViewportPolicy.collapsePlan(
-                    tool: .ao, detent: detent, trigger: trigger)
+                    tool: .ao, detent: detent, trigger: trigger
+                )
                 XCTAssertEqual(plan.outcome, .collapseToPeek)
                 XCTAssertEqual(plan.resultingDetent, .peek)
                 XCTAssertEqual(plan.focusReturn, .dockHandle)
@@ -193,7 +219,8 @@ final class DockedViewportPolicyTests: XCTestCase {
                 XCTAssertTrue(plan.toolRemainsOpen)
             }
             let gone = DockedViewportPolicy.collapsePlan(
-                tool: .ao, detent: .peek, trigger: trigger)
+                tool: .ao, detent: .peek, trigger: trigger
+            )
             XCTAssertEqual(gone.outcome, .dismissTool)
             XCTAssertNil(gone.resultingDetent)
             XCTAssertEqual(gone.focusReturn, .invokingControl)
@@ -207,38 +234,47 @@ final class DockedViewportPolicyTests: XCTestCase {
         XCTAssertFalse(DockedCollapseTrigger.closeButton.isEscapeEquivalent)
         let plan = DockedViewportPolicy.collapsePlan(
             tool: .ao, detent: .expanded, trigger: .closeButton,
-            invokingControlAvailable: false)
+            invokingControlAvailable: false
+        )
         XCTAssertEqual(plan.outcome, .dismissTool)
         XCTAssertEqual(plan.focusReturn, .viewport)
         let kept = DockedViewportPolicy.collapsePlan(
             tool: .ao, detent: .peek, trigger: .voiceOverEscape,
-            invokingControlAvailable: false)
+            invokingControlAvailable: false
+        )
         XCTAssertEqual(kept.focusReturn, .viewport)
     }
 
     func testSwipeDismissOnlyFromPeek() {
         // Peek height at 800 is 112.
         XCTAssertTrue(DockedViewportPolicy.swipeDismisses(
-            currentHeight: 40, velocityPointsPerSecond: 0, geometry: plain))
+            currentHeight: 40, velocityPointsPerSecond: 0, geometry: plain
+        ))
         XCTAssertTrue(DockedViewportPolicy.swipeDismisses(
-            currentHeight: 112, velocityPointsPerSecond: 600, geometry: plain))
+            currentHeight: 112, velocityPointsPerSecond: 600, geometry: plain
+        ))
         XCTAssertFalse(DockedViewportPolicy.swipeDismisses(
-            currentHeight: 112, velocityPointsPerSecond: 0, geometry: plain))
+            currentHeight: 112, velocityPointsPerSecond: 0, geometry: plain
+        ))
         // A hard downward fling from expanded snaps, never dismisses.
         XCTAssertFalse(DockedViewportPolicy.swipeDismisses(
-            currentHeight: 448, velocityPointsPerSecond: 2000, geometry: plain))
+            currentHeight: 448, velocityPointsPerSecond: 2000, geometry: plain
+        ))
         XCTAssertFalse(DockedViewportPolicy.swipeDismisses(
-            currentHeight: .nan, velocityPointsPerSecond: 2000, geometry: plain))
+            currentHeight: .nan, velocityPointsPerSecond: 2000, geometry: plain
+        ))
     }
 
     func testModalToolCollapse() {
         let esc = DockedViewportPolicy.collapsePlan(
-            tool: .voiceMixer, detent: .compact, trigger: .hardwareEscapeKey)
+            tool: .voiceMixer, detent: .compact, trigger: .hardwareEscapeKey
+        )
         XCTAssertEqual(esc.outcome, .dismissTool)
         XCTAssertEqual(esc.focusReturn, .invokingControl)
         XCTAssertFalse(esc.previewRemainsLive)
         let swipe = DockedViewportPolicy.collapsePlan(
-            tool: .voiceMixer, detent: .compact, trigger: .swipeDown)
+            tool: .voiceMixer, detent: .compact, trigger: .swipeDown
+        )
         XCTAssertEqual(swipe.outcome, .noChange)
         XCTAssertTrue(swipe.toolRemainsOpen)
     }
@@ -246,15 +282,18 @@ final class DockedViewportPolicyTests: XCTestCase {
     // Cycle 582: modal-only overlay gating (PR #645).
     func testDockedToolsAndCameraNeverGateOverlay() {
         for tool in DockedWorldTool.allCases
-        where tool.hostKind == .dockedViewport {
+            where tool.hostKind == .dockedViewport {
             XCTAssertFalse(DockedViewportPolicy.overlayOpen(
-                activeTool: tool, cameraControlsExpanded: true),
-                "\(tool)")
+                activeTool: tool, cameraControlsExpanded: true
+            ),
+            "\(tool)")
         }
         XCTAssertFalse(DockedViewportPolicy.overlayOpen(
-            activeTool: nil, cameraControlsExpanded: true))
+            activeTool: nil, cameraControlsExpanded: true
+        ))
         XCTAssertFalse(DockedViewportPolicy.overlayOpen(
-            activeTool: nil, cameraControlsExpanded: false))
+            activeTool: nil, cameraControlsExpanded: false
+        ))
     }
 
     func testModalToolsGateOverlay() {
@@ -262,8 +301,9 @@ final class DockedViewportPolicyTests: XCTestCase {
                      .rlvaAudit, .lovenseControl, .avatarHealth] {
             XCTAssertEqual(tool.hostKind, .modalSheet, "\(tool)")
             XCTAssertTrue(DockedViewportPolicy.overlayOpen(
-                activeTool: tool, cameraControlsExpanded: false),
-                "\(tool)")
+                activeTool: tool, cameraControlsExpanded: false
+            ),
+            "\(tool)")
         }
     }
 
@@ -300,7 +340,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         for surface in variants {
             XCTAssertTrue(DockedViewportPolicy.overlayOpen(
                 activeTool: .cameraControls,
-                cameraControlsExpanded: true, surfaces: surface))
+                cameraControlsExpanded: true, surfaces: surface
+            ))
         }
     }
 
@@ -308,7 +349,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let plan = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: true,
             textInputFocused: false, activeTool: .quickPrefs,
-            cameraControlsExpanded: true)
+            cameraControlsExpanded: true
+        )
         XCTAssertFalse(plan.overlayOpen)
         XCTAssertTrue(plan.keyboardLocomotionAllowed)
         XCTAssertTrue(plan.gamepadLocomotionAllowed)
@@ -324,7 +366,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let plan = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: false,
             textInputFocused: false, activeTool: .ao,
-            cameraControlsExpanded: false)
+            cameraControlsExpanded: false
+        )
         XCTAssertFalse(plan.keyboardLocomotionAllowed)
         XCTAssertTrue(plan.navigationKeysPassThrough)
         XCTAssertTrue(plan.gamepadLocomotionAllowed)
@@ -335,7 +378,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let typing = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: true,
             textInputFocused: true, activeTool: .cameraControls,
-            cameraControlsExpanded: true)
+            cameraControlsExpanded: true
+        )
         XCTAssertFalse(typing.overlayOpen)
         XCTAssertFalse(typing.keyboardLocomotionAllowed)
         XCTAssertFalse(typing.gamepadLocomotionAllowed)
@@ -343,7 +387,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let modal = DockedViewportPolicy.hardwareInputPlan(
             worldActive: true, viewportFocused: true,
             textInputFocused: false, activeTool: .avatarHealth,
-            cameraControlsExpanded: false)
+            cameraControlsExpanded: false
+        )
         XCTAssertTrue(modal.overlayOpen)
         XCTAssertFalse(modal.keyboardLocomotionAllowed)
         XCTAssertFalse(modal.gamepadLocomotionAllowed)
@@ -351,7 +396,8 @@ final class DockedViewportPolicyTests: XCTestCase {
         let inactive = DockedViewportPolicy.hardwareInputPlan(
             worldActive: false, viewportFocused: true,
             textInputFocused: false, activeTool: nil,
-            cameraControlsExpanded: false)
+            cameraControlsExpanded: false
+        )
         XCTAssertFalse(inactive.gamepadLocomotionAllowed)
     }
 
@@ -361,27 +407,32 @@ final class DockedViewportPolicyTests: XCTestCase {
             previousOverlayOpen: false, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
         XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: false, overlayOpen: true,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
         XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: false, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: false,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
         XCTAssertTrue(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: false, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: true))
+            textInputFocused: true
+        ))
         // Closing a modal never clears (already cleared).
         XCTAssertFalse(DockedViewportPolicy.shouldClearHeldAxes(
             previousOverlayOpen: true, overlayOpen: false,
             previousViewportFocused: true, viewportFocused: true,
             previousTextInputFocused: false,
-            textInputFocused: false))
+            textInputFocused: false
+        ))
     }
 }
