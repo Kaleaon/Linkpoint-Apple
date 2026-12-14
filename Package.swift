@@ -133,7 +133,7 @@ let package = Package(
                 "OmnifilterViews.swift",
                 "OutfitsView.swift",
                 "ParcelInfoView.swift",
-                "ResidentProfileView.swift",
+                "ResidentProfileSheet.swift",
                 "SavedAccountsSheet.swift",
                 "ShapeStudioSheet.swift",
                 "ScriptDialog.swift",

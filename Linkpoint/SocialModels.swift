@@ -407,22 +407,167 @@ public enum PeopleListHelper {
     }
 }
 
-// MARK: - Resident profile model (honest pending-base state)
+// MARK: - Resident profile model & server mute-list entries
 
-/// Load state for grid-fetched profile details (bio, born-on, groups).
-/// Never fabricates grid data before Layer B `linkpoint-base` profile
-/// verbs land.
-public enum ResidentProfileLoadState: Equatable {
+/// Load state for grid-fetched profile details (bio, born-on, photos, picks, groups).
+/// Never fabricates grid data when disconnected or when a region lacks profile data.
+public enum ResidentProfileLoadState: Equatable, Sendable {
+    /// Grid profile fetch is currently in flight.
+    case loading
     /// Local facts (name, friend/online, nearby distance) are shown;
     /// simulator-fetched bio/picks await the `linkpoint-base` profile verb.
     case pendingBaseVerb
     /// Simulator profile details were returned by the bridge.
     case loaded
-    /// Profile fetch could not run (e.g. disconnected).
+    /// Profile fetch could not run (e.g. disconnected or timeout).
     case unavailable(String)
 }
 
-public struct ResidentProfile: Identifiable, Equatable {
+/// One profile pick returned by `AgentProfile` / `AvatarPicksReply` / `PickInfoReply`.
+public struct ResidentProfilePick: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let description: String
+    public let simName: String
+    public let snapshotId: UUID?
+
+    public init(
+        id: UUID,
+        name: String,
+        description: String = "",
+        simName: String = "",
+        snapshotId: UUID? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.simName = simName
+        self.snapshotId = snapshotId
+    }
+}
+
+/// One group listed on a resident's grid profile.
+public struct ResidentProfileGroup: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let title: String
+    public let insigniaId: UUID?
+
+    public init(
+        id: UUID,
+        name: String,
+        title: String = "",
+        insigniaId: UUID? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.title = title
+        self.insigniaId = insigniaId
+    }
+}
+
+/// Grid-fetched profile payload returned by `ResidentProfileGateway.fetchProfile`.
+public struct ResidentProfileDetails: Equatable, Sendable {
+    public let bio: String?
+    public let firstLifeBio: String?
+    public let bornOn: String?
+    public let partnerId: UUID?
+    public let profileUrl: String?
+    public let imageId: UUID?
+    public let firstLifeImageId: UUID?
+    public let picks: [ResidentProfilePick]
+    public let groups: [ResidentProfileGroup]
+    public let allowPublish: Bool
+
+    public init(
+        bio: String? = nil,
+        firstLifeBio: String? = nil,
+        bornOn: String? = nil,
+        partnerId: UUID? = nil,
+        profileUrl: String? = nil,
+        imageId: UUID? = nil,
+        firstLifeImageId: UUID? = nil,
+        picks: [ResidentProfilePick] = [],
+        groups: [ResidentProfileGroup] = [],
+        allowPublish: Bool = true
+    ) {
+        self.bio = bio
+        self.firstLifeBio = firstLifeBio
+        self.bornOn = bornOn
+        self.partnerId = partnerId
+        self.profileUrl = profileUrl
+        self.imageId = imageId
+        self.firstLifeImageId = firstLifeImageId
+        self.picks = picks
+        self.groups = groups
+        self.allowPublish = allowPublish
+    }
+}
+
+/// Editable self-profile fields submitted via `AgentProfile` capability PUT.
+public struct ResidentProfileEditDraft: Equatable, Sendable {
+    public var about: String
+    public var firstLifeAbout: String
+    public var allowPublish: Bool
+
+    public init(about: String, firstLifeAbout: String = "", allowPublish: Bool = true) {
+        self.about = about
+        self.firstLifeAbout = firstLifeAbout
+        self.allowPublish = allowPublish
+    }
+}
+
+/// Pure-Swift LLSD XML serializer for `AgentProfile` capability self-profile updates.
+public enum AgentProfileUpdateCodec {
+    public static func encodeLlsdXml(_ draft: ResidentProfileEditDraft) -> String {
+        let escapedAbout = xmlEscape(draft.about)
+        let escapedFirstLife = xmlEscape(draft.firstLifeAbout)
+        let publishTag = draft.allowPublish ? "<boolean>1</boolean>" : "<boolean>0</boolean>"
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>\
+        <key>sl_about_text</key><string>\(escapedAbout)</string>\
+        <key>fl_about_text</key><string>\(escapedFirstLife)</string>\
+        <key>allow_publish</key>\(publishTag)\
+        </map></llsd>
+        """
+    }
+
+    private static func xmlEscape(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count)
+        for char in text {
+            switch char {
+            case "&": out += "&amp;"
+            case "<": out += "&lt;"
+            case ">": out += "&gt;"
+            case "\"": out += "&quot;"
+            case "'": out += "&apos;"
+            default: out.append(char)
+            }
+        }
+        return out
+    }
+}
+
+/// One server-synced mute-list entry from `session.muteStore`.
+public struct MutedResidentEntry: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let flags: Int
+
+    public init(id: UUID, name: String, flags: Int = 0xF) {
+        self.id = id
+        self.name = name
+        self.flags = flags
+    }
+}
+
+public struct ResidentProfile: Identifiable, Equatable, Sendable {
+    /// Canonical all-zeros UUID used when a resident name could not be resolved
+    /// to a real agent UUID (never synthesizes a random UUID).
+    public static let nilUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
     public let id: UUID
     public let displayName: String
     public let isFriend: Bool
@@ -430,7 +575,22 @@ public struct ResidentProfile: Identifiable, Equatable {
     public let distanceMeters: Double?
     public let sharedGroups: [String]
     public let bio: String?
+    public let firstLifeBio: String?
+    public let bornOn: String?
+    public let partnerId: UUID?
+    public let profileUrl: String?
+    public let imageId: UUID?
+    public let firstLifeImageId: UUID?
+    public let picks: [ResidentProfilePick]
+    public let groups: [ResidentProfileGroup]
+    public let allowPublish: Bool
+    public let isMuted: Bool
+    public let isSelf: Bool
     public let loadState: ResidentProfileLoadState
+
+    public var hasValidUUID: Bool {
+        id != Self.nilUUID
+    }
 
     public init(
         id: UUID,
@@ -440,6 +600,17 @@ public struct ResidentProfile: Identifiable, Equatable {
         distanceMeters: Double?,
         sharedGroups: [String],
         bio: String? = nil,
+        firstLifeBio: String? = nil,
+        bornOn: String? = nil,
+        partnerId: UUID? = nil,
+        profileUrl: String? = nil,
+        imageId: UUID? = nil,
+        firstLifeImageId: UUID? = nil,
+        picks: [ResidentProfilePick] = [],
+        groups: [ResidentProfileGroup] = [],
+        allowPublish: Bool = true,
+        isMuted: Bool = false,
+        isSelf: Bool = false,
         loadState: ResidentProfileLoadState = .pendingBaseVerb
     ) {
         self.id = id
@@ -451,13 +622,24 @@ public struct ResidentProfile: Identifiable, Equatable {
         self.distanceMeters = distanceMeters
         self.sharedGroups = sharedGroups
         self.bio = bio
+        self.firstLifeBio = firstLifeBio
+        self.bornOn = bornOn
+        self.partnerId = partnerId
+        self.profileUrl = profileUrl
+        self.imageId = imageId == Self.nilUUID ? nil : imageId
+        self.firstLifeImageId = firstLifeImageId == Self.nilUUID ? nil : firstLifeImageId
+        self.picks = picks
+        self.groups = groups
+        self.allowPublish = allowPublish
+        self.isMuted = isMuted
+        self.isSelf = isSelf
         self.loadState = loadState
     }
 }
 
 public enum ResidentProfileBuilder {
     /// Assemble an honest `ResidentProfile` from live bridge data
-    /// (friends, nearby avatars, and optional grid bio).
+    /// (friends, nearby avatars, mute list, and optional grid profile details).
     public static func build(
         id: UUID,
         fallbackName: String,
@@ -465,6 +647,9 @@ public enum ResidentProfileBuilder {
         nearby: [NearbyResidentEntry],
         sharedGroups: [String] = [],
         bio: String? = nil,
+        details: ResidentProfileDetails? = nil,
+        isMuted: Bool = false,
+        isSelf: Bool = false,
         loadState: ResidentProfileLoadState = .pendingBaseVerb
     ) -> ResidentProfile {
         let friend = friends.first(where: { $0.id == id })
@@ -474,14 +659,29 @@ public enum ResidentProfileBuilder {
             if let n = nearbyAvatar, !n.name.isEmpty { return n.name }
             return fallbackName
         }()
+        let resolvedGroups = details?.groups ?? []
+        let resolvedGroupNames = sharedGroups.isEmpty
+            ? resolvedGroups.map(\.name).filter { !$0.isEmpty }
+            : sharedGroups
         return ResidentProfile(
             id: id,
             displayName: name,
             isFriend: friend != nil,
             isOnline: friend?.isOnline,
             distanceMeters: nearbyAvatar?.distanceMeters,
-            sharedGroups: sharedGroups,
-            bio: bio,
+            sharedGroups: resolvedGroupNames,
+            bio: details?.bio ?? bio,
+            firstLifeBio: details?.firstLifeBio,
+            bornOn: details?.bornOn,
+            partnerId: details?.partnerId,
+            profileUrl: details?.profileUrl,
+            imageId: details?.imageId,
+            firstLifeImageId: details?.firstLifeImageId,
+            picks: details?.picks ?? [],
+            groups: resolvedGroups,
+            allowPublish: details?.allowPublish ?? true,
+            isMuted: isMuted,
+            isSelf: isSelf,
             loadState: loadState
         )
     }

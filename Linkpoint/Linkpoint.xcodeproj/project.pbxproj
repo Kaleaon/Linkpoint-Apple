@@ -637,7 +637,6 @@
 		A1B2C3D4E5F6D910 /* SocialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D911 /* SocialModels.swift */; };
 		A1B2C3D4E5F6D912 /* ChatScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D913 /* ChatScreenView.swift */; };
 		A1B2C3D4E5F6D914 /* FriendsScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D915 /* FriendsScreenView.swift */; };
-		A1B2C3D4E5F6D916 /* ResidentProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D917 /* ResidentProfileView.swift */; };
 		A1B2C3D4E5F6D918 /* NotificationCenterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */; };
 		A1B2C3D4E5F6D91A /* SocialSuiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */; };
 		5A5000000000000000000001 /* ShapeSliderCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5000000000000000000002 /* ShapeSliderCatalog.swift */; };
@@ -1331,7 +1330,6 @@
 		A1B2C3D4E5F6D911 /* SocialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialModels.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D913 /* ChatScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreenView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D915 /* FriendsScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsScreenView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6D917 /* ResidentProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialSuiteTests.swift; sourceTree = "<group>"; };
 		5A5000000000000000000002 /* ShapeSliderCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeSliderCatalog.swift; sourceTree = "<group>"; };
@@ -1800,7 +1798,6 @@
 				A1B2C3D4E5F6D911 /* SocialModels.swift */,
 				A1B2C3D4E5F6D913 /* ChatScreenView.swift */,
 				A1B2C3D4E5F6D915 /* FriendsScreenView.swift */,
-				A1B2C3D4E5F6D917 /* ResidentProfileView.swift */,
 				A1B2C3D4E5F6D919 /* NotificationCenterViews.swift */,
 				A1B2C3D4E5F60014 /* Info.plist */,
 				A1B2C3D4E5F600D1 /* linkpoint_base.xcframework */,
@@ -2593,7 +2590,6 @@
 				A1B2C3D4E5F6D910 /* SocialModels.swift in Sources */,
 				A1B2C3D4E5F6D912 /* ChatScreenView.swift in Sources */,
 				A1B2C3D4E5F6D914 /* FriendsScreenView.swift in Sources */,
-				A1B2C3D4E5F6D916 /* ResidentProfileView.swift in Sources */,
 				A1B2C3D4E5F6D918 /* NotificationCenterViews.swift in Sources */,
 				5A5000000000000000000001 /* ShapeSliderCatalog.swift in Sources */,
 				5A5000000000000000000003 /* HoverSyncCoordinator.swift in Sources */,

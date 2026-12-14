@@ -426,10 +426,9 @@ struct ScriptDialogQueue: Equatable {
     /// Validate a text-box answer and build its reply. Returns
     /// `.refused` when the dialog is not a text box, the text is
     /// empty (React-Linkpoint's rule, matching the official viewer),
-    /// or the text is past 254 UTF-8 bytes. A VALID text reply is
-    /// returned as `.pendingCoreVerb` — the base has no text-box
-    /// reply verb yet (O-SD-1), so the bridge cannot send it; the
-    /// dialog stays queued and the view says so.
+    /// or the text is past 254 UTF-8 bytes. On valid input, returns
+    /// `.sent(reply)` so the bridge transmits `ScriptDialogReply`
+    /// (Low 191) and dequeues the dialog.
     func replyForText(dialog: ScriptDialog, text: String) -> ScriptDialogSendOutcome {
         guard dialog.isTextBox else {
             return .refused("This dialog has buttons — pick one, don't type.")
@@ -444,7 +443,7 @@ struct ScriptDialogQueue: Equatable {
         guard reply.fitsWireBudget else {
             return .refused("That text is too long to send (254 bytes at most).")
         }
-        return .pendingCoreVerb(reply)
+        return .sent(reply)
     }
 }
 

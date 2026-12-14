@@ -202,3 +202,162 @@ struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
         completion(.unsupported)
     }
 }
+
+// MARK: - Resident Profile & Social Actions Gateway
+
+/// Outcome returned by `ResidentProfileGateway` operations.
+enum SocialProfileGatewayOutcome<Value> {
+    case live(Value)
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Protocol-typed gateway for resident profile fetching (`AgentProfile` cap /
+/// `AvatarPropertiesRequest` UDP fallback), self-profile editing, friend
+/// add/remove, teleport lure offers, and server mute-list sync.
+protocol ResidentProfileGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    )
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    )
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void>
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void>
+}
+
+/// Default gateway used in pure-Swift tests or before `SessionBridge` wires
+/// the live `linkpoint_base` implementation.
+struct PendingBaseResidentProfileGateway: ResidentProfileGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        _ = id
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        completion(.unsupported("Grid profile service is not connected."))
+    }
+
+    func updateOwnProfile(
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        _ = (agentId, draft)
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        completion(.unsupported("Profile editing is not available without an active grid connection."))
+    }
+
+    func sendFriendRequest(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Friend requests require an active grid connection.")
+    }
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = friendId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Removing friends requires an active grid connection.")
+    }
+
+    func offerTeleport(
+        toId: UUID,
+        message: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (toId, message)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Teleport offers require an active grid connection.")
+    }
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Mute list sync requires an active grid connection.")
+    }
+
+    func muteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Muting residents requires an active grid connection.")
+    }
+
+    func unmuteResident(
+        id: UUID,
+        name: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        _ = (id, name)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Unmuting residents requires an active grid connection.")
+    }
+}

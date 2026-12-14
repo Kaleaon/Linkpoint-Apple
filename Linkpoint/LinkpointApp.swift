@@ -541,10 +541,10 @@ struct SessionShellContainer<Content: View>: View {
             }
             .sheet(item: Binding(
                 get: { socialChatStore.residentProfileTarget },
-                set: { socialChatStore.residentProfileTarget = $0 }
+                set: { target in if target == nil { socialChatStore.dismissResidentProfile() } }
             )) { profile in
-                ResidentProfileView(profile: profile)
-                    .environment(socialChatStore)
+                ResidentProfileSheet(profile: profile)
+                    .linkpointScreenSurface()
             }
             .sheet(item: Binding(
                 get: { socialChatStore.pendingWebLinkModal.map { IdentifiableNotificationRecord(record: $0) } },
@@ -884,13 +884,6 @@ struct DockedSessionHost: View {
                 window.chatMode = .im
                 window.raisePanel("chat")
             }
-        }
-        .sheet(item: Binding(
-            get: { socialChatStore.profileTarget },
-            set: { target in if target == nil { socialChatStore.dismissProfile() } }
-        )) { target in
-            ResidentProfileSheet(target: target)
-                .linkpointScreenSurface()
         }
     }
 

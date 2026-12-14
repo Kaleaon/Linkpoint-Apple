@@ -34,23 +34,41 @@ struct DockedProfilePanelView: View {
 
     let session: ConnectedSession
 
-    private var resolvedTarget: ResidentProfileTarget? {
-        if let target = socialChatStore.profileTarget {
-            return target
+    private var resolvedProfile: ResidentProfile? {
+        if let active = socialChatStore.residentProfileTarget {
+            return active
         }
         if let selfId = lifecycleStore.selfId {
             let name = lifecycleStore.signedInDisplayName ?? session.displayName
-            return ResidentProfileTarget(id: selfId, name: name)
+            return ResidentProfile(
+                id: selfId,
+                displayName: name,
+                isFriend: false,
+                isOnline: true,
+                distanceMeters: 0,
+                sharedGroups: socialChatStore.groupMemberships.map(\.name),
+                isSelf: true,
+                loadState: .loading
+            )
         }
         if let sessionAgentId = UUID(uuidString: session.agentId) {
-            return ResidentProfileTarget(id: sessionAgentId, name: session.displayName)
+            return ResidentProfile(
+                id: sessionAgentId,
+                displayName: session.displayName,
+                isFriend: false,
+                isOnline: true,
+                distanceMeters: 0,
+                sharedGroups: socialChatStore.groupMemberships.map(\.name),
+                isSelf: true,
+                loadState: .loading
+            )
         }
         return nil
     }
 
     var body: some View {
-        if let target = resolvedTarget {
-            ResidentProfileSheet(target: target)
+        if let profile = resolvedProfile {
+            ResidentProfileSheet(profile: profile)
         } else {
             NavigationStack {
                 List {

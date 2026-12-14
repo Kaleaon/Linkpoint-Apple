@@ -1,37 +1,72 @@
-// ContactsView.swift — Local on-device resident contacts view
-// (`MoreScreen.contacts`) with searchable resident names, optional UUIDs,
-// notes, and SLurl links.
+// ContactsView.swift — Unified resident contacts view (`MoreScreen.contacts`)
+// displaying synced grid friends with live online status alongside local
+// on-device entries from `LocalContactsStore` (`linkpoint.local_contacts.v1`),
+// with quick Profile, IM, and local note/SLurl actions.
 
 import SwiftUI
 
 struct ContactsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(SocialChatStore.self) private var socialChatStore
 
     @State private var store = LocalContactsStore()
     @State private var searchQuery = ""
     @State private var showingAddSheet = false
     @State private var editingContact: LocalContact?
+    @State private var prefilledDraft: ContactEditorDraft?
 
-    private var filteredContacts: [LocalContact] {
-        store.filtered(query: searchQuery)
+    private var allEntries: [ContactDirectoryEntry] {
+        ContactsDirectoryMerger.merge(
+            friends: socialChatStore.friendsList,
+            localContacts: store.contacts,
+            query: ""
+        )
+    }
+
+    private var filteredEntries: [ContactDirectoryEntry] {
+        ContactsDirectoryMerger.merge(
+            friends: socialChatStore.friendsList,
+            localContacts: store.contacts,
+            query: searchQuery
+        )
+    }
+
+    private var filteredFriends: [ContactDirectoryEntry] {
+        filteredEntries.filter(\.isFriend)
+    }
+
+    private var filteredLocalOnly: [ContactDirectoryEntry] {
+        filteredEntries.filter { !$0.isFriend }
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if store.contacts.isEmpty {
+                if allEntries.isEmpty {
                     emptyStateView
-                } else if filteredContacts.isEmpty {
+                } else if filteredEntries.isEmpty {
                     ContentUnavailableView.search(text: searchQuery)
                 } else {
                     List {
-                        ForEach(filteredContacts) { contact in
-                            contactRow(contact)
+                        if !filteredFriends.isEmpty {
+                            Section("Grid Friends (\(filteredFriends.count))") {
+                                ForEach(filteredFriends) { entry in
+                                    contactRow(entry)
+                                }
+                            }
                         }
-                        .onDelete { offsets in
-                            let ids = offsets.map { filteredContacts[$0].id }
-                            store.delete(ids: ids)
+
+                        if !filteredLocalOnly.isEmpty {
+                            Section("On-Device Contacts (\(filteredLocalOnly.count))") {
+                                ForEach(filteredLocalOnly) { entry in
+                                    contactRow(entry)
+                                }
+                                .onDelete { offsets in
+                                    let ids = offsets.compactMap { filteredLocalOnly[$0].localContact?.id }
+                                    store.delete(ids: ids)
+                                }
+                            }
                         }
                     }
                     .linkpointFormSurface()
@@ -40,7 +75,7 @@ struct ContactsView: View {
             .linkpointFont(.body)
             .navigationTitle(MoreScreen.contacts.label)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchQuery, prompt: "Search residents, notes, or SLurls")
+            .searchable(text: $searchQuery, prompt: "Search friends, contacts, notes, or SLurls")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -71,6 +106,15 @@ struct ContactsView: View {
                     store.update(updated)
                 }
             }
+            .sheet(item: $prefilledDraft) { draft in
+                ContactEditorSheet(
+                    contact: nil,
+                    initialName: draft.name,
+                    initialResidentUUID: draft.residentUUID
+                ) { name, uuid, notes, slurl in
+                    store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
+                }
+            }
         }
         .accessibilityIdentifier("contacts_view")
     }
@@ -82,10 +126,10 @@ struct ContactsView: View {
                 .linkpointFont(44)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text("No Saved Contacts")
+            Text("No Contacts Yet")
                 .linkpointFont(.title3)
                 .fontWeight(.semibold)
-            Text("Save resident names, optional UUIDs, notes, and favourite SLurls on this device.")
+            Text("Synced grid friends appear here when signed in. You can also save resident names, UUIDs, notes, and favourite SLurls on this device.")
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -105,64 +149,133 @@ struct ContactsView: View {
         .linkpointScreenSurface()
     }
 
-    private func contactRow(_ contact: LocalContact) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                editingContact = contact
-            } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(contact.name)
+    private func contactRow(_ entry: ContactDirectoryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                if entry.isFriend {
+                    Circle()
+                        .fill(entry.isOnline ? Color.green : Color.secondary.opacity(0.45))
+                        .frame(width: 10, height: 10)
+                        .padding(.top, 6)
+                        .accessibilityHidden(true)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(entry.displayName)
                             .linkpointFont(.body)
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
-                        if !contact.residentUUID.isEmpty {
-                            Text(contact.residentUUID)
-                                .linkpointFont(.caption, monospacedDigit: true)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        if !contact.notes.isEmpty {
-                            Text(contact.notes)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(3)
+                        if entry.isFriend {
+                            Text(entry.isOnline ? "Online" : "Offline")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(entry.isOnline ? .green : .secondary)
                         }
                     }
-                    Spacer()
-                    Image(systemName: "pencil")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Edit \(contact.name)")
-            .accessibilityIdentifier("contact_row_\(contact.id.uuidString)")
 
-            if let url = contact.validSlurlURL {
+                    if let residentId = entry.residentId {
+                        Text(residentId.uuidString.lowercased())
+                            .linkpointFont(.caption, monospacedDigit: true)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else if let rawUUID = entry.localContact?.residentUUID, !rawUUID.isEmpty {
+                        Text(rawUUID)
+                            .linkpointFont(.caption, monospacedDigit: true)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    if !entry.notes.isEmpty {
+                        Text(entry.notes)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    if let local = entry.localContact {
+                        editingContact = local
+                    } else {
+                        prefilledDraft = ContactEditorDraft(
+                            name: entry.displayName,
+                            residentUUID: entry.residentId?.uuidString.lowercased() ?? ""
+                        )
+                    }
+                } label: {
+                    Image(systemName: entry.localContact != nil ? "pencil" : "note.text.badge.plus")
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    entry.localContact != nil
+                        ? "Edit local contact \(entry.displayName)"
+                        : "Add local note for \(entry.displayName)"
+                )
+                .accessibilityIdentifier("contact_edit_\(entry.id)")
+            }
+
+            if let residentId = entry.residentId {
+                HStack(spacing: 8) {
+                    Button {
+                        socialChatStore.openResidentProfile(id: residentId, fallbackName: entry.displayName)
+                        dismiss()
+                    } label: {
+                        Label("Profile", systemImage: "person.crop.circle")
+                            .linkpointFont(.caption)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Open profile for \(entry.displayName)")
+                    .accessibilityIdentifier("contact_profile_\(entry.id)")
+
+                    Button {
+                        socialChatStore.openIm(partnerId: residentId, partnerName: entry.displayName)
+                        dismiss()
+                    } label: {
+                        Label("Message", systemImage: "bubble.left.and.bubble.right")
+                            .linkpointFont(.caption)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Message \(entry.displayName)")
+                    .accessibilityIdentifier("contact_message_\(entry.id)")
+                }
+            }
+
+            if let url = entry.validSlurlURL {
                 Button {
                     openURL(url)
                 } label: {
-                    Label(contact.slurl, systemImage: "link")
+                    Label(entry.slurl, systemImage: "link")
                         .linkpointFont(.caption)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityLabel("Open SLurl for \(contact.name)")
-                .accessibilityIdentifier("contact_slurl_\(contact.id.uuidString)")
-            } else if !contact.slurl.isEmpty {
-                Text(contact.slurl)
+                .accessibilityLabel("Open SLurl for \(entry.displayName)")
+                .accessibilityIdentifier("contact_slurl_\(entry.id)")
+            } else if !entry.slurl.isEmpty {
+                Text(entry.slurl)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
         .padding(.vertical, 4)
+        .accessibilityIdentifier("contact_row_\(entry.id)")
     }
+}
+
+private struct ContactEditorDraft: Identifiable {
+    let id = UUID()
+    let name: String
+    let residentUUID: String
 }
 
 private struct ContactEditorSheet: View {
@@ -177,12 +290,14 @@ private struct ContactEditorSheet: View {
 
     init(
         contact: LocalContact?,
+        initialName: String = "",
+        initialResidentUUID: String = "",
         onSave: @escaping (_ name: String, _ residentUUID: String, _ notes: String, _ slurl: String) -> Void
     ) {
         self.contact = contact
         self.onSave = onSave
-        _name = State(initialValue: contact?.name ?? "")
-        _residentUUID = State(initialValue: contact?.residentUUID ?? "")
+        _name = State(initialValue: contact?.name ?? initialName)
+        _residentUUID = State(initialValue: contact?.residentUUID ?? initialResidentUUID)
         _notes = State(initialValue: contact?.notes ?? "")
         _slurl = State(initialValue: contact?.slurl ?? "")
     }

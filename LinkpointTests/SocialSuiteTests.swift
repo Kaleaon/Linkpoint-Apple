@@ -356,4 +356,319 @@ final class SocialSuiteTests: XCTestCase {
         )
         XCTAssertTrue(peers.isEmpty)
     }
+
+    // MARK: - ResidentProfileDetails & AgentProfileUpdateCodec
+
+    func testResidentProfileBuilderPopulatesFullGridDetailsAndSelfFlag() {
+        let id = UUID()
+        let partnerId = UUID()
+        let imageId = UUID()
+        let firstLifeImageId = UUID()
+        let pickSnapshotId = UUID()
+        let details = ResidentProfileDetails(
+            bio: "Second Life builder",
+            firstLifeBio: "Coffee enthusiast",
+            bornOn: "2018-04-12",
+            partnerId: partnerId,
+            profileUrl: "https://example.com/profile",
+            imageId: imageId,
+            firstLifeImageId: firstLifeImageId,
+            picks: [
+                ResidentProfilePick(
+                    id: UUID(),
+                    name: "Home Sandbox",
+                    description: "Building space",
+                    simName: "Sandbox Island",
+                    snapshotId: pickSnapshotId
+                ),
+            ],
+            groups: [
+                ResidentProfileGroup(id: UUID(), name: "Builders United"),
+            ],
+            allowPublish: true
+        )
+
+        let profile = ResidentProfileBuilder.build(
+            id: id,
+            fallbackName: "Alice Resident",
+            friends: [],
+            nearby: [],
+            details: details,
+            isMuted: true,
+            isSelf: true,
+            loadState: .loaded
+        )
+
+        XCTAssertEqual(profile.loadState, .loaded)
+        XCTAssertEqual(profile.bio, "Second Life builder")
+        XCTAssertEqual(profile.firstLifeBio, "Coffee enthusiast")
+        XCTAssertEqual(profile.bornOn, "2018-04-12")
+        XCTAssertEqual(profile.partnerId, partnerId)
+        XCTAssertEqual(profile.profileUrl, "https://example.com/profile")
+        XCTAssertEqual(profile.imageId, imageId)
+        XCTAssertEqual(profile.firstLifeImageId, firstLifeImageId)
+        XCTAssertTrue(profile.allowPublish)
+        XCTAssertTrue(profile.isMuted)
+        XCTAssertTrue(profile.isSelf)
+        XCTAssertTrue(profile.hasValidUUID)
+        XCTAssertEqual(profile.picks.count, 1)
+        XCTAssertEqual(profile.picks[0].snapshotId, pickSnapshotId)
+        XCTAssertEqual(profile.groups.map(\.name), ["Builders United"])
+        XCTAssertEqual(profile.groupNames, ["Builders United"])
+    }
+
+    func testAgentProfileUpdateCodecEscapesXmlAndEncodesFields() {
+        let draft = ResidentProfileEditDraft(
+            about: "Hi <world> & \"friends\" 'ok'",
+            firstLifeAbout: "RL > SL",
+            allowPublish: true
+        )
+        let xml = AgentProfileUpdateCodec.encodeLlsdXml(draft)
+        XCTAssertTrue(xml.contains("<key>sl_about_text</key><string>Hi &lt;world&gt; &amp; &quot;friends&quot; &apos;ok&apos;</string>"))
+        XCTAssertTrue(xml.contains("<key>fl_about_text</key><string>RL &gt; SL</string>"))
+        XCTAssertTrue(xml.contains("<key>allow_publish</key><boolean>1</boolean>"))
+
+        let unpublished = ResidentProfileEditDraft(
+            about: "",
+            firstLifeAbout: "",
+            allowPublish: false
+        )
+        XCTAssertTrue(AgentProfileUpdateCodec.encodeLlsdXml(unpublished).contains("<key>allow_publish</key><boolean>0</boolean>"))
+    }
+
+    // MARK: - ContactsDirectoryMerger
+
+    func testContactsDirectoryMergerCombinesFriendsAndLocalContactsAndFilters() {
+        let aliceId = UUID()
+        let bobId = UUID()
+        let caraId = UUID()
+
+        let friends = [
+            FriendRow(id: bobId, name: "Bob Resident", online: false),
+            FriendRow(id: aliceId, name: "Alice Resident", online: true),
+        ]
+        let locals = [
+            LocalContact(
+                name: "Alice Alias",
+                residentUUID: aliceId.uuidString,
+                notes: "Met at sandbox",
+                slurl: "secondlife://Sandbox/128/128/25"
+            ),
+            LocalContact(
+                name: "Cara Local",
+                residentUUID: caraId.uuidString,
+                notes: "Shop owner",
+                slurl: ""
+            ),
+        ]
+
+        let all = ContactsDirectoryMerger.merge(friends: friends, localContacts: locals)
+        XCTAssertEqual(all.count, 3)
+        // Online friend first, offline friend second, local-only last.
+        XCTAssertEqual(all[0].displayName, "Alice Resident")
+        XCTAssertTrue(all[0].isFriend)
+        XCTAssertTrue(all[0].isOnline)
+        XCTAssertEqual(all[0].notes, "Met at sandbox")
+        XCTAssertEqual(all[0].slurl, "secondlife://Sandbox/128/128/25")
+
+        XCTAssertEqual(all[1].displayName, "Bob Resident")
+        XCTAssertTrue(all[1].isFriend)
+        XCTAssertFalse(all[1].isOnline)
+        XCTAssertNil(all[1].localContact)
+
+        XCTAssertEqual(all[2].displayName, "Cara Local")
+        XCTAssertFalse(all[2].isFriend)
+        XCTAssertEqual(all[2].residentId, caraId)
+
+        // Query matches note text across merged entries.
+        let noteSearch = ContactsDirectoryMerger.merge(friends: friends, localContacts: locals, query: "sandbox")
+        XCTAssertEqual(noteSearch.map(\.displayName), ["Alice Resident"])
+    }
+
+    // MARK: - SocialChatStore + ResidentProfileGateway
+
+    @MainActor
+    func testSocialChatStoreRoutesProfileAndSocialVerbsThroughGateway() async {
+        let selfId = UUID()
+        let targetId = UUID()
+        let gateway = MockResidentProfileGateway()
+        gateway.nextProfile = ResidentProfileDetails(
+            bio: "Live fetched bio",
+            firstLifeBio: "Live FL",
+            bornOn: "2020-01-15"
+        )
+
+        let store = SocialChatStore()
+        store.residentProfileGateway = gateway
+
+        // Disconnected open must not fabricate profile data.
+        store.openResidentProfile(id: targetId, fallbackName: "Target Resident")
+        XCTAssertEqual(store.residentProfileTarget?.loadState, .unavailable("Not connected to Second Life."))
+        XCTAssertNil(store.residentProfileTarget?.bio)
+        XCTAssertTrue(gateway.fetchedIds.isEmpty)
+
+        // Bind an active session and open the profile again.
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self Resident",
+            agentId: selfId.uuidString,
+            displayName: "Self Resident"
+        )
+        store.applyFriends([FriendRow(id: targetId, name: "Target Resident", online: true)])
+        store.openResidentProfile(id: targetId, fallbackName: "Target Resident")
+        await Task.yield()
+
+        XCTAssertEqual(gateway.fetchedIds, [targetId])
+        XCTAssertEqual(store.residentProfileTarget?.loadState, .loaded)
+        XCTAssertEqual(store.residentProfileTarget?.bio, "Live fetched bio")
+        XCTAssertEqual(store.residentProfileTarget?.bornOn, "2020-01-15")
+        XCTAssertTrue(store.residentProfileTarget?.isFriend == true)
+
+        // Unknown name lookup uses nilUUID instead of a fabricated random UUID.
+        store.openResidentProfile(named: "Unknown Person")
+        XCTAssertEqual(store.residentProfileTarget?.id, ResidentProfile.nilUUID)
+        XCTAssertEqual(store.residentProfileTarget?.hasValidUUID, false)
+
+        // Social verbs route through the gateway and update local store state.
+        store.openResidentProfile(id: targetId, fallbackName: "Target Resident")
+        assertLiveOutcome(store.sendFriendRequest(toId: targetId, message: "Hi"))
+        XCTAssertEqual(gateway.friendRequests, [targetId])
+
+        assertLiveOutcome(store.offerTeleport(toId: targetId, message: "Come here"))
+        XCTAssertEqual(gateway.teleportOffers, [targetId])
+
+        assertLiveOutcome(store.muteResident(id: targetId, name: "Target Resident"))
+        XCTAssertTrue(store.mutedResidentIds.contains(targetId))
+        XCTAssertEqual(store.residentProfileTarget?.isMuted, true)
+
+        assertLiveOutcome(store.unmuteResident(id: targetId, name: "Target Resident"))
+        XCTAssertFalse(store.mutedResidentIds.contains(targetId))
+        XCTAssertEqual(store.residentProfileTarget?.isMuted, false)
+
+        assertLiveOutcome(store.removeFriend(friendId: targetId))
+        XCTAssertFalse(store.friendsList.contains(where: { $0.id == targetId }))
+        XCTAssertEqual(store.residentProfileTarget?.isFriend, false)
+
+        // Self-profile edit updates cached profile details.
+        let editExp = expectation(description: "updateOwnProfile")
+        let draft = ResidentProfileEditDraft(
+            about: "Updated bio",
+            firstLifeAbout: "Updated FL",
+            allowPublish: true
+        )
+        store.updateOwnProfile(draft) { outcome in
+            if case .live = outcome {
+                editExp.fulfill()
+            }
+        }
+        await fulfillment(of: [editExp], timeout: 2.0)
+        XCTAssertEqual(gateway.updatedDrafts.last, draft)
+    }
+
+    private func assertLiveOutcome(
+        _ outcome: SocialProfileGatewayOutcome<Void>,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        if case .live = outcome {
+            return
+        }
+        XCTFail("Expected .live outcome, got \(outcome)", file: file, line: line)
+    }
+}
+
+private final class MockResidentProfileGateway: ResidentProfileGateway {
+    var capabilityStatus: CapabilityStatus = .live
+    var nextProfile = ResidentProfileDetails()
+    var fetchedIds: [UUID] = []
+    var updatedDrafts: [ResidentProfileEditDraft] = []
+    var friendRequests: [UUID] = []
+    var removedFriends: [UUID] = []
+    var teleportOffers: [UUID] = []
+    var mutedIds: [UUID] = []
+    var unmutedIds: [UUID] = []
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected"))
+            return
+        }
+        fetchedIds.append(id)
+        completion(.live(nextProfile))
+    }
+
+    func updateOwnProfile(
+        agentId _: UUID,
+        draft: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected"))
+            return
+        }
+        updatedDrafts.append(draft)
+        completion(.live(ResidentProfileDetails(
+            bio: draft.about,
+            firstLifeBio: draft.firstLifeAbout,
+            allowPublish: draft.allowPublish
+        )))
+    }
+
+    func sendFriendRequest(
+        toId: UUID,
+        message _: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected") }
+        friendRequests.append(toId)
+        return .live(())
+    }
+
+    func removeFriend(
+        friendId: UUID,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected") }
+        removedFriends.append(friendId)
+        return .live(())
+    }
+
+    func offerTeleport(
+        toId: UUID,
+        message _: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected") }
+        teleportOffers.append(toId)
+        return .live(())
+    }
+
+    func requestMuteList(hasSession: Bool) -> SocialProfileGatewayOutcome<Void> {
+        hasSession ? .live(()) : .failed("Not connected")
+    }
+
+    func muteResident(
+        id: UUID,
+        name _: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected") }
+        mutedIds.append(id)
+        return .live(())
+    }
+
+    func unmuteResident(
+        id: UUID,
+        name _: String,
+        hasSession: Bool
+    ) -> SocialProfileGatewayOutcome<Void> {
+        guard hasSession else { return .failed("Not connected") }
+        unmutedIds.append(id)
+        return .live(())
+    }
 }
