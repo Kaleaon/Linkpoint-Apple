@@ -307,7 +307,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
     @ObservationIgnored var onApplyQuickCameraPreset: ((QuickCameraPreset) -> Bool)?
     @ObservationIgnored var onSetCoreHoverHeight: ((Float) -> Void)?
-    @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?
     @ObservationIgnored let hoverSyncCoordinator: HoverSyncCoordinator
 
     init(
@@ -365,7 +364,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func bindSession(gridKey: String, name: String) {
         hasActiveSession = true
-        movementWireState = onDispatchMovement != nil ? .ready : .pendingBaseGapB346_1
+        movementWireState = (onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
@@ -1406,6 +1405,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook forwarding resolved movement control state to `ViewerSession.setMovement`.
+    /// Returns `true` when dispatched to an active grid session.
+    @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?
     /// Hook invoked when `setMovement(_:)` dispatches a movement state while
     /// a live session is active. Injected by `SessionBridge` so `LinkpointCore`
     /// stays free of `linkpoint_base` imports.

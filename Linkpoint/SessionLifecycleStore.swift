@@ -188,10 +188,12 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
     case invalidUploaderURL
     case invalidCapabilityUrl
     case invalidUploaderUrl
+    case blockedBySecurityPolicy(String)
     case invalidPayload(String)
     case httpStatus(Int)
     case malformedResponse(String)
     case serverError(String)
+    case networkFailure(String)
     case transportError(String)
     case unsupportedRawEncoding(String)
     case invalidImagePayload
@@ -213,6 +215,8 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
             return "The upload capability URL is invalid or uses an untrusted scheme."
         case .invalidUploaderUrl:
             return "The server returned an invalid or untrusted uploader URL."
+        case .blockedBySecurityPolicy(let reason):
+            return "Asset upload blocked by endpoint security policy: \(reason)"
         case .invalidPayload(let reason):
             return reason
         case .httpStatus(let code):
@@ -221,6 +225,8 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
             return detail.isEmpty ? "The region returned an unexpected upload response." : detail
         case .serverError(let message):
             return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .networkFailure(let message):
+            return "Asset upload network error: \(message)"
         case .transportError(let detail):
             return "Upload network request failed: \(detail)"
         case .unsupportedRawEncoding(let message):

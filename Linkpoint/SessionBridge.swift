@@ -550,6 +550,11 @@ final class SessionBridge {
     // MARK: - Init & Store Wiring
 
     private let directoryGateway: any DirectorySearchGateway
+    private let gatewayAnchor: SessionGatewayAnchor
+
+    private final class SessionGatewayAnchor {
+        weak var bridge: SessionBridge?
+    }
 
     private struct DirectoryBridgeError: LocalizedError {
         let message: String
@@ -560,33 +565,73 @@ final class SessionBridge {
         recordingConsentGateway: (any RecordingConsentGateway)? = nil,
         motionGateway: (any MotionInterpolationGateway)? = nil,
         streamingGateway: (any AssetStreamingGateway)? = nil,
-        directoryGateway: any DirectorySearchGateway = PendingBaseDirectorySearchGateway()
+        directoryGateway: (any DirectorySearchGateway)? = nil,
+        residentProfileGateway: (any ResidentProfileGateway)? = nil
     ) {
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
         self.sessionBox = sessionBox
-        self.directoryGateway = directoryGateway
+        let anchor = SessionGatewayAnchor()
+        self.gatewayAnchor = anchor
 
-        let resolvedRecordingConsentGateway = recordingConsentGateway
+        let lifecycle = SessionLifecycleStore()
+        let teleport = TeleportStore()
+        let commerce = CommerceInventoryStore()
+        let social = SocialChatStore()
+        let camera = CameraDirectorStore()
+
+        let resolvedRecordingConsent: any RecordingConsentGateway = recordingConsentGateway
             ?? LiveRecordingConsentGateway(sessionBox: sessionBox)
-        let resolvedMotionGateway = motionGateway
+        let resolvedMotion: any MotionInterpolationGateway = motionGateway
             ?? LiveMotionInterpolationGateway(sessionBox: sessionBox)
-        let resolvedStreamingGateway = streamingGateway
-            ?? LiveAssetStreamingGateway(sessionBox: sessionBox)
+        let resolvedStreaming: any AssetStreamingGateway = streamingGateway
+            ?? LiveViewerAssetStreamingGateway(
+                textureFetchSource: commerce.textureFetchSource,
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["ViewerAsset"] },
+                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                hasSessionProvider: { anchor.bridge?.session != nil }
+            )
+        let resolvedDirectory: any DirectorySearchGateway = directoryGateway
+            ?? LiveDirectorySearchGateway(
+                hasSessionProvider: { anchor.bridge?.session != nil },
+                searchHandler: { tab, query, completion in
+                    anchor.bridge?.performLiveDirectorySearch(tab: tab, query: query, completion: completion)
+                },
+                joinGroupHandler: { groupId, completion in
+                    anchor.bridge?.performLiveJoinGroup(groupId: groupId, completion: completion)
+                },
+                activateGroupTagHandler: { groupId, completion in
+                    anchor.bridge?.performLiveActivateGroupTag(groupId: groupId, completion: completion)
+                }
+            )
+        let resolvedProfile: any ResidentProfileGateway = residentProfileGateway
+            ?? LiveAgentProfileGateway(
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.capabilities["AgentProfile"] },
+                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                hasSessionProvider: { anchor.bridge?.session != nil },
+                hasUdpFallbackProvider: { anchor.bridge?.session != nil },
+                udpFallback: { avatarId in
+                    await anchor.bridge?.fetchCoreUdpResidentProfile(avatarId: avatarId)
+                }
+            )
 
-        self.lifecycleStore = SessionLifecycleStore()
-        self.teleportStore = TeleportStore()
-        self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsentGateway)
-        self.socialChatStore = SocialChatStore()
-        self.cameraDirectorStore = CameraDirectorStore()
-        self.commerceInventoryStore = CommerceInventoryStore()
+        self.directoryGateway = resolvedDirectory
+        self.lifecycleStore = lifecycle
+        self.teleportStore = teleport
+        self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsent)
+        self.socialChatStore = social
+        self.cameraDirectorStore = camera
+        self.commerceInventoryStore = commerce
         self.renderingSettingsStore = RenderingSettingsStore(
-            motionGateway: resolvedMotionGateway,
-            streamingGateway: resolvedStreamingGateway
+            motionGateway: resolvedMotion,
+            streamingGateway: resolvedStreaming
         )
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator
         )
+
+        self.socialChatStore.residentProfileGateway = resolvedProfile
+        anchor.bridge = self
 
         wireStoreCallbacks()
         self.parcelAudioPlayer.attach(
@@ -732,8 +777,13 @@ final class SessionBridge {
             self?.handleScenePhaseChanged(phase)
         }
         lifecycleStore.onCapabilitiesChanged = { [weak self] caps in
-            self?.commerceInventoryStore.applyCapabilities(caps)
-            self?.renderingSettingsStore.applyCapabilities(caps)
+            guard let self else { return }
+            let policy = self.lifecycleStore.endpointSecurityPolicy
+            self.commerceInventoryStore.applyEndpointSecurityPolicy(policy)
+            self.socialChatStore.applyEndpointSecurityPolicy(policy)
+            self.commerceInventoryStore.applyCapabilities(caps)
+            self.renderingSettingsStore.applyCapabilities(caps)
+            self.socialChatStore.applyCapabilities(caps)
         }
         lifecycleStore.onBackgroundSessionSettingsChanged = { [weak self] next in
             self?.backgroundController.updateSettings(next)
@@ -1755,6 +1805,136 @@ final class SessionBridge {
                 completion(ok?.boolValue == true ? .pushed : .noCap)
             }
         }
+    }
+
+    // MARK: - Live Capability Gateway Handlers
+
+    private func performLiveDirectorySearch(
+        tab: GridSearchTab,
+        query: String,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
+    ) {
+        guard let session else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { @MainActor in
+            switch tab {
+            case .people:
+                guard !trimmed.isEmpty else {
+                    completion(.live(.empty))
+                    return
+                }
+                guard let hits = try? await session.searchPeople(text: trimmed, queryStart: 0) else {
+                    completion(.unsupported)
+                    return
+                }
+                let people = hits.map { hit in
+                    GridSearchPersonResult(
+                        id: hit.id.description,
+                        displayName: hit.fullName.isEmpty ? hit.firstName : hit.fullName,
+                        username: hit.fullName,
+                        isOnline: hit.online,
+                        isFriend: false,
+                        about: hit.group
+                    )
+                }
+                completion(.live(GridSearchResultsPage(people: people)))
+            case .places:
+                let flags = DirFindFlags.shared.DWELL_SORT | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
+                guard let page = try? await session.searchPlaces(
+                    text: trimmed,
+                    queryStart: 0,
+                    category: ParcelCategory.shared.ANY,
+                    flags: flags
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let placeHits = page.hits.compactMap { $0 as? linkpoint_base.PlaceHit }
+                let places = placeHits.map { hit in
+                    GridSearchPlaceResult(
+                        id: hit.parcelId.description,
+                        name: hit.name,
+                        description: "",
+                        simName: "",
+                        dwell: hit.dwell
+                    )
+                }
+                completion(.live(GridSearchResultsPage(places: places)))
+            case .events:
+                let flags = DirFindFlags.shared.DATE_EVENTS | DirFindFlags.shared.INCLUDE_ALL_MATURITIES
+                guard let page = try? await session.searchEvents(
+                    text: trimmed,
+                    queryStart: 0,
+                    day: "u",
+                    category: EventCategory.shared.ALL,
+                    flags: flags
+                ) else {
+                    completion(.unsupported)
+                    return
+                }
+                let eventHits = page.hits.compactMap { $0 as? linkpoint_base.EventHit }
+                let events = eventHits.map { hit in
+                    GridSearchEventResult(
+                        id: UInt32(max(hit.eventId, 0)),
+                        name: hit.name,
+                        dateText: hit.date,
+                        simName: "",
+                        flags: Int64(hit.flags)
+                    )
+                }
+                completion(.live(GridSearchResultsPage(events: events)))
+            case .groups:
+                completion(.unsupported)
+            }
+        }
+    }
+
+    private func performLiveJoinGroup(
+        groupId: UUID,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        guard let session, let coreId = Uuid.companion.parse(text: groupId.uuidString.lowercased()) else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        session.joinGroup(groupId: coreId)
+        completion(.live(true))
+    }
+
+    private func performLiveActivateGroupTag(
+        groupId: UUID,
+        completion: @escaping (DirectoryGatewayOutcome<Bool>) -> Void
+    ) {
+        guard let session, let coreId = Uuid.companion.parse(text: groupId.uuidString.lowercased()) else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        session.activateGroup(groupId: coreId)
+        completion(.live(true))
+    }
+
+    private func fetchCoreUdpResidentProfile(avatarId: UUID) async -> ResidentProfilePayload? {
+        guard let session, let coreId = Uuid.companion.parse(text: avatarId.uuidString.lowercased()) else {
+            return nil
+        }
+        guard let profile = try? await session.requestProfile(avatarId: coreId) else {
+            return nil
+        }
+        let bio = profile.about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.about
+        let flBio = profile.flAbout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.flAbout
+        let bornOn = profile.bornOn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : profile.bornOn
+        let isOnline = (profile.flags & 0x10) != 0
+        return ResidentProfilePayload(
+            id: avatarId,
+            bio: bio,
+            firstLifeBio: flBio,
+            bornOn: bornOn,
+            isOnline: isOnline,
+            groups: []
+        )
     }
 
     // MARK: - Login / Logout Coordination
