@@ -487,7 +487,7 @@ private struct ReconnectingView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.scheme.background.color.ignoresSafeArea())
+        .background(theme.scheme.background.color, ignoresSafeAreaEdges: .all)
     }
 }
 
@@ -1216,6 +1216,8 @@ struct SessionShellHost: View {
         )
     }
 
+    @State private var isWorldZenMode = false
+
     var body: some View {
         AppContentDispatcherView(
             layout: renderingSettingsStore.appearanceTheme.layout,
@@ -1224,12 +1226,13 @@ struct SessionShellHost: View {
             shell: shellInputs,
             initialTab: .chat,
             selectedTab: $selectedTab,
+            isZenMode: $isWorldZenMode,
             worldContent: { AnyView(worldTabView) }
         )
-        .background(
+        .background {
             WorldKeyCommandHostView(focusController: renderingSettingsStore.worldInputFocusController)
                 .frame(width: 0, height: 0)
-        )
+        }
         .onChange(of: groupTargetTrigger) { _, _ in
             selectedTab = .people
         }
@@ -1252,6 +1255,9 @@ struct SessionShellHost: View {
             },
             onOpenVoiceControls: {
                 presentedSheet = .tool(.voiceMixer)
+            },
+            onZenModeChanged: { isZen in
+                isWorldZenMode = isZen
             }
         )
         .id(renderingSettingsStore.renderBackend)
