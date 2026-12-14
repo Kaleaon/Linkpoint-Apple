@@ -19,6 +19,7 @@ import Foundation
 
 enum MfaHardeningPolicy {
     static let maxTokenLength = 32
+    static let maxMfaHashLength = 256
     static let verifyLabel = "Verify & Log in"
     static let loginLabel = "Log in"
 
@@ -116,6 +117,15 @@ enum MfaHardeningPolicy {
     ) -> String? {
         guard remember else { return nil }
         return trimmedOrNil(candidate) ?? trimmedOrNil(existing)
+    }
+
+    // Wire MFA hash policy (s1014): suppress the stored hash when a fresh
+    // sanitized MFA token is being sent; otherwise send the trimmed stored
+    // hash capped at 256 characters.
+    static func wireMfaHash(sanitizedToken: String, storedHash: String?) -> String {
+        guard sanitizeMfaToken(sanitizedToken).isEmpty else { return "" }
+        guard let trimmed = trimmedOrNil(storedHash) else { return "" }
+        return String(trimmed.prefix(maxMfaHashLength))
     }
 
     static let mfaHashService = "linkpoint.mfa-hash"

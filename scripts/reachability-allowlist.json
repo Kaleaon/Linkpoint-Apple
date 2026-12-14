@@ -65,10 +65,6 @@
       "owner_wave": "wave-3-security-release",
       "dependency": "linkpoint-base raw TCP/TLS socket DNS-pinning transport"
     },
-    "Linkpoint/DockedTierOnePanels.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Legacy tier-one docked panel views superseded by DockedPanelHostViews (PR #120)"
-    },
     "Linkpoint/DockedViewportPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "SwiftUI docked host (DockedPanelHostViews) consumes docked-viewport detent policy; DragGesture velocity, VoiceOver adjustable action, safe-area/keyboard geometry (cycle 569)"
@@ -221,6 +217,18 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "base session bridge feeds RLVa restriction keys into run/sit lock gates (@alwaysrun/@temprun/@sitground/@sittp), movement masking, sit distance decisions and touch UI lock states (cycle 591)"
     },
+    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
+    },
+    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
+    },
+    "Linkpoint/LoginDraftRestorePolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "session host holds in-memory login draft + LoginView seed/sync/clear, restored start destination, language pill accessibility label (cycle 619)"
+    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
@@ -312,6 +320,10 @@
     "Linkpoint/RendererSceneResidualPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Native Filament Metal scene teardown residual check"
+    },
+    "Linkpoint/RlvaAuditSheetView.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "RLVa restriction audit sheet (previously only referenced by deleted legacy WorldViewportHostView)"
     },
     "Linkpoint/SafeListRowPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -417,9 +429,17 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Weather precipitation material helper used by deferred FilamentMaterialCatalog"
     },
+    "Linkpoint/WorldChatBar.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "Floating bottom-center 3D viewport local chat bar (previously only referenced by deleted legacy WorldViewportHostView)"
+    },
     "Linkpoint/WorldChatBarGeometry.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Floating world-viewport quick chat bar overlay"
+    },
+    "Linkpoint/WorldPickActionPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "3D viewport pick-chip action resolution policy (previously only referenced by deleted legacy WorldViewportHostView)"
     },
     "Linkpoint/WorldToolHostPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",

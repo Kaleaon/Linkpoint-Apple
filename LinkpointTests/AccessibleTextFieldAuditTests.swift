@@ -63,9 +63,6 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "TextField(\"Filter by local ID, UUID, or type\", text: $queryText)",
             "TextField(\"Enter console command\", text: $commandLine)",
         ],
-        "DockedTierOnePanels.swift": [
-            "TextField(\"Region name or SLurl\", text: $destinationInput)",
-        ],
         "MacroConsoleView.swift": [
             "TextField(\"/lua say \\\"Hello\\\"\", text: $commandLine)",
         ],
@@ -77,6 +74,9 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         ],
         "SharedChatComponents.swift": [
             "let field = TextField(hint, text: $text)",
+        ],
+        "WorldChatBar.swift": [
+            "TextField(range.placeholder, text: $draftText)",
         ],
         // Single-input search / filter bars
         "ChatLogHistoryView.swift": [

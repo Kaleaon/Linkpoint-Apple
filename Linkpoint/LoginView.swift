@@ -100,6 +100,7 @@ struct LoginView: View {
     @State private var presentedCrashReportId: String?
     @State private var savedProfilesExpanded = false
     @State private var tosStatusAnnouncement: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     @FocusState private var focusedField: Field?
 
@@ -126,9 +127,11 @@ struct LoginView: View {
         // grid key resolves to the `local` on-device region.
         let gridKey = SessionBridge.migratedGridKey(defaults.string(forKey: SessionBridge.Prefs.gridKey) ?? "agni")
         let storedCustomUrl = defaults.string(forKey: SessionBridge.Prefs.customGridUrl) ?? ""
+        let storedCustomLabel = defaults.string(forKey: SessionBridge.Prefs.customGridLabel) ?? ""
         let initialGrid = SessionBridge.grid(
             forKey: gridKey,
-            fallbackCustomUrl: storedCustomUrl.isEmpty ? nil : storedCustomUrl
+            fallbackCustomUrl: storedCustomUrl.isEmpty ? nil : storedCustomUrl,
+            fallbackLabel: storedCustomLabel.isEmpty ? nil : storedCustomLabel
         )
         _grid = State(initialValue: initialGrid)
         _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
@@ -170,6 +173,8 @@ struct LoginView: View {
             customStartMode: customStartMode,
             customStartInput: customStartInput,
             selectedDestination: selectedDest,
+            needsMfa: mfaMessage != nil,
+            mfaInput: mfaCode,
             gridKey: grid.key,
             gridOrigin: gridOrigin
         )
@@ -209,14 +214,7 @@ struct LoginView: View {
     }
 
     private var loginDisabledReason: String? {
-        LoginGatingPolicy.disabledReason(
-            working: working,
-            name: name,
-            password: password,
-            tosAccepted: tosAccepted,
-            gridKey: grid.key,
-            origin: gridOrigin
-        )
+        LoginGatingPolicy.disabledReason(for: loginValidationInput)
     }
 
     private var startLabel: String {
@@ -371,6 +369,10 @@ struct LoginView: View {
             // Equatable conformance to hang onChange on.
             .onChange(of: grid.key) { _, newGridKey in
                 tosAccepted = TosAcceptance.isAccepted(gridKey: newGridKey)
+                mfaCode = ""
+            }
+            .onChange(of: name) { _, _ in
+                mfaCode = ""
             }
             // Mirror cycle 341: the login list follows the bridge's
             // published saved profiles (a login-time record lands
@@ -419,6 +421,7 @@ struct LoginView: View {
             CrashDetectedDialog(report: report) { crashDialogReport = nil }
                 .linkpointScreenSurface()
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
             refreshCrashDialog()
@@ -677,42 +680,15 @@ struct LoginView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                         .linkpointHeading(.h2)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(profiles, id: \.label) { profile in
-                                let selected = profile.gridKey.lowercased() == grid.key.lowercased()
-                                    && profile.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased()
-                                Button {
-                                    applyProfile(profile)
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "person.crop.circle.badge.checkmark")
-                                        Text(profileChipLabel(profile))
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                    .background(
-                                        selected ? theme.scheme.primary.color : theme.scheme.surfaceVariant.color,
-                                        in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
-                                    )
-                                    .foregroundStyle(
-                                        selected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color
-                                    )
-                                }
-                                .disabled(working)
-                                .accessibilityIdentifier("login_saved_account_\(profile.gridKey)_\(profile.name)")
-                            }
-                        }
-                    }
                     HStack(spacing: 8) {
                         Menu {
                             Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
                             ForEach(profiles, id: \.label) { profile in
-                                Button(profile.label) { applyProfile(profile) }
+                                Button(profileChipLabel(profile)) { applyProfile(profile) }
                             }
                         } label: {
                             HStack {
-                                Text(selectedProfile?.label ?? L10n.Shell.Login.customProfile.localized(in: locale))
+                                Text(selectedProfile.map(profileChipLabel) ?? L10n.Shell.Login.customProfile.localized(in: locale))
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer()
@@ -736,7 +712,7 @@ struct LoginView: View {
                         .controlSize(.large)
                         .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("login_save_profile")
-                        Button { removeSelectedProfile() } label: {
+                        Button(role: .destructive) { requestRemoveSelectedProfile() } label: {
                             Text(L10n.Login.removeProfile.key)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
@@ -789,7 +765,7 @@ struct LoginView: View {
                 .controlSize(.small)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .disabled(working)
-                .accessibilityIdentifier("login_save_profile")
+                .accessibilityIdentifier("login_quick_save_profile")
             }
         }
 
@@ -831,16 +807,36 @@ struct LoginView: View {
                 // translation posts it to VoiceOver when
                 // it appears or changes.
                 .linkpointPoliteStatus(mfaMessage)
+        }
+
+        if MfaHardeningPolicy.showsMfaField(
+            needsMfa: mfaMessage != nil,
+            grid: grid.key,
+            input: mfaCode
+        ) {
             AccessibleLabeledField(L10n.Login.authenticatorCode.key) {
                 TextField(L10n.Login.authenticatorCode.key, text: $mfaCode)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .textContentType(.oneTimeCode)
                     .focused($focusedField, equals: .mfa)
-                    .numericKeyboardDismissToolbar { focusedField = nil }
                     .disabled(working)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    .submitLabel(.go)
+                    .onSubmit {
+                        if canSubmitLogin {
+                            attemptLogin()
+                        }
+                    }
+                    .onChange(of: mfaCode) { _, newValue in
+                        let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
+                        if filtered != newValue {
+                            mfaCode = filtered
+                        }
+                    }
             }
         }
 
@@ -1093,7 +1089,8 @@ struct LoginView: View {
                     // the spinner appears.
                     .linkpointLoadingStatus(L10n.Shell.Login.loggingIn.localized(in: locale))
             } else {
-                Text(L10n.Shell.Login.logIn.key)
+                Text(mfaMessage != nil ? L10n.Shell.Login.verifyAndLogIn.key : L10n.Shell.Login.logIn.key)
+                    .linkpointFont(.body)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
@@ -1276,6 +1273,7 @@ struct LoginView: View {
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
         guard let profile else { return }
+        mfaCode = ""
         let migrated = CustomGridStore.migrateLegacyCustomProfile(profile)
         customGrids = CustomGridStore.load()
         name = migrated.name
@@ -1297,30 +1295,52 @@ struct LoginView: View {
     }
 
     /// SAVE PROFILE (O3 spec §3/§6): store the form's current
-    /// name + grid + start (the `start` state already holds
-    /// the resolved value in every path — last/home or the
-    /// parsed custom destination). Upsert by name + grid, then
-    /// select the saved profile.
+    /// name + grid (including custom OpenSim URL and label) +
+    /// start (the `start` state already holds the resolved value
+    /// in every path — last/home or the parsed custom
+    /// destination). Upsert by name + grid, then select the
+    /// saved profile.
     private func saveProfileFromForm() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let customUrl = (gridOrigin == .custom || CustomGridRecord.isCustomGridKey(grid.key)) ? grid.loginUrl : ""
+        let isCustomGrid = gridOrigin == .custom
+            || CustomGridRecord.isCustomGridKey(grid.key)
+            || grid.key == CustomGridResolver.customGridKey
         let profile = LoginProfile.sanitized(
-            name: trimmed, gridKey: grid.key, customUrl: customUrl, start: start
+            name: trimmed,
+            gridKey: grid.key,
+            customUrl: isCustomGrid ? grid.loginUrl : "",
+            customGridLabel: isCustomGrid ? grid.label : "",
+            start: start
         )
         profiles = upsertLoginProfile(profiles, profile)
         LoginProfileStore.save(profiles)
         selectedProfile = profile
     }
 
-    /// REMOVE (O3 spec §3): delete the selected profile and
-    /// clear the selection back to the neutral entry.
-    private func removeSelectedProfile() {
+    /// Presents a destructive confirmation alert before deleting
+    /// the currently selected profile.
+    private func requestRemoveSelectedProfile() {
         guard let selected = selectedProfile else { return }
-        profiles = removeLoginProfile(profiles, name: selected.name, gridKey: selected.gridKey)
+        let gridLabel = SessionBridge.displayLabel(forProfile: selected)
+        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+            .removeSavedAccount,
+            name: selected.name,
+            secondary: gridLabel
+        ) {
+            removeSelectedProfile(selected)
+        }
+    }
+
+    /// REMOVE (O3 spec §3): delete the confirmed profile and
+    /// clear the selection back to the neutral entry.
+    private func removeSelectedProfile(_ profile: LoginProfile) {
+        profiles = removeLoginProfile(profiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(profiles)
-        MfaHardeningPolicy.deleteMfaHash(gridKey: selected.gridKey, name: selected.name)
-        selectedProfile = nil
+        MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
+        if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
+            selectedProfile = nil
+        }
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
@@ -1336,10 +1356,7 @@ struct LoginView: View {
             return
         }
         focusedField = nil
-        let submittedMfaCode = mfaMessage != nil ? mfaCode : ""
-        if mfaMessage == nil {
-            mfaCode = ""
-        }
+        let submittedMfaCode = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
         lifecycleStore.login(
             grid: grid,
             name: name,

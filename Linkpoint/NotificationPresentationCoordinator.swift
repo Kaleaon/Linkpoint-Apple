@@ -93,7 +93,7 @@ public final class NotificationPresentationCoordinator {
         let clampedMs = max(0, delayMs)
         let task = Task { @MainActor in
             do {
-                try await Task.sleep(nanoseconds: UInt64(clampedMs) * 1_000_000)
+                try await Task.sleep(for: .milliseconds(clampedMs))
                 guard !Task.isCancelled else { return }
                 action()
             } catch {
