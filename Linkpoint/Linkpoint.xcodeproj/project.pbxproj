@@ -426,6 +426,8 @@
 		C583583583583460 /* HudOverlayLayoutPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C583583583583461 /* HudOverlayLayoutPolicy.swift */; };
 		C584584584584460 /* GlobalCacheQuotaPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C584584584584461 /* GlobalCacheQuotaPolicy.swift */; };
 		C585585585585460 /* BoundedSessionCachesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C585585585585461 /* BoundedSessionCachesPolicy.swift */; };
+		C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586461 /* LocalePackCatalogPolicy.swift */; };
+		C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587461 /* BuyLindenShortfallPolicy.swift */; };
 		D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
 		C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521461 /* RebindDialogInputForwardingPolicy.swift */; };
@@ -485,6 +487,8 @@
 		C583583583583462 /* HudOverlayLayoutPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C583583583583463 /* HudOverlayLayoutPolicyTests.swift */; };
 		C584584584584462 /* GlobalCacheQuotaPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C584584584584463 /* GlobalCacheQuotaPolicyTests.swift */; };
 		C585585585585462 /* BoundedSessionCachesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C585585585585463 /* BoundedSessionCachesPolicyTests.swift */; };
+		C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586463 /* LocalePackCatalogPolicyTests.swift */; };
+		C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587463 /* BuyLindenShortfallPolicyTests.swift */; };
 		D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
 		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
@@ -1146,6 +1150,8 @@
 		C583583583583461 /* HudOverlayLayoutPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudOverlayLayoutPolicy.swift; sourceTree = "<group>"; };
 		C584584584584461 /* GlobalCacheQuotaPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalCacheQuotaPolicy.swift; sourceTree = "<group>"; };
 		C585585585585461 /* BoundedSessionCachesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedSessionCachesPolicy.swift; sourceTree = "<group>"; };
+		C586586586586461 /* LocalePackCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicy.swift; sourceTree = "<group>"; };
+		C587587587587461 /* BuyLindenShortfallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicy.swift; sourceTree = "<group>"; };
 		D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadClient.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
 		C521521521521461 /* RebindDialogInputForwardingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicy.swift; sourceTree = "<group>"; };
@@ -1205,6 +1211,8 @@
 		C583583583583463 /* HudOverlayLayoutPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudOverlayLayoutPolicyTests.swift; sourceTree = "<group>"; };
 		C584584584584463 /* GlobalCacheQuotaPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalCacheQuotaPolicyTests.swift; sourceTree = "<group>"; };
 		C585585585585463 /* BoundedSessionCachesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedSessionCachesPolicyTests.swift; sourceTree = "<group>"; };
+		C586586586586463 /* LocalePackCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicyTests.swift; sourceTree = "<group>"; };
+		C587587587587463 /* BuyLindenShortfallPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicyTests.swift; sourceTree = "<group>"; };
 		D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
@@ -1675,6 +1683,8 @@
 				C583583583583461 /* HudOverlayLayoutPolicy.swift */,
 				C584584584584461 /* GlobalCacheQuotaPolicy.swift */,
 				C585585585585461 /* BoundedSessionCachesPolicy.swift */,
+				C586586586586461 /* LocalePackCatalogPolicy.swift */,
+				C587587587587461 /* BuyLindenShortfallPolicy.swift */,
 				D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
 				C521521521521461 /* RebindDialogInputForwardingPolicy.swift */,
@@ -2090,6 +2100,8 @@
 				C583583583583463 /* HudOverlayLayoutPolicyTests.swift */,
 				C584584584584463 /* GlobalCacheQuotaPolicyTests.swift */,
 				C585585585585463 /* BoundedSessionCachesPolicyTests.swift */,
+				C586586586586463 /* LocalePackCatalogPolicyTests.swift */,
+				C587587587587463 /* BuyLindenShortfallPolicyTests.swift */,
 				D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
 				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
@@ -2498,6 +2510,8 @@
 				C583583583583460 /* HudOverlayLayoutPolicy.swift in Sources */,
 				C584584584584460 /* GlobalCacheQuotaPolicy.swift in Sources */,
 				C585585585585460 /* BoundedSessionCachesPolicy.swift in Sources */,
+				C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */,
+				C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */,
 				D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
 				C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */,
@@ -2890,6 +2904,8 @@
 				C583583583583462 /* HudOverlayLayoutPolicyTests.swift in Sources */,
 				C584584584584462 /* GlobalCacheQuotaPolicyTests.swift in Sources */,
 				C585585585585462 /* BoundedSessionCachesPolicyTests.swift in Sources */,
+				C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */,
+				C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */,
 				D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
 				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
