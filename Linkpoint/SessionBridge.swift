@@ -1587,7 +1587,16 @@ final class SessionBridge {
             return
         }
         let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
-        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
+        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(
+            effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
+        )
+        let resolvedMfaHash: String
+        if resolvedRememberName {
+            resolvedMfaHash = mfaHash(gridKey: grid.key, name: name)
+        } else {
+            deleteMfaHash(gridKey: grid.key, name: name)
+            resolvedMfaHash = ""
+        }
         lifecycleStore.updateState(.working)
         let request = LoginRequest(
             grid: grid,
@@ -1595,7 +1604,7 @@ final class SessionBridge {
             password: password,
             start: start,
             mfaToken: resolvedMfaToken,
-            mfaHash: mfaHash(gridKey: grid.key, name: name),
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
@@ -1739,13 +1748,21 @@ final class SessionBridge {
             needsMfa: false,
             errorMessage: nil
         )))
+        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(mfaToken)
+        let resolvedMfaHash: String
+        if lifecycleStore.rememberName {
+            resolvedMfaHash = mfaHash(gridKey: grid.key, name: context.avatarName)
+        } else {
+            deleteMfaHash(gridKey: grid.key, name: context.avatarName)
+            resolvedMfaHash = ""
+        }
         let request = LoginRequest(
             grid: grid,
             username: context.avatarName,
             password: effectivePassword,
             start: context.startLocation,
-            mfaToken: mfaToken,
-            mfaHash: mfaHash(gridKey: grid.key, name: context.avatarName),
+            mfaToken: resolvedMfaToken,
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
@@ -1846,8 +1863,28 @@ final class SessionBridge {
         reconnectingFrom: DisconnectedSession? = nil
     ) {
         lifecycleStore.setRememberName(rememberName)
-        if let hash = result.mfaHash, rememberName {
-            saveMfaHash(hash, gridKey: grid.key, name: name)
+        let existingMfaHash: String?
+        if rememberName {
+            switch KeychainStore.shared.readResult(
+                service: MfaHardeningPolicy.mfaHashService,
+                account: MfaHardeningPolicy.mfaHashAccount(gridKey: grid.key, name: name)
+            ) {
+            case .found(let value):
+                existingMfaHash = value
+            case .notFound, .failure:
+                existingMfaHash = nil
+            }
+        } else {
+            existingMfaHash = nil
+        }
+        if let targetMfaHash = MfaHardeningPolicy.storedMfaHash(
+            remember: rememberName,
+            candidate: result.mfaHash,
+            existing: existingMfaHash
+        ) {
+            saveMfaHash(targetMfaHash, gridKey: grid.key, name: name)
+        } else if !rememberName || existingMfaHash != nil {
+            deleteMfaHash(gridKey: grid.key, name: name)
         }
         let origin = Self.gridOrigin(for: grid)
         let customUrl = (origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)) ? grid.loginUrl : ""
@@ -4827,11 +4864,25 @@ final class SessionBridge {
     }
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        KeychainStore.shared.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.shared.read(
+            service: MfaHardeningPolicy.mfaHashService,
+            account: MfaHardeningPolicy.mfaHashAccount(gridKey: gridKey, name: name)
+        ) ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+        KeychainStore.shared.write(
+            hash,
+            service: MfaHardeningPolicy.mfaHashService,
+            account: MfaHardeningPolicy.mfaHashAccount(gridKey: gridKey, name: name)
+        )
+    }
+
+    private func deleteMfaHash(gridKey: String, name: String) {
+        KeychainStore.shared.delete(
+            service: MfaHardeningPolicy.mfaHashService,
+            account: MfaHardeningPolicy.mfaHashAccount(gridKey: gridKey, name: name)
+        )
     }
 
     // MARK: - Session Scope & CachingHttp Factories

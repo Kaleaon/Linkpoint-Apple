@@ -1319,6 +1319,7 @@ struct LoginView: View {
         guard let selected = selectedProfile else { return }
         profiles = removeLoginProfile(profiles, name: selected.name, gridKey: selected.gridKey)
         LoginProfileStore.save(profiles)
+        MfaHardeningPolicy.deleteMfaHash(gridKey: selected.gridKey, name: selected.name)
         selectedProfile = nil
     }
 
