@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 7d10f33..d9c3475 100644
+index fae0b7a..86e1295 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -650,6 +650,17 @@ class ViewerSession(
+@@ -652,6 +652,17 @@ class ViewerSession(
      /** Dedicated mutex serializing all Current Outfit Folder link additions, removals, and full syncs. */
      private val cofMutex = Mutex()
  
@@ -20,17 +20,17 @@ index 7d10f33..d9c3475 100644
      /** The macro engine's view of this session's action surface (D59.8). */
      private val macroActions = object : MacroActions {
          override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
-@@ -761,6 +772,9 @@ class ViewerSession(
+@@ -777,6 +788,9 @@ class ViewerSession(
          _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
          capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
 +        objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
 +        recordingConsentFlag = true; lastMotionTickMs = 0L
 +        inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
-         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
-         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
-         try {
-@@ -1351,6 +1365,11 @@ class ViewerSession(
+         _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
+         for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
+             createItemWaiters.remove(txId)?.cancel()
+@@ -1393,6 +1407,11 @@ class ViewerSession(
              is Incoming.ScriptDialog -> onScriptDialog(m)
              is Incoming.ScriptQuestion -> onScriptQuestion(m)
              is Incoming.LoadUrl -> onLoadUrl(m)
@@ -42,7 +42,7 @@ index 7d10f33..d9c3475 100644
              is Incoming.RegionHandshake -> {
                  circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                  circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
-@@ -5465,6 +5484,19 @@ class ViewerSession(
+@@ -5735,6 +5754,19 @@ class ViewerSession(
          _offers.update { list -> list.filterNot { it.id == offer.id } }
      }
  
@@ -62,7 +62,7 @@ index 7d10f33..d9c3475 100644
      /**
       * Answer a group notice's inventory attachment (U-24): the same
       * reply shape as an inventory offer, under the notice's own
-@@ -5566,7 +5598,34 @@ class ViewerSession(
+@@ -5836,7 +5868,34 @@ class ViewerSession(
  
      fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
  
@@ -98,7 +98,7 @@ index 7d10f33..d9c3475 100644
  
      /**
       * Pay [amount] L$ to the resident [residentId] as a gift, with an
-@@ -5685,6 +5744,9 @@ class ViewerSession(
+@@ -5955,6 +6014,9 @@ class ViewerSession(
          centralBake.onDisconnected()
          ownAppearance.onDisconnected()
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
@@ -108,7 +108,7 @@ index 7d10f33..d9c3475 100644
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -5738,19 +5800,223 @@ class ViewerSession(
+@@ -6008,19 +6070,223 @@ class ViewerSession(
       * produces meaningful ModeAxes for scripts.
       */
      fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
@@ -334,10 +334,10 @@ index 7d10f33..d9c3475 100644
       * Game controller input (U-55). [axes] are the six normalised canonical
       * axes in [-1, 1], SDL convention (stick up/left negative, triggers
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index 7b50375..b50589f 100644
+index e0ae6c3..cb84b0e 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -503,3 +503,18 @@ data class TeleportSessionState(
+@@ -531,3 +531,17 @@ data class TeleportSessionState(
      val startedAt: Long = Clock.System.now().toEpochMilliseconds(),
      val completedAt: Long? = null,
  )
@@ -355,12 +355,11 @@ index 7b50375..b50589f 100644
 +    val name: String?,
 +    val recordingConsent: Boolean?,
 +)
-+
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 7af5ee0..ddb7aed 100644
+index 79f8d82..9926f41 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-@@ -108,6 +108,13 @@ sealed class Incoming {
+@@ -109,6 +109,13 @@ sealed class Incoming {
          val message: String, val url: String,
      ) : Incoming()
  
@@ -374,7 +373,7 @@ index 7af5ee0..ddb7aed 100644
      data class RegionHandshake(
          val regionName: String, val simAccess: Int, val regionFlags: Long, val waterHeight: Float, val regionId: Uuid?,
          /** The four terrain detail texture ids, lowest layer first, or empty if the block was short. */
-@@ -661,6 +668,13 @@ object Messages {
+@@ -678,6 +685,13 @@ object Messages {
      fun declineFriendship(agentId: Uuid, sessionId: Uuid, transactionId: Uuid) =
          Outgoing(Msg.DeclineFriendship, agentData(agentId, sessionId).uuid(transactionId).toByteArray(), true)
  
@@ -388,7 +387,7 @@ index 7af5ee0..ddb7aed 100644
      /**
       * Answer a scripted object's dialog (ScriptDialogReply, Low 191):
       * the object, the channel the dialog listens on, and the chosen
-@@ -1685,6 +1699,13 @@ object Messages {
+@@ -1732,6 +1746,13 @@ object Messages {
                  Incoming.ScriptQuestion(taskId, itemId, objectName, objectOwner, questions, experienceId)
              }
              Msg.LoadURL -> Incoming.LoadUrl(r.str1(), r.uuid(), r.uuid(), r.bool(), r.str1(), r.str1())

@@ -31,6 +31,30 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertEqual(ChatLogStore.sanitizeKey("   "), "default")
         XCTAssertEqual(ChatLogStore.sanitizeKey("  spaced  "), "spaced")
         XCTAssertEqual(ChatLogStore.sanitizeKey("Jöhn Dœ"), "j_hn_d_")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("."), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey(".."), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("..."), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("  ..  "), "default")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("first.last"), "first.last")
+        XCTAssertEqual(ChatLogStore.sanitizeKey("grid.osgrid.org"), "grid.osgrid.org")
+    }
+
+    func testTranscriptDirectoryEnforcesContainmentForDotOnlyAndTraversalKeys() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let basePrefix = root.standardizedFileURL.path + "/"
+
+        for hostile in ["..", ".", "...", "  ..  ", "../../escape", "a/b\\c"] {
+            let dir = store.transcriptDirectory(accountKey: hostile)
+            XCTAssertTrue(
+                dir.standardizedFileURL.path.hasPrefix(basePrefix),
+                "Expected \(dir.standardizedFileURL.path) to stay strictly inside \(basePrefix)"
+            )
+            XCTAssertNotEqual(dir.lastPathComponent, "..")
+            XCTAssertNotEqual(dir.lastPathComponent, ".")
+        }
+        XCTAssertEqual(store.transcriptDirectory(accountKey: "..").lastPathComponent, "default")
+        XCTAssertEqual(store.transcriptDirectory(accountKey: ".").lastPathComponent, "default")
     }
 
     // MARK: - Codec round-trip (Android encodeRecord / decodeRecord)

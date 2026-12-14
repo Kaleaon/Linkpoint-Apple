@@ -197,6 +197,31 @@ if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged inventory verbs patch (task inventory, deleteObject, notecard
+# create/save, giveInventoryItem) if upstream linkpoint-base has not landed it
+# yet (idempotent).
+INVENTORY_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-inventory-verbs.patch"
+if [ -f "$INVENTORY_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun giveInventoryItem(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged inventory verbs patch to $BASE"
+    git -C "$BASE" apply --check "$INVENTORY_VERBS_PATCH"
+    git -C "$BASE" apply "$INVENTORY_VERBS_PATCH"
+  fi
+fi
+
+# Apply staged voice parity patch (ChatSessionRequest group voice, incoming
+# ChatterBoxInvitation voice invites + MuteFlags.VOICE_CHAT filter, ICE restart
+# reoffer) if upstream linkpoint-base has not landed it yet (idempotent).
+VOICE_PARITY_PATCH="$REPO_ROOT/docs/linkpoint-base-voice-parity.patch"
+VOICE_TYPES_KT="$BASE/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt"
+if [ -f "$VOICE_PARITY_PATCH" ] && [ -f "$VOICE_TYPES_KT" ]; then
+  if ! grep -q "data class GroupVoiceCredentials" "$VOICE_TYPES_KT"; then
+    echo "Applying staged voice parity patch to $BASE"
+    git -C "$BASE" apply --check "$VOICE_PARITY_PATCH"
+    git -C "$BASE" apply "$VOICE_PARITY_PATCH"
+  fi
+fi
+
 # Apply staged Tier 1-3 live verbs patch (O-PAY-1, O-SD-1, B346-1, F120-B1,
 # B8.17, U-68, U-69) if upstream linkpoint-base has not landed it yet (idempotent).
 LIVE_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-live-verbs.patch"

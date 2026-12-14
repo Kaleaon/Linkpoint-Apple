@@ -33,11 +33,100 @@ import Foundation
     import FoundationNetworking
 #endif
 
+/// Task delegate enforcing `EndpointSecurityPolicy.redirectDecision`
+/// on every HTTP redirect hop (bounded chain, no SSRF to loopback/private
+/// targets, no HTTPS-to-HTTP downgrade, no cross-origin POST, and
+/// cross-host `Authorization`/`Cookie` stripping). Does not retain
+/// `URLSession`.
+final class CachingHttpRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    let endpointPolicy: EndpointSecurityPolicy
+    private let lock = NSLock()
+    private var redirectCounts: [Int: Int] = [:]
+
+    init(endpointPolicy: EndpointSecurityPolicy = .publicOnly) {
+        self.endpointPolicy = endpointPolicy
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let currentUrl = response.url
+            ?? task.currentRequest?.url
+            ?? task.originalRequest?.url else {
+            completionHandler(nil)
+            return
+        }
+        let method = task.currentRequest?.httpMethod
+            ?? task.originalRequest?.httpMethod
+            ?? "GET"
+        let location = response.value(forHTTPHeaderField: "Location")
+            ?? request.url?.absoluteString
+            ?? ""
+        let taskId = task.taskIdentifier
+        let redirectsSoFar = lock.withLock { redirectCounts[taskId] ?? 0 }
+
+        let decision: EndpointSecurityPolicy.RedirectDecision
+        do {
+            decision = try endpointPolicy.redirectDecision(
+                status: response.statusCode,
+                method: method,
+                current: currentUrl,
+                location: location,
+                redirectsSoFar: redirectsSoFar
+            )
+        } catch {
+            completionHandler(nil)
+            return
+        }
+
+        lock.withLock {
+            redirectCounts[taskId] = redirectsSoFar + 1
+        }
+
+        var nextRequest = request
+        nextRequest.url = decision.nextUrl
+        nextRequest.httpMethod = decision.nextMethod
+        if decision.dropBody {
+            nextRequest.httpBody = nil
+            nextRequest.httpBodyStream = nil
+            if let headers = nextRequest.allHTTPHeaderFields {
+                for key in headers.keys
+                    where ["content-length", "content-type"].contains(key.lowercased()) {
+                    nextRequest.setValue(nil, forHTTPHeaderField: key)
+                }
+            }
+        }
+        if decision.stripSensitiveHeaders, let headers = nextRequest.allHTTPHeaderFields {
+            for key in headers.keys
+                where ["authorization", "cookie"].contains(key.lowercased()) {
+                nextRequest.setValue(nil, forHTTPHeaderField: key)
+            }
+        }
+        completionHandler(nextRequest)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        let taskId = task.taskIdentifier
+        lock.withLock {
+            redirectCounts.removeValue(forKey: taskId)
+        }
+    }
+}
+
 /// A GET-only caching HTTP wrapper backed by a DiskByteCache
 /// (trunk `CachingHttp`). Cacheable GETs are served from disk
 /// when present and stored after a successful fetch; everything
-/// else passes straight through to the delegate session.
-final class CachingHttp {
+/// else passes straight through to the delegate session with
+/// streaming byte caps enforced via `HttpResponseCapPolicy`.
+final class CachingHttp: @unchecked Sendable {
     /// The largest single entry the cache will store (trunk
     /// `maxCacheableEntryBytes`, 32 MiB). A larger successful
     /// response is returned to the caller but never stored.
@@ -45,6 +134,12 @@ final class CachingHttp {
 
     /// The cache-key prefix (trunk `keyPrefix`).
     static let keyPrefix = "http_get:"
+
+    static func makeRedirectDelegate(
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
+    ) -> CachingHttpRedirectDelegate {
+        CachingHttpRedirectDelegate(endpointPolicy: endpointPolicy)
+    }
 
     private let session: URLSession
     private let diskCache: DiskByteCache
@@ -55,38 +150,59 @@ final class CachingHttp {
     /// .policyForGrid). Validated before cache lookup so a
     /// cached entry can never bypass the policy.
     private let endpointPolicy: EndpointSecurityPolicy
+    let redirectDelegate: CachingHttpRedirectDelegate
 
     init(
-        session: URLSession = URLSession(configuration: .ephemeral),
+        session: URLSession? = nil,
         diskCache: DiskByteCache,
         maxCacheableEntryBytes: Int = defaultMaxCacheableEntryBytes,
         endpointPolicy: EndpointSecurityPolicy = .publicOnly
     ) {
-        self.session = session
+        self.session = session ?? URLSession(configuration: .ephemeral)
         self.diskCache = diskCache
         self.maxCacheableEntryBytes = maxCacheableEntryBytes
         self.endpointPolicy = endpointPolicy
+        self.redirectDelegate = Self.makeRedirectDelegate(endpointPolicy: endpointPolicy)
     }
 
-    /// A cacheable GET: serve from disk when present, else fetch
-    /// and store on a 2xx, non-empty response within the entry
-    /// limit (trunk `get`). Returns the HTTP status code and the
-    /// body. A cached hit returns status 200 with the stored
-    /// bytes — the trunk returns `HttpResponse(200, cached)` and
-    /// this file does the same.
-    func get(url: URL, headers: [String: String] = [:]) async throws -> (statusCode: Int, body: Data) {
+    /// A cacheable GET: serve from disk when present (subject to
+    /// `HttpResponseCapPolicy.checkCached`), else stream with
+    /// `HttpResponseCapPolicy` bounds and store on a 2xx,
+    /// non-empty response within the entry limit (trunk `get`).
+    /// Returns the HTTP status code and the body. A cached hit
+    /// returns status 200 with the stored bytes — the trunk
+    /// returns `HttpResponse(200, cached)` and this file does
+    /// the same.
+    func get(
+        url: URL,
+        headers: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (statusCode: Int, body: Data) {
+        try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
         try endpointPolicy.validateUrl(url.absoluteString)
         let cacheable = CachingHttp.isCacheableGet(url: url, headers: headers)
         let cacheKey = Self.keyPrefix + url.absoluteString
         if cacheable, let cached = diskCache.get(key: cacheKey) {
+            try Self.mapCapError {
+                try HttpResponseCapPolicy.checkCached(
+                    size: cached.count,
+                    maxResponseBytes: maxResponseBytes
+                )
+            }
             return (200, cached)
         }
         var request = URLRequest(url: url)
+        if let timeoutInterval, timeoutInterval > 0 {
+            request.timeoutInterval = timeoutInterval
+        }
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (status, data) = try await executeBoundedRequest(
+            request,
+            maxResponseBytes: maxResponseBytes
+        )
         if cacheable && (200 ..< 300).contains(status) && !data.isEmpty
             && data.count <= maxCacheableEntryBytes {
             diskCache.put(key: cacheKey, data: data)
@@ -95,18 +211,175 @@ final class CachingHttp {
     }
 
     /// POST is never cached (trunk `post`): straight through to
-    /// the delegate session, always.
-    func post(url: URL, body: Data, contentType: String, headers: [String: String] = [:]) async throws -> (statusCode: Int, body: Data) {
+    /// the delegate session with streaming byte caps enforced.
+    func post(
+        url: URL,
+        body: Data,
+        contentType: String,
+        headers: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (statusCode: Int, body: Data) {
+        try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
         try endpointPolicy.validateUrl(url.absoluteString)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = body
-        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        if let timeoutInterval, timeoutInterval > 0 {
+            request.timeoutInterval = timeoutInterval
+        }
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
-        let (data, response) = try await session.data(for: request)
-        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        return try await executeBoundedRequest(
+            request,
+            maxResponseBytes: maxResponseBytes
+        )
+    }
+
+    /// Arbitrary HTTP verb request (e.g. AIS3 `PUT`/`PATCH`/`DELETE`/`COPY`).
+    /// Routes `GET` and `POST` through `get`/`post`; all other verbs bypass
+    /// the disk cache while enforcing `endpointPolicy` and `HttpResponseCapPolicy`.
+    func request(
+        method: String,
+        url: URL,
+        body: Data? = nil,
+        contentType: String? = nil,
+        headers: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (statusCode: Int, body: Data) {
+        let normalizedMethod = method.uppercased()
+        if normalizedMethod == "GET" {
+            return try await get(
+                url: url,
+                headers: headers,
+                timeoutInterval: timeoutInterval,
+                maxResponseBytes: maxResponseBytes
+            )
+        }
+        if normalizedMethod == "POST" {
+            return try await post(
+                url: url,
+                body: body ?? Data(),
+                contentType: contentType ?? "application/octet-stream",
+                headers: headers,
+                timeoutInterval: timeoutInterval,
+                maxResponseBytes: maxResponseBytes
+            )
+        }
+        try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
+        try endpointPolicy.validateUrl(url.absoluteString)
+        var request = URLRequest(url: url)
+        request.httpMethod = normalizedMethod
+        if let timeoutInterval, timeoutInterval > 0 {
+            request.timeoutInterval = timeoutInterval
+        }
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+        if let body {
+            request.httpBody = body
+            request.setValue(
+                contentType ?? "application/octet-stream",
+                forHTTPHeaderField: "Content-Type"
+            )
+        }
+        return try await executeBoundedRequest(
+            request,
+            maxResponseBytes: maxResponseBytes
+        )
+    }
+
+    private func executeBoundedRequest(
+        _ request: URLRequest,
+        maxResponseBytes: Int
+    ) async throws -> (statusCode: Int, body: Data) {
+        #if !canImport(FoundationNetworking)
+            let (asyncBytes, response) = try await session.bytes(
+                for: request,
+                delegate: redirectDelegate
+            )
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let effectiveLimit = try HttpResponseCapPolicy.effectiveCap(
+                status: status,
+                maxResponseBytes: maxResponseBytes
+            )
+            do {
+                try Self.mapCapError {
+                    try HttpResponseCapPolicy.checkDeclaredLength(
+                        response.expectedContentLength,
+                        limit: effectiveLimit
+                    )
+                }
+            } catch {
+                asyncBytes.task.cancel()
+                throw error
+            }
+            var data = Data(
+                capacity: HttpResponseCapPolicy.initialCapacity(
+                    declaredLength: response.expectedContentLength,
+                    limit: effectiveLimit
+                )
+            )
+            var total = 0
+            for try await byte in asyncBytes {
+                do {
+                    total = try Self.mapCapError {
+                        try HttpResponseCapPolicy.accumulate(
+                            total: total,
+                            chunkCount: 1,
+                            limit: effectiveLimit
+                        )
+                    }
+                } catch {
+                    asyncBytes.task.cancel()
+                    throw error
+                }
+                data.append(byte)
+            }
+            return (status, data)
+        #else
+            return try await executeBoundedRequestLinux(
+                request,
+                maxResponseBytes: maxResponseBytes
+            )
+        #endif
+    }
+
+    #if canImport(FoundationNetworking)
+        private func executeBoundedRequestLinux(
+            _ request: URLRequest,
+            maxResponseBytes: Int
+        ) async throws -> (statusCode: Int, body: Data) {
+            try await withCheckedThrowingContinuation { continuation in
+                let delegate = BoundedLinuxStreamDelegate(
+                    maxResponseBytes: maxResponseBytes,
+                    redirectDelegate: redirectDelegate,
+                    continuation: continuation
+                )
+                let streamingSession = URLSession(
+                    configuration: session.configuration,
+                    delegate: delegate,
+                    delegateQueue: nil
+                )
+                let task = streamingSession.dataTask(with: request)
+                task.resume()
+                streamingSession.finishTasksAndInvalidate()
+            }
+        }
+    #endif
+
+    fileprivate static func mapCapError<T>(_ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch let error as HttpResponseCapError {
+            if let tooLarge = error.tooLarge {
+                throw tooLarge
+            }
+            throw error
+        }
     }
 
     /// The cacheability rule (trunk `isCacheableGet`, verbatim,
@@ -143,3 +416,124 @@ final class CachingHttp {
         return true
     }
 }
+
+#if canImport(FoundationNetworking)
+    /// Linux `FoundationNetworking` streaming delegate matching the Apple
+    /// `URLSession.bytes(for:)` bounded-read contract.
+    private final class BoundedLinuxStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let maxResponseBytes: Int
+        private let redirectDelegate: CachingHttpRedirectDelegate
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<(statusCode: Int, body: Data), Error>?
+        private var statusCode = 0
+        private var effectiveLimit = 0
+        private var total = 0
+        private var buffer = Data()
+
+        init(
+            maxResponseBytes: Int,
+            redirectDelegate: CachingHttpRedirectDelegate,
+            continuation: CheckedContinuation<(statusCode: Int, body: Data), Error>
+        ) {
+            self.maxResponseBytes = maxResponseBytes
+            self.redirectDelegate = redirectDelegate
+            self.continuation = continuation
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            redirectDelegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: request,
+                completionHandler: completionHandler
+            )
+        }
+
+        private func finish(_ result: Result<(statusCode: Int, body: Data), Error>) {
+            lock.lock()
+            let cont = continuation
+            continuation = nil
+            lock.unlock()
+            cont?.resume(with: result)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+        ) {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            do {
+                let limit = try HttpResponseCapPolicy.effectiveCap(
+                    status: status,
+                    maxResponseBytes: maxResponseBytes
+                )
+                try CachingHttp.mapCapError {
+                    try HttpResponseCapPolicy.checkDeclaredLength(
+                        response.expectedContentLength,
+                        limit: limit
+                    )
+                }
+                lock.lock()
+                statusCode = status
+                effectiveLimit = limit
+                total = 0
+                buffer = Data(
+                    capacity: HttpResponseCapPolicy.initialCapacity(
+                        declaredLength: response.expectedContentLength,
+                        limit: limit
+                    )
+                )
+                lock.unlock()
+                completionHandler(.allow)
+            } catch {
+                completionHandler(.cancel)
+                finish(.failure(error))
+            }
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            lock.lock()
+            let currentTotal = total
+            let limit = effectiveLimit
+            lock.unlock()
+            do {
+                let updated = try CachingHttp.mapCapError {
+                    try HttpResponseCapPolicy.accumulate(
+                        total: currentTotal,
+                        chunkCount: data.count,
+                        limit: limit
+                    )
+                }
+                lock.lock()
+                total = updated
+                buffer.append(data)
+                lock.unlock()
+            } catch {
+                dataTask.cancel()
+                finish(.failure(error))
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            redirectDelegate.urlSession(session, task: task, didCompleteWithError: error)
+            if let error {
+                finish(.failure(error))
+                return
+            }
+            lock.lock()
+            let status = statusCode
+            let data = buffer
+            lock.unlock()
+            finish(.success((status, data)))
+        }
+    }
+#endif
