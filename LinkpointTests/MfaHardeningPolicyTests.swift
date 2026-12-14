@@ -62,6 +62,21 @@ final class MfaHardeningPolicyTests: XCTestCase {
                 remember: true, candidate: nil, existing: "old"
             ), "old"
         )
+        // Whitespace-only candidate preserves existing hash.
+        XCTAssertEqual(
+            MfaHardeningPolicy.storedMfaHash(
+                remember: true, candidate: "   ", existing: " old "
+            ), "old"
+        )
+        // Nil candidate with blank existing hash clears storage.
+        XCTAssertNil(MfaHardeningPolicy.storedMfaHash(
+            remember: true, candidate: nil, existing: "   "
+        ))
+        XCTAssertEqual(MfaHardeningPolicy.mfaHashService, "linkpoint.mfa-hash")
+        XCTAssertEqual(
+            MfaHardeningPolicy.mfaHashAccount(gridKey: "agni", name: "Ada Resident"),
+            "agni:Ada Resident"
+        )
     }
 
     func testFieldVisibilityFilterAndSubmitGates() {

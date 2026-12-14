@@ -128,6 +128,77 @@ enum MfaHardeningPolicy {
         return String(trimmed.prefix(maxMfaHashLength))
     }
 
+    static let mfaHashService = "linkpoint.mfa-hash"
+
+    static func mfaHashAccount(gridKey: String, name: String) -> String {
+        "\(gridKey):\(name)"
+    }
+
+    static func deleteMfaHash(
+        gridKey: String,
+        name: String,
+        keychain: KeychainStore = .shared
+    ) {
+        keychain.delete(
+            service: mfaHashService,
+            account: mfaHashAccount(gridKey: gridKey, name: name)
+        )
+    }
+
+    /// Returns the stored MFA trust hash to attach to an outbound login or
+    /// reconnect request when `remember` is `true`, or deletes any stale
+    /// Keychain item and returns `""` when `remember` is `false`.
+    static func outboundMfaHash(
+        remember: Bool,
+        gridKey: String,
+        name: String,
+        keychain: KeychainStore = .shared
+    ) -> String {
+        let account = mfaHashAccount(gridKey: gridKey, name: name)
+        guard remember else {
+            keychain.delete(service: mfaHashService, account: account)
+            return ""
+        }
+        return trimmedOrNil(keychain.read(service: mfaHashService, account: account)) ?? ""
+    }
+
+    /// Persists or clears the `linkpoint.mfa-hash` Keychain item after a
+    /// successful login according to `storedMfaHash(remember:candidate:existing:)`.
+    static func persistMfaHash(
+        remember: Bool,
+        candidate: String?,
+        gridKey: String,
+        name: String,
+        keychain: KeychainStore = .shared
+    ) {
+        let account = mfaHashAccount(gridKey: gridKey, name: name)
+        guard remember else {
+            keychain.delete(service: mfaHashService, account: account)
+            return
+        }
+
+        let existingResult = keychain.readResult(service: mfaHashService, account: account)
+        let existing: String?
+        switch existingResult {
+        case .found(let value):
+            existing = value
+        case .notFound:
+            existing = nil
+        case .failure:
+            // Preserve a locked Keychain item when no fresh candidate is present.
+            if trimmedOrNil(candidate) == nil {
+                return
+            }
+            existing = nil
+        }
+
+        if let target = storedMfaHash(remember: true, candidate: candidate, existing: existing) {
+            keychain.write(target, service: mfaHashService, account: account)
+        } else {
+            keychain.delete(service: mfaHashService, account: account)
+        }
+    }
+
     // (5) Show the MFA field for NeedsMfa, the agni/aditi
     // grids, or once the user has typed anything.
     static func showsMfaField(needsMfa: Bool, grid: String, input: String) -> Bool {
