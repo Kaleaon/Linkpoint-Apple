@@ -20,6 +20,7 @@ struct BugReportsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
     @State private var manualTitle = ""
     @State private var manualDetail = ""
     @State private var manualSentMessage: String?
@@ -58,10 +59,13 @@ struct BugReportsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 #if DEBUG
-                    TextField(L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key, text: Binding(
-                        get: { lifecycleStore.diagnosticsEndpointOverride },
-                        set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
-                    ))
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key,
+                        text: Binding(
+                            get: { lifecycleStore.diagnosticsEndpointOverride },
+                            set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
+                        )
+                    )
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 #endif
@@ -102,6 +106,11 @@ struct BugReportsView: View {
                                     lifecycleStore.reopenCrashPrompt(reportId: report.id)
                                 }
                                 .frame(minHeight: 44)
+                                .linkpointEntityActionLabel(
+                                    action: L10n.Shell.Common.details.localized(in: locale),
+                                    entity: report.title,
+                                    fallbackEntity: "crash report"
+                                )
                                 .accessibilityIdentifier("login_review_crash_button")
                             }
                         }
@@ -113,7 +122,10 @@ struct BugReportsView: View {
                 .disabled(lifecycleStore.diagnosticsPendingCount == 0)
             }
             Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
-                TextField(L10n.Shell.Common.title.key, text: $manualTitle)
+                AccessibleLabeledTextField(
+                    L10n.Shell.Common.title.key,
+                    text: $manualTitle
+                )
                 TextEditor(text: $manualDetail)
                     .frame(minHeight: 120)
                 if let message = manualSentMessage {

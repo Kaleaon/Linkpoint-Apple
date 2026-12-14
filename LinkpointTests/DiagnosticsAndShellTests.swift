@@ -2421,4 +2421,290 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(effectiveLoginMfaToken(phase: .working, mfaToken: "123456"), "")
         XCTAssertEqual(effectiveLoginMfaToken(phase: .connected, mfaToken: "123456"), "")
     }
+
+    // MARK: - Async Diagnostics Refresh, Coalescing & Durability
+
+    @MainActor
+    func testAsyncDiagnosticsRefreshParity() async throws {
+        let suiteName = "DiagnosticsAsyncParity.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let savedCrashId = DiagnosticsStore.loadUnacknowledgedCrashId()
+        let savedReviewed = UserDefaults.standard.stringArray(forKey: AutoBugReporter.reviewedReportIdsKey)
+        let savedSent = UserDefaults.standard.stringArray(forKey: AutoBugReporter.sentReportIdsKey)
+
+        let prefix = "parity-\(UUID().uuidString)"
+        let crashId = "\(prefix)-crash"
+        let manualId = "\(prefix)-manual"
+        let encoder = JSONEncoder()
+
+        defer {
+            _ = DiagnosticsStore.delete(id: crashId)
+            _ = DiagnosticsStore.delete(id: manualId)
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(savedCrashId)
+            UserDefaults.standard.set(savedReviewed, forKey: AutoBugReporter.reviewedReportIdsKey)
+            UserDefaults.standard.set(savedSent, forKey: AutoBugReporter.sentReportIdsKey)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let crashReport = BugReport(
+            id: crashId,
+            epochMs: 1_700_000_010_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "Async parity crash",
+            detail: "Stack trace",
+            logTail: ["I/test: crash"],
+            context: ["grid": "agni"]
+        )
+        let manualReport = BugReport(
+            id: manualId,
+            epochMs: 1_700_000_020_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .manual,
+            title: "Async parity manual",
+            detail: "Manual detail",
+            logTail: ["I/test: manual"],
+            context: ["grid": "agni"]
+        )
+        XCTAssertTrue(DiagnosticsStore.save(id: crashId, json: try XCTUnwrap(String(data: encoder.encode(crashReport), encoding: .utf8))))
+        XCTAssertTrue(DiagnosticsStore.save(id: manualId, json: try XCTUnwrap(String(data: encoder.encode(manualReport), encoding: .utf8))))
+        XCTAssertTrue(DiagnosticsStore.saveUnacknowledgedCrashId(crashId))
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        store.refreshDiagnosticsState()
+        await store.waitForDiagnosticsRefresh()
+
+        XCTAssertTrue(store.diagnosticsPendingReports.contains(where: { $0.id == crashId }))
+        XCTAssertTrue(store.diagnosticsPendingReports.contains(where: { $0.id == manualId }))
+        XCTAssertEqual(
+            store.diagnosticsPendingCount,
+            store.diagnosticsPendingReports.count + DiagnosticsReporter.shared.fallbackPendingCount
+        )
+        XCTAssertEqual(
+            store.diagnosticsCrashCount,
+            store.diagnosticsPendingReports.filter { $0.kind == .crash }.count
+        )
+        XCTAssertEqual(store.diagnosticsPendingCrashPrompt?.id, crashId)
+        XCTAssertEqual(store.diagnosticsLastFlush, DiagnosticsReporter.shared.lastFlushDescription)
+    }
+
+    @MainActor
+    func testDiagnosticsRefreshCoalescingAndGenerationGuard() async throws {
+        let suiteName = "DiagnosticsCoalescing.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let savedCrashId = DiagnosticsStore.loadUnacknowledgedCrashId()
+        let savedReviewed = UserDefaults.standard.stringArray(forKey: AutoBugReporter.reviewedReportIdsKey)
+        let savedSent = UserDefaults.standard.stringArray(forKey: AutoBugReporter.sentReportIdsKey)
+
+        let crashId = "coalesce-\(UUID().uuidString)-crash"
+        let encoder = JSONEncoder()
+
+        defer {
+            _ = DiagnosticsStore.delete(id: crashId)
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(savedCrashId)
+            UserDefaults.standard.set(savedReviewed, forKey: AutoBugReporter.reviewedReportIdsKey)
+            UserDefaults.standard.set(savedSent, forKey: AutoBugReporter.sentReportIdsKey)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let crashReport = BugReport(
+            id: crashId,
+            epochMs: 1_700_000_030_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "Coalesced crash",
+            detail: "Trace",
+            logTail: [],
+            context: [:]
+        )
+        XCTAssertTrue(DiagnosticsStore.save(id: crashId, json: try XCTUnwrap(String(data: encoder.encode(crashReport), encoding: .utf8))))
+        XCTAssertTrue(DiagnosticsStore.saveUnacknowledgedCrashId(crashId))
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        for _ in 0 ..< 5 {
+            store.refreshDiagnosticsState()
+        }
+        await store.waitForDiagnosticsRefresh()
+
+        XCTAssertEqual(store.diagnosticsRefreshScanCount, 1)
+        XCTAssertEqual(store.diagnosticsPendingCrashPrompt?.id, crashId)
+
+        // Start a refresh and immediately dismiss before the refresh publishes:
+        // the generation guard must prevent the stale snapshot from resurrecting the prompt.
+        store.refreshDiagnosticsState()
+        store.dismissCrashPrompt(reportId: crashId)
+        XCTAssertNil(store.diagnosticsPendingCrashPrompt)
+        await store.waitForDiagnosticsRefresh()
+        await AutoBugReporter.shared.flushBackgroundIO()
+
+        XCTAssertNil(store.diagnosticsPendingCrashPrompt)
+        XCTAssertTrue(AutoBugReporter.shared.isReportReviewed(crashId))
+    }
+
+    @MainActor
+    func testNonBlockingDismissalReopenAndBackgroundSerialization() async throws {
+        let suiteName = "DiagnosticsDismissSerialize.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let savedCrashId = DiagnosticsStore.loadUnacknowledgedCrashId()
+        let savedReviewed = UserDefaults.standard.stringArray(forKey: AutoBugReporter.reviewedReportIdsKey)
+        let savedSent = UserDefaults.standard.stringArray(forKey: AutoBugReporter.sentReportIdsKey)
+
+        let crashId = "serialize-\(UUID().uuidString)-crash"
+        let encoder = JSONEncoder()
+
+        defer {
+            _ = DiagnosticsStore.delete(id: crashId)
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(savedCrashId)
+            UserDefaults.standard.set(savedReviewed, forKey: AutoBugReporter.reviewedReportIdsKey)
+            UserDefaults.standard.set(savedSent, forKey: AutoBugReporter.sentReportIdsKey)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let crashReport = BugReport(
+            id: crashId,
+            epochMs: 1_700_000_040_000,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "Serialization crash",
+            detail: "Trace",
+            logTail: [],
+            context: [:]
+        )
+        XCTAssertTrue(DiagnosticsStore.save(id: crashId, json: try XCTUnwrap(String(data: encoder.encode(crashReport), encoding: .utf8))))
+        XCTAssertTrue(DiagnosticsStore.saveUnacknowledgedCrashId(crashId))
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        store.refreshDiagnosticsState()
+        await store.waitForDiagnosticsRefresh()
+        XCTAssertEqual(store.diagnosticsPendingCrashPrompt?.id, crashId)
+
+        // Dismissal updates in-memory state immediately without blocking MainActor.
+        store.dismissCrashPrompt(reportId: crashId)
+        XCTAssertNil(store.diagnosticsPendingCrashPrompt)
+        XCTAssertNil(AutoBugReporter.shared.pendingCrashPrompt)
+        XCTAssertTrue(AutoBugReporter.shared.isReportReviewed(crashId))
+
+        // Rapid dismiss/reopen sequence serializes cleanly on the background I/O queue.
+        store.reopenCrashPrompt(reportId: crashId)
+        store.dismissCrashPrompt(reportId: crashId)
+        store.reopenCrashPrompt(reportId: crashId)
+        XCTAssertEqual(store.diagnosticsPendingCrashPrompt?.id, crashId)
+
+        await AutoBugReporter.shared.flushBackgroundIO()
+        await store.waitForDiagnosticsRefresh()
+
+        XCTAssertEqual(store.diagnosticsPendingCrashPrompt?.id, crashId)
+        XCTAssertEqual(DiagnosticsStore.loadUnacknowledgedCrashId(), crashId)
+
+        store.dismissCrashPrompt(reportId: crashId)
+        await AutoBugReporter.shared.flushBackgroundIO()
+        await store.waitForDiagnosticsRefresh()
+
+        XCTAssertNil(store.diagnosticsPendingCrashPrompt)
+        XCTAssertNil(DiagnosticsStore.loadUnacknowledgedCrashId())
+    }
+
+    func testSynchronousCrashCaptureDurabilityAndInitSkipsScan() throws {
+        let savedAutoSend = DiagnosticsSettings.autoSend
+        let savedAutoCapture = AutoBugReporter.autoCaptureEnabled
+        let savedCrashId = DiagnosticsStore.loadUnacknowledgedCrashId()
+        DiagnosticsSettings.autoSend = false
+        AutoBugReporter.autoCaptureEnabled = true
+
+        var capturedId: String?
+        defer {
+            if let capturedId {
+                _ = DiagnosticsStore.delete(id: capturedId)
+            }
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(savedCrashId)
+            DiagnosticsSettings.autoSend = savedAutoSend
+            AutoBugReporter.autoCaptureEnabled = savedAutoCapture
+        }
+
+        // Constructing AutoBugReporter must not perform a synchronous launch scan.
+        let reporter = AutoBugReporter(reporter: .shared)
+        XCTAssertNil(reporter.pendingCrashPrompt)
+
+        // Dying-process crash capture remains synchronous and durable on disk.
+        let id = try XCTUnwrap(
+            reporter.captureEvent(
+                kind: .crash,
+                title: "Synchronous durability crash \(UUID().uuidString)",
+                message: "Fatal signal test"
+            )
+        )
+        capturedId = id
+
+        XCTAssertNotNil(DiagnosticsStore.load(id: id))
+        XCTAssertEqual(DiagnosticsStore.loadUnacknowledgedCrashId(), id)
+        XCTAssertEqual(reporter.pendingCrashPrompt?.id, id)
+    }
+
+    @MainActor
+    func testBenchmarkAsyncDiagnosticsRefreshMainActorLatencyWith50Reports() async throws {
+        let suiteName = "DiagnosticsBench.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let savedCrashId = DiagnosticsStore.loadUnacknowledgedCrashId()
+        let prefix = "bench-async-\(UUID().uuidString)"
+        var savedIds: [String] = []
+
+        defer {
+            for id in savedIds {
+                _ = DiagnosticsStore.delete(id: id)
+            }
+            _ = DiagnosticsStore.saveUnacknowledgedCrashId(savedCrashId)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let encoder = JSONEncoder()
+        let sampleDetail = (0 ..< 40).map { "frame #\($0) at Linkpoint.Renderer.draw() + 0x100" }.joined(separator: "\n")
+        for i in 0 ..< 50 {
+            let id = "\(prefix)-\(String(format: "%02d", i))"
+            let report = BugReport(
+                id: id,
+                epochMs: 1_700_000_000_000 + Int64(i * 1000),
+                platform: "ios",
+                appVersion: "2.0.0",
+                kind: i == 0 ? .crash : .error,
+                title: "Async benchmark report #\(i)",
+                detail: sampleDetail,
+                logTail: ["I/bench: line 1", "I/bench: line 2"],
+                context: ["grid": "agni"]
+            )
+            let data = try encoder.encode(report)
+            let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+            XCTAssertTrue(DiagnosticsStore.save(id: id, json: json))
+            savedIds.append(id)
+        }
+
+        let iterations = 5
+        let syncStart = ProcessInfo.processInfo.systemUptime
+        for _ in 0 ..< iterations {
+            _ = DiagnosticsReporter.shared.pendingReports()
+            _ = DiagnosticsReporter.shared.pendingCount
+            AutoBugReporter.shared.refreshPendingCrashPrompt()
+        }
+        let syncMainActorElapsed = ProcessInfo.processInfo.systemUptime - syncStart
+
+        let store = SessionLifecycleStore(defaults: defaults)
+        let asyncStart = ProcessInfo.processInfo.systemUptime
+        for _ in 0 ..< iterations {
+            store.refreshDiagnosticsState()
+        }
+        let asyncMainActorElapsed = ProcessInfo.processInfo.systemUptime - asyncStart
+
+        await store.waitForDiagnosticsRefresh()
+        await AutoBugReporter.shared.flushBackgroundIO()
+
+        XCTAssertGreaterThanOrEqual(store.diagnosticsPendingReports.count, 50)
+        XCTAssertEqual(
+            store.diagnosticsPendingCount,
+            store.diagnosticsPendingReports.count + DiagnosticsReporter.shared.fallbackPendingCount
+        )
+        XCTAssertLessThan(asyncMainActorElapsed, syncMainActorElapsed)
+    }
 }

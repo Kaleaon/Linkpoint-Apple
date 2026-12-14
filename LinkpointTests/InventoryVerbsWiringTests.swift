@@ -1,0 +1,419 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+/// Unit tests covering `CommerceInventoryStore` callback wiring, Quick Unpacker
+/// state transitions & unconfirmed-box safety, notecard create/save & error
+/// handling, and give-to-resident policy enforcement & no-copy local removal.
+@MainActor
+final class InventoryVerbsWiringTests: XCTestCase {
+    private let selfAgentId = UUID()
+    private let recipientId = UUID()
+    private let rootFolderId = UUID()
+    private let trashFolderId = UUID()
+    private let notecardsFolderId = UUID()
+
+    private func makeFastUnpackTiming() -> UnpackTimingConfig {
+        UnpackTimingConfig(
+            rezPollIntervalMs: 5,
+            rezTimeoutMs: 40,
+            taskInventoryPollIntervalMs: 5,
+            taskInventoryTimeoutMs: 40,
+            copySpacingMs: 1,
+            verifyPollMs: 5,
+            verifyDeadlineMs: 30
+        )
+    }
+
+    private func makeBoundStore(itemsByFolder: [UUID: [InventoryItemInfo]] = [:]) -> CommerceInventoryStore {
+        let store = CommerceInventoryStore()
+        store.unpackTiming = makeFastUnpackTiming()
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: selfAgentId)
+        let folders: [UUID: InventoryFolderInfo] = [
+            rootFolderId: InventoryFolderInfo(id: rootFolderId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            trashFolderId: InventoryFolderInfo(id: trashFolderId, parentId: rootFolderId, name: "Trash", typeDefault: 14, version: 1),
+            notecardsFolderId: InventoryFolderInfo(id: notecardsFolderId, parentId: rootFolderId, name: "Notecards", typeDefault: 7, version: 1),
+        ]
+        store.applyInventorySnapshot(InventorySnapshot(
+            rootId: rootFolderId,
+            folders: folders,
+            items: itemsByFolder,
+            loaded: Set(folders.keys)
+        ))
+        return store
+    }
+
+    private func waitUntil(timeoutMs: Int = 1_500, condition: @escaping @MainActor () -> Bool) async {
+        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1_000.0)
+        while Date() < deadline {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    // MARK: - Callback wiring & capability flag
+
+    func testSupportsGiveInventoryItemTracksCallbackWiring() {
+        let store = CommerceInventoryStore()
+        XCTAssertFalse(store.supportsGiveInventoryItem)
+
+        store.onGiveInventoryItem = { _, _ in true }
+        XCTAssertTrue(store.supportsGiveInventoryItem)
+
+        store.onGiveInventoryItem = nil
+        XCTAssertFalse(store.supportsGiveInventoryItem)
+    }
+
+    // MARK: - Quick Unpacker
+
+    func testUnpackBoxHappyPathCopiesVerifiesAndDeletesTemporaryBox() async {
+        let boxItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Spring Outfit Box",
+            assetType: 6,
+            description: "Boxed outfit",
+            assetId: UUID()
+        )
+        let store = makeBoundStore(itemsByFolder: [rootFolderId: [boxItem]])
+        let destFolderId = UUID()
+        let taskItemA = TaskInventoryEntry(id: UUID(), name: "Shirt", assetType: 5, canCopy: true, isScript: false)
+        let taskItemB = TaskInventoryEntry(id: UUID(), name: "Pants", assetType: 5, canCopy: true, isScript: false)
+        let scriptItem = TaskInventoryEntry(id: UUID(), name: "Hovertext", assetType: 10, canCopy: true, isScript: true)
+
+        var rezzed = false
+        var requestedTaskInvLocalId: Int64?
+        var copiedTaskItemIds: [UUID] = []
+        var deletedLocalIds: [Int64] = []
+
+        store.onRezInventoryItem = { itemId, _, completion in
+            XCTAssertEqual(itemId, boxItem.id)
+            rezzed = true
+            completion(nil)
+        }
+        store.onRezzedObjectCandidates = {
+            var list = [RezzedObjectCandidate(localId: 100, parentId: 0, isAvatar: false, name: "Floor")]
+            if rezzed {
+                list.append(RezzedObjectCandidate(localId: 901, parentId: 0, isAvatar: false, name: "Spring Outfit Box"))
+            }
+            return list
+        }
+        store.onRequestTaskInventory = { localId in
+            requestedTaskInvLocalId = localId
+            return true
+        }
+        store.onTaskInventoryItems = { localId in
+            localId == 901 ? [taskItemA, taskItemB, scriptItem] : nil
+        }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in
+            completion(destFolderId, nil)
+        }
+        store.onCopyTaskInventoryToFolder = { localId, itemId, folderId in
+            XCTAssertEqual(localId, 901)
+            XCTAssertEqual(folderId, destFolderId)
+            copiedTaskItemIds.append(itemId)
+            // Simulate simulator BulkUpdateInventory delivery into destFolderId.
+            let deliveredItem = InventoryItemInfo(
+                id: UUID(),
+                parentId: destFolderId,
+                name: itemId == taskItemA.id ? "Shirt" : "Pants",
+                assetType: 5,
+                description: "",
+                assetId: UUID()
+            )
+            var nextItems = store.inventorySnapshot.items
+            nextItems[destFolderId, default: []].append(deliveredItem)
+            store.applyInventorySnapshot(InventorySnapshot(
+                rootId: store.inventorySnapshot.rootId,
+                folders: store.inventorySnapshot.folders,
+                items: nextItems,
+                loaded: store.inventorySnapshot.loaded
+            ))
+            return true
+        }
+        store.onDeleteObject = { localId, force in
+            XCTAssertFalse(force)
+            deletedLocalIds.append(localId)
+            return true
+        }
+
+        store.unpackBoxItem(item: boxItem)
+        await waitUntil {
+            if case .done = store.unpackProgress { return true }
+            return false
+        }
+
+        XCTAssertEqual(requestedTaskInvLocalId, 901)
+        XCTAssertEqual(copiedTaskItemIds, [taskItemA.id, taskItemB.id])
+        XCTAssertEqual(deletedLocalIds, [901])
+        XCTAssertEqual(
+            store.unpackProgress,
+            .done(
+                itemName: "Spring Outfit Box",
+                summary: SafeUnpackPolicy.verifiedSummary(confirmed: 2, copied: 2, boxName: "Spring Outfit Box")
+            )
+        )
+    }
+
+    func testUnpackBoxUnconfirmedNeverDeletesBoxUntilManualDeleteUnpackedBox() async {
+        let boxItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "No-Copy Gacha Box",
+            assetType: 6,
+            description: "",
+            assetId: UUID()
+        )
+        let store = makeBoundStore(itemsByFolder: [rootFolderId: [boxItem]])
+        let destFolderId = UUID()
+        let prize = TaskInventoryEntry(id: UUID(), name: "Rare Prize", assetType: 6, canCopy: false, isScript: false)
+
+        var rezzed = false
+        var deletedLocalIds: [Int64] = []
+
+        store.onRezInventoryItem = { _, _, completion in
+            rezzed = true
+            completion(nil)
+        }
+        store.onRezzedObjectCandidates = {
+            rezzed ? [RezzedObjectCandidate(localId: 777, parentId: 0, isAvatar: false, name: "No-Copy Gacha Box")] : []
+        }
+        store.onRequestTaskInventory = { _ in true }
+        store.onTaskInventoryItems = { _ in [prize] }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in completion(destFolderId, nil) }
+        store.onCopyTaskInventoryToFolder = { _, _, _ in true }
+        store.onDeleteObject = { localId, _ in
+            deletedLocalIds.append(localId)
+            return true
+        }
+
+        store.unpackBoxItem(item: boxItem)
+        await waitUntil {
+            if case .unconfirmed = store.unpackProgress { return true }
+            return false
+        }
+
+        // Guardrail 1: box must NEVER be deleted before copy confirmation.
+        XCTAssertTrue(deletedLocalIds.isEmpty)
+        XCTAssertEqual(
+            store.unpackProgress,
+            .unconfirmed(
+                itemName: "No-Copy Gacha Box",
+                reason: SafeUnpackPolicy.unconfirmedReason(boxName: "No-Copy Gacha Box"),
+                boxLocalId: 777
+            )
+        )
+
+        // Manual cleanup invokes deleteObject and returns to .idle.
+        store.deleteUnpackedBox(localId: 777)
+        XCTAssertEqual(deletedLocalIds, [777])
+        XCTAssertEqual(store.unpackProgress, .idle)
+    }
+
+    func testUnpackBoxLifecycleCancellationSurfacesCleanError() async {
+        let boxItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Slow Box",
+            assetType: 6,
+            description: "",
+            assetId: UUID()
+        )
+        let store = makeBoundStore(itemsByFolder: [rootFolderId: [boxItem]])
+        store.unpackTiming.rezTimeoutMs = 5_000
+        store.onRezInventoryItem = { _, _, completion in completion(nil) }
+        store.onRezzedObjectCandidates = { [] }
+        store.onRequestTaskInventory = { _ in true }
+        store.onTaskInventoryItems = { _ in nil }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in completion(UUID(), nil) }
+        store.onCopyTaskInventoryToFolder = { _, _, _ in true }
+        store.onDeleteObject = { _, _ in true }
+
+        store.unpackBoxItem(item: boxItem)
+        await waitUntil {
+            if case .working = store.unpackProgress { return true }
+            return false
+        }
+
+        store.cancelInFlightInventoryOperationsForLifecycleBoundary(reason: "Cancelled in background.")
+        XCTAssertEqual(
+            store.unpackProgress,
+            .error(itemName: "Slow Box", reason: "Cancelled in background.")
+        )
+    }
+
+    // MARK: - Notecard create & save
+
+    func testCreateNotecardCleansTitleAndInsertsIntoSnapshot() async throws {
+        let store = makeBoundStore()
+        let newItemId = UUID()
+        let newAssetId = UUID()
+        var receivedName: String?
+        var receivedBody: String?
+
+        store.onCreateNotecard = { folderId, name, body in
+            XCTAssertEqual(folderId, self.notecardsFolderId)
+            receivedName = name
+            receivedBody = body
+            return InventoryItemInfo(
+                id: newItemId,
+                parentId: folderId,
+                name: name,
+                assetType: 7,
+                description: "",
+                assetId: newAssetId,
+                invType: 7
+            )
+        }
+
+        try await store.createNotecard(folderId: notecardsFolderId, name: "   ", body: "Hello\r\nWorld")
+        XCTAssertEqual(receivedName, "New Note")
+        XCTAssertEqual(receivedBody, "Hello\r\nWorld")
+        let stored = store.inventorySnapshot.items[notecardsFolderId]?.first(where: { $0.id == newItemId })
+        XCTAssertEqual(stored?.assetId, newAssetId)
+    }
+
+    func testSaveNotecardTextUpdatesAssetIdAndPropagatesErrors() async throws {
+        let noteId = UUID()
+        let oldAssetId = UUID()
+        let updatedAssetId = UUID()
+        let note = InventoryItemInfo(
+            id: noteId,
+            parentId: notecardsFolderId,
+            name: "Field Notes",
+            assetType: 7,
+            description: "",
+            assetId: oldAssetId,
+            invType: 7
+        )
+        let store = makeBoundStore(itemsByFolder: [notecardsFolderId: [note]])
+
+        store.onSaveNotecardText = { itemId, body in
+            XCTAssertEqual(itemId, noteId)
+            XCTAssertEqual(body, "Updated body")
+            return updatedAssetId
+        }
+
+        try await store.saveNotecardText(item: note, body: "Updated body")
+        let refreshed = store.inventorySnapshot.items[notecardsFolderId]?.first(where: { $0.id == noteId })
+        XCTAssertEqual(refreshed?.assetId, updatedAssetId)
+
+        // Error propagation when handler throws.
+        store.onSaveNotecardText = { _, _ in throw InventoryBridgeError.notecardFetchFailed(500) }
+        do {
+            try await store.saveNotecardText(item: note, body: "Failing save")
+            XCTFail("Expected notecard save error to propagate")
+        } catch let error as InventoryBridgeError {
+            if case .notecardFetchFailed(500) = error {
+                // Expected.
+            } else {
+                XCTFail("Unexpected InventoryBridgeError: \(error)")
+            }
+        }
+    }
+
+    // MARK: - Give to Resident
+
+    func testGiveInventoryItemEnforcesPolicyBeforeSend() async {
+        let noTransferItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "No-Transfer Hat",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryStreaming.permCopy
+        )
+        let trashedItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: trashFolderId,
+            name: "Trashed Gift",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryStreaming.permTransfer | InventoryStreaming.permCopy
+        )
+        let linkItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Link",
+            assetType: 24,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryStreaming.permTransfer | InventoryStreaming.permCopy
+        )
+        let store = makeBoundStore(itemsByFolder: [
+            rootFolderId: [noTransferItem, linkItem],
+            trashFolderId: [trashedItem],
+        ])
+        var sendCalls = 0
+        store.onGiveInventoryItem = { _, _ in
+            sendCalls += 1
+            return true
+        }
+
+        for (item, target, expectedReason) in [
+            (noTransferItem, recipientId, InventoryGiveDenyReason.noTransferPermission),
+            (trashedItem, recipientId, InventoryGiveDenyReason.inTrash),
+            (linkItem, recipientId, InventoryGiveDenyReason.isLink),
+            (trashedItem, selfAgentId, InventoryGiveDenyReason.selfRecipient),
+            (trashedItem, InventoryStreaming.nullUuid, InventoryGiveDenyReason.invalidRecipient),
+        ] {
+            do {
+                try await store.giveInventoryItem(item: item, recipientId: target)
+                XCTFail("Expected denial \(expectedReason)")
+            } catch let error as InventoryGiveError {
+                XCTAssertEqual(error, .denied(expectedReason))
+            } catch {
+                XCTFail("Unexpected error: \(error)")
+            }
+        }
+        XCTAssertEqual(sendCalls, 0)
+    }
+
+    func testGiveInventoryItemRemovesNoCopyLocalItemOnlyAfterConfirmedSend() async throws {
+        let copyableItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Copyable Landmark",
+            assetType: 3,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryStreaming.permCopy | InventoryStreaming.permTransfer
+        )
+        let noCopyItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Unique Trophy",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryStreaming.permTransfer
+        )
+        let store = makeBoundStore(itemsByFolder: [rootFolderId: [copyableItem, noCopyItem]])
+
+        // 1. Copyable item: sent and local copy stays in inventory.
+        store.onGiveInventoryItem = { _, _ in true }
+        try await store.giveInventoryItem(item: copyableItem, recipientId: recipientId)
+        XCTAssertTrue(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == copyableItem.id }) == true)
+
+        // 2. No-copy item when send returns false: local copy MUST NOT be removed.
+        store.onGiveInventoryItem = { _, _ in false }
+        do {
+            try await store.giveInventoryItem(item: noCopyItem, recipientId: recipientId)
+            XCTFail("Expected sendFailed error")
+        } catch let error as InventoryGiveError {
+            XCTAssertEqual(error, .sendFailed)
+        }
+        XCTAssertTrue(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == noCopyItem.id }) == true)
+
+        // 3. No-copy item when send succeeds: local copy IS removed after confirmation.
+        store.onGiveInventoryItem = { _, _ in true }
+        try await store.giveInventoryItem(item: noCopyItem, recipientId: recipientId)
+        XCTAssertFalse(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == noCopyItem.id }) == true)
+    }
+}

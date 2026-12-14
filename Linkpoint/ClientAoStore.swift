@@ -124,10 +124,15 @@ enum ClientAoFile {
             for: .applicationSupportDirectory, in: .userDomainMask
         ).first
         guard let base else { return nil }
-        return base
+        let baseDir = base
             .appendingPathComponent("Linkpoint", isDirectory: true)
             .appendingPathComponent(folderName, isDirectory: true)
+        let candidate = baseDir
             .appendingPathComponent(sanitizeAccount(account), isDirectory: true)
+        guard AccountFileStore.isContained(candidate, within: baseDir) else {
+            return nil
+        }
+        return candidate
     }
 
     /// Legacy uppercase profile file URL (`Linkpoint/ClientAo/<sanitizedAccount>/ao_profile.txt`).
@@ -141,8 +146,9 @@ enum ClientAoFile {
     }
 
     /// The shared sanitizer via `AccountFileStore`: letters / digits /
-    /// `-_.` survive, anything else becomes `_`. This is what stops an
-    /// account name like `../../x` from escaping the account directory.
+    /// `-_.` survive, anything else becomes `_`, and dot-only or empty
+    /// values fall back to `"default"`. This stops an account name like
+    /// `..` or `../../x` from escaping the account directory.
     static func sanitizeAccount(_ raw: String) -> String {
         AccountFileStore.sanitize(raw, policy: .preserveUnderscoreRuns)
     }

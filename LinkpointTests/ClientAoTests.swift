@@ -426,6 +426,57 @@ final class ClientAoTests: XCTestCase {
         )
     }
 
+    func testClientAoFileRejectsDotOnlyAccountsAndEnforcesContainment() throws {
+        XCTAssertEqual(ClientAoFile.sanitizeAccount(".."), "default")
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("."), "default")
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("..."), "default")
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("first.last"), "first.last")
+        XCTAssertEqual(ClientAoFile.sanitizeAccount("grid.osgrid.org"), "grid.osgrid.org")
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClientAoContainmentTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let canonicalBase = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent(ClientAoFile.category, isDirectory: true)
+            .standardizedFileURL.path
+        let legacyBase = tempRoot
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+            .appendingPathComponent(ClientAoFile.folderName, isDirectory: true)
+            .standardizedFileURL.path
+
+        for dotOnly in ["..", ".", "..."] {
+            let canonicalDir = try XCTUnwrap(
+                ClientAoFile.directory(for: dotOnly, rootDirectory: tempRoot)
+            )
+            XCTAssertTrue(canonicalDir.standardizedFileURL.path.hasPrefix(canonicalBase + "/"))
+            XCTAssertEqual(canonicalDir.lastPathComponent, "default")
+
+            let legacyDir = try XCTUnwrap(
+                ClientAoFile.legacyDirectory(for: dotOnly, rootDirectory: tempRoot)
+            )
+            XCTAssertTrue(legacyDir.standardizedFileURL.path.hasPrefix(legacyBase + "/"))
+            XCTAssertEqual(legacyDir.lastPathComponent, "default")
+        }
+
+        // Default Application Support resolution also stays strictly inside the category folder.
+        if let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first {
+            let appCanonicalBase = support
+                .appendingPathComponent("linkpoint", isDirectory: true)
+                .appendingPathComponent(ClientAoFile.category, isDirectory: true)
+                .standardizedFileURL.path
+            for dotOnly in ["..", "."] {
+                let dir = try XCTUnwrap(ClientAoFile.directory(for: dotOnly))
+                XCTAssertTrue(dir.standardizedFileURL.path.hasPrefix(appCanonicalBase + "/"))
+                XCTAssertEqual(dir.lastPathComponent, "default")
+            }
+        }
+    }
+
     @MainActor
     func testStoreLegacyUppercaseFallbackAndMigrationOnSave() throws {
         let tempRoot = FileManager.default.temporaryDirectory
