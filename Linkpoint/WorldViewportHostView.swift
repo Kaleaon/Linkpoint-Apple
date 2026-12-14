@@ -276,7 +276,9 @@
             cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
             cockpit.poserAvailable = true
             cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
-            cockpit.rlvaRestrictionCount = commerceStore.rlvaRestrictions.byObject.values.reduce(0) { $0 + $1.count }
+            cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
+                .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
+                .totalRestrictionCount
             cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
             focusController?.overlayOpen = isBlockingOverlayOpen
         }
@@ -377,6 +379,7 @@
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(CameraDirectorStore.self) private var cameraDirectorStore
         @EnvironmentObject private var clientAoStore: ClientAoStore
         @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
         @Environment(\.scenePhase) private var scenePhase
@@ -386,14 +389,14 @@
         @StateObject private var controller = WorldViewportHostController()
         @State private var showingGesturesSheet = false
         @State private var showingCameraSheet = false
+        @State private var showingRlvaAuditSheet = false
         @State private var showingDiagnosticsSheet = false
+        @State private var inspectedObject: TextModeObject?
+        @State private var paymentTarget: PaymentTarget?
         @State private var showingGraphicsSettingsSheet = false
         @State private var showingAreaSearchSheet = false
-        @State private var showingRlvaAuditSheet = false
         @State private var showingPoserSheet = false
         @State private var buildStudioTarget: BuildStudioTarget?
-        @State private var inspectedPickObject: TextModeObject?
-        @State private var pickPaymentTarget: PaymentTarget?
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
@@ -499,6 +502,12 @@
                 syncHostFromStores()
                 syncEepConnectionState()
             }
+            .onChange(of: cameraDirectorStore.cameraState?.mode) { _, nextMode in
+                guard let nextMode else { return }
+                let rigMode = WorldViewportActionCoordinator.cameraRigMode(from: nextMode)
+                controller.engine?.setCameraMode(rigMode)
+                controller.cockpit.cameraModeLabel = rigMode.label
+            }
             .onChange(of: controller.cockpit.activeTool) { _, nextTool in
                 if nextTool != .none {
                     controller.selectedPick = nil
@@ -523,8 +532,17 @@
             .sheet(isPresented: $showingCameraSheet) {
                 CameraView()
             }
+            .sheet(isPresented: $showingRlvaAuditSheet) {
+                RlvaAuditSheetView()
+            }
             .sheet(isPresented: $showingDiagnosticsSheet) {
                 DiagnosticsSummaryView(regionName: activeRegionName)
+            }
+            .sheet(item: $inspectedObject) { object in
+                ObjectInteractionSheetView(object: object)
+            }
+            .sheet(item: $paymentTarget) { target in
+                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
             .sheet(isPresented: $showingGraphicsSettingsSheet) {
                 GraphicsSettingsView()
@@ -533,21 +551,12 @@
                 DockedAreaSearchPanelHost(onClose: { showingAreaSearchSheet = false })
                     .linkpointScreenSurface()
             }
-            .sheet(isPresented: $showingRlvaAuditSheet) {
-                RlvaAuditSheetView()
-            }
             .sheet(isPresented: $showingPoserSheet) {
                 DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                     .linkpointScreenSurface()
             }
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
-            }
-            .sheet(item: $inspectedPickObject) { object in
-                ObjectInteractionSheetView(object: object)
-            }
-            .sheet(item: $pickPaymentTarget) { target in
-                LindenPaymentView(target: target, onDismiss: { pickPaymentTarget = nil })
             }
             .sheet(isPresented: $showingSnapshotPreviewSheet) {
                 SnapshotPreviewSheetView(
@@ -717,6 +726,8 @@
                                 onOpenVoiceControls: onOpenVoiceControls,
                                 onStandUp: {
                                     commerceInventoryStore.standUp()
+                                    renderingSettingsStore.movementLocomotion.isSeated = false
+                                    controller.cockpit.isSeated = false
                                 }
                             )
                         } else {
@@ -758,10 +769,10 @@
                                 supportedItems: WorldToolsMenu.hostSupportedItems,
                                 onSelectToolItem: handleToolsMenuItem,
                                 onCycleCameraMode: {
-                                    controller.engine?.cycleCameraMode()
-                                    if let label = controller.engine?.cameraState.mode.label {
-                                        controller.cockpit.cameraModeLabel = label
-                                    }
+                                    let currentRigMode = controller.engine?.cameraState.mode ?? .follow
+                                    let result = cameraDirectorStore.cycleCameraMode(from: currentRigMode)
+                                    controller.engine?.setCameraMode(result.rigMode)
+                                    controller.cockpit.cameraModeLabel = result.hudLabel
                                 },
                                 onToggleQuickTouch: {
                                     controller.cockpit.quickTouchEnabled.toggle()
@@ -930,33 +941,32 @@
 
         private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
             controller.cockpit.closeTool()
-            switch item {
-            case .photo:
+            let context = WorldToolHostContext(
+                zenMode: controller.cockpit.zenMode,
+                pickPresent: controller.selectedPick != nil,
+                snapshotPreview: showingSnapshotPreviewSheet,
+                splitCockpitDocked: false,
+                chatBarVisible: isChatBarVisible
+            )
+            let resolution = WorldViewportActionCoordinator.resolveToolsMenuAction(
+                item: item,
+                selectedPick: controller.selectedPick,
+                canOpenEepEditor: controller.cockpit.canOpenEepEditor,
+                context: context
+            )
+            switch resolution.action {
+            case .presentSnapshotPreview:
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
                         hideHud: hideHudBeforeSnapshotCapture
                     )
                     showingSnapshotPreviewSheet = true
                 }
-            case .eepEditor:
-                if controller.cockpit.canOpenEepEditor {
-                    controller.cockpit.activeTool = .eepEditor
-                }
-            case .gestures:
+            case .openDockedEepEditor:
+                controller.cockpit.activeTool = .eepEditor
+            case .presentGesturesSheet:
                 showingGesturesSheet = true
-            case .camera:
-                showingCameraSheet = true
-            case .inspect3D:
-                showingDiagnosticsSheet = true
-            case .buildStudio:
-                if let pick = controller.selectedPick, pick.localId > 0 {
-                    buildStudioTarget = BuildStudioTarget(
-                        localId: pick.localId,
-                        label: pick.label,
-                        initialFaceIndex: pick.face
-                    )
-                }
-            case .search:
+            case .presentSearchSheet:
                 if let onOpenAreaSearch {
                     onOpenAreaSearch()
                 } else if let openWorldAreaSearch {
@@ -964,12 +974,26 @@
                 } else {
                     showingAreaSearchSheet = true
                 }
-            case .quickTouch:
+            case .presentCameraSheet:
+                showingCameraSheet = true
+            case .toggleQuickTouch:
                 controller.cockpit.quickTouchEnabled.toggle()
-            case .rlva:
+            case .presentRlvaAuditSheet:
                 showingRlvaAuditSheet = true
-            case .poser:
+            case .presentDiagnosticsSheet:
+                showingDiagnosticsSheet = true
+            case .presentBuildStudio(let localId, let label, let initialFaceIndex):
+                if localId > 0 {
+                    buildStudioTarget = BuildStudioTarget(
+                        localId: localId,
+                        label: label,
+                        initialFaceIndex: initialFaceIndex
+                    )
+                }
+            case .presentPoserSheet:
                 showingPoserSheet = true
+            case .suspended, .unavailable:
+                break
             }
         }
 
@@ -1050,6 +1074,13 @@
                 pick: pick,
                 nearbyObjects: commerceInventoryStore.nearbyObjects()
             )
+            let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
+                ?? resolved.paymentTarget
+            let resolvedInspectObject = pick.fullId != nil
+                ? WorldViewportActionCoordinator.inspectObject(for: pick)
+                : resolved.object
+            let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
+
             return VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -1075,59 +1106,94 @@
                     .accessibilityIdentifier("world_pick_close_button")
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        if resolved.showTouch {
-                            Button("Touch") {
-                                commerceInventoryStore.touchObject(
-                                    localId: pick.localId,
-                                    face: pick.face,
-                                    uv: (pick.uv.x, pick.uv.y),
-                                    st: (pick.st.x, pick.st.y)
-                                )
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .frame(minHeight: 48)
-                            .accessibilityIdentifier("world_pick_touch_button")
-                        }
-
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    if resolved.showTouch {
                         Button {
-                            inspectedPickObject = resolved.object
+                            commerceInventoryStore.touchObject(
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
+                            )
                         } label: {
-                            Label("Inspect", systemImage: "info.circle")
-                                .frame(minHeight: 48)
+                            Label("Touch", systemImage: "hand.tap.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel("Touch \(pick.label)")
+                        .accessibilityIdentifier("world_pick_touch_button")
+                    }
+
+                    Button {
+                        let accepted = commerceInventoryStore.sitOnObject(
+                            objectId: pick.fullId,
+                            localId: pick.localId
+                        )
+                        if accepted {
+                            renderingSettingsStore.movementLocomotion.isSeated = true
+                            controller.cockpit.isSeated = true
+                            controller.dismissPick()
+                        }
+                    } label: {
+                        Label("Sit", systemImage: "figure.seated.side")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canSit)
+                    .accessibilityLabel("Sit on \(pick.label)")
+                    .accessibilityHint(
+                        canSit
+                            ? "Sits your avatar on the selected object."
+                            : "Sitting is only available on in-world objects."
+                    )
+                    .accessibilityIdentifier("world_pick_sit_button")
+
+                    Button {
+                        if let resolvedPayTarget {
+                            paymentTarget = resolvedPayTarget
+                        }
+                    } label: {
+                        Label("Pay", systemImage: "dollarsign.circle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(resolvedPayTarget == nil)
+                    .accessibilityLabel(resolved.isAvatar ? "Pay resident \(pick.label)" : "Pay object \(pick.label)")
+                    .accessibilityHint(
+                        resolvedPayTarget == nil
+                            ? "Payment is unavailable because this object has no UUID yet."
+                            : "Opens the two-step Linden Dollar payment sheet."
+                    )
+                    .accessibilityIdentifier("world_pick_pay_button")
+
+                    Button {
+                        inspectedObject = resolvedInspectObject
+                    } label: {
+                        Label("Inspect", systemImage: "info.circle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Inspect \(pick.label)")
+                    .accessibilityIdentifier("world_pick_inspect_button")
+
+                    if resolved.showBuild {
+                        Button {
+                            buildStudioTarget = BuildStudioTarget(
+                                localId: pick.localId,
+                                label: pick.label,
+                                initialFaceIndex: pick.face
+                            )
+                        } label: {
+                            Label("Build", systemImage: "hammer.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
                         }
                         .buttonStyle(.bordered)
-                        .accessibilityLabel(resolved.isAvatar ? "Inspect avatar" : "Inspect object")
-                        .accessibilityIdentifier("world_pick_inspect_button")
-
-                        if let target = resolved.paymentTarget {
-                            Button {
-                                pickPaymentTarget = target
-                            } label: {
-                                Label("Pay L$", systemImage: "dollarsign.circle")
-                                    .frame(minHeight: 48)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel(resolved.isAvatar ? "Pay resident in Linden dollars" : "Pay object in Linden dollars")
-                            .accessibilityIdentifier("world_pick_pay_button")
-                        }
-
-                        if resolved.showBuild {
-                            Button {
-                                buildStudioTarget = BuildStudioTarget(
-                                    localId: pick.localId,
-                                    label: pick.label,
-                                    initialFaceIndex: pick.face
-                                )
-                            } label: {
-                                Label("Build", systemImage: "hammer.fill")
-                                    .frame(minHeight: 48)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel("Inspect in Build Studio")
-                            .accessibilityIdentifier("world_pick_build_button")
-                        }
+                        .accessibilityLabel("Inspect in Build Studio")
+                        .accessibilityIdentifier("world_pick_build_button")
                     }
                 }
             }

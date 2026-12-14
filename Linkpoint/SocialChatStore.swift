@@ -99,6 +99,10 @@ final class SocialChatStore {
 
     // Account bindings & chat-log state
     private(set) var hasActiveSession: Bool = false
+    @ObservationIgnored private(set) var capabilities: [String: String] = [:]
+    @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    @ObservationIgnored var residentProfileGateway: (any ResidentProfileGateway)?
+    @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -850,7 +854,19 @@ final class SocialChatStore {
 
     // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
 
-    func resolvedResidentProfile(id: UUID, fallbackName: String) -> ResidentProfile {
+    func applyCapabilities(_ caps: [String: String]) {
+        capabilities = caps
+    }
+
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+    }
+
+    func resolvedResidentProfile(
+        id: UUID,
+        fallbackName: String,
+        loadState: ResidentProfileLoadState? = nil
+    ) -> ResidentProfile {
         let resolvedFriends: [FriendEntry] = friendEntries.isEmpty
             ? friendsList.map { FriendEntry(id: $0.id, name: $0.name, isOnline: $0.online) }
             : friendEntries
@@ -881,6 +897,8 @@ final class SocialChatStore {
                 .filter { seenGroupIds.contains($0.id) }
                 .map { $0.name.isEmpty ? $0.id.uuidString : $0.name }
         }()
+        let resolvedLoadState: ResidentProfileLoadState = loadState
+            ?? (hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life."))
         return ResidentProfileBuilder.build(
             id: id,
             fallbackName: fallbackName,
@@ -888,12 +906,67 @@ final class SocialChatStore {
             nearby: resolvedNearby,
             sharedGroups: resolvedSharedGroups,
             bio: nil,
-            loadState: hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life.")
+            loadState: resolvedLoadState
         )
     }
 
     func openResidentProfile(id: UUID, fallbackName: String) {
-        residentProfileTarget = resolvedResidentProfile(id: id, fallbackName: fallbackName)
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+
+        guard hasActiveSession else {
+            residentProfileTarget = resolvedResidentProfile(
+                id: id,
+                fallbackName: fallbackName,
+                loadState: .unavailable("Not connected to Second Life.")
+            )
+            return
+        }
+
+        guard let gateway = residentProfileGateway else {
+            residentProfileTarget = resolvedResidentProfile(
+                id: id,
+                fallbackName: fallbackName,
+                loadState: .pendingBaseVerb
+            )
+            return
+        }
+
+        residentProfileTarget = resolvedResidentProfile(
+            id: id,
+            fallbackName: fallbackName,
+            loadState: .loading
+        )
+
+        residentProfileFetchTask = Task { @MainActor [weak self] in
+            let outcome = await gateway.fetchProfile(avatarId: id, hasSession: true)
+            guard let self, !Task.isCancelled, self.residentProfileTarget?.id == id else { return }
+            switch outcome {
+            case .loaded(let payload):
+                let base = self.resolvedResidentProfile(
+                    id: id,
+                    fallbackName: fallbackName,
+                    loadState: .loaded
+                )
+                self.residentProfileTarget = ResidentProfile(
+                    id: base.id,
+                    displayName: base.displayName,
+                    isFriend: base.isFriend,
+                    isOnline: payload.isOnline ?? base.isOnline,
+                    distanceMeters: base.distanceMeters,
+                    sharedGroups: payload.groups.isEmpty ? base.sharedGroups : payload.groups,
+                    bio: payload.bio,
+                    bornOn: payload.bornOn,
+                    loadState: .loaded
+                )
+            case .unavailable(let reason):
+                self.residentProfileTarget = self.resolvedResidentProfile(
+                    id: id,
+                    fallbackName: fallbackName,
+                    loadState: .unavailable(reason)
+                )
+            }
+        }
     }
 
     func openResidentProfile(named name: String, knownId: UUID? = nil) {
@@ -939,6 +1012,8 @@ final class SocialChatStore {
     }
 
     func dismissResidentProfile() {
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
         residentProfileTarget = nil
     }
 

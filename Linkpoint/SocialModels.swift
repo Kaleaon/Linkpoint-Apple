@@ -416,6 +416,8 @@ public enum ResidentProfileLoadState: Equatable {
     /// Local facts (name, friend/online, nearby distance) are shown;
     /// simulator-fetched bio/picks await the `linkpoint-base` profile verb.
     case pendingBaseVerb
+    /// Profile details are currently being fetched over `AgentProfile` or UDP.
+    case loading
     /// Simulator profile details were returned by the bridge.
     case loaded
     /// Profile fetch could not run (e.g. disconnected).
@@ -430,6 +432,7 @@ public struct ResidentProfile: Identifiable, Equatable {
     public let distanceMeters: Double?
     public let sharedGroups: [String]
     public let bio: String?
+    public let bornOn: String?
     public let loadState: ResidentProfileLoadState
 
     public init(
@@ -440,6 +443,7 @@ public struct ResidentProfile: Identifiable, Equatable {
         distanceMeters: Double?,
         sharedGroups: [String],
         bio: String? = nil,
+        bornOn: String? = nil,
         loadState: ResidentProfileLoadState = .pendingBaseVerb
     ) {
         self.id = id
@@ -451,6 +455,7 @@ public struct ResidentProfile: Identifiable, Equatable {
         self.distanceMeters = distanceMeters
         self.sharedGroups = sharedGroups
         self.bio = bio
+        self.bornOn = bornOn
         self.loadState = loadState
     }
 }
@@ -465,6 +470,7 @@ public enum ResidentProfileBuilder {
         nearby: [NearbyResidentEntry],
         sharedGroups: [String] = [],
         bio: String? = nil,
+        bornOn: String? = nil,
         loadState: ResidentProfileLoadState = .pendingBaseVerb
     ) -> ResidentProfile {
         let friend = friends.first(where: { $0.id == id })
@@ -482,6 +488,7 @@ public enum ResidentProfileBuilder {
             distanceMeters: nearbyAvatar?.distanceMeters,
             sharedGroups: sharedGroups,
             bio: bio,
+            bornOn: bornOn,
             loadState: loadState
         )
     }

@@ -12,6 +12,7 @@ struct ResidentProfileView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
 
     let profile: ResidentProfile
@@ -83,6 +84,16 @@ struct ResidentProfileView: View {
             Section("Actions") {
                 if !isSelf {
                     Button {
+                        voiceStore.callResident(agentId: profile.id, residentName: profile.displayName)
+                        dismiss()
+                    } label: {
+                        Label("Voice Call", systemImage: "phone.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                    .accessibilityIdentifier("profile_call_button")
+
+                    Button {
                         socialChatStore.openImConversation(partnerId: profile.id, partnerName: profile.displayName)
                         dismiss()
                     } label: {
@@ -125,6 +136,12 @@ struct ResidentProfileView: View {
                         .truncationMode(.middle)
                 }
 
+                if let bornOn = profile.bornOn, !bornOn.isEmpty {
+                    LabeledContent("Born On") {
+                        Text(bornOn)
+                    }
+                }
+
                 if let distance = profile.distanceMeters {
                     LabeledContent("Nearby Distance") {
                         Text("\(Int(distance.rounded())) m")
@@ -140,6 +157,8 @@ struct ResidentProfileView: View {
                     }
                 } else {
                     switch profile.loadState {
+                    case .loading:
+                        AccessibleLoadingRow("Loading resident profile…", font: .footnote)
                     case .pendingBaseVerb:
                         Text("Grid profile bio, join date, and group list are not available in this build yet.")
                             .linkpointFont(.footnote)
