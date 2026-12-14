@@ -116,6 +116,10 @@ struct LoginProfile: Codable, Equatable {
         return knownGridKeys.contains(trimmed) || CustomGridRecord.isCustomGridKey(trimmed)
     }
 
+    static func isKnownOrCustomGridKey(_ gridKey: String) -> Bool {
+        isValidGridKey(gridKey)
+    }
+
     /// A profile with the PC fail-open rules applied: the name
     /// trimmed, an unknown grid key replaced by Agni, the start
     /// normalized (see `sanitizedStart`). A blank name is NOT
@@ -239,12 +243,18 @@ enum LoginGatingPolicy {
         working: Bool,
         name: String,
         password: String,
-        tosAccepted: Bool
+        tosAccepted: Bool,
+        gridKey: String = "agni",
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
     ) -> Bool {
-        !working
-            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !password.isEmpty
-            && tosAccepted
+        LocalSimulatorAutoStartPolicy.canSubmit(
+            isWorking: working,
+            avatarName: name,
+            password: password,
+            tosAccepted: tosAccepted,
+            gridKey: gridKey,
+            origin: origin
+        )
     }
 
     /// Returns an explicit inline explanation when `Log in` is disabled,
@@ -253,12 +263,21 @@ enum LoginGatingPolicy {
         working: Bool,
         name: String,
         password: String,
-        tosAccepted: Bool
+        tosAccepted: Bool,
+        gridKey: String = "agni",
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin = .builtIn
     ) -> String? {
         if working { return nil }
         let nameBlank = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let passwordBlank = password.isEmpty
-        switch (nameBlank, passwordBlank, tosAccepted) {
+        let passwordMissing = !LocalSimulatorAutoStartPolicy.isPasswordOptional(
+            gridKey: gridKey,
+            origin: origin
+        ) && password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let tosSatisfied = !LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(
+            gridKey: gridKey,
+            origin: origin
+        ) || tosAccepted
+        switch (nameBlank, passwordMissing, tosSatisfied) {
         case (true, true, false):
             return "Enter your avatar name and password, and accept the Terms of Service to log in."
         case (true, true, true):

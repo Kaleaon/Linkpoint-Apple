@@ -434,4 +434,196 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertFalse(only.canMoveToTrash(in: snap))
         XCTAssertFalse(only.canDeletePermanently(in: snap))
     }
+
+    // MARK: - Bounded concurrent bulk mutations
+
+    private struct MockMutationError: LocalizedError, Sendable {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private actor ConcurrencyTracker {
+        private(set) var current = 0
+        private(set) var peak = 0
+        private(set) var completedIds: [UUID] = []
+
+        func begin() {
+            current += 1
+            if current > peak {
+                peak = current
+            }
+        }
+
+        func end(id: UUID) {
+            current -= 1
+            completedIds.append(id)
+        }
+    }
+
+    private func makeMockTargets(count: Int) -> [InventoryTarget] {
+        (0 ..< count).map { idx in
+            let item = InventoryItemInfo(
+                id: UUID(),
+                parentId: userFolderId,
+                name: String(format: "Item %02d", idx),
+                assetType: InventoryActionLogic.assetObject,
+                description: "",
+                assetId: UUID()
+            )
+            return .item(item)
+        }
+    }
+
+    func testBulkMutationEmptyTargetsReturnsImmediately() async {
+        let tracker = ConcurrencyTracker()
+        let failures = await InventoryBulkMutationLogic.run(targets: []) { target in
+            await tracker.begin()
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        XCTAssertTrue(failures.isEmpty)
+        let completed = await tracker.completedIds
+        XCTAssertTrue(completed.isEmpty)
+        XCTAssertNil(
+            InventoryBulkMutationLogic.formatErrorSummary(
+                actionLabel: "delete",
+                totalCount: 0,
+                failures: failures
+            )
+        )
+    }
+
+    func testBulkMutationBoundsPeakConcurrency() async {
+        let targets = makeMockTargets(count: 16)
+        let tracker = ConcurrencyTracker()
+
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+            await tracker.begin()
+            try? await Task.sleep(nanoseconds: 25_000_000)
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        let peak = await tracker.peak
+        let completed = await tracker.completedIds
+        XCTAssertTrue(failures.isEmpty)
+        XCTAssertEqual(completed.count, targets.count)
+        XCTAssertEqual(Set(completed), Set(targets.map(\.id)))
+        XCTAssertGreaterThanOrEqual(peak, 2)
+        XCTAssertLessThanOrEqual(peak, InventoryBulkMutationLogic.maxConcurrentMutations)
+    }
+
+    func testBulkMutationClampsNonPositiveMaxConcurrentToOne() async {
+        let targets = makeMockTargets(count: 4)
+        let tracker = ConcurrencyTracker()
+
+        let failures = await InventoryBulkMutationLogic.run(
+            targets: targets,
+            maxConcurrent: 0
+        ) { target in
+            await tracker.begin()
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        let peak = await tracker.peak
+        let completed = await tracker.completedIds
+        XCTAssertTrue(failures.isEmpty)
+        XCTAssertEqual(completed.count, targets.count)
+        XCTAssertEqual(peak, 1)
+    }
+
+    func testBulkMutationPartialFailuresDoNotShortCircuitAndPreserveOrder() async {
+        let targets = makeMockTargets(count: 8)
+        let failingIndices: [Int: UInt64] = [
+            1: 60_000_000, // slower than later failures so completion order is reversed
+            3: 40_000_000,
+            5: 20_000_000,
+            7: 5_000_000,
+        ]
+        let indexById = Dictionary(uniqueKeysWithValues: targets.enumerated().map { ($1.id, $0) })
+        let tracker = ConcurrencyTracker()
+
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
+            await tracker.begin()
+            let idx = indexById[target.id] ?? -1
+            if let delay = failingIndices[idx] {
+                try? await Task.sleep(nanoseconds: delay)
+                await tracker.end(id: target.id)
+                return MockMutationError(message: "err-\(idx)")
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            await tracker.end(id: target.id)
+            return nil
+        }
+
+        let completed = await tracker.completedIds
+        XCTAssertEqual(completed.count, targets.count)
+        XCTAssertEqual(failures.map(\.index), [1, 3, 5, 7])
+        XCTAssertEqual(
+            failures.map(\.targetName),
+            ["Item 01", "Item 03", "Item 05", "Item 07"]
+        )
+
+        let summary = InventoryBulkMutationLogic.formatErrorSummary(
+            actionLabel: "delete",
+            totalCount: targets.count,
+            failures: failures
+        )
+        XCTAssertEqual(
+            summary,
+            "Failed to delete 4/8: Item 01: err-1; Item 03: err-3; Item 05: err-5 (+1 more)"
+        )
+
+        // Formatting <= 3 failures omits the (+N more) suffix and sorts unsorted inputs.
+        let smallSummary = InventoryBulkMutationLogic.formatErrorSummary(
+            actionLabel: "move",
+            totalCount: 5,
+            failures: [failures[1], failures[0]]
+        )
+        XCTAssertEqual(
+            smallSummary,
+            "Failed to move 2/5: Item 01: err-1; Item 03: err-3"
+        )
+    }
+
+    func testBulkMutationSynchronousCallbackResumesContinuationOnce() async {
+        let targets = makeMockTargets(count: 6)
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { _ in
+            await withCheckedContinuation { continuation in
+                Task { @MainActor in
+                    let completion: (Error?) -> Void = { err in
+                        continuation.resume(returning: err)
+                    }
+                    completion(MockMutationError(message: "no active session"))
+                }
+            }
+        }
+
+        XCTAssertEqual(failures.count, targets.count)
+        XCTAssertEqual(failures.map(\.index), Array(0 ..< targets.count))
+    }
+
+    func testBulkMutation24TargetsConcurrentBeatsSequentialLatency() async {
+        let targetCount = 24
+        let perTargetDelayNs: UInt64 = 35_000_000 // 35 ms -> 840 ms sequential, ~210 ms at 4x concurrency
+        let targets = makeMockTargets(count: targetCount)
+
+        let start = Date()
+        let failures = await InventoryBulkMutationLogic.run(targets: targets) { _ in
+            try? await Task.sleep(nanoseconds: perTargetDelayNs)
+            return nil
+        }
+        let elapsed = Date().timeIntervalSince(start)
+
+        let sequentialDuration = Double(targetCount) * (Double(perTargetDelayNs) / 1_000_000_000.0)
+        XCTAssertTrue(failures.isEmpty)
+        XCTAssertLessThan(
+            elapsed,
+            sequentialDuration * 0.7,
+            "Expected concurrent bulk mutation (\(elapsed)s) to finish well under sequential latency (\(sequentialDuration)s)"
+        )
+    }
 }
