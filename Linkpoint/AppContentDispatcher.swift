@@ -343,13 +343,24 @@ struct RadarScreenView: View {
                             guard let uuid = resident.uuid else {
                                 return .disabled(reason: "Resident ID is unavailable for profile lookup.")
                             }
-                            return teleportStore.requestResidentProfile(isConnected: isConnected, agentId: uuid, name: resident.name)
+                            socialChatStore.openResidentProfile(id: uuid, fallbackName: resident.displayName)
+                            activeModal = nil
+                            return .requestedProfile(agentId: uuid)
                         },
                         onMute: {
                             guard let uuid = resident.uuid else {
                                 return .disabled(reason: "Resident ID is unavailable for muting.")
                             }
-                            return teleportStore.muteAvatar(isConnected: isConnected, agentId: uuid, name: resident.name)
+                            let outcome = socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
+                            statusBanner = outcome.statusMessage
+                            switch outcome {
+                            case .succeeded:
+                                return .mutedAvatar(agentId: uuid)
+                            case .disconnected(let reason), .unsupported(let reason):
+                                return .disabled(reason: reason)
+                            case .rejected(let reason), .failed(let reason):
+                                return .failed(reason: reason)
+                            }
                         },
                         onClose: {
                             activeModal = nil
@@ -901,24 +912,37 @@ struct RadarScreenView: View {
                     identifier: "radar_action_profile"
                 ) {
                     let result = onProfile()
-                    if case .disabled(let reason) = result {
+                    switch result {
+                    case .requestedProfile:
+                        onClose()
+                    case .disabled(let reason), .failed(let reason):
                         feedbackMessage = reason
-                    } else if case .failed(let reason) = result {
-                        feedbackMessage = reason
+                    default:
+                        break
                     }
                 }
 
-                actionRow(
-                    title: "Mute",
-                    systemImage: "speaker.slash",
-                    action: .mute,
-                    identifier: "radar_action_mute"
-                ) {
-                    let result = onMute()
-                    if case .disabled(let reason) = result {
-                        feedbackMessage = reason
-                    } else if case .failed(let reason) = result {
-                        feedbackMessage = reason
+                if let uuid = resident.uuid {
+                    Divider()
+                    ResidentSocialActionsSection(
+                        residentId: uuid,
+                        residentName: resident.displayName
+                    ) { result in
+                        feedbackMessage = result.statusMessage
+                    }
+                } else {
+                    actionRow(
+                        title: "Mute",
+                        systemImage: "speaker.slash",
+                        action: .mute,
+                        identifier: "radar_action_mute"
+                    ) {
+                        let result = onMute()
+                        if case .disabled(let reason) = result {
+                            feedbackMessage = reason
+                        } else if case .failed(let reason) = result {
+                            feedbackMessage = reason
+                        }
                     }
                 }
             }

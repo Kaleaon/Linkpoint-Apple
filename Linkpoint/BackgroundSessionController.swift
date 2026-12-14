@@ -217,8 +217,22 @@ final class BackgroundSessionLifecycleController {
     /// Records memory-only credentials on a successful connected login and
     /// resets chat/group freshness so initial history loaded at login never
     /// triggers background notifications.
-    func recordConnectedLogin(gridKey: String, name: String, secret: String) {
-        retainedLogin.recordLogin(gridKey: gridKey, name: name, secret: secret)
+    func recordConnectedLogin(
+        gridKey: String,
+        name: String,
+        secret: String,
+        gridLabel: String = "",
+        loginUrl: String = "",
+        allowInsecureHTTP: Bool = false
+    ) {
+        retainedLogin.recordLogin(
+            gridKey: gridKey,
+            name: name,
+            secret: secret,
+            gridLabel: gridLabel,
+            loginUrl: loginUrl,
+            allowInsecureHTTP: allowInsecureHTTP
+        )
         retainedLogin.wasConnected = true
         chatFreshness = BackgroundSessionPolicy.ChatFreshness()
         groupFreshness = BackgroundSessionPolicy.GroupFreshness()
