@@ -136,6 +136,8 @@ struct AppContentShellInputs {
     var onTeleportForward: () -> Void = {}
     var onOpenAltSwitcher: () -> Void = {}
     var onOpenPresenceSettings: () -> Void = {}
+    var voiceHeaderPlan: SplitCockpitHeaderPolicy.VoiceHeaderPlan?
+    var onOpenVoiceControls: (() -> Void)?
 }
 
 // MARK: - Radar screen (D-MOUNT-2)
@@ -1066,7 +1068,9 @@ enum AppContentDispatcher {
             onTeleportBack: shell.onTeleportBack,
             onTeleportForward: shell.onTeleportForward,
             onOpenAltSwitcher: shell.onOpenAltSwitcher,
-            onOpenPresenceSettings: shell.onOpenPresenceSettings
+            onOpenPresenceSettings: shell.onOpenPresenceSettings,
+            voiceHeaderPlan: shell.voiceHeaderPlan,
+            onOpenVoiceControls: shell.onOpenVoiceControls
         )
     }
 
@@ -1243,6 +1247,8 @@ enum AppContentDispatcher {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(VoiceStore.self) private var voiceStore
+        @Environment(\.linkpointTheme) private var theme
         @EnvironmentObject private var navigation: NavigationCoordinator
 
         var layout: LayoutPack
@@ -1258,6 +1264,9 @@ enum AppContentDispatcher {
         @State private var showingMessagesSheet = false
         @State private var showingGridSearch = false
         @State private var showingOutfits = false
+        @State private var showingVoiceControls = false
+        @State private var splitCockpitEnabled = true
+        @State private var selectedSplitPane: SplitCockpitHeaderPolicy.Pane = .chat
 
         init(
             layout: LayoutPack,
@@ -1296,7 +1305,8 @@ enum AppContentDispatcher {
         var body: some View {
             GeometryReader { proxy in
                 let wide = AppContentDispatcher.isWide(width: proxy.size.width)
-                let resolvedShell = resolvedShellInputs()
+                let splitWide = proxy.size.width >= AdaptiveSplitCockpitGeometry.wideLayoutMinWidth
+                let resolvedShell = resolvedShellInputs(collapseSecondary: !wide)
                 let context = AppContentDispatcher.makeShellContext(
                     shell: resolvedShell,
                     selectedTab: activeTab,
@@ -1304,21 +1314,66 @@ enum AppContentDispatcher {
                     presenceStatus: more.presenceStatus,
                     onSelectTab: selectTab
                 )
+                let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
+                    isZen: false,
+                    availableWidth: Double(proxy.size.width),
+                    cockpitEnabled: splitCockpitEnabled
+                )
                 DesignPackShellHost(layout: layout, context: context) {
                     VStack(spacing: 0) {
                         PendingOffersBannerView()
-                        activeContent
+                        if activeTab == .world && splitWide && splitCockpitEnabled {
+                            HStack(spacing: 0) {
+                                activeContent
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                Divider()
+                                splitCockpitPaneView
+                                    .frame(width: min(420, max(320, proxy.size.width * 0.36)))
+                            }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            ZStack(alignment: .topTrailing) {
+                                activeContent
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                if activeTab == .world && reopenPlan.visible {
+                                    ThemedHudChip(
+                                        label: reopenPlan.label,
+                                        systemImage: "sidebar.right",
+                                        accessibilityId: reopenPlan.identifier
+                                    ) {
+                                        splitCockpitEnabled = true
+                                    }
+                                    .frame(minHeight: CGFloat(reopenPlan.minTarget))
+                                    .accessibilityLabel(reopenPlan.accessibilityLabel)
+                                    .padding(CGFloat(reopenPlan.edgePadding))
+                                }
+                            }
+                        }
                     }
                 }
                 .sheet(isPresented: $showingGridSearch) {
                     GridSearchView()
                         .linkpointScreenSurface()
                 }
+                .sheet(isPresented: $showingVoiceControls) {
+                    VoiceMixerView()
+                        .padding(.horizontal, CGFloat(resolvedShell.voiceHeaderPlan?.sheetHorizontalPadding ?? 12))
+                        .padding(.bottom, CGFloat(resolvedShell.voiceHeaderPlan?.sheetBottomPadding ?? 24))
+                        .linkpointScreenSurface()
+                        .accessibilityIdentifier(
+                            resolvedShell.voiceHeaderPlan?.sheetIdentifier ?? "topbar_voice_controls_sheet"
+                        )
+                        .presentationDetents([.large])
+                }
             }
             .linkpointScreenSurface()
             .onChange(of: activeTab) { _, tab in
                 visitedTabs.insert(tab)
+            }
+            .onChange(of: lifecycleStore.hasLiveSession) { _, hasHost in
+                if !SplitCockpitHeaderPolicy.voiceSheetStaysOpen(hostPresent: hasHost, sceneActive: true) {
+                    showingVoiceControls = false
+                }
             }
             .onChange(of: socialChatStore.imTarget) { _, target in
                 if target != nil {
@@ -1342,7 +1397,7 @@ enum AppContentDispatcher {
             }
         }
 
-        private func resolvedShellInputs() -> AppContentShellInputs {
+        private func resolvedShellInputs(collapseSecondary: Bool) -> AppContentShellInputs {
             var copy = shell
             let originalMyProfile = shell.onOpenMyProfile
             copy.canGoBack = navigation.canGoBack
@@ -1360,7 +1415,118 @@ enum AppContentDispatcher {
             copy.onTeleportForward = {
                 navigation.teleportForward()
             }
+            let voiceInputs = SplitCockpitHeaderPolicy.VoiceInputs(
+                state: mappedVoiceState(voiceStore.voiceSessionState),
+                speakingCount: voiceStore.voiceParticipants.filter(\.speaking).count,
+                microphoneMuted: voiceStore.voiceMicrophoneMuted,
+                listenOnly: voiceStore.voiceListenOnly,
+                moderatorMuted: voiceStore.selfModeratorMuted,
+                pttEnabled: voiceStore.isPushToTalkActive,
+                pttActive: voiceStore.isPushToTalkActive,
+                activeCallLabel: voiceStore.activeVoiceCallLabel
+            )
+            copy.voiceHeaderPlan = SplitCockpitHeaderPolicy.voiceHeaderPlan(
+                hostPresent: lifecycleStore.hasLiveSession,
+                collapseSecondary: collapseSecondary,
+                inputs: voiceInputs
+            )
+            copy.onOpenVoiceControls = {
+                showingVoiceControls = true
+            }
             return copy
+        }
+
+        private func mappedVoiceState(_ state: VoiceSessionStateValue) -> SplitCockpitHeaderPolicy.VoiceState {
+            switch state {
+            case .idle: return .idle
+            case .connecting: return .connecting
+            case .connected: return .connected
+            case .closing: return .closing
+            case .failed: return .failed
+            case .closed: return .closed
+            }
+        }
+
+        private var splitCockpitPaneView: some View {
+            let headerBg = AdaptiveSplitCockpitGeometry.headerBackground(
+                navChrome: layout.navChrome,
+                scheme: theme.scheme
+            )
+            let chatUnread = socialChatStore.chatUnreadCounts.totalCount
+            let peopleUnread = socialChatStore.unreadNotificationCount
+            let bodyPad = CGFloat(SplitCockpitHeaderPolicy.bodyPadding(for: selectedSplitPane))
+            return VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(SplitCockpitHeaderPolicy.Pane.allCases, id: \.self) { pane in
+                                let badge = SplitCockpitHeaderPolicy.badgePlan(
+                                    for: pane,
+                                    chatUnread: chatUnread,
+                                    peopleUnread: peopleUnread,
+                                    isSelected: selectedSplitPane == pane
+                                )
+                                ThemedHudChip(
+                                    label: pane.label,
+                                    selected: selectedSplitPane == pane,
+                                    trailingBadge: badge,
+                                    accessibilityId: pane.tabIdentifier
+                                ) {
+                                    selectedSplitPane = pane
+                                }
+                                .frame(minHeight: 48)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                    }
+                    Button {
+                        splitCockpitEnabled = false
+                    } label: {
+                        Image(systemName: "sidebar.right")
+                            .frame(minWidth: 48, minHeight: 48)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AdaptiveSplitCockpitGeometry.collapseContentDescription)
+                    .accessibilityIdentifier(AdaptiveSplitCockpitGeometry.collapseTestTag)
+                }
+                .padding(.vertical, 4)
+                .background(headerBg.color)
+
+                Divider()
+
+                splitCockpitDestinationView(for: SplitCockpitHeaderPolicy.destination(for: selectedSplitPane))
+                    .padding(bodyPad)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .accessibilityIdentifier(AdaptiveSplitCockpitGeometry.paneTestTag)
+        }
+
+        @ViewBuilder
+        private func splitCockpitDestinationView(
+            for destination: SplitCockpitHeaderPolicy.Destination
+        ) -> some View {
+            switch destination {
+            case .chat:
+                ChatScreenView()
+            case .peopleHub:
+                FriendsScreenView()
+            case .inventory:
+                InventoryView()
+            case .map:
+                MapTabView()
+            case .gridSearch:
+                GridSearchView()
+            case .outfitsAppearance:
+                OutfitsView()
+            case .voiceControls:
+                VoiceMixerView()
+            case .areaSearch:
+                DockedAreaSearchPanelHost()
+            case .parcelAdmin:
+                ParcelInfoView()
+            case .sound:
+                SoundSettingsView()
+            }
         }
 
         /// The tab→screen switch (D-MOUNT-1): the single content

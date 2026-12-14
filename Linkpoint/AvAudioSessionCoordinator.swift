@@ -29,6 +29,8 @@ import Foundation
         }
 
         private let lock = NSLock()
+        private let voiceFocusOwner = "webrtc_voice"
+        private var focusArbiter = AudioFocusArbiter()
         private var savedState: SavedSessionState?
         private var isVoiceActive = false
         private var isManagedByCallKit = false
@@ -40,6 +42,10 @@ import Foundation
         /// begins (`true`) or ends (`false`).
         var onInterruptionChanged: (@MainActor (Bool) -> Void)?
 
+        /// Called on the main actor when `AudioFocusArbiter` suspends (`true`)
+        /// or resumes (`false`) voice audio focus.
+        var onFocusSuspensionChanged: (@MainActor (Bool) -> Void)?
+
         /// Called on the main actor when the audio route changes (e.g.
         /// Bluetooth headset connected/disconnected).
         var onRouteChanged: (@MainActor (AVAudioSession.RouteChangeReason) -> Void)?
@@ -48,6 +54,14 @@ import Foundation
         /// activates (`true`) or deactivates (`false`) the `AVAudioSession`, so
         /// `IosWebRtcVoiceEngine` can forward to `RTCAudioSession`.
         var onAudioSessionActivationChanged: ((Bool, AVAudioSession) -> Void)?
+
+        /// True while `AudioFocusArbiter` has suspended voice capture due to an
+        /// interruption, route device loss, or denied activation.
+        var isVoiceAudioSuspended: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return focusArbiter.voiceSuspended
+        }
 
         deinit {
             endVoiceAudioSession()
@@ -81,18 +95,34 @@ import Foundation
             }
             currentCaptureMode = captureMode
             isManagedByCallKit = managedByCallKit
+            let actions = focusArbiter.requestVoice(owner: voiceFocusOwner)
+            let suspended = focusArbiter.voiceSuspended
             let activationHandler = onAudioSessionActivationChanged
             lock.unlock()
+
+            if actions.contains(.suspendMicrophone) {
+                Task { @MainActor [weak self] in
+                    self?.onFocusSuspensionChanged?(suspended)
+                }
+                return
+            }
 
             applyCategory(for: captureMode, on: session)
             if !managedByCallKit {
                 do {
                     try session.setActive(true)
                     activationHandler?(true, session)
+                    Task { @MainActor [weak self] in
+                        self?.onFocusSuspensionChanged?(false)
+                    }
                 } catch {
-                    // Best-effort activation: if iOS rejects category/active
-                    // (e.g. another high-priority call owns audio), keep the
-                    // saved state so `endVoiceAudioSession()` still restores cleanly.
+                    lock.lock()
+                    _ = focusArbiter.voiceActivationDenied(owner: voiceFocusOwner)
+                    let deniedSuspended = focusArbiter.voiceSuspended
+                    lock.unlock()
+                    Task { @MainActor [weak self] in
+                        self?.onFocusSuspensionChanged?(deniedSuspended)
+                    }
                 }
             }
         }
@@ -156,11 +186,16 @@ import Foundation
             }
             isVoiceActive = false
             isManagedByCallKit = false
+            _ = focusArbiter.endVoice(owner: voiceFocusOwner, externalLoss: false)
             let previous = savedState
             savedState = nil
             let activationHandler = onAudioSessionActivationChanged
             removeNotificationObserversLocked()
             lock.unlock()
+
+            Task { @MainActor [weak self] in
+                self?.onFocusSuspensionChanged?(false)
+            }
 
             let session = AVAudioSession.sharedInstance()
             activationHandler?(false, session)
@@ -182,6 +217,48 @@ import Foundation
             }
         }
 
+        /// Explicitly attempts to recover voice audio focus after a route loss,
+        /// denied activation, or interruption without `shouldResume`.
+        @discardableResult
+        func requestExplicitVoiceRecovery() -> Bool {
+            lock.lock()
+            let actions = focusArbiter.explicitRecovery()
+            let captureMode = currentCaptureMode
+            let managedByCallKit = isManagedByCallKit
+            let suspended = focusArbiter.voiceSuspended
+            let activationHandler = onAudioSessionActivationChanged
+            lock.unlock()
+
+            guard actions.contains(.activateVoiceSession) else {
+                Task { @MainActor [weak self] in
+                    self?.onFocusSuspensionChanged?(suspended)
+                }
+                return !suspended
+            }
+
+            let session = AVAudioSession.sharedInstance()
+            applyCategory(for: captureMode, on: session)
+            if !managedByCallKit {
+                do {
+                    try session.setActive(true)
+                    activationHandler?(true, session)
+                } catch {
+                    lock.lock()
+                    _ = focusArbiter.voiceActivationDenied(owner: voiceFocusOwner)
+                    let deniedSuspended = focusArbiter.voiceSuspended
+                    lock.unlock()
+                    Task { @MainActor [weak self] in
+                        self?.onFocusSuspensionChanged?(deniedSuspended)
+                    }
+                    return false
+                }
+            }
+            Task { @MainActor [weak self] in
+                self?.onFocusSuspensionChanged?(false)
+            }
+            return true
+        }
+
         private func applyCategory(
             for captureMode: ActiveVoiceCallPersistencePlan482.CaptureMode,
             on session: AVAudioSession
@@ -192,13 +269,13 @@ import Foundation
                     try session.setCategory(
                         .playAndRecord,
                         mode: .voiceChat,
-                        options: [.allowBluetooth, .defaultToSpeaker]
+                        options: [.allowBluetooth, .defaultToSpeaker, .duckOthers]
                     )
                 case .listenOnly:
                     try session.setCategory(
                         .playback,
                         mode: .voiceChat,
-                        options: []
+                        options: [.duckOthers]
                     )
                 }
             } catch {
@@ -245,14 +322,33 @@ import Foundation
                     return
                 }
                 let interrupted = (type == .began)
+                let shouldResume: Bool
                 if type == .ended,
                    let rawOptions = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt {
                     let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
-                    if options.contains(.shouldResume) {
-                        try? AVAudioSession.sharedInstance().setActive(true)
-                    }
+                    shouldResume = options.contains(.shouldResume)
+                } else {
+                    shouldResume = false
+                }
+
+                self.lock.lock()
+                let actions: [AudioFocusAction]
+                if interrupted {
+                    actions = self.focusArbiter.interruptionBegan()
+                } else {
+                    actions = self.focusArbiter.interruptionEnded(shouldResume: shouldResume)
+                }
+                let captureMode = self.currentCaptureMode
+                let suspended = self.focusArbiter.voiceSuspended
+                self.lock.unlock()
+
+                if actions.contains(.activateVoiceSession) {
+                    let audioSession = AVAudioSession.sharedInstance()
+                    self.applyCategory(for: captureMode, on: audioSession)
+                    try? audioSession.setActive(true)
                 }
                 Task { @MainActor [weak self] in
+                    self?.onFocusSuspensionChanged?(suspended)
                     self?.onInterruptionChanged?(interrupted)
                 }
             }
@@ -267,7 +363,22 @@ import Foundation
                       let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else {
                     return
                 }
+                var suspensionUpdate: Bool?
+                self.lock.lock()
+                switch reason {
+                case .oldDeviceUnavailable:
+                    _ = self.focusArbiter.routeOldDeviceUnavailable()
+                    suspensionUpdate = self.focusArbiter.voiceSuspended
+                case .newDeviceAvailable:
+                    _ = self.focusArbiter.routeNewDeviceAvailable()
+                default:
+                    break
+                }
+                self.lock.unlock()
                 Task { @MainActor [weak self] in
+                    if let suspensionUpdate {
+                        self?.onFocusSuspensionChanged?(suspensionUpdate)
+                    }
                     self?.onRouteChanged?(reason)
                 }
             }
@@ -304,8 +415,16 @@ import Foundation
         /// Called on the main actor when an audio interruption begins (`true`) or ends (`false`).
         var onInterruptionChanged: (@MainActor (Bool) -> Void)?
 
+        /// Called on the main actor when `AudioFocusArbiter` suspends (`true`) or resumes (`false`) voice focus.
+        var onFocusSuspensionChanged: (@MainActor (Bool) -> Void)?
+
         /// Called on the main actor when the CoreAudio hardware configuration changes.
         var onRouteChanged: (@MainActor (RouteChangeReason) -> Void)?
+
+        var isVoiceAudioSuspended: Bool { false }
+
+        @discardableResult
+        func requestExplicitVoiceRecovery() -> Bool { true }
 
         deinit {
             endVoiceAudioSession()

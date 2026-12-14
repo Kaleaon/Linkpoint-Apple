@@ -48,3 +48,6 @@ jobs:
 
       - name: Run actionlint on workflows
         run: actionlint -color -shellcheck shellcheck
+
+      - name: Verify Swift file reachability from LinkpointApp
+        run: python3 scripts/check-reachability.py

@@ -1117,6 +1117,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook invoked from `WorldViewportHostView` object pick card to temporarily or permanently derender an object/avatar.
+    @ObservationIgnored var onDerenderObject: ((Int64, String, Bool, Bool) -> Bool)?
 
     func setMovement(_ state: MovementControlState) {
         let activeAutoPilot = autoPilotStateProvider?() ?? .idle

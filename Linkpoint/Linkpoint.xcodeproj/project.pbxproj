@@ -449,6 +449,7 @@
 		C547547547547462 /* InventoryMultiSelectBulkPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */; };
 		C548548548548462 /* SplitCockpitHeaderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */; };
 		C549549549549462 /* SitCameraTransitionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C549549549549463 /* SitCameraTransitionPolicyTests.swift */; };
+		C550550550550462 /* PolicyWiringIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C550550550550463 /* PolicyWiringIntegrationTests.swift */; };
 		C551551551551462 /* SculptAndPrimLinearPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C551551551551463 /* SculptAndPrimLinearPathTests.swift */; };
 		C552552552552462 /* PlanetHoldPadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C552552552552463 /* PlanetHoldPadPolicyTests.swift */; };
 		C553553553553462 /* HeadTrackedSpatialAudioPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */; };
@@ -1141,6 +1142,7 @@
 		C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryMultiSelectBulkPolicyTests.swift; sourceTree = "<group>"; };
 		C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitCockpitHeaderPolicyTests.swift; sourceTree = "<group>"; };
 		C549549549549463 /* SitCameraTransitionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitCameraTransitionPolicyTests.swift; sourceTree = "<group>"; };
+		C550550550550463 /* PolicyWiringIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyWiringIntegrationTests.swift; sourceTree = "<group>"; };
 		C551551551551463 /* SculptAndPrimLinearPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SculptAndPrimLinearPathTests.swift; sourceTree = "<group>"; };
 		C552552552552463 /* PlanetHoldPadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetHoldPadPolicyTests.swift; sourceTree = "<group>"; };
 		C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadTrackedSpatialAudioPolicyTests.swift; sourceTree = "<group>"; };
@@ -1991,6 +1993,7 @@
 				C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */,
 				C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */,
 				C549549549549463 /* SitCameraTransitionPolicyTests.swift */,
+				C550550550550463 /* PolicyWiringIntegrationTests.swift */,
 				C551551551551463 /* SculptAndPrimLinearPathTests.swift */,
 				C552552552552463 /* PlanetHoldPadPolicyTests.swift */,
 				C553553553553463 /* HeadTrackedSpatialAudioPolicyTests.swift */,
@@ -2763,6 +2766,7 @@
 				C547547547547462 /* InventoryMultiSelectBulkPolicyTests.swift in Sources */,
 				C548548548548462 /* SplitCockpitHeaderPolicyTests.swift in Sources */,
 				C549549549549462 /* SitCameraTransitionPolicyTests.swift in Sources */,
+				C550550550550462 /* PolicyWiringIntegrationTests.swift in Sources */,
 				C551551551551462 /* SculptAndPrimLinearPathTests.swift in Sources */,
 				C552552552552462 /* PlanetHoldPadPolicyTests.swift in Sources */,
 				C553553553553462 /* HeadTrackedSpatialAudioPolicyTests.swift in Sources */,

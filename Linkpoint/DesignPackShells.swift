@@ -702,6 +702,8 @@ struct DesignPackHeaderActions: View {
     let onTeleportForward: () -> Void
     let onOpenAltSwitcher: () -> Void
     let onOpenPresenceSettings: () -> Void
+    var voiceHeaderPlan: SplitCockpitHeaderPolicy.VoiceHeaderPlan?
+    var onOpenVoiceControls: (() -> Void)?
 
     @State private var showAccountHub = false
 
@@ -713,6 +715,59 @@ struct DesignPackHeaderActions: View {
     var body: some View {
         let scheme = theme.scheme
         HStack(spacing: 4) {
+            if let voicePlan = voiceHeaderPlan, voicePlan.placement == .inlineButton, let onOpenVoiceControls {
+                let voiceBg: Color = switch voicePlan.tone {
+                case .live: scheme.primaryContainer.color
+                case .failed: scheme.errorContainer.color
+                case .neutral: scheme.surface.color
+                }
+                let voiceBorder: Color = switch voicePlan.tone {
+                case .live: scheme.primary.color
+                case .failed: scheme.error.color
+                case .neutral: scheme.outlineVariant.color
+                }
+                let voiceFg: Color = switch voicePlan.tone {
+                case .live: scheme.onPrimaryContainer.color
+                case .failed: scheme.onErrorContainer.color
+                case .neutral: scheme.onSurfaceVariant.color
+                }
+                Button(action: onOpenVoiceControls) {
+                    HStack(spacing: 4) {
+                        Image(systemName: voicePlan.icon.systemImage)
+                            .linkpointFont(14)
+                        Text(voicePlan.label)
+                            .linkpointFont(.caption, weight: .semibold)
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(voiceFg)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(voiceBg)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(voiceBorder.opacity(0.6), lineWidth: 1))
+                    .frame(minHeight: CGFloat(voicePlan.minTarget))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(voicePlan.buttonIdentifier)
+                .accessibilityLabel(voicePlan.accessibilityLabel)
+                .accessibilityValue(voicePlan.accessibilityValue)
+            } else if let voicePlan = voiceHeaderPlan, voicePlan.placement == .overflowMenuItem, let onOpenVoiceControls {
+                Menu {
+                    Button(action: onOpenVoiceControls) {
+                        Label(voicePlan.menuItemLabel, systemImage: voicePlan.icon.systemImage)
+                    }
+                    .accessibilityIdentifier(voicePlan.menuItemIdentifier)
+                } label: {
+                    Image(systemName: voicePlan.icon.systemImage)
+                        .linkpointFont(16)
+                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                        .frame(minWidth: CGFloat(voicePlan.minTarget), minHeight: CGFloat(voicePlan.minTarget))
+                }
+                .accessibilityLabel(voicePlan.accessibilityLabel)
+                .accessibilityValue(voicePlan.accessibilityValue)
+            }
+
             // Anchor 1: compact L$ balance pill — primaryContainer
             // @ 0.55, 1 pt border primary @ 0.5, row padding
             // h10 / v5, labelLarge semibold primary, 44 pt min touch target.
@@ -1026,6 +1081,8 @@ struct DesignPackShellContext {
     var onTeleportForward: () -> Void = {}
     var onOpenAltSwitcher: () -> Void = {}
     var onOpenPresenceSettings: () -> Void = {}
+    var voiceHeaderPlan: SplitCockpitHeaderPolicy.VoiceHeaderPlan?
+    var onOpenVoiceControls: (() -> Void)?
 }
 
 extension DesignPackHeaderActions {
@@ -1047,7 +1104,9 @@ extension DesignPackHeaderActions {
             onTeleportBack: context.onTeleportBack,
             onTeleportForward: context.onTeleportForward,
             onOpenAltSwitcher: context.onOpenAltSwitcher,
-            onOpenPresenceSettings: context.onOpenPresenceSettings
+            onOpenPresenceSettings: context.onOpenPresenceSettings,
+            voiceHeaderPlan: context.voiceHeaderPlan,
+            onOpenVoiceControls: context.onOpenVoiceControls
         )
     }
 }
@@ -1238,8 +1297,11 @@ struct PipBoyConsoleShellView<Content: View>: View {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Bottom segmented telemetry bar (narrow, keyboard hidden).
-            if !context.isWide && !context.isKeyboardVisible {
+            // Bottom segmented telemetry bar (visible wide and narrow; hidden only by keyboard).
+            if SplitCockpitHeaderPolicy.pipBoyTelemetryVisible(
+                isWide: context.isWide,
+                keyboardVisible: context.isKeyboardVisible
+            ) {
                 VStack(spacing: 0) {
                     Divider()
                         .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
@@ -1941,6 +2003,7 @@ struct DefaultTabShellView<Content: View>: View {
             }
 
             VStack(spacing: 0) {
+                let menuTextPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(theme.header(context.title))
@@ -1948,16 +2011,24 @@ struct DefaultTabShellView<Content: View>: View {
                             .accessibilityHeading(.h1)
                             .linkpointFont(.title3, weight: layout.headlineWeight)
                             .foregroundStyle(scheme.onSurface.color)
-                            .lineLimit(1)
+                            .lineLimit(menuTextPlan.maxLines)
+                            .truncationMode(menuTextPlan.truncatesTail ? .tail : .middle)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
                                 .linkpointFont(.caption, weight: .medium)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(1)
+                                .lineLimit(menuTextPlan.maxLines)
+                                .truncationMode(menuTextPlan.truncatesTail ? .tail : .middle)
                         }
                     }
-                    Spacer(minLength: 8)
+                    .frame(
+                        minWidth: CGFloat(menuTextPlan.minWidth),
+                        maxWidth: menuTextPlan.flexibleWidth ? .infinity : nil,
+                        alignment: .leading
+                    )
+                    .layoutPriority(menuTextPlan.yieldsToHeaderActions ? 0 : 1)
                     DesignPackHeaderActions(context: context)
+                        .layoutPriority(1)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)

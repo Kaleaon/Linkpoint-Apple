@@ -1150,6 +1150,10 @@ struct ThemedHudChip: View {
     /// `selected` param): the `isSelected` trait is set and
     /// the tap haptic is `.selection`.
     var selected: Bool?
+    /// Optional trailing unread badge pill (cycle 548,
+    /// `SplitCockpitHeaderPolicy.BadgePlan`). Decorative;
+    /// VoiceOver reads `badge.accessibilityValue` on the chip.
+    var trailingBadge: SplitCockpitHeaderPolicy.BadgePlan?
     var accessibilityId: String
     var onTap: () -> Void
 
@@ -1192,6 +1196,29 @@ struct ThemedHudChip: View {
                     .tracking(pack.uppercaseHeaders ? 0.9 : 0)
                     .foregroundStyle(colors.foreground.color)
                     .lineLimit(1)
+                if let badge = trailingBadge,
+                   SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
+                   let badgeText = badge.label {
+                    Text(badgeText)
+                        .linkpointFont(.caption2, weight: .bold)
+                        .foregroundStyle(
+                            badge.usesSelectedColors
+                                ? scheme.onPrimary.color
+                                : scheme.onPrimaryContainer.color
+                        )
+                        .padding(.horizontal, CGFloat(badge.horizontalPadding))
+                        .padding(.vertical, CGFloat(badge.verticalPadding))
+                        .frame(minWidth: CGFloat(badge.minSize), minHeight: CGFloat(badge.minSize))
+                        .background(
+                            Capsule().fill(
+                                badge.usesSelectedColors
+                                    ? scheme.primary.color
+                                    : scheme.primaryContainer.color
+                            )
+                        )
+                        .accessibilityIdentifier(badge.identifier)
+                        .accessibilityHidden(badge.pillHiddenFromAccessibility)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -1206,6 +1233,7 @@ struct ThemedHudChip: View {
         }
         .clipShape(shape)
         .accessibilityIdentifier(accessibilityId)
+        .accessibilityValue(trailingBadge?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,

@@ -156,6 +156,11 @@
                         renderingStore?.feedAdaptiveFpsSample(fps)
                     }
                 }
+                baseEngine.onCameraAnnouncement = { announcement in
+                    DispatchQueue.main.async {
+                        UIAccessibility.post(notification: .announcement, argument: announcement)
+                    }
+                }
             }
 
             self.engine = createdEngine
@@ -352,6 +357,10 @@
 
         var onOpenGraphicsSettings: () -> Void = {}
         var onOpenVoiceControls: (() -> Void)?
+        var cockpitDocked: Bool = false
+        var reopenPane: SplitCockpitHeaderPolicy.Pane?
+        var onReopenSplitPane: ((SplitCockpitHeaderPolicy.Pane) -> Void)?
+        var onOpenAreaSearch: (() -> Void)?
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
         var body: some View {
@@ -547,10 +556,30 @@
                                 onOpenVoiceControls: onOpenVoiceControls,
                                 onStandUp: {
                                     commerceInventoryStore.standUp()
+                                    (controller.engine as? BaseWorldRenderEngine)?.clearSitCameraForSceneReconnect()
                                 }
                             )
                         } else {
                             Spacer(minLength: 0)
+                        }
+
+                        if !controller.cockpit.zenMode,
+                           let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
+                               cockpitDocked: cockpitDocked,
+                               collapsed: reopenPane != nil
+                           ),
+                           let onReopenSplitPane {
+                            Button {
+                                onReopenSplitPane(reopenPane ?? .chat)
+                            } label: {
+                                Label(reopenPlan.label, systemImage: "sidebar.right")
+                                    .linkpointFont(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .frame(minWidth: reopenPlan.minTouchTargetPt, minHeight: reopenPlan.minTouchTargetPt)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(reopenPlan.accessibilityLabel)
+                            .accessibilityIdentifier("world_cockpit_reopen_button")
                         }
 
                         WorldZenToggle(
@@ -750,7 +779,18 @@
                         initialFaceIndex: -1
                     )
                 }
-            case .search, .quickTouch, .rlva:
+            case .search:
+                switch SplitCockpitHeaderPolicy.areaSearchRoute(cockpitDocked: cockpitDocked) {
+                case .dockedPane:
+                    if let onReopenSplitPane {
+                        onReopenSplitPane(.areaSearch)
+                    } else {
+                        onOpenAreaSearch?()
+                    }
+                case .modalSheet:
+                    onOpenAreaSearch?()
+                }
+            case .quickTouch, .rlva:
                 break
             }
         }
@@ -864,6 +904,40 @@
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Inspect in Build Studio")
                 .accessibilityIdentifier("world_pick_build_button")
+
+                Button {
+                    if renderingSettingsStore.onDerenderObject?(
+                        pick.localId,
+                        pick.label,
+                        pick.isAvatar,
+                        false
+                    ) == true {
+                        controller.dismissPick()
+                    }
+                } label: {
+                    Label("Derender", systemImage: "eye.slash")
+                        .frame(minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Temporarily derender \(pick.label)")
+                .accessibilityIdentifier("world_pick_derender_temp_button")
+
+                Button(role: .destructive) {
+                    if renderingSettingsStore.onDerenderObject?(
+                        pick.localId,
+                        pick.label,
+                        pick.isAvatar,
+                        true
+                    ) == true {
+                        controller.dismissPick()
+                    }
+                } label: {
+                    Label("Blacklist", systemImage: "hand.raised.slash")
+                        .frame(minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Permanently blacklist \(pick.label)")
+                .accessibilityIdentifier("world_pick_derender_perm_button")
 
                 Button(action: { controller.dismissPick() }, label: {
                     Image(systemName: "xmark")

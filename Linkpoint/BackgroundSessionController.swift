@@ -86,6 +86,26 @@ struct BackgroundSessionNotificationPayload: Equatable {
     let body: String
     let expandedBody: String
     let threadIdentifier: String
+    let categoryIdentifier: String?
+    let userInfo: [String: String]
+
+    init(
+        identifier: String,
+        title: String,
+        body: String,
+        expandedBody: String,
+        threadIdentifier: String,
+        categoryIdentifier: String? = nil,
+        userInfo: [String: String] = [:]
+    ) {
+        self.identifier = identifier
+        self.title = title
+        self.body = body
+        self.expandedBody = expandedBody
+        self.threadIdentifier = threadIdentifier
+        self.categoryIdentifier = categoryIdentifier
+        self.userInfo = userInfo
+    }
 }
 
 /// Deterministic FNV-1a 32-bit hash for notification `rawID` derivation so
@@ -322,12 +342,32 @@ final class BackgroundSessionLifecycleController {
                     text: entry.text,
                     rawID: rawID
                 )
+                var categoryIdentifier: String?
+                var userInfo: [String: String] = [:]
+                if entry.kind == .im,
+                   let targetId = entry.sessionKey.flatMap(UUID.init(uuidString:)),
+                   let target = ChatDirectReplyPolicy.replyTarget(
+                       channelId: ChatDirectReplyPolicy.channelPrivateIm,
+                       destination: ChatDirectReplyPolicy.destinationPrivateIm,
+                       targetId: targetId,
+                       title: entry.fromName
+                   ) {
+                    categoryIdentifier = ChatDirectReplyPolicy.categoryIdentifier(for: target)
+                    userInfo = ChatDirectReplyPolicy.extras(
+                        target: target,
+                        notificationId: shaped.requestID,
+                        channelId: ChatDirectReplyPolicy.channelPrivateIm,
+                        groupKey: ChatDirectReplyPolicy.defaultGroupKey
+                    )
+                }
                 postNotification(BackgroundSessionNotificationPayload(
                     identifier: "\(shaped.requestID)",
                     title: shaped.title,
                     body: shaped.body,
                     expandedBody: shaped.expandedBody,
-                    threadIdentifier: threadIdentifier
+                    threadIdentifier: threadIdentifier,
+                    categoryIdentifier: categoryIdentifier,
+                    userInfo: userInfo
                 ))
             }
         }
@@ -361,12 +401,31 @@ final class BackgroundSessionLifecycleController {
                     text: entry.text,
                     rawID: rawID
                 )
+                var categoryIdentifier: String?
+                var userInfo: [String: String] = [:]
+                if let groupUuid = UUID(uuidString: groupID),
+                   let target = ChatDirectReplyPolicy.replyTarget(
+                       channelId: ChatDirectReplyPolicy.channelGroupChat,
+                       destination: ChatDirectReplyPolicy.destinationGroupChat,
+                       targetId: groupUuid,
+                       title: groupName ?? entry.fromName
+                   ) {
+                    categoryIdentifier = ChatDirectReplyPolicy.categoryIdentifier(for: target)
+                    userInfo = ChatDirectReplyPolicy.extras(
+                        target: target,
+                        notificationId: shaped.requestID,
+                        channelId: ChatDirectReplyPolicy.channelGroupChat,
+                        groupKey: ChatDirectReplyPolicy.defaultGroupKey
+                    )
+                }
                 postNotification(BackgroundSessionNotificationPayload(
                     identifier: "\(shaped.requestID)",
                     title: shaped.title,
                     body: shaped.body,
                     expandedBody: shaped.expandedBody,
-                    threadIdentifier: "group_\(groupID)"
+                    threadIdentifier: "group_\(groupID)",
+                    categoryIdentifier: categoryIdentifier,
+                    userInfo: userInfo
                 ))
             }
         }
