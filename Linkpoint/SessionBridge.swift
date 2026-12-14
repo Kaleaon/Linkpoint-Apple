@@ -1299,6 +1299,10 @@ final class SessionBridge {
         }
         let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
         let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
+        let resolvedMfaHash = MfaHardeningPolicy.wireMfaHash(
+            sanitizedToken: resolvedMfaToken,
+            storedHash: mfaHash(gridKey: grid.key, name: name)
+        )
         lifecycleStore.updateState(.working)
         let request = LoginRequest(
             grid: grid,
@@ -1306,7 +1310,7 @@ final class SessionBridge {
             password: password,
             start: start,
             mfaToken: resolvedMfaToken,
-            mfaHash: mfaHash(gridKey: grid.key, name: name),
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
@@ -1326,6 +1330,9 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    if failure.mfaRequired {
+                        self.deleteMfaHash(gridKey: grid.key, name: name)
                     }
                     self.lifecycleStore.updateState(
                         failure.mfaRequired
@@ -1397,13 +1404,18 @@ final class SessionBridge {
             needsMfa: false,
             errorMessage: nil
         )))
+        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(mfaToken)
+        let resolvedMfaHash = MfaHardeningPolicy.wireMfaHash(
+            sanitizedToken: resolvedMfaToken,
+            storedHash: mfaHash(gridKey: grid.key, name: context.avatarName)
+        )
         let request = LoginRequest(
             grid: grid,
             username: context.avatarName,
             password: effectivePassword,
             start: context.startLocation,
-            mfaToken: mfaToken,
-            mfaHash: mfaHash(gridKey: grid.key, name: context.avatarName),
+            mfaToken: resolvedMfaToken,
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
@@ -1425,6 +1437,9 @@ final class SessionBridge {
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
+                    }
+                    if failure.mfaRequired {
+                        self.deleteMfaHash(gridKey: grid.key, name: context.avatarName)
                     }
                     let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
                         code: failure.code,
@@ -1485,8 +1500,15 @@ final class SessionBridge {
         reconnectingFrom: DisconnectedSession? = nil
     ) {
         lifecycleStore.setRememberName(rememberName)
-        if let hash = result.mfaHash, rememberName {
-            saveMfaHash(hash, gridKey: grid.key, name: name)
+        let existingHash = mfaHash(gridKey: grid.key, name: name)
+        if let resolvedHash = MfaHardeningPolicy.storedMfaHash(
+            remember: rememberName,
+            candidate: result.mfaHash,
+            existing: existingHash
+        ) {
+            saveMfaHash(resolvedHash, gridKey: grid.key, name: name)
+        } else {
+            deleteMfaHash(gridKey: grid.key, name: name)
         }
         lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
 
@@ -3808,6 +3830,10 @@ final class SessionBridge {
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
         KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+    }
+
+    private func deleteMfaHash(gridKey: String, name: String) {
+        KeychainStore.shared.delete(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
     }
 }
 

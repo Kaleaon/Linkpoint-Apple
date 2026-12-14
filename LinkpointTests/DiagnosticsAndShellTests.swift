@@ -2266,10 +2266,23 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(canAttemptLogin(phase: .connected, hasActiveSession: true))
     }
 
-    func testEffectiveLoginMfaTokenOnlyForNeedsMfaPhase() {
-        XCTAssertEqual(effectiveLoginMfaToken(phase: .needsMfa, mfaToken: "123456"), "123456")
-        XCTAssertEqual(effectiveLoginMfaToken(phase: .idle, mfaToken: "123456"), "")
-        XCTAssertEqual(effectiveLoginMfaToken(phase: .failed, mfaToken: "123456"), "")
+    func testEffectiveLoginMfaTokenSanitizesAndGatesByPhase() {
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .needsMfa, mfaToken: " 12\u{00A0}34-56\u{2014}78 "),
+            "12345678"
+        )
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .idle, mfaToken: "AB12-CD34\u{202F}EF56"),
+            "AB12CD34EF56"
+        )
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .failed, mfaToken: " 987 654 "),
+            "987654"
+        )
+        XCTAssertEqual(
+            effectiveLoginMfaToken(phase: .idle, mfaToken: String(repeating: "x", count: 40)).count,
+            32
+        )
         XCTAssertEqual(effectiveLoginMfaToken(phase: .working, mfaToken: "123456"), "")
         XCTAssertEqual(effectiveLoginMfaToken(phase: .connected, mfaToken: "123456"), "")
     }

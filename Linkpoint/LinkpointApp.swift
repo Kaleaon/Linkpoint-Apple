@@ -329,7 +329,7 @@ private struct ReconnectRecoveryBannerView: View {
     private var canSubmitRetry: Bool {
         if disconnected.isReconnecting { return false }
         if disconnected.needsPassword && password.isEmpty { return false }
-        if disconnected.needsMfa && mfaCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if disconnected.needsMfa && MfaHardeningPolicy.sanitizeMfaToken(mfaCode).isEmpty {
             return false
         }
         return true
@@ -375,18 +375,26 @@ private struct ReconnectRecoveryBannerView: View {
 
             if disconnected.needsMfa {
                 TextField("Authenticator code", text: $mfaCode)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .textContentType(.oneTimeCode)
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: minTouchTarget)
                     .disabled(disconnected.isReconnecting)
                     .accessibilityIdentifier("reconnect_mfa_field")
+                    .onChange(of: mfaCode) { _, newValue in
+                        let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
+                        if filtered != newValue {
+                            mfaCode = filtered
+                        }
+                    }
             }
 
             HStack(spacing: 12) {
                 Button {
                     let enteredPassword = password.isEmpty ? nil : password
-                    let enteredMfa = mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                     lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
                 } label: {
                     Text(LocalizedStringKey("offlinegrid.retry_reconnection"))
