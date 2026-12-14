@@ -287,10 +287,14 @@ final class SavedAccountProfilesTests: XCTestCase {
         LoginProfileStore.save([saved], to: defaults)
         let loaded = LoginProfileStore.load(from: defaults)
         XCTAssertEqual(loaded.count, 1)
-        XCTAssertEqual(loaded[0].gridKey, "custom")
+        XCTAssertTrue(CustomGridRecord.isCustomGridKey(loaded[0].gridKey))
         XCTAssertEqual(loaded[0].customUrl, "https://grid.example.org:8002/")
         XCTAssertEqual(loaded[0].customGridLabel, "Example Grid")
         XCTAssertEqual(loaded[0].start, "home")
+        XCTAssertEqual(
+            CustomGridStore.record(forKey: loaded[0].gridKey, in: defaults)?.label,
+            "Example Grid"
+        )
     }
 
     func testStoreLoadOldCustomProfileWithoutCustomGridLabelDecodesCleanly() {
@@ -302,7 +306,7 @@ final class SavedAccountProfilesTests: XCTestCase {
 
         let loaded = LoginProfileStore.load(from: defaults)
         XCTAssertEqual(loaded.count, 1)
-        XCTAssertEqual(loaded[0].gridKey, "custom")
+        XCTAssertTrue(CustomGridRecord.isCustomGridKey(loaded[0].gridKey))
         XCTAssertEqual(loaded[0].customUrl, "https://legacy.opensim.example:8002/")
         XCTAssertEqual(loaded[0].customGridLabel, "")
 
@@ -335,21 +339,22 @@ final class SavedAccountProfilesTests: XCTestCase {
     func testSessionLifecycleStorePersistsCustomGridAcrossLoginAndSwitch() {
         let defaults = makeTestDefaults()
         let store = SessionLifecycleStore(defaults: defaults)
+        let customKey = CustomGridRecord.makeKey(id: "example-grid")
         store.setRememberName(true)
         store.persistLoginSuccessPrefs(
-            gridKey: "custom",
-            customUrl: " https://grid.example.org:8002/ ",
-            customGridLabel: " Example OpenSim ",
+            gridKey: customKey,
             name: "Custom Resident",
-            start: "home"
+            start: "home",
+            customUrl: " https://grid.example.org:8002/ ",
+            customGridLabel: " Example OpenSim "
         )
 
-        XCTAssertEqual(store.lastGridKey, "custom")
+        XCTAssertEqual(store.lastGridKey, customKey)
         XCTAssertEqual(store.lastCustomGridUrl, "https://grid.example.org:8002/")
         XCTAssertEqual(store.lastCustomGridLabel, "Example OpenSim")
         XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridUrl), "https://grid.example.org:8002/")
         XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridLabel), "Example OpenSim")
-        XCTAssertEqual(store.savedProfiles.first?.gridKey, "custom")
+        XCTAssertEqual(store.savedProfiles.first?.gridKey, customKey)
         XCTAssertEqual(store.savedProfiles.first?.customUrl, "https://grid.example.org:8002/")
         XCTAssertEqual(store.savedProfiles.first?.customGridLabel, "Example OpenSim")
 
@@ -365,14 +370,14 @@ final class SavedAccountProfilesTests: XCTestCase {
         // Switching back to the custom-grid profile restores customUrl and customGridLabel.
         let customProfile = LoginProfile.sanitized(
             name: "Custom Resident",
-            gridKey: "custom",
+            gridKey: customKey,
             customUrl: "https://grid.example.org:8002/",
             customGridLabel: "Example OpenSim",
             start: "home",
             lastLoginMs: 300
         )
         store.switchToSavedAccount(customProfile)
-        XCTAssertEqual(store.lastGridKey, "custom")
+        XCTAssertEqual(store.lastGridKey, customKey)
         XCTAssertEqual(store.lastCustomGridUrl, "https://grid.example.org:8002/")
         XCTAssertEqual(store.lastCustomGridLabel, "Example OpenSim")
         XCTAssertEqual(defaults.string(forKey: SessionLifecycleStore.Prefs.customGridUrl), "https://grid.example.org:8002/")

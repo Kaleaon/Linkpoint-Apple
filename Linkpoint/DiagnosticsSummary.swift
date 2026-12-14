@@ -49,15 +49,14 @@ func diagnosticsSummaryLines(
     logCapacity: Int
 ) -> [String] {
     [
-        "Linkpoint iOS v\(version) — Diagnostics · 5020",
+        "Linkpoint iOS v\(version) — Diagnostics",
         "Grid: \(gridKey)",
         "Region: \(regionName.isEmpty ? "not connected" : regionName)",
         "Queued bug reports: \(pendingReports) (crash reports: \(pendingCrashes))",
         "Asset cache limit: \(cacheLimitMb) MB",
         "Log: in-memory buffer (\(logLineCount) / \(logCapacity) lines)",
-        "Simulator statistics (ping / packet loss / frame time): NOT CONNECTED — " +
-            "the shared core has no SimStats surface yet, so nothing here is estimated.",
-        "3D renderer: Filament on Metal (native shell). The LWJGL/OpenGL bridge belongs to the PC shell.",
+        "Simulator statistics (ping / packet loss / frame time): Not available in this build.",
+        "3D renderer: Filament on Metal.",
     ]
 }
 

@@ -144,11 +144,20 @@ enum InventoryBridgeError: LocalizedError {
     }
 }
 
-/// Failures the asset-upload store can report before the base is involved.
-enum AssetUploadBridgeError: LocalizedError {
+/// Failures the asset-upload store can report during local preparation or
+/// two-step `NewFileAgentInventory` HTTP LLSD uploads.
+enum AssetUploadBridgeError: LocalizedError, Equatable {
     case noSession
     case noUploadCapability
     case baseVerbMissing
+    case invalidCapabilityURL
+    case invalidUploaderURL
+    case httpStatus(Int)
+    case malformedResponse(String)
+    case serverError(String)
+    case unsupportedRawEncoding(String)
+    case invalidImagePayload
+    case emptyPayload
 
     var errorDescription: String? {
         switch self {
@@ -158,6 +167,22 @@ enum AssetUploadBridgeError: LocalizedError {
             return "This region does not offer asset uploads."
         case .baseVerbMissing:
             return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
+        case .invalidCapabilityURL:
+            return "The region returned an invalid NewFileAgentInventory capability URL."
+        case .invalidUploaderURL:
+            return "The region returned an invalid or insecure one-time uploader URL."
+        case .httpStatus(let code):
+            return "Asset upload request failed with HTTP \(code)."
+        case .malformedResponse(let detail):
+            return "Unexpected server response during asset upload: \(detail)"
+        case .serverError(let message):
+            return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .unsupportedRawEncoding(let message):
+            return message
+        case .invalidImagePayload:
+            return "Could not prepare a valid power-of-two JPEG 2000 (.j2c) image payload for upload."
+        case .emptyPayload:
+            return "Cannot upload an empty asset payload."
         }
     }
 }
@@ -262,6 +287,13 @@ final class SessionLifecycleStore {
     private(set) var lastNetworkHandoverAction: NetworkHandoverRecoveryPolicy.SnapshotAction?
 
     // Diagnostics & bug reporting state
+    private struct DiagnosticsSnapshot: Sendable {
+        let pendingReports: [BugReport]
+        let fallbackPendingCount: Int
+        let lastFlushDescription: String
+        let unacknowledgedCrashId: String?
+    }
+
     private(set) var diagnosticsPendingReports: [BugReport] = []
     private(set) var diagnosticsPendingCount: Int = 0
     private(set) var diagnosticsLastFlush: String = "Never flushed"
@@ -270,6 +302,11 @@ final class SessionLifecycleStore {
     private(set) var diagnosticsSentReportIds: [String] = []
     private(set) var diagnosticsAutoSend: Bool = DiagnosticsSettings.autoSend
     private(set) var diagnosticsEndpointOverride: String = DiagnosticsSettings.endpointOverride
+    @ObservationIgnored private var diagnosticsRefreshGeneration: UInt64 = 0
+    @ObservationIgnored private var diagnosticsRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var diagnosticsRefreshIOStarted = false
+    @ObservationIgnored private var diagnosticsRefreshNeedsFollowUp = false
+    @ObservationIgnored private(set) var diagnosticsRefreshScanCount: Int = 0
 
     private var criticalMessageSeenGridKey: String?
     private let defaults: UserDefaults
@@ -402,12 +439,13 @@ final class SessionLifecycleStore {
 
     func persistLoginSuccessPrefs(
         gridKey: String,
-        customUrl: String = "",
-        customGridLabel: String = "",
         name: String,
-        start: String
+        start: String,
+        customUrl: String = "",
+        customGridLabel: String = ""
     ) {
-        let isCustomGrid = gridKey == CustomGridResolver.customGridKey
+        let isCustomGrid = CustomGridRecord.isCustomGridKey(gridKey)
+            || gridKey == CustomGridResolver.customGridKey
         let persistedCustomUrl = isCustomGrid
             ? customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
             : ""
@@ -428,10 +466,10 @@ final class SessionLifecycleStore {
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             recordSavedAccount(
                 gridKey: gridKey,
-                customUrl: persistedCustomUrl,
-                customGridLabel: persistedCustomLabel,
                 name: name,
-                start: start
+                start: start,
+                customUrl: persistedCustomUrl,
+                customGridLabel: persistedCustomLabel
             )
         }
     }
@@ -474,12 +512,13 @@ final class SessionLifecycleStore {
 
     func recordSavedAccount(
         gridKey: String,
-        customUrl: String = "",
-        customGridLabel: String = "",
         name: String,
-        start: String
+        start: String,
+        customUrl: String = "",
+        customGridLabel: String = ""
     ) {
-        let isCustomGrid = gridKey == CustomGridResolver.customGridKey
+        let isCustomGrid = CustomGridRecord.isCustomGridKey(gridKey)
+            || gridKey == CustomGridResolver.customGridKey
         let profile = LoginProfile.sanitized(
             name: name,
             gridKey: gridKey,
@@ -500,7 +539,8 @@ final class SessionLifecycleStore {
     func switchToSavedAccount(_ profile: LoginProfile) {
         resetNotificationPresentation()
         onSwitchSavedAccount?()
-        let isCustomGrid = profile.gridKey == CustomGridResolver.customGridKey
+        let isCustomGrid = CustomGridRecord.isCustomGridKey(profile.gridKey)
+            || profile.gridKey == CustomGridResolver.customGridKey
         let persistedCustomUrl = isCustomGrid
             ? profile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
             : ""
@@ -609,22 +649,104 @@ final class SessionLifecycleStore {
     // MARK: - Diagnostics & Bug Reporting
 
     func refreshDiagnosticsState() {
-        diagnosticsPendingReports = DiagnosticsReporter.shared.pendingReports()
-        diagnosticsPendingCount = DiagnosticsReporter.shared.pendingCount
-        diagnosticsLastFlush = DiagnosticsReporter.shared.lastFlushDescription
-        diagnosticsPendingCrashPrompt = AutoBugReporter.shared.pendingCrashPrompt
-        diagnosticsCrashCount = diagnosticsPendingReports.filter { $0.kind == .crash }.count
+        if diagnosticsRefreshTask != nil {
+            if diagnosticsRefreshIOStarted {
+                diagnosticsRefreshNeedsFollowUp = true
+            }
+            return
+        }
+        startDiagnosticsRefresh()
+    }
+
+    /// Wait for any in-flight (and queued follow-up) diagnostics refresh to complete.
+    func waitForDiagnosticsRefresh() async {
+        while let task = diagnosticsRefreshTask {
+            await task.value
+        }
+    }
+
+    private func invalidateAndRefreshDiagnosticsState() {
+        diagnosticsRefreshGeneration &+= 1
+        if diagnosticsRefreshTask != nil {
+            diagnosticsRefreshNeedsFollowUp = true
+        } else {
+            startDiagnosticsRefresh()
+        }
+    }
+
+    private func startDiagnosticsRefresh() {
+        diagnosticsRefreshGeneration &+= 1
+        let generation = diagnosticsRefreshGeneration
+        diagnosticsRefreshIOStarted = false
+        diagnosticsRefreshNeedsFollowUp = false
+
+        diagnosticsRefreshTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.diagnosticsRefreshIOStarted = true
+            self.diagnosticsRefreshScanCount += 1
+            let snapshot = await AutoBugReporter.shared.performBackgroundIO {
+                let reports = DiagnosticsReporter.shared.pendingReports()
+                let fallbackCount = DiagnosticsReporter.shared.fallbackPendingCount
+                let lastFlush = DiagnosticsReporter.shared.lastFlushDescription
+                let unacknowledgedId = DiagnosticsStore.loadUnacknowledgedCrashId()
+                return DiagnosticsSnapshot(
+                    pendingReports: reports,
+                    fallbackPendingCount: fallbackCount,
+                    lastFlushDescription: lastFlush,
+                    unacknowledgedCrashId: unacknowledgedId
+                )
+            }
+            guard !Task.isCancelled else {
+                self.diagnosticsRefreshTask = nil
+                self.diagnosticsRefreshIOStarted = false
+                self.diagnosticsRefreshNeedsFollowUp = false
+                return
+            }
+            if self.diagnosticsRefreshGeneration == generation {
+                self.applyDiagnosticsSnapshot(snapshot)
+            }
+            self.diagnosticsRefreshTask = nil
+            self.diagnosticsRefreshIOStarted = false
+            if self.diagnosticsRefreshNeedsFollowUp {
+                self.diagnosticsRefreshNeedsFollowUp = false
+                self.startDiagnosticsRefresh()
+            }
+        }
+    }
+
+    private func applyDiagnosticsSnapshot(_ snapshot: DiagnosticsSnapshot) {
+        let prompt = AutoBugReporter.shared.refreshPendingCrashPrompt(
+            from: snapshot.pendingReports,
+            preferredId: snapshot.unacknowledgedCrashId
+        )
+        diagnosticsPendingReports = snapshot.pendingReports
+        diagnosticsPendingCount = snapshot.pendingReports.count + snapshot.fallbackPendingCount
+        diagnosticsLastFlush = snapshot.lastFlushDescription
+        diagnosticsPendingCrashPrompt = prompt
+        diagnosticsCrashCount = snapshot.pendingReports.filter { $0.kind == .crash }.count
         diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
     }
 
     func dismissCrashPrompt(reportId: String? = nil) {
-        AutoBugReporter.shared.dismissCrashPrompt(reportId)
-        refreshDiagnosticsState()
+        let knownCrashIds = diagnosticsPendingReports
+            .filter { $0.kind == .crash }
+            .map(\.id)
+        AutoBugReporter.shared.dismissCrashPrompt(
+            reportId,
+            knownCrashIds: knownCrashIds.isEmpty ? nil : knownCrashIds
+        )
+        diagnosticsPendingCrashPrompt = nil
+        diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
+        invalidateAndRefreshDiagnosticsState()
     }
 
     func reopenCrashPrompt(reportId: String) {
-        AutoBugReporter.shared.reopenCrashPrompt(reportId)
-        refreshDiagnosticsState()
+        let preloaded = diagnosticsPendingReports.first { $0.id == reportId }
+        AutoBugReporter.shared.reopenCrashPrompt(reportId, report: preloaded)
+        if let preloaded {
+            diagnosticsPendingCrashPrompt = preloaded
+        }
+        invalidateAndRefreshDiagnosticsState()
     }
 
     func sendCrashReportToGitHub(
@@ -632,10 +754,18 @@ final class SessionLifecycleStore {
         additionalNotes: String = "",
         urlOpener: ((URL) -> Void)? = nil
     ) -> (payload: GitHubIssuePayload, launched: Bool) {
+        let knownCrashIds = diagnosticsPendingReports
+            .filter { $0.kind == .crash }
+            .map(\.id)
         let result = AutoBugReporter.shared.sendBugReportToGitHub(
-            report: report, additionalNotes: additionalNotes, urlOpener: urlOpener
+            report: report,
+            additionalNotes: additionalNotes,
+            knownCrashIds: knownCrashIds.isEmpty ? nil : knownCrashIds,
+            urlOpener: urlOpener
         )
-        refreshDiagnosticsState()
+        diagnosticsPendingCrashPrompt = nil
+        diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
+        invalidateAndRefreshDiagnosticsState()
         return result
     }
 
@@ -647,14 +777,16 @@ final class SessionLifecycleStore {
         let result = AutoBugReporter.shared.createAndSendManualBugReportToGitHub(
             summary: summary, notes: notes, urlOpener: urlOpener
         )
-        refreshDiagnosticsState()
+        diagnosticsPendingCrashPrompt = nil
+        diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds
+        invalidateAndRefreshDiagnosticsState()
         return result
     }
 
     func flushBugReports() {
         Task { @MainActor [weak self] in
             _ = await DiagnosticsReporter.shared.flush()
-            self?.refreshDiagnosticsState()
+            self?.invalidateAndRefreshDiagnosticsState()
         }
     }
 
@@ -665,7 +797,7 @@ final class SessionLifecycleStore {
 
     func captureManualBugReport(title: String, detail: String) {
         _ = DiagnosticsReporter.shared.capture(kind: .manual, title: title, detail: detail)
-        refreshDiagnosticsState()
+        invalidateAndRefreshDiagnosticsState()
         flushBugReports()
     }
 

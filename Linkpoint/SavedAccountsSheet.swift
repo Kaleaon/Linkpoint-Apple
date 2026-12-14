@@ -79,7 +79,7 @@ struct SavedAccountsSheet: View {
                     .padding()
                 } else {
                     List(lifecycleStore.savedProfiles, id: \.label) { profile in
-                        let gridLabel = SessionBridge.grid(for: profile).label
+                        let gridLabel = SessionBridge.displayLabel(forProfile: profile)
                         SavedAccountRow(
                             profile: profile,
                             gridLabel: gridLabel,
