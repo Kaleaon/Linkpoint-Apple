@@ -27,6 +27,8 @@ struct PendingDestructiveAction: Identifiable {
     let cancelLabel: String
     let confirmAccessibilityLabel: String
     let cancelAccessibilityLabel: String
+    let confirmAccessibilityIdentifier: String?
+    let cancelAccessibilityIdentifier: String?
     let onConfirm: () -> Void
 
     init(
@@ -37,6 +39,8 @@ struct PendingDestructiveAction: Identifiable {
         cancelLabel: String = "Cancel",
         confirmAccessibilityLabel: String? = nil,
         cancelAccessibilityLabel: String? = nil,
+        confirmAccessibilityIdentifier: String? = nil,
+        cancelAccessibilityIdentifier: String? = nil,
         onConfirm: @escaping () -> Void
     ) {
         self.id = id
@@ -46,7 +50,73 @@ struct PendingDestructiveAction: Identifiable {
         self.cancelLabel = cancelLabel
         self.confirmAccessibilityLabel = confirmAccessibilityLabel ?? confirmLabel
         self.cancelAccessibilityLabel = cancelAccessibilityLabel ?? cancelLabel
+        self.confirmAccessibilityIdentifier = confirmAccessibilityIdentifier
+        self.cancelAccessibilityIdentifier = cancelAccessibilityIdentifier
         self.onConfirm = onConfirm
+    }
+
+    init(
+        id: UUID = UUID(),
+        spec: ConfirmDestructiveSpec,
+        cancelLabel: String = "Cancel",
+        confirmAccessibilityLabel: String? = nil,
+        cancelAccessibilityLabel: String? = nil,
+        onConfirm: @escaping () -> Void
+    ) {
+        self.init(
+            id: id,
+            title: spec.title,
+            message: spec.message,
+            confirmLabel: spec.confirmLabel,
+            cancelLabel: cancelLabel,
+            confirmAccessibilityLabel: confirmAccessibilityLabel ?? spec.confirmLabel,
+            cancelAccessibilityLabel: cancelAccessibilityLabel ?? cancelLabel,
+            confirmAccessibilityIdentifier: spec.confirmAccessibilityId,
+            cancelAccessibilityIdentifier: spec.dismissAccessibilityId,
+            onConfirm: onConfirm
+        )
+    }
+
+    /// Bridges `ConfirmDestructiveUndoPolicy` catalog entries into a
+    /// `PendingDestructiveAction` presented by `.destructiveConfirmation`.
+    static func fromPolicy(
+        _ action: ConfirmDestructiveAction,
+        name: String = "",
+        secondary: String = "",
+        count: Int = 0,
+        cancelLabel: String = "Cancel",
+        onConfirm: @escaping () -> Void
+    ) -> PendingDestructiveAction {
+        PendingDestructiveAction(
+            spec: ConfirmDestructiveUndoPolicy.spec(
+                for: action,
+                name: name,
+                secondary: secondary,
+                count: count
+            ),
+            cancelLabel: cancelLabel,
+            onConfirm: onConfirm
+        )
+    }
+
+    /// Standardized confirmation for switching accounts while a live session
+    /// is connected.
+    static func switchSavedAccount(
+        name: String,
+        gridLabel: String,
+        onConfirm: @escaping () -> Void
+    ) -> PendingDestructiveAction {
+        PendingDestructiveAction(
+            title: "Switch Account?",
+            message: "Disconnect from your active session and open the login screen for \"\(name)\" (\(gridLabel))?",
+            confirmLabel: "Switch Account",
+            cancelLabel: "Cancel",
+            confirmAccessibilityLabel: "Switch to \(name) on \(gridLabel)",
+            cancelAccessibilityLabel: "Cancel switching account",
+            confirmAccessibilityIdentifier: "alt_switch_confirm",
+            cancelAccessibilityIdentifier: "confirm_destructive_dismiss",
+            onConfirm: onConfirm
+        )
     }
 
     /// Executes the confirmed mutation.
@@ -72,17 +142,37 @@ struct DestructiveConfirmationModifier: ViewModifier {
             ),
             presenting: action
         ) { pending in
-            Button(pending.confirmLabel, role: .destructive) {
-                action = nil
-                pending.confirm()
-            }
-            .accessibilityLabel(pending.confirmAccessibilityLabel)
-            Button(pending.cancelLabel, role: .cancel) {
-                action = nil
-            }
-            .accessibilityLabel(pending.cancelAccessibilityLabel)
+            confirmButton(for: pending)
+            cancelButton(for: pending)
         } message: { pending in
             Text(pending.message)
+        }
+    }
+
+    @ViewBuilder
+    private func confirmButton(for pending: PendingDestructiveAction) -> some View {
+        let base = Button(pending.confirmLabel, role: .destructive) {
+            action = nil
+            pending.confirm()
+        }
+        .accessibilityLabel(pending.confirmAccessibilityLabel)
+        if let id = pending.confirmAccessibilityIdentifier {
+            base.accessibilityIdentifier(id)
+        } else {
+            base
+        }
+    }
+
+    @ViewBuilder
+    private func cancelButton(for pending: PendingDestructiveAction) -> some View {
+        let base = Button(pending.cancelLabel, role: .cancel) {
+            action = nil
+        }
+        .accessibilityLabel(pending.cancelAccessibilityLabel)
+        if let id = pending.cancelAccessibilityIdentifier {
+            base.accessibilityIdentifier(id)
+        } else {
+            base
         }
     }
 }

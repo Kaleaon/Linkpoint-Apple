@@ -220,6 +220,38 @@ enum NotecardEditorRules {
                 ? "New Note"
                 : name.trimmingCharacters(in: .whitespacesAndNewlines)).prefix(63))
     }
+
+    /// Whether the notecard reader may expose Edit and transition into
+    /// `NotecardEditorView`. Requires the fetch to have finished without
+    /// error and notecard editing to be supported by the store.
+    static func canOpenEditorFromReader(
+        loading: Bool,
+        error: String?,
+        supportsNotecardEditing: Bool
+    ) -> Bool {
+        !loading && error == nil && supportsNotecardEditing
+    }
+
+    /// Whether cancelling `NotecardEditorView` should prompt for
+    /// confirmation before discarding unsaved draft changes.
+    static func shouldConfirmDiscard(
+        isCreate: Bool,
+        body: String,
+        initialBody: String
+    ) -> Bool {
+        isDirty(isCreate: isCreate, body: body, initialBody: initialBody)
+    }
+
+    /// Whether interactive swipe-down dismissal should be blocked in
+    /// `NotecardEditorView` to protect unsaved changes or an active save.
+    static func shouldPreventInteractiveDismiss(
+        isCreate: Bool,
+        body: String,
+        initialBody: String,
+        saving: Bool
+    ) -> Bool {
+        saving || isDirty(isCreate: isCreate, body: body, initialBody: initialBody)
+    }
 }
 
 // MARK: - Texture pixel conversion (Android textureDataToImageBitmap, minus Bitmap)

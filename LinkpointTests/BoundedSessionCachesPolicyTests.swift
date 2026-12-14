@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class BoundedSessionCachesPolicyTests: XCTestCase {
     func testExactCaps() {
@@ -61,16 +65,19 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
             emoteNameLength: 5,
             joints: [(nameLength: 3, rotations: 2, positions: 1),
                      (nameLength: 0, rotations: 0, positions: 0)],
-            constraints: [(sourceLength: 4, targetLength: 6)])
+            constraints: [(sourceLength: 4, targetLength: 6)]
+        )
         // 128+10 + (64+6+96+48) + 64 + (128+8+12) = 564
         XCTAssertEqual(
             BoundedSessionCachesPolicy.estimateAnimBytes(anim),
-            564)
+            564
+        )
         let empty = AnimSizeInput(emoteNameLength: 0,
                                   joints: [], constraints: [])
         XCTAssertEqual(
             BoundedSessionCachesPolicy.estimateAnimBytes(empty),
-            128)
+            128
+        )
     }
 
     func testAnimByteLruEviction() {
@@ -82,13 +89,18 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(
             BoundedSessionCachesPolicy.animEvictions(
-                entriesLruFirst: entries), ["old"])
+                entriesLruFirst: entries
+            ), ["old"]
+        )
         XCTAssertEqual(
             BoundedSessionCachesPolicy.animEvictions(
-                entriesLruFirst: [(id: "huge", bytes: 9 * mib)]),
-            ["huge"])
+                entriesLruFirst: [(id: "huge", bytes: 9 * mib)]
+            ),
+            ["huge"]
+        )
         XCTAssertTrue(BoundedSessionCachesPolicy.animEvictions(
-            entriesLruFirst: [(id: "a", bytes: mib)]).isEmpty)
+            entriesLruFirst: [(id: "a", bytes: mib)]
+        ).isEmpty)
         XCTAssertTrue(BoundedSessionCachesPolicy
             .trimMemoryDrops(isFailure: false))
         XCTAssertFalse(BoundedSessionCachesPolicy
@@ -97,7 +109,8 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
 
     func testRegionEntryResetPreservesNames() {
         let region = BoundedSessionCachesPolicy.resetPlan(
-            clearKnownNames: false)
+            clearKnownNames: false
+        )
         XCTAssertTrue(region.clearObjectProperties)
         XCTAssertTrue(region.clearObjectOwners)
         XCTAssertTrue(region.clearGroupOwnedObjects)
@@ -106,7 +119,8 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
         XCTAssertFalse(region.clearGroupNames)
         XCTAssertFalse(region.clearLandmarkCache)
         let full = BoundedSessionCachesPolicy.resetPlan(
-            clearKnownNames: true)
+            clearKnownNames: true
+        )
         XCTAssertTrue(full.clearKnownNames)
     }
 
@@ -114,42 +128,53 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
         typealias P = BoundedSessionCachesPolicy
         XCTAssertTrue(P.shouldPruneHints(
             hinted: [.srgb], residentFull: [.srgb],
-            mediaResident: false, deferredThisFrame: false))
+            mediaResident: false, deferredThisFrame: false
+        ))
         // Deferred frame retains (RGB565 restriction).
         XCTAssertFalse(P.shouldPruneHints(
             hinted: [.srgb], residentFull: [.srgb],
-            mediaResident: false, deferredThisFrame: true))
+            mediaResident: false, deferredThisFrame: true
+        ))
         // Preview only (not full) retains.
         XCTAssertFalse(P.shouldPruneHints(
             hinted: [.linear], residentFull: [],
-            mediaResident: false, deferredThisFrame: false))
+            mediaResident: false, deferredThisFrame: false
+        ))
         // One of two variants missing retains.
         XCTAssertFalse(P.shouldPruneHints(
             hinted: [.srgb, .linear], residentFull: [.srgb],
-            mediaResident: false, deferredThisFrame: false))
+            mediaResident: false, deferredThisFrame: false
+        ))
         XCTAssertTrue(P.shouldPruneHints(
             hinted: [.srgb, .linear],
             residentFull: [.srgb, .linear],
-            mediaResident: false, deferredThisFrame: false))
+            mediaResident: false, deferredThisFrame: false
+        ))
         XCTAssertTrue(P.shouldPruneHints(
             hinted: [.srgb], residentFull: [],
-            mediaResident: true, deferredThisFrame: false))
+            mediaResident: true, deferredThisFrame: false
+        ))
     }
 
     func testHintEvictionAndTrimTiming() {
         typealias P = BoundedSessionCachesPolicy
         XCTAssertFalse(P.shouldRemoveHintsOnEviction(
-            residentVariants: [.linear]))
+            residentVariants: [.linear]
+        ))
         XCTAssertTrue(P.shouldRemoveHintsOnEviction(
-            residentVariants: []))
+            residentVariants: []
+        ))
         XCTAssertTrue(P.shouldTrimNow(
             memoryWarning: true, sceneBackgrounded: false,
-            touchActive: false))
+            touchActive: false
+        ))
         XCTAssertFalse(P.shouldTrimNow(
             memoryWarning: true, sceneBackgrounded: false,
-            touchActive: true))
+            touchActive: true
+        ))
         XCTAssertFalse(P.shouldTrimNow(
             memoryWarning: false, sceneBackgrounded: false,
-            touchActive: false))
+            touchActive: false
+        ))
     }
 }

@@ -202,26 +202,31 @@ enum UiFontScale {
     /// The `Font` for a semantic `LinkpointTextStyle` under a
     /// shell multiplier: the style's base point size is
     /// multiplied by `scale`, then `UIFontMetrics(forTextStyle:)`
-    /// scales the result by the device's Dynamic Type category —
-    /// the multiplier sits ON TOP of Dynamic Type (D-A11Y-1),
-    /// never instead of it. Preserves `.headline` semibold
-    /// weight and supports `.monospaced` design and
-    /// `.monospacedDigit()`.
+    /// scales the result for `dynamicTypeSize` (or the current
+    /// trait collection when `nil`) — the multiplier sits ON TOP
+    /// of Dynamic Type (D-A11Y-1), never instead of it. Preserves
+    /// `.headline` semibold weight and supports `.monospaced`
+    /// design and `.monospacedDigit()`.
     static func font(
         style: LinkpointTextStyle,
         scale: CGFloat,
         weight: Font.Weight? = nil,
         design: Font.Design = .default,
-        monospacedDigit: Bool = false
+        monospacedDigit: Bool = false,
+        dynamicTypeSize: DynamicTypeSize? = nil
     ) -> Font {
-        let targetSize = style.basePointSize * scale
-        let resolvedWeight = weight ?? style.defaultWeight
         #if canImport(UIKit)
-            let uiWeight = uiFontWeight(resolvedWeight)
-            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
-            let scaled = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledFont(for: baseFont)
+            let scaled = scaledUIFont(
+                style: style,
+                scale: scale,
+                weight: weight,
+                design: design,
+                dynamicTypeSize: dynamicTypeSize
+            )
             var result = Font(scaled)
         #else
+            let targetSize = style.basePointSize * scale
+            let resolvedWeight = weight ?? style.defaultWeight
             var result = Font.system(
                 size: targetSize,
                 weight: resolvedWeight,
@@ -236,24 +241,29 @@ enum UiFontScale {
 
     /// The `Font` for a base point size under a shell
     /// multiplier: the base is multiplied by the scale,
-    /// then `UIFontMetrics` scales the result by the
-    /// device's Dynamic Type category — the multiplier
-    /// sits ON TOP of Dynamic Type (D-A11Y-1), never
-    /// instead of it.
+    /// then `UIFontMetrics.default` scales the result for
+    /// `dynamicTypeSize` (or the current trait collection
+    /// when `nil`) — the multiplier sits ON TOP of Dynamic
+    /// Type (D-A11Y-1), never instead of it.
     static func font(
         basePt: CGFloat,
         scale: CGFloat,
         weight: Font.Weight? = nil,
         design: Font.Design = .default,
-        monospacedDigit: Bool = false
+        monospacedDigit: Bool = false,
+        dynamicTypeSize: DynamicTypeSize? = nil
     ) -> Font {
-        let targetSize = basePt * scale
         #if canImport(UIKit)
-            let uiWeight = uiFontWeight(weight)
-            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
-            let scaled = UIFontMetrics.default.scaledFont(for: baseFont)
+            let scaled = scaledUIFont(
+                basePt: basePt,
+                scale: scale,
+                weight: weight,
+                design: design,
+                dynamicTypeSize: dynamicTypeSize
+            )
             var result = Font(scaled)
         #else
+            let targetSize = basePt * scale
             var result = Font.system(
                 size: targetSize,
                 weight: weight,
@@ -267,6 +277,52 @@ enum UiFontScale {
     }
 
     #if canImport(UIKit)
+        /// Resolves the trait-scaled `UIFont` for a semantic
+        /// `LinkpointTextStyle`, applying `scale` to `basePointSize`
+        /// before `UIFontMetrics(forTextStyle:)` scales for
+        /// `dynamicTypeSize` (or the current trait collection when `nil`).
+        static func scaledUIFont(
+            style: LinkpointTextStyle,
+            scale: CGFloat,
+            weight: Font.Weight? = nil,
+            design: Font.Design = .default,
+            dynamicTypeSize: DynamicTypeSize? = nil
+        ) -> UIFont {
+            let targetSize = style.basePointSize * scale
+            let resolvedWeight = weight ?? style.defaultWeight
+            let uiWeight = uiFontWeight(resolvedWeight)
+            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
+            let traits = dynamicTypeSize.map {
+                UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0))
+            }
+            return UIFontMetrics(forTextStyle: style.uiTextStyle).scaledFont(
+                for: baseFont,
+                compatibleWith: traits
+            )
+        }
+
+        /// Resolves the trait-scaled `UIFont` for an explicit `basePt`,
+        /// applying `scale` before `UIFontMetrics.default` scales for
+        /// `dynamicTypeSize` (or the current trait collection when `nil`).
+        static func scaledUIFont(
+            basePt: CGFloat,
+            scale: CGFloat,
+            weight: Font.Weight? = nil,
+            design: Font.Design = .default,
+            dynamicTypeSize: DynamicTypeSize? = nil
+        ) -> UIFont {
+            let targetSize = basePt * scale
+            let uiWeight = uiFontWeight(weight)
+            let baseFont = makeUIFont(size: targetSize, weight: uiWeight, design: design)
+            let traits = dynamicTypeSize.map {
+                UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0))
+            }
+            return UIFontMetrics.default.scaledFont(
+                for: baseFont,
+                compatibleWith: traits
+            )
+        }
+
         private static func makeUIFont(
             size: CGFloat,
             weight: UIFont.Weight,
@@ -580,11 +636,13 @@ extension View {
 /// The modifier behind `.linkpointFont(_ style:weight:design:monospacedDigit:)`
 /// and `.linkpointMonospacedFont(_ style:weight:)`: resolves the role's
 /// base size and layout design from `@Environment(\.linkpointTheme)`
-/// (unless an explicit `design` override is passed) and scales by
+/// (unless an explicit `design` override is passed), observes live
+/// `@Environment(\.dynamicTypeSize)`, and scales by
 /// `@Environment(\.linkpointTextScale)`.
 private struct LinkpointTextStyleModifier: ViewModifier {
     @Environment(\.linkpointTextScale) private var textScale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let style: LinkpointTextStyle
     let weight: Font.Weight?
@@ -598,18 +656,20 @@ private struct LinkpointTextStyleModifier: ViewModifier {
             scale: textScale,
             weight: weight,
             design: resolvedDesign,
-            monospacedDigit: monospacedDigit
+            monospacedDigit: monospacedDigit,
+            dynamicTypeSize: dynamicTypeSize
         ))
     }
 }
 
 /// The modifier behind `.linkpointFont(_ basePt:weight:design:monospacedDigit:)`:
-/// reads the shell scale and theme from the environment and
-/// applies the scaled font. Each render re-derives from the
-/// base point size — repeated switches never compound.
+/// reads the shell scale, theme, and live `dynamicTypeSize` from the
+/// environment and applies the scaled font. Each render re-derives from
+/// the base point size — repeated switches never compound.
 private struct LinkpointFontModifier: ViewModifier {
     @Environment(\.linkpointTextScale) private var textScale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let basePt: CGFloat
     let weight: Font.Weight?
@@ -623,7 +683,8 @@ private struct LinkpointFontModifier: ViewModifier {
             scale: textScale,
             weight: weight,
             design: resolvedDesign,
-            monospacedDigit: monospacedDigit
+            monospacedDigit: monospacedDigit,
+            dynamicTypeSize: dynamicTypeSize
         ))
     }
 }
