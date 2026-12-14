@@ -106,7 +106,7 @@ enum SharedStateSimStatsPolicy {
         return min(1.0, max(0.0, progress))
     }
 
-    enum StateBlockRejection: Equatable {
+    enum StateBlockRejection: Equatable, Error {
         case blankMessage
         case actionLabelWithoutHandler
         case handlerWithoutActionLabel
@@ -310,7 +310,7 @@ enum SharedStateSimStatsPolicy {
         }
     }
 
-    enum TelemetryRejection: Equatable {
+    enum TelemetryRejection: Equatable, Error {
         case throttled
         case wrongRegion
         case clockRegression
@@ -616,7 +616,7 @@ enum SharedStateSimStatsPolicy {
             accounts: accounts, quarantinedLines: quarantined)
     }
 
-    enum LocalAccountRejection: Equatable {
+    enum LocalAccountRejection: Equatable, Error {
         case alreadyExists
         case notFound
         case blankPassword

@@ -21,6 +21,10 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AgentSetAppearance / COF wire packets"
     },
+    "Linkpoint/AppLanguagePillPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "login pill + picker sheet + Settings panel SwiftUI consume app-language policy; environment locale/layout-direction injection, UserDefaults persistence, localisation keys, CFBundleLocalizations (cycle 568)"
+    },
     "Linkpoint/AssetBlacklistPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "Temporary and permanent object/avatar derender blacklist store and manager (cycle 529)"
