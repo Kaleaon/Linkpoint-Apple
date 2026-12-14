@@ -513,6 +513,61 @@ enum ThemedToolChromeGeometry {
             return nil
         }
     }
+
+    // MARK: HUD icon button geometry (shares HUD chip chrome tokens)
+
+    /// Minimum touch target for icon-only 3D HUD buttons (48 pt floor).
+    static let hudIconButtonMinSize: CGFloat = 48
+
+    static func hudIconButtonColors(
+        active: Bool,
+        accent: LinkpointRGB,
+        accentSlot: LinkpointTheme.LinkpointAccent,
+        navChrome: NavChrome,
+        scheme: LinkpointScheme,
+        extra: LinkpointExtraColors
+    ) -> ChromeColorPair {
+        hudChipColors(
+            active: active,
+            accent: accent,
+            accentSlot: accentSlot,
+            navChrome: navChrome,
+            scheme: scheme,
+            extra: extra
+        )
+    }
+
+    static func hudIconButtonCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
+        hudChipCornerRadii(navChrome: navChrome, pack: pack)
+    }
+
+    static func hudIconButtonBackground(
+        active: Bool,
+        navChrome: NavChrome,
+        scheme: LinkpointScheme,
+        baseBackground: LinkpointRGB
+    ) -> ChromeFill {
+        hudChipBackground(
+            active: active,
+            navChrome: navChrome,
+            scheme: scheme,
+            baseBackground: baseBackground
+        )
+    }
+
+    static func hudIconButtonBorder(
+        navChrome: NavChrome,
+        accent: LinkpointRGB,
+        scheme: LinkpointScheme,
+        active: Bool
+    ) -> ChromeBorder? {
+        hudChipBorder(
+            navChrome: navChrome,
+            accent: accent,
+            scheme: scheme,
+            active: active
+        )
+    }
 }
 
 // MARK: - Theme helpers
@@ -1152,6 +1207,89 @@ extension ThemedToolPanel where HeaderActions == EmptyView {
     }
 }
 
+// MARK: - ThemedHudChipLabel
+
+/// Visual label for a theme-adapted HUD chip (reused by `ThemedHudChip`
+/// and SwiftUI `Menu` labels such as the worn-HUD selector) so every chip
+/// and menu button shares identical `ThemedToolChromeGeometry` colors,
+/// borders, and corner radii.
+struct ThemedHudChipLabel: View {
+    var label: String
+    var systemImage: String?
+    var active: Bool = false
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
+    var minHeight: CGFloat = 36
+    var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var pack: LayoutPack { theme.layout }
+    private var scheme: LinkpointScheme { theme.scheme }
+    private var accent: LinkpointRGB { theme.accentRGB(for: accentSlot) }
+
+    var body: some View {
+        let colors = ThemedToolChromeGeometry.hudChipColors(
+            active: active, accent: accent, accentSlot: accentSlot,
+            navChrome: pack.navChrome, scheme: scheme, extra: theme.extra
+        )
+        let bg = ThemedToolChromeGeometry.hudChipBackground(
+            active: active, navChrome: pack.navChrome, scheme: scheme,
+            baseBackground: colors.background
+        )
+        let radii = ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: pack.navChrome, pack: pack)
+        let shape = radii.shape()
+        let border = ThemedToolChromeGeometry.hudChipBorder(
+            navChrome: pack.navChrome, accent: accent, scheme: scheme, active: active
+        )
+        let displayLabel = pack.uppercaseHeaders ? label.uppercased() : label
+        HStack(spacing: 6) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .linkpointFont(16)
+                    .foregroundStyle(colors.foreground.color)
+            }
+            Text(displayLabel)
+                .linkpointFont(.callout)
+                .fontWeight(active || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
+                .tracking(pack.uppercaseHeaders ? 0.9 : 0)
+                .foregroundStyle(colors.foreground.color)
+                .lineLimit(1)
+            if let badge = badgePlan,
+               SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
+               let badgeLabel = badge.label {
+                let badgeBg = badge.usesSelectedColors
+                    ? scheme.primary.color
+                    : scheme.primaryContainer.color
+                let badgeFg = badge.usesSelectedColors
+                    ? scheme.onPrimary.color
+                    : scheme.onPrimaryContainer.color
+                Text(badgeLabel)
+                    .linkpointFont(.caption2, weight: .bold)
+                    .foregroundStyle(badgeFg)
+                    .padding(.horizontal, CGFloat(badge.horizontalPadding))
+                    .padding(.vertical, CGFloat(badge.verticalPadding))
+                    .frame(
+                        minWidth: CGFloat(badge.minSize),
+                        minHeight: CGFloat(badge.minSize)
+                    )
+                    .background(badgeBg, in: Capsule())
+                    .accessibilityIdentifier(badge.identifier)
+                    .accessibilityHidden(badge.pillHiddenFromAccessibility)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minHeight: minHeight)
+        .background(bg.color, in: shape)
+        .overlay {
+            if let border {
+                shape.stroke(border.color, lineWidth: border.width)
+            }
+        }
+        .clipShape(shape)
+    }
+}
+
 // MARK: - ThemedHudChip
 
 /// Theme-adapted compact action pill/tile for the 3D HUD
@@ -1185,79 +1323,94 @@ struct ThemedHudChip: View {
     @Environment(\.linkpointTheme) private var theme
     @State private var tapCount = 0
 
+    private var isActive: Bool { selected ?? active }
+
+    var body: some View {
+        let shape = ThemedToolChromeGeometry.hudChipCornerRadii(
+            navChrome: theme.layout.navChrome,
+            pack: theme.layout
+        ).shape()
+        Button {
+            tapCount += 1
+            onTap()
+        } label: {
+            ThemedHudChipLabel(
+                label: label,
+                systemImage: systemImage,
+                active: isActive,
+                accentSlot: accentSlot,
+                badgePlan: badgePlan
+            )
+        }
+        .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
+        .accessibilityIdentifier(accessibilityId)
+        .accessibilityValue(badgePlan?.accessibilityValue ?? "")
+        .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
+        .gatedSensoryFeedback(
+            selected == nil ? .impact(weight: .light) : .selection,
+            trigger: tapCount
+        )
+    }
+}
+
+// MARK: - ThemedHudIconButton
+
+/// Icon-only theme-adapted button for 3D HUD controls (zoom, hover
+/// steppers, HUD scale, Zen toggle, movement-style toggle). Reuses
+/// `ThemedToolChromeGeometry` colors, borders, and corner radii with
+/// a 48 pt minimum touch target.
+struct ThemedHudIconButton: View {
+    var systemImage: String
+    var accessibilityLabel: String
+    var accessibilityId: String
+    var active: Bool = false
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
+    var selected: Bool?
+    var iconSize: CGFloat = 18
+    var minSize: CGFloat = ThemedToolChromeGeometry.hudIconButtonMinSize
+    var onTap: () -> Void
+
+    @Environment(\.linkpointTheme) private var theme
+    @State private var tapCount = 0
+
     private var pack: LayoutPack { theme.layout }
     private var scheme: LinkpointScheme { theme.scheme }
     private var accent: LinkpointRGB { theme.accentRGB(for: accentSlot) }
     private var isActive: Bool { selected ?? active }
 
     var body: some View {
-        let colors = ThemedToolChromeGeometry.hudChipColors(
+        let colors = ThemedToolChromeGeometry.hudIconButtonColors(
             active: isActive, accent: accent, accentSlot: accentSlot,
             navChrome: pack.navChrome, scheme: scheme, extra: theme.extra
         )
-        let bg = ThemedToolChromeGeometry.hudChipBackground(
+        let bg = ThemedToolChromeGeometry.hudIconButtonBackground(
             active: isActive, navChrome: pack.navChrome, scheme: scheme,
             baseBackground: colors.background
         )
-        let radii = ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: pack.navChrome, pack: pack)
+        let radii = ThemedToolChromeGeometry.hudIconButtonCornerRadii(navChrome: pack.navChrome, pack: pack)
         let shape = radii.shape()
-        let border = ThemedToolChromeGeometry.hudChipBorder(
+        let border = ThemedToolChromeGeometry.hudIconButtonBorder(
             navChrome: pack.navChrome, accent: accent, scheme: scheme, active: isActive
         )
-        let displayLabel = pack.uppercaseHeaders ? label.uppercased() : label
         Button {
             tapCount += 1
             onTap()
         } label: {
-            HStack(spacing: 6) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .linkpointFont(16)
-                        .foregroundStyle(colors.foreground.color)
+            Image(systemName: systemImage)
+                .linkpointFont(iconSize)
+                .foregroundStyle(colors.foreground.color)
+                .frame(minWidth: minSize, minHeight: minSize)
+                .background(bg.color, in: shape)
+                .overlay {
+                    if let border {
+                        shape.stroke(border.color, lineWidth: border.width)
+                    }
                 }
-                Text(displayLabel)
-                    .linkpointFont(.callout)
-                    .fontWeight(isActive || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
-                    .tracking(pack.uppercaseHeaders ? 0.9 : 0)
-                    .foregroundStyle(colors.foreground.color)
-                    .lineLimit(1)
-                if let badge = badgePlan,
-                   SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
-                   let badgeLabel = badge.label {
-                    let badgeBg = badge.usesSelectedColors
-                        ? scheme.primary.color
-                        : scheme.primaryContainer.color
-                    let badgeFg = badge.usesSelectedColors
-                        ? scheme.onPrimary.color
-                        : scheme.onPrimaryContainer.color
-                    Text(badgeLabel)
-                        .linkpointFont(.caption2, weight: .bold)
-                        .foregroundStyle(badgeFg)
-                        .padding(.horizontal, CGFloat(badge.horizontalPadding))
-                        .padding(.vertical, CGFloat(badge.verticalPadding))
-                        .frame(
-                            minWidth: CGFloat(badge.minSize),
-                            minHeight: CGFloat(badge.minSize)
-                        )
-                        .background(badgeBg, in: Capsule())
-                        .accessibilityIdentifier(badge.identifier)
-                        .accessibilityHidden(badge.pillHiddenFromAccessibility)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minHeight: 36)
-            .background(bg.color, in: shape)
-            .overlay {
-                if let border {
-                    shape.stroke(border.color, lineWidth: border.width)
-                }
-            }
-            .clipShape(shape)
+                .clipShape(shape)
         }
         .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityId)
-        .accessibilityValue(badgePlan?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,

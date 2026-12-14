@@ -236,4 +236,180 @@ final class InventoryShoppingToolsTests: XCTestCase {
         XCTAssertEqual(NotecardEditMode.create(folderId: folder).defaultTitle, "New Notecard")
         XCTAssertEqual(NotecardEditMode.edit(item: item, initialText: "hi").initialBody, "hi")
     }
+
+    // MARK: - Store capability flags & action-sheet visibility
+
+    @MainActor
+    func testCommerceInventoryStoreDefaultCapabilityFlags() {
+        let store = CommerceInventoryStore()
+        XCTAssertTrue(store.supportsPurgeInventoryFolder)
+        XCTAssertFalse(store.supportsNotecardEditing)
+        XCTAssertFalse(store.supportsBoxUnpacking)
+    }
+
+    func testTrashFolderActionSheetRendersSingleEmptyTrashRow() {
+        let rootId = UUID()
+        let trashId = UUID()
+        let userFolderId = UUID()
+        let trashFolder = InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1)
+        let userFolder = InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "Stuff", typeDefault: -1, version: 1)
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashId: trashFolder,
+                userFolderId: userFolder,
+            ],
+            items: [:],
+            loaded: [rootId, trashId, userFolderId]
+        )
+
+        let trashCaps = InventoryActionLogic.capabilitiesFor(state: snapshot, target: .folder(trashFolder))
+        let enabledVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .folder(trashFolder),
+            capabilities: trashCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertTrue(enabledVisibility.showsEmptyTrash)
+        XCTAssertEqual(enabledVisibility.emptyTrashRowCount, 1)
+
+        let disabledVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .folder(trashFolder),
+            capabilities: trashCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: false,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertFalse(disabledVisibility.showsEmptyTrash)
+        XCTAssertEqual(disabledVisibility.emptyTrashRowCount, 0)
+
+        let userCaps = InventoryActionLogic.capabilitiesFor(state: snapshot, target: .folder(userFolder))
+        let userVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .folder(userFolder),
+            capabilities: userCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertFalse(userVisibility.showsEmptyTrash)
+        XCTAssertEqual(userVisibility.emptyTrashRowCount, 0)
+    }
+
+    func testObjectActionSheetDeduplicatesAttachAndGatesUnpackBox() {
+        let rootId = UUID()
+        let folderId = UUID()
+        let boxedObject = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: "Boxed Jacket",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID()
+        )
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                folderId: InventoryFolderInfo(id: folderId, parentId: rootId, name: "Objects", typeDefault: -1, version: 1),
+            ],
+            items: [folderId: [boxedObject]],
+            loaded: [rootId, folderId]
+        )
+
+        let caps = InventoryActionLogic.capabilitiesFor(state: snapshot, target: .item(boxedObject))
+        let wearableSpec = InventoryWearableActionSpec.evaluate(
+            item: boxedObject,
+            snapshot: snapshot,
+            worn: []
+        )
+        XCTAssertTrue(wearableSpec.showsAttachRow)
+
+        let defaultVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(boxedObject),
+            capabilities: caps,
+            showsWearableAttachRow: wearableSpec.showsAttachRow,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertFalse(defaultVisibility.showsAddAttachment)
+        XCTAssertTrue(defaultVisibility.showsRezInWorld)
+        XCTAssertFalse(defaultVisibility.showsUnpackBox)
+        XCTAssertFalse(defaultVisibility.showsEditNotecard)
+
+        let unpackEnabledVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(boxedObject),
+            capabilities: caps,
+            showsWearableAttachRow: wearableSpec.showsAttachRow,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: true
+        )
+        XCTAssertTrue(unpackEnabledVisibility.showsUnpackBox)
+        XCTAssertFalse(unpackEnabledVisibility.showsAddAttachment)
+    }
+
+    func testNotecardActionSheetAndReaderEditCapabilityGating() {
+        let rootId = UUID()
+        let folderId = UUID()
+        let card = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: "Welcome Note",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                folderId: InventoryFolderInfo(id: folderId, parentId: rootId, name: "Notecards", typeDefault: -1, version: 1),
+            ],
+            items: [folderId: [card]],
+            loaded: [rootId, folderId]
+        )
+
+        let caps = InventoryActionLogic.capabilitiesFor(state: snapshot, target: .item(card))
+        let hiddenVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(card),
+            capabilities: caps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertFalse(hiddenVisibility.showsEditNotecard)
+
+        let visibleVisibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(card),
+            capabilities: caps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: true,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertTrue(visibleVisibility.showsEditNotecard)
+
+        XCTAssertFalse(NotecardEditorRules.canOpenEditorFromReader(loading: false, error: nil, supportsNotecardEditing: false))
+        XCTAssertFalse(NotecardEditorRules.canOpenEditorFromReader(loading: true, error: nil, supportsNotecardEditing: true))
+        XCTAssertFalse(NotecardEditorRules.canOpenEditorFromReader(loading: false, error: "Network error", supportsNotecardEditing: true))
+        XCTAssertTrue(NotecardEditorRules.canOpenEditorFromReader(loading: false, error: nil, supportsNotecardEditing: true))
+    }
+
+    func testNotecardDraftDiscardAndInteractiveDismissRules() {
+        XCTAssertFalse(NotecardEditorRules.shouldConfirmDiscard(isCreate: false, body: "hello", initialBody: "hello"))
+        XCTAssertTrue(NotecardEditorRules.shouldConfirmDiscard(isCreate: false, body: "hello!", initialBody: "hello"))
+        XCTAssertTrue(NotecardEditorRules.shouldConfirmDiscard(isCreate: true, body: "", initialBody: ""))
+
+        XCTAssertFalse(NotecardEditorRules.shouldPreventInteractiveDismiss(isCreate: false, body: "hello", initialBody: "hello", saving: false))
+        XCTAssertTrue(NotecardEditorRules.shouldPreventInteractiveDismiss(isCreate: false, body: "hello!", initialBody: "hello", saving: false))
+        XCTAssertTrue(NotecardEditorRules.shouldPreventInteractiveDismiss(isCreate: false, body: "hello", initialBody: "hello", saving: true))
+        XCTAssertTrue(NotecardEditorRules.shouldPreventInteractiveDismiss(isCreate: true, body: "", initialBody: "", saving: false))
+    }
 }

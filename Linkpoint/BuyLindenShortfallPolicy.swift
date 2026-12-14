@@ -151,7 +151,8 @@ enum BuyLindenShortfallPolicy {
             url: url,
             placement: unaffordable
                 ? .objectBuyShortfallCard
-                : .objectBuyLateFeedback)
+                : .objectBuyLateFeedback
+        )
     }
 
     /// Payment offer: entry step on draft shortfall;
@@ -177,7 +178,8 @@ enum BuyLindenShortfallPolicy {
         return offer(
             url: url,
             placement: step == .entry
-                ? .paymentEntry : .paymentConfirm)
+                ? .paymentEntry : .paymentConfirm
+        )
     }
 
     static func isInsufficientBalance(
@@ -235,7 +237,8 @@ enum BuyLindenShortfallPolicy {
     static let returnPlan = BuyLindenReturnPlan(
         refreshBalance: true,
         reevaluateShortfall: true,
-        autoResubmit: false)
+        autoResubmit: false
+    )
 
     private static func offer(
         url: URL, placement: BuyLindenPlacement
@@ -246,8 +249,8 @@ enum BuyLindenShortfallPolicy {
             label: label,
             symbolName: symbolName,
             minTouchHeight: minTouchHeight,
-            accessibilityIdentifier:
-                placement.accessibilityIdentifier,
-            accessibilityHint: accessibilityHint)
+            accessibilityIdentifier: placement.accessibilityIdentifier,
+            accessibilityHint: accessibilityHint
+        )
     }
 }

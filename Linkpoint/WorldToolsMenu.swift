@@ -64,6 +64,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case rlva
     case inspect3D
     case buildStudio
+    case poser
 
     var testTag: String {
         switch self {
@@ -76,6 +77,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .rlva: return "world_rlva_badge"
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
+        case .poser: return "world_poser_chip"
         }
     }
 
@@ -92,6 +94,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .rlva: return "RLVa"
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
+        case .poser: return "Poser"
         }
     }
 
@@ -100,12 +103,13 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .photo: return "camera.fill"
         case .eepEditor: return "sun.max.fill"
         case .gestures: return "hand.wave.fill"
-        case .search: return "magnifyingglass"
-        case .camera: return "video.fill"
+        case .search: return WorldHudSymbols.search
+        case .camera: return WorldHudSymbols.camera
         case .quickTouch: return "bolt.fill"
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
+        case .poser: return "figure.stand"
         }
     }
 }
@@ -119,7 +123,6 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
 /// (the W8 mount) positions the panel TopStart.
 struct WorldToolsMenu: View {
     /// Items backed by live native iOS actions/sheets in `WorldViewportHostView`.
-    /// `.rlva` stays hidden until a native RLVa audit sheet ships.
     static let hostSupportedItems: Set<WorldToolsMenuItem> = [
         .photo,
         .eepEditor,
@@ -127,8 +130,10 @@ struct WorldToolsMenu: View {
         .search,
         .camera,
         .quickTouch,
+        .rlva,
         .inspect3D,
         .buildStudio,
+        .poser,
     ]
 
     /// The cockpit state the menu reads: quick-touch, RLVa,
@@ -165,6 +170,7 @@ struct WorldToolsMenu: View {
         if cockpit.canOpenEepEditor { items.append(.eepEditor) }
         items.append(contentsOf: [.gestures, .search, .camera, .quickTouch])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
+        if cockpit.poserAvailable { items.append(.poser) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         return items.filter { supportedItems.contains($0) }
