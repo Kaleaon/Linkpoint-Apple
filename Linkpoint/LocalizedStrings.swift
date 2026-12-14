@@ -237,11 +237,17 @@ public enum LocalizedStrings {
 
     public enum Login {
         public static let addCustomGrid = L10nKey(rawValue: "login.add_custom_grid")
+        public static let allowInsecureHttp = L10nKey(rawValue: "login.allow_insecure_http")
+        public static let authenticatorCode = L10nKey(rawValue: "login.authenticator_code")
         public static let avatarName = L10nKey(rawValue: "login.avatar_name")
         public static let avatarNameExample = L10nKey(rawValue: "login.avatar_name_example")
         public static let cancelAddingGrid = L10nKey(rawValue: "login.cancel_adding_grid")
+        public static let deleteCustomGrid = L10nKey(rawValue: "login.delete_custom_grid")
         public static let gridName = L10nKey(rawValue: "login.grid_name")
         public static let gridNamePlaceholder = L10nKey(rawValue: "login.grid_name_placeholder")
+        public static let insecureHttpConfirm = L10nKey(rawValue: "login.insecure_http.confirm")
+        public static let insecureHttpMessage = L10nKey(rawValue: "login.insecure_http.message")
+        public static let insecureHttpTitle = L10nKey(rawValue: "login.insecure_http.title")
         public static let loginUri = L10nKey(rawValue: "login.login_uri")
         public static let loginUriPlaceholder = L10nKey(rawValue: "login.login_uri_placeholder")
         public static let openSettings = L10nKey(rawValue: "login.open_settings")
@@ -252,7 +258,7 @@ public enum LocalizedStrings {
         public static let savedProfile = L10nKey(rawValue: "login.saved_profile")
         public static let selectSavedProfile = L10nKey(rawValue: "login.select_saved_profile")
         public static let toggleLogoAnimation = L10nKey(rawValue: "login.toggle_logo_animation")
-        public static let allKeys: [L10nKey] = [addCustomGrid, avatarName, avatarNameExample, cancelAddingGrid, gridName, gridNamePlaceholder, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
+        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
     }
 
     public enum Map {
@@ -1059,6 +1065,7 @@ extension LocalizedStrings.Shell {
         public static let createAccount = L10nKey(rawValue: "shell.login.create_account")
         public static let customProfile = L10nKey(rawValue: "shell.login.custom_profile")
         public static let customRegionOrSlurl = L10nKey(rawValue: "shell.login.custom_region_or_slurl")
+        public static let customStartLabel = L10nKey(rawValue: "shell.login.custom_start_label")
         public static let destinationValue = L10nKey(rawValue: "shell.login.destination_value")
         public static let enterAValidRegionName = L10nKey(rawValue: "shell.login.enter_a_valid_region_name")
         public static let forgotPassword = L10nKey(rawValue: "shell.login.forgot_password")
@@ -1077,7 +1084,7 @@ extension LocalizedStrings.Shell {
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, viewerVersion]
     }
 
     public enum Macro {

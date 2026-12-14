@@ -162,13 +162,8 @@ struct ObjectBuySheetView: View {
                     }
                 }
             } else {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text(ObjectBuySheetLogic.loadingContentsLabel)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 6)
+                AccessibleLoadingRow(ObjectBuySheetLogic.loadingContentsLabel, font: .subheadline)
+                    .padding(.vertical, 6)
             }
             Divider()
         }
@@ -285,6 +280,7 @@ struct ContentsActionsView: View {
                     Button("Copy") { onCopyItem(item) }
                         .buttonStyle(.bordered)
                         .frame(minHeight: 44)
+                        .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
                         .accessibilityIdentifier("contents_copy_item")
                     Button(role: .destructive) {
                         confirmRemoveItem = item
@@ -292,7 +288,7 @@ struct ContentsActionsView: View {
                         Image(systemName: "trash")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Remove item")
+                    .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
                     .accessibilityIdentifier("contents_delete_item")
                 }
                 .frame(minHeight: 44)
