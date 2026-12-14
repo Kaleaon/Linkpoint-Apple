@@ -117,7 +117,7 @@ struct MacroConsoleView: View {
                         .disabled(isRunning || commandLine.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityHint("Runs the entered macro command")
                     }
-                    Text("One `/lua …` line — the core strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
+                    Text("One `/lua …` line — Linkpoint strips the \(settings.commandPrefix) prefix when present. One command, or one `on` registration.")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -215,7 +215,7 @@ struct MacroConsoleView: View {
                     Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    Text("Settings file (core format): \(settings.coreFormatText)")
+                    Text("Settings export: \(settings.coreFormatText)")
                         .linkpointFont(.caption, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)

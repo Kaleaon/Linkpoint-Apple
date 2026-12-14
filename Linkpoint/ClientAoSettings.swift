@@ -76,7 +76,7 @@ struct ClientAoSettingsView: View {
                         }
                     )
                 )
-                .help("Replace the built-in locomotion animations with this set's (D261, the trunk's client-side AO). Off by default; a fresh account plays the Linden animations until the user opts in.")
+                .help("Replace the built-in locomotion animations with this set's animations. Off by default; a fresh account plays the standard animations until you turn this on.")
                 Text(liveSubtitle)
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
@@ -153,7 +153,7 @@ struct ClientAoSettingsView: View {
                     Text("Stand cycle: \(activeSet.standCycleSeconds)s")
                 }
                 .frame(minHeight: 48)
-                .help("How long each stand animation plays before cycling to the next (5–180 seconds, the trunk drawer's slider range).")
+                .help("How long each stand animation plays before cycling to the next (5–180 seconds).")
                 AccessibleSwitchRow(
                     title: L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
                     isOn: Binding(
@@ -176,13 +176,13 @@ struct ClientAoSettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
-                .help("The locomotion slot these animations override. FALL and TYPING have no slot — the trunk never landed them.")
+                .help("The locomotion slot these animations override. Falling and typing slots are not supported.")
                 let assigned = activeSet.animationsFor(selectedSlot)
                 Text("\(selectedSlot.label) (\(assigned.count))")
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
                 if assigned.isEmpty {
-                    Text("No \(selectedSlot.label.lowercased()) animation assigned yet. Add one by asset UUID below — the inventory picker is follow-up.")
+                    Text("No \(selectedSlot.label.lowercased()) animation assigned yet. Add one by asset UUID below.")
                         .linkpointFont(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -203,6 +203,11 @@ struct ClientAoSettingsView: View {
                                 adapter.reevaluate(profile: store.profile)
                             }
                             .frame(minHeight: 48)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.Common.remove.localized(in: locale),
+                                entity: entry.name,
+                                fallbackEntity: "animation"
+                            )
                             .help("Remove \(entry.name) from \(selectedSlot.label).")
                         }
                         .frame(minHeight: 48)

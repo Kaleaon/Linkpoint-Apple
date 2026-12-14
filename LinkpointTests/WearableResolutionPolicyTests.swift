@@ -150,6 +150,18 @@ final class WearableResolutionPolicyTests: XCTestCase {
                        UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
     }
 
+    func testInventoryLinkResolution() {
+        let notecard = item(id1, 7)
+        let noteLink = item(id2, 24, inv: 7, assetId: id1)
+        let clothLink = item(UUID(), 24, inv: 18, flags: 14, assetId: id9)
+        let inv = P.Inventory(items: [notecard, noteLink, clothLink])
+        XCTAssertEqual(inv.resolveItem(noteLink).id, id1)
+        XCTAssertEqual(inv.linkTargetId(clothLink), id9)
+        XCTAssertEqual(inv.effectiveAssetType(clothLink), 5)
+        XCTAssertEqual(inv.resolveWearableType(clothLink), .tattoo)
+        XCTAssertEqual(inv.resolveWearableType(clothLink)?.code, 14)
+    }
+
     func testNoticesAndAttachPoint() {
         XCTAssertEqual(P.outfitAttachPoint, 0x80)
         XCTAssertEqual(

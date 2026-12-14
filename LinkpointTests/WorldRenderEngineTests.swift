@@ -707,4 +707,277 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertNotNil(offsetHit)
         XCTAssertNotEqual(offsetHit?.uv.x ?? 0.5, centerHit?.uv.x ?? 0.5)
     }
+
+    // MARK: - Octree Culling, Cached Matrices & Instanced Batching
+
+    func testStackOnlyModelMatrixMatchesSceneMathComposeTrsMatrix() {
+        let cases: [(SIMD3<Float>, simd_quatf, SIMD3<Float>)] = [
+            (
+                SIMD3<Float>(0, 0, 0),
+                simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                SIMD3<Float>(1, 1, 1)
+            ),
+            (
+                SIMD3<Float>(128.5, 64.25, 22.75),
+                simd_quatf(angle: Float.pi / 3, axis: SIMD3<Float>(0, 0, 1)),
+                SIMD3<Float>(2.5, 0.75, 4.0)
+            ),
+            (
+                SIMD3<Float>(-14.2, 240.1, 88.9),
+                simd_quatf(angle: 1.17, axis: simd_normalize(SIMD3<Float>(0.3, -0.7, 0.65))),
+                SIMD3<Float>(0.5, 3.25, 1.8)
+            ),
+        ]
+
+        for (pos, rot, scale) in cases {
+            let stackMat = WorldCameraMath.modelMatrix(position: pos, rotation: rot, scale: scale)
+            var raw = [Float](repeating: 0, count: 16)
+            SceneMath.composeTrsMatrix(
+                position: SceneMath.Vec3(pos.x, pos.y, pos.z),
+                rotation: SceneMath.Quat(rot.imag.x, rot.imag.y, rot.imag.z, rot.real),
+                sx: scale.x,
+                sy: scale.y,
+                sz: scale.z,
+                into: &raw
+            )
+            for col in 0 ..< 4 {
+                for row in 0 ..< 4 {
+                    XCTAssertEqual(stackMat[col][row], raw[col * 4 + row], accuracy: 1e-5)
+                }
+            }
+        }
+    }
+
+    func testCachedPrimMatricesAndOctreeUpdateOnSyncAndReportCulledDiagnostics() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(128, 128, 22)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0 // Facing +X
+        engine.cameraState.pitch = 0
+        engine.drawDistanceMeters = 128.0
+
+        let visiblePrim = WorldRenderPrim(
+            localId: 1001,
+            name: "Ahead Crate",
+            position: SIMD3<Float>(148, 128, 23),
+            rotation: simd_quatf(angle: 0.4, axis: SIMD3<Float>(0, 0, 1)),
+            scale: SIMD3<Float>(2, 3, 4)
+        )
+        let behindPrim = WorldRenderPrim(
+            localId: 1002,
+            name: "Behind Crate",
+            position: SIMD3<Float>(80, 128, 23),
+            scale: SIMD3<Float>(2, 2, 2)
+        )
+        let farPrim = WorldRenderPrim(
+            localId: 1003,
+            name: "Far Tower",
+            position: SIMD3<Float>(380, 128, 23),
+            scale: SIMD3<Float>(2, 2, 2)
+        )
+
+        // 1. syncScene populates cached matrices and SceneCullOctreeIndex.
+        engine.syncScene(prims: [visiblePrim, behindPrim, farPrim], wornHuds: [])
+        XCTAssertEqual(engine.sceneCullIndex.size, 3)
+        XCTAssertEqual(engine.cachedPrimModelMatrices.count, 3)
+
+        let expectedVisibleMat = WorldCameraMath.modelMatrix(
+            position: visiblePrim.position,
+            rotation: visiblePrim.rotation,
+            scale: visiblePrim.scale
+        )
+        let cachedMat = engine.cachedPrimModelMatrices[1001]
+        XCTAssertNotNil(cachedMat)
+        if let cachedMat {
+            for col in 0 ..< 4 {
+                for row in 0 ..< 4 {
+                    XCTAssertEqual(cachedMat[col][row], expectedVisibleMat[col][row], accuracy: 1e-5)
+                }
+            }
+        }
+
+        let culling = engine.queryVisibleScene(pose: engine.cameraPose, viewportAspect: 16.0 / 9.0)
+        engine.recordCullingDiagnostics(from: culling)
+        let visibleIds = Set(culling.candidates.map(\.object.localId))
+        XCTAssertTrue(visibleIds.contains(1001))
+        XCTAssertFalse(visibleIds.contains(1002))
+        XCTAssertFalse(visibleIds.contains(1003))
+        XCTAssertGreaterThan(culling.culledCount, 0)
+        XCTAssertEqual(engine.diagnosticsSnapshot.culled, culling.culledCount)
+
+        // 2. syncLiveScene replaces cached matrices and octree entries.
+        let movedPrim = WorldRenderPrim(
+            localId: 2001,
+            name: "Live Prim",
+            position: SIMD3<Float>(140, 128, 23),
+            scale: SIMD3<Float>(1.5, 1.5, 1.5)
+        )
+        let liveSnapshot = WorldLiveSceneSnapshot(
+            sceneVersion: 7,
+            isConnected: true,
+            prims: [movedPrim]
+        )
+        engine.syncLiveScene(liveSnapshot)
+        XCTAssertEqual(engine.sceneCullIndex.size, 1)
+        XCTAssertNil(engine.cachedPrimModelMatrices[1001])
+        XCTAssertNotNil(engine.cachedPrimModelMatrices[2001])
+        XCTAssertNotNil(engine.sceneCullIndex.object(localId: 2001))
+        XCTAssertNil(engine.sceneCullIndex.object(localId: 1001))
+    }
+
+    func testWaterPrimBufferCacheReusesUnchangedBuffersAndInvalidatesOnChange() {
+        final class FakeBufferPair {
+            let id: Int
+            init(id: Int) { self.id = id }
+        }
+
+        var nextId = 1
+        var cache = WaterPrimBufferCache<FakeBufferPair>()
+        let waterId = UUID()
+        let surface = WorldWaterPrimSurface(
+            localId: 901,
+            fullId: waterId,
+            waterHeight: 22.0,
+            positions: [120, 120, 22, 130, 120, 22, 130, 130, 22, 120, 130, 22],
+            indices: [0, 1, 2, 0, 2, 3]
+        )
+
+        cache.sync(waterPrims: [surface]) { _, _ in
+            defer { nextId += 1 }
+            return FakeBufferPair(id: nextId)
+        }
+        XCTAssertEqual(cache.buildCount, 1)
+        XCTAssertEqual(cache.reuseCount, 0)
+        let firstBufferId = cache.orderedEntries.first?.buffers.id
+        XCTAssertEqual(firstBufferId, 1)
+
+        // Syncing identical waterPrims reuses the cached buffer pair without allocating.
+        cache.sync(waterPrims: [surface]) { _, _ in
+            defer { nextId += 1 }
+            return FakeBufferPair(id: nextId)
+        }
+        XCTAssertEqual(cache.buildCount, 1)
+        XCTAssertEqual(cache.reuseCount, 1)
+        XCTAssertEqual(cache.orderedEntries.first?.buffers.id, firstBufferId)
+
+        // Modifying waterHeight invalidates and rebuilds only the changed entry.
+        var updatedSurface = surface
+        updatedSurface.waterHeight = 25.5
+        cache.sync(waterPrims: [updatedSurface]) { _, _ in
+            defer { nextId += 1 }
+            return FakeBufferPair(id: nextId)
+        }
+        XCTAssertEqual(cache.buildCount, 2)
+        XCTAssertEqual(cache.orderedEntries.first?.buffers.id, 2)
+
+        cache.clear()
+        XCTAssertTrue(cache.orderedEntries.isEmpty)
+    }
+
+    func testInstancedDrawBatchBuilderGroupsSharedSubmeshAndTexturePairs() {
+        struct BatchKey: Hashable {
+            let submeshId: Int
+            let textureId: Int
+        }
+
+        var builder = InstancedDrawBatchBuilder<BatchKey, Int>()
+        // 4 instances across 2 distinct (submesh, texture) pairs interleaved.
+        builder.append(key: BatchKey(submeshId: 10, textureId: 1), uniform: 101)
+        builder.append(key: BatchKey(submeshId: 10, textureId: 2), uniform: 201)
+        builder.append(key: BatchKey(submeshId: 10, textureId: 1), uniform: 102)
+        builder.append(key: BatchKey(submeshId: 10, textureId: 1), uniform: 103)
+        builder.append(key: BatchKey(submeshId: 20, textureId: 1), uniform: 301)
+
+        let plan = builder.buildPlan()
+        XCTAssertEqual(plan.batches.count, 3)
+        XCTAssertEqual(plan.instances.count, 5)
+
+        // First-seen key (10, 1) groups all 3 instances into one contiguous instanced batch.
+        XCTAssertEqual(plan.batches[0].key, BatchKey(submeshId: 10, textureId: 1))
+        XCTAssertEqual(plan.batches[0].firstInstance, 0)
+        XCTAssertEqual(plan.batches[0].instanceCount, 3)
+        XCTAssertEqual(Array(plan.instances[0 ..< 3]), [101, 102, 103])
+
+        XCTAssertEqual(plan.batches[1].key, BatchKey(submeshId: 10, textureId: 2))
+        XCTAssertEqual(plan.batches[1].firstInstance, 3)
+        XCTAssertEqual(plan.batches[1].instanceCount, 1)
+
+        XCTAssertEqual(plan.batches[2].key, BatchKey(submeshId: 20, textureId: 1))
+        XCTAssertEqual(plan.batches[2].firstInstance, 4)
+        XCTAssertEqual(plan.batches[2].instanceCount, 1)
+    }
+
+    func testOctreeCullingAndCachedMatrixPrepOutperformsUnculledBaselineOver2000Prims() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(128, 128, 22)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0 // Facing +X
+        engine.cameraState.pitch = 0
+        engine.drawDistanceMeters = 96.0
+
+        var prims: [WorldRenderPrim] = []
+        prims.reserveCapacity(2000)
+        for i in 0 ..< 2000 {
+            let gx = Float((i % 50) * 10) - 120.0
+            let gy = Float((i / 50) * 10) - 70.0
+            let gz: Float = 22.0 + Float(i % 7) * 1.5
+            prims.append(WorldRenderPrim(
+                localId: Int64(10_000 + i),
+                name: "BenchPrim_\(i)",
+                position: SIMD3<Float>(gx, gy, gz),
+                rotation: simd_quatf(angle: Float(i % 36) * 0.1, axis: SIMD3<Float>(0, 0, 1)),
+                scale: SIMD3<Float>(1.5, 1.5, 1.5)
+            ))
+        }
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 1, isConnected: true, prims: prims))
+
+        let pose = engine.cameraPose
+        let iterations = 25
+
+        // Baseline: unculled per-prim [Float]-allocating composeTrsMatrix over all 2,000 prims.
+        var baselineAccumulator: Float = 0
+        let baselineStart = DispatchTime.now().uptimeNanoseconds
+        for _ in 0 ..< iterations {
+            for prim in prims {
+                var raw = [Float](repeating: 0, count: 16)
+                SceneMath.composeTrsMatrix(
+                    position: SceneMath.Vec3(prim.position.x, prim.position.y, prim.position.z),
+                    rotation: SceneMath.Quat(prim.rotation.imag.x, prim.rotation.imag.y, prim.rotation.imag.z, prim.rotation.real),
+                    sx: prim.scale.x,
+                    sy: prim.scale.y,
+                    sz: prim.scale.z,
+                    into: &raw
+                )
+                baselineAccumulator += raw[12]
+            }
+        }
+        let baselineNs = DispatchTime.now().uptimeNanoseconds &- baselineStart
+
+        // Optimized: octree + frustum query + cached simd_float4x4 lookup.
+        var optimizedAccumulator: Float = 0
+        var lastVisibleCount = 0
+        var lastCulledCount = 0
+        let optimizedStart = DispatchTime.now().uptimeNanoseconds
+        for _ in 0 ..< iterations {
+            let culling = engine.queryVisibleScene(pose: pose, viewportAspect: 16.0 / 9.0)
+            lastVisibleCount = culling.candidates.count
+            lastCulledCount = culling.culledCount
+            for candidate in culling.candidates {
+                if let mat = engine.cachedPrimModelMatrices[candidate.object.localId] {
+                    optimizedAccumulator += mat.columns.3.x
+                }
+            }
+        }
+        let optimizedNs = DispatchTime.now().uptimeNanoseconds &- optimizedStart
+
+        XCTAssertTrue(baselineAccumulator.isFinite)
+        XCTAssertTrue(optimizedAccumulator.isFinite)
+        XCTAssertLessThan(lastVisibleCount, prims.count)
+        XCTAssertGreaterThan(lastCulledCount, 0)
+        XCTAssertLessThan(
+            optimizedNs,
+            baselineNs,
+            "Expected octree + cached matrix prep (\(optimizedNs) ns) to be faster than unculled baseline (\(baselineNs) ns)"
+        )
+    }
 }
