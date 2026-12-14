@@ -2,6 +2,7 @@
 // typed TeleportTarget retries, MapTileLoader, MinimapGeometry heading
 // rotation, and all five documented radar-parity defect fixes.
 
+import Observation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -503,5 +504,188 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(driver.refreshCoreCalls, 1)
         XCTAssertEqual(coordinator.teleportSession?.phase, .completed)
         XCTAssertEqual(driver.completedNotifications, 1)
+    }
+
+    // MARK: - @Observable Per-Property Granularity & Benchmark
+
+    func testWorldMapViewportUpdatesDoNotInvalidateTeleportHistoryObserver() {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        let historyInvalidations = Counter()
+        withObservationTracking {
+            _ = coordinator.teleportHistory
+            _ = coordinator.canGoBack
+            _ = coordinator.canGoForward
+        } onChange: {
+            historyInvalidations.value += 1
+        }
+        for frame in 1 ... 100 {
+            coordinator.worldMapViewport = WorldMapViewport(
+                centerGridX: 1000.5 + Float(frame) * 0.05,
+                centerGridY: 1000.5 + Float(frame) * 0.02,
+                tileSize: Float(64 + (frame % 32))
+            )
+        }
+        XCTAssertEqual(historyInvalidations.value, 0)
+
+        let viewportInvalidations = Counter()
+        withObservationTracking {
+            _ = coordinator.worldMapViewport
+        } onChange: {
+            viewportInvalidations.value += 1
+        }
+        coordinator.worldMapViewport = WorldMapViewport(centerGridX: 1010.0, centerGridY: 1010.0, tileSize: 80)
+        XCTAssertEqual(viewportInvalidations.value, 1)
+    }
+
+    func testAutoPilotUnchangedTicksAndRedundantStopDoNotInvalidateObservers() {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        // Calling stopAutoPilot() when already idle must not invalidate autoPilotState.
+        let idleStopInvalidations = Counter()
+        withObservationTracking {
+            _ = coordinator.autoPilotState
+        } onChange: {
+            idleStopInvalidations.value += 1
+        }
+        coordinator.stopAutoPilot()
+        XCTAssertEqual(idleStopInvalidations.value, 0)
+
+        // Start walking toward a nearby target.
+        let target = RadarNearbyAvatar(id: UUID(), name: "Bob", x: 150, y: 128, z: 25)
+        coordinator.walkToAvatar(target)
+        guard case .walkingTo = coordinator.autoPilotState else {
+            return XCTFail("Expected active walkingTo state")
+        }
+
+        // Unchanged 10 Hz ticks must trigger zero invalidations on autoPilotState and teleportHistory.
+        let unchangedAutoPilotInvalidations = Counter()
+        let historyInvalidations = Counter()
+        withObservationTracking {
+            _ = coordinator.autoPilotState
+        } onChange: {
+            unchangedAutoPilotInvalidations.value += 1
+        }
+        withObservationTracking {
+            _ = coordinator.teleportHistory
+        } onChange: {
+            historyInvalidations.value += 1
+        }
+        for _ in 0 ..< 10 {
+            _ = coordinator.stepAutoPilotOnce()
+        }
+        XCTAssertEqual(unchangedAutoPilotInvalidations.value, 0)
+        XCTAssertEqual(historyInvalidations.value, 0)
+
+        // Moving closer updates autoPilotState once without invalidating teleportHistory.
+        driver.currentPosition = (135, 128, 25)
+        _ = coordinator.stepAutoPilotOnce()
+        XCTAssertEqual(unchangedAutoPilotInvalidations.value, 1)
+        XCTAssertEqual(historyInvalidations.value, 0)
+    }
+
+    func testMapTileLoaderTracksRevisionWithoutInvalidatingOnInternalState() async {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let loader = MapTileLoader(maxEntries: 4) { _ in
+            Data([0x89, 0x50, 0x4E, 0x47])
+        }
+
+        // Mutating @ObservationIgnored internal fields must not invalidate revision observers.
+        let pauseInvalidations = Counter()
+        withObservationTracking {
+            _ = loader.revision
+        } onChange: {
+            pauseInvalidations.value += 1
+        }
+        loader.pauseAndCancelInFlight()
+        loader.resume()
+        XCTAssertEqual(pauseInvalidations.value, 0)
+
+        // Completing a tile fetch increments revision and invalidates observers reading revision.
+        let task = loader.requestTile(x: 1000, y: 1000, mapServerURL: "https://tiles.mygrid.example/maps/")
+        await task?.value
+        XCTAssertEqual(loader.revision, 1)
+        XCTAssertEqual(pauseInvalidations.value, 1)
+    }
+
+    func testObservationTrackingBenchmarkMapGesturesAndAutoPilotTicks() {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let driver = MockNavigationDriver()
+        let coordinator = NavigationCoordinator(driver: driver)
+
+        // Baseline (ObservableObject): every worldMapViewport mutation (120 frames) and
+        // every autopilot tick (50 ticks) broadcast objectWillChange to all observers.
+        let baselineMapGestureBroadcasts = 120
+        let baselineAutoPilotTickBroadcasts = 50
+
+        // Post-fix: 120 simulated map gesture frames produce 0 cross-domain invalidations.
+        let mapCrossDomainInvalidations = Counter()
+        withObservationTracking {
+            _ = coordinator.teleportHistory
+            _ = coordinator.teleportSession
+            _ = coordinator.canGoBack
+            _ = coordinator.canGoForward
+        } onChange: {
+            mapCrossDomainInvalidations.value += 1
+        }
+        for frame in 1 ... baselineMapGestureBroadcasts {
+            coordinator.worldMapViewport = WorldMapViewport(
+                centerGridX: 1000.5 + Float(frame) * 0.01,
+                centerGridY: 1000.5 - Float(frame) * 0.01,
+                tileSize: Float(64 + (frame % 48))
+            )
+        }
+        XCTAssertEqual(mapCrossDomainInvalidations.value, 0)
+        XCTAssertLessThan(mapCrossDomainInvalidations.value, baselineMapGestureBroadcasts)
+
+        // Post-fix: 50 simulated autopilot ticks produce 0 cross-domain invalidations
+        // and 0 autoPilotState invalidations during the 49 unchanged ticks prior to stall timeout.
+        let target = RadarNearbyAvatar(id: UUID(), name: "BenchmarkTarget", x: 160, y: 128, z: 25)
+        coordinator.walkToAvatar(target)
+
+        let autoPilotCrossDomainInvalidations = Counter()
+        let autoPilotStateInvalidations = Counter()
+
+        withObservationTracking {
+            _ = coordinator.teleportHistory
+            _ = coordinator.teleportSession
+        } onChange: {
+            autoPilotCrossDomainInvalidations.value += 1
+        }
+        withObservationTracking {
+            _ = coordinator.autoPilotState
+        } onChange: {
+            autoPilotStateInvalidations.value += 1
+        }
+
+        // Ticks 1..<50: position is unchanged, so equality guard suppresses autoPilotState writes.
+        for _ in 1 ..< AutoPilotEngine.defaultStallTimeoutTicks {
+            _ = coordinator.stepAutoPilotOnce()
+        }
+        XCTAssertEqual(autoPilotStateInvalidations.value, 0)
+        XCTAssertEqual(autoPilotCrossDomainInvalidations.value, 0)
+
+        // Tick 50: stall timeout fires and legitimately transitions autoPilotState to .idle once.
+        _ = coordinator.stepAutoPilotOnce()
+        XCTAssertEqual(autoPilotStateInvalidations.value, 1)
+        XCTAssertEqual(autoPilotCrossDomainInvalidations.value, 0)
+        XCTAssertLessThan(autoPilotCrossDomainInvalidations.value, baselineAutoPilotTickBroadcasts)
+        XCTAssertEqual(coordinator.autoPilotState, .idle)
     }
 }
