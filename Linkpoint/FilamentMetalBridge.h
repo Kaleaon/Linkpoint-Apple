@@ -89,6 +89,12 @@ NS_ASSUME_NONNULL_BEGIN
                       bloomAdditive:(BOOL)bloomAdditive
                    resolutionScale:(float)resolutionScale;
 
+/// Configure SSAO quality (0=off, 1=low, 2=medium, 3=high), anti-aliasing mode
+/// (0=none, 1=fxaa, 2=taa, 3=msaa_4x), and screen-space reflections on the active `View`.
+- (void)configureViewEffectsSsaoQuality:(uint8_t)ssaoQuality
+                       antiAliasingMode:(uint8_t)antiAliasingMode
+                             ssrEnabled:(BOOL)ssrEnabled;
+
 // MARK: - Camera
 
 /// Set perspective projection and look-at pose on the active `Camera`.

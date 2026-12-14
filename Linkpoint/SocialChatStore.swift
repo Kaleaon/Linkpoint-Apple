@@ -98,6 +98,10 @@ final class SocialChatStore {
 
     // Account bindings & chat-log state
     private(set) var hasActiveSession: Bool = false
+    @ObservationIgnored private(set) var capabilities: [String: String] = [:]
+    @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    @ObservationIgnored var residentProfileGateway: (any ResidentProfileGateway)?
+    @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -137,7 +141,11 @@ final class SocialChatStore {
         @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
     #endif
 
-    init(muteDefaults: UserDefaults = .standard) {
+    init(
+        chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
+        muteDefaults: UserDefaults = .standard
+    ) {
+        self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
@@ -442,7 +450,7 @@ final class SocialChatStore {
         #endif
     }
 
-    @ObservationIgnored private let chatLogStore = ChatLogStore.appStore()
+    @ObservationIgnored private let chatLogStore: ChatLogStore?
 
     func openGroupChat(groupId: UUID) {
         let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
@@ -628,14 +636,14 @@ final class SocialChatStore {
         ChatLogPreferences.setEnabled(enabled)
     }
 
-    func loadChatLogs() -> [ChatLogRecord] {
+    func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
-        return store.loadAll(accountKey: key)
+        return await store.loadAllAsync(accountKey: key)
     }
 
-    func clearChatLogs() {
+    func clearChatLogs() async {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return }
-        store.clear(accountKey: key)
+        await store.clearAsync(accountKey: key)
     }
 
     private func recordChatLogEntries(_ records: [ChatLogRecord]) {
@@ -646,7 +654,7 @@ final class SocialChatStore {
             lastRecordedChatId = max(lastRecordedChatId, record.timestampMs)
         }
         if !fresh.isEmpty {
-            store.appendBatch(accountKey: key, records: fresh)
+            store.enqueueAppendBatch(accountKey: key, records: fresh)
         }
     }
 
@@ -846,7 +854,44 @@ final class SocialChatStore {
 
     // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
 
+    func applyCapabilities(_ caps: [String: String]) {
+        capabilities = caps
+    }
+
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+    }
+
     func openResidentProfile(id: UUID, fallbackName: String) {
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
+
+        guard hasActiveSession else {
+            residentProfileTarget = ResidentProfileBuilder.build(
+                id: id,
+                fallbackName: fallbackName,
+                friends: friendEntries,
+                nearby: nearbyAvatars,
+                sharedGroups: [],
+                bio: nil,
+                loadState: .unavailable("Not connected to Second Life.")
+            )
+            return
+        }
+
+        guard let gateway = residentProfileGateway else {
+            residentProfileTarget = ResidentProfileBuilder.build(
+                id: id,
+                fallbackName: fallbackName,
+                friends: friendEntries,
+                nearby: nearbyAvatars,
+                sharedGroups: [],
+                bio: nil,
+                loadState: .pendingBaseVerb
+            )
+            return
+        }
+
         residentProfileTarget = ResidentProfileBuilder.build(
             id: id,
             fallbackName: fallbackName,
@@ -854,8 +899,47 @@ final class SocialChatStore {
             nearby: nearbyAvatars,
             sharedGroups: [],
             bio: nil,
-            loadState: hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life.")
+            loadState: .loading
         )
+
+        residentProfileFetchTask = Task { @MainActor [weak self] in
+            let outcome = await gateway.fetchProfile(avatarId: id, hasSession: true)
+            guard let self, !Task.isCancelled, self.residentProfileTarget?.id == id else { return }
+            switch outcome {
+            case .loaded(let payload):
+                let base = ResidentProfileBuilder.build(
+                    id: id,
+                    fallbackName: fallbackName,
+                    friends: self.friendEntries,
+                    nearby: self.nearbyAvatars,
+                    sharedGroups: payload.groups,
+                    bio: payload.bio,
+                    bornOn: payload.bornOn,
+                    loadState: .loaded
+                )
+                self.residentProfileTarget = ResidentProfile(
+                    id: base.id,
+                    displayName: base.displayName,
+                    isFriend: base.isFriend,
+                    isOnline: payload.isOnline ?? base.isOnline,
+                    distanceMeters: base.distanceMeters,
+                    sharedGroups: base.sharedGroups,
+                    bio: base.bio,
+                    bornOn: base.bornOn,
+                    loadState: .loaded
+                )
+            case .unavailable(let reason):
+                self.residentProfileTarget = ResidentProfileBuilder.build(
+                    id: id,
+                    fallbackName: fallbackName,
+                    friends: self.friendEntries,
+                    nearby: self.nearbyAvatars,
+                    sharedGroups: [],
+                    bio: nil,
+                    loadState: .unavailable(reason)
+                )
+            }
+        }
     }
 
     func openResidentProfile(named name: String, knownId: UUID? = nil) {
@@ -901,6 +985,8 @@ final class SocialChatStore {
     }
 
     func dismissResidentProfile() {
+        residentProfileFetchTask?.cancel()
+        residentProfileFetchTask = nil
         residentProfileTarget = nil
     }
 
@@ -955,6 +1041,22 @@ final class SocialChatStore {
 
     var notificationBadgeLabel: String? {
         NotificationCenterPolicy.badgeLabel(unread: unreadNotificationCount)
+    }
+
+    /// iOS notification category identifier for inline direct-reply actions (Mirror Cycle 532).
+    func directReplyCategoryIdentifier(for target: ChatDirectReplyTarget) -> String {
+        target.isGroup ? ChatDirectReplyPolicy.categoryGroupChat : ChatDirectReplyPolicy.categoryPrivateIm
+    }
+
+    /// Resolves reconnect action when a user taps a disconnected inline-reply failure notification.
+    func directReplyReconnectDecision(
+        state: ChatDirectReplyConnectionState,
+        reconnect: Bool
+    ) -> ChatDirectReplyReconnectDecision {
+        chatDirectReplyReconnectDecision(
+            state: state,
+            reconnect: reconnect
+        )
     }
 
     var hasCautionNotification: Bool {

@@ -47,7 +47,8 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
 
     func testEncodeWritesBlockVerbatimAndRoundTrips() {
         let encoded = NotecardParser.encodeLindenNotecard(
-            "Edited", embeddedItemsBlock: block)
+            "Edited", embeddedItemsBlock: block
+        )
         let reparsed = NotecardParser.parse(encoded)
         XCTAssertEqual(reparsed.bodyText, "Edited")
         XCTAssertEqual(reparsed.embeddedItemCount, 1)
@@ -58,12 +59,15 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         XCTAssertEqual(
             NotecardParser.encodeLindenNotecard("hi"),
             Array(("Linden text version 2\n{\n"
-                + "LLEmbeddedItems version 1\n{\ncount 0\n}\n"
-                + "Text length 2\nhi\n}\n").utf8))
+                    + "LLEmbeddedItems version 1\n{\ncount 0\n}\n"
+                    + "Text length 2\nhi\n}\n").utf8)
+        )
         XCTAssertEqual(
             NotecardParser.encodeLindenNotecard(
-                "hi", embeddedItemsBlock: []),
-            NotecardParser.encodeLindenNotecard("hi"))
+                "hi", embeddedItemsBlock: []
+            ),
+            NotecardParser.encodeLindenNotecard("hi")
+        )
     }
 
     func testCrlfBlockPreservedByteExact() {
@@ -83,7 +87,9 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         XCTAssertEqual(parsed.embeddedItemsBlock, crlfBlock)
         let reparsed = NotecardParser.parse(
             NotecardParser.encodeLindenNotecard(
-                "Line C", embeddedItemsBlock: parsed.embeddedItemsBlock))
+                "Line C", embeddedItemsBlock: parsed.embeddedItemsBlock
+            )
+        )
         XCTAssertEqual(reparsed.embeddedItemsBlock, crlfBlock)
     }
 
@@ -109,51 +115,65 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         XCTAssertEqual(parsed.embeddedItemsBlock, bad)
         XCTAssertEqual(
             P.notice(embeddedItemCount: 0, hasEmbeddedBlock: true),
-            "Contains embedded items \u{2014} preserved on save.")
+            "Contains embedded items \u{2014} preserved on save."
+        )
     }
 
     func testNoticeSingularPluralAndAbsent() {
         XCTAssertEqual(
             P.notice(embeddedItemCount: 1, hasEmbeddedBlock: true),
-            "Contains 1 embedded item \u{2014} preserved on save.")
+            "Contains 1 embedded item \u{2014} preserved on save."
+        )
         XCTAssertEqual(
             P.notice(embeddedItemCount: 3, hasEmbeddedBlock: true),
-            "Contains 3 embedded items \u{2014} preserved on save.")
+            "Contains 3 embedded items \u{2014} preserved on save."
+        )
         XCTAssertNil(P.notice(embeddedItemCount: 0, hasEmbeddedBlock: false))
         XCTAssertEqual(
             P.noticeAccessibilityIdentifier,
-            "notecard_editor_embedded_items_notice")
+            "notecard_editor_embedded_items_notice"
+        )
     }
 
     func testSaveResolutionMatrix() {
         XCTAssertEqual(
             P.saveResolution(
                 suppliedBlock: block, preserveExisting: true,
-                isCreate: false, hasReadableAssetId: true),
-            .useSuppliedBlock)
+                isCreate: false, hasReadableAssetId: true
+            ),
+            .useSuppliedBlock
+        )
         XCTAssertEqual(
             P.saveResolution(
                 suppliedBlock: nil, preserveExisting: true,
-                isCreate: false, hasReadableAssetId: true),
-            .loadExistingFirst)
+                isCreate: false, hasReadableAssetId: true
+            ),
+            .loadExistingFirst
+        )
         XCTAssertEqual(
             P.saveResolution(
                 suppliedBlock: [], preserveExisting: true,
-                isCreate: false, hasReadableAssetId: true),
-            .loadExistingFirst)
+                isCreate: false, hasReadableAssetId: true
+            ),
+            .loadExistingFirst
+        )
         XCTAssertEqual(
             P.saveResolution(
                 suppliedBlock: nil, preserveExisting: false,
-                isCreate: true, hasReadableAssetId: false),
-            .createWithoutPreservation)
+                isCreate: true, hasReadableAssetId: false
+            ),
+            .createWithoutPreservation
+        )
         if case .failClosed = P.saveResolution(
             suppliedBlock: nil, preserveExisting: true,
-            isCreate: false, hasReadableAssetId: false) {
+            isCreate: false, hasReadableAssetId: false
+        ) {
         } else { XCTFail("unreadable existing asset must fail closed") }
         if case .failClosed = P.saveResolution(
             suppliedBlock: Array("junk".utf8),
             preserveExisting: true, isCreate: false,
-            hasReadableAssetId: true) {
+            hasReadableAssetId: true
+        ) {
         } else { XCTFail("invalid supplied block must fail closed") }
     }
 
@@ -161,18 +181,23 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         let withBlock = NotecardParser.parse(wire(body: "b", block: block))
         XCTAssertEqual(
             P.loadedResolution(parsed: withBlock, loadSucceeded: true),
-            .useLoadedBlock)
+            .useLoadedBlock
+        )
         XCTAssertEqual(
             P.loadedResolution(parsed: nil, loadSucceeded: false),
-            .failClosed(reason: P.loadFailureMessage))
+            .failClosed(reason: P.loadFailureMessage)
+        )
         let noSection = NotecardParser.ParsedNotecard(bodyText: "b")
         XCTAssertEqual(
             P.loadedResolution(parsed: noSection, loadSucceeded: true),
-            .useEmptyBlock)
+            .useEmptyBlock
+        )
         let broken = NotecardParser.ParsedNotecard(
-            bodyText: "b", embeddedSectionPresent: true)
+            bodyText: "b", embeddedSectionPresent: true
+        )
         if case .failClosed = P.loadedResolution(
-            parsed: broken, loadSucceeded: true) {
+            parsed: broken, loadSucceeded: true
+        ) {
         } else { XCTFail("unreadable embedded section must fail closed") }
     }
 
@@ -192,7 +217,8 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         XCTAssertFalse(context.applies(toItemId: "card-b"))
         XCTAssertEqual(P.uploadTiming(sceneActive: true), .uploadNow)
         XCTAssertEqual(
-            P.uploadTiming(sceneActive: false), .deferUntilSceneActive)
+            P.uploadTiming(sceneActive: false), .deferUntilSceneActive
+        )
         XCTAssertFalse(P.blockPersistedToDisk)
         XCTAssertEqual(P.minimumTouchTarget, 44)
     }
