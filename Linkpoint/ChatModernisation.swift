@@ -419,7 +419,11 @@ enum TornOffConversations {
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            socialChatStore.openResidentProfile(id: partnerId, fallbackName: partnerName)
+                            if let onOpenProfile {
+                                onOpenProfile(partnerId, partnerName)
+                            } else {
+                                socialChatStore.openProfile(id: partnerId, name: partnerName)
+                            }
                         } label: {
                             Image(systemName: "person.crop.circle")
                                 .frame(minWidth: 44, minHeight: 44)

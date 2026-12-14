@@ -365,6 +365,7 @@ private struct LocalChatTranscriptView: View {
 
 private struct LocalChatRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     let line: LocalChatEntry
 
     var body: some View {
@@ -381,7 +382,7 @@ private struct LocalChatRowView: View {
             } else {
                 HStack(spacing: 8) {
                     Button {
-                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                        openProfile(for: line)
                     } label: {
                         Text(line.fromName.isEmpty ? "Resident" : line.fromName)
                             .fontWeight(.bold)
@@ -410,7 +411,7 @@ private struct LocalChatRowView: View {
 
                 if line.isMention {
                     Button {
-                        socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
+                        openProfile(for: line)
                     } label: {
                         Text("\(line.fromName) mentioned you")
                             .linkpointFont(.caption)
@@ -422,6 +423,30 @@ private struct LocalChatRowView: View {
                 }
             }
         }
+    }
+
+    private func openProfile(for line: LocalChatEntry) {
+        guard line.kind != .system else { return }
+        let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+        if line.outgoing {
+            if let fromId = line.fromId {
+                socialChatStore.openProfile(id: fromId, name: displayName)
+            } else {
+                socialChatStore.openMyProfile(
+                    id: lifecycleStore.selfId,
+                    name: lifecycleStore.signedInDisplayName ?? displayName
+                )
+            }
+            return
+        }
+        let resolvedId = line.fromId
+            ?? socialChatStore.resolveResidentId(
+                name: line.fromName,
+                selfId: lifecycleStore.selfId,
+                signedInDisplayName: lifecycleStore.signedInDisplayName
+            )
+        guard let targetId = resolvedId else { return }
+        socialChatStore.openProfile(id: targetId, name: displayName)
     }
 
     private var timestampView: some View {

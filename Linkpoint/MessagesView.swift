@@ -83,7 +83,7 @@ struct MessagesView: View {
                     onOpenProfile: { id, name in
                         detachedSheetTarget = nil
                         socialChatStore.reattachImConversation(partnerId: target.id)
-                        socialChatStore.openResidentProfile(id: id, fallbackName: name)
+                        socialChatStore.openProfile(id: id, name: name)
                     }
                 )
                 .linkpointScreenSurface()
@@ -112,7 +112,7 @@ struct MessagesView: View {
                     detachedSheetTarget = ResidentProfileTarget(id: partnerId, name: resolvedName)
                 },
                 onOpenProfile: { id, name in
-                    socialChatStore.openResidentProfile(id: id, fallbackName: name)
+                    socialChatStore.openProfile(id: id, name: name)
                 }
             )
         } else {
@@ -128,7 +128,7 @@ struct MessagesView: View {
                     }
                 },
                 onOpenProfile: { thread in
-                    socialChatStore.openResidentProfile(id: thread.id, fallbackName: thread.partnerName)
+                    socialChatStore.openProfile(id: thread.id, name: thread.partnerName)
                 }
             )
         }

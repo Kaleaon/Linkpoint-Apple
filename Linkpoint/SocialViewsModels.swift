@@ -1,6 +1,6 @@
 // Linkpoint for iOS — pure-Swift social view models and helpers.
 //
-// Shared by LocalChatView, MessagesView, FriendsView,
+// Shared by LocalChatView, MessagesView, FriendsScreenView,
 // ResidentProfileSheet, and SessionBridge, and compiled into
 // LinkpointCore so SwiftPM unit tests exercise local mention
 // filtering, IM partner grouping, and Friends/Nearby search + sort
@@ -68,7 +68,7 @@ struct NearbyResidentRow: Identifiable, Equatable {
     let isFriend: Bool
 }
 
-/// Pure-Swift search and sort helpers for `FriendsView`.
+/// Pure-Swift search and sort helpers for `FriendsScreenView`.
 enum FriendsDirectory {
     /// Sort friends with online residents first, then case-insensitive
     /// by name, then UUID for deterministic ordering.

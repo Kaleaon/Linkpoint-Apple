@@ -49,10 +49,7 @@ final class SocialChatStore {
 
     // MARK: - Layer A Social Suite & Notification Center
 
-    private(set) var friendEntries: [FriendEntry] = []
-    private(set) var nearbyAvatars: [NearbyResidentEntry] = []
     private(set) var typingPeers: Set<String> = []
-    var residentProfileTarget: ResidentProfile?
     var imTargetPartner: (id: UUID, name: String)?
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
@@ -232,18 +229,6 @@ final class SocialChatStore {
         rebuildMentionCandidates()
     }
 
-    func applyNearbyAvatars(_ rows: [NearbyResidentEntry]) {
-        nearbyAvatars = PeopleListHelper.sortedNearby(rows)
-        nearbyAvatarNames = nearbyAvatars.map(\.name).filter { !$0.isEmpty }
-        rebuildMentionCandidates()
-    }
-
-    func applyFriendsList(_ rows: [FriendEntry]) {
-        friendEntries = PeopleListHelper.sortedFriends(rows)
-        friendNames = friendEntries.map(\.name).filter { !$0.isEmpty }
-        rebuildMentionCandidates()
-    }
-
     func applyNearbyAvatarNames(_ names: [String]) {
         nearbyAvatarNames = names
         rebuildMentionCandidates()
@@ -257,6 +242,7 @@ final class SocialChatStore {
     func applyFriends(_ rows: [FriendRow]) {
         let sorted = FriendsDirectory.sortFriends(rows)
         friendsList = sorted
+        friendNames = sorted.map(\.name).filter { !$0.isEmpty }
         let friendIds = Set(sorted.map(\.id))
         if !nearbyResidents.isEmpty {
             let updatedNearby = nearbyResidents.map { resident in
@@ -269,6 +255,7 @@ final class SocialChatStore {
             }
             nearbyResidents = FriendsDirectory.sortNearby(updatedNearby)
         }
+        rebuildMentionCandidates()
     }
 
     func applyNearbyResidents(_ rows: [NearbyResidentRow]) {
@@ -282,6 +269,8 @@ final class SocialChatStore {
             )
         }
         nearbyResidents = FriendsDirectory.sortNearby(tagged)
+        nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
+        rebuildMentionCandidates()
     }
 
     #if canImport(UIKit)
@@ -339,11 +328,11 @@ final class SocialChatStore {
     private func rebuildMentionCandidates() {
         var extraNames = groupChatEntries.map(\.fromName)
             + localChatEntries.filter { $0.kind != .system }.map(\.fromName)
-        if friendEntries.isEmpty { extraNames += friendNames }
-        if nearbyAvatars.isEmpty { extraNames += nearbyAvatarNames }
+        if friendsList.isEmpty { extraNames += friendNames }
+        if nearbyResidents.isEmpty { extraNames += nearbyAvatarNames }
         mentionCandidateNames = PeopleListHelper.mentionCandidates(
-            friends: friendEntries,
-            nearby: nearbyAvatars,
+            friends: friendsList,
+            nearby: nearbyResidents,
             extraNames: extraNames,
             excluding: signedInDisplayName
         )
@@ -394,10 +383,7 @@ final class SocialChatStore {
         detachedImPartners = []
         nearbyAvatarNames = []
         friendNames = []
-        friendEntries = []
-        nearbyAvatars = []
         typingPeers = []
-        residentProfileTarget = nil
         imTargetPartner = nil
         groupUnreadCounts = [:]
         lastAutoReplyChatId = Int64.min
@@ -493,7 +479,7 @@ final class SocialChatStore {
     }
 
     /// Select a 1:1 IM partner to open in `MessagesView` (e.g. from
-    /// `FriendsView` or `ResidentProfileSheet`).
+    /// `FriendsScreenView` or `ResidentProfileSheet`).
     func openIm(partnerId: UUID, partnerName: String) {
         imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
         imTargetPartner = (id: partnerId, name: partnerName)
@@ -790,70 +776,7 @@ final class SocialChatStore {
         }
     #endif
 
-    // MARK: - Social Suite Helpers (Profiles, Typing, Unread, Notification Center)
-
-    func openResidentProfile(id: UUID, fallbackName: String) {
-        residentProfileTarget = ResidentProfileBuilder.build(
-            id: id,
-            fallbackName: fallbackName,
-            friends: friendEntries,
-            nearby: nearbyAvatars,
-            sharedGroups: [],
-            bio: nil,
-            loadState: hasActiveSession ? .pendingBaseVerb : .unavailable("Not connected to Second Life.")
-        )
-    }
-
-    func openResidentProfile(named name: String, knownId: UUID? = nil) {
-        if let knownId {
-            openResidentProfile(id: knownId, fallbackName: name)
-            return
-        }
-        let lower = name.lowercased()
-        if let friend = friendEntries.first(where: { $0.name.lowercased() == lower }) {
-            openResidentProfile(id: friend.id, fallbackName: friend.displayName)
-            return
-        }
-        if let nearby = nearbyAvatars.first(where: { $0.name.lowercased() == lower }) {
-            openResidentProfile(id: nearby.id, fallbackName: nearby.displayName)
-            return
-        }
-        #if canImport(UIKit)
-            if let entry = imChatEntries.last(where: { !$0.outgoing && $0.fromName.lowercased() == lower }) {
-                openResidentProfile(id: entry.fromId ?? entry.partnerId, fallbackName: entry.fromName)
-                return
-            }
-        #endif
-        if let entry = groupChatEntries.last(where: { $0.fromName.lowercased() == lower }),
-           let fromId = entry.fromId {
-            openResidentProfile(id: fromId, fallbackName: entry.fromName)
-            return
-        }
-        if let entry = localChatEntries.last(where: { $0.fromName.lowercased() == lower }),
-           let fromId = entry.fromId {
-            openResidentProfile(id: fromId, fallbackName: entry.fromName)
-            return
-        }
-        residentProfileTarget = ResidentProfile(
-            id: UUID(),
-            displayName: name,
-            isFriend: false,
-            isOnline: nil,
-            distanceMeters: nil,
-            sharedGroups: [],
-            bio: nil,
-            loadState: .unavailable("Resident UUID not available in current session.")
-        )
-    }
-
-    func dismissResidentProfile() {
-        residentProfileTarget = nil
-    }
-
-    func openImConversation(partnerId: UUID, partnerName: String) {
-        imTargetPartner = (id: partnerId, name: partnerName)
-        imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
-    }
+    // MARK: - Social Suite Helpers (Typing, Unread, Notification Center)
 
     func markGroupRead(groupId: UUID) {
         groupUnreadCounts[groupId] = 0

@@ -7,6 +7,9 @@
 // scope.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -14,6 +17,7 @@ struct ResidentProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let target: ResidentProfileTarget
+    @State private var copiedId = false
 
     private var isSelf: Bool {
         lifecycleStore.selfId == target.id
@@ -63,6 +67,12 @@ struct ResidentProfileSheet: View {
         return "Not currently nearby"
     }
 
+    private var bioLoadState: ResidentProfileLoadState {
+        lifecycleStore.hasLiveSession
+            ? .pendingBaseVerb
+            : .unavailable("Not connected to Second Life.")
+    }
+
     private var sharedGroups: [GroupMembership] {
         if isSelf {
             return socialChatStore.groupMemberships
@@ -83,26 +93,39 @@ struct ResidentProfileSheet: View {
         NavigationStack {
             List {
                 Section("Resident") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Text(resolvedName)
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.accentColor.opacity(0.18))
+                                .frame(width: 56, height: 56)
+                            Text(initials(for: resolvedName))
                                 .linkpointFont(.title3)
-                                .fontWeight(.semibold)
-                            if isSelf {
-                                Text("You")
-                                    .linkpointFont(.caption)
-                                    .fontWeight(.semibold)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.accentColor.opacity(0.2))
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                            }
+                                .fontWeight(.bold)
+                                .foregroundStyle(Color.accentColor)
                         }
-                        Text(target.id.uuidString)
-                            .linkpointFont(.caption, design: .monospaced)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Resident UUID \(target.id.uuidString)")
+                        .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text(resolvedName)
+                                    .linkpointFont(.title3)
+                                    .fontWeight(.semibold)
+                                if isSelf {
+                                    Text("You")
+                                        .linkpointFont(.caption)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.2))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
+                            }
+                            Text(target.id.uuidString.lowercased())
+                                .linkpointFont(.caption, design: .monospaced)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Resident UUID \(target.id.uuidString)")
+                        }
                     }
                     .padding(.vertical, 4)
 
@@ -110,8 +133,8 @@ struct ResidentProfileSheet: View {
                     LabeledContent("Distance", value: distanceText)
                 }
 
-                if !isSelf {
-                    Section {
+                Section("Actions") {
+                    if !isSelf {
                         Button {
                             let id = target.id
                             let name = resolvedName
@@ -125,6 +148,17 @@ struct ResidentProfileSheet: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("resident_profile_message_button")
                     }
+
+                    Button {
+                        copyResidentUuid()
+                    } label: {
+                        Label(
+                            copiedId ? "Resident UUID Copied" : "Copy Resident UUID",
+                            systemImage: copiedId ? "checkmark" : "doc.on.doc"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("profile_copy_uuid_button")
                 }
 
                 Section(isSelf ? "Groups (\(sharedGroups.count))" : "Shared Groups (\(sharedGroups.count))") {
@@ -142,12 +176,26 @@ struct ResidentProfileSheet: View {
 
                 Section("Grid Profile Bio") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Unavailable")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
-                        Text("Grid profile bio fields (Born, About, Partner, First Life) are not fetched on iOS yet.")
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
+                        switch bioLoadState {
+                        case .pendingBaseVerb:
+                            Text("Unavailable")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.secondary)
+                            Text("Grid profile bio fields (Born, About, Partner, First Life) are not fetched on iOS yet.")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                        case .loaded:
+                            Text("No bio set on this resident's profile.")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                        case .unavailable(let reason):
+                            Text("Unavailable")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.secondary)
+                            Text(reason)
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("resident_profile_bio_unavailable")
@@ -167,5 +215,24 @@ struct ResidentProfileSheet: View {
             }
         }
         .accessibilityIdentifier("resident_profile_sheet")
+    }
+
+    private func copyResidentUuid() {
+        let uuidString = target.id.uuidString.lowercased()
+        #if canImport(UIKit)
+            UIPasteboard.general.string = uuidString
+        #else
+            PlatformBridge.copyToClipboard(uuidString)
+        #endif
+        copiedId = true
+    }
+
+    private func initials(for name: String) -> String {
+        let parts = name.split(whereSeparator: { $0.isWhitespace })
+        if parts.isEmpty { return "?" }
+        if parts.count == 1 { return String(parts[0].prefix(2)).uppercased() }
+        let first = parts[0].prefix(1)
+        let second = parts[1].prefix(1)
+        return "\(first)\(second)".uppercased()
     }
 }
