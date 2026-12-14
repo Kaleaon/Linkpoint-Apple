@@ -338,11 +338,14 @@
         @EnvironmentObject private var clientAoStore: ClientAoStore
         @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+        @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
 
         @StateObject private var controller = WorldViewportHostController()
         @State private var showingGesturesSheet = false
         @State private var showingCameraSheet = false
         @State private var showingDiagnosticsSheet = false
+        @State private var showingAreaSearchSheet = false
         @State private var buildStudioTarget: BuildStudioTarget?
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -352,6 +355,8 @@
 
         var onOpenGraphicsSettings: () -> Void = {}
         var onOpenVoiceControls: (() -> Void)?
+        var onOpenAreaSearch: (() -> Void)?
+        var onZenModeChanged: ((Bool) -> Void)?
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
         var body: some View {
@@ -375,9 +380,17 @@
                     aoAdapter: clientAoAdapter
                 )
                 syncEepConnectionState()
+                onZenModeChanged?(controller.cockpit.zenMode)
+                onWorldZenModeChanged?(controller.cockpit.zenMode)
             }
             .onDisappear {
+                onZenModeChanged?(false)
+                onWorldZenModeChanged?(false)
                 controller.detach()
+            }
+            .onChange(of: controller.cockpit.zenMode) { _, isZen in
+                onZenModeChanged?(isZen)
+                onWorldZenModeChanged?(isZen)
             }
             .onChange(of: lifecycleStore.state) { _, _ in
                 syncEepConnectionState()
@@ -448,6 +461,10 @@
             .sheet(isPresented: $showingDiagnosticsSheet) {
                 DiagnosticsSummaryView(regionName: activeRegionName)
             }
+            .sheet(isPresented: $showingAreaSearchSheet) {
+                DockedAreaSearchPanelHost()
+                    .linkpointScreenSurface()
+            }
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }
@@ -517,7 +534,9 @@
                     }
                 )
                 .ignoresSafeArea()
-                .background(SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor))
+                .background {
+                    SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
+                }
             } else {
                 ZStack {
                     Color.black
@@ -750,7 +769,15 @@
                         initialFaceIndex: -1
                     )
                 }
-            case .search, .quickTouch, .rlva:
+            case .search:
+                if let onOpenAreaSearch {
+                    onOpenAreaSearch()
+                } else if let openWorldAreaSearch {
+                    openWorldAreaSearch()
+                } else {
+                    showingAreaSearchSheet = true
+                }
+            case .quickTouch, .rlva:
                 break
             }
         }
@@ -906,15 +933,25 @@
             }
 
             let format = UIGraphicsImageRendererFormat()
-            format.scale = targetView.traitCollection.displayScale > 0
-                ? targetView.traitCollection.displayScale
-                : PlatformBridge.displayScale
+            format.scale = Self.resolvedDisplayScale(for: targetView)
             format.opaque = true
             let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
             return renderer.image { ctx in
                 ctx.cgContext.translateBy(x: -cropRect.origin.x, y: -cropRect.origin.y)
                 targetView.drawHierarchy(in: targetView.bounds, afterScreenUpdates: true)
             }
+        }
+
+        private static func resolvedDisplayScale(for view: UIView) -> CGFloat {
+            #if os(iOS)
+                if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
+                    return windowScale
+                }
+            #endif
+            if view.traitCollection.displayScale > 0 {
+                return view.traitCollection.displayScale
+            }
+            return 2.0
         }
 
         private func hostingViewControllerView(from view: UIView) -> UIView? {

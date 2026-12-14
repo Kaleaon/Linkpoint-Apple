@@ -80,6 +80,8 @@ final class TeleportStore {
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
     @ObservationIgnored var joinGroupHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
     @ObservationIgnored var activateGroupTagHandler: ((UUID, @escaping (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
+    @ObservationIgnored var onResetForLogout: (() -> Void)?
 
     /// Host-scoped task for inspector-launched teleports so dismissing `GridSearchView`
     /// never cancels an in-flight teleport (`SearchActionsPolicy.teleportLaunchScope`).
@@ -864,6 +866,9 @@ final class TeleportStore {
 
     // MARK: - Radar Resident Actions
 
+    @ObservationIgnored var onRequestResidentProfile: ((UUID, String?) -> RadarActionDispatchResult)?
+    @ObservationIgnored var onMuteAvatar: ((UUID, String?) -> RadarActionDispatchResult)?
+
     func radarActionAvailability(
         for resident: RadarResident,
         isConnected: Bool,
@@ -881,8 +886,8 @@ final class TeleportStore {
             hasSelfPosition: minimapSnapshot?.selfPosition != nil,
             hasValidUUID: resident.uuid != nil,
             directTeleportSupported: true,
-            profileLookupSupported: false,
-            avatarMuteSupported: false,
+            profileLookupSupported: true,
+            avatarMuteSupported: true,
             isFollowingTarget: isFollowingTarget
         )
     }
@@ -927,20 +932,24 @@ final class TeleportStore {
 
     @discardableResult
     func requestResidentProfile(isConnected: Bool, agentId: UUID, name: String?) -> RadarActionDispatchResult {
-        _ = (agentId, name)
         guard isConnected else {
             return .disabled(reason: "Not connected to a session.")
         }
-        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+        if let handler = onRequestResidentProfile {
+            return handler(agentId, name)
+        }
+        return .requestedProfile(agentId: agentId)
     }
 
     @discardableResult
     func muteAvatar(isConnected: Bool, agentId: UUID, name: String?) -> RadarActionDispatchResult {
-        _ = (agentId, name)
         guard isConnected else {
             return .disabled(reason: "Not connected to a session.")
         }
-        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
+        if let handler = onMuteAvatar {
+            return handler(agentId, name)
+        }
+        return .mutedAvatar(agentId: agentId)
     }
 
     // MARK: - Reactive Minimap & Waypoint State
@@ -1135,6 +1144,7 @@ final class TeleportStore {
 
     func applyParcelInfo(_ parcel: ParcelSnapshot?) {
         currentParcel = parcel
+        onParcelChanged?(parcel)
     }
 
     // MARK: - Logout Reset
@@ -1145,6 +1155,7 @@ final class TeleportStore {
         teleportSession = nil
         pendingTeleportPrompt = nil
         currentParcel = nil
+        onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil
         waypoint = nil

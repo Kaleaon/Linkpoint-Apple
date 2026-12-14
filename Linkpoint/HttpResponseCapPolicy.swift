@@ -431,10 +431,11 @@ extension URLSession {
     /// effective cap is exceeded. Never silently truncates.
     func boundedData(
         for request: URLRequest,
+        delegate: (any URLSessionTaskDelegate)? = nil,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (Data, URLResponse) {
         try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
-        let (bytes, response) = try await self.bytes(for: request)
+        let (bytes, response) = try await self.bytes(for: request, delegate: delegate)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let limit: Int
         do {

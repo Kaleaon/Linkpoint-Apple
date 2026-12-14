@@ -33,6 +33,94 @@ import Foundation
     import FoundationNetworking
 #endif
 
+/// Task delegate enforcing `EndpointSecurityPolicy.redirectDecision`
+/// on every HTTP redirect hop (bounded chain, no SSRF to loopback/private
+/// targets, no HTTPS-to-HTTP downgrade, no cross-origin POST, and
+/// cross-host `Authorization`/`Cookie` stripping). Does not retain
+/// `URLSession`.
+final class CachingHttpRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    let endpointPolicy: EndpointSecurityPolicy
+    private let lock = NSLock()
+    private var redirectCounts: [Int: Int] = [:]
+
+    init(endpointPolicy: EndpointSecurityPolicy = .publicOnly) {
+        self.endpointPolicy = endpointPolicy
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let currentUrl = response.url
+            ?? task.currentRequest?.url
+            ?? task.originalRequest?.url else {
+            completionHandler(nil)
+            return
+        }
+        let method = task.currentRequest?.httpMethod
+            ?? task.originalRequest?.httpMethod
+            ?? "GET"
+        let location = response.value(forHTTPHeaderField: "Location")
+            ?? request.url?.absoluteString
+            ?? ""
+        let taskId = task.taskIdentifier
+        let redirectsSoFar = lock.withLock { redirectCounts[taskId] ?? 0 }
+
+        let decision: EndpointSecurityPolicy.RedirectDecision
+        do {
+            decision = try endpointPolicy.redirectDecision(
+                status: response.statusCode,
+                method: method,
+                current: currentUrl,
+                location: location,
+                redirectsSoFar: redirectsSoFar
+            )
+        } catch {
+            completionHandler(nil)
+            return
+        }
+
+        lock.withLock {
+            redirectCounts[taskId] = redirectsSoFar + 1
+        }
+
+        var nextRequest = request
+        nextRequest.url = decision.nextUrl
+        nextRequest.httpMethod = decision.nextMethod
+        if decision.dropBody {
+            nextRequest.httpBody = nil
+            nextRequest.httpBodyStream = nil
+            if let headers = nextRequest.allHTTPHeaderFields {
+                for key in headers.keys
+                    where ["content-length", "content-type"].contains(key.lowercased()) {
+                    nextRequest.setValue(nil, forHTTPHeaderField: key)
+                }
+            }
+        }
+        if decision.stripSensitiveHeaders, let headers = nextRequest.allHTTPHeaderFields {
+            for key in headers.keys
+                where ["authorization", "cookie"].contains(key.lowercased()) {
+                nextRequest.setValue(nil, forHTTPHeaderField: key)
+            }
+        }
+        completionHandler(nextRequest)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        let taskId = task.taskIdentifier
+        lock.withLock {
+            redirectCounts.removeValue(forKey: taskId)
+        }
+    }
+}
+
 /// A GET-only caching HTTP wrapper backed by a DiskByteCache
 /// (trunk `CachingHttp`). Cacheable GETs are served from disk
 /// when present and stored after a successful fetch; everything
@@ -46,6 +134,12 @@ final class CachingHttp {
     /// The cache-key prefix (trunk `keyPrefix`).
     static let keyPrefix = "http_get:"
 
+    static func makeRedirectDelegate(
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
+    ) -> CachingHttpRedirectDelegate {
+        CachingHttpRedirectDelegate(endpointPolicy: endpointPolicy)
+    }
+
     private let session: URLSession
     private let diskCache: DiskByteCache
     private let maxCacheableEntryBytes: Int
@@ -55,17 +149,19 @@ final class CachingHttp {
     /// .policyForGrid). Validated before cache lookup so a
     /// cached entry can never bypass the policy.
     private let endpointPolicy: EndpointSecurityPolicy
+    let redirectDelegate: CachingHttpRedirectDelegate
 
     init(
-        session: URLSession = URLSession(configuration: .ephemeral),
+        session: URLSession? = nil,
         diskCache: DiskByteCache,
         maxCacheableEntryBytes: Int = defaultMaxCacheableEntryBytes,
         endpointPolicy: EndpointSecurityPolicy = .publicOnly
     ) {
-        self.session = session
+        self.session = session ?? URLSession(configuration: .ephemeral)
         self.diskCache = diskCache
         self.maxCacheableEntryBytes = maxCacheableEntryBytes
         self.endpointPolicy = endpointPolicy
+        self.redirectDelegate = Self.makeRedirectDelegate(endpointPolicy: endpointPolicy)
     }
 
     /// A cacheable GET: serve from disk when present, else fetch
@@ -96,6 +192,7 @@ final class CachingHttp {
         }
         let (data, response) = try await session.boundedData(
             for: request,
+            delegate: redirectDelegate,
             maxResponseBytes: maxResponseBytes
         )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -125,6 +222,7 @@ final class CachingHttp {
         }
         let (data, response) = try await session.boundedData(
             for: request,
+            delegate: redirectDelegate,
             maxResponseBytes: maxResponseBytes
         )
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)

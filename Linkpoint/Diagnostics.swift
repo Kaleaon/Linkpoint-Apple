@@ -692,11 +692,14 @@ final class DiagnosticsReporter {
         return id
     }
 
-    var pendingCount: Int {
+    var fallbackPendingCount: Int {
         lock.lock()
-        let fallback = fallbackPending.count
-        lock.unlock()
-        return DiagnosticsStore.count() + fallback
+        defer { lock.unlock() }
+        return fallbackPending.count
+    }
+
+    var pendingCount: Int {
+        DiagnosticsStore.count() + fallbackPendingCount
     }
 
     /// Look up a single queued report by id without scanning the
