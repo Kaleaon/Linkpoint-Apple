@@ -437,19 +437,23 @@ struct EepEditorDrawerView: View {
         VStack(alignment: .leading, spacing: 8) {
             ThemedSectionTitle(title: "Local Presets")
 
-            HStack(spacing: 8) {
-                TextField(
+            HStack(alignment: .bottom, spacing: 8) {
+                AccessibleLabeledField(
                     "Preset Name",
-                    text: Binding(
-                        get: { sessionState.draft.assetName },
-                        set: { sessionState.draft.setAssetName($0) }
+                    accessibilityLabel: "Preset name",
+                    accessibilityIdentifier: "eep_asset_name_input"
+                ) {
+                    TextField(
+                        "Preset Name",
+                        text: Binding(
+                            get: { sessionState.draft.assetName },
+                            set: { sessionState.draft.setAssetName($0) }
+                        )
                     )
-                )
-                .textFieldStyle(.roundedBorder)
-                .linkpointFont(.body)
-                .focused($isAssetNameFocused)
-                .accessibilityLabel("Preset name")
-                .accessibilityIdentifier("eep_asset_name_input")
+                    .textFieldStyle(.roundedBorder)
+                    .linkpointFont(.body)
+                    .focused($isAssetNameFocused)
+                }
 
                 Button {
                     clearAssetFocus()
