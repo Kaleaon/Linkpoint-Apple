@@ -277,7 +277,7 @@ struct ObjectInteractionSheetView: View {
     private var pendingCapabilityBanner: String? {
         switch (canPreviewPurchase, canMutateContents) {
         case (false, false):
-            return "Purchase Preview and Contents mutations are disabled while linkpoint_base object-commerce and task-inventory verbs are pending in this build."
+            return "Purchase Preview and Contents editing are not available in this build yet."
         case (false, true):
             return PendingBaseObjectCommerceGateway.pendingBaseNotice
         case (true, false):
@@ -493,7 +493,7 @@ struct DockedObjectsPanelHost: View {
             List {
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once ObjectUpdate traffic arrives from the region.")
+                        Text("No nearby objects reported yet. Tap Refresh once region updates arrive.")
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -610,7 +610,7 @@ struct DockedAreaSearchPanelHost: View {
                     Text("Area Filter")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Filters objects received from current region ObjectUpdate traffic. Full object name, creator, and owner search requires pending linkpoint_base object-properties verbs.")
+                    Text("Filters objects reported in the current region. Full search by object name, creator, and owner is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
 
@@ -701,7 +701,7 @@ struct DockedParcelPanelHost: View {
                 }
 
                 Section {
-                    Text("Read-only mode: parcel property edits, access lists, and object returns require pending linkpoint_base parcel-admin bridge verbs.")
+                    Text("Read-only mode: editing parcel properties, access lists, and returning objects are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -747,7 +747,7 @@ struct DockedPoserPanelHost: View {
                     Text("Live Controls")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Interactive per-bone rotation editing requires pending linkpoint_base poser bridge verbs and is unavailable in this build.")
+                    Text("Interactive per-bone rotation editing is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
 
@@ -913,7 +913,7 @@ struct DockedPhotoToolsPanelHost: View {
                     Text("Local EEP Sky Preview")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Applies local sky lighting preview immediately in this viewer. Parcel/Region EEP writes require core environment write verbs.")
+                    Text("Applies a local sky lighting preview in this viewer. Saving environment changes to a parcel or region is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
             }
@@ -996,7 +996,7 @@ struct DockedMaterialEditorPanelHost: View {
 
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once ObjectUpdate traffic arrives from the region.")
+                        Text("No nearby objects reported yet. Tap Refresh once nearby objects load from the region.")
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {

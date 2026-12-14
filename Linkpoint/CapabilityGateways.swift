@@ -267,7 +267,7 @@ protocol ObjectCommerceGateway {
 /// is unlanded on iOS.
 struct PendingBaseObjectCommerceGateway: ObjectCommerceGateway {
     static let pendingBaseNotice =
-        "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build)."
+        "In-world object purchases are not available in this build yet."
 
     var capabilityStatus: CapabilityAvailability { .pendingBase }
 
@@ -314,7 +314,7 @@ protocol TaskInventoryGateway {
 /// are unlanded on iOS.
 struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
     static let pendingBaseNotice =
-        "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
+        "Viewing and editing object contents is not available in this build yet."
 
     var capabilityStatus: CapabilityAvailability { .pendingBase }
 
@@ -332,7 +332,7 @@ struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
         _ = localId
         guard hasSession else { return .noSession }
         return .pendingBase(
-            "Copy to Inventory requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+            "Copying object contents to Inventory is not available in this build yet."
         )
     }
 
@@ -340,7 +340,7 @@ struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
         _ = localId
         guard hasSession else { return .noSession }
         return .pendingBase(
-            "Copy & Wear requires linkpoint_base wearFolderOutfitItems support (not yet available in this build)."
+            "Copy & Wear is not available in this build yet."
         )
     }
 
@@ -348,7 +348,7 @@ struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
         _ = localId
         guard hasSession else { return .noSession }
         return .pendingBase(
-            "Copying \(item.name) requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+            "Copying \(item.name) to Inventory is not available in this build yet."
         )
     }
 
@@ -356,7 +356,7 @@ struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
         _ = localId
         guard hasSession else { return .noSession }
         return .pendingBase(
-            "Removing \(item.name) requires linkpoint_base removeTaskInventoryItem support (not yet available in this build)."
+            "Removing \(item.name) from object contents is not available in this build yet."
         )
     }
 }

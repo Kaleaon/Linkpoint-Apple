@@ -269,6 +269,174 @@ final class KeychainStoreTests: XCTestCase {
         XCTAssertEqual(settings.inviteCode, first)
     }
 
+    func testPersistMfaHashOptOutDeletesKeychainItemAndIgnoresMissing() {
+        let backend = MockKeychainBackend()
+        var logged: [String] = []
+        let store = KeychainStore(backend: backend, logError: { logged.append($0) })
+        let account = MfaHardeningPolicy.mfaHashAccount(gridKey: "agni", name: "Ada Resident")
+
+        XCTAssertEqual(
+            store.write("stored-trust-hash", service: MfaHardeningPolicy.mfaHashService, account: account),
+            errSecSuccess
+        )
+
+        MfaHardeningPolicy.persistMfaHash(
+            remember: false,
+            candidate: "fresh-trust-hash",
+            gridKey: "agni",
+            name: "Ada Resident",
+            keychain: store
+        )
+        XCTAssertEqual(store.readResult(service: MfaHardeningPolicy.mfaHashService, account: account), .notFound)
+        XCTAssertEqual(backend.deleteCalls, 1)
+        XCTAssertTrue(logged.isEmpty)
+
+        // Repeating opt-out when no Keychain item exists treats errSecItemNotFound as a non-error.
+        MfaHardeningPolicy.persistMfaHash(
+            remember: false,
+            candidate: nil,
+            gridKey: "agni",
+            name: "Ada Resident",
+            keychain: store
+        )
+        XCTAssertEqual(store.readResult(service: MfaHardeningPolicy.mfaHashService, account: account), .notFound)
+        XCTAssertEqual(backend.deleteCalls, 2)
+        XCTAssertTrue(logged.isEmpty)
+    }
+
+    func testOutboundMfaHashSuppressesAndDeletesStaleHashWhenRememberDisabled() {
+        let backend = MockKeychainBackend()
+        var logged: [String] = []
+        let store = KeychainStore(backend: backend, logError: { logged.append($0) })
+        let account = MfaHardeningPolicy.mfaHashAccount(gridKey: "agni", name: "Ada Resident")
+
+        XCTAssertEqual(
+            store.write("stored-trust-hash", service: MfaHardeningPolicy.mfaHashService, account: account),
+            errSecSuccess
+        )
+
+        XCTAssertEqual(
+            MfaHardeningPolicy.outboundMfaHash(
+                remember: true,
+                gridKey: "agni",
+                name: "Ada Resident",
+                keychain: store
+            ),
+            "stored-trust-hash"
+        )
+
+        XCTAssertEqual(
+            MfaHardeningPolicy.outboundMfaHash(
+                remember: false,
+                gridKey: "agni",
+                name: "Ada Resident",
+                keychain: store
+            ),
+            ""
+        )
+        XCTAssertEqual(store.readResult(service: MfaHardeningPolicy.mfaHashService, account: account), .notFound)
+        XCTAssertEqual(
+            MfaHardeningPolicy.outboundMfaHash(
+                remember: true,
+                gridKey: "agni",
+                name: "Ada Resident",
+                keychain: store
+            ),
+            ""
+        )
+        XCTAssertTrue(logged.isEmpty)
+    }
+
+    func testPersistMfaHashRememberTruePreservesExistingAndUpdatesFreshCandidate() {
+        let backend = MockKeychainBackend()
+        var logged: [String] = []
+        let store = KeychainStore(backend: backend, logError: { logged.append($0) })
+        let account = MfaHardeningPolicy.mfaHashAccount(gridKey: "agni", name: "Ada Resident")
+
+        XCTAssertEqual(
+            store.write("existing-hash", service: MfaHardeningPolicy.mfaHashService, account: account),
+            errSecSuccess
+        )
+
+        // When result.mfaHash is nil or blank, keep the existing stored hash.
+        MfaHardeningPolicy.persistMfaHash(
+            remember: true,
+            candidate: nil,
+            gridKey: "agni",
+            name: "Ada Resident",
+            keychain: store
+        )
+        XCTAssertEqual(
+            store.read(service: MfaHardeningPolicy.mfaHashService, account: account),
+            "existing-hash"
+        )
+
+        MfaHardeningPolicy.persistMfaHash(
+            remember: true,
+            candidate: "   ",
+            gridKey: "agni",
+            name: "Ada Resident",
+            keychain: store
+        )
+        XCTAssertEqual(
+            store.read(service: MfaHardeningPolicy.mfaHashService, account: account),
+            "existing-hash"
+        )
+
+        // A fresh non-empty candidate replaces the existing hash (trimmed).
+        MfaHardeningPolicy.persistMfaHash(
+            remember: true,
+            candidate: " fresh-hash ",
+            gridKey: "agni",
+            name: "Ada Resident",
+            keychain: store
+        )
+        XCTAssertEqual(
+            store.read(service: MfaHardeningPolicy.mfaHashService, account: account),
+            "fresh-hash"
+        )
+        XCTAssertTrue(logged.isEmpty)
+
+        // A locked Keychain read failure with nil candidate must not delete the stored hash.
+        backend.forcedCopyMatchingStatus = errSecInteractionNotAllowed
+        MfaHardeningPolicy.persistMfaHash(
+            remember: true,
+            candidate: nil,
+            gridKey: "agni",
+            name: "Ada Resident",
+            keychain: store
+        )
+        XCTAssertEqual(backend.deleteCalls, 0)
+        backend.forcedCopyMatchingStatus = nil
+        XCTAssertEqual(
+            store.read(service: MfaHardeningPolicy.mfaHashService, account: account),
+            "fresh-hash"
+        )
+    }
+
+    @MainActor
+    func testRemoveSavedAccountDeletesMfaHashFromKeychain() {
+        let priorProfiles = LoginProfileStore.load()
+        defer { LoginProfileStore.save(priorProfiles) }
+
+        let backend = MockKeychainBackend()
+        let store = KeychainStore(backend: backend, logError: { _ in })
+        let suiteName = "linkpoint.test.removeSavedAccount.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults, keychain: store)
+        let profile = LoginProfile.sanitized(name: "Ada Resident", gridKey: "agni", customUrl: "", start: "last")
+        let account = MfaHardeningPolicy.mfaHashAccount(gridKey: profile.gridKey, name: profile.name)
+
+        XCTAssertEqual(
+            store.write("profile-trust-hash", service: MfaHardeningPolicy.mfaHashService, account: account),
+            errSecSuccess
+        )
+        lifecycleStore.removeSavedAccount(profile)
+        XCTAssertEqual(store.readResult(service: MfaHardeningPolicy.mfaHashService, account: account), .notFound)
+    }
+
     // MARK: - Live iOS Simulator Keychain integration tests
 
     #if os(iOS)

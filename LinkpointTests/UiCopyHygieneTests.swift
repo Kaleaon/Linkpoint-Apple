@@ -10,16 +10,8 @@ import XCTest
 /// SwiftUI screens and `Localizable.xcstrings`, plus payment pay-price
 /// availability gating.
 final class UiCopyHygieneTests: XCTestCase {
-    private static let affectedSwiftUIViewFiles: [String] = [
-        "Linkpoint/AssetStreamingView.swift",
-        "Linkpoint/GraphicsSettingsView.swift",
-        "Linkpoint/DiagnosticsViews.swift",
-        "Linkpoint/LoginView.swift",
-        "Linkpoint/LinkpointApp.swift",
-        "Linkpoint/DirectorViews.swift",
-        "Linkpoint/CameraView.swift",
-        "Linkpoint/LindenPaymentModal.swift",
-    ]
+    private static let optOutMarker = "// linkpoint-copy-opt-out:"
+    private static let viewConformancePattern = #":\s*(?:any\s+)?View\b"#
 
     private static let requiredLocalizationKeys: [String] = [
         "streaming.status.footer",
@@ -68,29 +60,68 @@ final class UiCopyHygieneTests: XCTestCase {
         "payment.transfer.disabled",
     ]
 
-    /// Banned internal tracking codes, commit hashes, developer/collector names,
-    /// C-ABI proposals, and internal Swift/C++ symbols that must never appear in
-    /// user-facing UI strings.
+    /// Banned internal tracking codes, milestone/chunk labels, commit hashes,
+    /// non-iOS platform references, internal protocol/library identifiers,
+    /// stale chat claims, and debug readouts that must never appear in
+    /// user-facing UI strings or `Localizable.xcstrings`.
     private static let bannedPatterns: [(label: String, pattern: String)] = [
+        // Internal developer/collector terms
         ("Joe-gated", #"(?i)Joe-gated"#),
         ("Joe's order", #"(?i)Joe's order"#),
-        ("NET-03-STRM", #"NET-03-STRM"#),
-        ("U-69 ticket tag", #"\b[DKO]-U69-\d+\b"#),
-        ("U-series spec tag", #"\bU-(?:66|67|68|69|73)\b"#),
-        ("be19cf5b commit hash", #"(?i)\bbe19cf5b\b"#),
-        ("c6c98df0 commit hash", #"(?i)\bc6c98df0\b"#),
-        ("O116/O115/O181 ticket", #"\bO(?:115|116)\.\d+\b|\bO181-\d+\b"#),
-        ("D66/D77 spec tag", #"\bD(?:66|77)\.\d+\b"#),
+        ("Internal collector name Tinker", #"\bTinker\b"#),
+        ("Internal host Vercel", #"\bVercel\b"#),
+        ("pay-price request verb", #"(?i)pay-price request verb"#),
+
+        // Ticket & spec IDs
+        ("NET-series ticket", #"\bNET-\d+-[A-Z]+\b"#),
+        ("K/D/O-U ticket tag", #"\b[DKO]-U\d+-(?:IOS-)?\d+\b"#),
+        ("U-series spec tag", #"\bU-\d{2,3}\b"#),
+        ("B-series ticket tag", #"\bB\d+\.\d+\b"#),
+        ("D-series spec tag", #"\bD\d{2,3}(?:\.\d+)?\b"#),
+        ("O-series ticket tag", #"\bO\d{3}(?:[.-]\d+)?\b"#),
+        ("Internal spec section reference", #"(?i)(?:spec|spéc\.)\s*§\s*\d|仕様§\d"#),
+
+        // Milestone, chunk & internal core/bridge phrasing
+        ("Release milestone tag", #"\bM[0-9]\b"#),
+        ("Chunk/milestone planning jargon", #"(?i)\b(?:next chunk|later chunk|later milestone)\b"#),
+        ("Mirror cycle / seed jargon", #"(?i)mirror cycle|cycle-\d+|linux-seed|linkpoint-pc"#),
+        ("Login milestone placeholder", #"(?i)this cycle is the login milestone"#),
+        ("Shared viewer core phrasing", #"(?i)\bshared (?:viewer )?core\b"#),
+        ("Native view landing phrasing", #"(?i)once its native iOS view lands"#),
+        ("Bridge/core verb phrasing", #"(?i)\b(?:bridge|core) verbs?\b"#),
+
+        // Commit hashes
+        ("Commit hash reference", #"(?i)\b(?:base|android|pc|core|commit|rev)\s+[0-9a-f]{7,40}\b"#),
+        ("Legacy commit hash", #"(?i)\b(?:be19cf5b|c6c98df0|679aebeb|a60b1d1c)\b"#),
+
+        // Non-iOS platform references
+        ("Android platform reference", #"(?i)\bAndroid\b"#),
+        ("OpenGL / OpenGL ES reference", #"(?i)\bOpenGL(?:\s*ES)?\b"#),
+        ("GLES reference", #"\bGLES\b"#),
+        ("LWJGL reference", #"(?i)\bLWJGL\b"#),
+        ("PC shell reference", #"(?i)\bPC shell\b"#),
+        ("Lumiya reference", #"(?i)\bLumiya\b"#),
+        ("Mobile .filamat reference", #"(?i)\.filamat\b"#),
+
+        // Internal protocol, library & method names
+        ("LEAP getCamera protocol", #"\bLEAP\s+getCamera\b"#),
+        ("ObjectUpdate packet name", #"\bObjectUpdate\b"#),
+        ("linkpoint_base / linkpoint-base", #"(?i)\blinkpoint[_-]base\b"#),
+        ("NewFileAgentInventory capability", #"\bNewFileAgentInventory\b"#),
+        ("SimStats internal surface", #"\bSimStats\b"#),
+        ("Ktheme internal name", #"\bKtheme\b"#),
+        ("Internal bridge method name", #"\b(?:copyTaskInventory|wearFolderOutfitItems|removeTaskInventoryItem|buyObjectAsync)\b"#),
         ("C-ABI streaming/motion symbol", #"\blp_(?:streaming|motion)_[a-z_]+\b"#),
         ("CameraFloaterSliderRanges", #"CameraFloaterSliderRanges"#),
         ("mThirdPersonHeadOffset", #"mThirdPersonHeadOffset"#),
         ("RenderVolumeLODFactor", #"RenderVolumeLODFactor"#),
-        ("LOGIN · 4010", #"LOGIN\s*·\s*4010"#),
-        ("Internal collector name Tinker", #"\bTinker\b"#),
-        ("Internal host Vercel", #"\bVercel\b"#),
-        ("pay-price request verb", #"(?i)pay-price request verb"#),
-        ("mirror cycle / seed jargon", #"(?i)mirror cycle|cycle-28|linux-seed|linkpoint-pc"#),
-        ("login milestone placeholder", #"(?i)this cycle is the login milestone"#),
+
+        // Internal screen codes
+        ("Internal screen numeric code", #"(?i)(?:Diagnostics|LOGIN|Settings|Paramètres)\s*[·•-]\s*\d{4}\b"#),
+
+        // Stale chat & debug-only strings
+        ("Stale no-chat-screen claim", #"(?i)(?:no chat screen|has no chat|future vue de chat|チャット画面実装時)"#),
+        ("Debug unstamped attempt string", #"(?i)unstamped \(core\)"#),
     ]
 
     private static var repoRootURL: URL {
@@ -158,13 +189,21 @@ final class UiCopyHygieneTests: XCTestCase {
         let catalogRoot = try JSONSerialization.jsonObject(with: catalogData) as? [String: Any]
         let catalogStrings = (catalogRoot?["strings"] as? [String: Any]) ?? [:]
 
+        let viewFiles = try Self.discoverSwiftUIViewFiles()
+        XCTAssertGreaterThanOrEqual(
+            viewFiles.count,
+            90,
+            "Expected dynamic SwiftUI view discovery to scan all Linkpoint/*.swift View files (found \(viewFiles.count))"
+        )
+
         var violations: [String] = []
         var missingKeys: [String] = []
 
-        for relativePath in Self.affectedSwiftUIViewFiles {
+        for relativePath in viewFiles {
             let fileURL = Self.repoRootURL.appendingPathComponent(relativePath)
             let source = try String(contentsOf: fileURL, encoding: .utf8)
-            let stripped = Self.stripComments(from: source)
+            let filteredSource = Self.removeOptedOutLines(from: source)
+            let stripped = Self.stripComments(from: filteredSource)
 
             if relativePath == "Linkpoint/LoginView.swift" {
                 XCTAssertFalse(
@@ -187,11 +226,11 @@ final class UiCopyHygieneTests: XCTestCase {
 
         XCTAssertTrue(
             violations.isEmpty,
-            "Affected SwiftUI views contain banned engineering jargon in user strings:\n\(violations.joined(separator: "\n"))"
+            "SwiftUI views contain banned engineering jargon in user strings:\n\(violations.joined(separator: "\n"))"
         )
         XCTAssertTrue(
             missingKeys.isEmpty,
-            "Affected SwiftUI views reference keys missing from Localizable.xcstrings:\n\(missingKeys.joined(separator: "\n"))"
+            "SwiftUI views reference keys missing from Localizable.xcstrings:\n\(missingKeys.joined(separator: "\n"))"
         )
     }
 
@@ -205,6 +244,32 @@ final class UiCopyHygieneTests: XCTestCase {
             "See mThirdPersonHeadOffset and CameraFloaterSliderRanges.",
             "Reports are sent to Tinker via Vercel.",
             "C-ABI proposal lp_streaming_json",
+            "Matches ownerId, never fromId (K-U65-7).",
+            "Answers the dialog button by label (K-U65-8).",
+            "Macros run with AllowAll until U-42 lands.",
+            "Saved for this account (B8.17).",
+            "Client-side AO (D261).",
+            "Motion Smoothing (M2 — Coming with 3D View)",
+            "On-device hosting arrives in the next chunk.",
+            "Frustum culling is a later chunk.",
+            "The 3D world viewport lands in a later milestone.",
+            "Live since base 679aebeb and Android a60b1d1c.",
+            "iOS has no Android-style foreground service.",
+            "The LWJGL/OpenGL bridge belongs to the PC shell.",
+            "OpenGL ES (Lumiya) with GLES 3.0 fallback.",
+            "Compiles into mobile .filamat binaries.",
+            "Camera read-out (LEAP getCamera)",
+            "Objects arrive via ObjectUpdate traffic.",
+            "Requires pending linkpoint_base copyTaskInventory support.",
+            "This region does not advertise NewFileAgentInventory.",
+            "The shared core has no SimStats surface yet.",
+            "High-contrast theme arrives with the Ktheme mint.",
+            "Not yet available in the shared viewer core on iOS.",
+            "This destination will appear once its native iOS view lands.",
+            "This shell has no chat screen yet.",
+            "Attempt — unstamped (core)",
+            "Settings · 4030 NETWORK (spec §5.3)",
+            "Live controller highlights (O-U74-IOS-3).",
         ]
         for sample in samples {
             XCTAssertFalse(
@@ -212,6 +277,36 @@ final class UiCopyHygieneTests: XCTestCase {
                 "Expected banned-jargon scanner to flag sample: \(sample)"
             )
         }
+    }
+
+    func testOptOutCommentExemptsSingleLineWithReason() {
+        let source = """
+        struct SampleView: View {
+            var body: some View {
+                VStack {
+                    Text("M3 Expressive") // linkpoint-copy-opt-out: Material 3 Expressive product name
+                    Text("Coming in M2")
+                }
+            }
+        }
+        """
+        let filtered = Self.removeOptedOutLines(from: source)
+        let literals = Self.extractStringLiterals(from: Self.stripComments(from: filtered))
+        XCTAssertFalse(literals.contains("M3 Expressive"))
+        XCTAssertTrue(literals.contains("Coming in M2"))
+        XCTAssertFalse(Self.findBannedMatches(in: "Coming in M2").isEmpty)
+    }
+
+    func testTeleportProgressViewGatesAttemptDebugTextUnderDebug() throws {
+        let fileURL = Self.repoRootURL.appendingPathComponent("Linkpoint/TeleportProgressView.swift")
+        let source = try String(contentsOf: fileURL, encoding: .utf8)
+        let pattern = #"(?s)#if\s+DEBUG\b.*?TeleportProgressLogic\.attemptDebugText\(for:\s*session\).*?#endif"#
+        let regex = try NSRegularExpression(pattern: pattern)
+        let range = NSRange(source.startIndex ..< source.endIndex, in: source)
+        XCTAssertNotNil(
+            regex.firstMatch(in: source, range: range),
+            "TeleportProgressView.swift must gate TeleportProgressLogic.attemptDebugText(for: session) inside #if DEBUG"
+        )
     }
 
     func testPaymentPayPriceOutcomeGatingHidesRetryForPendingCoreVerb() {
@@ -236,6 +331,43 @@ final class UiCopyHygieneTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Dynamically discovers all `Linkpoint/*.swift` files declaring a SwiftUI
+    /// `View` conformance (`:\s*(?:any\s+)?View\b`), mirroring
+    /// `scripts/check-theme-typography.py`.
+    private static func discoverSwiftUIViewFiles() throws -> [String] {
+        let linkpointDir = Self.repoRootURL.appendingPathComponent("Linkpoint")
+        let urls = try FileManager.default.contentsOfDirectory(
+            at: linkpointDir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )
+        let viewRegex = try NSRegularExpression(pattern: Self.viewConformancePattern)
+        var discovered: [String] = []
+        for url in urls where url.pathExtension == "swift" {
+            let source = try String(contentsOf: url, encoding: .utf8)
+            let range = NSRange(source.startIndex ..< source.endIndex, in: source)
+            if viewRegex.firstMatch(in: source, range: range) != nil {
+                discovered.append("Linkpoint/\(url.lastPathComponent)")
+            }
+        }
+        return discovered.sorted()
+    }
+
+    /// Removes lines carrying an explicit single-line opt-out comment with a
+    /// non-empty reason (`// linkpoint-copy-opt-out: <reason>`).
+    private static func removeOptedOutLines(from source: String) -> String {
+        source
+            .components(separatedBy: "\n")
+            .map { line -> String in
+                guard let markerRange = line.range(of: Self.optOutMarker) else {
+                    return line
+                }
+                let reason = line[markerRange.upperBound...].trimmingCharacters(in: .whitespaces)
+                return reason.isEmpty ? line : ""
+            }
+            .joined(separator: "\n")
+    }
 
     private static func findBannedMatches(in text: String) -> [String] {
         var found: [String] = []

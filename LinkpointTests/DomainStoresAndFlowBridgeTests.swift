@@ -60,6 +60,42 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         XCTAssertTrue(flag.isCancelled)
     }
 
+    func testFlowBridgeDeliversBackgroundEmissionsOnMainActor() async {
+        let bag = FlowSubscriptionBag()
+        let expected = ["alpha", "beta", "gamma"]
+        var received: [String] = []
+        var deliveredOnMainThread: [Bool] = []
+        let allDelivered = expectation(description: "background emissions delivered on MainActor")
+
+        var continuation: AsyncStream<String>.Continuation!
+        let stream = AsyncStream<String> { cont in
+            continuation = cont
+        }
+
+        FlowBridge.collect(stream, in: bag) { value in
+            MainActor.assertIsolated()
+            received.append(value)
+            deliveredOnMainThread.append(Thread.isMainThread)
+            if received.count == expected.count {
+                allDelivered.fulfill()
+            }
+        }
+
+        let producer = Task.detached(priority: .utility) {
+            for item in expected {
+                continuation.yield(item)
+            }
+        }
+        await producer.value
+        await fulfillment(of: [allDelivered], timeout: 2.0)
+
+        XCTAssertEqual(received, expected)
+        XCTAssertEqual(deliveredOnMainThread, [true, true, true])
+
+        bag.cancelAll()
+        continuation.finish()
+    }
+
     // MARK: - VoiceStore (VoiceController.events & Moderator Mute)
 
     func testVoiceStoreUpdatesSelfModeratorMutedNoticeImmediatelyFromEventStream() async {

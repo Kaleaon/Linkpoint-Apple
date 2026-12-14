@@ -90,7 +90,7 @@ struct OmnifilterSettingsView: View {
                     Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text("Local message and object filter rules are live on this device. Server-synced mute-list sync awaits shared viewer core support.")
+                    Text("Local message and object filter rules are active on this device. Server-synced mute-list management is not available in this build yet.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,10 +197,11 @@ struct OmnifilterSettingsView: View {
                         Text(set.name).tag(set.name)
                     }
                 }
-                HStack {
-                    TextField(L10n.Shell.Ao.newSetName.key, text: $newSetName)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("New rule set name")
+                HStack(alignment: .bottom) {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.newSetName.key,
+                        text: $newSetName
+                    )
                     Button(L10n.Shell.Omnifilter.addSet.key) {
                         let name = newSetName.trimmingCharacters(in: .whitespaces)
                         guard !name.isEmpty else {
@@ -408,12 +409,13 @@ struct OmnifilterSettingsView: View {
 
     private func ruleEditorSection() -> some View {
         Section {
-            TextField(L10n.Shell.Common.name.key, text: Binding(
-                get: { ruleDraft?.name ?? "" },
-                set: { ruleDraft?.name = $0 }
-            ))
-            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityLabel("Rule name")
+            AccessibleLabeledTextField(
+                L10n.Shell.Common.name.key,
+                text: Binding(
+                    get: { ruleDraft?.name ?? "" },
+                    set: { ruleDraft?.name = $0 }
+                )
+            )
             AccessibleSwitchRow(
                 title: L10n.Shell.Common.enabled.localized(in: locale),
                 isOn: Binding(
@@ -425,12 +427,13 @@ struct OmnifilterSettingsView: View {
             // checked (K-U65-3): the stored flag is case_insensitive,
             // so the checkbox is its negation. Sender regex is a FULL
             // match (K-U65-4).
-            TextField(L10n.Shell.Omnifilter.sender.key, text: Binding(
-                get: { ruleDraft?.sender ?? "" },
-                set: { ruleDraft?.sender = $0 }
-            ))
-            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityLabel("Sender pattern")
+            AccessibleLabeledTextField(
+                L10n.Shell.Omnifilter.sender.key,
+                text: Binding(
+                    get: { ruleDraft?.sender ?? "" },
+                    set: { ruleDraft?.sender = $0 }
+                )
+            )
             Picker(L10n.Shell.Omnifilter.senderMatch.key, selection: Binding(
                 get: { ruleDraft?.senderMatch ?? .substring },
                 set: { ruleDraft?.senderMatch = $0 }
@@ -447,12 +450,13 @@ struct OmnifilterSettingsView: View {
                 accessibilityLabelOverride: "Sender case sensitive"
             )
             // Content — content regex is a partial/search match (K-U65-4).
-            TextField(L10n.Shell.Omnifilter.content.key, text: Binding(
-                get: { ruleDraft?.content ?? "" },
-                set: { ruleDraft?.content = $0 }
-            ))
-            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityLabel("Content pattern")
+            AccessibleLabeledTextField(
+                L10n.Shell.Omnifilter.content.key,
+                text: Binding(
+                    get: { ruleDraft?.content ?? "" },
+                    set: { ruleDraft?.content = $0 }
+                )
+            )
             Picker(L10n.Shell.Omnifilter.contentMatch.key, selection: Binding(
                 get: { ruleDraft?.contentMatch ?? .substring },
                 set: { ruleDraft?.contentMatch = $0 }
@@ -468,20 +472,22 @@ struct OmnifilterSettingsView: View {
                 summary: L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.localized(in: locale),
                 accessibilityLabelOverride: "Content case sensitive"
             )
-            TextField(L10n.Shell.Omnifilter.regionExactEmptyAny.key, text: Binding(
-                get: { ruleDraft?.region ?? "" },
-                set: { ruleDraft?.region = $0 }
-            ))
-            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityLabel("Region name, exact, empty matches any")
-            TextField(L10n.Shell.Omnifilter.ownerUuidEmptyAny.key, text: Binding(
-                get: { ruleDraft?.ownerId ?? "" },
-                set: { ruleDraft?.ownerId = $0 }
-            ))
+            AccessibleLabeledTextField(
+                L10n.Shell.Omnifilter.regionExactEmptyAny.key,
+                text: Binding(
+                    get: { ruleDraft?.region ?? "" },
+                    set: { ruleDraft?.region = $0 }
+                )
+            )
+            AccessibleLabeledTextField(
+                L10n.Shell.Omnifilter.ownerUuidEmptyAny.key,
+                text: Binding(
+                    get: { ruleDraft?.ownerId ?? "" },
+                    set: { ruleDraft?.ownerId = $0 }
+                )
+            )
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
-            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityLabel("Owner UUID, empty matches any")
             if !(ruleDraft?.isOwnerValid ?? true) {
                 AccessibleErrorBanner(message: L10n.Shell.Omnifilter.ownerMustBeAUuid.localized(in: locale))
             }
@@ -516,32 +522,36 @@ struct OmnifilterSettingsView: View {
             }
             switch ruleAction {
             case .chatReplace:
-                TextField(L10n.Shell.Omnifilter.replacementTextEmptyDropsThe.key, text: Binding(
-                    get: { ruleDraft?.chatReplace ?? "" },
-                    set: { ruleDraft?.chatReplace = $0 }
-                ))
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Replacement text, empty drops the message")
+                AccessibleLabeledTextField(
+                    L10n.Shell.Omnifilter.replacementTextEmptyDropsThe.key,
+                    text: Binding(
+                        get: { ruleDraft?.chatReplace ?? "" },
+                        set: { ruleDraft?.chatReplace = $0 }
+                    )
+                )
                 Text(L10n.Shell.Omnifilter.emptyReplacementDropsTheMessage.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .buttonReply:
-                TextField(L10n.Shell.Omnifilter.buttonLabelEGIgnore.key, text: Binding(
-                    get: { ruleDraft?.buttonReply ?? "" },
-                    set: { ruleDraft?.buttonReply = $0 }
-                ))
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Dialog button label to answer")
+                AccessibleLabeledTextField(
+                    L10n.Shell.Omnifilter.buttonLabelEGIgnore.key,
+                    text: Binding(
+                        get: { ruleDraft?.buttonReply ?? "" },
+                        set: { ruleDraft?.buttonReply = $0 }
+                    )
+                )
                 Text(L10n.Shell.Omnifilter.answersTheDialogButtonWith.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .textReply:
-                TextField(L10n.Shell.Omnifilter.replyTextEmptySubmitsBlank.key, text: Binding(
-                    get: { ruleDraft?.textBoxReply ?? "" },
-                    set: { ruleDraft?.textBoxReply = $0 }
-                ), axis: .vertical)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .accessibilityLabel("Text box reply text, empty submits blank")
+                AccessibleLabeledTextField(
+                    L10n.Shell.Omnifilter.replyTextEmptySubmitsBlank.key,
+                    text: Binding(
+                        get: { ruleDraft?.textBoxReply ?? "" },
+                        set: { ruleDraft?.textBoxReply = $0 }
+                    ),
+                    axis: .vertical
+                )
                 Text(L10n.Shell.Omnifilter.emptySubmitsBlankNotIgnore.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -640,9 +650,10 @@ struct OmnifilterSettingsView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
-            TextField(L10n.Shell.Omnifilter.importAsRuleSetNamed.key, text: $importName)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Import as rule set name")
+            AccessibleLabeledTextField(
+                L10n.Shell.Omnifilter.importAsRuleSetNamed.key,
+                text: $importName
+            )
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)
                 .linkpointFont(.caption)
