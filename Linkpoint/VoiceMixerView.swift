@@ -224,16 +224,12 @@ struct VoiceMixerView: View {
     private var callableResidents: [(id: UUID, name: String, subtitle: String)] {
         var seen = Set<UUID>()
         var result: [(id: UUID, name: String, subtitle: String)] = []
-        for friend in socialChatStore.friendsList where friend.online {
-            if seen.insert(friend.id).inserted {
-                result.append((id: friend.id, name: friend.name, subtitle: "Online friend"))
-            }
+        for friend in socialChatStore.friendsList where friend.online && seen.insert(friend.id).inserted {
+            result.append((id: friend.id, name: friend.name, subtitle: "Online friend"))
         }
-        for resident in socialChatStore.nearbyResidents {
-            if seen.insert(resident.id).inserted {
-                let distance = resident.distanceMetres.map { "\(Int($0.rounded())) m away" } ?? "Nearby"
-                result.append((id: resident.id, name: resident.name, subtitle: distance))
-            }
+        for resident in socialChatStore.nearbyResidents where seen.insert(resident.id).inserted {
+            let distance = resident.distanceMetres.map { "\(Int($0.rounded())) m away" } ?? "Nearby"
+            result.append((id: resident.id, name: resident.name, subtitle: distance))
         }
         return result
     }
