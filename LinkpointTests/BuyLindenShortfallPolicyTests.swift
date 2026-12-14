@@ -16,9 +16,11 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
                        valid)
         XCTAssertEqual(
             P.validatedURL(raw: "  \(valid)  ")?.absoluteString,
-            valid)
+            valid
+        )
         XCTAssertNotNil(P.validatedURL(
-            raw: "HTTPS://grid.example.org:8443/buy?x=1"))
+            raw: "HTTPS://grid.example.org:8443/buy?x=1"
+        ))
     }
 
     func testValidatedURLRejectsUnsafeOrBlank() {
@@ -37,35 +39,42 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
     func testObjectBuyOfferPlacements() {
         let card = P.objectBuyOffer(
             unaffordable: true, lateInsufficientBalance: false,
-            rawBuyCurrencyURL: valid)
+            rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(card?.placement, .objectBuyShortfallCard)
         XCTAssertEqual(card?.accessibilityIdentifier,
                        "object_buy_buy_l_button")
         let late = P.objectBuyOffer(
             unaffordable: false, lateInsufficientBalance: true,
-            rawBuyCurrencyURL: valid)
+            rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(late?.placement, .objectBuyLateFeedback)
         XCTAssertEqual(late?.accessibilityIdentifier,
                        "object_buy_buy_l_button_late")
         let both = P.objectBuyOffer(
             unaffordable: true, lateInsufficientBalance: true,
-            rawBuyCurrencyURL: valid)
+            rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(both?.placement, .objectBuyShortfallCard)
     }
 
     func testObjectBuyOfferNeedsShortfallAndValidURL() {
         XCTAssertNil(P.objectBuyOffer(
             unaffordable: false, lateInsufficientBalance: false,
-            rawBuyCurrencyURL: valid))
+            rawBuyCurrencyURL: valid
+        ))
         XCTAssertNil(P.objectBuyOffer(
             unaffordable: true, lateInsufficientBalance: true,
-            rawBuyCurrencyURL: nil))
+            rawBuyCurrencyURL: nil
+        ))
         XCTAssertNil(P.objectBuyOffer(
             unaffordable: true, lateInsufficientBalance: false,
-            rawBuyCurrencyURL: "http://grid.example.org/buy"))
+            rawBuyCurrencyURL: "http://grid.example.org/buy"
+        ))
         XCTAssertNil(P.objectBuyOffer(
             unaffordable: true, lateInsufficientBalance: false,
-            rawBuyCurrencyURL: ""))
+            rawBuyCurrencyURL: ""
+        ))
     }
 
     func testPaymentOfferEntryAndConfirm() {
@@ -73,19 +82,22 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
             .insufficientBalance(available: 50, requested: 250)
         let entry = P.paymentOffer(
             step: .entry, validation: shortfall,
-            rejectedReason: nil, rawBuyCurrencyURL: valid)
+            rejectedReason: nil, rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(entry?.accessibilityIdentifier,
                        "payment_entry_buy_l_button")
         let confirm = P.paymentOffer(
             step: .confirm, validation: .valid(amount: 250),
             rejectedReason: shortfall,
-            rawBuyCurrencyURL: valid)
+            rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(confirm?.accessibilityIdentifier,
                        "payment_confirm_buy_l_button")
         XCTAssertNil(P.paymentOffer(
             step: .entry, validation: .valid(amount: 250),
             rejectedReason: shortfall,
-            rawBuyCurrencyURL: valid))
+            rawBuyCurrencyURL: valid
+        ))
     }
 
     func testPaymentOfferRejectsOtherStates() {
@@ -97,30 +109,35 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
         for state in states {
             XCTAssertNil(P.paymentOffer(
                 step: .entry, validation: state,
-                rejectedReason: nil, rawBuyCurrencyURL: valid))
+                rejectedReason: nil, rawBuyCurrencyURL: valid
+            ))
             XCTAssertNil(P.paymentOffer(
                 step: .confirm, validation: state,
                 rejectedReason: state,
-                rawBuyCurrencyURL: valid))
+                rawBuyCurrencyURL: valid
+            ))
         }
         let shortfall = PaymentValidationResult
             .insufficientBalance(available: 50, requested: 250)
         XCTAssertNil(P.paymentOffer(
             step: .entry, validation: shortfall,
-            rejectedReason: nil, rawBuyCurrencyURL: "   "))
+            rejectedReason: nil, rawBuyCurrencyURL: "   "
+        ))
     }
 
     func testOfferPresentationContract() {
         let offer = P.objectBuyOffer(
             unaffordable: true, lateInsufficientBalance: false,
-            rawBuyCurrencyURL: valid)
+            rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(offer?.label, "Buy L$")
         XCTAssertEqual(offer?.symbolName,
                        "arrow.up.right.square")
         XCTAssertEqual(offer?.minTouchHeight, 44)
         XCTAssertEqual(
             offer?.accessibilityHint,
-            "Opens your grid's Buy L$ page in the browser")
+            "Opens your grid's Buy L$ page in the browser"
+        )
         let ids = [
             BuyLindenPlacement.objectBuyShortfallCard,
             .objectBuyLateFeedback, .paymentEntry,
@@ -135,45 +152,59 @@ final class BuyLindenShortfallPolicyTests: XCTestCase {
         XCTAssertNil(P.shortfall(price: 250, balance: nil))
         XCTAssertNil(P.shortfall(price: 0, balance: 0))
         XCTAssertTrue(P.objectLateErrorClears(
-            balance: 250, price: 250))
+            balance: 250, price: 250
+        ))
         XCTAssertFalse(P.objectLateErrorClears(
-            balance: 249, price: 250))
+            balance: 249, price: 250
+        ))
         XCTAssertFalse(P.objectLateErrorClears(
-            balance: nil, price: 250))
+            balance: nil, price: 250
+        ))
         XCTAssertFalse(P.objectLateErrorClears(
-            balance: 250, price: 0))
+            balance: 250, price: 0
+        ))
         let reason = PaymentValidationResult
             .insufficientBalance(available: 50, requested: 250)
         XCTAssertTrue(P.rejectedReasonClears(
-            reason, newBalance: 300))
+            reason, newBalance: 300
+        ))
         XCTAssertFalse(P.rejectedReasonClears(
-            reason, newBalance: 60))
+            reason, newBalance: 60
+        ))
         XCTAssertFalse(P.rejectedReasonClears(
-            reason, newBalance: nil))
+            reason, newBalance: nil
+        ))
         XCTAssertFalse(P.rejectedReasonClears(
-            .balanceUnavailable, newBalance: 300))
+            .balanceUnavailable, newBalance: 300
+        ))
         XCTAssertFalse(P.rejectedReasonClears(
-            nil, newBalance: 300))
+            nil, newBalance: 300
+        ))
     }
 
     func testLaunchSingleFlightAndReturnPlan() {
         let offer = P.paymentOffer(
             step: .entry,
             validation: .insufficientBalance(
-                available: 50, requested: 250),
-            rejectedReason: nil, rawBuyCurrencyURL: valid)
+                available: 50, requested: 250
+            ),
+            rejectedReason: nil, rawBuyCurrencyURL: valid
+        )
         XCTAssertEqual(
             P.launchDecision(offer: offer,
                              browserTripOutstanding: false),
-            .open(URL(string: valid)!))
+            .open(URL(string: valid)!)
+        )
         XCTAssertEqual(
             P.launchDecision(offer: offer,
                              browserTripOutstanding: true),
-            .ignoreDuplicateTap)
+            .ignoreDuplicateTap
+        )
         XCTAssertEqual(
             P.launchDecision(offer: nil,
                              browserTripOutstanding: false),
-            .noOffer)
+            .noOffer
+        )
         XCTAssertTrue(P.returnPlan.refreshBalance)
         XCTAssertTrue(P.returnPlan.reevaluateShortfall)
         XCTAssertFalse(P.returnPlan.autoResubmit)

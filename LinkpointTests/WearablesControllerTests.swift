@@ -1106,4 +1106,201 @@ final class WearablesControllerTests: XCTestCase {
         )
         XCTAssertEqual(transport.batchCreateLinkCalls.count, 1)
     }
+
+    func testInventorySnapshotDuplicateIdsLinksCyclesAndEquality() {
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let folderA = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let folderB = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let dupId = UUID()
+        let linkToDupId = UUID()
+        let hopTargetId = UUID()
+        let hop1Id = UUID()
+        let hop2Id = UUID()
+        let cycleAId = UUID()
+        let cycleBId = UUID()
+        let missingTargetId = UUID()
+        let danglingLinkId = UUID()
+
+        let dupInA = InventoryItemInfo(
+            id: dupId, parentId: folderA, name: "First Folder Item",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let dupInB = InventoryItemInfo(
+            id: dupId, parentId: folderB, name: "Second Folder Item",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let linkToDup = InventoryItemInfo(
+            id: linkToDupId, parentId: cofId, name: "Link To Dup",
+            assetType: 24, description: "", assetId: dupId, invType: 6, flags: 0
+        )
+        let hopTarget = InventoryItemInfo(
+            id: hopTargetId, parentId: folderB, name: "Final Attachment",
+            assetType: 49, description: "", assetId: UUID(), invType: 22, flags: 0
+        )
+        let hop1 = InventoryItemInfo(
+            id: hop1Id, parentId: folderA, name: "Hop 1",
+            assetType: 24, description: "", assetId: hopTargetId, invType: 22, flags: 0
+        )
+        let hop2 = InventoryItemInfo(
+            id: hop2Id, parentId: cofId, name: "Hop 2",
+            assetType: 24, description: "", assetId: hop1Id, invType: 22, flags: 0
+        )
+        let cycleA = InventoryItemInfo(
+            id: cycleAId, parentId: cofId, name: "Cycle A",
+            assetType: 24, description: "", assetId: cycleBId, invType: 6, flags: 0
+        )
+        let cycleB = InventoryItemInfo(
+            id: cycleBId, parentId: cofId, name: "Cycle B",
+            assetType: 24, description: "", assetId: cycleAId, invType: 6, flags: 0
+        )
+        let danglingLink = InventoryItemInfo(
+            id: danglingLinkId, parentId: cofId, name: "Missing Link",
+            assetType: 24, description: "", assetId: missingTargetId, invType: 6, flags: 0
+        )
+
+        let folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: UUID(), name: "My Inventory", typeDefault: 8, version: 0),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 0),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 0),
+            folderA: InventoryFolderInfo(id: folderA, parentId: rootId, name: "Folder A", typeDefault: -1, version: 0),
+            folderB: InventoryFolderInfo(id: folderB, parentId: rootId, name: "Folder B", typeDefault: -1, version: 0),
+        ]
+        let items: [UUID: [InventoryItemInfo]] = [
+            folderB: [dupInB, hopTarget],
+            folderA: [dupInA, hop1],
+            cofId: [linkToDup, hop2, cycleA, cycleB, danglingLink],
+        ]
+        let loaded: Set<UUID> = [rootId, cofId, myOutfitsId, folderA, folderB]
+
+        let snap = InventorySnapshot(rootId: rootId, folders: folders, items: items, loaded: loaded)
+        let equalSnap = InventorySnapshot(rootId: rootId, folders: folders, items: items, loaded: loaded)
+        let differentSnap = InventorySnapshot(rootId: rootId, folders: folders, items: [folderA: [dupInA]], loaded: loaded)
+
+        // Cached folder IDs and equality semantics.
+        XCTAssertEqual(snap.currentOutfitFolderId(), cofId)
+        XCTAssertEqual(snap.myOutfitsFolderId(), myOutfitsId)
+        XCTAssertEqual(snap, equalSnap)
+        XCTAssertNotEqual(snap, differentSnap)
+
+        // Duplicate item IDs resolve to first match in sorted folder uuidString order (folderA < folderB).
+        XCTAssertEqual(snap.findItem(id: dupId)?.name, "First Folder Item")
+        XCTAssertEqual(snap.toWearablePolicyInventory().findItem(dupId)?.name, "First Folder Item")
+        XCTAssertEqual(snap.resolveLinkedItem(linkToDup).name, "First Folder Item")
+
+        // Multi-hop AT_LINK chain resolves to final target.
+        XCTAssertEqual(snap.resolveLinkedItem(hop2), hopTarget)
+        XCTAssertEqual(snap.linkTargetId(hop2), hopTargetId)
+
+        // Cyclic links terminate safely.
+        let resolvedCycle = snap.resolveLinkedItem(cycleA)
+        XCTAssertTrue(resolvedCycle.id == cycleAId || resolvedCycle.id == cycleBId)
+        let cycleTarget = snap.linkTargetId(cycleA)
+        XCTAssertTrue(cycleTarget == cycleAId || cycleTarget == cycleBId)
+
+        // Missing target returns the link item itself for resolveLinkedItem and missingTargetId for linkTargetId.
+        XCTAssertEqual(snap.resolveLinkedItem(danglingLink), danglingLink)
+        XCTAssertEqual(snap.linkTargetId(danglingLink), missingTargetId)
+    }
+
+    func testLargeInventoryOutfitResolutionBenchmark() {
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let folderCount = 500
+        let itemsPerFolder = 20
+        let wornAttachmentCount = 20
+
+        var folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: UUID(), name: "My Inventory", typeDefault: 8, version: 0),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 0),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 0),
+        ]
+        var items: [UUID: [InventoryItemInfo]] = [:]
+        var loaded: Set<UUID> = [rootId, cofId, myOutfitsId]
+        var attachmentTargets: [InventoryItemInfo] = []
+
+        for folderIndex in 0 ..< folderCount {
+            let folderId = UUID()
+            folders[folderId] = InventoryFolderInfo(
+                id: folderId, parentId: rootId, name: "Folder \(folderIndex)",
+                typeDefault: -1, version: 0
+            )
+            loaded.insert(folderId)
+
+            var folderItems: [InventoryItemInfo] = []
+            folderItems.reserveCapacity(itemsPerFolder)
+            for itemIndex in 0 ..< itemsPerFolder {
+                let item = InventoryItemInfo(
+                    id: UUID(),
+                    parentId: folderId,
+                    name: "Attachment \(folderIndex)-\(itemIndex)",
+                    assetType: 49,
+                    description: "",
+                    assetId: UUID(),
+                    invType: 22,
+                    flags: 0
+                )
+                folderItems.append(item)
+                if itemIndex == 0 && attachmentTargets.count < wornAttachmentCount {
+                    attachmentTargets.append(item)
+                }
+            }
+            items[folderId] = folderItems
+        }
+
+        let cofLinks: [InventoryItemInfo] = attachmentTargets.enumerated().map { idx, target in
+            InventoryItemInfo(
+                id: UUID(),
+                parentId: cofId,
+                name: "COF Link \(idx)",
+                assetType: 24,
+                description: "",
+                assetId: target.id,
+                invType: 22,
+                flags: 0
+            )
+        }
+        items[cofId] = cofLinks
+
+        let snap = InventorySnapshot(rootId: rootId, folders: folders, items: items, loaded: loaded)
+        let transport = MockWearablesTransport()
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 1,
+            entries: [
+                InboundWearableEntry(slotCode: 0, itemId: UUID(), assetId: UUID(), name: "Shape"),
+                InboundWearableEntry(slotCode: 1, itemId: UUID(), assetId: UUID(), name: "Skin"),
+                InboundWearableEntry(slotCode: 4, itemId: UUID(), assetId: UUID(), name: "Shirt"),
+                InboundWearableEntry(slotCode: 5, itemId: UUID(), assetId: UUID(), name: "Pants"),
+            ]
+        )
+
+        let iterations = 50
+        let start = Date().timeIntervalSinceReferenceDate
+        var lastAttachments: [InventoryItemInfo] = []
+        var lastTotalWorn = 0
+        var lastResolvedNames: [String] = []
+        for _ in 0 ..< iterations {
+            let attachments = controller.wornAttachments(in: snap)
+            let total = controller.currentlyWornTotal(in: snap)
+            let resolvedNames = attachments.map { snap.resolveLinkedItem($0).name }
+            lastAttachments = attachments
+            lastTotalWorn = total
+            lastResolvedNames = resolvedNames
+        }
+        let elapsedSeconds = Date().timeIntervalSinceReferenceDate - start
+
+        XCTAssertEqual(lastAttachments.count, wornAttachmentCount)
+        XCTAssertEqual(lastTotalWorn, 4 + wornAttachmentCount)
+        XCTAssertEqual(lastResolvedNames, attachmentTargets.map(\.name))
+        XCTAssertLessThan(
+            elapsedSeconds,
+            5.0,
+            "50 outfit resolution passes over 10,000 items took \(String(format: "%.3f", elapsedSeconds))s"
+        )
+    }
 }

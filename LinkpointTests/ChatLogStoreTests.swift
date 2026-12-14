@@ -328,6 +328,215 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertTrue(ChatLogPreferences.isEnabled(defaults: defaults))
     }
 
+    // MARK: - Async serial utility queue & main-thread offload
+
+    private final class QueueOperationRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [(operation: String, isMainThread: Bool)] = []
+
+        func record(operation: String, isMainThread: Bool) {
+            lock.lock()
+            entries.append((operation: operation, isMainThread: isMainThread))
+            lock.unlock()
+        }
+
+        func snapshot() -> [(operation: String, isMainThread: Bool)] {
+            lock.lock()
+            defer { lock.unlock() }
+            return entries
+        }
+    }
+
+    private func writeOversizedTranscript(at url: URL, lineCount: Int = 8_100) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        var text = ""
+        text.reserveCapacity(4_500_000)
+        let filler = String(repeating: "x", count: 500)
+        for i in 0 ..< lineCount {
+            text += "1700000000\(String(format: "%03d", i % 1000))\tlocal\tLocal Chat\tAlice\t0\tline \(i) \(filler)\n"
+        }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertGreaterThan(
+            (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0,
+            4 * 1024 * 1024
+        )
+    }
+
+    @MainActor
+    func testAsyncOperationsRunOffMainThreadAndPreserveFIFOOrder() async throws {
+        XCTAssertTrue(Thread.isMainThread)
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-chatlog-async-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let recorder = QueueOperationRecorder()
+        let store = ChatLogStore(rootDir: root) { operation, isMainThread in
+            recorder.record(operation: operation, isMainThread: isMainThread)
+        }
+        let key = "Agni_AsyncOrder"
+
+        let r1 = ChatLogRecord(
+            timestampMs: 100, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "first", outgoing: false
+        )
+        let r2 = ChatLogRecord(
+            timestampMs: 200, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Bob", message: "second", outgoing: true
+        )
+        let r3 = ChatLogRecord(
+            timestampMs: 300, channelKey: "im_bob", channelLabel: "IM · Bob",
+            senderName: "Bob", message: "third", outgoing: false
+        )
+        let r4 = ChatLogRecord(
+            timestampMs: 400, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "fourth", outgoing: false
+        )
+
+        store.enqueueAppendBatch(accountKey: key, records: [r1])
+        await store.appendBatchAsync(accountKey: key, records: [r2])
+        let firstLoad = await store.loadAllAsync(accountKey: key)
+        XCTAssertEqual(firstLoad.map(\.message), ["first", "second"])
+
+        store.enqueueAppendBatch(accountKey: key, records: [r3])
+        await store.clearAsync(accountKey: key)
+        let afterClear = await store.loadAllAsync(accountKey: key)
+        XCTAssertTrue(afterClear.isEmpty)
+
+        store.enqueueAppendBatch(accountKey: key, records: [r4])
+        let afterReappend = await store.loadAllAsync(accountKey: key)
+        XCTAssertEqual(afterReappend.map(\.message), ["fourth"])
+
+        let recorded = recorder.snapshot()
+        XCTAssertEqual(
+            recorded.map(\.operation),
+            ["append", "append", "load", "append", "clear", "load", "append", "load"]
+        )
+        XCTAssertTrue(
+            recorded.allSatisfy { !$0.isMainThread },
+            "All async ChatLogStore operations must execute off the main thread"
+        )
+    }
+
+    @MainActor
+    func testSocialChatStoreOffloadsTrimLoadAndClearOffMainThread() async throws {
+        XCTAssertTrue(Thread.isMainThread)
+        let previousEnabled = ChatLogPreferences.isEnabled()
+        ChatLogPreferences.setEnabled(true)
+        defer { ChatLogPreferences.setEnabled(previousEnabled) }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-chatlog-social-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let recorder = QueueOperationRecorder()
+        let logStore = ChatLogStore(rootDir: root) { operation, isMainThread in
+            recorder.record(operation: operation, isMainThread: isMainThread)
+        }
+        let socialStore = SocialChatStore(chatLogStore: logStore)
+        socialStore.bindSession(gridKey: "Agni", name: "Alice")
+
+        let url = logStore.transcriptURL(accountKey: "Agni_Alice")
+        try writeOversizedTranscript(at: url)
+
+        let triggerRecord = ChatLogRecord(
+            timestampMs: 1_700_000_002_000, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "newest-async", outgoing: false
+        )
+        socialStore.applyGroupChatEntries([], logRecords: [triggerRecord])
+
+        let loaded = await socialStore.loadChatLogs()
+        XCTAssertEqual(loaded.count, 8_000)
+        XCTAssertEqual(loaded.last?.message, "newest-async")
+
+        await socialStore.clearChatLogs()
+        let afterClear = await socialStore.loadChatLogs()
+        XCTAssertTrue(afterClear.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+
+        let recorded = recorder.snapshot()
+        XCTAssertEqual(recorded.map(\.operation), ["append", "load", "clear", "load"])
+        XCTAssertTrue(
+            recorded.allSatisfy { !$0.isMainThread },
+            "SocialChatStore chat log operations must execute off the main thread"
+        )
+    }
+
+    @MainActor
+    func testMainThreadBenchmark4MiBTrimAnd8000LineLoad() async throws {
+        XCTAssertTrue(Thread.isMainThread)
+        let previousEnabled = ChatLogPreferences.isEnabled()
+        ChatLogPreferences.setEnabled(true)
+        defer { ChatLogPreferences.setEnabled(previousEnabled) }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-chatlog-bench-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let recorder = QueueOperationRecorder()
+        let logStore = ChatLogStore(rootDir: root) { operation, isMainThread in
+            recorder.record(operation: operation, isMainThread: isMainThread)
+        }
+        let accountKey = "Agni_Benchmark"
+        let url = logStore.transcriptURL(accountKey: accountKey)
+
+        // Before: synchronous append+trim and full 8,000-line load on the main thread.
+        try writeOversizedTranscript(at: url)
+        let syncStart = ProcessInfo.processInfo.systemUptime
+        logStore.appendBatch(accountKey: accountKey, records: [
+            ChatLogRecord(
+                timestampMs: 1_700_000_001_000, channelKey: "local", channelLabel: "Local Chat",
+                senderName: "Alice", message: "sync-trim", outgoing: false
+            ),
+        ])
+        let syncTrimMs = (ProcessInfo.processInfo.systemUptime - syncStart) * 1_000.0
+
+        let syncLoadStart = ProcessInfo.processInfo.systemUptime
+        let syncLoaded = logStore.loadAll(accountKey: accountKey)
+        let syncLoadMs = (ProcessInfo.processInfo.systemUptime - syncLoadStart) * 1_000.0
+        XCTAssertEqual(syncLoaded.count, 8_000)
+
+        // After: offloaded enqueue on @MainActor + async background 8,000-line load.
+        try writeOversizedTranscript(at: url)
+        let socialStore = SocialChatStore(chatLogStore: logStore)
+        socialStore.bindSession(gridKey: "Agni", name: "Benchmark")
+
+        let asyncEnqueueStart = ProcessInfo.processInfo.systemUptime
+        socialStore.applyGroupChatEntries([], logRecords: [
+            ChatLogRecord(
+                timestampMs: 1_700_000_002_000, channelKey: "local", channelLabel: "Local Chat",
+                senderName: "Alice", message: "async-trim", outgoing: false
+            ),
+        ])
+        let asyncEnqueueMs = (ProcessInfo.processInfo.systemUptime - asyncEnqueueStart) * 1_000.0
+
+        let asyncLoaded = await socialStore.loadChatLogs()
+        XCTAssertEqual(asyncLoaded.count, 8_000)
+        XCTAssertEqual(asyncLoaded.last?.message, "async-trim")
+
+        let asyncOps = recorder.snapshot().suffix(2)
+        XCTAssertEqual(asyncOps.map(\.operation), ["append", "load"])
+        XCTAssertTrue(asyncOps.allSatisfy { !$0.isMainThread })
+
+        XCTAssertLessThan(
+            asyncEnqueueMs,
+            syncTrimMs,
+            String(
+                format: "Offloaded main-thread enqueue (%.3f ms) should be faster than synchronous 4 MiB trim (%.3f ms; sync load %.3f ms)",
+                asyncEnqueueMs, syncTrimMs, syncLoadMs
+            )
+        )
+        XCTAssertLessThan(
+            asyncEnqueueMs,
+            20.0,
+            String(format: "Offloaded main-thread enqueue took %.3f ms (expected sub-millisecond)", asyncEnqueueMs)
+        )
+    }
+
     // MARK: - Lazy Transferable export, parity, and 8,000-record benchmarks
 
     #if canImport(CoreTransferable)
