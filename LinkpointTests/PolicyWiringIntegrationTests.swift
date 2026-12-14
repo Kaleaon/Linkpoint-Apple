@@ -1,5 +1,9 @@
 import Foundation
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import simd
 import XCTest
 
