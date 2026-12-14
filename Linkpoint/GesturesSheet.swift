@@ -77,6 +77,7 @@ struct GesturesView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Play gesture \(gesture.name)")
                 }
             }

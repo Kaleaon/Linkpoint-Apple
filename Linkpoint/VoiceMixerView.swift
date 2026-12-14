@@ -66,6 +66,7 @@ struct VoiceMixerView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                 }
             }
         }
@@ -166,6 +167,7 @@ struct VoiceMixerView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                 }
             }
         }
@@ -186,6 +188,7 @@ struct VoiceMixerView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
                         .linkpointEntityActionLabel(action: "Join", entity: group.name, fallbackEntity: "group")
                     }

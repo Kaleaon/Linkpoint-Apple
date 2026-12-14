@@ -1,0 +1,368 @@
+// ResidentSocialActionsSection.swift — Shared accessible SwiftUI component
+// for resident social actions (Offer Teleport, Request Teleport, Add/Remove
+// Friend, Friend Permissions, and Mute/Unmute).
+//
+// Embedded in ResidentProfileSheet, FriendsScreenView,
+// and AppContentDispatcher.RadarResidentActionSheet.
+
+import SwiftUI
+
+struct ResidentSocialActionsSection: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.linkpointTheme) private var theme
+
+    let residentId: UUID
+    let residentName: String
+    var isSelf: Bool = false
+    var onActionCompleted: ((SocialActionResult) -> Void)?
+
+    @State private var statusMessage: String?
+    @State private var pendingDestructive: SocialDestructiveAction?
+    @State private var showingPermissions = false
+
+    private var isConnected: Bool {
+        socialChatStore.isSessionConnected
+    }
+
+    private var isFriend: Bool {
+        socialChatStore.isFriend(residentId)
+    }
+
+    private var isMuted: Bool {
+        socialChatStore.isResidentMuted(residentId, name: residentName)
+    }
+
+    private var currentRightsMask: Int {
+        socialChatStore.friendRightsGiven(for: residentId)
+    }
+
+    private var resolvedName: String {
+        let trimmed = residentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? residentId.uuidString : trimmed
+    }
+
+    var body: some View {
+        if !isSelf {
+            VStack(alignment: .leading, spacing: 10) {
+                if !isConnected {
+                    Text("Connect to a grid session to offer teleports, manage friends, or mute residents.")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("social_actions_offline_notice")
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("social_actions_status_banner")
+                        .linkpointPoliteStatus(statusMessage)
+                }
+
+                Button {
+                    dispatch(socialChatStore.offerTeleport(toId: residentId, name: resolvedName))
+                } label: {
+                    Label("Offer Teleport", systemImage: "paperplane.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!isConnected)
+                .accessibilityLabel("Offer teleport to \(resolvedName)")
+                .accessibilityIdentifier("social_action_offer_teleport")
+
+                Button {
+                    dispatch(socialChatStore.requestTeleport(toId: residentId, name: resolvedName))
+                } label: {
+                    Label("Request Teleport", systemImage: "location.fill.viewfinder")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!isConnected)
+                .accessibilityLabel("Request teleport from \(resolvedName)")
+                .accessibilityIdentifier("social_action_request_teleport")
+
+                if isFriend {
+                    Button {
+                        showingPermissions.toggle()
+                    } label: {
+                        Label(
+                            showingPermissions ? "Hide Friend Permissions" : "Friend Permissions",
+                            systemImage: "person.badge.key.fill"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!isConnected)
+                    .accessibilityLabel("Manage friend permissions for \(resolvedName)")
+                    .accessibilityIdentifier("social_action_friend_permissions")
+
+                    if showingPermissions {
+                        friendPermissionsControls
+                    }
+
+                    Button(role: .destructive) {
+                        pendingDestructive = .removeFriend(id: residentId, name: resolvedName)
+                    } label: {
+                        Label("Remove Friend", systemImage: "person.badge.minus")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!isConnected)
+                    .accessibilityLabel("Remove \(resolvedName) from friends")
+                    .accessibilityIdentifier("social_action_remove_friend")
+                } else {
+                    Button {
+                        dispatch(socialChatStore.offerFriendship(toId: residentId, name: resolvedName))
+                    } label: {
+                        Label("Add Friend", systemImage: "person.badge.plus")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!isConnected)
+                    .accessibilityLabel("Add \(resolvedName) as a friend")
+                    .accessibilityIdentifier("social_action_add_friend")
+                }
+
+                if isMuted {
+                    Button {
+                        dispatch(socialChatStore.unmuteResident(agentId: residentId, name: resolvedName))
+                    } label: {
+                        Label("Unmute Resident", systemImage: "speaker.wave.2.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!isConnected)
+                    .accessibilityLabel("Unmute \(resolvedName)")
+                    .accessibilityIdentifier("social_action_unmute")
+                } else {
+                    Button(role: .destructive) {
+                        pendingDestructive = .muteResident(id: residentId, name: resolvedName)
+                    } label: {
+                        Label("Mute Resident", systemImage: "speaker.slash.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!isConnected)
+                    .accessibilityLabel("Mute \(resolvedName)")
+                    .accessibilityIdentifier("social_action_mute")
+                }
+            }
+            .accessibilityIdentifier("resident_social_actions_section")
+            .confirmationDialog(
+                confirmationSpec?.title ?? "",
+                isPresented: Binding(
+                    get: { pendingDestructive != nil },
+                    set: { isPresented in
+                        if !isPresented { pendingDestructive = nil }
+                    }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let action = pendingDestructive, let spec = confirmationSpec {
+                    Button(spec.confirmLabel, role: .destructive) {
+                        pendingDestructive = nil
+                        switch action {
+                        case .removeFriend(let id, let name):
+                            dispatch(socialChatStore.terminateFriendship(friendId: id, name: name))
+                        case .muteResident(let id, let name):
+                            dispatch(socialChatStore.muteResident(agentId: id, name: name))
+                        }
+                    }
+                    .accessibilityIdentifier(spec.confirmAccessibilityId)
+
+                    Button("Cancel", role: .cancel) {
+                        pendingDestructive = nil
+                    }
+                    .accessibilityIdentifier(spec.dismissAccessibilityId)
+                }
+            } message: {
+                if let spec = confirmationSpec {
+                    Text(spec.message)
+                }
+            }
+        }
+    }
+
+    private var confirmationSpec: ConfirmDestructiveSpec? {
+        guard let pendingDestructive else { return nil }
+        return SocialDestructiveConfirmationPolicy.spec(for: pendingDestructive)
+    }
+
+    private var friendPermissionsControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AccessibleSwitchRow(
+                title: "See Online Status",
+                isOn: rightBinding(for: RadarFriendRights.online),
+                summary: "Allow \(resolvedName) to see when you are online.",
+                enabled: isConnected,
+                accessibilityLabelOverride: "Allow \(resolvedName) to see online status",
+                accessibilityIdentifier: "social_perm_online_\(residentId.uuidString)"
+            )
+
+            AccessibleSwitchRow(
+                title: "See on Map",
+                isOn: rightBinding(for: RadarFriendRights.map),
+                summary: "Allow \(resolvedName) to locate you on the world map.",
+                enabled: isConnected,
+                accessibilityLabelOverride: "Allow \(resolvedName) to see you on the map",
+                accessibilityIdentifier: "social_perm_map_\(residentId.uuidString)"
+            )
+
+            AccessibleSwitchRow(
+                title: "Modify My Objects",
+                isOn: rightBinding(for: RadarFriendRights.modify),
+                summary: "Allow \(resolvedName) to edit, delete, or take your objects.",
+                enabled: isConnected,
+                accessibilityLabelOverride: "Allow \(resolvedName) to modify your objects",
+                accessibilityIdentifier: "social_perm_modify_\(residentId.uuidString)"
+            )
+        }
+        .padding(10)
+        .linkpointCardSurface(cornerRadius: 10)
+        .accessibilityIdentifier("social_friend_permissions_panel")
+    }
+
+    private func rightBinding(for bit: Int) -> Binding<Bool> {
+        Binding(
+            get: { (currentRightsMask & bit) != 0 },
+            set: { enabled in
+                let updated = enabled ? (currentRightsMask | bit) : (currentRightsMask & ~bit)
+                dispatch(socialChatStore.grantUserRights(friendId: residentId, rightsMask: updated))
+            }
+        )
+    }
+
+    private func dispatch(_ result: SocialActionResult) {
+        statusMessage = result.statusMessage
+        onActionCompleted?(result)
+    }
+}
+
+/// Compact 48pt social actions menu for People / Friends list rows, sharing
+/// the same `SocialChatStore` gateway and destructive confirmation policy.
+struct ResidentSocialQuickMenu: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    let residentId: UUID
+    let residentName: String
+
+    @State private var pendingDestructive: SocialDestructiveAction?
+    @State private var lastAnnouncement: String?
+
+    private var isConnected: Bool {
+        socialChatStore.isSessionConnected
+    }
+
+    private var isFriend: Bool {
+        socialChatStore.isFriend(residentId)
+    }
+
+    private var isMuted: Bool {
+        socialChatStore.isResidentMuted(residentId, name: residentName)
+    }
+
+    private var resolvedName: String {
+        let trimmed = residentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? residentId.uuidString : trimmed
+    }
+
+    private var confirmationSpec: ConfirmDestructiveSpec? {
+        guard let pendingDestructive else { return nil }
+        return SocialDestructiveConfirmationPolicy.spec(for: pendingDestructive)
+    }
+
+    var body: some View {
+        Menu {
+            Button {
+                let res = socialChatStore.offerTeleport(toId: residentId, name: resolvedName)
+                lastAnnouncement = res.statusMessage
+            } label: {
+                Label("Offer Teleport", systemImage: "paperplane.fill")
+            }
+            .disabled(!isConnected)
+
+            Button {
+                let res = socialChatStore.requestTeleport(toId: residentId, name: resolvedName)
+                lastAnnouncement = res.statusMessage
+            } label: {
+                Label("Request Teleport", systemImage: "location.fill.viewfinder")
+            }
+            .disabled(!isConnected)
+
+            if isFriend {
+                Button(role: .destructive) {
+                    pendingDestructive = .removeFriend(id: residentId, name: resolvedName)
+                } label: {
+                    Label("Remove Friend", systemImage: "person.badge.minus")
+                }
+                .disabled(!isConnected)
+            } else {
+                Button {
+                    let res = socialChatStore.offerFriendship(toId: residentId, name: resolvedName)
+                    lastAnnouncement = res.statusMessage
+                } label: {
+                    Label("Add Friend", systemImage: "person.badge.plus")
+                }
+                .disabled(!isConnected)
+            }
+
+            if isMuted {
+                Button {
+                    let res = socialChatStore.unmuteResident(agentId: residentId, name: resolvedName)
+                    lastAnnouncement = res.statusMessage
+                } label: {
+                    Label("Unmute Resident", systemImage: "speaker.wave.2.fill")
+                }
+                .disabled(!isConnected)
+            } else {
+                Button(role: .destructive) {
+                    pendingDestructive = .muteResident(id: residentId, name: resolvedName)
+                } label: {
+                    Label("Mute Resident", systemImage: "speaker.slash.fill")
+                }
+                .disabled(!isConnected)
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .frame(minWidth: 48, minHeight: 48)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel("Social actions for \(resolvedName)")
+        .accessibilityIdentifier("resident_social_menu_\(residentId.uuidString)")
+        .linkpointPoliteStatus(lastAnnouncement)
+        .confirmationDialog(
+            confirmationSpec?.title ?? "",
+            isPresented: Binding(
+                get: { pendingDestructive != nil },
+                set: { isPresented in
+                    if !isPresented { pendingDestructive = nil }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let action = pendingDestructive, let spec = confirmationSpec {
+                Button(spec.confirmLabel, role: .destructive) {
+                    pendingDestructive = nil
+                    switch action {
+                    case .removeFriend(let id, let name):
+                        lastAnnouncement = socialChatStore.terminateFriendship(friendId: id, name: name).statusMessage
+                    case .muteResident(let id, let name):
+                        lastAnnouncement = socialChatStore.muteResident(agentId: id, name: name).statusMessage
+                    }
+                }
+                .accessibilityIdentifier(spec.confirmAccessibilityId)
+
+                Button("Cancel", role: .cancel) {
+                    pendingDestructive = nil
+                }
+                .accessibilityIdentifier(spec.dismissAccessibilityId)
+            }
+        } message: {
+            if let spec = confirmationSpec {
+                Text(spec.message)
+            }
+        }
+    }
+}

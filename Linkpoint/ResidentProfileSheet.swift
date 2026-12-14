@@ -133,8 +133,8 @@ struct ResidentProfileSheet: View {
                     LabeledContent("Distance", value: distanceText)
                 }
 
-                Section("Actions") {
-                    if !isSelf {
+                if !isSelf {
+                    Section("Social Actions") {
                         Button {
                             let id = target.id
                             let name = resolvedName
@@ -146,9 +146,20 @@ struct ResidentProfileSheet: View {
                                 .frame(maxWidth: .infinity, minHeight: 48)
                         }
                         .buttonStyle(.borderedProminent)
+                        .accessibilityLabel("Message \(resolvedName)")
                         .accessibilityIdentifier("resident_profile_message_button")
-                    }
 
+                        #if canImport(UIKit)
+                            ResidentSocialActionsSection(
+                                residentId: target.id,
+                                residentName: resolvedName,
+                                isSelf: isSelf
+                            )
+                        #endif
+                    }
+                }
+
+                Section("Actions") {
                     Button {
                         copyResidentUuid()
                     } label: {
@@ -158,6 +169,7 @@ struct ResidentProfileSheet: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
+                    .accessibilityLabel(copiedId ? "Resident UUID Copied" : "Copy Resident UUID")
                     .accessibilityIdentifier("profile_copy_uuid_button")
                 }
 

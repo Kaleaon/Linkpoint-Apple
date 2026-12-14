@@ -183,6 +183,11 @@ struct FriendsScreenView: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
             .accessibilityLabel("Message \(displayName)")
+
+            ResidentSocialQuickMenu(
+                residentId: friend.id,
+                residentName: displayName
+            )
         }
         .accessibilityIdentifier("friend_row_\(friend.id.uuidString)")
     }
@@ -255,6 +260,11 @@ struct FriendsScreenView: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
             .accessibilityLabel("Message \(displayName)")
+
+            ResidentSocialQuickMenu(
+                residentId: resident.id,
+                residentName: displayName
+            )
         }
         .accessibilityIdentifier("nearby_row_\(resident.id.uuidString)")
     }

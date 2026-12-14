@@ -147,9 +147,11 @@ struct DirectorView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                TextField(L10n.Shell.Director.newTrackName.key, text: $newTrackName)
-                    .accessibilityLabel(L10n.Shell.Director.newTrackName.key)
+            HStack(alignment: .bottom) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Director.newTrackName.key,
+                    text: $newTrackName
+                )
                 Button(L10n.Shell.Director.newTrack.key) {
                     cameraDirectorStore.directorNewTrack(name: newTrackName)
                     newTrackName = ""
@@ -467,33 +469,27 @@ struct DirectorView: View {
                     )
                     .accessibilityLabel("Total duration, \(formatTime(track.totalDuration()))")
                 }
-                HStack {
-                    Text(L10n.Shell.Director.focusDistanceM.key)
-                    Spacer()
+                AccessibleLabeledField(L10n.Shell.Director.focusDistanceM.key) {
                     TextField("—", value: Binding(
                         get: { track.lens.focusDistance.map { Double($0) } },
                         set: { cameraDirectorStore.directorSetFocusDistance($0.map { Float($0) }) }
                     ), format: .number)
                         .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
-                        .accessibilityLabel("Focus distance in metres, blank for lock target")
+                        .textFieldStyle(.roundedBorder)
                 }
                 // Blank focus distance follows lock target (D66.13); overlays need 3D view.
                 Text(LocalizedStringKey("director.track.focus_note"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                HStack {
-                    Text(L10n.Shell.Director.keyColor.key)
-                    Spacer()
-                    TextField("#00FF00", text: Binding(
+                AccessibleLabeledTextField(
+                    L10n.Shell.Director.keyColor.key,
+                    text: Binding(
                         get: { track.isolation.keyColor },
                         set: { cameraDirectorStore.directorSetKeyColor($0) }
-                    ))
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 110)
-                    .accessibilityLabel("Green-screen key color")
-                }
+                    ),
+                    prompt: "#00FF00"
+                )
+                .textFieldStyle(.roundedBorder)
                 // Isolation stored for round-trip; applying it is M3 renderer work.
                 Text(LocalizedStringKey("director.track.isolation_note"))
                     .linkpointFont(.caption)

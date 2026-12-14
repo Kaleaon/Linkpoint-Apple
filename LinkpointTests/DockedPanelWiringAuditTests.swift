@@ -144,14 +144,26 @@ final class DockedPanelWiringAuditTests: XCTestCase {
     }
 
     func testLocalChatCoalescerMergedAndDuplicatePanelsRemoved() throws {
-        let localChatSource = try readLinkpointFile("LocalChatView.swift")
+        let chatScreenSource = try readLinkpointFile("ChatScreenView.swift")
         XCTAssertTrue(
-            localChatSource.contains("ChatAnnouncementCoalescer()"),
-            "LocalChatView.swift must announce new messages through ChatAnnouncementCoalescer"
+            chatScreenSource.contains("ChatAnnouncementCoalescer()"),
+            "ChatScreenView.swift must announce new messages through ChatAnnouncementCoalescer"
+        )
+        XCTAssertTrue(
+            chatScreenSource.contains("parseInlineChatLinks"),
+            "ChatScreenView.swift must parse inline chat links for local chat rows"
+        )
+        XCTAssertTrue(
+            chatScreenSource.contains("markLocalChatRead()"),
+            "ChatScreenView.swift must clear local chat read state via markLocalChatRead()"
         )
 
         let fm = FileManager.default
         let root = repoRoot()
+        XCTAssertFalse(
+            fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/LocalChatView.swift").path),
+            "Superseded LocalChatView.swift must be removed"
+        )
         XCTAssertFalse(
             fm.fileExists(atPath: root.appendingPathComponent("Linkpoint/LocalChatPanelView.swift").path),
             "Duplicate LocalChatPanelView.swift must be removed"
@@ -165,6 +177,7 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             contentsOf: root.appendingPathComponent("Linkpoint/Linkpoint.xcodeproj/project.pbxproj"),
             encoding: .utf8
         )
+        XCTAssertFalse(pbxproj.contains("LocalChatView.swift"), "project.pbxproj must not reference LocalChatView.swift")
         XCTAssertFalse(pbxproj.contains("LocalChatPanelView.swift"), "project.pbxproj must not reference LocalChatPanelView.swift")
         XCTAssertFalse(pbxproj.contains("MessagesPanelView.swift"), "project.pbxproj must not reference MessagesPanelView.swift")
     }
@@ -233,5 +246,33 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         XCTAssertFalse(storeSource.contains("openResidentProfile("), "SocialChatStore.swift must not keep duplicate openResidentProfile")
         XCTAssertFalse(storeSource.contains("dismissResidentProfile("), "SocialChatStore.swift must not keep duplicate dismissResidentProfile")
         XCTAssertFalse(storeSource.contains("openImConversation("), "SocialChatStore.swift must not keep duplicate openImConversation")
+    }
+
+    func testDeadSettingsHubAndDuplicateSheetEnumsRemoved() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        XCTAssertNil(
+            appSource.range(of: #"\bSettingsHubView\b"#, options: .regularExpression),
+            "Unmounted SettingsHubView must stay removed from LinkpointApp.swift"
+        )
+        XCTAssertFalse(
+            appSource.contains("SettingsHubSheet"),
+            "Unmounted SettingsHubSheet must stay removed from LinkpointApp.swift"
+        )
+        XCTAssertFalse(
+            appSource.contains("DockedSettingsSheet"),
+            "Duplicate DockedSettingsSheet must stay removed from LinkpointApp.swift"
+        )
+        XCTAssertTrue(
+            appSource.contains("private struct SessionToolSheetDestinationView: View"),
+            "LinkpointApp.swift must define shared SessionToolSheetDestinationView"
+        )
+        XCTAssertTrue(
+            appSource.contains("SessionToolSheetDestinationView(tool: sheet, session: session)"),
+            "DockedSettingsHubView must route sheets through SessionToolSheetDestinationView"
+        )
+        XCTAssertTrue(
+            appSource.contains("SessionToolSheetDestinationView(tool: tool, session: session)"),
+            "SessionShellHost and SessionToolHubSheetView must route sheets through SessionToolSheetDestinationView"
+        )
     }
 }
