@@ -1,0 +1,328 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+/// Static accessibility audit ensuring Linkpoint's SwiftUI form inputs use
+/// the shared `AccessibleLabeledField`, `AccessibleLabeledTextField`, or
+/// `AccessibleLabeledSecureField` primitives so every form field displays a
+/// persistent visible label and exposes a matching accessibility label per
+/// WCAG 2.2 SC 3.3.2, 1.3.1, 4.1.2, and 2.5.3.
+final class AccessibleTextFieldAuditTests: XCTestCase {
+    // MARK: - Source tree helpers
+
+    private static var linkpointSourceDirectory: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+    }
+
+    private func readLinkpointFile(_ fileName: String) throws -> String {
+        let url = Self.linkpointSourceDirectory.appendingPathComponent(fileName)
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func allLinkpointSwiftSources() throws -> [(name: String, content: String)] {
+        let dir = Self.linkpointSourceDirectory
+        let entries = try FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )
+        return try entries
+            .filter { $0.pathExtension == "swift" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .map { (name: $0.lastPathComponent, content: try String(contentsOf: $0, encoding: .utf8)) }
+    }
+
+    // MARK: - Scanner
+
+    /// Explicitly allowlisted raw `TextField` usages:
+    /// - Single-input search / filter bars
+    /// - Single-input chat / IM / console / SLurl / reply bars
+    /// - Single-field system `.alert` prompts
+    /// - Custom-header fields that render persistent visible labels with custom chrome
+    private static let rawFieldAllowlist: [String: [String]] = [
+        // Single-input chat / IM / console composer bars
+        "AppContentDispatcher.swift": [
+            "L10n.Shell.Radar.messagePlaceholder.formatted(",
+        ],
+        "ChatComposer.swift": [
+            "TextField(speechRange.placeholder, text: $text, onCommit: submit)",
+            "TextField(\"0\", text: $channelInput)",
+        ],
+        "ChatScreenView.swift": [
+            "TextField(placeholderText, text: $draft)",
+            "TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)",
+        ],
+        "DockedPanelHostViews.swift": [
+            "TextField(L10n.Shell.Docked.areaFilterPlaceholder.key, text: $queryText)",
+            "TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)",
+        ],
+        "DockedTierOnePanels.swift": [
+            "TextField(L10n.Shell.Docked.regionOrSlurl.key, text: $destinationInput)",
+        ],
+        "MacroConsoleView.swift": [
+            "TextField(L10n.Shell.Macro.commandPlaceholder.key, text: $commandLine)",
+        ],
+        "MessagesView.swift": [
+            "TextField(\"Message \\(partnerName)\", text: $text)",
+        ],
+        "ScriptDialogView.swift": [
+            "TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)",
+        ],
+        "SharedChatComponents.swift": [
+            "let field = TextField(hint, text: $text)",
+        ],
+        // Single-input search / filter bars
+        "ChatLogHistoryView.swift": [
+            "TextField(L10n.Shell.Chat.filterByResidentChannelOr.key,",
+        ],
+        "FriendsScreenView.swift": [
+            "TextField(\"Filter residents…\", text: $searchText)",
+        ],
+        "FriendsView.swift": [
+            "TextField(\"Search friends and nearby…\", text: $searchQuery)",
+        ],
+        "GridSearchView.swift": [
+            "TextField(selectedTab.placeholder, text: $queryText)",
+        ],
+        "InventoryAssetPickerSheetView.swift": [
+            "TextField(\"Search loaded inventory\", text: $searchQuery)",
+        ],
+        // Single-field alerts and search bars
+        "GraphicsSettingsView.swift": [
+            "TextField(L10n.Shell.Graphics.presetNameEGClubbing.key, text: $newPresetName)",
+        ],
+        "InventoryView.swift": [
+            "TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)",
+            "TextField(L10n.Shell.Inventory.newName.key, text: $renameText)",
+            "TextField(L10n.Shell.Inventory.searchLoadedFoldersItems.key, text: $filterQuery)",
+            "TextField(L10n.Shell.Inventory.filterDestinationFolders.key, text: $searchQuery)",
+        ],
+        "OutfitsView.swift": [
+            "TextField(L10n.Shell.Outfits.outfitName.key, text: $newOutfitName)",
+            "TextField(L10n.Shell.Outfits.outfitName.key, text: $renameOutfitText)",
+        ],
+        // Custom-header fields with persistent visible labels or single-input SLurl bar
+        "EepEditorDrawerView.swift": [
+            "\"Settings Asset Name\",",
+        ],
+        "MinimapView.swift": [
+            "TextField(\"0–256\", text: $waypointXInput)",
+            "TextField(\"0–256\", text: $waypointYInput)",
+            "TextField(L10n.Shell.Minimap.region12812830Or.key, text: $slurlDestinationInput)",
+        ],
+        "SnapshotPreviewSheetView.swift": [
+            "\"Snapshot Name\",",
+            "\"Description\",",
+        ],
+    ]
+
+    /// Files that define the shared primitives themselves.
+    private static let excludedFiles: Set<String> = [
+        "AccessibleControls.swift",
+    ]
+
+    private static let rawFieldPattern = #"\b(?:TextField|SecureField)\s*\("#
+
+    /// Scans Swift source files for raw `TextField(` or `SecureField(` form inputs
+    /// that are not wrapped in `AccessibleLabeledField(` and not explicitly allowlisted.
+    static func findUnlabeledTextFieldViolations(
+        sources: [(name: String, content: String)],
+        allowlist: [String: [String]] = rawFieldAllowlist
+    ) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: rawFieldPattern) else {
+            return ["Failed to compile rawFieldPattern"]
+        }
+
+        var violations: [String] = []
+
+        for source in sources {
+            if excludedFiles.contains(source.name) { continue }
+            let lines = source.content.components(separatedBy: .newlines)
+            let fileAllowlist = allowlist[source.name] ?? []
+
+            for (index, rawLine) in lines.enumerated() {
+                let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("//") || trimmed.hasPrefix("/*") || trimmed.hasPrefix("*") {
+                    continue
+                }
+
+                let nsRange = NSRange(trimmed.startIndex ..< trimmed.endIndex, in: trimmed)
+                guard regex.firstMatch(in: trimmed, range: nsRange) != nil else {
+                    continue
+                }
+
+                // Skip calls wrapped directly inside `AccessibleLabeledField(...) { ... }`.
+                let precedingStart = max(0, index - 8)
+                let precedingWindow = lines[precedingStart ..< index].joined(separator: "\n")
+                if precedingWindow.contains("AccessibleLabeledField(") {
+                    continue
+                }
+
+                // Skip explicitly allowlisted single-input bars, single-field alerts, or custom-header inputs.
+                let surroundingEnd = min(lines.count - 1, index + 2)
+                let surroundingWindow = lines[index ... surroundingEnd].joined(separator: "\n")
+                if fileAllowlist.contains(where: { surroundingWindow.contains($0) }) {
+                    continue
+                }
+
+                violations.append("\(source.name):\(index + 1): \(trimmed)")
+            }
+        }
+
+        return violations
+    }
+
+    // MARK: - Tests
+
+    func testAccessibleControlsExportsLabeledFieldPrimitives() throws {
+        let content = try readLinkpointFile("AccessibleControls.swift")
+
+        guard let swiftUIGuardRange = content.range(of: "#if canImport(SwiftUI)\n\n    // MARK: - Accessible rows"),
+              let uikitGuardRange = content.range(
+                  of: "#if canImport(SwiftUI) && canImport(UIKit)",
+                  range: swiftUIGuardRange.upperBound ..< content.endIndex
+              )
+        else {
+            XCTFail("AccessibleControls.swift must contain cross-platform #if canImport(SwiftUI) section before UIKit-only section")
+            return
+        }
+
+        let crossPlatformSwiftUISection = String(
+            content[swiftUIGuardRange.lowerBound ..< uikitGuardRange.lowerBound]
+        )
+
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains("struct AccessibleLabeledField<Content: View>: View"),
+            "AccessibleControls.swift must export AccessibleLabeledField inside #if canImport(SwiftUI)"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains("struct AccessibleLabeledTextField: View"),
+            "AccessibleControls.swift must export AccessibleLabeledTextField inside #if canImport(SwiftUI)"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains("struct AccessibleLabeledSecureField: View"),
+            "AccessibleControls.swift must export AccessibleLabeledSecureField inside #if canImport(SwiftUI)"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains("_ label: String"),
+            "Shared labeled field primitives must provide String label initializers"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains("_ label: LocalizedStringKey"),
+            "Shared labeled field primitives must provide LocalizedStringKey label initializers"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains(".linkpointFont(.caption)"),
+            "Shared labeled field primitives must style visible labels with .linkpointFont(.caption)"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains(".accessibilityHidden(true)"),
+            "Shared labeled field primitives must hide decorative visible labels from VoiceOver"
+        )
+        XCTAssertTrue(
+            crossPlatformSwiftUISection.contains("AccessibleControlsDefaults.minControlRowHeight"),
+            "Shared labeled field primitives must enforce the 44pt minimum touch-target height"
+        )
+    }
+
+    func testAllMigratedViewsUseSharedLabeledFieldPrimitives() throws {
+        let migratedFiles = [
+            "AssetUploadViews.swift",
+            "BuildStudioSheetView.swift",
+            "CalendarEventComposerView.swift",
+            "CameraView.swift",
+            "ClientAoSettings.swift",
+            "ContactsView.swift",
+            "CrashReportPopup.swift",
+            "DiagnosticsViews.swift",
+            "DirectorViews.swift",
+            "InventoryShoppingToolsViews.swift",
+            "LindenPaymentModal.swift",
+            "LinkpointApp.swift",
+            "LoginView.swift",
+            "MacroConsoleView.swift",
+            "OmnifilterViews.swift",
+            "PresenceViews.swift",
+            "ShapeStudioSheet.swift",
+            "TextModeView.swift",
+            "WorldMapView.swift",
+        ]
+
+        for fileName in migratedFiles {
+            let content = try readLinkpointFile(fileName)
+            let usesPrimitive = content.contains("AccessibleLabeledField(")
+                || content.contains("AccessibleLabeledTextField(")
+                || content.contains("AccessibleLabeledSecureField(")
+            XCTAssertTrue(
+                usesPrimitive,
+                "\(fileName) must use AccessibleLabeledField, AccessibleLabeledTextField, or AccessibleLabeledSecureField"
+            )
+        }
+    }
+
+    func testShapeStudioSaveAsUsesSheetNotAlert() throws {
+        let content = try readLinkpointFile("ShapeStudioSheet.swift")
+        XCTAssertFalse(
+            content.contains(".alert(\"Save Shape As\""),
+            "ShapeStudioSheet.swift must replace the two-field Save Shape As .alert with a .sheet"
+        )
+        XCTAssertTrue(
+            content.contains(".sheet(isPresented: $showingSaveAsAlert)"),
+            "ShapeStudioSheet.swift must present Save Shape As in a .sheet"
+        )
+        XCTAssertTrue(
+            content.contains("BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft)"),
+            "ShapeStudioSheet.swift must preserve BodyShapeEditorPolicy.sanitizeSaveAsName validation"
+        )
+    }
+
+    func testNoUnlabeledTextFieldOrSecureFieldUsagesInLinkpoint() throws {
+        let sources = try allLinkpointSwiftSources()
+        let violations = Self.findUnlabeledTextFieldViolations(sources: sources)
+        XCTAssertTrue(
+            violations.isEmpty,
+            "Found raw TextField/SecureField form inputs without AccessibleLabeledField/TextField/SecureField:\n"
+                + violations.joined(separator: "\n")
+        )
+    }
+
+    func testScannerFlagsRawTextFieldAndSecureFieldRegressions() {
+        let sample = """
+        struct ExampleForm: View {
+            @State var name = ""
+            @State var password = ""
+            @State var wrapped = ""
+            @State var search = ""
+
+            var body: some View {
+                Form {
+                    TextField("Unlabeled name", text: $name)
+                    SecureField("Unlabeled password", text: $password)
+                    AccessibleLabeledTextField("Labeled name", text: $name)
+                    AccessibleLabeledSecureField("Labeled password", text: $password)
+                    AccessibleLabeledField("Wrapped") {
+                        TextField("Wrapped prompt", text: $wrapped)
+                    }
+                    TextField("Search items", text: $search)
+                }
+            }
+        }
+        """
+
+        let violations = Self.findUnlabeledTextFieldViolations(
+            sources: [(name: "ExampleForm.swift", content: sample)],
+            allowlist: ["ExampleForm.swift": ["TextField(\"Search items\", text: $search)"]]
+        )
+
+        XCTAssertEqual(violations.count, 2)
+        XCTAssertTrue(violations.contains { $0.contains("Unlabeled name") })
+        XCTAssertTrue(violations.contains { $0.contains("Unlabeled password") })
+    }
+}

@@ -52,10 +52,11 @@ struct CalendarEventComposerView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(L10n.Shell.Calendar.eventTitle.key, text: $draft.title)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Calendar.eventTitle.key)
-                        .accessibilityIdentifier("calendar_composer_title_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Calendar.eventTitle.key,
+                        text: $draft.title,
+                        accessibilityIdentifier: "calendar_composer_title_field"
+                    )
 
                     DatePicker(
                         L10n.Shell.Calendar.starts.key,
@@ -96,12 +97,15 @@ struct CalendarEventComposerView: View {
                 }
 
                 Section {
-                    TextField(L10n.Shell.Calendar.locationPlaceholder.key, text: $draft.location)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Calendar.locationA11y.key)
-                        .accessibilityIdentifier("calendar_composer_location_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Calendar.locationA11y.key,
+                        text: $draft.location,
+                        prompt: L10n.Shell.Calendar.locationPlaceholder.key,
+                        accessibilityLabel: L10n.Shell.Calendar.locationA11y.key,
+                        accessibilityIdentifier: "calendar_composer_location_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
 
                     if let slurl = currentRegionSlurl {
                         Button {
@@ -113,11 +117,13 @@ struct CalendarEventComposerView: View {
                         .accessibilityIdentifier("calendar_composer_use_region_button")
                     }
 
-                    TextField(L10n.Shell.Calendar.descriptionOptional.key, text: $draft.notes, axis: .vertical)
-                        .lineLimit(3 ... 6)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Calendar.descriptionA11y.key)
-                        .accessibilityIdentifier("calendar_composer_notes_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Calendar.descriptionOptional.key,
+                        text: $draft.notes,
+                        axis: .vertical,
+                        accessibilityIdentifier: "calendar_composer_notes_field"
+                    )
+                    .lineLimit(3 ... 6)
                 } header: {
                     Text(L10n.Shell.Calendar.locationAndNotes.key)
                         .accessibilityAddTraits(.isHeader)

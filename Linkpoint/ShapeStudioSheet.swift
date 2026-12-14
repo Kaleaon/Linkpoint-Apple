@@ -265,18 +265,8 @@ struct ShapeStudioSheet: View {
             } message: {
                 Text(L10n.Shell.ShapeStudio.unsavedChangesMessage.key)
             }
-            .alert(L10n.Shell.ShapeStudio.saveShapeAsTitle.key, isPresented: $showingSaveAsAlert) {
-                TextField(L10n.Shell.ShapeStudio.shapeNamePlaceholder.key, text: $saveAsNameDraft)
-                TextField(L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key, text: $saveAsDescriptionDraft)
-                Button(L10n.Shell.ShapeStudio.saveCopy.key) {
-                    let rawName = saveAsNameDraft
-                    let rawDesc = saveAsDescriptionDraft
-                    Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
-                }
-                .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
+            .sheet(isPresented: $showingSaveAsAlert) {
+                saveShapeAsSheet
             }
             .interactiveDismissDisabled(hasUnsavedChanges)
             .accessibilityIdentifier("shape_studio_sheet")
@@ -284,6 +274,48 @@ struct ShapeStudioSheet: View {
     }
 
     // MARK: - Subviews
+
+    private var saveShapeAsSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.ShapeStudio.shapeNamePlaceholder.key,
+                        text: $saveAsNameDraft,
+                        accessibilityIdentifier: "shape_studio_save_as_name_field"
+                    )
+                    AccessibleLabeledTextField(
+                        L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key,
+                        text: $saveAsDescriptionDraft,
+                        accessibilityIdentifier: "shape_studio_save_as_description_field"
+                    )
+                } footer: {
+                    Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
+                        .linkpointFont(.footnote)
+                }
+            }
+            .linkpointFormSurface()
+            .navigationTitle(L10n.Shell.ShapeStudio.saveShapeAsTitle.key)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.cancel.key, role: .cancel) {
+                        showingSaveAsAlert = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Shell.ShapeStudio.saveCopy.key) {
+                        let rawName = saveAsNameDraft
+                        let rawDesc = saveAsDescriptionDraft
+                        showingSaveAsAlert = false
+                        Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
+                    }
+                    .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
 
     private var categoryChipBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {

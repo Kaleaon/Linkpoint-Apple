@@ -186,16 +186,18 @@ struct MacroConsoleView: View {
                 }
 
                 Section {
-                    TextField(L10n.Shell.Macro.commandPrefix.key, text: $settings.commandPrefix)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(L10n.Shell.Macro.commandPrefix.key)
-                    TextField(L10n.Shell.Macro.scriptFileName.key, text: $settings.automationScriptName)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(L10n.Shell.Macro.scriptFileNameA11y.key)
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Macro.commandPrefix.key,
+                        text: $settings.commandPrefix
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Macro.scriptFileName.key,
+                        text: $settings.automationScriptName
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     Stepper(
                         L10n.Shell.Macro.maxStepsPerRun.formatted(in: locale, values: ["count": "\(settings.maxStepsPerRun)"]),
                         value: $settings.maxStepsPerRun,
@@ -209,11 +211,12 @@ struct MacroConsoleView: View {
                             ? L10n.Shell.Macro.allowLslCommandsOnSummary.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix])
                             : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
                     )
-                    TextField(L10n.Shell.Macro.lslPrefix.key, text: $settings.lslCommandPrefix)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel(L10n.Shell.Macro.lslCommandPrefixA11y.key)
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Macro.lslPrefix.key,
+                        text: $settings.lslCommandPrefix
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     Button(L10n.Shell.Macro.saveSettings.key) {
                         socialChatStore.updateMacroPreferences(settings.clamped())
                         settings = socialChatStore.macroPreferences

@@ -557,14 +557,15 @@ struct WorldMapView: View {
     }
 
     private var quickSlurlBar: some View {
-        HStack(spacing: 8) {
-            TextField(L10n.Shell.WorldMap.slurlPlaceholder.key, text: $slurlInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel(L10n.Shell.WorldMap.slurlA11y.key)
+        HStack(alignment: .bottom, spacing: 8) {
+            AccessibleLabeledField(L10n.Shell.WorldMap.slurlA11y.key) {
+                TextField(L10n.Shell.WorldMap.slurlPlaceholder.key, text: $slurlInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            }
             Button(L10n.Shell.WorldMap.go.key) {
                 if let dest = parsedSlurl {
                     navigation.teleportToSlurl(dest)
@@ -622,19 +623,20 @@ struct MapLandmarksSectionView: View {
     var body: some View {
         List {
             Section(L10n.Shell.WorldMap.createLandmarkHere.key) {
-                TextField(
-                    L10n.Shell.WorldMap.landmarkNamePlaceholder.formatted(
+                AccessibleLabeledTextField(
+                    L10n.Shell.WorldMap.landmarkNameA11y.localized(in: locale),
+                    text: $landmarkName,
+                    prompt: L10n.Shell.WorldMap.landmarkNamePlaceholder.formatted(
                         in: locale,
                         values: ["name": defaultLandmarkName]
-                    ),
-                    text: $landmarkName
+                    )
                 )
-                .frame(minHeight: 44)
-                .accessibilityLabel(L10n.Shell.WorldMap.landmarkNameA11y.key)
 
-                TextField(L10n.Shell.WorldMap.descriptionOptional.key, text: $landmarkDescription)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(L10n.Shell.WorldMap.landmarkDescriptionA11y.key)
+                AccessibleLabeledTextField(
+                    L10n.Shell.WorldMap.landmarkDescriptionA11y.key,
+                    text: $landmarkDescription,
+                    prompt: L10n.Shell.WorldMap.descriptionOptional.key
+                )
 
                 Button {
                     let trimmedName = landmarkName.trimmingCharacters(in: .whitespacesAndNewlines)

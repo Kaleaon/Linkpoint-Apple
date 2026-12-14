@@ -97,19 +97,18 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(L10n.Shell.Sound.parcelMediaStream.key)
-                        Spacer()
-                        Text(L10n.Shell.Sound.unavailable.key)
-                            .linkpointFont(.caption, weight: .semibold)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(L10n.Shell.Sound.parcelMediaUnavailable.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Sound.parcelMediaStream.localized(in: locale),
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                        set: { voiceStore.setParcelStreamVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 
                 AccessibleSwitchRow(
                     title: L10n.Shell.Sound.spatialEarsAtCamera.localized(in: locale),

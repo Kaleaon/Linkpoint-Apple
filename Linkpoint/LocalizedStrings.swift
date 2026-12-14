@@ -238,6 +238,7 @@ public enum LocalizedStrings {
     public enum Login {
         public static let addCustomGrid = L10nKey(rawValue: "login.add_custom_grid")
         public static let allowInsecureHttp = L10nKey(rawValue: "login.allow_insecure_http")
+        public static let authenticatorCode = L10nKey(rawValue: "login.authenticator_code")
         public static let avatarName = L10nKey(rawValue: "login.avatar_name")
         public static let avatarNameExample = L10nKey(rawValue: "login.avatar_name_example")
         public static let cancelAddingGrid = L10nKey(rawValue: "login.cancel_adding_grid")
@@ -257,7 +258,7 @@ public enum LocalizedStrings {
         public static let savedProfile = L10nKey(rawValue: "login.saved_profile")
         public static let selectSavedProfile = L10nKey(rawValue: "login.select_saved_profile")
         public static let toggleLogoAnimation = L10nKey(rawValue: "login.toggle_logo_animation")
-        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
+        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
     }
 
     public enum Map {
@@ -1346,6 +1347,8 @@ extension LocalizedStrings.Shell {
         public static let giveDeniedSelf = L10nKey(rawValue: "shell.inventory_ext.give_denied_self")
         public static let giveItemAction = L10nKey(rawValue: "shell.inventory_ext.give_item_action")
         public static let giveNoCopyConfirm = L10nKey(rawValue: "shell.inventory_ext.give_no_copy_confirm")
+        public static let giveNoCopyMessage = L10nKey(rawValue: "shell.inventory_ext.give_no_copy_message")
+        public static let giveNoCopyTitle = L10nKey(rawValue: "shell.inventory_ext.give_no_copy_title")
         public static let giveReadyToOffer = L10nKey(rawValue: "shell.inventory_ext.give_ready_to_offer")
         public static let giveToRecipientAction = L10nKey(rawValue: "shell.inventory_ext.give_to_recipient_action")
         public static let giveToResidentEllipsis = L10nKey(rawValue: "shell.inventory_ext.give_to_resident_ellipsis")
@@ -1379,6 +1382,7 @@ extension LocalizedStrings.Shell {
         public static let takeOffAction = L10nKey(rawValue: "shell.inventory_ext.take_off_action")
         public static let teleportDestinationLabel = L10nKey(rawValue: "shell.inventory_ext.teleport_destination_label")
         public static let teleportToLandmarkTitle = L10nKey(rawValue: "shell.inventory_ext.teleport_to_landmark_title")
+        public static let thisResidentFallback = L10nKey(rawValue: "shell.inventory_ext.this_resident_fallback")
         public static let trashAction = L10nKey(rawValue: "shell.inventory_ext.trash_action")
         public static let trashSelectedA11y = L10nKey(rawValue: "shell.inventory_ext.trash_selected_a11y")
         public static let unloadedNotInRecentMany = L10nKey(rawValue: "shell.inventory_ext.unloaded_not_in_recent_many")
@@ -1388,7 +1392,7 @@ extension LocalizedStrings.Shell {
         public static let window30Days = L10nKey(rawValue: "shell.inventory_ext.window_30_days")
         public static let window7Days = L10nKey(rawValue: "shell.inventory_ext.window_7_days")
         public static let windowSinceLogin = L10nKey(rawValue: "shell.inventory_ext.window_since_login")
-        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveNoCopyConfirm, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeRecent, moveAction, moveSelectedA11y, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedProgress, selectAction, selectItemsA11y, selectRecipientSection, selectedCount, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
+        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeRecent, moveAction, moveSelectedA11y, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedProgress, selectAction, selectItemsA11y, selectRecipientSection, selectedCount, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
     }
 
     public enum Language {
@@ -1453,6 +1457,7 @@ extension LocalizedStrings.Shell {
         public static let createAccount = L10nKey(rawValue: "shell.login.create_account")
         public static let customProfile = L10nKey(rawValue: "shell.login.custom_profile")
         public static let customRegionOrSlurl = L10nKey(rawValue: "shell.login.custom_region_or_slurl")
+        public static let customStartLabel = L10nKey(rawValue: "shell.login.custom_start_label")
         public static let destinationValue = L10nKey(rawValue: "shell.login.destination_value")
         public static let enterAValidRegionName = L10nKey(rawValue: "shell.login.enter_a_valid_region_name")
         public static let forgotPassword = L10nKey(rawValue: "shell.login.forgot_password")
@@ -1471,7 +1476,7 @@ extension LocalizedStrings.Shell {
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, viewerVersion]
     }
 
     public enum Macro {

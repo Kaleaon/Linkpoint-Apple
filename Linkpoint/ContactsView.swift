@@ -196,36 +196,41 @@ private struct ContactEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(L10n.Shell.Contacts.residentName.key, text: $name)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Contacts.residentName.key)
-                        .accessibilityIdentifier("contact_editor_name_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Contacts.residentName.key,
+                        text: $name,
+                        accessibilityIdentifier: "contact_editor_name_field"
+                    )
 
-                    TextField(L10n.Shell.Contacts.residentUuidOptional.key, text: $residentUUID)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Contacts.residentUuidOptionalA11y.key)
-                        .accessibilityIdentifier("contact_editor_uuid_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Contacts.residentUuidOptional.key,
+                        text: $residentUUID,
+                        accessibilityIdentifier: "contact_editor_uuid_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 } header: {
                     Text(L10n.Shell.Contacts.residentSection.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    TextField(L10n.Shell.Contacts.slurlLinkOptional.key, text: $slurl)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Contacts.slurlLinkOptionalA11y.key)
-                        .accessibilityIdentifier("contact_editor_slurl_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Contacts.slurlLinkOptional.key,
+                        text: $slurl,
+                        accessibilityIdentifier: "contact_editor_slurl_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
 
-                    TextField(L10n.Shell.Contacts.notesOptional.key, text: $notes, axis: .vertical)
-                        .lineLimit(3 ... 8)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(L10n.Shell.Contacts.notesOptionalA11y.key)
-                        .accessibilityIdentifier("contact_editor_notes_field")
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Contacts.notesOptional.key,
+                        text: $notes,
+                        axis: .vertical,
+                        accessibilityIdentifier: "contact_editor_notes_field"
+                    )
+                    .lineLimit(3 ... 8)
                 } header: {
                     Text(L10n.Shell.Contacts.detailsSection.key)
                         .accessibilityAddTraits(.isHeader)

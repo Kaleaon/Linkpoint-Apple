@@ -274,7 +274,7 @@ struct AssetUploadView: View {
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                 ? "Grid upload capability available"
-                : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                : "This region does not support asset uploads — uploads are disabled")
                 .linkpointFont(.callout)
         }
         .accessibilityElement(children: .combine)
@@ -327,16 +327,18 @@ struct AssetUploadView: View {
 
     private var nameAndDescription: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L10n.Shell.Common.name.key, text: $nameText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Asset name")
-                .accessibilityIdentifier("upload_name_input")
-            TextField(L10n.Shell.Upload.description.key, text: $descriptionText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Asset description")
-                .accessibilityIdentifier("upload_desc_input")
+            AccessibleLabeledTextField(
+                L10n.Shell.Common.name.key,
+                text: $nameText,
+                accessibilityIdentifier: "upload_name_input"
+            )
+            .textFieldStyle(.roundedBorder)
+            AccessibleLabeledTextField(
+                L10n.Shell.Upload.description.key,
+                text: $descriptionText,
+                accessibilityIdentifier: "upload_desc_input"
+            )
+            .textFieldStyle(.roundedBorder)
             Text(L10n.Shell.Upload.nameIsLimitedTo63.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
