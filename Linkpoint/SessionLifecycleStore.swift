@@ -112,12 +112,15 @@ struct MacroCallbackSummary: Identifiable {
 }
 
 /// Failures the inventory store can report before the base is involved.
-enum InventoryBridgeError: LocalizedError {
+enum InventoryBridgeError: LocalizedError, Equatable {
     case noSession
     case noTrashFolder
     case noViewerAssetCap
+    case noNewFileAgentInventoryCap
+    case noUpdateNotecardCap
     case badCapUrl
     case notecardFetchFailed(Int)
+    case notecardUploadFailed(String)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
     case unsupportedVerb
@@ -130,10 +133,16 @@ enum InventoryBridgeError: LocalizedError {
             return "This grid has no Trash folder."
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
+        case .noNewFileAgentInventoryCap:
+            return "This region does not advertise the NewFileAgentInventory capability required to create notecards."
+        case .noUpdateNotecardCap:
+            return "This region does not advertise the UpdateNotecardAgentInventory capability required to save notecard edits."
         case .badCapUrl:
             return "The ViewerAsset capability URL is not usable."
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
+        case .notecardUploadFailed(let reason):
+            return reason
         case .invalidCreatedFolderId:
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
@@ -152,9 +161,13 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
     case baseVerbMissing
     case invalidCapabilityURL
     case invalidUploaderURL
+    case invalidCapabilityUrl
+    case invalidUploaderUrl
+    case invalidPayload(String)
     case httpStatus(Int)
     case malformedResponse(String)
     case serverError(String)
+    case transportError(String)
     case unsupportedRawEncoding(String)
     case invalidImagePayload
     case emptyPayload
@@ -164,19 +177,27 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
         case .noSession:
             return "Not connected to Second Life"
         case .noUploadCapability:
-            return "This region does not offer asset uploads."
+            return "This region does not advertise the NewFileAgentInventory capability required for asset uploads."
         case .baseVerbMissing:
             return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
         case .invalidCapabilityURL:
             return "The region returned an invalid NewFileAgentInventory capability URL."
         case .invalidUploaderURL:
             return "The region returned an invalid or insecure one-time uploader URL."
+        case .invalidCapabilityUrl:
+            return "The upload capability URL is invalid or uses an untrusted scheme."
+        case .invalidUploaderUrl:
+            return "The server returned an invalid or untrusted uploader URL."
+        case .invalidPayload(let reason):
+            return reason
         case .httpStatus(let code):
             return "Asset upload request failed with HTTP \(code)."
         case .malformedResponse(let detail):
-            return "Unexpected server response during asset upload: \(detail)"
+            return detail.isEmpty ? "The region returned an unexpected upload response." : detail
         case .serverError(let message):
             return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .transportError(let detail):
+            return "Upload network request failed: \(detail)"
         case .unsupportedRawEncoding(let message):
             return message
         case .invalidImagePayload:

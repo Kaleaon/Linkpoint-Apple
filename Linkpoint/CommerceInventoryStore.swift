@@ -77,13 +77,16 @@ final class CommerceInventoryStore {
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
     let supportsPurgeInventoryFolder = true
+    /// `linkpoint-base` does not yet export UDP task-inventory and `deleteObject`
+    /// verbs needed for automated box unpacking (D342.1). Gates `Unpack Box`
+    /// in `InventoryView` while keeping `Rez in World` available.
+    let supportsQuickUnpack = false
     /// True when `SessionBridge` wires `onGiveInventoryItem` to `linkpoint-base`'s
     /// `ViewerSession.giveInventoryItem` verb (`ImprovedInstantMessage` dialog 4).
     /// Remains `false` on unwired stores so UI surfaces an honest capability notice.
     var supportsGiveInventoryItem: Bool {
         onGiveInventoryItem != nil
     }
-
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false
@@ -129,6 +132,7 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
@@ -138,12 +142,18 @@ final class CommerceInventoryStore {
         }
     )
 
+    @ObservationIgnored lazy var capabilityUploadClient: InventoryCapabilityUploadClient = InventoryCapabilityUploadClient(
+        transport: uploadTransportOverride
+    )
+
     init(
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
-        aisLinkTransport: (any CapabilityHTTPTransport)? = nil
+        aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
+        uploadTransport: (any CapabilityHTTPTransport)? = nil
     ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
+        self.uploadTransportOverride = uploadTransport
     }
 
     /// Active grid `EndpointSecurityPolicy` enforced on capability URLs and
@@ -201,6 +211,11 @@ final class CommerceInventoryStore {
         capabilityHttpSessionHolder.currentSession.delegate
     }
 
+    /// Exposes the ephemeral upload client URLSession configuration for unit tests.
+    var uploadSessionConfiguration: URLSessionConfiguration? {
+        capabilityUploadClient.sessionConfiguration
+    }
+
     /// Exposes the active ephemeral asset-upload URLSession configuration for unit tests.
     var assetUploadSessionConfiguration: URLSessionConfiguration {
         capabilityHttpSessionHolder.currentConfiguration
@@ -238,6 +253,20 @@ final class CommerceInventoryStore {
     var viewerAssetCapUrl: String? {
         guard let url = capabilities["ViewerAsset"], !url.isEmpty else { return nil }
         return url
+    }
+
+    /// The `UpdateNotecardAgentInventory` capability URL from the reactive `capabilities` StateFlow.
+    var updateNotecardAgentInventoryCapUrl: String? {
+        guard let url = capabilities["UpdateNotecardAgentInventory"], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// True when connected and the region advertises `UpdateNotecardAgentInventory`.
+    var hasUpdateNotecardCapability: Bool {
+        guard hasActiveSession else { return false }
+        return updateNotecardAgentInventoryCapUrl != nil
     }
 
     /// The `InventoryAPIv3` capability URL from the reactive `capabilities` StateFlow.
@@ -936,47 +965,97 @@ final class CommerceInventoryStore {
 
     func createNotecard(folderId: UUID, name: String, body: String) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        guard let handler = onCreateNotecard else { throw InventoryBridgeError.notecardSaveUnavailable }
         let cleanedName = NotecardEditorRules.cleanedNewTitle(name)
-        let created = try await handler(folderId, cleanedName, body)
-        guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        if let created {
-            upsertLocalInventoryItem(created)
+        if let handler = onCreateNotecard {
+            let created = try await handler(folderId, cleanedName, body)
+            guard hasActiveSession else { throw InventoryBridgeError.noSession }
+            if let created {
+                upsertLocalInventoryItem(created)
+            }
+            fetchInventoryFolder(id: folderId) { _ in }
+            return
         }
-        fetchInventoryFolder(id: folderId) { _ in }
+        guard let capUrl = uploadCapabilityUrl else {
+            throw InventoryBridgeError.noNewFileAgentInventoryCap
+        }
+        let encodedPayload = NotecardEncoder.encodeLindenTextV2(body)
+        let request = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: cleanedName,
+            description: "",
+            assetType: "notecard",
+            inventoryType: "notecard",
+            expectedUploadCost: 0,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask
+        )
+        do {
+            _ = try await capabilityUploadClient.uploadNewFileAgentInventory(
+                capUrl: capUrl,
+                request: request,
+                payload: encodedPayload
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
+        }
+        await refreshFolderBestEffort(folderId)
     }
 
     func saveNotecardText(item: InventoryItemInfo, body: String) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        guard let handler = onSaveNotecardText else { throw InventoryBridgeError.notecardSaveUnavailable }
-        let newAssetId = try await handler(item.id, body)
-        guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        if let newAssetId, newAssetId != InventoryStreaming.nullUuid {
-            let updated = InventoryItemInfo(
-                id: item.id,
-                parentId: item.parentId,
-                name: item.name,
-                assetType: item.assetType,
-                description: item.description,
-                assetId: newAssetId,
-                invType: item.invType,
-                flags: item.flags,
-                creatorId: item.creatorId,
-                ownerId: item.ownerId,
-                lastOwnerId: item.lastOwnerId,
-                groupId: item.groupId,
-                groupOwned: item.groupOwned,
-                baseMask: item.baseMask,
-                ownerMask: item.ownerMask,
-                groupMask: item.groupMask,
-                everyoneMask: item.everyoneMask,
-                nextOwnerMask: item.nextOwnerMask,
-                saleType: item.saleType,
-                salePrice: item.salePrice,
-                creationDate: item.creationDate,
-                crc32: item.crc32
+        if let handler = onSaveNotecardText {
+            let newAssetId = try await handler(item.id, body)
+            guard hasActiveSession else { throw InventoryBridgeError.noSession }
+            if let newAssetId, newAssetId != InventoryStreaming.nullUuid {
+                let updated = InventoryItemInfo(
+                    id: item.id,
+                    parentId: item.parentId,
+                    name: item.name,
+                    assetType: item.assetType,
+                    description: item.description,
+                    assetId: newAssetId,
+                    invType: item.invType,
+                    flags: item.flags,
+                    creatorId: item.creatorId,
+                    ownerId: item.ownerId,
+                    lastOwnerId: item.lastOwnerId,
+                    groupId: item.groupId,
+                    groupOwned: item.groupOwned,
+                    baseMask: item.baseMask,
+                    ownerMask: item.ownerMask,
+                    groupMask: item.groupMask,
+                    everyoneMask: item.everyoneMask,
+                    nextOwnerMask: item.nextOwnerMask,
+                    saleType: item.saleType,
+                    salePrice: item.salePrice,
+                    creationDate: item.creationDate,
+                    crc32: item.crc32
+                )
+                upsertLocalInventoryItem(updated)
+            }
+            return
+        }
+        guard let capUrl = updateNotecardAgentInventoryCapUrl else {
+            throw InventoryBridgeError.noUpdateNotecardCap
+        }
+        let encodedPayload = NotecardEncoder.encodeLindenTextV2(body)
+        do {
+            _ = try await capabilityUploadClient.updateNotecardAgentInventory(
+                capUrl: capUrl,
+                itemId: item.id,
+                encodedNotecardData: encodedPayload
             )
-            upsertLocalInventoryItem(updated)
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
+        }
+        await refreshFolderBestEffort(item.parentId)
+    }
+
+    private func refreshFolderBestEffort(_ folderId: UUID) async {
+        guard hasActiveSession, let handler = onFetchInventoryFolder else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            handler(folderId) { _ in
+                continuation.resume()
+            }
         }
     }
 
@@ -1334,8 +1413,40 @@ final class CommerceInventoryStore {
         payload: Data,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
-        urlSession: URLSession? = nil
+        urlSession: URLSession? = nil,
+        onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
+        if uploadTransportOverride != nil, urlSession == nil {
+            guard hasActiveSession else {
+                throw AssetUploadBridgeError.noSession
+            }
+            guard let capUrl = uploadCapabilityUrl else {
+                throw AssetUploadBridgeError.noUploadCapability
+            }
+            guard !payload.isEmpty else {
+                throw AssetUploadBridgeError.invalidPayload("Upload payload is empty.")
+            }
+            let folderId = targetFolderId
+                ?? inventorySnapshot.rootId
+                ?? InventoryUploadLlsdCodec.nullUuid
+            let request = NewFileAgentInventoryRequest(
+                folderId: folderId,
+                name: name,
+                description: description,
+                assetType: assetType,
+                inventoryType: inventoryType,
+                expectedUploadCost: expectedUploadCost,
+                nextOwnerMask: nextOwnerMask
+            )
+            let completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
+                capUrl: capUrl,
+                request: request,
+                payload: payload,
+                onQuote: onServerUploadPrice
+            )
+            await refreshFolderBestEffort(folderId)
+            return completion.assetId
+        }
         guard !payload.isEmpty else {
             throw AssetUploadBridgeError.emptyPayload
         }
@@ -1349,6 +1460,7 @@ final class CommerceInventoryStore {
             nextOwnerMask: nextOwnerMask,
             urlSession: urlSession
         )
+        onServerUploadPrice?(quote.uploadPrice)
         let completion = try await confirmNewFileAgentInventoryUpload(
             quote: quote,
             payload: payload,
@@ -1501,8 +1613,30 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
-        urlSession: URLSession? = nil
+        urlSession: URLSession? = nil,
+        onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
+        if uploadTransportOverride != nil, urlSession == nil {
+            let prepared = try AssetUploadPayloadPreparer.prepare(
+                kind: kind,
+                name: name,
+                description: description,
+                bytes: bytes,
+                inspection: inspection
+            )
+            let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
+            return try await uploadNewFileAgentInventory(
+                name: prepared.sanitizedName,
+                description: prepared.sanitizedDescription,
+                assetType: prepared.assetType,
+                inventoryType: prepared.inventoryType,
+                expectedUploadCost: prepared.expectedUploadCost,
+                payload: prepared.payload,
+                targetFolderId: folder,
+                nextOwnerMask: nextOwnerMask,
+                onServerUploadPrice: onServerUploadPrice
+            )
+        }
         if let unsupportedMessage = AssetUploadLogic.unsupportedRawEncodingMessage(
             kind: kind,
             fileName: fileName,
@@ -1531,7 +1665,8 @@ final class CommerceInventoryStore {
             payload: payload,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
-            urlSession: urlSession
+            urlSession: urlSession,
+            onServerUploadPrice: onServerUploadPrice
         )
     }
 
