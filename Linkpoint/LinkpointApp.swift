@@ -1914,7 +1914,7 @@ private struct NotificationCenterSheetView: View {
                 if !socialChatStore.supportsLiveNotificationProtocols {
                     Section {
                         Label(
-                            "Live grid LoadURL and script-debit notification packets are not yet enabled in linkpoint-base. Local caution alerts and history are active.",
+                            "Live grid URL and script-debit notifications are not available in this build yet. Local caution alerts and history are active.",
                             systemImage: "info.circle"
                         )
                         .linkpointFont(.footnote)
