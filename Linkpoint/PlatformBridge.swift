@@ -75,7 +75,14 @@ enum PlatformBridge {
     @MainActor
     static var displayScale: CGFloat {
         #if os(iOS)
-            return UIScreen.main.scale
+            let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+                ?? windowScenes.first { $0.activationState == .foregroundInactive }
+                ?? windowScenes.first
+            if let sceneScale = activeScene?.screen.scale, sceneScale > 0 {
+                return sceneScale
+            }
+            return 2.0
         #elseif os(visionOS)
             return 2.0
         #elseif os(macOS)
