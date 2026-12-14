@@ -270,11 +270,40 @@ private struct LocalChatPaneView: View {
 }
 
 private struct ChannelSelectorSheet: View {
+    @Environment(\.locale) private var locale
     @Binding var channel: Int32
     @Binding var customChannelText: String
     let onDismiss: () -> Void
 
     private let quickChannels: [Int32] = [0, 1, 2, 9, 99]
+
+    private var channelValidation: ChatInputValidationPolicy.ChannelValidation {
+        ChatInputValidationPolicy.validateChannel(customChannelText)
+    }
+
+    private var parsedCustomChannel: Int32? {
+        if case .valid(let parsed) = channelValidation {
+            return parsed
+        }
+        return nil
+    }
+
+    private var validationMessage: String? {
+        let bounds = [
+            "min": "\(Int32.min)",
+            "max": "\(Int32.max)",
+        ]
+        switch channelValidation {
+        case .valid:
+            return nil
+        case .empty:
+            return L10n.Shell.Chat.channelValidationEmpty.formatted(in: locale, bounds)
+        case .invalidFormat:
+            return L10n.Shell.Chat.channelValidationInvalid.formatted(in: locale, bounds)
+        case .outOfRange:
+            return L10n.Shell.Chat.channelValidationOutOfRange.formatted(in: locale, bounds)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -295,15 +324,24 @@ private struct ChannelSelectorSheet: View {
                 Section("Custom Channel") {
                     TextField("Channel number (e.g. 0, 1, -42)", text: $customChannelText)
                         .keyboardType(.numbersAndPunctuation)
+                        .frame(minHeight: 44)
                         .accessibilityIdentifier("local_chat_custom_channel_field")
+                    if let validationMessage {
+                        Text(validationMessage)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("local_chat_channel_validation_error")
+                    }
                     Button("Apply Channel") {
-                        if let parsed = Int32(customChannelText.trimmingCharacters(in: .whitespaces)) {
+                        if let parsed = parsedCustomChannel {
                             channel = parsed
                             onDismiss()
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
+                    .disabled(parsedCustomChannel == nil)
+                    .accessibilityIdentifier("local_chat_apply_channel_button")
                 }
             }
             .navigationTitle("Chat Channel")

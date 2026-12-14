@@ -132,6 +132,7 @@ let package = Package(
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
                 "OutfitsView.swift",
+                "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelInfoView.swift",
                 "ResidentProfileView.swift",
                 "SavedAccountsSheet.swift",

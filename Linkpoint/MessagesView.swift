@@ -252,21 +252,8 @@ private struct ImThreadDetailView: View {
     let onDetach: () -> Void
     let onOpenProfile: (UUID, String) -> Void
 
-    @State private var text = ""
-
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
-    }
-
-    private var mentionCandidates: [String] {
-        guard let prefix = MentionCompletion.trailingMentionPrefix(in: text) else {
-            return []
-        }
-        return MentionCompletion.candidates(
-            prefix: prefix,
-            names: socialChatStore.mentionCandidateNames,
-            excluding: lifecycleStore.signedInDisplayName
-        )
     }
 
     var body: some View {
@@ -400,39 +387,22 @@ private struct ImThreadDetailView: View {
 
             Divider()
 
-            VStack(spacing: 4) {
-                if !mentionCandidates.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(mentionCandidates, id: \.self) { name in
-                                Button("@\(name)") {
-                                    text = MentionCompletion.completed(text: text, fullName: name)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .frame(minHeight: 44)
-                                .accessibilityLabel("Mention \(name)")
-                            }
-                        }
-                        .padding(.horizontal, 12)
+            ChatMessageComposerView(
+                hint: "Message \(partnerName)",
+                mentionCandidatesProvider: { draft in
+                    guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
+                        return []
                     }
-                }
-                HStack(spacing: 8) {
-                    TextField("Message \(partnerName)", text: $text)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .onSubmit { send() }
-                        .accessibilityIdentifier("im_composer_field")
-                    Button("Send") { send() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .frame(minHeight: 48)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("im_composer_send_button")
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-            }
+                    return MentionCompletion.candidates(
+                        prefix: prefix,
+                        names: socialChatStore.mentionCandidateNames,
+                        excluding: lifecycleStore.signedInDisplayName
+                    )
+                },
+                textFieldAccessibilityIdentifier: "im_composer_field",
+                sendButtonAccessibilityIdentifier: "im_composer_send_button",
+                onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
+            )
         }
         .accessibilityIdentifier("im_thread_detail_view")
     }
@@ -442,11 +412,5 @@ private struct ImThreadDetailView: View {
         guard let targetId = resolvedId else { return }
         let name = line.fromName.isEmpty ? partnerName : line.fromName
         onOpenProfile(targetId, name)
-    }
-
-    private func send() {
-        if socialChatStore.sendInstantMessage(partnerId: partnerId, text: text) {
-            text = ""
-        }
     }
 }

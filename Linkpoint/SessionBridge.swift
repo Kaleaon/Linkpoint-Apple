@@ -1045,6 +1045,9 @@ final class SessionBridge {
         commerceInventoryStore.onTeleportHome = { [weak self] in
             self?.transportTeleportHome() ?? false
         }
+        commerceInventoryStore.onGroupNameResolved = { [weak self] groupId, name in
+            self?.socialChatStore.noteResolvedGroupName(groupId: groupId, name: name)
+        }
 
         // Social & Chat wiring
         socialChatStore.onOpenGroupChat = { [weak self] groupId in

@@ -148,6 +148,7 @@ struct NotificationCenterDrawerView: View {
             }
         }
         .accessibilityIdentifier("notification_center_drawer")
+        .paidGroupInviteConfirmationSheet(inDrawer: true)
     }
 }
 
@@ -301,7 +302,7 @@ private struct NotificationCardRowView: View {
             if let offer = matchingOffer {
                 HStack(spacing: 8) {
                     Button(offer.acceptLabel) {
-                        socialChatStore.acceptPendingOffer(offer)
+                        socialChatStore.requestAcceptPendingOffer(offer)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
