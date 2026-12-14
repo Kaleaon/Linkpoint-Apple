@@ -110,3 +110,123 @@ enum AdaptiveSplitCockpitGeometry {
         }
     }
 }
+
+extension SplitCockpitHeaderPolicy.Pane {
+    var systemImage: String {
+        switch self {
+        case .chat: return "message.fill"
+        case .people: return "person.2.fill"
+        case .inventory: return "shippingbox.fill"
+        case .map: return "map.fill"
+        case .search: return "magnifyingglass"
+        case .outfits: return "tshirt.fill"
+        case .voice: return "mic.fill"
+        case .objects: return "cube.fill"
+        case .parcel: return "house.fill"
+        case .sound: return "speaker.wave.2.fill"
+        }
+    }
+}
+
+#if canImport(UIKit)
+    /// Docked ten-pane split-cockpit side panel for wide iPad layouts
+    /// (`>= 840 pt`, non-zen). Routes all ten `SplitCockpitHeaderPolicy.Pane`
+    /// cases via `SplitCockpitHeaderPolicy.destination(for:)`, displays
+    /// unread badges on Chat and People tabs via `ThemedHudChip`, and styles
+    /// the header with `AdaptiveSplitCockpitGeometry.headerBackground`.
+    struct AdaptiveSplitCockpitPaneView: View {
+        @Environment(\.linkpointTheme) private var theme
+
+        @Binding var selectedPane: SplitCockpitHeaderPolicy.Pane
+        var chatUnread: Int = 0
+        var peopleUnread: Int = 0
+        var onCollapse: () -> Void
+
+        var body: some View {
+            let scheme = theme.scheme
+            let headerBg = AdaptiveSplitCockpitGeometry.headerBackground(
+                navChrome: theme.layout.navChrome,
+                scheme: scheme
+            )
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(SplitCockpitHeaderPolicy.Pane.allCases, id: \.self) { pane in
+                                let isSelected = selectedPane == pane
+                                let badge = SplitCockpitHeaderPolicy.badgePlan(
+                                    for: pane,
+                                    chatUnread: chatUnread,
+                                    peopleUnread: peopleUnread,
+                                    isSelected: isSelected
+                                )
+                                ThemedHudChip(
+                                    label: pane.label,
+                                    systemImage: pane.systemImage,
+                                    selected: isSelected,
+                                    badgePlan: badge,
+                                    accessibilityId: pane.tabIdentifier,
+                                    onTap: {
+                                        selectedPane = pane
+                                    }
+                                )
+                                .frame(minHeight: 48)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+
+                    Button(action: onCollapse) {
+                        Image(systemName: "sidebar.right")
+                            .linkpointFont(18)
+                            .foregroundStyle(scheme.onSurfaceVariant.color)
+                            .frame(minWidth: 48, minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AdaptiveSplitCockpitGeometry.collapseContentDescription)
+                    .accessibilityIdentifier(AdaptiveSplitCockpitGeometry.collapseTestTag)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(headerBg.color)
+
+                Divider()
+                    .background(scheme.outlineVariant.color.opacity(0.5))
+
+                paneContent(for: selectedPane)
+                    .padding(CGFloat(SplitCockpitHeaderPolicy.bodyPadding(for: selectedPane)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(scheme.background.color)
+            }
+            .background(scheme.surface.color)
+            .accessibilityIdentifier(AdaptiveSplitCockpitGeometry.paneTestTag)
+        }
+
+        @ViewBuilder
+        private func paneContent(for pane: SplitCockpitHeaderPolicy.Pane) -> some View {
+            switch SplitCockpitHeaderPolicy.destination(for: pane) {
+            case .chat:
+                ChatScreenView()
+            case .peopleHub:
+                FriendsScreenView()
+            case .inventory:
+                InventoryView()
+            case .map:
+                MapTabView()
+            case .gridSearch:
+                GridSearchView()
+            case .outfitsAppearance:
+                OutfitsView()
+            case .voiceControls:
+                VoiceMixerView()
+            case .areaSearch:
+                DockedAreaSearchPanelHost()
+            case .parcelAdmin:
+                ParcelInfoView()
+            case .sound:
+                SoundSettingsView()
+            }
+        }
+    }
+#endif

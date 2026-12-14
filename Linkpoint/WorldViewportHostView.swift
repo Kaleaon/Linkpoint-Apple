@@ -338,11 +338,14 @@
         @EnvironmentObject private var clientAoStore: ClientAoStore
         @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+        @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
 
         @StateObject private var controller = WorldViewportHostController()
         @State private var showingGesturesSheet = false
         @State private var showingCameraSheet = false
         @State private var showingDiagnosticsSheet = false
+        @State private var showingAreaSearchSheet = false
         @State private var buildStudioTarget: BuildStudioTarget?
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -352,6 +355,7 @@
 
         var onOpenGraphicsSettings: () -> Void = {}
         var onOpenVoiceControls: (() -> Void)?
+        var onOpenAreaSearch: (() -> Void)?
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
         var body: some View {
@@ -439,6 +443,9 @@
                     capturedSnapshotImage = nil
                 }
             }
+            .onChange(of: controller.cockpit.zenMode) { _, zen in
+                onWorldZenModeChanged?(zen)
+            }
             .sheet(isPresented: $showingGesturesSheet) {
                 GesturesView()
             }
@@ -447,6 +454,10 @@
             }
             .sheet(isPresented: $showingDiagnosticsSheet) {
                 DiagnosticsSummaryView(regionName: activeRegionName)
+            }
+            .sheet(isPresented: $showingAreaSearchSheet) {
+                DockedAreaSearchPanelHost()
+                    .linkpointScreenSurface()
             }
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
@@ -750,7 +761,15 @@
                         initialFaceIndex: -1
                     )
                 }
-            case .search, .quickTouch, .rlva:
+            case .search:
+                if let onOpenAreaSearch {
+                    onOpenAreaSearch()
+                } else if let openWorldAreaSearch {
+                    openWorldAreaSearch()
+                } else {
+                    showingAreaSearchSheet = true
+                }
+            case .quickTouch, .rlva:
                 break
             }
         }

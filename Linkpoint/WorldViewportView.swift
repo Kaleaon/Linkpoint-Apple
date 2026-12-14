@@ -268,6 +268,8 @@ struct WorldViewportView: View {
     @EnvironmentObject private var clientAoStore: ClientAoStore
     @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+    @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
 
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: () -> Void = {}
@@ -329,9 +331,13 @@ struct WorldViewportView: View {
             cockpit.aoEnabled = runtime.enabled
             cockpit.aoSlotShortLabel = runtime.detectedSlot.shortLabel
         }
+        .onChange(of: cockpit.zenMode) { _, zen in
+            onWorldZenModeChanged?(zen)
+        }
         .onAppear {
             cockpit.aoEnabled = clientAoAdapter.runtime.enabled
             cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
+            onWorldZenModeChanged?(cockpit.zenMode)
         }
     }
 
@@ -386,7 +392,13 @@ struct WorldViewportView: View {
                             aoAdapter: clientAoAdapter,
                             isPickOpen: false,
                             bottomClearance: WorldDrawerGeometry.bottomClearanceWithoutChatBar,
-                            onSelectToolItem: onSelectToolItem,
+                            onSelectToolItem: { item in
+                                if item == .search {
+                                    cockpit.closeTool()
+                                    openWorldAreaSearch?()
+                                }
+                                onSelectToolItem(item)
+                            },
                             onCycleCameraMode: {
                                 cameraPose = .default
                             },
