@@ -81,6 +81,10 @@
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Legacy tier-one docked panel views superseded by DockedPanelHostViews (PR #120)"
     },
+    "Linkpoint/DockedViewportPolicy.swift": {
+      "owner_wave": "wave-3-shell-chrome",
+      "dependency": "SwiftUI docked host (DockedPanelHostViews) consumes docked-viewport detent policy; DragGesture velocity, VoiceOver adjustable action, safe-area/keyboard geometry (cycle 569)"
+    },
     "Linkpoint/DynamicPrimEffects.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal prim particle/ribbon effect pass"
