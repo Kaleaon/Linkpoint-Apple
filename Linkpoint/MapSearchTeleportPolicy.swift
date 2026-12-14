@@ -71,9 +71,15 @@ public enum MapSearchTeleportPolicy {
 
     // Grid-aware tile URL from login map-server-url. Nil for missing/
     // invalid base or negative coords: NEVER fall back to Second Life.
-    public static func tileURL(x: Int, y: Int, mapServerURL: String?, zoomLevel: Int = 1) -> String? {
+    public static func tileURL(
+        x: Int,
+        y: Int,
+        mapServerURL: String?,
+        zoomLevel: Int = 1,
+        policy: EndpointSecurityPolicy = .publicOnly
+    ) -> String? {
         if x < 0 || y < 0 { return nil }
-        guard let base = sanitizeMapServerBase(mapServerURL) else { return nil }
+        guard let base = sanitizeMapServerBase(mapServerURL, policy: policy) else { return nil }
         let z = min(8, max(1, zoomLevel))
         let step = 1 << (z - 1)
         let alignedX = (x / step) * step
@@ -82,24 +88,26 @@ public enum MapSearchTeleportPolicy {
             + "-" + String(alignedY) + "-objects.jpg"
     }
 
-    public static func sanitizeMapServerBase(_ raw: String?) -> String? {
-        guard var trimmed = raw?.trimmingCharacters(in: .whitespaces) else { return nil }
+    public static func sanitizeMapServerBase(
+        _ raw: String?,
+        policy: EndpointSecurityPolicy = .publicOnly
+    ) -> String? {
+        guard var trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         while trimmed.hasSuffix("/") { trimmed.removeLast() }
         if trimmed.isEmpty { return nil }
-        guard let url = URL(string: trimmed),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil else { return nil }
+        guard (try? policy.validateUrl(trimmed)) != nil else { return nil }
         return trimmed
     }
 
     // Login: map-server-url may be String or list (first element);
     // sanitized, trailing slash stripped, empty -> nil.
-    public static func loginMapServerURL(_ value: Any?) -> String? {
+    public static func loginMapServerURL(
+        _ value: Any?,
+        policy: EndpointSecurityPolicy = .publicOnly
+    ) -> String? {
         let raw: String
         if let s = value as? String { raw = s } else if let list = value as? [Any] { raw = list.first.map { String(describing: $0) } ?? "" } else if let v = value { raw = String(describing: v) } else { raw = "" }
-        return sanitizeMapServerBase(raw)
+        return sanitizeMapServerBase(raw, policy: policy)
     }
 
     // Directory derived coordinates (Parcel f32 / Event f64 globals).

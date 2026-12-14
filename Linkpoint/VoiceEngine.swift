@@ -113,6 +113,13 @@ protocol VoicePeerConnectionAdapter: AnyObject {
     /// Create the offer SDP (the core munges it before applying).
     func createOffer() async throws -> String
 
+    /// Request a best-effort ICE restart before minting a restart offer.
+    func restartIce()
+
+    /// Create an offer SDP, optionally requesting fresh ICE credentials for
+    /// mid-session ICE restart.
+    func createOffer(iceRestart: Bool) async throws -> String
+
     /// Apply the (core-munged) local offer SDP.
     func setLocalDescription(_ sdp: String) async throws
 
@@ -137,6 +144,13 @@ protocol VoicePeerConnectionAdapter: AnyObject {
 }
 
 extension VoicePeerConnectionAdapter {
+    func restartIce() {}
+
+    func createOffer(iceRestart: Bool) async throws -> String {
+        _ = iceRestart
+        return try await createOffer()
+    }
+
     func updateIceServers(_ servers: [VoiceParityPolicy.IceServer]) -> Bool {
         _ = servers
         return false
@@ -156,6 +170,13 @@ protocol VoicePeerListenerAdapter: AnyObject {
     func onIceCandidate(sdpLine: String)
     func onIceGatheringComplete()
     func onIceConnectionFailed()
+    func onIceConnectionDisconnected()
+    func onIceConnectionConnected()
+}
+
+extension VoicePeerListenerAdapter {
+    func onIceConnectionDisconnected() {}
+    func onIceConnectionConnected() {}
 }
 
 /// The ordered "SLData" data channel, engine-side. Text frames only.

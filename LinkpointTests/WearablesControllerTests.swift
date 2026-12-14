@@ -2,7 +2,11 @@
 // InventorySnapshot outfit/wearable extensions, AppContentDispatcher
 // .outfits routing, and InventoryWearableActionSpec.
 
+import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -36,8 +40,18 @@ final class WearablesControllerTests: XCTestCase {
         var fetchedFolderIds: [UUID] = []
         var createdFolders: [(parentId: UUID, name: String, returnedId: UUID)] = []
         var createdLinks: [(folderId: UUID, targetId: UUID, assetType: Int, invType: Int, name: String, description: String)] = []
+        var singleCreateLinkCallCount = 0
+        var batchCreateLinkCalls: [(folderId: UUID, requests: [AisLinkRequest])] = []
         var deletedItemIds: [UUID] = []
+        var cofDeleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential
+        var fetchFolderDelayNs: UInt64 = 0
+        var createFolderDelayNs: UInt64 = 0
+        var createLinksDelayNs: UInt64 = 0
         var deleteDelayNs: UInt64 = 0
+        var activeFetchCount = 0
+        var maxConcurrentFetches = 0
+        var activeDeleteCount = 0
+        var maxConcurrentDeletes = 0
 
         func canAddOutfit(layer: String?) -> Bool {
             guard allowAddGlobal else { return false }
@@ -97,10 +111,21 @@ final class WearablesControllerTests: XCTestCase {
         }
 
         func fetchInventoryFolder(id: UUID) async throws {
+            activeFetchCount += 1
+            if activeFetchCount > maxConcurrentFetches {
+                maxConcurrentFetches = activeFetchCount
+            }
+            defer { activeFetchCount -= 1 }
+            if fetchFolderDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: fetchFolderDelayNs)
+            }
             fetchedFolderIds.append(id)
         }
 
         func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
+            if createFolderDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: createFolderDelayNs)
+            }
             let newId = UUID()
             createdFolders.append((parentId: parentId, name: name, returnedId: newId))
             return newId
@@ -114,6 +139,7 @@ final class WearablesControllerTests: XCTestCase {
             name: String,
             description: String
         ) async -> UUID {
+            singleCreateLinkCallCount += 1
             createdLinks.append((
                 folderId: folderId,
                 targetId: targetId,
@@ -125,7 +151,35 @@ final class WearablesControllerTests: XCTestCase {
             return UUID()
         }
 
+        func createInventoryLinks(
+            folderId: UUID,
+            requests: [AisLinkRequest]
+        ) async throws -> [UUID?] {
+            try Task.checkCancellation()
+            if createLinksDelayNs > 0 {
+                try await Task.sleep(nanoseconds: createLinksDelayNs)
+            }
+            batchCreateLinkCalls.append((folderId: folderId, requests: requests))
+            return requests.map { req in
+                let targetUUID = UUID(uuidString: req.targetId) ?? UUID()
+                createdLinks.append((
+                    folderId: folderId,
+                    targetId: targetUUID,
+                    assetType: req.assetType,
+                    invType: req.invType,
+                    name: req.name,
+                    description: req.description
+                ))
+                return UUID()
+            }
+        }
+
         func deleteInventoryItem(itemId: UUID) async -> Bool {
+            activeDeleteCount += 1
+            if activeDeleteCount > maxConcurrentDeletes {
+                maxConcurrentDeletes = activeDeleteCount
+            }
+            defer { activeDeleteCount -= 1 }
             if deleteDelayNs > 0 {
                 try? await Task.sleep(nanoseconds: deleteDelayNs)
             }
@@ -690,6 +744,367 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertFalse(store.wearablesController.wearablesSyncedFromServer)
         XCTAssertTrue(store.canRemoveOutfit(layer: "shirt"))
         XCTAssertFalse(store.supportsLiveWearablePackets)
+    }
+
+    // MARK: - AIS v3 Batching, Concurrent Fetch & Bounded Delete Wave Tests
+
+    private final class StubAisHTTPTransport: CapabilityHTTPTransport, @unchecked Sendable {
+        private let lock = NSLock()
+        private var recordedRequests: [URLRequest] = []
+        private let handler: @Sendable (URLRequest, Int) async throws -> (Data, HTTPURLResponse)
+
+        init(handler: @escaping @Sendable (URLRequest, Int) async throws -> (Data, HTTPURLResponse)) {
+            self.handler = handler
+        }
+
+        var requests: [URLRequest] {
+            lock.lock()
+            defer { lock.unlock() }
+            return recordedRequests
+        }
+
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let index: Int = lock.withLock {
+                let idx = recordedRequests.count
+                recordedRequests.append(request)
+                return idx
+            }
+            return try await handler(request, index)
+        }
+    }
+
+    func testBenchmarkFiftyItemSaveAndTwentyDeleteThirtyLinkReplace() async {
+        // 1. 50-item save benchmark: 1 folder create + 1 batch link call (down from 51 round trips).
+        let saveTransport = MockWearablesTransport()
+        let callLatencyNs: UInt64 = 10_000_000 // 10 ms per network call
+        saveTransport.createFolderDelayNs = callLatencyNs
+        saveTransport.createLinksDelayNs = callLatencyNs
+
+        let rootId = UUID(), cofId = UUID(), myOutfitsId = UUID()
+        var rootItems: [InventoryItemInfo] = []
+        var cofItems: [InventoryItemInfo] = []
+        for idx in 0 ..< 50 {
+            let itemId = UUID()
+            rootItems.append(InventoryItemInfo(
+                id: itemId, parentId: rootId, name: "Attachment \(idx)",
+                assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+            ))
+            cofItems.append(InventoryItemInfo(
+                id: UUID(), parentId: cofId, name: "Attachment \(idx)",
+                assetType: 24, description: "", assetId: itemId, invType: 6, flags: 0
+            ))
+        }
+        let (saveSnap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            items: [rootId: rootItems, cofId: cofItems]
+        )
+        saveTransport.currentInventorySnapshot = saveSnap
+
+        let saveController = WearablesController(transport: saveTransport)
+        let saveStart = DispatchTime.now().uptimeNanoseconds
+        let saveResult = await saveController.saveCurrentOutfit(named: "Full 50-Item Outfit")
+        let saveElapsedMs = Double(DispatchTime.now().uptimeNanoseconds - saveStart) / 1_000_000.0
+
+        XCTAssertTrue(saveResult.succeeded)
+        XCTAssertEqual(saveResult.sentLinkCount, 50)
+        XCTAssertEqual(saveResult.supplementedLinkCount, 0)
+        XCTAssertEqual(saveTransport.singleCreateLinkCallCount, 0)
+        XCTAssertEqual(saveTransport.batchCreateLinkCalls.count, 1)
+        XCTAssertEqual(saveTransport.batchCreateLinkCalls.first?.requests.count, 50)
+        // 2 round trips (~20 ms) instead of 51 serial round trips (~510 ms).
+        XCTAssertLessThan(saveElapsedMs, 300.0, "50-item save should complete in 2 round trips, not 51 serial")
+
+        // 2. 20-delete + 30-link outfit replace benchmark:
+        //    31 link creates (30 items + 1 base folder) drop from 31 calls to 1 batch call,
+        //    and 20 deletes run in ceil(20 / 6) = 4 bounded waves.
+        let replaceTransport = MockWearablesTransport()
+        replaceTransport.cofDeleteTransport = .ais
+        replaceTransport.deleteDelayNs = callLatencyNs
+        replaceTransport.createLinksDelayNs = callLatencyNs
+
+        let outfitFolderId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: outfitFolderId, parentId: myOutfitsId, name: "Party 30", typeDefault: -1, version: 1
+        )
+        var replaceRootItems: [InventoryItemInfo] = []
+        var staleCofLinks: [InventoryItemInfo] = []
+        for idx in 0 ..< 20 {
+            let oldId = UUID()
+            replaceRootItems.append(InventoryItemInfo(
+                id: oldId, parentId: rootId, name: "Old Accessory \(idx)",
+                assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+            ))
+            staleCofLinks.append(InventoryItemInfo(
+                id: UUID(), parentId: cofId, name: "Old Accessory \(idx)",
+                assetType: 24, description: "", assetId: oldId, invType: 6, flags: 0
+            ))
+        }
+        var incomingOutfitLinks: [InventoryItemInfo] = []
+        for idx in 0 ..< 30 {
+            let newId = UUID()
+            replaceRootItems.append(InventoryItemInfo(
+                id: newId, parentId: rootId, name: "New Accessory \(idx)",
+                assetType: 49, description: "", assetId: UUID(), invType: 22, flags: 0
+            ))
+            incomingOutfitLinks.append(InventoryItemInfo(
+                id: UUID(), parentId: outfitFolderId, name: "New Accessory \(idx)",
+                assetType: 24, description: "", assetId: newId, invType: 22, flags: 0
+            ))
+        }
+        let (replaceSnap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder],
+            items: [
+                rootId: replaceRootItems,
+                cofId: staleCofLinks,
+                outfitFolderId: incomingOutfitLinks,
+            ],
+            loaded: [outfitFolderId]
+        )
+        replaceTransport.currentInventorySnapshot = replaceSnap
+
+        let replaceController = WearablesController(transport: replaceTransport)
+        let replaceStart = DispatchTime.now().uptimeNanoseconds
+        let replaceOk = await replaceController.wearOutfitFolder(outfitFolder, replace: true)
+        let replaceElapsedMs = Double(DispatchTime.now().uptimeNanoseconds - replaceStart) / 1_000_000.0
+
+        XCTAssertTrue(replaceOk)
+        XCTAssertEqual(replaceTransport.deletedItemIds.count, 20)
+        XCTAssertEqual(replaceTransport.maxConcurrentDeletes, AisBatchCofSyncPolicy.defaultDeleteConcurrency)
+        XCTAssertEqual(replaceTransport.singleCreateLinkCallCount, 0)
+        XCTAssertEqual(replaceTransport.batchCreateLinkCalls.count, 1)
+        XCTAssertEqual(replaceTransport.batchCreateLinkCalls.first?.requests.count, 31)
+        XCTAssertEqual(
+            AisBatchCofSyncPolicy.roundTrips(deletes: 20, links: 31, fetchNeeded: false),
+            5
+        )
+        // 4 delete waves + 1 batch create = 5 round trips (~50 ms) vs 51 serial (~510 ms).
+        XCTAssertLessThan(replaceElapsedMs, 300.0, "20-delete + 31-link replace should complete in 5 waves, not 51 serial")
+    }
+
+    func testRefreshOutfitsInventoryFetchesCofAndMyOutfitsConcurrently() async {
+        let transport = MockWearablesTransport()
+        transport.fetchFolderDelayNs = 40_000_000 // 40 ms per fetch
+        let (snap, _, cofId, myOutfitsId) = makeBaseSnapshot()
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        let start = DispatchTime.now().uptimeNanoseconds
+        await controller.refreshOutfitsInventory()
+        let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
+
+        XCTAssertEqual(Set(transport.fetchedFolderIds), [cofId, myOutfitsId])
+        XCTAssertEqual(transport.fetchedFolderIds.count, 2)
+        XCTAssertEqual(transport.maxConcurrentFetches, 2, "Current Outfit and My Outfits must be fetched concurrently")
+        XCTAssertLessThan(elapsedMs, 75.0, "Concurrent fetch should complete in one simulated round trip (~40 ms), not two (~80 ms)")
+    }
+
+    func testWearOutfitFolderFetchesUnloadedOutfitAndCofConcurrently() async {
+        let transport = MockWearablesTransport()
+        transport.fetchFolderDelayNs = 40_000_000 // 40 ms per fetch
+        let rootId = UUID(), cofId = UUID(), myOutfitsId = UUID(), outfitFolderId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: outfitFolderId, parentId: myOutfitsId, name: "Unloaded Look", typeDefault: -1, version: 1
+        )
+        let folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 1),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 1),
+            outfitFolderId: outfitFolder,
+        ]
+        // Neither outfitFolderId nor cofId is in loaded -> fetchPlan == .concurrent.
+        transport.currentInventorySnapshot = InventorySnapshot(
+            rootId: rootId, folders: folders, items: [:], loaded: [rootId, myOutfitsId]
+        )
+
+        let controller = WearablesController(transport: transport)
+        let ok = await controller.wearOutfitFolder(outfitFolder, replace: false)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(Set(transport.fetchedFolderIds), [outfitFolderId, cofId])
+        XCTAssertEqual(transport.maxConcurrentFetches, 2, "Unloaded outfit and COF folders must be fetched concurrently")
+    }
+
+    func testSaveCurrentOutfitChunks120ItemsInto50_50_20Batches() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID(), cofId = UUID(), myOutfitsId = UUID()
+        var rootItems: [InventoryItemInfo] = []
+        var cofItems: [InventoryItemInfo] = []
+
+        // 118 COF links + 2 supplemented worn items = 120 total links -> chunks [50, 50, 20].
+        for idx in 0 ..< 118 {
+            let itemId = UUID()
+            rootItems.append(InventoryItemInfo(
+                id: itemId, parentId: rootId, name: "Item \(idx)",
+                assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+            ))
+            cofItems.append(InventoryItemInfo(
+                id: UUID(), parentId: cofId, name: "Item \(idx)",
+                assetType: 24, description: "", assetId: itemId, invType: 6, flags: 0
+            ))
+        }
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            items: [rootId: rootItems, cofId: cofItems]
+        )
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        let wornShirtId = UUID(), wornPantsId = UUID()
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 1,
+            entries: [
+                InboundWearableEntry(slotCode: 4, itemId: wornShirtId, assetId: UUID(), name: "Extra Shirt"),
+                InboundWearableEntry(slotCode: 5, itemId: wornPantsId, assetId: UUID(), name: "Extra Pants"),
+            ]
+        )
+
+        let result = await controller.saveCurrentOutfit(named: "Mega Outfit")
+        XCTAssertTrue(result.succeeded)
+        XCTAssertEqual(result.sentLinkCount, 118)
+        XCTAssertEqual(result.supplementedLinkCount, 2)
+        XCTAssertEqual(transport.singleCreateLinkCallCount, 0)
+        XCTAssertEqual(transport.batchCreateLinkCalls.map { $0.requests.count }, [50, 50, 20])
+        XCTAssertEqual(transport.createdLinks.count, 120)
+    }
+
+    func testCommerceInventoryStoreCreateInventoryLinksParsesArrayAndMapPayloadsAndFallsBackOn405And501() async throws {
+        let folderId = UUID()
+        let t1 = UUID(), t2 = UUID()
+        let l1 = UUID(), l2 = UUID()
+        let requests = [
+            AisLinkRequest(targetId: t1.uuidString.lowercased(), assetType: 24, invType: 18, name: "Shirt"),
+            AisLinkRequest(targetId: t2.uuidString.lowercased(), assetType: 24, invType: 6, name: "HUD"),
+        ]
+
+        // 1. JSON array _embedded.links (returned out of order)
+        let arrayBody = """
+        {"_embedded":{"links":[
+            {"item_id":"\(l2.uuidString.lowercased())","linked_id":"\(t2.uuidString.lowercased())"},
+            {"id":"\(l1.uuidString.lowercased())","target_id":"\(t1.uuidString.lowercased())"}
+        ]}}
+        """
+        let arrayTransport = StubAisHTTPTransport { req, _ in
+            let response = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(arrayBody.utf8), response)
+        }
+        let arrayStore = CommerceInventoryStore(aisLinkTransport: arrayTransport)
+        arrayStore.bindSession(gridKey: "agni", name: "Tester", agentId: UUID())
+        arrayStore.applyCapabilities(["InventoryAPIv3": "https://sim.example/ais3"])
+
+        let arrayIds = try await arrayStore.createInventoryLinks(folderId: folderId, requests: requests)
+        XCTAssertEqual(arrayIds, [l1, l2])
+        XCTAssertEqual(arrayTransport.requests.count, 1)
+
+        // 2. UUID-keyed map _embedded.links
+        let mapBody = """
+        {"_embedded":{"links":{
+            "\(l2.uuidString.lowercased())":{"target_id":"\(t2.uuidString.lowercased())"},
+            "\(l1.uuidString.lowercased())":{"linked_id":"\(t1.uuidString.lowercased())"}
+        }}}
+        """
+        let mapTransport = StubAisHTTPTransport { req, _ in
+            let response = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(mapBody.utf8), response)
+        }
+        let mapStore = CommerceInventoryStore(aisLinkTransport: mapTransport)
+        mapStore.bindSession(gridKey: "agni", name: "Tester", agentId: UUID())
+        mapStore.applyCapabilities(["InventoryAPIv3": "https://sim.example/ais3"])
+
+        let mapIds = try await mapStore.createInventoryLinks(folderId: folderId, requests: requests)
+        XCTAssertEqual(mapIds, [l1, l2])
+        XCTAssertEqual(mapTransport.requests.count, 1)
+
+        // 3. HTTP 405 and 501 trigger sequential single-link fallback
+        for unsupportedStatus in [405, 501] {
+            let fallbackIds = [l1, l2]
+            let fallbackTransport = StubAisHTTPTransport { req, callIndex in
+                if callIndex == 0 {
+                    let response = HTTPURLResponse(
+                        url: req.url!, statusCode: unsupportedStatus, httpVersion: nil, headerFields: nil
+                    )!
+                    return (Data(), response)
+                }
+                let idx = min(callIndex - 1, fallbackIds.count - 1)
+                let singleBody = #"{"item_id":"\#(fallbackIds[idx].uuidString.lowercased())"}"#
+                let response = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data(singleBody.utf8), response)
+            }
+            let store = CommerceInventoryStore(aisLinkTransport: fallbackTransport)
+            store.bindSession(gridKey: "agni", name: "Tester", agentId: UUID())
+            store.applyCapabilities(["InventoryAPIv3": "https://sim.example/ais3"])
+
+            let result = try await store.createInventoryLinks(folderId: folderId, requests: requests)
+            XCTAssertEqual(result, [l1, l2], "HTTP \(unsupportedStatus) should fall back sequentially without losing items")
+            // 1 failed batch request + 2 sequential single-link requests
+            XCTAssertEqual(fallbackTransport.requests.count, 3)
+        }
+
+        // 4. Cancellation propagates immediately
+        let cancelTransport = StubAisHTTPTransport { _, _ in
+            throw CancellationError()
+        }
+        let cancelStore = CommerceInventoryStore(aisLinkTransport: cancelTransport)
+        cancelStore.bindSession(gridKey: "agni", name: "Tester", agentId: UUID())
+        cancelStore.applyCapabilities(["InventoryAPIv3": "https://sim.example/ais3"])
+        do {
+            _ = try await cancelStore.createInventoryLinks(folderId: folderId, requests: requests)
+            XCTFail("Expected CancellationError to propagate")
+        } catch is CancellationError {
+            // expected
+        }
+    }
+
+    func testRegressionSaveAndSyncNeverRevertToSingleItemCreateInventoryLink() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID(), cofId = UUID(), myOutfitsId = UUID(), outfitFolderId = UUID()
+        let shirtId = UUID(), hatId = UUID()
+        let shirt = InventoryItemInfo(
+            id: shirtId, parentId: rootId, name: "Tee",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4
+        )
+        let hat = InventoryItemInfo(
+            id: hatId, parentId: rootId, name: "Hat",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let outfitFolder = InventoryFolderInfo(
+            id: outfitFolderId, parentId: myOutfitsId, name: "Quick Look", typeDefault: -1, version: 1
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId, cofId: cofId, myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder],
+            items: [
+                rootId: [shirt, hat],
+                cofId: [
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Tee", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Hat", assetType: 24, description: "", assetId: hatId, invType: 6, flags: 0),
+                ],
+                outfitFolderId: [shirt, hat],
+            ],
+            loaded: [outfitFolderId]
+        )
+        transport.currentInventorySnapshot = snap
+
+        let controller = WearablesController(transport: transport)
+        let saveResult = await controller.saveCurrentOutfit(named: "Regression Check")
+        XCTAssertTrue(saveResult.succeeded)
+        XCTAssertEqual(
+            transport.singleCreateLinkCallCount,
+            0,
+            "saveCurrentOutfit must use batched createInventoryLinks, never single-item createInventoryLink"
+        )
+        XCTAssertEqual(transport.batchCreateLinkCalls.count, 1)
+
+        // Reset batch counter and verify syncCofAddItems / wearOutfitFolder also never uses single-item createInventoryLink.
+        transport.batchCreateLinkCalls.removeAll()
+        let wearOk = await controller.wearOutfitFolder(outfitFolder, replace: true)
+        XCTAssertTrue(wearOk)
+        XCTAssertEqual(
+            transport.singleCreateLinkCallCount,
+            0,
+            "syncCofAddItems must use batched createInventoryLinks, never single-item createInventoryLink"
+        )
+        XCTAssertEqual(transport.batchCreateLinkCalls.count, 1)
     }
 
     func testInventorySnapshotDuplicateIdsLinksCyclesAndEquality() {
