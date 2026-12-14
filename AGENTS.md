@@ -14,8 +14,8 @@ sh scripts/install-hooks.sh
 
 This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scripts/*.sh` executable. Because files landed via the GitHub API can lose their `+x` bit (see `.github/workflows/appetize.yml`), always invoke helper scripts with `sh scripts/...` or re-run `sh scripts/install-hooks.sh`.
 
-- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs `sh -n` on staged `*.sh` and `.githooks/*` files, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
-- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (`sh -n`, whitespace/conflict-marker checks, `swift build`, and `swift test`).
+- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
+- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, Xcode manifest parity, `swift build`, and `swift test`).
 
 ### Pre-commit Framework Hooks (SwiftFormat & SwiftLint)
 
@@ -161,7 +161,7 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 ## 5. Formatting & Shell Conventions
 
 - Follow `.editorconfig` at the repository root: UTF-8 encoding, LF line endings, final newline, no trailing whitespace, 4-space indentation for `.swift` files, and 2-space indentation for `.yml`, `.yaml`, `.sh`, and `.githooks/*` files.
-- All repository scripts and hooks must use POSIX `#!/bin/sh` with strict mode (`set -eu`, plus `set -o pipefail` when supported) so they run cleanly on both Linux VMs and macOS runners without Python, Homebrew, or third-party hook managers.
+- Git hooks and core CI scripts must use POSIX `#!/bin/sh` with strict mode (`set -eu`, plus `set -o pipefail` when supported) so they run cleanly on both Linux VMs and macOS runners without Python, Homebrew, or third-party hook managers; local checks validate `#!/usr/bin/env bash` helper scripts with `bash -n` and all other scripts with `sh -n`.
 - Quote variable expansions and use POSIX flags (for example, `head -n 40` instead of `head -40`).
 - Avoid fragile `find | head -1` pipelines without verifying match counts and file existence.
 

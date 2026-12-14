@@ -12,11 +12,11 @@
 //    max width 1160 / 720 pt. Safe areas + notch respected via the
 //    sheet's standard presentation; no hard-coded insets.
 //  - The Upload button is enabled only when the payload is ready, no
-//    upload is in flight, and the region advertises
-//    `NewFileAgentInventory`. Until the base upload verbs land
-//    (F120-B1), `SessionBridge.uploadAsset` fails closed with a typed
-//    error and the button shows the gap honestly — it never pretends a
-//    live upload path exists.
+//    upload is in flight, no unsupported raw encoding (.bvh / .wav) is
+//    selected, and the region advertises `NewFileAgentInventory`.
+//    Tapping Upload runs Step 1 (LLSD quote POST) and asks for explicit
+//    user confirmation whenever `upload_price > 0` or differs from
+//    `expectedUploadCostLinden` before executing Step 2 (binary POST).
 //
 // Test tags mirror the trunk's (vectors.py R37): `upload_kind_<name>`,
 // `upload_pick_photo_btn`, `upload_pick_file_btn`, `upload_parse_error`,
@@ -62,11 +62,34 @@ struct AssetUploadView: View {
     @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
     @State private var serverUploadFee: Int?
+    @State private var pendingUploadConfirmation: PendingAssetUploadConfirmation?
+
+    private struct PendingAssetUploadConfirmation {
+        let quote: NewFileAgentInventoryQuote
+        let payload: Data
+        let displayName: String
+        let fileName: String
+        let kind: UploadAssetKind
+        let convertedFromCollada: Bool
+    }
+
+    private var unsupportedFormatMessage: String? {
+        AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        )
+    }
 
     private var payloadReady: Bool {
         AssetUploadLogic.isReadyForGridUpload(
-            kind: kind, meshStage: meshStage, inspection: inspection,
-            rawBytes: rawBytes, parseError: parseError
+            kind: kind,
+            meshStage: meshStage,
+            inspection: inspection,
+            rawBytes: rawBytes,
+            parseError: parseError,
+            fileName: fileName
         )
     }
 
@@ -87,6 +110,10 @@ struct AssetUploadView: View {
                     if let parseError {
                         AccessibleStatusBanner(parseError, role: .error, font: .body)
                             .accessibilityIdentifier("upload_parse_error")
+                    }
+                    if let unsupportedFormatMessage {
+                        AccessibleStatusBanner(unsupportedFormatMessage, role: .error, font: .body)
+                            .accessibilityIdentifier("upload_format_error")
                     }
                     if wide {
                         HStack(alignment: .top, spacing: 16) {
@@ -161,6 +188,48 @@ struct AssetUploadView: View {
                 )
             }
         }
+        .alert(
+            pendingUploadConfirmation.map { pending in
+                pending.quote.uploadPrice > 0
+                    ? "Confirm Asset Upload (L$\(pending.quote.uploadPrice))"
+                    : "Confirm Asset Upload"
+            } ?? "Confirm Asset Upload",
+            isPresented: Binding(
+                get: { pendingUploadConfirmation != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingUploadConfirmation = nil
+                    }
+                }
+            ),
+            presenting: pendingUploadConfirmation
+        ) { pending in
+            Button(
+                pending.quote.uploadPrice > 0
+                    ? "Upload for L$\(pending.quote.uploadPrice)"
+                    : "Confirm Upload"
+            ) {
+                Task { await confirmPendingUpload(pending) }
+            }
+            Button(L10n.Common.cancel.localized(in: locale), role: .cancel) {
+                pendingUploadConfirmation = nil
+                statusNotice = "Upload cancelled — no L$ charged."
+            }
+        } message: { pending in
+            Text(
+                AssetUploadLogic.feeConfirmationMessage(
+                    assetName: pending.displayName,
+                    quotedPrice: pending.quote.uploadPrice,
+                    expectedPrice: pending.kind.expectedUploadCostLinden
+                )
+            )
+        }
+        .onChange(of: nameText) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: descriptionText) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permModify) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permCopy) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permTransfer) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: useCurrentFolder) { _, _ in pendingUploadConfirmation = nil }
     }
 
     // MARK: - Panes
@@ -207,7 +276,7 @@ struct AssetUploadView: View {
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                 ? "Grid upload capability available"
-                : "This region does not advertise NewFileAgentInventory — uploads are disabled")
+                : "This region does not support asset uploads — uploads are disabled")
                 .linkpointFont(.callout)
         }
         .accessibilityElement(children: .combine)
@@ -260,16 +329,18 @@ struct AssetUploadView: View {
 
     private var nameAndDescription: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L10n.Shell.Common.name.key, text: $nameText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Asset name")
-                .accessibilityIdentifier("upload_name_input")
-            TextField(L10n.Shell.Upload.description.key, text: $descriptionText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Asset description")
-                .accessibilityIdentifier("upload_desc_input")
+            AccessibleLabeledTextField(
+                L10n.Shell.Common.name.key,
+                text: $nameText,
+                accessibilityIdentifier: "upload_name_input"
+            )
+            .textFieldStyle(.roundedBorder)
+            AccessibleLabeledTextField(
+                L10n.Shell.Upload.description.key,
+                text: $descriptionText,
+                accessibilityIdentifier: "upload_desc_input"
+            )
+            .textFieldStyle(.roundedBorder)
             Text(L10n.Shell.Upload.nameIsLimitedTo63.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
@@ -340,6 +411,7 @@ struct AssetUploadView: View {
         imagePreview = nil
         serverUploadFee = nil
         nameText = ""
+        pendingUploadConfirmation = nil
     }
 
     private func loadFile(data: Data, fileName: String) {
@@ -350,6 +422,7 @@ struct AssetUploadView: View {
         self.statusNotice = nil
         self.imagePreview = nil
         self.serverUploadFee = nil
+        self.pendingUploadConfirmation = nil
         self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
         let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
         kind = detected
@@ -363,9 +436,16 @@ struct AssetUploadView: View {
         case .image:
             if let uiImage = PlatformImage(data: data) {
                 imagePreview = downsampled(uiImage, maxDimension: 512)
+                let dims = SnapshotImageRenderer.pixelDimensions(of: uiImage)
                 inspection = .image(AssetUploadLogic.inspectImage(
                     bytes: data, fileName: fileName,
-                    widthPx: Int(uiImage.size.width), heightPx: Int(uiImage.size.height)
+                    widthPx: dims.width, heightPx: dims.height
+                ))
+            } else if let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: data) {
+                let dims = AssetUploadLogic.parseJ2kCodestreamDimensions(codestream)
+                inspection = .image(AssetUploadLogic.inspectImage(
+                    bytes: data, fileName: fileName,
+                    widthPx: dims?.width ?? 0, heightPx: dims?.height ?? 0
                 ))
             } else {
                 parseError = "Could not decode this image."
@@ -431,49 +511,117 @@ struct AssetUploadView: View {
     }
 
     private func runUpload() async {
-        guard rawBytes != nil, let name = fileName, payloadReady else { return }
+        guard let rawBytes, let name = fileName, payloadReady else { return }
         uploading = true
         errorText = nil
         statusNotice = nil
+        pendingUploadConfirmation = nil
         defer { uploading = false }
         do {
+            let preparedPayload = try await prepareUploadPayload(rawBytes: rawBytes)
             let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
             let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
             serverUploadFee = nil
-            let assetId = try await commerceInventoryStore.uploadAsset(
+            let clampedName = String(nameText.prefix(63))
+            let clampedDescription = String(descriptionText.prefix(127))
+            let quote = try await commerceInventoryStore.requestAssetUploadQuote(
                 kind: kind,
-                name: String(nameText.prefix(63)),
-                description: String(descriptionText.prefix(127)),
-                bytes: uploadPayload(),
+                name: clampedName,
+                description: clampedDescription,
                 nextOwnerMask: nextOwnerMask,
                 targetFolderId: targetFolderId,
                 inspection: inspection,
-                onServerUploadPrice: { price in
-                    serverUploadFee = price
-                    let feeText = price > 0 ? "L$\(price)" : "Free"
-                    statusNotice = "Server upload fee: \(feeText) — uploading payload…"
-                }
+                fileName: name,
+                rawBytes: rawBytes
             )
-            let receipt = UploadedAssetReceipt(
-                kind: kind, name: name, assetId: assetId,
-                convertedFromCollada: kind == .mesh && (inspection.flatMap { if case let .mesh(m) = $0 { return m.isColladaSource } else { return nil } } ?? false)
+            serverUploadFee = quote.uploadPrice
+            let convertedFromCollada = kind == .mesh && (
+                inspection.flatMap {
+                    if case let .mesh(m) = $0 { return m.isColladaSource }
+                    return nil
+                } ?? false
             )
-            receipts.insert(receipt, at: 0)
-            receipts = Array(receipts.prefix(10))
-            let feeSuffix = serverUploadFee.map { $0 > 0 ? " (L$\($0))" : " (Free)" } ?? ""
-            statusNotice = "Uploaded \(name)\(feeSuffix) — \(assetId.uuidString)"
+            let pending = PendingAssetUploadConfirmation(
+                quote: quote,
+                payload: preparedPayload,
+                displayName: clampedName.isEmpty ? name : clampedName,
+                fileName: name,
+                kind: kind,
+                convertedFromCollada: convertedFromCollada
+            )
+            if AssetUploadLogic.requiresFeeConfirmation(
+                quotedPrice: quote.uploadPrice,
+                expectedPrice: kind.expectedUploadCostLinden
+            ) {
+                pendingUploadConfirmation = pending
+                statusNotice = "Server quoted L$\(quote.uploadPrice) — confirm to complete upload."
+            } else {
+                try await completeConfirmedUpload(pending)
+            }
         } catch {
             errorText = error.localizedDescription
         }
     }
 
-    private func uploadPayload() -> Data {
-        if kind == .mesh, case let .mesh(mesh) = inspection {
-            return mesh.llMeshBytes
+    private func confirmPendingUpload(_ pending: PendingAssetUploadConfirmation) async {
+        pendingUploadConfirmation = nil
+        uploading = true
+        errorText = nil
+        statusNotice = nil
+        defer { uploading = false }
+        do {
+            try await completeConfirmedUpload(pending)
+        } catch {
+            errorText = error.localizedDescription
         }
-        return rawBytes ?? Data()
+    }
+
+    private func completeConfirmedUpload(_ pending: PendingAssetUploadConfirmation) async throws {
+        let completion = try await commerceInventoryStore.confirmAssetUpload(
+            quote: pending.quote,
+            payload: pending.payload
+        )
+        let receipt = UploadedAssetReceipt(
+            kind: pending.kind,
+            name: pending.fileName,
+            assetId: completion.assetId,
+            convertedFromCollada: pending.convertedFromCollada
+        )
+        receipts.insert(receipt, at: 0)
+        receipts = Array(receipts.prefix(10))
+        statusNotice = "Uploaded \(pending.fileName) — \(completion.assetId.uuidString)"
+    }
+
+    private func prepareUploadPayload(rawBytes: Data) async throws -> Data {
+        switch kind {
+        case .mesh:
+            if case let .mesh(mesh) = inspection {
+                return mesh.llMeshBytes
+            }
+            return rawBytes
+        case .image:
+            if let existingCodestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: rawBytes) {
+                return existingCodestream
+            }
+            guard let uiImage = UIImage(data: rawBytes) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            return try await Task.detached(priority: .userInitiated) {
+                do {
+                    return try SnapshotImageRenderer.encodeJ2kCodestream(
+                        source: uiImage,
+                        resolution: .screen,
+                        framingMode: .fit
+                    ).bytes
+                } catch {
+                    throw AssetUploadBridgeError.invalidImagePayload
+                }
+            }.value
+        case .animation, .sound, .material, .text:
+            return rawBytes
+        }
     }
 
     private func downsampled(_ image: PlatformImage, maxDimension: CGFloat) -> PlatformImage? {
@@ -702,123 +850,123 @@ struct UploadReceiptsCard: View {
 // MARK: - Pickers (iOS: PHPicker for images, UIDocumentPicker otherwise)
 
 #if canImport(UIKit)
-struct PhotoPickerView: UIViewControllerRepresentable {
-    let onPick: (Data, String) -> Void
-    var onError: (String) -> Void = { _ in }
-
-    func makeUIViewController(context: Context) -> PHPickerViewController {
-        var config = PHPickerConfiguration(photoLibrary: .shared())
-        config.filter = .images
-        config.selectionLimit = 1
-        let picker = PHPickerViewController(configuration: config)
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
-
-    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+    struct PhotoPickerView: UIViewControllerRepresentable {
         let onPick: (Data, String) -> Void
-        let onError: (String) -> Void
-        init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
-            self.onPick = onPick
-            self.onError = onError
-        }
+        var onError: (String) -> Void = { _ in }
 
-        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            picker.dismiss(animated: true)
-            guard let item = results.first else { return }
-            let provider = item.itemProvider
-            let fileName = provider.suggestedName ?? "image"
-            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick, onError] data, error in
-                if let error {
-                    DispatchQueue.main.async {
-                        onError("Could not read selected photo \"\(fileName)\": \(error.localizedDescription)")
-                    }
-                    return
-                }
-                guard let data else {
-                    DispatchQueue.main.async {
-                        onError("Could not read selected photo \"\(fileName)\": no image data was returned.")
-                    }
-                    return
-                }
-                DispatchQueue.main.async { onPick(data, fileName) }
-            }
-        }
-    }
-}
-
-struct DocumentPickerView: UIViewControllerRepresentable {
-    let onPick: (Data, String) -> Void
-    var onError: (String) -> Void = { _ in }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let types: [UTType] = [.data, .item]
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
-        picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = false
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (Data, String) -> Void
-        let onError: (String) -> Void
-        init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
-            self.onPick = onPick
-            self.onError = onError
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let url = urls.first else { return }
-            let fileName = url.lastPathComponent
-            do {
-                let data = try Data(contentsOf: url)
-                onPick(data, fileName)
-            } catch {
-                onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
-            }
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}
-    }
-}
-
-struct GlbSaverView: UIViewControllerRepresentable {
-    let data: Data
-    let fileName: String
-    var onError: (String) -> Void = { _ in }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        do {
-            try data.write(to: tmp)
-            let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
+        func makeUIViewController(context: Context) -> PHPickerViewController {
+            var config = PHPickerConfiguration(photoLibrary: .shared())
+            config.filter = .images
+            config.selectionLimit = 1
+            let picker = PHPickerViewController(configuration: config)
             picker.delegate = context.coordinator
             return picker
-        } catch {
-            let message = "Could not prepare \"\(fileName)\" for export: \(error.localizedDescription)"
-            DispatchQueue.main.async { [onError] in
-                onError(message)
+        }
+
+        func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+        func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
+
+        final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+            let onPick: (Data, String) -> Void
+            let onError: (String) -> Void
+            init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
+                self.onPick = onPick
+                self.onError = onError
             }
-            let fallback = UIDocumentPickerViewController(forExporting: [], asCopy: true)
-            fallback.delegate = context.coordinator
-            return fallback
+
+            func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+                picker.dismiss(animated: true)
+                guard let item = results.first else { return }
+                let provider = item.itemProvider
+                let fileName = provider.suggestedName ?? "image"
+                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick, onError] data, error in
+                    if let error {
+                        DispatchQueue.main.async {
+                            onError("Could not read selected photo \"\(fileName)\": \(error.localizedDescription)")
+                        }
+                        return
+                    }
+                    guard let data else {
+                        DispatchQueue.main.async {
+                            onError("Could not read selected photo \"\(fileName)\": no image data was returned.")
+                        }
+                        return
+                    }
+                    DispatchQueue.main.async { onPick(data, fileName) }
+                }
+            }
         }
     }
 
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    struct DocumentPickerView: UIViewControllerRepresentable {
+        let onPick: (Data, String) -> Void
+        var onError: (String) -> Void = { _ in }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+        func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+            let types: [UTType] = [.data, .item]
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+            picker.delegate = context.coordinator
+            picker.allowsMultipleSelection = false
+            return picker
+        }
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {}
-}
+        func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+        func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onError: onError) }
+
+        final class Coordinator: NSObject, UIDocumentPickerDelegate {
+            let onPick: (Data, String) -> Void
+            let onError: (String) -> Void
+            init(onPick: @escaping (Data, String) -> Void, onError: @escaping (String) -> Void) {
+                self.onPick = onPick
+                self.onError = onError
+            }
+
+            func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+                guard let url = urls.first else { return }
+                let fileName = url.lastPathComponent
+                do {
+                    let data = try Data(contentsOf: url)
+                    onPick(data, fileName)
+                } catch {
+                    onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                }
+            }
+
+            func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}
+        }
+    }
+
+    struct GlbSaverView: UIViewControllerRepresentable {
+        let data: Data
+        let fileName: String
+        var onError: (String) -> Void = { _ in }
+
+        func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+            do {
+                try data.write(to: tmp)
+                let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
+                picker.delegate = context.coordinator
+                return picker
+            } catch {
+                let message = "Could not prepare \"\(fileName)\" for export: \(error.localizedDescription)"
+                DispatchQueue.main.async { [onError] in
+                    onError(message)
+                }
+                let fallback = UIDocumentPickerViewController(forExporting: [], asCopy: true)
+                fallback.delegate = context.coordinator
+                return fallback
+            }
+        }
+
+        func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+        func makeCoordinator() -> Coordinator { Coordinator() }
+
+        final class Coordinator: NSObject, UIDocumentPickerDelegate {}
+    }
 
 #else
     // macOS: same names/signatures as the UIKit representables above, backed

@@ -497,34 +497,34 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
 
     // MARK: - Culler (flat vs indexed)
 
-    private func cullerTestIndex() -> SceneCullOctreeIndex {
-        let index = SceneCullOctreeIndex()
+    private func cullerTestIndex() -> SceneStore {
+        let index = SceneStore()
         let identity = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1))
-        index.put(SceneCullObject(
+        index.upsert(SceneCullObject(
             localId: 10, fullId: UUID(), isAvatar: true, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 128, 25), rotation: identity,
             scale: SIMD3<Float>(0.45, 0.6, 1.8), sculptKind: .prim
         ))
-        index.put(SceneCullObject(
+        index.upsert(SceneCullObject(
             localId: 11, fullId: UUID(), isAvatar: false, parentId: 10,
             attachmentPoint: 1, isHud: true,
             position: SIMD3<Float>(0, 0, 0), rotation: identity,
             scale: SIMD3<Float>(0.2, 0.2, 0.2), sculptKind: .prim
         ))
-        index.put(SceneCullObject(
+        index.upsert(SceneCullObject(
             localId: 12, fullId: UUID(), isAvatar: false, parentId: 10,
             attachmentPoint: 5, isHud: false,
             position: SIMD3<Float>(0, 0, 0), rotation: identity,
             scale: SIMD3<Float>(0.4, 0.4, 0.5), sculptKind: .prim
         ))
-        index.put(SceneCullObject(
+        index.upsert(SceneCullObject(
             localId: 20, fullId: UUID(), isAvatar: false, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 136, 25), rotation: identity,
             scale: SIMD3<Float>(2, 2, 2), sculptKind: .prim
         ))
-        index.put(SceneCullObject(
+        index.upsert(SceneCullObject(
             localId: 21, fullId: UUID(), isAvatar: false, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 90, 25), rotation: identity,
@@ -598,7 +598,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
     }
 
     func testOctreeIndexSecondaryIndexesHandleOutOfOrderAndLinkedAttachments() {
-        let index = SceneCullOctreeIndex()
+        let index = SceneStore()
 
         // Insert linked child first, then attachment root, then HUD root + child,
         // and finally the owning avatar.
@@ -622,12 +622,12 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             localId: 200, position: SIMD3<Float>(128, 134, 25)
         )
 
-        index.put(linkedChild)
-        index.put(attachRoot)
-        index.put(hudChild)
-        index.put(hudRoot)
-        index.put(avatar)
-        index.put(worldPrim)
+        index.upsert(linkedChild)
+        index.upsert(attachRoot)
+        index.upsert(hudChild)
+        index.upsert(hudRoot)
+        index.upsert(avatar)
+        index.upsert(worldPrim)
 
         XCTAssertEqual(index.avatars().map { $0.localId }, [100])
         XCTAssertEqual(
@@ -666,7 +666,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
     }
 
     func testOctreeIndexSecondaryIndexesHandleReparentingFlagTogglesRemoveAndClear() {
-        let index = SceneCullOctreeIndex()
+        let index = SceneStore()
         let av1 = makeCullObject(localId: 1, isAvatar: true)
         let av2 = makeCullObject(localId: 2, isAvatar: true)
         let attRoot = makeCullObject(
@@ -676,10 +676,10 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             localId: 11, parentId: 10, attachmentPoint: nil, isHud: false
         )
 
-        index.put(av1)
-        index.put(av2)
-        index.put(attRoot)
-        index.put(attChild)
+        index.upsert(av1)
+        index.upsert(av2)
+        index.upsert(attRoot)
+        index.upsert(attChild)
 
         XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2])
         XCTAssertEqual(
@@ -689,7 +689,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
 
         // Re-parent attachment root from avatar 1 to avatar 2.
-        index.put(makeCullObject(
+        index.upsert(makeCullObject(
             localId: 10, parentId: 2, attachmentPoint: 5, isHud: false
         ))
         XCTAssertTrue(index.bodyAttachments(of: 1).isEmpty)
@@ -699,13 +699,13 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         )
 
         // Toggle isHud true -> excludes root and its linked child.
-        index.put(makeCullObject(
+        index.upsert(makeCullObject(
             localId: 10, parentId: 2, attachmentPoint: 31, isHud: true
         ))
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
 
         // Toggle isHud back to false -> restores root and linked child.
-        index.put(makeCullObject(
+        index.upsert(makeCullObject(
             localId: 10, parentId: 2, attachmentPoint: 5, isHud: false
         ))
         XCTAssertEqual(
@@ -714,14 +714,14 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         )
 
         // Toggle isAvatar false -> true on object 10, then back to attachment.
-        index.put(makeCullObject(
+        index.upsert(makeCullObject(
             localId: 10, isAvatar: true, parentId: nil, attachmentPoint: nil,
             isHud: false
         ))
         XCTAssertEqual(index.avatars().map { $0.localId }.sorted(), [1, 2, 10])
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
 
-        index.put(makeCullObject(
+        index.upsert(makeCullObject(
             localId: 10, isAvatar: false, parentId: 2, attachmentPoint: 5,
             isHud: false
         ))
@@ -748,7 +748,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         // Clear resets both secondary indexes and increments version.
         let versionBeforeClear = index.version
         index.clear()
-        XCTAssertEqual(index.size, 0)
+        XCTAssertEqual(index.objectCount, 0)
         XCTAssertTrue(index.avatars().isEmpty)
         XCTAssertTrue(index.bodyAttachments(of: 2).isEmpty)
         XCTAssertGreaterThan(index.version, versionBeforeClear)
@@ -759,8 +759,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         let smallWorldCount = 200
         let denseWorldCount = 10_000
 
-        func buildScene(worldCount: Int) -> (SceneCullOctreeIndex, [SceneCullObject]) {
-            let index = SceneCullOctreeIndex()
+        func buildScene(worldCount: Int) -> (SceneStore, [SceneCullObject]) {
+            let index = SceneStore()
             var all: [SceneCullObject] = []
             all.reserveCapacity(avatarCount * 3 + worldCount)
             var nextId: Int64 = 1
@@ -783,9 +783,9 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                     localId: childId, parentId: rootId,
                     attachmentPoint: nil, isHud: false
                 )
-                index.put(av)
-                index.put(root)
-                index.put(child)
+                index.upsert(av)
+                index.upsert(root)
+                index.upsert(child)
                 all.append(av)
                 all.append(root)
                 all.append(child)
@@ -799,7 +799,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
                     localId: primId,
                     position: SIMD3<Float>(x, y, 25)
                 )
-                index.put(prim)
+                index.upsert(prim)
                 all.append(prim)
             }
             return (index, all)
@@ -840,7 +840,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         // does not increase Pass 1 work.
         let iterations = 20
 
-        func measurePass1(_ index: SceneCullOctreeIndex) -> (TimeInterval, Int) {
+        func measurePass1(_ index: SceneStore) -> (TimeInterval, Int) {
             let start = ProcessInfo.processInfo.systemUptime
             var totalAttachments = 0
             for _ in 0 ..< iterations {
@@ -872,9 +872,9 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
     // MARK: - Background prep worker
 
     func testBackgroundFramePrepWorkerPreparesOffThreadCandidatesAndInvalidatesCleanly() {
-        let index = SceneCullOctreeIndex()
+        let index = SceneStore()
         let identity = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 0, 1))
-        index.put(SceneCullObject(
+        index.upsert(SceneCullObject(
             localId: 1, fullId: UUID(), isAvatar: false, parentId: nil,
             attachmentPoint: nil, isHud: false,
             position: SIMD3<Float>(128, 130, 25), rotation: identity,
