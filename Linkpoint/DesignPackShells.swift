@@ -228,6 +228,7 @@ struct CrtScanlineOverlayView: View {
                     )
                 }
             }
+            .allowsHitTesting(false)
             .accessibilityIdentifier(CrtScanlineOverlayStyle.overlayIdentifier)
         }
     }
@@ -1099,6 +1100,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 mainColumn
             }
             CrtScanlineOverlayView(enabled: crtEnabled)
+                .allowsHitTesting(false)
         }
         .background(theme.scheme.background.color)
         .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
