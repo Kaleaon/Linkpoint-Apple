@@ -492,7 +492,7 @@ final class MovementDispatchLoop {
                 guard let self else { return }
                 let stepMs = self.stepMs()
                 self.tick(stepMs: stepMs)
-                try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(stepMs))
             }
         }
     }
