@@ -50,6 +50,7 @@ struct GesturesView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var gestures: [TextModeGesture] = []
     @State private var status: String?
+    @State private var statusIsError = false
 
     var body: some View {
         List {
@@ -69,6 +70,7 @@ struct GesturesView: View {
                     Spacer()
                     Button(L10n.Shell.Common.play.key) {
                         let played = commerceInventoryStore.playGesture(itemId: gesture.id)
+                        statusIsError = !played
                         status = played
                             ? "Playing gesture “\(gesture.name)”."
                             : "Could not play “\(gesture.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
@@ -79,9 +81,7 @@ struct GesturesView: View {
                 }
             }
             if let status {
-                Text(status)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
+                AccessibleStatusBanner(status, role: statusIsError ? .error : .status, font: .footnote)
             }
         }
         .linkpointFormSurface()

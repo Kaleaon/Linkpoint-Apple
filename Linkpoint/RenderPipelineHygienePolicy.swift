@@ -211,7 +211,8 @@ enum RenderPipelineHygienePolicy {
             horizon: directToScreen ? toneMappedHorizon : linearHorizon,
             zenith: directToScreen ? toneMappedZenith : linearZenith,
             sunColor: sunDiffuse,
-            sceneLightColor: lightDiffuse)
+            sceneLightColor: lightDiffuse
+        )
     }
 
     /// Horizon mask for sun/moon disc + halo/glow:
