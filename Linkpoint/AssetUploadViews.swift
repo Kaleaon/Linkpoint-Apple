@@ -61,6 +61,7 @@ struct AssetUploadView: View {
     @State private var showGlbSaver: Bool = false
     @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
+    @State private var serverUploadFee: Int?
     @State private var pendingUploadConfirmation: PendingAssetUploadConfirmation?
 
     private struct PendingAssetUploadConfirmation {
@@ -93,7 +94,8 @@ struct AssetUploadView: View {
     }
 
     private var costLabel: String {
-        kind.expectedUploadCostLinden > 0 ? "L$\(kind.expectedUploadCostLinden)" : "Free"
+        let fee = serverUploadFee ?? kind.expectedUploadCostLinden
+        return fee > 0 ? "L$\(fee)" : "Free"
     }
 
     var body: some View {
@@ -327,16 +329,18 @@ struct AssetUploadView: View {
 
     private var nameAndDescription: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L10n.Shell.Common.name.key, text: $nameText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Asset name")
-                .accessibilityIdentifier("upload_name_input")
-            TextField(L10n.Shell.Upload.description.key, text: $descriptionText)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .accessibilityLabel("Asset description")
-                .accessibilityIdentifier("upload_desc_input")
+            AccessibleLabeledTextField(
+                L10n.Shell.Common.name.key,
+                text: $nameText,
+                accessibilityIdentifier: "upload_name_input"
+            )
+            .textFieldStyle(.roundedBorder)
+            AccessibleLabeledTextField(
+                L10n.Shell.Upload.description.key,
+                text: $descriptionText,
+                accessibilityIdentifier: "upload_desc_input"
+            )
+            .textFieldStyle(.roundedBorder)
             Text(L10n.Shell.Upload.nameIsLimitedTo63.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
@@ -405,6 +409,7 @@ struct AssetUploadView: View {
         errorText = nil
         statusNotice = nil
         imagePreview = nil
+        serverUploadFee = nil
         nameText = ""
         pendingUploadConfirmation = nil
     }
@@ -416,6 +421,7 @@ struct AssetUploadView: View {
         self.errorText = nil
         self.statusNotice = nil
         self.imagePreview = nil
+        self.serverUploadFee = nil
         self.pendingUploadConfirmation = nil
         self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
         let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
@@ -517,6 +523,7 @@ struct AssetUploadView: View {
                 modify: permModify, copy: permCopy, transfer: permTransfer
             )
             let targetFolderId: UUID? = useCurrentFolder ? initialFolderId : nil
+            serverUploadFee = nil
             let clampedName = String(nameText.prefix(63))
             let clampedDescription = String(descriptionText.prefix(127))
             let quote = try await commerceInventoryStore.requestAssetUploadQuote(
@@ -529,6 +536,7 @@ struct AssetUploadView: View {
                 fileName: name,
                 rawBytes: rawBytes
             )
+            serverUploadFee = quote.uploadPrice
             let convertedFromCollada = kind == .mesh && (
                 inspection.flatMap {
                     if case let .mesh(m) = $0 { return m.isColladaSource }

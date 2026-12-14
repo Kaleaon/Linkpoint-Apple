@@ -51,11 +51,14 @@ struct AccountFileStore {
 
     /// Sanitize a path token using an explicit policy.
     /// Letters, digits, `-`, `_`, and `.` survive; anything else (including
-    /// `/` and `\`) becomes `_`.
+    /// `/` and `\`) becomes `_`. Empty or dot-only results (`.` / `..` / `...`)
+    /// fall back to `"default"` so a token can never resolve to the current or
+    /// parent directory.
     static func sanitize(_ raw: String, policy: SanitizationPolicy) -> String {
+        let cleaned: String
         switch policy {
         case .preserveUnderscoreRuns:
-            return String(raw.unicodeScalars.map {
+            cleaned = String(raw.unicodeScalars.map {
                 allowedScalars.contains($0) ? Character($0) : "_"
             })
         case .collapseUnderscoreRuns:
@@ -71,8 +74,22 @@ struct AccountFileStore {
                 }
                 out.append(ch)
             }
-            return out
+            cleaned = out
         }
+        if cleaned.trimmingCharacters(in: CharacterSet(charactersIn: ".")).isEmpty {
+            return "default"
+        }
+        return cleaned
+    }
+
+    /// True when `candidate` resolves strictly inside `baseDir` after
+    /// standardizing file URL path components (preventing `.` / `..` escapes
+    /// and sibling prefix collisions).
+    static func isContained(_ candidate: URL, within baseDir: URL) -> Bool {
+        let basePath = baseDir.standardizedFileURL.path
+        let candidatePath = candidate.standardizedFileURL.path
+        let prefix = basePath.hasSuffix("/") ? basePath : basePath + "/"
+        return candidatePath.hasPrefix(prefix) && candidatePath.count > prefix.count
     }
 
     /// Sanitize a path token using this store's configured policy.
@@ -97,11 +114,15 @@ struct AccountFileStore {
         guard let root = resolvedRootDirectory() else {
             return nil
         }
-        let account = "\(sanitize(gridKey))_\(sanitize(name))"
-        return root
+        let baseDir = root
             .appendingPathComponent("linkpoint", isDirectory: true)
             .appendingPathComponent(category, isDirectory: true)
-            .appendingPathComponent(account, isDirectory: true)
+        let account = "\(sanitize(gridKey))_\(sanitize(name))"
+        let candidate = baseDir.appendingPathComponent(account, isDirectory: true)
+        guard Self.isContained(candidate, within: baseDir) else {
+            return nil
+        }
+        return candidate
     }
 
     /// Resolve `<root>/linkpoint/<category>/<sanitizedAccount>/` for stores
@@ -110,10 +131,14 @@ struct AccountFileStore {
         guard let root = resolvedRootDirectory() else {
             return nil
         }
-        return root
+        let baseDir = root
             .appendingPathComponent("linkpoint", isDirectory: true)
             .appendingPathComponent(category, isDirectory: true)
-            .appendingPathComponent(sanitize(account), isDirectory: true)
+        let candidate = baseDir.appendingPathComponent(sanitize(account), isDirectory: true)
+        guard Self.isContained(candidate, within: baseDir) else {
+            return nil
+        }
+        return candidate
     }
 
     /// Resolve a file URL inside the account's directory.
