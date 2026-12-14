@@ -163,17 +163,6 @@ enum HeadTrackedSpatialAudioPolicy {
 
     // MARK: - Status, routing, summary (Android SpatializerStatus)
 
-    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
-    /// stored flag — OS, preference, available, system-enabled
-    /// (incl. motion authorization), head tracker, multichannel
-    /// (headphone/multichannel route). Any gate false => stereo.
-    enum StatusGate: CaseIterable, Equatable {
-        case os, preference, available, systemEnabled
-        case headTracker, multichannel
-    }
-
-    enum AnnouncementPriority: Equatable { case polite }
-
     /// Probe snapshot supplied by the iOS shell. No field is queried
     /// here: iOS exposes no Spatializer-style system toggle to read,
     /// so head-tracker presence/authorization come from
@@ -192,7 +181,7 @@ enum HeadTrackedSpatialAudioPolicy {
         /// toggle this policy may assert on its own).
         var systemSpatialEnabled = false
 
-        func gate(_ gate: StatusGate) -> Bool {
+        func gate(_ gate: Gate) -> Bool {
             switch gate {
             case .os: return osSupportsHeadTracking
             case .preference: return userPreferenceEnabled
@@ -204,11 +193,11 @@ enum HeadTrackedSpatialAudioPolicy {
             }
         }
 
-        var gates: [StatusGate: Bool] {
-            Dictionary(uniqueKeysWithValues: StatusGate.allCases.map { ($0, gate($0)) })
+        var gates: [Gate: Bool] {
+            Dictionary(uniqueKeysWithValues: Gate.allCases.map { ($0, gate($0)) })
         }
 
-        var isActive: Bool { StatusGate.allCases.allSatisfy { gate($0) } }
+        var isActive: Bool { Gate.allCases.allSatisfy { gate($0) } }
     }
 
     /// Object sounds only: voice keeps its own WebRTC spatial path
@@ -239,7 +228,7 @@ enum HeadTrackedSpatialAudioPolicy {
     /// assertive case — spatial-audio status never interrupts.
     struct Announcement: Equatable {
         var text: String
-        var priority: AnnouncementPriority = .polite
+        var priority: Priority = .polite
         var isAtomic: Bool = true
     }
 
@@ -406,9 +395,16 @@ enum HeadTrackedSpatialAudioPolicy {
 }
 
 extension HeadTrackedSpatialAudioPolicy.Status {
-    typealias Gate = HeadTrackedSpatialAudioPolicy.StatusGate
+    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
+    /// stored flag — OS, preference, available, system-enabled
+    /// (incl. motion authorization), head tracker, multichannel
+    /// (headphone/multichannel route). Any gate false => stereo.
+    enum Gate: CaseIterable, Equatable {
+        case os, preference, available, systemEnabled
+        case headTracker, multichannel
+    }
 }
 
 extension HeadTrackedSpatialAudioPolicy.Announcement {
-    typealias Priority = HeadTrackedSpatialAudioPolicy.AnnouncementPriority
+    enum Priority: Equatable { case polite }
 }

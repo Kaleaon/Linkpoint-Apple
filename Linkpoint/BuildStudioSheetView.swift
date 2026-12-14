@@ -81,13 +81,13 @@ struct BuildStudioStatusBanner: View {
             status.isError ? Color.red.opacity(0.12) : Color.accentColor.opacity(0.14),
             in: RoundedRectangle(cornerRadius: 10)
         )
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(
                     status.isError ? Color.red.opacity(0.35) : Color.accentColor.opacity(0.35),
                     lineWidth: 1
                 )
-        )
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(status.isError ? "build_status_error" : "build_status_success")
     }
