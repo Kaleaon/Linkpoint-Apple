@@ -74,6 +74,9 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
+    @ObservationIgnored var onRequestObjectPayPrice: ((UUID, UUID?) -> PaymentPayPriceOutcome)?
+    @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -82,8 +85,12 @@ final class CommerceInventoryStore {
         }
     )
 
-    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+    init(
+        shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
+        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient()
+    ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
+        self.uploadClient = uploadClient
     }
 
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
@@ -277,6 +284,10 @@ final class CommerceInventoryStore {
         capabilities = caps
     }
 
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+    }
+
     // MARK: - L$ Payments
 
     func clearPaymentState() {
@@ -307,6 +318,12 @@ final class CommerceInventoryStore {
     func requestObjectPayPrice(objectId: UUID, ownerId: UUID?) -> PaymentPayPriceOutcome {
         if let ownerId {
             objectOwnerIds[objectId] = ownerId
+        }
+        guard hasActiveSession else {
+            return .loadFailed(reason: "Not connected to Second Life.")
+        }
+        if let handler = onRequestObjectPayPrice {
+            return handler(objectId, ownerId)
         }
         return .pendingCoreVerb
     }
@@ -760,16 +777,35 @@ final class CommerceInventoryStore {
         inventoryType: String,
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
-        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        bytes: Data = Data(),
+        urlSession: URLSession? = nil
     ) async throws -> UUID {
-        _ = (name, description, assetType, inventoryType, expectedUploadCost, targetFolderId, nextOwnerMask)
         guard hasActiveSession else {
             throw AssetUploadBridgeError.noSession
         }
-        guard hasUploadCapability else {
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        throw AssetUploadBridgeError.baseVerbMissing
+        let folderId = targetFolderId ?? inventorySnapshot.rootId
+            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        let quoteRequest = NewFileAgentInventoryQuoteRequest(
+            folderId: folderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask
+        )
+        let client = urlSession.map { NewFileAgentInventoryClient(urlSession: $0) } ?? uploadClient
+        let confirm = try await client.upload(
+            capabilityUrl: capUrl,
+            request: quoteRequest,
+            bytes: bytes,
+            endpointPolicy: endpointSecurityPolicy
+        )
+        return confirm.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -854,7 +890,6 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil
     ) async throws -> UUID {
-        _ = bytes
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
         let assetType: String
         let inventoryType: String
@@ -897,7 +932,8 @@ final class CommerceInventoryStore {
             inventoryType: inventoryType,
             expectedUploadCost: expectedUploadCost,
             targetFolderId: folder,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            bytes: bytes
         )
     }
 

@@ -444,7 +444,7 @@ struct ScriptDialogQueue: Equatable {
         guard reply.fitsWireBudget else {
             return .refused("That text is too long to send (254 bytes at most).")
         }
-        return .pendingCoreVerb(reply)
+        return .sent(reply)
     }
 }
 

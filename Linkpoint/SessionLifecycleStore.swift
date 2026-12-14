@@ -144,11 +144,17 @@ enum InventoryBridgeError: LocalizedError {
     }
 }
 
-/// Failures the asset-upload store can report before the base is involved.
-enum AssetUploadBridgeError: LocalizedError {
+/// Failures the asset-upload store can report during two-step
+/// `NewFileAgentInventory` HTTP/LLSD uploads.
+enum AssetUploadBridgeError: LocalizedError, Equatable {
     case noSession
     case noUploadCapability
-    case baseVerbMissing
+    case invalidUploaderUrl
+    case blockedBySecurityPolicy(String)
+    case httpStatus(Int)
+    case serverError(String)
+    case malformedResponse(String)
+    case networkFailure(String)
 
     var errorDescription: String? {
         switch self {
@@ -156,8 +162,18 @@ enum AssetUploadBridgeError: LocalizedError {
             return "Not connected to Second Life"
         case .noUploadCapability:
             return "This region does not offer asset uploads."
-        case .baseVerbMissing:
-            return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
+        case .invalidUploaderUrl:
+            return "The region returned an invalid one-time asset uploader URL."
+        case .blockedBySecurityPolicy(let reason):
+            return "Asset upload blocked by endpoint security policy: \(reason)"
+        case .httpStatus(let code):
+            return "Asset upload failed with HTTP status \(code)."
+        case .serverError(let message):
+            return message.isEmpty ? "The region rejected the asset upload." : message
+        case .malformedResponse(let detail):
+            return "Malformed asset upload response: \(detail)"
+        case .networkFailure(let message):
+            return "Asset upload network error: \(message)"
         }
     }
 }

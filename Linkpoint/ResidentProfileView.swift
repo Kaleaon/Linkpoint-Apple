@@ -73,6 +73,12 @@ struct ResidentProfileView: View {
                             .truncationMode(.middle)
                     }
 
+                    if let bornOn = profile.bornOn, !bornOn.isEmpty {
+                        LabeledContent("Born On") {
+                            Text(bornOn)
+                        }
+                    }
+
                     if let distance = profile.distanceMeters {
                         LabeledContent("Nearby Distance") {
                             Text("\(Int(distance.rounded())) m")
@@ -88,6 +94,13 @@ struct ResidentProfileView: View {
                         }
                     } else {
                         switch profile.loadState {
+                        case .loading:
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Loading resident profile…")
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         case .pendingBaseVerb:
                             Text("Grid profile bio, born-on date, and group list will load automatically once the linkpoint-base resident profile bridge verb is linked.")
                                 .linkpointFont(.footnote)

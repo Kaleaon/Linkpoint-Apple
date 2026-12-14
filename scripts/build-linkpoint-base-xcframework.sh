@@ -197,6 +197,17 @@ if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged UDP verbs wave patch if upstream linkpoint-base has not
+# landed it yet (idempotent).
+UDP_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-udp-verbs-wave.patch"
+if [ -f "$UDP_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun respondToScriptDialogText" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged UDP verbs wave patch to $BASE"
+    git -C "$BASE" apply --check "$UDP_VERBS_PATCH"
+    git -C "$BASE" apply "$UDP_VERBS_PATCH"
+  fi
+fi
+
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
 cd "$BASE"

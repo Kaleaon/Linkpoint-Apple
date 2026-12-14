@@ -334,6 +334,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func bindSession(gridKey: String, name: String) {
         hasActiveSession = true
+        if onSetCoreMovement != nil {
+            movementWireState = .ready
+        }
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
@@ -1117,6 +1120,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook forwarding resolved movement control state to `ViewerSession.setMovement`.
+    /// Returns `true` when dispatched to an active grid session.
+    @ObservationIgnored var onSetCoreMovement: ((MovementControlState) -> Bool)?
 
     func setMovement(_ state: MovementControlState) {
         let activeAutoPilot = autoPilotStateProvider?() ?? .idle
@@ -1139,6 +1145,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
         lastDispatchedMovement = state
+        if let onSetCoreMovement {
+            movementWireState = onSetCoreMovement(state) ? .ready : .pendingBaseGapB346_1
+        }
         if !state.fromAutoPilot && state.hasInput {
             onManualMovement?(state.forward, state.strafe, state.up, state.turn)
         }
