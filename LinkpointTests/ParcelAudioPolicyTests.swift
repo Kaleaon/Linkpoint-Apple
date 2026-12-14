@@ -338,4 +338,24 @@ final class ParcelAudioPolicyTests: XCTestCase {
         XCTAssertFalse(infoPlist.contains("NSAllowsArbitraryLoads"))
         XCTAssertTrue(infoPlist.contains("<string>audio</string>"))
     }
+
+    func testParcelStreamEnabledPersistsAndGatesEffectiveVolume() {
+        let suiteName = "ParcelAudioPolicyTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertTrue(SoundAudioSettingsStore.load(defaults: defaults).parcelStreamEnabled)
+
+        var disabled = SoundAudioSettings.default
+        disabled.parcelStreamEnabled = false
+        XCTAssertEqual(disabled.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
+
+        SoundAudioSettingsStore.save(disabled, defaults: defaults)
+        let loaded = SoundAudioSettingsStore.load(defaults: defaults)
+        XCTAssertFalse(loaded.parcelStreamEnabled)
+        XCTAssertEqual(loaded.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
+    }
 }

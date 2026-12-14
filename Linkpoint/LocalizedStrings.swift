@@ -787,6 +787,7 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Crash {
+        public static let collectorNotConfiguredGuidance = L10nKey(rawValue: "shell.crash.collector_not_configured_guidance")
         public static let copyMarkdown = L10nKey(rawValue: "shell.crash.copy_markdown")
         public static let couldnTOpenGithubThe = L10nKey(rawValue: "shell.crash.couldn_t_open_github_the")
         public static let linkpointCrashedDuringYourPrevious = L10nKey(rawValue: "shell.crash.linkpoint_crashed_during_your_previous")
@@ -794,7 +795,7 @@ extension LocalizedStrings.Shell {
         public static let sendBugReport = L10nKey(rawValue: "shell.crash.send_bug_report")
         public static let upload = L10nKey(rawValue: "shell.crash.upload")
         public static let whatWereYouDoingWhen = L10nKey(rawValue: "shell.crash.what_were_you_doing_when")
-        public static let allKeys: [L10nKey] = [copyMarkdown, couldnTOpenGithubThe, linkpointCrashedDuringYourPrevious, longStackTraceWillBe, sendBugReport, upload, whatWereYouDoingWhen]
+        public static let allKeys: [L10nKey] = [collectorNotConfiguredGuidance, copyMarkdown, couldnTOpenGithubThe, linkpointCrashedDuringYourPrevious, longStackTraceWillBe, sendBugReport, upload, whatWereYouDoingWhen]
     }
 
     public enum Design {
@@ -809,14 +810,23 @@ extension LocalizedStrings.Shell {
 
     public enum Diagnostics {
         public static let automaticSending = L10nKey(rawValue: "shell.diagnostics.automatic_sending")
+        public static let clearAll = L10nKey(rawValue: "shell.diagnostics.clear_all")
+        public static let clearAllConfirmMessage = L10nKey(rawValue: "shell.diagnostics.clear_all_confirm_message")
+        public static let clearAllConfirmTitle = L10nKey(rawValue: "shell.diagnostics.clear_all_confirm_title")
+        public static let copiedMarkdownNotice = L10nKey(rawValue: "shell.diagnostics.copied_markdown_notice")
+        public static let copySummary = L10nKey(rawValue: "shell.diagnostics.copy_summary")
         public static let endpointOverrideEmptyDefault = L10nKey(rawValue: "shell.diagnostics.endpoint_override_empty_default")
+        public static let exportActions = L10nKey(rawValue: "shell.diagnostics.export_actions")
         public static let noReportsQueued = L10nKey(rawValue: "shell.diagnostics.no_reports_queued")
         public static let queuedReports = L10nKey(rawValue: "shell.diagnostics.queued_reports")
         public static let reportAProblemManually = L10nKey(rawValue: "shell.diagnostics.report_a_problem_manually")
         public static let saveLocalSnapshot = L10nKey(rawValue: "shell.diagnostics.save_local_snapshot")
         public static let sendNow = L10nKey(rawValue: "shell.diagnostics.send_now")
         public static let sentToGithub = L10nKey(rawValue: "shell.diagnostics.sent_to_github")
-        public static let allKeys: [L10nKey] = [automaticSending, endpointOverrideEmptyDefault, noReportsQueued, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub]
+        public static let sessionDiagnostics = L10nKey(rawValue: "shell.diagnostics.session_diagnostics")
+        public static let shareSummary = L10nKey(rawValue: "shell.diagnostics.share_summary")
+        public static let summaryCopied = L10nKey(rawValue: "shell.diagnostics.summary_copied")
+        public static let allKeys: [L10nKey] = [automaticSending, clearAll, clearAllConfirmMessage, clearAllConfirmTitle, copiedMarkdownNotice, copySummary, endpointOverrideEmptyDefault, exportActions, noReportsQueued, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub, sessionDiagnostics, shareSummary, summaryCopied]
     }
 
     public enum Director {
@@ -976,6 +986,27 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [addEventIcs, confirmPayFee, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
     }
 
+    public enum Help {
+        public static let aboutSection = L10nKey(rawValue: "shell.help.about_section")
+        public static let copySystemInfo = L10nKey(rawValue: "shell.help.copy_system_info")
+        public static let diagnosticsAndReportsSection = L10nKey(rawValue: "shell.help.diagnostics_and_reports_section")
+        public static let disclosureSection = L10nKey(rawValue: "shell.help.disclosure_section")
+        public static let gridLabel = L10nKey(rawValue: "shell.help.grid_label")
+        public static let notConnected = L10nKey(rawValue: "shell.help.not_connected")
+        public static let openBugReports = L10nKey(rawValue: "shell.help.open_bug_reports")
+        public static let openDiagnostics = L10nKey(rawValue: "shell.help.open_diagnostics")
+        public static let openGithubRepository = L10nKey(rawValue: "shell.help.open_github_repository")
+        public static let regionLabel = L10nKey(rawValue: "shell.help.region_label")
+        public static let rendererLabel = L10nKey(rawValue: "shell.help.renderer_label")
+        public static let reportIssueOnGithub = L10nKey(rawValue: "shell.help.report_issue_on_github")
+        public static let shareSystemInfo = L10nKey(rawValue: "shell.help.share_system_info")
+        public static let supportLinksSection = L10nKey(rawValue: "shell.help.support_links_section")
+        public static let systemInfoCopied = L10nKey(rawValue: "shell.help.system_info_copied")
+        public static let title = L10nKey(rawValue: "shell.help.title")
+        public static let versionLabel = L10nKey(rawValue: "shell.help.version_label")
+        public static let allKeys: [L10nKey] = [aboutSection, copySystemInfo, diagnosticsAndReportsSection, disclosureSection, gridLabel, notConnected, openBugReports, openDiagnostics, openGithubRepository, regionLabel, rendererLabel, reportIssueOnGithub, shareSystemInfo, supportLinksSection, systemInfoCopied, title, versionLabel]
+    }
+
     public enum Inventory {
         public static let alpha = L10nKey(rawValue: "shell.inventory.alpha")
         public static let confirmToStartTeleportingTo = L10nKey(rawValue: "shell.inventory.confirm_to_start_teleporting_to")
@@ -1083,8 +1114,9 @@ extension LocalizedStrings.Shell {
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
+        public static let verifyAndLogIn = L10nKey(rawValue: "shell.login.verify_and_log_in")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, verifyAndLogIn, viewerVersion]
     }
 
     public enum Macro {
