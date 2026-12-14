@@ -25,8 +25,10 @@ struct VoiceMixerView: View {
     var body: some View {
         NavigationStack {
             List {
+                incomingCallSection
                 selfModeratorSection
                 voiceChannelSection
+                residentCallSection
                 groupVoiceSection
                 nearbySpeakersSection
                 moderationSection
@@ -48,6 +50,52 @@ struct VoiceMixerView: View {
                 // D-VMM-6: refresh moderation eligibility fresh every time the
                 // mixer opens (availability and participants stream reactively).
                 voiceStore.refreshModerationContext()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var incomingCallSection: some View {
+        if let incoming = voiceStore.ringingIncomingCall {
+            Section("Incoming call") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "phone.arrow.down.left.fill")
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(incoming.label)
+                                .linkpointFont(.headline)
+                            Text(incoming.isGroupCall ? "Incoming group voice call" : "Incoming 1-on-1 voice call")
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+
+                    HStack(spacing: 12) {
+                        Button {
+                            voiceStore.acceptIncomingVoiceCall(callId: incoming.callId)
+                        } label: {
+                            Label("Accept", systemImage: "phone.fill")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                        .accessibilityIdentifier("voice_mixer_accept_call_button")
+
+                        Button(role: .destructive) {
+                            voiceStore.rejectIncomingVoiceCall(callId: incoming.callId)
+                        } label: {
+                            Label("Reject", systemImage: "phone.down.fill")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("voice_mixer_reject_call_button")
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("voice_mixer_ringing_card")
             }
         }
     }
@@ -168,6 +216,51 @@ struct VoiceMixerView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
+                }
+            }
+        }
+    }
+
+    private var callableResidents: [(id: UUID, name: String, subtitle: String)] {
+        var seen = Set<UUID>()
+        var result: [(id: UUID, name: String, subtitle: String)] = []
+        for friend in socialChatStore.friendsList where friend.online && seen.insert(friend.id).inserted {
+            result.append((id: friend.id, name: friend.name, subtitle: "Online friend"))
+        }
+        for resident in socialChatStore.nearbyResidents where seen.insert(resident.id).inserted {
+            let distance = resident.distanceMetres.map { "\(Int($0.rounded())) m away" } ?? "Nearby"
+            result.append((id: resident.id, name: resident.name, subtitle: distance))
+        }
+        return result
+    }
+
+    @ViewBuilder
+    private var residentCallSection: some View {
+        let residents = callableResidents
+        if !residents.isEmpty {
+            Section("1-on-1 calls") {
+                ForEach(residents, id: \.id) { resident in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(resident.name)
+                                .linkpointFont(.body)
+                                .lineLimit(1)
+                            Text(resident.subtitle)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            voiceStore.callResident(agentId: resident.id, residentName: resident.name)
+                        } label: {
+                            Label("Call", systemImage: "phone.fill")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                        .accessibilityIdentifier("voice_mixer_call_resident_\(resident.id.uuidString)")
+                        .accessibilityLabel("Call \(resident.name)")
+                    }
                 }
             }
         }
