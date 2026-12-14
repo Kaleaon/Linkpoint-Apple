@@ -252,16 +252,16 @@ final class CameraXrAndVoiceTests: XCTestCase {
         XCTAssertFalse(PlatformBridge.platformVersionString.isEmpty)
     }
 
-    func testXrRuntimeProbeFactoryAndHeadPoseConversion() {
+    func testXrRuntimeProbeFactoryAndHeadPoseConversion() throws {
         let probe = XrRuntimeProbeFactory.makeDefault()
         #if os(visionOS)
-            if case .present(let name) = probe.probe() {
+            if case .present(let name) = try probe.probe() {
                 XCTAssertFalse(name.isEmpty)
             } else {
                 XCTFail("Expected VisionOsXrRuntimeProbe to report present on visionOS")
             }
         #else
-            if case .absent = probe.probe() {} else {
+            if case .absent = try probe.probe() {} else {
                 XCTFail("expected .absent probe result")
             }
         #endif
