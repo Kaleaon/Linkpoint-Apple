@@ -1,5 +1,9 @@
-@testable import Linkpoint
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class GlobalCacheQuotaPolicyTests: XCTestCase {
     private func file(_ bucket: CacheQuotaBucket?,
