@@ -153,6 +153,10 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
     },
+    "Linkpoint/BoundedSessionCachesPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
+    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
