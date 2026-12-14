@@ -229,6 +229,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Parent-frame transform handling across SceneStore, CameraRig, and ViewerSession (cycle 541)"
     },
+    "Linkpoint/PbrMaterialUnifyPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "Filament Metal host consumes PBR unify policy; canonical material load/warmup, lit-blend routing, Low Power/thermal conserve tier, scene-phase gate (cycle 570)"
+    },
     "Linkpoint/PictureInPicturePolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "iOS AVPictureInPictureController world viewport integration"
