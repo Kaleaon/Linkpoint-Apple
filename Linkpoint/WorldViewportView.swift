@@ -16,6 +16,7 @@ import SwiftUI
 #endif
 
 #if os(iOS)
+
     // MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
 
     /// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
@@ -274,6 +275,7 @@ struct WorldViewportView: View {
     var onOpenGraphicsSettings: () -> Void = {}
     var onOpenVoiceControls: () -> Void = {}
     var onSelectToolItem: (WorldToolsMenuItem) -> Void = { _ in }
+    var onZenModeChanged: ((Bool) -> Void)?
 
     @State private var cameraPose: WorldOrbitCameraPose = .default
     @State private var cockpit = WorldCockpitState()
@@ -331,13 +333,19 @@ struct WorldViewportView: View {
             cockpit.aoEnabled = runtime.enabled
             cockpit.aoSlotShortLabel = runtime.detectedSlot.shortLabel
         }
-        .onChange(of: cockpit.zenMode) { _, zen in
-            onWorldZenModeChanged?(zen)
-        }
         .onAppear {
             cockpit.aoEnabled = clientAoAdapter.runtime.enabled
             cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
             onWorldZenModeChanged?(cockpit.zenMode)
+            onZenModeChanged?(cockpit.zenMode)
+        }
+        .onDisappear {
+            onWorldZenModeChanged?(false)
+            onZenModeChanged?(false)
+        }
+        .onChange(of: cockpit.zenMode) { _, isZen in
+            onWorldZenModeChanged?(isZen)
+            onZenModeChanged?(isZen)
         }
     }
 
@@ -436,6 +444,7 @@ struct WorldViewportView: View {
                 Button("Dismiss") { renderingSettingsStore.dismissRenderFallbackNotice() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityIdentifier("render_fallback_dismiss_button")
                 Button("Open Graphics Settings") {
                     renderingSettingsStore.dismissRenderFallbackNotice()
@@ -443,6 +452,7 @@ struct WorldViewportView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .linkpointTouchTarget()
                 .accessibilityIdentifier("render_fallback_settings_button")
             }
         }

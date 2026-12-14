@@ -1237,11 +1237,11 @@ extension EnvironmentValues {
                     joystickHorizontalMode: horizontalMode
                 )
             }
-            .background(
+            .background {
                 WorldHardwareKeyCaptureView(controller: inputController, captureOnly: false)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
-            )
+            }
             .onAppear {
                 horizontalMode = MovementPreferences.horizontalMode()
             }
@@ -1278,10 +1278,12 @@ extension EnvironmentValues {
         var shell: AppContentShellInputs
         var initialTab: DesignPackTab = .chat
         private var externalSelectedTab: Binding<DesignPackTab>?
+        private var externalIsZenMode: Binding<Bool>?
         private var worldContent: (() -> AnyView)?
 
         @State private var internalSelectedTab: DesignPackTab
         @State private var visitedTabs: Set<DesignPackTab>
+        @State private var internalIsZenMode = false
         @State private var showingMessagesSheet = false
         @State private var showingGridSearch = false
         @State private var showingOutfits = false
@@ -1297,6 +1299,7 @@ extension EnvironmentValues {
             shell: AppContentShellInputs,
             initialTab: DesignPackTab = .chat,
             selectedTab: Binding<DesignPackTab>? = nil,
+            isZenMode: Binding<Bool>? = nil,
             worldContent: (() -> AnyView)? = nil
         ) {
             self.layout = layout
@@ -1305,6 +1308,7 @@ extension EnvironmentValues {
             self.shell = shell
             self.initialTab = initialTab
             self.externalSelectedTab = selectedTab
+            self.externalIsZenMode = isZenMode
             self.worldContent = worldContent
             let startTab = selectedTab?.wrappedValue ?? initialTab
             _internalSelectedTab = State(initialValue: startTab)
@@ -1313,6 +1317,14 @@ extension EnvironmentValues {
 
         private var activeTab: DesignPackTab {
             externalSelectedTab?.wrappedValue ?? internalSelectedTab
+        }
+
+        private var isZenMode: Bool {
+            externalIsZenMode?.wrappedValue ?? internalIsZenMode
+        }
+
+        private var effectiveZenMode: Bool {
+            isZenMode || isWorldZenMode
         }
 
         private func selectTab(_ tab: DesignPackTab) {
@@ -1328,10 +1340,10 @@ extension EnvironmentValues {
             GeometryReader { proxy in
                 let wide = AppContentDispatcher.isWide(width: proxy.size.width)
                 let canDockSplitCockpit = proxy.size.width >= AdaptiveSplitCockpitGeometry.wideLayoutMinWidth
-                    && !isWorldZenMode
+                    && !effectiveZenMode
                 let isSplitCockpitDocked = canDockSplitCockpit && splitCockpitEnabled
                 let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
-                    isZen: isWorldZenMode,
+                    isZen: effectiveZenMode,
                     availableWidth: Double(proxy.size.width),
                     cockpitEnabled: splitCockpitEnabled
                 )
@@ -1367,7 +1379,7 @@ extension EnvironmentValues {
                                             splitCockpitEnabled = false
                                         }
                                     )
-                                    .frame(width: min(max(proxy.size.width * 0.36, 320), 440))
+                                    .frame(width: AdaptiveSplitCockpitGeometry.paneWidth(for: proxy.size.width))
                                     .frame(maxHeight: .infinity)
                                 }
                             }
@@ -1509,8 +1521,12 @@ extension EnvironmentValues {
                     if let worldContent {
                         worldContent()
                     } else {
-                        WorldViewportView()
-                            .id(renderingSettingsStore.renderBackend)
+                        WorldViewportView(
+                            onZenModeChanged: { isZen in
+                                internalIsZenMode = isZen
+                            }
+                        )
+                        .id(renderingSettingsStore.renderBackend)
                     }
                 }
                 if visitedTabs.contains(.more) {
