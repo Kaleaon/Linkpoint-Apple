@@ -80,7 +80,7 @@ struct SavedAccountsSheet: View {
                     List(lifecycleStore.savedProfiles, id: \.label) { profile in
                         SavedAccountRow(
                             profile: profile,
-                            gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
+                            gridLabel: SessionBridge.displayLabel(forProfile: profile),
                             isActive: isActive(profile),
                             onSwitch: {
                                 dismiss()
@@ -128,16 +128,22 @@ struct SavedAccountsSheet: View {
 /// floor. Switch is disabled on the active row — switching to
 /// the account already signed in is a no-op.
 private struct SavedAccountRow: View {
+    @Environment(\.locale) private var locale
+
     let profile: LoginProfile
     let gridLabel: String
     let isActive: Bool
     let onSwitch: () -> Void
     let onRemove: () -> Void
 
+    private var accountEntity: String {
+        "\(profile.name) · \(gridLabel)"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(profile.name) · \(gridLabel)")
+                Text(accountEntity)
                     .linkpointFont(.body)
                 if isActive {
                     Text(L10n.Shell.Common.active.key)
@@ -150,10 +156,20 @@ private struct SavedAccountRow: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(isActive)
+                .linkpointEntityActionLabel(
+                    action: L10n.Shell.Common.switch.localized(in: locale),
+                    entity: accountEntity,
+                    fallbackEntity: "account"
+                )
                 .accessibilityIdentifier("saved_account_switch_\(profile.gridKey)_\(profile.name)")
             Button(L10n.Shell.Common.remove.key, role: .destructive, action: onRemove)
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .linkpointEntityActionLabel(
+                    action: L10n.Shell.Common.remove.localized(in: locale),
+                    entity: accountEntity,
+                    fallbackEntity: "account"
+                )
                 .accessibilityIdentifier("saved_account_remove_\(profile.gridKey)_\(profile.name)")
         }
         .frame(minHeight: 44)

@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalizedContextPolicyTests: XCTestCase {
@@ -28,7 +28,8 @@ final class LocalizedContextPolicyTests: XCTestCase {
         let blank = LocalizedContextPolicy.normalizeStoredTags(" , ,")
         XCTAssertEqual(blank.selection, .followSystem)
         let mixed = LocalizedContextPolicy.normalizeStoredTags(
-            "fr, FR-ca, garbage!, fr")
+            "fr, FR-ca, garbage!, fr"
+        )
         XCTAssertEqual(mixed.selection, .explicit(tags: ["fr", "fr-CA"]))
         XCTAssertEqual(mixed.invalid, ["garbage!"])
     }
@@ -50,18 +51,21 @@ final class LocalizedContextPolicyTests: XCTestCase {
     func testResolvePrecedence() {
         let stored = LocalizedContextPolicy.resolve(
             selection: .explicit(tags: ["ja"]),
-            systemPreferred: ["fr-FR"])
+            systemPreferred: ["fr-FR"]
+        )
         XCTAssertEqual(stored.tag, "ja")
         XCTAssertEqual(stored.source, .storedSelection)
         let system = LocalizedContextPolicy.resolve(
             selection: .followSystem,
-            systemPreferred: ["it-IT", "ko-KR"])
+            systemPreferred: ["it-IT", "ko-KR"]
+        )
         XCTAssertEqual(system.tag, "ko")
         XCTAssertEqual(system.source, .systemPreferred)
         XCTAssertTrue(system.matchedByLanguageOnly)
         let fallback = LocalizedContextPolicy.resolve(
             selection: .explicit(tags: ["zh-Hant"]),
-            systemPreferred: ["it"])
+            systemPreferred: ["it"]
+        )
         XCTAssertEqual(fallback.tag, "en")
         XCTAssertEqual(fallback.source, .developmentFallback)
     }
@@ -69,7 +73,8 @@ final class LocalizedContextPolicyTests: XCTestCase {
     func testRightToLeft() {
         let ar = LocalizedContextPolicy.resolve(
             selection: .explicit(tags: ["ar-EG"]),
-            systemPreferred: [])
+            systemPreferred: []
+        )
         XCTAssertEqual(ar.tag, "ar")
         XCTAssertTrue(ar.isRightToLeft)
         XCTAssertFalse(LocalizedContextPolicy.isRightToLeft(tag: "en"))
@@ -77,17 +82,22 @@ final class LocalizedContextPolicyTests: XCTestCase {
 
     func testRefreshOwedOnlyOnChange() {
         let en = LocalizedContextPolicy.resolve(
-            selection: .followSystem, systemPreferred: ["en-US"])
+            selection: .followSystem, systemPreferred: ["en-US"]
+        )
         let enAgain = LocalizedContextPolicy.resolve(
             selection: .explicit(tags: ["en"]),
-            systemPreferred: ["fr"])
+            systemPreferred: ["fr"]
+        )
         let fr = LocalizedContextPolicy.resolve(
             selection: .explicit(tags: ["fr"]),
-            systemPreferred: ["en"])
+            systemPreferred: ["en"]
+        )
         XCTAssertFalse(LocalizedContextPolicy.refreshOwed(
-            previous: en, next: enAgain))
+            previous: en, next: enAgain
+        ))
         XCTAssertTrue(LocalizedContextPolicy.refreshOwed(
-            previous: en, next: fr))
+            previous: en, next: fr
+        ))
     }
 
     func testRefreshPlanSceneGating() {
@@ -96,7 +106,8 @@ final class LocalizedContextPolicyTests: XCTestCase {
         XCTAssertTrue(active.allSatisfy { !$0.deferredUntilSceneActive })
         XCTAssertTrue(active.allSatisfy { $0.continueOnFailure })
         let background = LocalizedContextPolicy.refreshPlan(
-            sceneIsActive: false)
+            sceneIsActive: false
+        )
         let deferred = background.filter { $0.deferredUntilSceneActive }
             .map { $0.surface }
         XCTAssertEqual(deferred, [.liveActivities, .appShortcuts])
@@ -119,38 +130,49 @@ final class LocalizedContextPolicyTests: XCTestCase {
     func testPlaceholderSignatures() {
         XCTAssertEqual(
             LocalizedContextPolicy.placeholderSignature(
-                "Recent Teleport History (%1$d)"),
-            ["1:d"])
+                "Recent Teleport History (%1$d)"
+            ),
+            ["1:d"]
+        )
         XCTAssertEqual(
             LocalizedContextPolicy.placeholderSignature(
-                "%2$s exported %1$d entries %%"),
-            ["1:d", "2:s"])
+                "%2$s exported %1$d entries %%"
+            ),
+            ["1:d", "2:s"]
+        )
         XCTAssertTrue(LocalizedContextPolicy.translationMatchesSource(
             source: "Exported logs to %1$s",
-            translation: "Journaux exportés vers %1$@"))
+            translation: "Journaux exportés vers %1$@"
+        ))
         XCTAssertFalse(LocalizedContextPolicy.translationMatchesSource(
-            source: "Entries: %1$d", translation: "Entrées"))
+            source: "Entries: %1$d", translation: "Entrées"
+        ))
         XCTAssertFalse(LocalizedContextPolicy.translationMatchesSource(
-            source: "Entries: %1$d", translation: "Entrées : %1$s"))
+            source: "Entries: %1$d", translation: "Entrées : %1$s"
+        ))
     }
 
     func testPluralValidation() {
         XCTAssertTrue(LocalizedContextPolicy.pluralIsValid(
             source: "%1$d entries",
-            forms: ["one": "%1$d entry", "other": "%1$d entries"]))
+            forms: ["one": "%1$d entry", "other": "%1$d entries"]
+        ))
         XCTAssertFalse(LocalizedContextPolicy.pluralIsValid(
             source: "%1$d entries",
-            forms: ["other": "%1$d entries"]))
+            forms: ["other": "%1$d entries"]
+        ))
         XCTAssertFalse(LocalizedContextPolicy.pluralIsValid(
             source: "%1$d entries",
-            forms: ["one": "one entry", "other": "%1$d entries"]))
+            forms: ["one": "one entry", "other": "%1$d entries"]
+        ))
     }
 
     func testStringKeyCatalogues() {
         XCTAssertEqual(LocalizedContextPolicy.shellStringKeys.count, 17)
         XCTAssertEqual(LocalizedContextPolicy.socialStringKeys.count, 5)
         XCTAssertEqual(
-            Set(LocalizedContextPolicy.shellStringKeys).count, 17)
+            Set(LocalizedContextPolicy.shellStringKeys).count, 17
+        )
         XCTAssertTrue(LocalizedContextPolicy.shellStringKeys
             .allSatisfy { $0.contains(".") })
     }

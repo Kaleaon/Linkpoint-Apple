@@ -136,9 +136,9 @@ final class RenderBackendSelectorTests: XCTestCase {
         )
     }
 
-    private func cullIndex(_ objects: [SceneCullObject]) -> SceneCullOctreeIndex {
-        let index = SceneCullOctreeIndex()
-        for o in objects { index.put(o) }
+    private func cullIndex(_ objects: [SceneCullObject]) -> SceneStore {
+        let index = SceneStore()
+        index.upsertBatch(objects)
         return index
     }
 
