@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class GlobalCacheQuotaPolicyTests: XCTestCase {
     private func file(_ bucket: CacheQuotaBucket?,
@@ -40,8 +44,10 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(
             GlobalCacheQuotaPolicy.orderedInactiveGrids(
-                grids, activeGridKey: "active").map { $0.name },
-            ["old", "a", "b"])
+                grids, activeGridKey: "active"
+            ).map { $0.name },
+            ["old", "a", "b"]
+        )
     }
 
     func testInactiveFileOrderingExtrasLast() {
@@ -55,7 +61,8 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         XCTAssertEqual(
             GlobalCacheQuotaPolicy.orderedInactiveFiles(files)
                 .map { $0.path },
-            ["dl-old", "dl-new", "snd", "tex", "extra"])
+            ["dl-old", "dl-new", "snd", "tex", "extra"]
+        )
     }
 
     func testStaleAndOldestSelection() {
@@ -64,20 +71,25 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
                      file(.downloads, "c", 30, 100)]
         XCTAssertEqual(
             GlobalCacheQuotaPolicy.staleFiles(files, cutoffMs: 20)
-                .map { $0.path }, ["a"])
+                .map { $0.path }, ["a"]
+        )
         XCTAssertTrue(GlobalCacheQuotaPolicy
             .staleFiles(files, cutoffMs: 0).isEmpty)
         let ordered = GlobalCacheQuotaPolicy
             .orderedInactiveFiles(files)
         XCTAssertEqual(
             GlobalCacheQuotaPolicy.oldestSelection(
-                ordered, bytesToFree: 150).map { $0.path },
-            ["a", "b"])
+                ordered, bytesToFree: 150
+            ).map { $0.path },
+            ["a", "b"]
+        )
         XCTAssertTrue(GlobalCacheQuotaPolicy.oldestSelection(
-            ordered, bytesToFree: 0).isEmpty)
+            ordered, bytesToFree: 0
+        ).isEmpty)
         XCTAssertTrue(GlobalCacheQuotaPolicy
             .invalidatesInactiveSummary(
-                CachePurgeResult(filesRemoved: 1, bytesFreed: 5)))
+                CachePurgeResult(filesRemoved: 1, bytesFreed: 5)
+            ))
         XCTAssertFalse(GlobalCacheQuotaPolicy
             .invalidatesInactiveSummary(CachePurgeResult()))
     }
@@ -85,24 +97,28 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
     func testDownloadsSplitThirdsAndFloor() {
         let mib: Int64 = 1024 * 1024
         let split = GlobalCacheQuotaPolicy.downloadsSplit(
-            totalDownloadsBytes: 90 * mib, downloadsEnabled: true)
+            totalDownloadsBytes: 90 * mib, downloadsEnabled: true
+        )
         XCTAssertEqual(split.managedBytes, 30 * mib)
         XCTAssertEqual(split.httpBytes, 30 * mib)
         XCTAssertEqual(split.coilBytes, 30 * mib)
         XCTAssertEqual(split.managedBytes + split.httpBytes
-                       + split.coilBytes, 90 * mib)
+            + split.coilBytes, 90 * mib)
         // Remainder lands in managed: 100 = 34 + 33 + 33.
         let odd = GlobalCacheQuotaPolicy.downloadsSplit(
-            totalDownloadsBytes: 100 * mib, downloadsEnabled: true)
+            totalDownloadsBytes: 100 * mib, downloadsEnabled: true
+        )
         XCTAssertEqual(odd.managedBytes, 34_952_534)
         XCTAssertEqual(odd.httpBytes, 34_952_533)
         // Share under 1 MiB floor -> external 0.
         let small = GlobalCacheQuotaPolicy.downloadsSplit(
-            totalDownloadsBytes: 2 * mib, downloadsEnabled: true)
+            totalDownloadsBytes: 2 * mib, downloadsEnabled: true
+        )
         XCTAssertEqual(small.httpBytes, 0)
         XCTAssertEqual(small.coilBytes, 0)
         let off = GlobalCacheQuotaPolicy.downloadsSplit(
-            totalDownloadsBytes: 90 * mib, downloadsEnabled: false)
+            totalDownloadsBytes: 90 * mib, downloadsEnabled: false
+        )
         XCTAssertEqual(off.httpBytes, 0)
         XCTAssertEqual(off.managedBytes, 30 * mib)
     }
@@ -112,7 +128,8 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
             bytesToFree: 1000, inactiveGridBytes: 400,
             externalBytes: [.downloads: 300, .streaming: 300,
                             .textures: 999],
-            managedBytes: 500)
+            managedBytes: 500
+        )
         XCTAssertEqual(plan.tier1InactiveBytes, 400)
         XCTAssertEqual(plan.tier2External.count, 2)
         XCTAssertEqual(plan.tier2External[0].bucket, .downloads)
@@ -128,7 +145,8 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         // Shortfall is honest, never over-planned.
         let short = GlobalCacheQuotaPolicy.tieredPlan(
             bytesToFree: 1000, inactiveGridBytes: 10,
-            externalBytes: [:], managedBytes: 20)
+            externalBytes: [:], managedBytes: 20
+        )
         XCTAssertEqual(short.totalPlanned, 30)
     }
 
@@ -136,7 +154,8 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         let over = GlobalCacheQuotaPolicy.sweepPlan(
             allGridsBytesUsed: 950, totalLimitBytes: 1000,
             highWaterRatio: 0.9, lowWaterRatio: 0.75,
-            forceSweep: false, sceneActive: true)
+            forceSweep: false, sceneActive: true
+        )
         XCTAssertEqual(over.highWaterBytes, 900)
         XCTAssertEqual(over.lowWaterBytes, 750)
         XCTAssertEqual(over.reclaimBytes, 200)
@@ -144,12 +163,14 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         let under = GlobalCacheQuotaPolicy.sweepPlan(
             allGridsBytesUsed: 800, totalLimitBytes: 1000,
             highWaterRatio: 0.9, lowWaterRatio: 0.75,
-            forceSweep: false, sceneActive: true)
+            forceSweep: false, sceneActive: true
+        )
         XCTAssertEqual(under.reclaimBytes, 0)
         let forced = GlobalCacheQuotaPolicy.sweepPlan(
             allGridsBytesUsed: 800, totalLimitBytes: 1000,
             highWaterRatio: 0.9, lowWaterRatio: 0.75,
-            forceSweep: true, sceneActive: false)
+            forceSweep: true, sceneActive: false
+        )
         XCTAssertEqual(forced.reclaimBytes, 50)
         XCTAssertFalse(forced.runNow)
         XCTAssertTrue(forced.deferToBackgroundTask)
@@ -157,7 +178,8 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         let enforce = GlobalCacheQuotaPolicy.sweepPlan(
             allGridsBytesUsed: 1200, totalLimitBytes: 1000,
             highWaterRatio: 1, lowWaterRatio: 1,
-            forceSweep: true, sceneActive: true)
+            forceSweep: true, sceneActive: true
+        )
         XCTAssertEqual(enforce.reclaimBytes, 200)
     }
 
@@ -166,35 +188,43 @@ final class GlobalCacheQuotaPolicyTests: XCTestCase {
         // headroom = min(600/6,128) MiB = 100 MiB.
         XCTAssertEqual(GlobalCacheQuotaPolicy.lowDiskBytesNeeded(
             minFreeDiskBytes: 600 * mib,
-            liveFreeDiskBytes: 500 * mib), 200 * mib)
+            liveFreeDiskBytes: 500 * mib
+        ), 200 * mib)
         // headroom capped at 128 MiB.
         XCTAssertEqual(GlobalCacheQuotaPolicy.lowDiskBytesNeeded(
             minFreeDiskBytes: 6000 * mib,
-            liveFreeDiskBytes: 5900 * mib), 228 * mib)
+            liveFreeDiskBytes: 5900 * mib
+        ), 228 * mib)
         XCTAssertEqual(GlobalCacheQuotaPolicy.lowDiskBytesNeeded(
             minFreeDiskBytes: 600 * mib,
-            liveFreeDiskBytes: 700 * mib), 0)
+            liveFreeDiskBytes: 700 * mib
+        ), 0)
     }
 
     func testStreamingPlanAndKeyOrder() {
         XCTAssertEqual(GlobalCacheQuotaPolicy.streamingPlan(
             bytesToFree: 10, cacheActive: true,
-            mediaSessionActive: true).mode, .keyEviction)
+            mediaSessionActive: true
+        ).mode, .keyEviction)
         XCTAssertEqual(GlobalCacheQuotaPolicy.streamingPlan(
             bytesToFree: 10, cacheActive: false,
-            mediaSessionActive: true).mode, .deferredMediaActive)
+            mediaSessionActive: true
+        ).mode, .deferredMediaActive)
         XCTAssertEqual(GlobalCacheQuotaPolicy.streamingPlan(
             bytesToFree: 10, cacheActive: false,
-            mediaSessionActive: false).mode, .directoryTrim)
+            mediaSessionActive: false
+        ).mode, .directoryTrim)
         XCTAssertEqual(GlobalCacheQuotaPolicy.streamingPlan(
             bytesToFree: 0, cacheActive: true,
-            mediaSessionActive: false).mode, .none)
+            mediaSessionActive: false
+        ).mode, .none)
         XCTAssertEqual(
             GlobalCacheQuotaPolicy.orderedStreamingKeys([
                 (key: "new", oldestTouchMs: 90, spanCount: 1),
                 (key: "empty", oldestTouchMs: nil, spanCount: 0),
                 (key: "old", oldestTouchMs: 5, spanCount: 3),
-            ]), ["old", "new", "empty"])
+            ]), ["old", "new", "empty"]
+        )
     }
 
     func testWriteSweepTriggerCarriesOvershoot() {
