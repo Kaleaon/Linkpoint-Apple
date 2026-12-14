@@ -248,6 +248,10 @@ jobs:
         working-directory: Linkpoint-Apple
         run: python3 scripts/check-pbxproj-manifest.py
 
+      - name: Verify SwiftUI theme and typography guardrail
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-theme-typography.py
+
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
         run: |
