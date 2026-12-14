@@ -376,6 +376,7 @@ enum QuickPrefsMath {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .tint(socialChatStore.presenceConfig.status == status ? .accentColor : nil)
                         .accessibilityAddTraits(socialChatStore.presenceConfig.status == status ? .isSelected : [])
                         .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
@@ -402,6 +403,7 @@ enum QuickPrefsMath {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .linkpointTouchTarget()
                         .tint(movementStyle == style ? .accentColor : nil)
                         .accessibilityAddTraits(movementStyle == style ? .isSelected : [])
                         .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
@@ -417,6 +419,7 @@ enum QuickPrefsMath {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(joystickAxis == mode ? .accentColor : nil)
                             .accessibilityAddTraits(joystickAxis == mode ? .isSelected : [])
                             .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
@@ -466,6 +469,7 @@ enum QuickPrefsMath {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .disabled(!QuickPrefsMath.isHoverResetEnabled(hoverDraft))
                     .accessibilityIdentifier("quick_prefs_hover_reset")
                     .accessibilityHint("Resets avatar hover height to 0.00 metres")
@@ -488,6 +492,7 @@ enum QuickPrefsMath {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityIdentifier("quick_prefs_cam_reset")
                 }
                 // Chips scroll horizontally (Android: 6 pt spacing).
@@ -502,6 +507,7 @@ enum QuickPrefsMath {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(renderingSettingsStore.quickPrefsCameraPreset == preset ? .accentColor : nil)
                             .accessibilityAddTraits(renderingSettingsStore.quickPrefsCameraPreset == preset ? .isSelected : [])
                             .accessibilityIdentifier(preset.testTag)
@@ -531,6 +537,7 @@ enum QuickPrefsMath {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .tint(renderingSettingsStore.quickPrefsSkyPreset == preset ? .accentColor : nil)
                             .accessibilityAddTraits(renderingSettingsStore.quickPrefsSkyPreset == preset ? .isSelected : [])
                             .accessibilityIdentifier(preset.testTag)

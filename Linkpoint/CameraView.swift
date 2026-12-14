@@ -189,6 +189,7 @@ struct CameraView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
                         }
                         .accessibilityIdentifier("camera_inline_error")
