@@ -87,6 +87,7 @@ final class CommerceInventoryStore {
     var supportsGiveInventoryItem: Bool {
         onGiveInventoryItem != nil
     }
+
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false
