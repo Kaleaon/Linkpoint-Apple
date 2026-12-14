@@ -1,10 +1,67 @@
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
+
+private final class CachingHttpTestURLProtocol: URLProtocol {
+    struct StubResponse {
+        let statusCode: Int
+        let headers: [String: String]
+        let body: Data
+    }
+
+    private static let lock = NSLock()
+    private static var handlers: [String: (URLRequest) -> StubResponse] = [:]
+
+    static func register(url: URL, handler: @escaping (URLRequest) -> StubResponse) {
+        lock.lock()
+        handlers[url.absoluteString] = handler
+        lock.unlock()
+    }
+
+    static func unregister(url: URL) {
+        lock.lock()
+        handlers.removeValue(forKey: url.absoluteString)
+        lock.unlock()
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.lock.lock()
+        let handler = Self.handlers[url.absoluteString]
+        Self.lock.unlock()
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let stub = handler(request)
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: stub.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: stub.headers
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !stub.body.isEmpty {
+            client?.urlProtocol(self, didLoad: stub.body)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
 
 final class CacheUpdatesAndPaymentsTests: XCTestCase {
     // MARK: - Streaming Cache, CachingHttp & Budget Slider (Mirror Cycle 75)
@@ -241,6 +298,43 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         let smallElapsed = measureFullTrim(fileCount: 200, subdir: "small")
         let largeElapsed = measureFullTrim(fileCount: 600, subdir: "large")
         XCTAssertLessThan(largeElapsed, max(smallElapsed * 10.0, 5.0))
+    }
+
+    func testCacheDirectoryRejectsDotOnlyAccountKeysAndEnforcesContainment() throws {
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: ".."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "!!!", name: ".."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: "."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: "..."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: ""), "anonymous")
+
+        // Valid account keys with dots retain their existing directory names.
+        XCTAssertEqual(
+            CacheDirectory.accountKey(gridKey: "grid.osgrid.org", name: "first.last"),
+            "grid.osgrid.org_first.last"
+        )
+        XCTAssertEqual(
+            CacheDirectory.accountKey(gridKey: "agni", name: "First Last"),
+            "agni_first_last"
+        )
+
+        let caches = try XCTUnwrap(
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        )
+        let basePrefix = caches
+            .appendingPathComponent("LinkpointCache", isDirectory: true)
+            .standardizedFileURL.path + "/"
+
+        for hostile in ["..", ".", "...", "", "../escape", "a/b"] {
+            let root = CacheDirectory.rootURL(accountKey: hostile)
+            XCTAssertTrue(
+                root.standardizedFileURL.path.hasPrefix(basePrefix),
+                "Expected \(root.standardizedFileURL.path) to stay strictly inside \(basePrefix)"
+            )
+            XCTAssertNotEqual(root.lastPathComponent, "..")
+            XCTAssertNotEqual(root.lastPathComponent, ".")
+        }
+        XCTAssertEqual(CacheDirectory.rootURL(accountKey: "..").lastPathComponent, "anonymous")
+        XCTAssertEqual(CacheDirectory.rootURL(accountKey: ".").lastPathComponent, "anonymous")
     }
 
     // MARK: - App Store Update Check (Mirror Cycle 76)
@@ -913,5 +1007,319 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertGreaterThan(legacyLockAcquisitions, 0)
         XCTAssertGreaterThanOrEqual(idleCpuElapsed, 0)
         XCTAssertGreaterThanOrEqual(legacyCpuElapsed, 0)
+    }
+
+    func testCachingHttpCachesPlainGetAndBypassesAuthorizationPostAndNon2xx() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-caching-http-e2e-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CachingHttpTestURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let cache = DiskByteCache(directory: tempDir, maxBytes: 1024 * 1024)
+        let client = CachingHttp(session: session, diskCache: cache, endpointPolicy: .publicOnly)
+
+        let assetUrl = URL(string: "https://asset-cdn.example/asset/\(UUID().uuidString)")!
+        let authUrl = URL(string: "https://asset-cdn.example/private/\(UUID().uuidString)")!
+        let missingUrl = URL(string: "https://asset-cdn.example/missing/\(UUID().uuidString)")!
+        defer {
+            CachingHttpTestURLProtocol.unregister(url: assetUrl)
+            CachingHttpTestURLProtocol.unregister(url: authUrl)
+            CachingHttpTestURLProtocol.unregister(url: missingUrl)
+        }
+
+        let lock = NSLock()
+        var assetFetches = 0
+        var authFetches = 0
+        var missingFetches = 0
+
+        CachingHttpTestURLProtocol.register(url: assetUrl) { _ in
+            lock.lock()
+            assetFetches += 1
+            lock.unlock()
+            return CachingHttpTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                body: Data("cached-payload".utf8)
+            )
+        }
+        CachingHttpTestURLProtocol.register(url: authUrl) { _ in
+            lock.lock()
+            authFetches += 1
+            lock.unlock()
+            return CachingHttpTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                body: Data("secret-payload".utf8)
+            )
+        }
+        CachingHttpTestURLProtocol.register(url: missingUrl) { _ in
+            lock.lock()
+            missingFetches += 1
+            lock.unlock()
+            return CachingHttpTestURLProtocol.StubResponse(
+                statusCode: 404,
+                headers: [:],
+                body: Data("not-found".utf8)
+            )
+        }
+
+        // Plain GET populates cache and serves second request from disk.
+        let firstGet = try await client.get(url: assetUrl)
+        let secondGet = try await client.get(url: assetUrl)
+        XCTAssertEqual(firstGet.statusCode, 200)
+        XCTAssertEqual(secondGet.statusCode, 200)
+        XCTAssertEqual(secondGet.body, Data("cached-payload".utf8))
+        XCTAssertEqual(assetFetches, 1)
+
+        // Authorization header bypasses cache completely (never read or written).
+        _ = try await client.get(url: authUrl, headers: ["Authorization": "Bearer token"])
+        _ = try await client.get(url: authUrl, headers: ["Authorization": "Bearer token"])
+        XCTAssertEqual(authFetches, 2)
+        XCTAssertFalse(cache.contains(key: CachingHttp.keyPrefix + authUrl.absoluteString))
+
+        // POST always bypasses cache.
+        _ = try await client.post(url: assetUrl, body: Data("req".utf8), contentType: "text/plain")
+        XCTAssertEqual(assetFetches, 2)
+
+        // Non-2xx responses are never stored in disk cache.
+        let miss = try await client.get(url: missingUrl)
+        XCTAssertEqual(miss.statusCode, 404)
+        XCTAssertEqual(missingFetches, 1)
+        XCTAssertFalse(cache.contains(key: CachingHttp.keyPrefix + missingUrl.absoluteString))
+    }
+
+    // MARK: - CachingHttp Redirect Delegate & SSRF Hardening
+
+    func testCachingHttpRedirectDelegateEnforcesPolicyHeadersRewriteAndBounds() {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+
+        func evaluateRedirect(
+            delegate: CachingHttpRedirectDelegate,
+            task: URLSessionTask,
+            status: Int,
+            currentUrl: URL,
+            location: String,
+            newRequest: URLRequest
+        ) -> URLRequest? {
+            let response = HTTPURLResponse(
+                url: currentUrl,
+                statusCode: status,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": location]
+            )!
+            var decided: URLRequest?
+            delegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: newRequest
+            ) { next in
+                decided = next
+            }
+            return decided
+        }
+
+        let publicDelegate = CachingHttp.makeRedirectDelegate(endpointPolicy: .publicOnly)
+        let startUrl = URL(string: "https://a.example.com/start")!
+
+        // 1. Redirect hops to loopback / non-canonical IPv4 literals are blocked under .publicOnly.
+        for target in [
+            "https://127.0.0.1/secret",
+            "https://localhost./secret",
+            "https://sub.localhost/secret",
+            "https://127.1/secret",
+            "https://2130706433/secret",
+            "https://0x7f000001/secret",
+            "https://0177.0.0.1/secret",
+        ] {
+            let task = session.dataTask(with: URLRequest(url: startUrl))
+            let proposed = URLRequest(url: URL(string: target)!)
+            let next = evaluateRedirect(
+                delegate: publicDelegate,
+                task: task,
+                status: 302,
+                currentUrl: startUrl,
+                location: target,
+                newRequest: proposed
+            )
+            XCTAssertNil(next, "Expected redirect to \(target) to be blocked")
+            publicDelegate.urlSession(session, task: task, didCompleteWithError: nil)
+        }
+
+        // 2. HTTPS-to-HTTP downgrade is blocked.
+        let downgradeTask = session.dataTask(with: URLRequest(url: startUrl))
+        let downgradeUrl = URL(string: "http://a.example.com/next")!
+        XCTAssertNil(
+            evaluateRedirect(
+                delegate: publicDelegate,
+                task: downgradeTask,
+                status: 302,
+                currentUrl: startUrl,
+                location: downgradeUrl.absoluteString,
+                newRequest: URLRequest(url: downgradeUrl)
+            )
+        )
+        publicDelegate.urlSession(session, task: downgradeTask, didCompleteWithError: nil)
+
+        // 3. Cross-host redirect strips Authorization and Cookie while preserving other headers.
+        let crossTask = session.dataTask(with: URLRequest(url: startUrl))
+        var crossProposed = URLRequest(url: URL(string: "https://b.example.com/next")!)
+        crossProposed.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
+        crossProposed.setValue("sid=abc123", forHTTPHeaderField: "Cookie")
+        crossProposed.setValue("application/json", forHTTPHeaderField: "Accept")
+        let crossNext = evaluateRedirect(
+            delegate: publicDelegate,
+            task: crossTask,
+            status: 307,
+            currentUrl: startUrl,
+            location: "https://b.example.com/next",
+            newRequest: crossProposed
+        )
+        XCTAssertEqual(crossNext?.url?.absoluteString, "https://b.example.com/next")
+        XCTAssertEqual(crossNext?.httpMethod, "GET")
+        XCTAssertNil(crossNext?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(crossNext?.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertEqual(crossNext?.value(forHTTPHeaderField: "Accept"), "application/json")
+        publicDelegate.urlSession(session, task: crossTask, didCompleteWithError: nil)
+
+        // 4. Same-host redirect preserves Authorization and Cookie.
+        let sameHostTask = session.dataTask(with: URLRequest(url: startUrl))
+        var sameHostProposed = URLRequest(url: URL(string: "https://a.example.com/next")!)
+        sameHostProposed.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
+        sameHostProposed.setValue("sid=abc123", forHTTPHeaderField: "Cookie")
+        let sameHostNext = evaluateRedirect(
+            delegate: publicDelegate,
+            task: sameHostTask,
+            status: 307,
+            currentUrl: startUrl,
+            location: "https://a.example.com/next",
+            newRequest: sameHostProposed
+        )
+        XCTAssertEqual(sameHostNext?.value(forHTTPHeaderField: "Authorization"), "Bearer secret-token")
+        XCTAssertEqual(sameHostNext?.value(forHTTPHeaderField: "Cookie"), "sid=abc123")
+        publicDelegate.urlSession(session, task: sameHostTask, didCompleteWithError: nil)
+
+        // 5. Same-host POST 302 rewrites to GET and drops body; cross-host POST 302 is blocked.
+        var postInitial = URLRequest(url: startUrl)
+        postInitial.httpMethod = "POST"
+        postInitial.httpBody = Data("payload".utf8)
+        let postTask = session.dataTask(with: postInitial)
+        var postProposed = URLRequest(url: URL(string: "https://a.example.com/done")!)
+        postProposed.httpMethod = "POST"
+        postProposed.httpBody = Data("payload".utf8)
+        postProposed.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        postProposed.setValue("7", forHTTPHeaderField: "Content-Length")
+        let postNext = evaluateRedirect(
+            delegate: publicDelegate,
+            task: postTask,
+            status: 302,
+            currentUrl: startUrl,
+            location: "https://a.example.com/done",
+            newRequest: postProposed
+        )
+        XCTAssertEqual(postNext?.httpMethod, "GET")
+        XCTAssertNil(postNext?.httpBody)
+        XCTAssertNil(postNext?.value(forHTTPHeaderField: "Content-Type"))
+        XCTAssertNil(postNext?.value(forHTTPHeaderField: "Content-Length"))
+        publicDelegate.urlSession(session, task: postTask, didCompleteWithError: nil)
+
+        let crossPostTask = session.dataTask(with: postInitial)
+        let crossPostNext = evaluateRedirect(
+            delegate: publicDelegate,
+            task: crossPostTask,
+            status: 302,
+            currentUrl: startUrl,
+            location: "https://b.example.com/done",
+            newRequest: URLRequest(url: URL(string: "https://b.example.com/done")!)
+        )
+        XCTAssertNil(crossPostNext)
+        publicDelegate.urlSession(session, task: crossPostTask, didCompleteWithError: nil)
+
+        // 6. Max redirect bound blocks the (maxRedirects + 1)th hop and resets on completion.
+        let chainTask = session.dataTask(with: URLRequest(url: startUrl))
+        for hop in 0 ..< EndpointSecurityPolicy.maxRedirects {
+            let nextUrl = URL(string: "https://a.example.com/hop/\(hop)")!
+            let next = evaluateRedirect(
+                delegate: publicDelegate,
+                task: chainTask,
+                status: 302,
+                currentUrl: startUrl,
+                location: nextUrl.absoluteString,
+                newRequest: URLRequest(url: nextUrl)
+            )
+            XCTAssertNotNil(next, "Hop \(hop) should be allowed")
+        }
+        let overflowUrl = URL(string: "https://a.example.com/hop/overflow")!
+        XCTAssertNil(
+            evaluateRedirect(
+                delegate: publicDelegate,
+                task: chainTask,
+                status: 302,
+                currentUrl: startUrl,
+                location: overflowUrl.absoluteString,
+                newRequest: URLRequest(url: overflowUrl)
+            )
+        )
+        publicDelegate.urlSession(session, task: chainTask, didCompleteWithError: nil)
+        XCTAssertNotNil(
+            evaluateRedirect(
+                delegate: publicDelegate,
+                task: chainTask,
+                status: 302,
+                currentUrl: startUrl,
+                location: overflowUrl.absoluteString,
+                newRequest: URLRequest(url: overflowUrl)
+            )
+        )
+        publicDelegate.urlSession(session, task: chainTask, didCompleteWithError: nil)
+
+        // 7. Explicit .allowLocal policy permits local redirect targets.
+        let localDelegate = CachingHttp.makeRedirectDelegate(endpointPolicy: .allowLocal)
+        let localStart = URL(string: "http://127.0.0.1:9000/start")!
+        let localNextUrl = URL(string: "http://127.0.0.1:9000/next")!
+        let localTask = session.dataTask(with: URLRequest(url: localStart))
+        let localNext = evaluateRedirect(
+            delegate: localDelegate,
+            task: localTask,
+            status: 302,
+            currentUrl: localStart,
+            location: localNextUrl.absoluteString,
+            newRequest: URLRequest(url: localNextUrl)
+        )
+        XCTAssertEqual(localNext?.url, localNextUrl)
+        localDelegate.urlSession(session, task: localTask, didCompleteWithError: nil)
+    }
+
+    func testCachingHttpRejectsNonCanonicalLoopbackUrlsBeforeFetch() async {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-http-ssrf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let cache = DiskByteCache(directory: tempDir, maxBytes: 1024 * 1024)
+        let http = CachingHttp(diskCache: cache, endpointPolicy: .publicOnly)
+        XCTAssertEqual(http.redirectDelegate.endpointPolicy, .publicOnly)
+
+        for raw in [
+            "https://localhost./asset",
+            "https://sub.localhost/asset",
+            "https://127.0.0.1./asset",
+            "https://127.1/asset",
+            "https://2130706433/asset",
+            "https://0x7f000001/asset",
+            "https://0177.0.0.1/asset",
+        ] {
+            let url = URL(string: raw)!
+            do {
+                _ = try await http.get(url: url)
+                XCTFail("Expected CachingHttp.get to block \(raw)")
+            } catch is EndpointBlockedError {
+                // Expected.
+            } catch {
+                XCTFail("Expected EndpointBlockedError for \(raw), got \(error)")
+            }
+        }
     }
 }

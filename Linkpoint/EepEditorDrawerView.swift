@@ -10,10 +10,13 @@ import SwiftUI
 struct EepEditorDrawerView: View {
     @Binding var sessionState: EepEditorSessionState
     var worldInput: WorldInputController?
+    var savedPresets: [EepPresetRecord] = []
     var onPreviewLocal: (EepLocalPreviewPayload) -> Void = { _ in }
     var onRevert: () -> Void = {}
     var onApplyToGrid: (EepGridApplyScope, EepDraftState) -> Void = { _, _ in }
     var onSaveAsset: (EepDraftState) -> Void = { _ in }
+    var onApplyPreset: (EepPresetRecord) -> Void = { _ in }
+    var onDeletePreset: (EepPresetRecord) -> Void = { _ in }
     var onClose: () -> Void = {}
 
     @Environment(\.linkpointTheme) private var theme
@@ -43,6 +46,8 @@ struct EepEditorDrawerView: View {
             content: {
                 tabBar
                 scrollableControls
+                Divider()
+                localPresetsSection
                 statusFeedback
                 Divider()
                 actionFooter
@@ -154,7 +159,7 @@ struct EepEditorDrawerView: View {
             }
             .padding(.vertical, 4)
         }
-        .frame(maxHeight: 420)
+        .frame(maxHeight: 280)
     }
 
     // MARK: - Sky Tab (17 Sliders)
@@ -423,49 +428,107 @@ struct EepEditorDrawerView: View {
             formattedValueOverride: "\(Int(sessionState.draft.dayLengthHours.rounded())) hrs"
         )
         .accessibilityIdentifier("eep_day_length")
+    }
 
-        Divider()
-        ThemedSectionTitle(title: "Save Settings Asset to Inventory")
+    // MARK: - Shared Local Presets Section
 
-        TextField(
-            "Settings Asset Name",
-            text: Binding(
-                get: { sessionState.draft.assetName },
-                set: { sessionState.draft.setAssetName($0) }
-            )
-        )
-        .textFieldStyle(.roundedBorder)
-        .linkpointFont(.body)
-        .focused($isAssetNameFocused)
-        .accessibilityLabel("Settings asset name")
-        .accessibilityIdentifier("eep_asset_name_input")
+    @ViewBuilder
+    private var localPresetsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ThemedSectionTitle(title: "Local Presets")
 
-        HStack(spacing: 6) {
-            ForEach(EepSaveAssetTarget.allCases, id: \.self) { target in
-                ThemedHudChip(
-                    label: target.label,
-                    active: sessionState.draft.saveTarget == target,
-                    selected: sessionState.draft.saveTarget == target,
-                    accessibilityId: "eep_save_target_\(target.rawValue)",
-                    onTap: {
-                        sessionState.draft.saveTarget = target
+            HStack(alignment: .bottom, spacing: 8) {
+                AccessibleLabeledField(
+                    "Preset Name",
+                    accessibilityLabel: "Preset name",
+                    accessibilityIdentifier: "eep_asset_name_input"
+                ) {
+                    TextField(
+                        "Preset Name",
+                        text: Binding(
+                            get: { sessionState.draft.assetName },
+                            set: { sessionState.draft.setAssetName($0) }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .linkpointFont(.body)
+                    .focused($isAssetNameFocused)
+                }
+
+                Button {
+                    clearAssetFocus()
+                    onSaveAsset(sessionState.draft)
+                } label: {
+                    Label("Save Preset", systemImage: "square.and.arrow.down")
+                        .linkpointFont(.callout)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(sessionState.isWorking)
+                .accessibilityIdentifier("eep_save_preset_button")
+            }
+
+            HStack(spacing: 6) {
+                ForEach(EepSaveAssetTarget.allCases, id: \.self) { target in
+                    ThemedHudChip(
+                        label: target.label,
+                        active: sessionState.draft.saveTarget == target,
+                        selected: sessionState.draft.saveTarget == target,
+                        accessibilityId: "eep_save_target_\(target.rawValue)",
+                        onTap: {
+                            sessionState.draft.saveTarget = target
+                        }
+                    )
+                    .frame(maxWidth: .infinity)
+                    .linkpointTouchTarget()
+                }
+            }
+
+            if !savedPresets.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(savedPresets) { preset in
+                            HStack(spacing: 4) {
+                                Button {
+                                    clearAssetFocus()
+                                    onApplyPreset(preset)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(preset.name)
+                                            .linkpointFont(.footnote)
+                                            .lineLimit(1)
+                                        Text("· \(preset.target.label)")
+                                            .linkpointFont(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .linkpointTouchTarget()
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Apply \(preset.target.label) preset \(preset.name)")
+                                .accessibilityIdentifier("eep_preset_apply_\(preset.id)")
+
+                                Button {
+                                    clearAssetFocus()
+                                    onDeletePreset(preset)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .linkpointFont(.footnote)
+                                        .linkpointTouchTarget()
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(theme.scheme.error.color)
+                                .accessibilityLabel("Delete preset \(preset.name)")
+                                .accessibilityIdentifier("eep_preset_delete_\(preset.id)")
+                            }
+                        }
                     }
-                )
-                .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .accessibilityIdentifier("eep_saved_presets_picker")
             }
         }
-
-        Button {
-            clearAssetFocus()
-            onSaveAsset(sessionState.draft)
-        } label: {
-            Label("Save to Inventory (Settings Folder)", systemImage: "square.and.arrow.down")
-                .linkpointFont(.callout)
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(sessionState.isWorking)
-        .accessibilityIdentifier("eep_save_inventory_button")
     }
 
     // MARK: - Status & Action Footer
@@ -473,13 +536,7 @@ struct EepEditorDrawerView: View {
     @ViewBuilder
     private var statusFeedback: some View {
         if sessionState.isWorking {
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Syncing EEP environment with grid…")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
+            AccessibleLoadingRow("Syncing EEP environment with grid…", font: .footnote)
         }
         if let error = sessionState.errorMessage {
             Text(error)
@@ -529,6 +586,14 @@ struct EepEditorDrawerView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!sessionState.canApplyToRegion)
                 .accessibilityIdentifier("eep_apply_region")
+            }
+
+            if !sessionState.supportsParcelGridApply && !sessionState.supportsRegionGridApply {
+                Text("Parcel and region apply are unavailable in this build. Local preview and saved presets remain active.")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("eep_grid_apply_unavailable_note")
             }
 
             Button {
