@@ -260,7 +260,7 @@ jobs:
           fi
 
       - name: Cache Filament 1.81.0 iOS XCFrameworks
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: Linkpoint-Apple/Linkpoint/Frameworks/Filament
           key: ${{ runner.os }}-filament-ios-1.81.0
@@ -277,7 +277,7 @@ jobs:
         run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
 
       - name: Cache Filament 1.81.0 iOS XCFrameworks
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             Linkpoint-Apple/Linkpoint/Frameworks/filament
@@ -432,7 +432,7 @@ jobs:
         run: sha256sum -c Linkpoint.appetize.zip.sha256
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: build-appetize/Linkpoint.appetize.zip
 
