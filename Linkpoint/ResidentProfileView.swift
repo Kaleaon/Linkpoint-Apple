@@ -61,7 +61,15 @@ struct ResidentProfileView: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
+                    .accessibilityLabel(copiedId ? "Resident UUID Copied" : "Copy Resident UUID")
                     .accessibilityIdentifier("profile_copy_uuid_button")
+                }
+
+                Section("Social Actions") {
+                    ResidentSocialActionsSection(
+                        residentId: profile.id,
+                        residentName: profile.displayName
+                    )
                 }
 
                 Section("Profile Details") {

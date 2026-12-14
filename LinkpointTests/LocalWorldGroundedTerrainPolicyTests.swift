@@ -5,9 +5,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
@@ -44,13 +44,15 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             previousGrounded: state.grounded,
             previousRadialVelocity: state.radialVelocity,
             jump: jump, fly: fly, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
     }
 
     private func spawn() -> Policy.State {
         Policy.State(
             position: dir(0) * groundR(0),
-            radialVelocity: 0, grounded: true)
+            radialVelocity: 0, grounded: true
+        )
     }
 
     func testConstantsAndWasGrounded() {
@@ -74,14 +76,16 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             var prevHeight = height(dir(theta))
             var sawUphill = false
             var sawDownhill = false
-            for step in 0..<(fps * 15) {
+            for step in 0 ..< (fps * 15) {
                 state = walkTick(
                     theta: &theta, state: state,
-                    jump: false, fly: false, dt: dt)
+                    jump: false, fly: false, dt: dt
+                )
                 XCTAssertTrue(state.grounded, "lost ground at \(fps) FPS step \(step)")
                 XCTAssertEqual(state.radialVelocity, 0, accuracy: 0)
                 XCTAssertEqual(
-                    state.position.length, groundR(theta), accuracy: 1e-9)
+                    state.position.length, groundR(theta), accuracy: 1e-9
+                )
                 let h = height(dir(theta))
                 if h > prevHeight + 1e-4 { sawUphill = true }
                 if h < prevHeight - 1e-4 { sawDownhill = true }
@@ -98,10 +102,11 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
         var state = spawn()
         var prevHeight = height(dir(theta))
         var foundDownhill = false
-        for _ in 0..<(120 * 15) {
+        for _ in 0 ..< (120 * 15) {
             state = walkTick(
                 theta: &theta, state: state,
-                jump: false, fly: false, dt: dt)
+                jump: false, fly: false, dt: dt
+            )
             let h = height(dir(theta))
             if h < prevHeight - 1e-4 {
                 foundDownhill = true
@@ -112,15 +117,17 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
         XCTAssertTrue(foundDownhill)
         state = walkTick(
             theta: &theta, state: state,
-            jump: true, fly: false, dt: dt)
+            jump: true, fly: false, dt: dt
+        )
         XCTAssertFalse(state.grounded)
         XCTAssertGreaterThan(state.radialVelocity, 0)
         XCTAssertGreaterThan(state.position.length, groundR(theta))
         var landed = false
-        for _ in 0..<(120 * 3) {
+        for _ in 0 ..< (120 * 3) {
             state = walkTick(
                 theta: &theta, state: state,
-                jump: false, fly: false, dt: dt)
+                jump: false, fly: false, dt: dt
+            )
             if state.grounded {
                 landed = true
                 XCTAssertEqual(state.radialVelocity, 0, accuracy: 0)
@@ -136,10 +143,11 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
         var state = spawn()
         var prevHeight = height(dir(theta))
         var foundUphill = false
-        for _ in 0..<(120 * 15) {
+        for _ in 0 ..< (120 * 15) {
             state = walkTick(
                 theta: &theta, state: state,
-                jump: false, fly: false, dt: dt)
+                jump: false, fly: false, dt: dt
+            )
             let h = height(dir(theta))
             if h > prevHeight + 1e-4 {
                 foundUphill = true
@@ -150,7 +158,8 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
         XCTAssertTrue(foundUphill)
         state = walkTick(
             theta: &theta, state: state,
-            jump: true, fly: false, dt: dt)
+            jump: true, fly: false, dt: dt
+        )
         XCTAssertFalse(state.grounded)
         XCTAssertGreaterThan(state.radialVelocity, 0)
         XCTAssertGreaterThan(state.position.length, groundR(theta))
@@ -160,30 +169,34 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
         let dt = 1.0 / 120.0
         let below = Policy.State(
             position: dir(0) * (groundR(0) - 1.0),
-            radialVelocity: 0, grounded: true)
+            radialVelocity: 0, grounded: true
+        )
         let state = Policy.radialStep(
             positionAfterTangentMove: below.position,
             previousGrounded: true, previousRadialVelocity: 0,
             jump: true, fly: false, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertFalse(state.grounded)
         // Impulse then same-tick gravity (Android order).
         XCTAssertEqual(
             state.radialVelocity,
-            Policy.jumpSpeed - Policy.gravity * dt, accuracy: 1e-12)
+            Policy.jumpSpeed - Policy.gravity * dt, accuracy: 1e-12
+        )
         XCTAssertGreaterThan(state.position.length, groundR(0))
     }
 
     func testDisablingFlightInMidAirFallsSmoothlyAndLands() {
         let dt = 1.0 / 60.0
         var state = spawn()
-        for _ in 0..<30 {
+        for _ in 0 ..< 30 {
             state = Policy.radialStep(
                 positionAfterTangentMove: state.position,
                 previousGrounded: state.grounded,
                 previousRadialVelocity: state.radialVelocity,
                 jump: true, fly: true, dtSeconds: dt,
-                planetRadius: radius, heightAt: height)
+                planetRadius: radius, heightAt: height
+            )
             XCTAssertFalse(state.grounded)
         }
         state = Policy.radialStep(
@@ -191,7 +204,8 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             previousGrounded: state.grounded,
             previousRadialVelocity: state.radialVelocity,
             jump: false, fly: true, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertFalse(state.grounded)
         XCTAssertEqual(state.radialVelocity, 0, accuracy: 0)
         XCTAssertGreaterThan(state.position.length - groundR(0), 2.0)
@@ -200,7 +214,8 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             previousGrounded: state.grounded,
             previousRadialVelocity: state.radialVelocity,
             jump: false, fly: false, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertFalse(state.grounded, "fly-off must not snap to ground")
         XCTAssertGreaterThan(state.position.length - groundR(0), 1.5)
         XCTAssertLessThan(state.radialVelocity, 0)
@@ -211,7 +226,8 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
                 previousGrounded: state.grounded,
                 previousRadialVelocity: state.radialVelocity,
                 jump: false, fly: false, dtSeconds: dt,
-                planetRadius: radius, heightAt: height)
+                planetRadius: radius, heightAt: height
+            )
             fallTicks += 1
         }
         XCTAssertTrue(state.grounded)
@@ -224,13 +240,15 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
         let dt = 1.0 / 60.0
         var theta = 0.0
         var state = spawn()
-        for step in 0..<(60 * 5) {
+        for step in 0 ..< (60 * 5) {
             state = walkTick(
                 theta: &theta, state: state,
-                jump: false, fly: true, dt: dt)
+                jump: false, fly: true, dt: dt
+            )
             XCTAssertFalse(state.grounded, "flying grounded at step \(step)")
             XCTAssertGreaterThanOrEqual(
-                state.position.length, groundR(theta) - 1e-9)
+                state.position.length, groundR(theta) - 1e-9
+            )
         }
     }
 
@@ -241,7 +259,8 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             positionAfterTangentMove: dir(0) * (groundR(0) - 0.5),
             previousGrounded: false, previousRadialVelocity: 2.0,
             jump: false, fly: false, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertFalse(rising.grounded)
         XCTAssertGreaterThan(rising.radialVelocity, 0)
         XCTAssertEqual(rising.position.length, groundR(0), accuracy: 1e-9)
@@ -250,7 +269,8 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             positionAfterTangentMove: dir(0) * (groundR(0) + 0.01),
             previousGrounded: false, previousRadialVelocity: -5.0,
             jump: false, fly: false, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertTrue(falling.grounded)
         XCTAssertEqual(falling.radialVelocity, 0, accuracy: 0)
         XCTAssertEqual(falling.position.length, groundR(0), accuracy: 1e-9)
@@ -259,35 +279,42 @@ final class LocalWorldGroundedTerrainPolicyTests: XCTestCase {
             positionAfterTangentMove: dir(0) * groundR(0),
             previousGrounded: true, previousRadialVelocity: 0,
             jump: true, fly: true, dtSeconds: dt,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertFalse(lift.grounded)
         XCTAssertEqual(
-            lift.radialVelocity, Policy.flySpeed * 0.6, accuracy: 1e-12)
+            lift.radialVelocity, Policy.flySpeed * 0.6, accuracy: 1e-12
+        )
     }
 
     func testDtClampAndNonFiniteGuards() {
         let airborne = Policy.State(
             position: dir(0) * (groundR(0) + 10),
-            radialVelocity: 0, grounded: false)
+            radialVelocity: 0, grounded: false
+        )
         let clamped = Policy.radialStep(
             positionAfterTangentMove: airborne.position,
             previousGrounded: false, previousRadialVelocity: 0,
             jump: false, fly: false, dtSeconds: 10,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertEqual(
             clamped.radialVelocity,
-            -Policy.gravity * Policy.maxTickSeconds, accuracy: 1e-12)
+            -Policy.gravity * Policy.maxTickSeconds, accuracy: 1e-12
+        )
         let zero = Policy.radialStep(
             positionAfterTangentMove: airborne.position,
             previousGrounded: false, previousRadialVelocity: 0,
             jump: true, fly: false, dtSeconds: 0,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertEqual(zero, airborne)
         let nan = Policy.radialStep(
             positionAfterTangentMove: airborne.position,
             previousGrounded: false, previousRadialVelocity: 0,
             jump: false, fly: false, dtSeconds: .nan,
-            planetRadius: radius, heightAt: height)
+            planetRadius: radius, heightAt: height
+        )
         XCTAssertEqual(nan, airborne)
     }
 }

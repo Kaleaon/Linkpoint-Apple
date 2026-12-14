@@ -146,7 +146,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: Linkpoint-Apple/Linkpoint/Frameworks/Filament
-          key: ${{ runner.os }}-filament-ios-1.81.0
+          key: ${{ runner.os }}-filament-ios-1.81.0-faf99a72eb07
 
       - name: Fetch Filament 1.81.0 iOS XCFrameworks
         working-directory: Linkpoint-Apple
