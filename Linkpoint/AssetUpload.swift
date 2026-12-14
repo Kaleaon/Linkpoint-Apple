@@ -679,6 +679,75 @@ enum AssetUploadLogic {
         }
     }
 
+    /// True when `ColladaToGltfPipelineCard` should be rendered for the active
+    /// upload kind and mesh pipeline stage (including pending Collada files
+    /// whose `inspection` is still `nil`).
+    static func shouldShowMeshPipelineCard(
+        kind: UploadAssetKind,
+        meshStage: MeshConversionStage
+    ) -> Bool {
+        kind == .mesh && meshStage != .noFile
+    }
+
+    /// True when the Collada-to-glTF conversion trigger should be enabled.
+    /// Disabled while conversion is in flight, for direct glTF/GLB uploads,
+    /// and when no mesh file is loaded.
+    static func canTriggerColladaConversion(stage: MeshConversionStage) -> Bool {
+        switch stage {
+        case .colladaLoadedPendingConversion, .gltfReady, .conversionFailed:
+            return true
+        case .noFile, .convertingColladaToGltf, .directGltfReady:
+            return false
+        }
+    }
+
+    /// Initial cleared inspection and mesh stage when loading a newly picked
+    /// file, ensuring stale inspection data from a previously loaded file does
+    /// not leak across file switches.
+    static func initialLoadState(
+        for detectedKind: UploadAssetKind,
+        fileName: String,
+        bytes: Data
+    ) -> (inspection: AssetInspection?, meshStage: MeshConversionStage) {
+        if detectedKind == .mesh, isColladaSource(fileName: fileName, bytes: bytes) {
+            return (nil, .colladaLoadedPendingConversion)
+        }
+        return (nil, .noFile)
+    }
+
+    /// Resolve the destination folder ID for an upload. Returns `nil` when
+    /// `useCurrentFolder` is disabled (routing to the asset kind's default
+    /// system folder) or when no inventory folder is available yet.
+    static func resolveUploadFolderId(
+        useCurrentFolder: Bool,
+        initialFolderId: UUID?,
+        currentInventoryFolderId: UUID?,
+        rootFolderId: UUID?
+    ) -> UUID? {
+        guard useCurrentFolder else { return nil }
+        return initialFolderId ?? currentInventoryFolderId ?? rootFolderId
+    }
+
+    /// Human-readable destination folder subtitle displayed in `AssetUploadView.folderRow`.
+    static func uploadFolderDescription(
+        useCurrentFolder: Bool,
+        resolvedFolderId: UUID?,
+        resolvedFolderName: String?,
+        kind: UploadAssetKind
+    ) -> String {
+        guard useCurrentFolder else {
+            return "Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))"
+        }
+        if let folderName = resolvedFolderName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !folderName.isEmpty {
+            return "Current: \(folderName)"
+        }
+        if let resolvedFolderId {
+            return "Current folder (\(resolvedFolderId.uuidString))"
+        }
+        return "No inventory folder loaded — using default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))"
+    }
+
     static func formatByteSize(_ bytes: Int) -> String {
         if bytes < 1024 { return "\(bytes) B" }
         if bytes < 1024 * 1024 { return String(format: "%.1f KB", Float(bytes) / 1024) }

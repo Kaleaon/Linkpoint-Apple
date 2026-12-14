@@ -18,6 +18,7 @@ final class CommerceInventoryStore {
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
     private(set) var inventorySnapshot = InventorySnapshot()
+    var currentInventoryFolderId: UUID?
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var inventoryFavouriteIds: Set<UUID> = []
     var unpackProgress: UnpackProgressState = .idle
@@ -1307,6 +1308,7 @@ final class CommerceInventoryStore {
         capabilities = [:]
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        currentInventoryFolderId = nil
         activeGestureIds = []
         rlvaRestrictions.clearAll()
         rlvaOutfitGateBox.update(rlvaRestrictions)

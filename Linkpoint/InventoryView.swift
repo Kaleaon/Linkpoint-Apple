@@ -167,7 +167,13 @@ struct InventoryView: View {
                 }
             }
         }
-        .onAppear { commerceInventoryStore.refreshInventorySnapshot() }
+        .onAppear {
+            commerceInventoryStore.refreshInventorySnapshot()
+            commerceInventoryStore.currentInventoryFolderId = current
+        }
+        .onChange(of: current) { _, newFolderId in
+            commerceInventoryStore.currentInventoryFolderId = newFolderId
+        }
         .onDisappear { cancelDeepSearch() }
         .onChange(of: filterQuery) { _, newValue in
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
