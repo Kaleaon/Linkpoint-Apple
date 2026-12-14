@@ -345,6 +345,10 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 wearable inventory link fetch verb"
     },
+    "Linkpoint/WearableUdpPersistencePolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
+    },
     "Linkpoint/WorldChatBarGeometry.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "Floating world-viewport quick chat bar overlay"
