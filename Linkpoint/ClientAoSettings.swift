@@ -102,11 +102,13 @@ struct ClientAoSettingsView: View {
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
                 .help("The AO set to play. Sets are named collections of slot assignments; the default set is \"Default AO\" with empty slots.")
-                HStack {
-                    TextField(L10n.Shell.Ao.newSetName.key, text: $newSetName)
-                        .frame(minHeight: 48)
-                        .accessibilityLabel("New AO set name")
-                        .onSubmit { createSet() }
+                HStack(alignment: .bottom) {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.newSetName.key,
+                        text: $newSetName,
+                        minHeight: 48
+                    )
+                    .onSubmit { createSet() }
                     Button(L10n.Shell.Common.create.key) { createSet() }
                         .frame(minHeight: 48)
                         .disabled(newSetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -209,15 +211,19 @@ struct ClientAoSettingsView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(L10n.Shell.Ao.animationName.key, text: $newAnimName)
-                        .frame(minHeight: 48)
-                        .accessibilityLabel(L10n.Shell.Ao.animationName.key)
-                    TextField(L10n.Shell.Ao.assetUuid.key, text: $newAnimAssetId)
-                        .frame(minHeight: 48)
-                        .accessibilityLabel("Animation asset UUID")
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onSubmit { addAnimation() }
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.animationName.key,
+                        text: $newAnimName,
+                        minHeight: 48
+                    )
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.assetUuid.key,
+                        text: $newAnimAssetId,
+                        minHeight: 48
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { addAnimation() }
                     Button(L10n.Shell.Common.add.key) { addAnimation() }
                         .frame(minHeight: 48)
                         .disabled(!canAddAnimation)

@@ -502,14 +502,15 @@ struct WorldMapView: View {
     }
 
     private var quickSlurlBar: some View {
-        HStack(spacing: 8) {
-            TextField("Region/128/128/25 or SLurl", text: $slurlInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("Destination region or SLurl")
+        HStack(alignment: .bottom, spacing: 8) {
+            AccessibleLabeledField("Destination region or SLurl") {
+                TextField("Region/128/128/25 or SLurl", text: $slurlInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            }
             Button("Go") {
                 if let dest = parsedSlurl {
                     navigation.teleportToSlurl(dest)
@@ -566,13 +567,17 @@ struct MapLandmarksSectionView: View {
     var body: some View {
         List {
             Section("Create Landmark Here") {
-                TextField("Landmark name (default: \(defaultLandmarkName))", text: $landmarkName)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Landmark name")
+                AccessibleLabeledTextField(
+                    "Landmark name",
+                    text: $landmarkName,
+                    prompt: "Landmark name (default: \(defaultLandmarkName))"
+                )
 
-                TextField("Description (optional)", text: $landmarkDescription)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Landmark description")
+                AccessibleLabeledTextField(
+                    "Landmark description",
+                    text: $landmarkDescription,
+                    prompt: "Description (optional)"
+                )
 
                 Button {
                     let trimmedName = landmarkName.trimmingCharacters(in: .whitespacesAndNewlines)

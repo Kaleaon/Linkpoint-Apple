@@ -460,33 +460,31 @@ struct LoginView: View {
 
             if addingCustomGrid {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(LocalizedStringKey("login.grid_name"))
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        LocalizedStringKey("login.grid_name_placeholder"),
-                        text: $customGridName
-                    )
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .disabled(working)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                    Text(LocalizedStringKey("login.login_uri"))
-                        .linkpointFont(12)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        LocalizedStringKey("login.login_uri_placeholder"),
-                        text: $customGridUri
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .disabled(working)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    AccessibleLabeledField(LocalizedStringKey("login.grid_name")) {
+                        TextField(
+                            LocalizedStringKey("login.grid_name_placeholder"),
+                            text: $customGridName
+                        )
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .disabled(working)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    }
+                    AccessibleLabeledField(LocalizedStringKey("login.login_uri")) {
+                        TextField(
+                            LocalizedStringKey("login.login_uri_placeholder"),
+                            text: $customGridUri
+                        )
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .disabled(working)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    }
                     HStack(spacing: 8) {
                         Button(LocalizedStringKey("login.save_custom_grid")) {
                             saveCustomGridFromForm()
@@ -608,10 +606,7 @@ struct LoginView: View {
 
     @ViewBuilder
     private var loginCredentialsSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.Login.avatarName.key)
-                .linkpointFont(12)
-                .foregroundStyle(.secondary)
+        AccessibleLabeledField(L10n.Login.avatarName.key) {
             TextField(
                 text: $name,
                 prompt: Text(L10n.Login.avatarNameExample.key)
@@ -646,19 +641,21 @@ struct LoginView: View {
             }
         }
 
-        SecureField(L10n.Login.password.key, text: $password)
-            .textContentType(.password)
-            .focused($focusedField, equals: .password)
-            .disabled(working)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-            .submitLabel(.go)
-            .onSubmit {
-                if canSubmitLogin {
-                    attemptLogin()
+        AccessibleLabeledField(L10n.Login.password.key) {
+            SecureField(L10n.Login.password.key, text: $password)
+                .textContentType(.password)
+                .focused($focusedField, equals: .password)
+                .disabled(working)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                .submitLabel(.go)
+                .onSubmit {
+                    if canSubmitLogin {
+                        attemptLogin()
+                    }
                 }
-            }
+        }
     }
 
     @ViewBuilder
@@ -673,15 +670,17 @@ struct LoginView: View {
                 // translation posts it to VoiceOver when
                 // it appears or changes.
                 .linkpointPoliteStatus(mfaMessage)
-            TextField(L10n.Shell.Login.authenticatorCode.key, text: $mfaCode)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .focused($focusedField, equals: .mfa)
-                .numericKeyboardDismissToolbar { focusedField = nil }
-                .disabled(working)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            AccessibleLabeledField(L10n.Login.authenticatorCode.key) {
+                TextField(L10n.Login.authenticatorCode.key, text: $mfaCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .focused($focusedField, equals: .mfa)
+                    .numericKeyboardDismissToolbar { focusedField = nil }
+                    .disabled(working)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            }
         }
 
         // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT
@@ -781,24 +780,28 @@ struct LoginView: View {
         // sends a malformed `uri:` to the grid.
         if customStartMode {
             VStack(alignment: .leading, spacing: 4) {
-                TextField(L10n.Shell.Login.regionRegionXYZ.key, text: $customStartInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .disabled(working)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
-                    .accessibilityIdentifier("login_custom_start_input")
-                    .onChange(of: customStartInput) { _, raw in
-                        let parsed = SlurlParser.parse(raw)
-                        selectedDest = parsed
-                        if let parsed {
-                            start = parsed.toStartLocationUri()
-                            if let key = SlurlParser.matchKnownGridKey(parsed.gridHost) {
-                                grid = SessionBridge.grid(forKey: key)
+                AccessibleLabeledField(
+                    L10n.Shell.Login.customStartLabel.key,
+                    accessibilityIdentifier: "login_custom_start_input"
+                ) {
+                    TextField(L10n.Shell.Login.regionRegionXYZ.key, text: $customStartInput)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .disabled(working)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        .onChange(of: customStartInput) { _, raw in
+                            let parsed = SlurlParser.parse(raw)
+                            selectedDest = parsed
+                            if let parsed {
+                                start = parsed.toStartLocationUri()
+                                if let key = SlurlParser.matchKnownGridKey(parsed.gridHost) {
+                                    grid = SessionBridge.grid(forKey: key)
+                                }
                             }
                         }
-                    }
+                }
                 if customStartInput.isEmpty {
                     Text(LocalizedStringKey("shell.login.custom_start_hint"))
                         .linkpointFont(13)

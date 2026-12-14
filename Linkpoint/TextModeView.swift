@@ -397,11 +397,15 @@ struct TextModeView: View {
 
     private var landmarksSection: some View {
         Section {
-            TextField(L10n.Shell.TextMode.landmarkName.key, text: $landmarkName)
-                .textInputAutocapitalization(.words)
-                .accessibilityLabel("New landmark name")
-            TextField(L10n.Shell.TextMode.descriptionOptional.key, text: $landmarkDescription)
-                .accessibilityLabel("New landmark description, optional")
+            AccessibleLabeledTextField(
+                L10n.Shell.TextMode.landmarkName.key,
+                text: $landmarkName
+            )
+            .textInputAutocapitalization(.words)
+            AccessibleLabeledTextField(
+                L10n.Shell.TextMode.descriptionOptional.key,
+                text: $landmarkDescription
+            )
             Button(L10n.Shell.TextMode.createLandmarkHere.key) {
                 let name = landmarkName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else {
