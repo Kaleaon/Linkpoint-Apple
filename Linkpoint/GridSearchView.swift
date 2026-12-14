@@ -226,14 +226,14 @@ struct GridSearchView: View {
                                 count: group.memberCount,
                                 locale: locale
                             )
-                            let enrollmentText: String = if group.openEnrollment {
-                                group.membershipFee > 0
-                                    ? AppLocalization.string(
-                                        .searchGroupFeeLabel,
-                                        locale: locale,
-                                        placeholders: ["amount": "\(group.membershipFee)"]
-                                    )
-                                    : AppLocalization.string(.searchGroupFreeToJoin, locale: locale)
+                            let enrollmentText: String = if group.openEnrollment, group.membershipFee > 0 {
+                                AppLocalization.string(
+                                    .searchGroupFeeLabel,
+                                    locale: locale,
+                                    placeholders: ["amount": "\(group.membershipFee)"]
+                                )
+                            } else if group.openEnrollment {
+                                AppLocalization.string(.searchGroupFreeToJoin, locale: locale)
                             } else {
                                 AppLocalization.string(.searchGroupInviteOnly, locale: locale)
                             }
