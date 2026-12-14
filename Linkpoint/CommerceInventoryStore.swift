@@ -74,6 +74,9 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored private let objectPropertiesGateway: any ObjectPropertiesGateway
+    @ObservationIgnored private let objectCommerceGateway: any ObjectCommerceGateway
+    @ObservationIgnored private let taskInventoryGateway: any TaskInventoryGateway
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -82,8 +85,16 @@ final class CommerceInventoryStore {
         }
     )
 
-    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+    init(
+        shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
+        objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
+        objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
+        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
+    ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
+        self.objectPropertiesGateway = objectPropertiesGateway
+        self.objectCommerceGateway = objectCommerceGateway
+        self.taskInventoryGateway = taskInventoryGateway
     }
 
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
@@ -422,6 +433,71 @@ final class CommerceInventoryStore {
 
     func nearbyObjects() -> [TextModeObject] {
         onNearbyObjects?() ?? []
+    }
+
+    // MARK: - Object Properties, Commerce & Task Inventory Gateways
+
+    var objectPropertiesCapabilityStatus: CapabilityAvailability {
+        objectPropertiesGateway.capabilityStatus
+    }
+
+    var objectCommerceCapabilityStatus: CapabilityAvailability {
+        objectCommerceGateway.capabilityStatus
+    }
+
+    var taskInventoryCapabilityStatus: CapabilityAvailability {
+        taskInventoryGateway.capabilityStatus
+    }
+
+    var canPreviewObjectPurchase: Bool {
+        objectCommerceCapabilityStatus == .available
+    }
+
+    var canMutateTaskInventory: Bool {
+        taskInventoryCapabilityStatus == .available
+    }
+
+    func objectProperties(localId: Int64) -> ObjectPropertiesSnapshot? {
+        objectPropertiesGateway.cachedProperties(localId: localId, hasSession: hasActiveSession)
+    }
+
+    @discardableResult
+    func requestObjectProperties(localId: Int64) -> CapabilityAvailability {
+        objectPropertiesGateway.requestProperties(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func buyObject(localId: Int64, saleType: Int, salePrice: Int) async -> BuyObjectResult {
+        await objectCommerceGateway.buyObject(
+            localId: localId,
+            saleType: saleType,
+            salePrice: salePrice,
+            hasSession: hasActiveSession
+        )
+    }
+
+    func taskInventoryContents(localId: Int64) -> [ShoppingTaskItem]? {
+        taskInventoryGateway.cachedContents(localId: localId, hasSession: hasActiveSession)
+    }
+
+    @discardableResult
+    func requestTaskInventory(localId: Int64) -> CapabilityAvailability {
+        taskInventoryGateway.requestContents(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func copyTaskInventoryToInventory(localId: Int64) -> TaskInventoryActionResult {
+        taskInventoryGateway.copyToInventory(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func copyTaskInventoryAndWear(localId: Int64) -> TaskInventoryActionResult {
+        taskInventoryGateway.copyAndWear(localId: localId, hasSession: hasActiveSession)
+    }
+
+    func copyTaskInventoryItem(localId: Int64, item: ShoppingTaskItem) -> TaskInventoryActionResult {
+        taskInventoryGateway.copyItem(localId: localId, item: item, hasSession: hasActiveSession)
+    }
+
+    func removeTaskInventoryItem(localId: Int64, item: ShoppingTaskItem) -> TaskInventoryActionResult {
+        taskInventoryGateway.removeItem(localId: localId, item: item, hasSession: hasActiveSession)
     }
 
     @discardableResult

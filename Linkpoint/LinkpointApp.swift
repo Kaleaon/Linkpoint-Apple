@@ -940,7 +940,7 @@ struct DockedSessionHost: View {
                 AnyView(DockedNoticesPanelHost().linkpointScreenSurface())
             },
             "mute_list": DockedPanelBuilder(ownsNavigationStack: true) {
-                AnyView(OmnifilterSettingsView().linkpointScreenSurface())
+                AnyView(OmnifilterSettingsView(showMuteListSyncNote: true).linkpointScreenSurface())
             },
             "inventory": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(InventoryView().linkpointScreenSurface())
@@ -1072,6 +1072,9 @@ private enum SessionToolSheet: String, Identifiable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case areaSearch
+    case objects
+    case blocked
 
     var id: String { rawValue }
 }
@@ -1282,6 +1285,12 @@ struct SessionShellHost: View {
             presentedSheet = .hub(.diagnostics)
         case .developerSettings:
             presentedSheet = .tool(.developerSettings)
+        case .areaSearch:
+            presentedSheet = .tool(.areaSearch)
+        case .objects:
+            presentedSheet = .tool(.objects)
+        case .blocked:
+            presentedSheet = .tool(.blocked)
         case .unavailable(let unavailableScreen):
             presentedSheet = .unavailable(.forScreen(unavailableScreen))
         }
@@ -1403,6 +1412,12 @@ struct SessionShellHost: View {
             ContactsView()
         case .parcelInfo:
             ParcelInfoView()
+        case .areaSearch:
+            DockedAreaSearchPanelHost(showCloseButton: true)
+        case .objects:
+            DockedObjectsPanelHost(showCloseButton: true)
+        case .blocked:
+            OmnifilterSettingsView(showMuteListSyncNote: true)
         }
     }
 }

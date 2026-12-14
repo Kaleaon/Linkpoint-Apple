@@ -202,3 +202,161 @@ struct PendingBaseDirectorySearchGateway: DirectorySearchGateway {
         completion(.unsupported)
     }
 }
+
+// MARK: - Object Properties Gateway
+
+/// Snapshot of in-world object metadata and sale terms returned when
+/// `linkpoint_base` object-properties verbs are live.
+struct ObjectPropertiesSnapshot: Equatable, Sendable {
+    let localId: Int64
+    let objectId: UUID?
+    let name: String
+    let description: String
+    let creatorId: UUID?
+    let ownerId: UUID?
+    let saleType: Int
+    let saleTypeLabel: String
+    let salePrice: Int
+}
+
+/// Protocol-typed gateway for in-world object properties (`ObjectProperties` /
+/// `RequestObjectPropertiesFamily`).
+protocol ObjectPropertiesGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    /// Returns cached properties for `localId`, or `nil` when unlanded or
+    /// unavailable (never fabricates object names or sale prices).
+    func cachedProperties(localId: Int64, hasSession: Bool) -> ObjectPropertiesSnapshot?
+
+    /// Requests fresh object properties from the simulator.
+    func requestProperties(localId: Int64, hasSession: Bool) -> CapabilityAvailability
+}
+
+/// Default object-properties gateway while `linkpoint_base` object-property
+/// verbs are unlanded on iOS.
+struct PendingBaseObjectPropertiesGateway: ObjectPropertiesGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func cachedProperties(localId: Int64, hasSession: Bool) -> ObjectPropertiesSnapshot? {
+        _ = (localId, hasSession)
+        return nil
+    }
+
+    func requestProperties(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+        _ = localId
+        return hasSession ? .pendingBase : .unavailable
+    }
+}
+
+// MARK: - Object Commerce Gateway
+
+/// Protocol-typed gateway for in-world object purchases (`ObjectBuy` /
+/// `buyObjectAsync`).
+protocol ObjectCommerceGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func buyObject(
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int,
+        hasSession: Bool
+    ) async -> BuyObjectResult
+}
+
+/// Default object-commerce gateway while `linkpoint_base` `buyObjectAsync`
+/// is unlanded on iOS.
+struct PendingBaseObjectCommerceGateway: ObjectCommerceGateway {
+    static let pendingBaseNotice =
+        "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build)."
+
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func buyObject(
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int,
+        hasSession: Bool
+    ) async -> BuyObjectResult {
+        _ = (localId, saleType, salePrice)
+        guard hasSession else { return .disconnected }
+        return .invalidSale(reason: Self.pendingBaseNotice)
+    }
+}
+
+// MARK: - Task Inventory Gateway
+
+/// Outcome returned by `TaskInventoryGateway` mutation operations.
+enum TaskInventoryActionResult: Equatable, Sendable {
+    case succeeded(String)
+    case pendingBase(String)
+    case noSession
+    case failed(String)
+}
+
+/// Protocol-typed gateway for in-world task-inventory listing and mutations
+/// (`requestTaskInventory`, `copyTaskInventory`, `wearFolderOutfitItems`,
+/// `removeTaskInventoryItem`).
+protocol TaskInventoryGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    /// Returns cached task-inventory items for `localId`, or `[]` when unlanded
+    /// (never fabricates task-inventory rows).
+    func cachedContents(localId: Int64, hasSession: Bool) -> [ShoppingTaskItem]?
+
+    func requestContents(localId: Int64, hasSession: Bool) -> CapabilityAvailability
+    func copyToInventory(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult
+    func copyAndWear(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult
+    func copyItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult
+    func removeItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult
+}
+
+/// Default task-inventory gateway while `linkpoint_base` task-inventory verbs
+/// are unlanded on iOS.
+struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
+    static let pendingBaseNotice =
+        "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
+
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+
+    func cachedContents(localId: Int64, hasSession: Bool) -> [ShoppingTaskItem]? {
+        _ = (localId, hasSession)
+        return []
+    }
+
+    func requestContents(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+        _ = localId
+        return hasSession ? .pendingBase : .unavailable
+    }
+
+    func copyToInventory(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+        _ = localId
+        guard hasSession else { return .noSession }
+        return .pendingBase(
+            "Copy to Inventory requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+        )
+    }
+
+    func copyAndWear(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+        _ = localId
+        guard hasSession else { return .noSession }
+        return .pendingBase(
+            "Copy & Wear requires linkpoint_base wearFolderOutfitItems support (not yet available in this build)."
+        )
+    }
+
+    func copyItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+        _ = localId
+        guard hasSession else { return .noSession }
+        return .pendingBase(
+            "Copying \(item.name) requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+        )
+    }
+
+    func removeItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+        _ = localId
+        guard hasSession else { return .noSession }
+        return .pendingBase(
+            "Removing \(item.name) requires linkpoint_base removeTaskInventoryItem support (not yet available in this build)."
+        )
+    }
+}

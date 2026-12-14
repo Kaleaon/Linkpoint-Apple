@@ -265,6 +265,179 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         XCTAssertEqual(voiceStore.pushRecordingConsent(), .pushed)
     }
 
+    func testPendingBaseObjectGatewaysDisablePurchaseAndContentsWithoutFabrication() async {
+        let store = CommerceInventoryStore()
+        XCTAssertEqual(store.objectPropertiesCapabilityStatus, .pendingBase)
+        XCTAssertEqual(store.objectCommerceCapabilityStatus, .pendingBase)
+        XCTAssertEqual(store.taskInventoryCapabilityStatus, .pendingBase)
+        XCTAssertFalse(store.canPreviewObjectPurchase)
+        XCTAssertFalse(store.canMutateTaskInventory)
+
+        // Disconnected state reports unavailable/disconnected/noSession cleanly.
+        XCTAssertNil(store.objectProperties(localId: 42))
+        XCTAssertEqual(store.requestObjectProperties(localId: 42), .unavailable)
+        XCTAssertEqual(store.taskInventoryContents(localId: 42), [])
+        XCTAssertEqual(store.requestTaskInventory(localId: 42), .unavailable)
+        XCTAssertEqual(store.copyTaskInventoryToInventory(localId: 42), .noSession)
+
+        let disconnectedBuy = await store.buyObject(localId: 42, saleType: 2, salePrice: 10)
+        if case .disconnected = disconnectedBuy {
+            // Expected while disconnected.
+        } else {
+            XCTFail("Expected .disconnected buy result when no session is bound")
+        }
+
+        // Connected state still reports .pendingBase and never fabricates object data.
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+        XCTAssertNil(store.objectProperties(localId: 42))
+        XCTAssertEqual(store.requestObjectProperties(localId: 42), .pendingBase)
+        XCTAssertEqual(store.taskInventoryContents(localId: 42), [])
+        XCTAssertEqual(store.requestTaskInventory(localId: 42), .pendingBase)
+
+        let pendingBuy = await store.buyObject(localId: 42, saleType: 2, salePrice: 10)
+        if case .invalidSale(let reason) = pendingBuy {
+            XCTAssertFalse(reason.isEmpty)
+        } else {
+            XCTFail("Expected .invalidSale from PendingBaseObjectCommerceGateway when called directly")
+        }
+
+        if case .pendingBase(let message) = store.copyTaskInventoryToInventory(localId: 42) {
+            XCTAssertFalse(message.isEmpty)
+        } else {
+            XCTFail("Expected .pendingBase from copyTaskInventoryToInventory")
+        }
+
+        let sampleItem = ShoppingTaskItem(
+            itemId: UUID(),
+            name: "Sample Script",
+            assetType: 10,
+            typeLabel: "Script",
+            nextOwnerMask: 0
+        )
+        if case .pendingBase = store.copyTaskInventoryAndWear(localId: 42) {
+            // Expected while pendingBase.
+        } else {
+            XCTFail("Expected .pendingBase from copyTaskInventoryAndWear")
+        }
+        if case .pendingBase = store.copyTaskInventoryItem(localId: 42, item: sampleItem) {
+            // Expected while pendingBase.
+        } else {
+            XCTFail("Expected .pendingBase from copyTaskInventoryItem")
+        }
+        if case .pendingBase = store.removeTaskInventoryItem(localId: 42, item: sampleItem) {
+            // Expected while pendingBase.
+        } else {
+            XCTFail("Expected .pendingBase from removeTaskInventoryItem")
+        }
+    }
+
+    func testAvailableObjectGatewaysEnablePurchaseAndContentsMutations() async {
+        let folderId = UUID()
+        let objectId = UUID()
+        let itemId = UUID()
+        let liveSnapshot = ObjectPropertiesSnapshot(
+            localId: 77,
+            objectId: objectId,
+            name: "Vendor Crate",
+            description: "Test crate",
+            creatorId: UUID(),
+            ownerId: UUID(),
+            saleType: 2,
+            saleTypeLabel: "Copy",
+            salePrice: 25
+        )
+        let liveItem = ShoppingTaskItem(
+            itemId: itemId,
+            name: "Outfit Shirt",
+            assetType: 5,
+            typeLabel: "Clothing",
+            nextOwnerMask: 0x0000_8000
+        )
+
+        struct LiveObjectPropertiesGateway: ObjectPropertiesGateway {
+            let snapshot: ObjectPropertiesSnapshot
+            var capabilityStatus: CapabilityAvailability { .available }
+            func cachedProperties(localId: Int64, hasSession: Bool) -> ObjectPropertiesSnapshot? {
+                hasSession && localId == snapshot.localId ? snapshot : nil
+            }
+
+            func requestProperties(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+                hasSession ? .available : .unavailable
+            }
+        }
+
+        struct LiveObjectCommerceGateway: ObjectCommerceGateway {
+            let destinationFolderId: UUID
+            var capabilityStatus: CapabilityAvailability { .available }
+            func buyObject(
+                localId: Int64,
+                saleType: Int,
+                salePrice: Int,
+                hasSession: Bool
+            ) async -> BuyObjectResult {
+                guard hasSession else { return .disconnected }
+                return .sent(destinationFolderId: destinationFolderId, notice: nil)
+            }
+        }
+
+        struct LiveTaskInventoryGateway: TaskInventoryGateway {
+            let items: [ShoppingTaskItem]
+            var capabilityStatus: CapabilityAvailability { .available }
+            func cachedContents(localId: Int64, hasSession: Bool) -> [ShoppingTaskItem]? {
+                hasSession ? items : nil
+            }
+
+            func requestContents(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+                hasSession ? .available : .unavailable
+            }
+
+            func copyToInventory(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+                hasSession ? .succeeded("Copied to Inventory.") : .noSession
+            }
+
+            func copyAndWear(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+                hasSession ? .succeeded("Copied & worn.") : .noSession
+            }
+
+            func copyItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+                hasSession ? .succeeded("Copied \(item.name).") : .noSession
+            }
+
+            func removeItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+                hasSession ? .succeeded("Removed \(item.name).") : .noSession
+            }
+        }
+
+        let store = CommerceInventoryStore(
+            objectPropertiesGateway: LiveObjectPropertiesGateway(snapshot: liveSnapshot),
+            objectCommerceGateway: LiveObjectCommerceGateway(destinationFolderId: folderId),
+            taskInventoryGateway: LiveTaskInventoryGateway(items: [liveItem])
+        )
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+
+        XCTAssertEqual(store.objectPropertiesCapabilityStatus, .available)
+        XCTAssertEqual(store.objectCommerceCapabilityStatus, .available)
+        XCTAssertEqual(store.taskInventoryCapabilityStatus, .available)
+        XCTAssertTrue(store.canPreviewObjectPurchase)
+        XCTAssertTrue(store.canMutateTaskInventory)
+        XCTAssertEqual(store.objectProperties(localId: 77), liveSnapshot)
+        XCTAssertEqual(store.requestObjectProperties(localId: 77), .available)
+        XCTAssertEqual(store.taskInventoryContents(localId: 77), [liveItem])
+        XCTAssertEqual(store.requestTaskInventory(localId: 77), .available)
+
+        let buyResult = await store.buyObject(localId: 77, saleType: 2, salePrice: 25)
+        if case .sent(let dest, _) = buyResult {
+            XCTAssertEqual(dest, folderId)
+        } else {
+            XCTFail("Expected .sent result from LiveObjectCommerceGateway")
+        }
+
+        XCTAssertEqual(store.copyTaskInventoryToInventory(localId: 77), .succeeded("Copied to Inventory."))
+        XCTAssertEqual(store.copyTaskInventoryAndWear(localId: 77), .succeeded("Copied & worn."))
+        XCTAssertEqual(store.copyTaskInventoryItem(localId: 77, item: liveItem), .succeeded("Copied Outfit Shirt."))
+        XCTAssertEqual(store.removeTaskInventoryItem(localId: 77, item: liveItem), .succeeded("Removed Outfit Shirt."))
+    }
+
     // MARK: - SessionLifecycleStore (scenePhase Resync & Logout)
 
     func testScenePhaseActiveInvokesResyncCallback() {

@@ -353,7 +353,10 @@ final class SessionBridge {
         recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway(),
         motionGateway: any MotionInterpolationGateway = PendingBaseMotionInterpolationGateway(),
         streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway(),
-        directoryGateway: any DirectorySearchGateway = PendingBaseDirectorySearchGateway()
+        directoryGateway: any DirectorySearchGateway = PendingBaseDirectorySearchGateway(),
+        objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
+        objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
+        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
     ) {
         installDiagnosticsCrashHandlers()
         self.directoryGateway = directoryGateway
@@ -363,7 +366,11 @@ final class SessionBridge {
         self.voiceStore = VoiceStore(recordingConsentGateway: recordingConsentGateway)
         self.socialChatStore = SocialChatStore()
         self.cameraDirectorStore = CameraDirectorStore()
-        self.commerceInventoryStore = CommerceInventoryStore()
+        self.commerceInventoryStore = CommerceInventoryStore(
+            objectPropertiesGateway: objectPropertiesGateway,
+            objectCommerceGateway: objectCommerceGateway,
+            taskInventoryGateway: taskInventoryGateway
+        )
         self.renderingSettingsStore = RenderingSettingsStore(
             motionGateway: motionGateway,
             streamingGateway: streamingGateway

@@ -326,7 +326,7 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: iOS destination routing
 
-    func testMoreScreenRouteMapsDedicatedViewsAndThreeCoreBlockedUnavailable() {
+    func testMoreScreenRouteMapsAllDestinationsToLiveHosts() {
         XCTAssertEqual(MoreScreen.inventory.route, .inventory)
         XCTAssertEqual(MoreScreen.outfits.route, .outfits)
         XCTAssertEqual(MoreScreen.groups.route, .groups)
@@ -341,23 +341,26 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreScreen.settings.route, .settings)
         XCTAssertEqual(MoreScreen.diagnostics.route, .diagnostics)
         XCTAssertEqual(MoreScreen.developerSettings.route, .developerSettings)
+        XCTAssertEqual(MoreScreen.areaSearch.route, .areaSearch)
+        XCTAssertEqual(MoreScreen.objects.route, .objects)
+        XCTAssertEqual(MoreScreen.blocked.route, .blocked)
 
-        let blocked: [MoreScreen] = [.areaSearch, .objects, .blocked]
-        for screen in blocked {
-            XCTAssertEqual(screen.route, .unavailable(screen))
+        // Verify every MoreScreen case routes to a live destination without
+        // unexpected `.unavailable` regressions.
+        let unavailableCases = MoreScreen.allCases.filter {
+            if case .unavailable = $0.route { return true }
+            return false
+        }
+        XCTAssertTrue(unavailableCases.isEmpty)
+
+        // UnavailableFeatureNotice.forScreen remains explicit for any fallback notice.
+        for screen in [MoreScreen.areaSearch, .objects, .blocked] {
             let notice = UnavailableFeatureNotice.forScreen(screen)
             XCTAssertEqual(notice.id, screen.rawValue)
             XCTAssertEqual(notice.title, screen.label)
             XCTAssertEqual(notice.sfSymbol, screen.sfSymbol)
             XCTAssertFalse(notice.message.isEmpty)
         }
-
-        // Verify every MoreScreen case is accounted for without fallback misrouting.
-        let unavailableCases = MoreScreen.allCases.filter {
-            if case .unavailable = $0.route { return true }
-            return false
-        }
-        XCTAssertEqual(unavailableCases, blocked)
     }
 
     func testUnavailableDockedPanelNoticesAreExplicit() {
