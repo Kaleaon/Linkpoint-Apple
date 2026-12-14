@@ -496,7 +496,7 @@ struct ObjectsPanelView: View {
             Section {
                 if filteredObjects.isEmpty {
                     Text(objects.isEmpty
-                        ? "No nearby objects reported yet. Objects appear as ObjectUpdate traffic arrives from the region."
+                        ? "No nearby objects reported yet. Objects appear as region updates arrive."
                         : "No objects match the \(filter.rawValue.lowercased()) filter.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
@@ -653,7 +653,7 @@ struct ParcelPanelView: View {
             Section {
                 UnavailableCapabilityRow(
                     title: "Parcel Properties",
-                    detail: "Detailed parcel metadata (parcel name, owner, land flags, media URL, and access lists) is not yet exported by linkpoint_base on iOS.",
+                    detail: "Detailed parcel metadata (parcel name, owner, land flags, media URL, and access lists) is not available on iOS yet.",
                     systemImage: "map"
                 )
             } header: {

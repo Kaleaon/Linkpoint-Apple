@@ -111,7 +111,7 @@ struct ResidentProfileSheet: View {
                 }
 
                 if !isSelf {
-                    Section {
+                    Section("Social Actions") {
                         Button {
                             let id = target.id
                             let name = resolvedName
@@ -123,7 +123,16 @@ struct ResidentProfileSheet: View {
                                 .frame(maxWidth: .infinity, minHeight: 48)
                         }
                         .buttonStyle(.borderedProminent)
+                        .accessibilityLabel("Message \(resolvedName)")
                         .accessibilityIdentifier("resident_profile_message_button")
+
+                        #if canImport(UIKit)
+                            ResidentSocialActionsSection(
+                                residentId: target.id,
+                                residentName: resolvedName,
+                                isSelf: isSelf
+                            )
+                        #endif
                     }
                 }
 

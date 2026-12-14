@@ -76,7 +76,7 @@ struct ClientAoSettingsView: View {
                         }
                     )
                 )
-                .help("Replace the built-in locomotion animations with this set's (D261, the trunk's client-side AO). Off by default; a fresh account plays the Linden animations until the user opts in.")
+                .help("Replace the built-in locomotion animations with this set's animations. Off by default; a fresh account plays the standard animations until you turn this on.")
                 Text(liveSubtitle)
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
@@ -102,11 +102,13 @@ struct ClientAoSettingsView: View {
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
                 .help("The AO set to play. Sets are named collections of slot assignments; the default set is \"Default AO\" with empty slots.")
-                HStack {
-                    TextField(L10n.Shell.Ao.newSetName.key, text: $newSetName)
-                        .frame(minHeight: 48)
-                        .accessibilityLabel("New AO set name")
-                        .onSubmit { createSet() }
+                HStack(alignment: .bottom) {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.newSetName.key,
+                        text: $newSetName,
+                        minHeight: 48
+                    )
+                    .onSubmit { createSet() }
                     Button(L10n.Shell.Common.create.key) { createSet() }
                         .frame(minHeight: 48)
                         .disabled(newSetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -153,7 +155,7 @@ struct ClientAoSettingsView: View {
                     Text(AppLocalization.string("ao.stand_cycle_seconds", locale: locale, placeholders: ["seconds": "\(activeSet.standCycleSeconds)"]))
                 }
                 .frame(minHeight: 48)
-                .help("How long each stand animation plays before cycling to the next (5–180 seconds, the trunk drawer's slider range).")
+                .help("How long each stand animation plays before cycling to the next (5–180 seconds).")
                 AccessibleSwitchRow(
                     title: L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
                     isOn: Binding(
@@ -176,7 +178,7 @@ struct ClientAoSettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
-                .help("The locomotion slot these animations override. FALL and TYPING have no slot — the trunk never landed them.")
+                .help("The locomotion slot these animations override. Falling and typing slots are not supported.")
                 let assigned = activeSet.animationsFor(selectedSlot)
                 Text("\(selectedSlot.label) (\(assigned.count))")
                     .linkpointFont(.headline)
@@ -214,15 +216,19 @@ struct ClientAoSettingsView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(L10n.Shell.Ao.animationName.key, text: $newAnimName)
-                        .frame(minHeight: 48)
-                        .accessibilityLabel(L10n.Shell.Ao.animationName.key)
-                    TextField(L10n.Shell.Ao.assetUuid.key, text: $newAnimAssetId)
-                        .frame(minHeight: 48)
-                        .accessibilityLabel("Animation asset UUID")
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onSubmit { addAnimation() }
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.animationName.key,
+                        text: $newAnimName,
+                        minHeight: 48
+                    )
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ao.assetUuid.key,
+                        text: $newAnimAssetId,
+                        minHeight: 48
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { addAnimation() }
                     Button(L10n.Shell.Common.add.key) { addAnimation() }
                         .frame(minHeight: 48)
                         .disabled(!canAddAnimation)

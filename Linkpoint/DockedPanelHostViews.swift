@@ -249,7 +249,7 @@ struct ObjectInteractionSheetView: View {
 
     @State private var showingBuySheet = false
     @State private var paymentTarget: PaymentTarget?
-    @State private var contentsStatusMessage: String? = "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
+    @State private var contentsStatusMessage: String? = "Viewing and editing object contents is not available in this build yet."
     @State private var actionFeedback: String?
 
     private var objectTitle: String {
@@ -315,16 +315,16 @@ struct ObjectInteractionSheetView: View {
                         copyBusy: false,
                         statusMessage: contentsStatusMessage,
                         onCopyToInventory: {
-                            contentsStatusMessage = "Copy to Inventory requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+                            contentsStatusMessage = "Copying object contents to Inventory is not available in this build yet."
                         },
                         onCopyAndWear: {
-                            contentsStatusMessage = "Copy & Wear requires linkpoint_base wearFolderOutfitItems support (not yet available in this build)."
+                            contentsStatusMessage = "Copy & Wear is not available in this build yet."
                         },
                         onCopyItem: { item in
-                            contentsStatusMessage = "Copying \(item.name) requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+                            contentsStatusMessage = "Copying \(item.name) to Inventory is not available in this build yet."
                         },
                         onRemoveItem: { item in
-                            contentsStatusMessage = "Removing \(item.name) requires linkpoint_base removeTaskInventoryItem support (not yet available in this build)."
+                            contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
                         }
                     )
                 } header: {
@@ -366,7 +366,7 @@ struct ObjectInteractionSheetView: View {
                         commerceInventoryStore.refreshLindenBalance()
                     },
                     onConfirmBuy: {
-                        .invalidSale(reason: "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build).")
+                        .invalidSale(reason: "In-world object purchases are not available in this build yet.")
                     },
                     onPurchased: { message in
                         actionFeedback = message

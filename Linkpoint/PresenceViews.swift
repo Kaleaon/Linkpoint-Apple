@@ -335,14 +335,20 @@ final class PresenceAutoReplyPolicy {
                             .foregroundStyle(.secondary)
                     }
                     Section(L10n.Shell.Presence.autoReplyMessages.key) {
-                        TextField(L10n.Shell.Presence.awayAutoReply.key, text: $awayDraft, axis: .vertical)
-                            .lineLimit(3)
-                            .accessibilityIdentifier("presence_away_message_input")
-                            .accessibilityLabel(L10n.Shell.Presence.awayAutoReply.key)
-                        TextField(L10n.Shell.Presence.busyAutoReply.key, text: $busyDraft, axis: .vertical)
-                            .lineLimit(3)
-                            .accessibilityIdentifier("presence_busy_message_input")
-                            .accessibilityLabel(L10n.Shell.Presence.busyAutoReply.key)
+                        AccessibleLabeledTextField(
+                            L10n.Shell.Presence.awayAutoReply.key,
+                            text: $awayDraft,
+                            axis: .vertical,
+                            accessibilityIdentifier: "presence_away_message_input"
+                        )
+                        .lineLimit(3)
+                        AccessibleLabeledTextField(
+                            L10n.Shell.Presence.busyAutoReply.key,
+                            text: $busyDraft,
+                            axis: .vertical,
+                            accessibilityIdentifier: "presence_busy_message_input"
+                        )
+                        .lineLimit(3)
                     }
                     Section {
                         AccessibleSwitchRow(

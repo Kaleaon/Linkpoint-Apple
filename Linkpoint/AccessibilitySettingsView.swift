@@ -114,7 +114,7 @@ struct AccessibilitySettingsView: View {
                     }
                 }
                 .accessibilityLabel(L10n.Shell.Accessibility.textSize.key)
-                Text("System follows this device's Dynamic Type. Large and Extra Large apply the shell multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
+                Text("System follows this device's Dynamic Type. Large and Extra Large apply an app text multiplier on top of it — body text 16 pt renders at \(effectiveSize(base: 16)) pt at your pick.")
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } header: {

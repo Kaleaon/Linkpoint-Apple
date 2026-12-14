@@ -154,6 +154,10 @@ struct WorldMapView: View {
 
     private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
 
+    private var isGestureActive: Bool {
+        dragStartViewport != nil || zoomStartTileSize != nil
+    }
+
     private var parsedSlurl: SlurlDestination? {
         slurlInput.isEmpty ? nil : SlurlParser.parse(slurlInput)
     }
@@ -273,7 +277,9 @@ struct WorldMapView: View {
                     }
                     .onEnded { _ in
                         dragStartViewport = nil
-                        navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        if !isGestureActive {
+                            navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        }
                     }
             )
             .simultaneousGesture(
@@ -290,7 +296,9 @@ struct WorldMapView: View {
                     }
                     .onEnded { _ in
                         zoomStartTileSize = nil
-                        navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        if !isGestureActive {
+                            navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                        }
                     }
             )
             .onTapGesture { point in
@@ -305,7 +313,11 @@ struct WorldMapView: View {
                 navigation.requestVisibleWorldMapTiles(width: width, height: height)
             }
             .onChange(of: navigation.worldMapViewport) { _, _ in
-                navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                if isGestureActive {
+                    navigation.scheduleVisibleWorldMapTiles(width: width, height: height)
+                } else {
+                    navigation.requestVisibleWorldMapTiles(width: width, height: height)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(worldMapAccessibilitySummary)
@@ -507,14 +519,15 @@ struct WorldMapView: View {
     }
 
     private var quickSlurlBar: some View {
-        HStack(spacing: 8) {
-            TextField("Region/128/128/25 or SLurl", text: $slurlInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("Destination region or SLurl")
+        HStack(alignment: .bottom, spacing: 8) {
+            AccessibleLabeledField("Destination region or SLurl") {
+                TextField("Region/128/128/25 or SLurl", text: $slurlInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            }
             Button("Go") {
                 if let dest = parsedSlurl {
                     navigation.teleportToSlurl(dest)
@@ -571,13 +584,17 @@ struct MapLandmarksSectionView: View {
     var body: some View {
         List {
             Section("Create Landmark Here") {
-                TextField("Landmark name (default: \(defaultLandmarkName))", text: $landmarkName)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Landmark name")
+                AccessibleLabeledTextField(
+                    "Landmark name",
+                    text: $landmarkName,
+                    prompt: "Landmark name (default: \(defaultLandmarkName))"
+                )
 
-                TextField("Description (optional)", text: $landmarkDescription)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Landmark description")
+                AccessibleLabeledTextField(
+                    "Landmark description",
+                    text: $landmarkDescription,
+                    prompt: "Description (optional)"
+                )
 
                 Button {
                     let trimmedName = landmarkName.trimmingCharacters(in: .whitespacesAndNewlines)

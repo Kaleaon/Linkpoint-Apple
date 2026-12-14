@@ -85,19 +85,18 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(LocalizedStringKey("sound.parcel_media_stream"))
-                        Spacer()
-                        Text(LocalizedStringKey("common.unavailable"))
-                            .linkpointFont(.caption, weight: .semibold)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(LocalizedStringKey("sound.parcel_media_unavailable"))
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("sound_settings_parcel_stream_unavailable")
+                AccessibleLabeledSlider(
+                    label: "Parcel media stream",
+                    value: Binding(
+                        get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                        set: { voiceStore.setParcelStreamVolume($0) }
+                    ),
+                    range: 0.0 ... 1.0,
+                    step: 0.05,
+                    unit: .percent,
+                    enabled: !voiceStore.soundAudioSettings.mainMuted
+                )
+                .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 
                 AccessibleSwitchRow(title: "Spatial ears at camera", isOn: Binding(
                     get: { voiceStore.soundAudioSettings.earsAtCamera },

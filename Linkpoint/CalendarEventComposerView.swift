@@ -47,10 +47,11 @@ struct CalendarEventComposerView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Event title", text: $draft.title)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Event title")
-                        .accessibilityIdentifier("calendar_composer_title_field")
+                    AccessibleLabeledTextField(
+                        "Event title",
+                        text: $draft.title,
+                        accessibilityIdentifier: "calendar_composer_title_field"
+                    )
 
                     DatePicker(
                         "Starts",
@@ -91,12 +92,15 @@ struct CalendarEventComposerView: View {
                 }
 
                 Section {
-                    TextField("Location or secondlife:// SLurl", text: $draft.location)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Event location or SLurl")
-                        .accessibilityIdentifier("calendar_composer_location_field")
+                    AccessibleLabeledTextField(
+                        "Event location",
+                        text: $draft.location,
+                        prompt: "Location or secondlife:// SLurl",
+                        accessibilityLabel: "Event location or SLurl",
+                        accessibilityIdentifier: "calendar_composer_location_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
 
                     if let slurl = currentRegionSlurl {
                         Button {
@@ -108,11 +112,13 @@ struct CalendarEventComposerView: View {
                         .accessibilityIdentifier("calendar_composer_use_region_button")
                     }
 
-                    TextField("Description & notes (optional)", text: $draft.notes, axis: .vertical)
-                        .lineLimit(3 ... 6)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Event description and notes")
-                        .accessibilityIdentifier("calendar_composer_notes_field")
+                    AccessibleLabeledTextField(
+                        "Description & notes (optional)",
+                        text: $draft.notes,
+                        axis: .vertical,
+                        accessibilityIdentifier: "calendar_composer_notes_field"
+                    )
+                    .lineLimit(3 ... 6)
                 } header: {
                     Text(LocalizedStringKey("calendar.section.location_notes"))
                         .accessibilityAddTraits(.isHeader)
