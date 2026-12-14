@@ -246,6 +246,43 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertLessThan(largeElapsed, max(smallElapsed * 10.0, 5.0))
     }
 
+    func testCacheDirectoryRejectsDotOnlyAccountKeysAndEnforcesContainment() throws {
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: ".."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "!!!", name: ".."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: "."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: "..."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: ""), "anonymous")
+
+        // Valid account keys with dots retain their existing directory names.
+        XCTAssertEqual(
+            CacheDirectory.accountKey(gridKey: "grid.osgrid.org", name: "first.last"),
+            "grid.osgrid.org_first.last"
+        )
+        XCTAssertEqual(
+            CacheDirectory.accountKey(gridKey: "agni", name: "First Last"),
+            "agni_first_last"
+        )
+
+        let caches = try XCTUnwrap(
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        )
+        let basePrefix = caches
+            .appendingPathComponent("LinkpointCache", isDirectory: true)
+            .standardizedFileURL.path + "/"
+
+        for hostile in ["..", ".", "...", "", "../escape", "a/b"] {
+            let root = CacheDirectory.rootURL(accountKey: hostile)
+            XCTAssertTrue(
+                root.standardizedFileURL.path.hasPrefix(basePrefix),
+                "Expected \(root.standardizedFileURL.path) to stay strictly inside \(basePrefix)"
+            )
+            XCTAssertNotEqual(root.lastPathComponent, "..")
+            XCTAssertNotEqual(root.lastPathComponent, ".")
+        }
+        XCTAssertEqual(CacheDirectory.rootURL(accountKey: "..").lastPathComponent, "anonymous")
+        XCTAssertEqual(CacheDirectory.rootURL(accountKey: ".").lastPathComponent, "anonymous")
+    }
+
     // MARK: - App Store Update Check (Mirror Cycle 76)
 
     func testAppUpdateLookupParsingAndVersionComparison() {

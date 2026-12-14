@@ -123,9 +123,13 @@ struct ChatLogStore {
     /// The account's transcript directory:
     /// `<rootDir>/<sanitized accountKey>/`.
     func transcriptDirectory(accountKey: String) -> URL {
-        rootDir.appendingPathComponent(
+        let candidate = rootDir.appendingPathComponent(
             Self.sanitizeKey(accountKey), isDirectory: true
         )
+        if AccountFileStore.isContained(candidate, within: rootDir) {
+            return candidate
+        }
+        return rootDir.appendingPathComponent("default", isDirectory: true)
     }
 
     /// The account's transcript file URL.
@@ -232,7 +236,7 @@ struct ChatLogStore {
 
     // MARK: - Key + codec (verbatim from ChatLogStore.kt)
 
-    /// Lowercase, `[^a-z0-9._-]` → `_`, blank → `"default"`
+    /// Lowercase, `[^a-z0-9._-]` → `_`, blank or dot-only → `"default"`
     /// (Android `sanitizeKey`). Non-ASCII folds to `_` — the
     /// regex admits ASCII only, so a grid or name with accents
     /// lands in the same sanitized bucket on both platforms.
@@ -249,7 +253,10 @@ struct ChatLogStore {
                 out.append("_")
             }
         }
-        return out.isEmpty ? "default" : out
+        if out.trimmingCharacters(in: CharacterSet(charactersIn: ".")).isEmpty {
+            return "default"
+        }
+        return out
     }
 
     /// Escape one field: `\` → `\\`, tab → `\t`, newline → `\n`,
