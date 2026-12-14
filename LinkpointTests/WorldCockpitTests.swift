@@ -290,4 +290,94 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertEqual(WorldCameraConstants.hoverDeadZoneMeters, 0.004)
         XCTAssertEqual(WorldCameraConstants.hoverStepMeters, 0.01)
     }
+
+    // MARK: - Capability-gated WorldToolsMenu filtering
+
+    func testHostSupportedItemsIncludesWiredRlvaAndPoser() {
+        var cockpit = WorldCockpitState()
+        cockpit.isConnected = true
+        cockpit.rlvaEnabled = true
+        cockpit.rlvaCanSetEnvironment = true
+        cockpit.developerMode = true
+        cockpit.diagnosticPickMode = false
+        cockpit.buildStudioAvailable = true
+        cockpit.poserAvailable = true
+
+        let menu = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: WorldToolsMenu.hostSupportedItems
+        )
+
+        XCTAssertTrue(menu.visibleItems.contains(.rlva))
+        XCTAssertTrue(menu.visibleItems.contains(.poser))
+        XCTAssertEqual(
+            menu.visibleItems,
+            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .poser, .rlva, .inspect3D]
+        )
+    }
+
+    func testSupportedItemsFilterPreservesOrderAndGatesSubset() {
+        var cockpit = WorldCockpitState()
+        cockpit.isConnected = true
+        cockpit.rlvaEnabled = true
+        cockpit.buildStudioAvailable = true
+
+        let menu = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: [.camera, .photo, .search]
+        )
+
+        XCTAssertEqual(menu.visibleItems, [.photo, .search, .camera])
+    }
+
+    func testSupportedItemsDefaultIncludesAllCases() {
+        let menu = WorldToolsMenu(cockpit: WorldCockpitState())
+        XCTAssertEqual(menu.supportedItems, Set(WorldToolsMenuItem.allCases))
+    }
+
+    // MARK: - ViewportLifecycleState transitions
+
+    func testViewportLifecycleStateTransitionsFromInitializingToReady() {
+        var state: ViewportLifecycleState = .initializing
+        XCTAssertTrue(state.isInitializing)
+        XCTAssertFalse(state.isReady)
+        XCTAssertFalse(state.isResolved)
+        XCTAssertNil(state.failureMessage)
+
+        state.markReady()
+        XCTAssertEqual(state, .ready)
+        XCTAssertFalse(state.isInitializing)
+        XCTAssertTrue(state.isReady)
+        XCTAssertTrue(state.isResolved)
+        XCTAssertNil(state.failureMessage)
+    }
+
+    func testViewportLifecycleStateTransitionsFailureAndRetry() {
+        var state: ViewportLifecycleState = .initializing
+        state.markFailed("Metal device unavailable")
+
+        XCTAssertEqual(state, .failed("Metal device unavailable"))
+        XCTAssertFalse(state.isInitializing)
+        XCTAssertFalse(state.isReady)
+        XCTAssertTrue(state.isResolved)
+        XCTAssertEqual(state.failureMessage, "Metal device unavailable")
+
+        state.resetForRetry()
+        XCTAssertEqual(state, .initializing)
+        XCTAssertTrue(state.isInitializing)
+        XCTAssertFalse(state.isResolved)
+        XCTAssertNil(state.failureMessage)
+
+        state.markReady()
+        XCTAssertEqual(state, .ready)
+        XCTAssertTrue(state.isReady)
+    }
+
+    func testViewportLifecycleStateEmptyFailureUsesDefaultMessage() {
+        var state: ViewportLifecycleState = .initializing
+        state.markFailed("   \n  ")
+        XCTAssertTrue(state.isResolved)
+        XCTAssertNotNil(state.failureMessage)
+        XCTAssertFalse(state.failureMessage?.isEmpty ?? true)
+    }
 }

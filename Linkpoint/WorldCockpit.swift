@@ -379,3 +379,59 @@ struct WorldZenToggle: View {
         .accessibilityIdentifier("world_zen_toggle")
     }
 }
+
+// MARK: - Viewport lifecycle state
+
+/// Lifecycle state of the 3D Metal viewport host engine attachment.
+/// Replaces ambiguous `engine == nil` checks so the UI can distinguish
+/// between initial startup, a live renderer, and a recoverable init failure.
+enum ViewportLifecycleState: Equatable {
+    case initializing
+    case ready
+    case failed(String)
+
+    /// True when the viewport is actively starting up or retrying engine creation.
+    var isInitializing: Bool {
+        if case .initializing = self { return true }
+        return false
+    }
+
+    /// True when a render engine is attached and ready to draw.
+    var isReady: Bool {
+        if case .ready = self { return true }
+        return false
+    }
+
+    /// The failure reason when in `.failed`, or `nil` otherwise.
+    var failureMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+
+    /// Whether `attachIfNeeded` has already reached a terminal state (`.ready` or `.failed`)
+    /// and should not automatically re-run without an explicit retry.
+    var isResolved: Bool {
+        switch self {
+        case .initializing:
+            return false
+        case .ready, .failed:
+            return true
+        }
+    }
+
+    /// Transitions to `.ready` when engine creation succeeds.
+    mutating func markReady() {
+        self = .ready
+    }
+
+    /// Transitions to `.failed` with a non-empty fallback reason when engine creation fails.
+    mutating func markFailed(_ message: String) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        self = .failed(trimmed.isEmpty ? "Unable to initialize the Metal 3D viewport." : trimmed)
+    }
+
+    /// Resets the lifecycle back to `.initializing` for an explicit retry or detach.
+    mutating func resetForRetry() {
+        self = .initializing
+    }
+}

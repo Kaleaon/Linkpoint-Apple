@@ -87,7 +87,6 @@ struct AppLanguageResolution: Equatable {
 }
 
 enum AppLanguagePillPolicy {
-
     // MARK: Catalog
 
     static let systemDefaultTag = ""
@@ -96,47 +95,56 @@ enum AppLanguagePillPolicy {
         AppLanguageEntry(
             tag: "en", shortCode: "EN", nativeName: "English",
             englishName: "English", searchKeywords: ["English", "en"],
-            isRightToLeft: false, coverage: .source),
+            isRightToLeft: false, coverage: .source
+        ),
         AppLanguageEntry(
             tag: "es", shortCode: "ES", nativeName: "Español",
             englishName: "Spanish",
             searchKeywords: ["Spanish", "Espanol", "Español", "es"],
-            isRightToLeft: false, coverage: .declaredOnly),
+            isRightToLeft: false, coverage: .declaredOnly
+        ),
         AppLanguageEntry(
             tag: "fr", shortCode: "FR", nativeName: "Français",
             englishName: "French",
             searchKeywords: ["French", "Francais", "Français", "fr"],
-            isRightToLeft: false, coverage: .bundledPartial),
+            isRightToLeft: false, coverage: .bundledPartial
+        ),
         AppLanguageEntry(
             tag: "de", shortCode: "DE", nativeName: "Deutsch",
             englishName: "German",
             searchKeywords: ["German", "Deutsch", "de"],
-            isRightToLeft: false, coverage: .declaredOnly),
+            isRightToLeft: false, coverage: .declaredOnly
+        ),
         AppLanguageEntry(
             tag: "pt", shortCode: "PT", nativeName: "Português",
             englishName: "Portuguese",
             searchKeywords: ["Portuguese", "Portugues", "Português", "pt"],
-            isRightToLeft: false, coverage: .declaredOnly),
+            isRightToLeft: false, coverage: .declaredOnly
+        ),
         AppLanguageEntry(
             tag: "ja", shortCode: "JA", nativeName: "日本語",
             englishName: "Japanese",
             searchKeywords: ["Japanese", "Nihongo", "日本語", "ja"],
-            isRightToLeft: false, coverage: .bundledPartial),
+            isRightToLeft: false, coverage: .bundledPartial
+        ),
         AppLanguageEntry(
             tag: "ko", shortCode: "KO", nativeName: "한국어",
             englishName: "Korean",
             searchKeywords: ["Korean", "Hangul", "한국어", "ko"],
-            isRightToLeft: false, coverage: .declaredOnly),
+            isRightToLeft: false, coverage: .declaredOnly
+        ),
         AppLanguageEntry(
             tag: "zh-Hans", shortCode: "ZH", nativeName: "简体中文",
             englishName: "Simplified Chinese",
             searchKeywords: ["Chinese", "Simplified Chinese", "简体中文", "中文", "zh", "zh-Hans", "zh-CN"],
-            isRightToLeft: false, coverage: .declaredOnly),
+            isRightToLeft: false, coverage: .declaredOnly
+        ),
         AppLanguageEntry(
             tag: "ar", shortCode: "AR", nativeName: "العربية",
             englishName: "Arabic",
             searchKeywords: ["Arabic", "العربية", "ar"],
-            isRightToLeft: true, coverage: .declaredOnly),
+            isRightToLeft: true, coverage: .declaredOnly
+        ),
     ]
 
     static var defaultEntry: AppLanguageEntry { catalog[0] }
@@ -261,7 +269,8 @@ enum AppLanguagePillPolicy {
             return FilterResult(includeSystemDefault: true, languages: catalog)
         }
         let systemNative = systemDefaultNativeName(
-            systemTag: systemTag, systemDisplayName: systemDisplayName)
+            systemTag: systemTag, systemDisplayName: systemDisplayName
+        )
         let systemMatch = folded(systemDefaultLabel).contains(q)
             || folded(systemNative).contains(q)
             || folded("system default").contains(q)
@@ -296,7 +305,8 @@ enum AppLanguagePillPolicy {
             code: resolution.entry.shortCode,
             minTouchTargetPt: 44,
             accessibilityLabelKey: "shell.language.picker.title",
-            accessibilityValue: resolution.entry.nativeName)
+            accessibilityValue: resolution.entry.nativeName
+        )
     }
 
     // MARK: Picker sheet contract
@@ -339,7 +349,8 @@ enum AppLanguagePillPolicy {
     ) -> PickerPlan {
         let result = filter(
             query: query, systemDefaultLabel: systemDefaultLabel,
-            systemTag: systemTag, systemDisplayName: systemDisplayName)
+            systemTag: systemTag, systemDisplayName: systemDisplayName
+        )
         let selected = normalize(selectedTag)
         var rows: [PickerRow] = []
         if result.includeSystemDefault {
@@ -348,12 +359,14 @@ enum AppLanguagePillPolicy {
                 tag: systemDefaultTag,
                 primaryLabel: systemDefaultLabel,
                 secondaryLabel: systemDefaultNativeName(
-                    systemTag: systemTag, systemDisplayName: systemDisplayName),
+                    systemTag: systemTag, systemDisplayName: systemDisplayName
+                ),
                 isSelected: isSelected,
                 accessibilityIdentifier: "language_option_system",
                 minTouchTargetPt: 44,
                 checkmarkSymbolName: isSelected ? "checkmark" : nil,
-                coverage: nil))
+                coverage: nil
+            ))
         }
         for entry in result.languages {
             let isSelected = selected == .canonical(entry.tag)
@@ -365,7 +378,8 @@ enum AppLanguagePillPolicy {
                 accessibilityIdentifier: "language_option_\(entry.tag)",
                 minTouchTargetPt: 44,
                 checkmarkSymbolName: isSelected ? "checkmark" : nil,
-                coverage: entry.coverage))
+                coverage: entry.coverage
+            ))
         }
         return PickerPlan(
             sheetIdentifier: "language_picker_sheet",
@@ -378,7 +392,8 @@ enum AppLanguagePillPolicy {
             noResultsKey: "shell.language.picker.no_results",
             detentFraction: 0.72,
             maxContentWidthPt: 640,
-            rows: rows)
+            rows: rows
+        )
     }
 
     // MARK: Settings panel contract
@@ -406,7 +421,8 @@ enum AppLanguagePillPolicy {
         let isSystem = normalize(selectedTag) == .systemDefault
         let summary = isSystem
             ? systemDefaultNativeName(
-                systemTag: systemTag, systemDisplayName: systemDisplayName)
+                systemTag: systemTag, systemDisplayName: systemDisplayName
+            )
             : resolveActive(selectedTag: selectedTag, systemTag: systemTag).entry.nativeName
         return SettingsPanelPlan(
             panelIdentifier: "settings_language_panel",
@@ -417,7 +433,8 @@ enum AppLanguagePillPolicy {
             summaryIsSystemDefault: isSystem,
             summaryNativeName: summary,
             minTouchTargetPt: 44,
-            anchorAfterIdentifier: "settings_appearance_panel")
+            anchorAfterIdentifier: "settings_appearance_panel"
+        )
     }
 
     // MARK: Persistence + apply
@@ -447,7 +464,8 @@ enum AppLanguagePillPolicy {
         case .unsupported(let raw):
             return PersistencePlan(
                 storeValue: nil, removeLegacyKey: false,
-                rejection: "unsupported language tag: \(raw)")
+                rejection: "unsupported language tag: \(raw)"
+            )
         }
     }
 
@@ -490,10 +508,12 @@ enum AppLanguagePillPolicy {
         return ApplyPlan(
             environmentLocaleIdentifier: explicit ? resolution.entry.tag : nil,
             layoutDirectionIsRightToLeft: isRightToLeft(
-                selectedTag: selectedTag, systemTag: systemTag),
+                selectedTag: selectedTag, systemTag: systemTag
+            ),
             requiresRelaunch: false,
             coverage: resolution.entry.coverage,
-            stringsFallBackToEnglish: resolution.entry.coverage == .declaredOnly)
+            stringsFallBackToEnglish: resolution.entry.coverage == .declaredOnly
+        )
     }
 
     // MARK: Typed login submit blockers
@@ -517,7 +537,7 @@ enum AppLanguagePillPolicy {
         var mfaInputIsEmpty: Bool = false
         var requiresTos: Bool = true
         var tosAccepted: Bool = false
-        var gridLabel: String? = nil
+        var gridLabel: String?
     }
 
     /// Origin decision order, preserved exactly: working,
@@ -529,29 +549,35 @@ enum AppLanguagePillPolicy {
     ) -> LoginSubmitBlocker? {
         if inputs.isWorking {
             return LoginSubmitBlocker(
-                localizationKey: "shell.login.blocker.signing_in", formatArg: nil)
+                localizationKey: "shell.login.blocker.signing_in", formatArg: nil
+            )
         }
         if inputs.nameIsBlank && !inputs.passwordOptional && inputs.passwordIsEmpty {
             return LoginSubmitBlocker(
                 localizationKey: "shell.login.blocker.enter_name_and_password",
-                formatArg: nil)
+                formatArg: nil
+            )
         }
         if inputs.nameIsBlank {
             return LoginSubmitBlocker(
-                localizationKey: "shell.login.blocker.enter_name", formatArg: nil)
+                localizationKey: "shell.login.blocker.enter_name", formatArg: nil
+            )
         }
         if !inputs.passwordOptional && inputs.passwordIsEmpty {
             return LoginSubmitBlocker(
-                localizationKey: "shell.login.blocker.enter_password", formatArg: nil)
+                localizationKey: "shell.login.blocker.enter_password", formatArg: nil
+            )
         }
         if inputs.customStartMode && !inputs.hasSelectedDestination {
             return LoginSubmitBlocker(
                 localizationKey: "shell.login.blocker.invalid_start_location",
-                formatArg: nil)
+                formatArg: nil
+            )
         }
         if inputs.needsMfa && inputs.mfaInputIsEmpty {
             return LoginSubmitBlocker(
-                localizationKey: "shell.login.blocker.enter_mfa_code", formatArg: nil)
+                localizationKey: "shell.login.blocker.enter_mfa_code", formatArg: nil
+            )
         }
         if inputs.requiresTos && !inputs.tosAccepted {
             let label = (inputs.gridLabel ?? "")
@@ -559,10 +585,12 @@ enum AppLanguagePillPolicy {
             if !label.isEmpty {
                 return LoginSubmitBlocker(
                     localizationKey: "shell.login.blocker.accept_grid_tos",
-                    formatArg: label)
+                    formatArg: label
+                )
             }
             return LoginSubmitBlocker(
-                localizationKey: "shell.login.blocker.accept_tos", formatArg: nil)
+                localizationKey: "shell.login.blocker.accept_tos", formatArg: nil
+            )
         }
         return nil
     }

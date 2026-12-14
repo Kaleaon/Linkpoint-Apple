@@ -239,6 +239,53 @@ enum SplitCockpitHeaderPolicy {
         var activeCallLabel: String?
     }
 
+    static func voiceState(from sessionState: VoiceSessionStateValue) -> VoiceState {
+        switch sessionState {
+        case .idle: return .idle
+        case .connecting: return .connecting
+        case .connected: return .connected
+        case .closing: return .closing
+        case .failed: return .failed
+        case .closed: return .closed
+        }
+    }
+
+    static func voiceInputs(
+        sessionState: VoiceSessionStateValue,
+        speakingCount: Int,
+        microphoneMuted: Bool,
+        listenOnly: Bool,
+        moderatorMuted: Bool,
+        pttEnabled: Bool = false,
+        pttActive: Bool = false,
+        activeCallLabel: String? = nil
+    ) -> VoiceInputs {
+        VoiceInputs(
+            state: voiceState(from: sessionState),
+            speakingCount: max(0, speakingCount),
+            microphoneMuted: microphoneMuted,
+            listenOnly: listenOnly,
+            moderatorMuted: moderatorMuted,
+            pttEnabled: pttEnabled,
+            pttActive: pttActive,
+            activeCallLabel: activeCallLabel
+        )
+    }
+
+    @MainActor
+    static func voiceInputs(from store: VoiceStore) -> VoiceInputs {
+        voiceInputs(
+            sessionState: store.voiceSessionState,
+            speakingCount: store.voiceParticipants.filter(\.speaking).count,
+            microphoneMuted: store.microphoneMuted,
+            listenOnly: store.voiceListenOnly,
+            moderatorMuted: store.selfModeratorMuted,
+            pttEnabled: false,
+            pttActive: store.isPushToTalkActive,
+            activeCallLabel: store.activeVoiceCallLabel
+        )
+    }
+
     /// Android label precedence, verbatim strings.
     static func voiceLabel(_ v: VoiceInputs) -> String {
         switch v.state {

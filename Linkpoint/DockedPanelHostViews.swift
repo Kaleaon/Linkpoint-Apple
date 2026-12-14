@@ -249,7 +249,7 @@ struct ObjectInteractionSheetView: View {
 
     @State private var showingBuySheet = false
     @State private var paymentTarget: PaymentTarget?
-    @State private var contentsStatusMessage: String? = "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
+    @State private var contentsStatusMessage: String? = "Viewing and editing object contents is not available in this build yet."
     @State private var actionFeedback: String?
 
     private var objectTitle: String {
@@ -318,7 +318,7 @@ struct ObjectInteractionSheetView: View {
                         Text("Avatar picks support inspection and L$ payment; build tools and object actions are hidden.")
                             .linkpointFont(.footnote)
                     } else {
-                        Text("Object Sit, Take to Inventory, and live Buy execution require pending linkpoint_base object-interaction verbs and are unavailable in this build.")
+                        Text("Object Sit, Take to Inventory, and live Buy execution are not yet supported in this build.")
                             .linkpointFont(.footnote)
                     }
                 }
@@ -329,16 +329,16 @@ struct ObjectInteractionSheetView: View {
                         copyBusy: false,
                         statusMessage: contentsStatusMessage,
                         onCopyToInventory: {
-                            contentsStatusMessage = "Copy to Inventory requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+                            contentsStatusMessage = "Copying object contents to Inventory is not available in this build yet."
                         },
                         onCopyAndWear: {
-                            contentsStatusMessage = "Copy & Wear requires linkpoint_base wearFolderOutfitItems support (not yet available in this build)."
+                            contentsStatusMessage = "Copy & Wear is not available in this build yet."
                         },
                         onCopyItem: { item in
-                            contentsStatusMessage = "Copying \(item.name) requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+                            contentsStatusMessage = "Copying \(item.name) to Inventory is not available in this build yet."
                         },
                         onRemoveItem: { item in
-                            contentsStatusMessage = "Removing \(item.name) requires linkpoint_base removeTaskInventoryItem support (not yet available in this build)."
+                            contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
                         }
                     )
                 } header: {
@@ -380,7 +380,7 @@ struct ObjectInteractionSheetView: View {
                         commerceInventoryStore.refreshLindenBalance()
                     },
                     onConfirmBuy: {
-                        .invalidSale(reason: "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build).")
+                        .invalidSale(reason: "In-world object purchases are not available in this build yet.")
                     },
                     onPurchased: { message in
                         actionFeedback = message
@@ -411,7 +411,7 @@ struct DockedObjectsPanelHost: View {
             List {
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once ObjectUpdate traffic arrives from the region.")
+                        Text("No nearby objects reported yet. Tap Refresh once region updates arrive.")
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -521,7 +521,7 @@ struct DockedAreaSearchPanelHost: View {
                     Text("Area Filter")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Filters objects received from current region ObjectUpdate traffic. Full object name, creator, and owner search requires pending linkpoint_base object-properties verbs.")
+                    Text("Filters objects reported in the current region. Full search by object name, creator, and owner is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
 
@@ -614,7 +614,7 @@ struct DockedParcelPanelHost: View {
                 }
 
                 Section {
-                    Text("Read-only mode: parcel property edits, access lists, and object returns require pending linkpoint_base parcel-admin bridge verbs.")
+                    Text("Read-only mode: editing parcel properties, access lists, and returning objects are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -661,7 +661,7 @@ struct DockedPoserPanelHost: View {
                     Text("Live Controls")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Interactive per-bone rotation editing requires pending linkpoint_base poser bridge verbs and is unavailable in this build.")
+                    Text("Interactive per-bone rotation editing is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
 
@@ -714,7 +714,7 @@ struct DockedPhotoToolsPanelHost: View {
                 }
 
                 Section {
-                    Text("WindLight sky overrides, depth-of-field sliders, and high-resolution snapshot capture require pending linkpoint_base environment and renderer verbs in this build.")
+                    Text("Sky overrides, depth-of-field sliders, and high-resolution snapshot capture are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -750,7 +750,7 @@ struct DockedMaterialEditorPanelHost: View {
                 }
 
                 Section {
-                    Text("In-world glTF PBR material editing and upload require pending linkpoint_base material-editor bridge verbs in this build.")
+                    Text("In-world PBR material editing and upload are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {

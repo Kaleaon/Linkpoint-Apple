@@ -17,8 +17,37 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
         XCTAssertNil(MapSearchTeleportPolicy.tileURL(x: -1, y: 1000, mapServerURL: "https://map.example.org"))
         XCTAssertEqual(MapSearchTeleportPolicy.tileURL(x: 1000, y: 1001, mapServerURL: "https://map.example.org/"),
                        "https://map.example.org/map-1-1000-1001-objects.jpg")
-        XCTAssertEqual(MapSearchTeleportPolicy.tileURL(x: 1001, y: 1001, mapServerURL: "http://127.0.0.1:19000/map", zoomLevel: 2),
+        XCTAssertNil(MapSearchTeleportPolicy.tileURL(x: 1001, y: 1001, mapServerURL: "http://127.0.0.1:19000/map", zoomLevel: 2))
+        XCTAssertEqual(MapSearchTeleportPolicy.tileURL(x: 1001, y: 1001, mapServerURL: "http://127.0.0.1:19000/map", zoomLevel: 2, policy: .allowLocal),
                        "http://127.0.0.1:19000/map/map-2-1000-1000-objects.jpg")
+    }
+
+    func testSanitizeMapServerBaseEnforcesEndpointSecurityPolicy() {
+        let localTargets = [
+            "http://127.0.0.1:8080/internal-probe",
+            "http://localhost/tile",
+            "http://[::1]/tile",
+            "http://192.168.1.1/tile",
+            "http://10.0.0.1/tile",
+            "http://169.254.169.254/latest",
+        ]
+        for url in localTargets {
+            XCTAssertNil(
+                MapSearchTeleportPolicy.sanitizeMapServerBase(url, policy: .publicOnly),
+                "Expected .publicOnly to reject \(url)"
+            )
+            XCTAssertNil(
+                MapSearchTeleportPolicy.sanitizeMapServerBase(url),
+                "Expected default policy to reject \(url)"
+            )
+            XCTAssertEqual(
+                MapSearchTeleportPolicy.sanitizeMapServerBase(url, policy: .allowLocal),
+                url,
+                "Expected .allowLocal to permit \(url)"
+            )
+        }
+        XCTAssertNil(MapSearchTeleportPolicy.sanitizeMapServerBase("file:///etc/passwd", policy: .allowLocal))
+        XCTAssertNil(MapSearchTeleportPolicy.sanitizeMapServerBase("http://user:pass@127.0.0.1:9000/map", policy: .allowLocal))
     }
 
     func testCoordinateMathAndOnline() {

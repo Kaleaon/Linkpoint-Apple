@@ -54,7 +54,7 @@ import SwiftUI
 
 /// One TOOLS_MENU chip. The `testTag` is the Android
 /// `testTag` verbatim (carried as `accessibilityIdentifier`).
-enum WorldToolsMenuItem: Equatable, CaseIterable {
+enum WorldToolsMenuItem: Hashable, CaseIterable {
     case photo
     case eepEditor
     case gestures
@@ -122,10 +122,28 @@ enum WorldToolsMenuItem: Equatable, CaseIterable {
 /// `WorldDrawerGeometry` (top 112, max width 380); the host
 /// (the W8 mount) positions the panel TopStart.
 struct WorldToolsMenu: View {
+    /// Items backed by live native iOS actions/sheets in `WorldViewportHostView`.
+    static let hostSupportedItems: Set<WorldToolsMenuItem> = [
+        .photo,
+        .eepEditor,
+        .gestures,
+        .search,
+        .camera,
+        .quickTouch,
+        .rlva,
+        .inspect3D,
+        .buildStudio,
+        .poser,
+    ]
+
     /// The cockpit state the menu reads: quick-touch, RLVa,
     /// developer mode, diagnostic pick mode, camera label.
     /// Read-only here — taps report out through the callbacks.
     var cockpit: WorldCockpitState
+
+    /// Capability filter for items supported by the active host.
+    /// Defaults to all items for backward compatibility.
+    var supportedItems: Set<WorldToolsMenuItem> = Set(WorldToolsMenuItem.allCases)
 
     /// A tool chip was tapped (Photo / Gestures / Search /
     /// RLVa / Inspect 3D). The host opens the panel when its
@@ -155,7 +173,7 @@ struct WorldToolsMenu: View {
         if cockpit.poserAvailable { items.append(.poser) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
-        return items
+        return items.filter { supportedItems.contains($0) }
     }
 
     var body: some View {
@@ -192,7 +210,7 @@ struct WorldToolsMenu: View {
                 systemImage: item.systemImage,
                 active: cockpit.cameraModeLabel != "Orbit",
                 accessibilityId: item.testTag,
-                onTap: onCycleCameraMode
+                onTap: { onSelectItem(.camera) }
             )
             .frame(minHeight: 48)
         case .quickTouch:

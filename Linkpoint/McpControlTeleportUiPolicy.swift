@@ -708,120 +708,7 @@ public enum RecentTeleportCodec {
     }
 }
 
-// MARK: - D contract: InventoryState link resolution + action logic
-
-public struct InventoryLinkItem: Equatable {
-    public var id: String
-    public var name: String
-    public var assetType: Int
-    public var invType: Int
-    public var assetId: String?
-    public var flags: Int
-    /// Wearable slot code if the item itself carries one (else nil).
-    public var wearableCode: Int?
-    public var wearableIsBodyPart: Bool
-
-    public init(id: String, name: String = "", assetType: Int,
-                invType: Int = 0, assetId: String? = nil, flags: Int = 0,
-                wearableCode: Int? = nil, wearableIsBodyPart: Bool = false) {
-        self.id = id; self.name = name; self.assetType = assetType
-        self.invType = invType; self.assetId = assetId; self.flags = flags
-        self.wearableCode = wearableCode
-        self.wearableIsBodyPart = wearableIsBodyPart
-    }
-
-    /// AT_LINK = 24 or AT_LINK_FOLDER = 25.
-    public var isLink: Bool { assetType == 24 || assetType == 25 }
-}
-
-public enum InventoryLinkResolution {
-    public static func findItem(
-        _ items: [InventoryLinkItem], id: String
-    ) -> InventoryLinkItem? {
-        items.first { $0.id == id }
-    }
-
-    /// Follow AT_LINK (24) chain while target loaded; cycle-safe via
-    /// visited set. Unloaded target returns the link itself.
-    public static func resolveItem(
-        _ items: [InventoryLinkItem], _ item: InventoryLinkItem
-    ) -> InventoryLinkItem {
-        var cur = item
-        var visited: Set<String> = []
-        while cur.assetType == 24 && visited.insert(cur.id).inserted {
-            guard let targetId = cur.assetId,
-                  let next = findItem(items, id: targetId) else { break }
-            cur = next
-        }
-        return cur
-    }
-
-    /// Final target id; unloaded target id returned as-is.
-    public static func linkTargetId(
-        _ items: [InventoryLinkItem], _ item: InventoryLinkItem
-    ) -> String {
-        var cur = item
-        var visited: Set<String> = []
-        while cur.assetType == 24 && visited.insert(cur.id).inserted {
-            guard let targetId = cur.assetId else { break }
-            guard let next = findItem(items, id: targetId) else {
-                return targetId
-            }
-            cur = next
-        }
-        return cur.id
-    }
-
-    /// Effective type: resolved type, else invType fallback table.
-    public static func effectiveAssetType(
-        _ items: [InventoryLinkItem], _ item: InventoryLinkItem
-    ) -> Int {
-        let resolved = resolveItem(items, item)
-        if resolved.assetType != 24 { return resolved.assetType }
-        switch resolved.invType {
-        case 0, 15: return 0
-        case 1: return 1
-        case 2: return 2
-        case 3: return 3
-        case 6, 17: return 6
-        case 7: return 7
-        case 10: return 10
-        case 18:
-            let code = resolved.flags & 0xFF
-            // PR #144 (cycle 476): code 0 is Shape (body part)
-            // -> 13; codes 0...3 body, else clothing.
-            return (0 ... 3).contains(code) ? 13 : 5
-        case 19: return 20
-        case 20: return 21
-        case 22: return 49
-        case 25: return 56
-        case 26: return 57
-        default: return resolved.assetType
-        }
-    }
-
-    /// Wearable slot code, PR #144 guarded form (cycle 476):
-    /// body-part asset non-body/invalid -> 0 (Shape); clothing
-    /// body/invalid (incl. flags 0) -> 4 (Shirt); unresolved
-    /// link invType 18 code 0...16.
-    public static func resolveWearableCode(
-        _ items: [InventoryLinkItem], _ item: InventoryLinkItem
-    ) -> Int? {
-        let resolved = resolveItem(items, item)
-        let code = resolved.flags & 0xFF
-        switch resolved.assetType {
-        case 13:
-            return (0 ... 3).contains(code) ? code : 0
-        case 5:
-            return (4 ... 16).contains(code) ? code : 4
-        case 24:
-            guard resolved.invType == 18 else { return nil }
-            return (0 ... 16).contains(code) ? code : nil
-        default:
-            return nil
-        }
-    }
-}
+// MARK: - D contract: InventoryState action logic (delegates link resolution to WearableResolutionPolicy)
 
 public enum InventoryActionPolicy {
     public static let assetTexture = 0
@@ -863,20 +750,22 @@ public enum InventoryActionPolicy {
     /// Link items read "<effective> link" ("Link" if still unresolved
     /// to a plain link); non-links use the resolved item's label.
     public static func assetTypeLabel(
-        items: [InventoryLinkItem], item: InventoryLinkItem
+        items: [WearableResolutionPolicy.Item], item: WearableResolutionPolicy.Item
     ) -> String {
-        let resolved = InventoryLinkResolution.resolveItem(items, item)
+        let inventory = WearableResolutionPolicy.Inventory(items: items)
+        let resolved = inventory.resolveItem(item)
         if item.assetType == assetLink {
-            let eff = InventoryLinkResolution.effectiveAssetType(items, item)
+            let eff = inventory.effectiveAssetType(item)
             return eff == assetLink ? "Link" : "\(assetTypeLabel(eff)) link"
         }
         return assetTypeLabel(resolved.assetType)
     }
 
     public static func isWearableOrAttachable(
-        items: [InventoryLinkItem], item: InventoryLinkItem
+        items: [WearableResolutionPolicy.Item], item: WearableResolutionPolicy.Item
     ) -> Bool {
-        let eff = InventoryLinkResolution.effectiveAssetType(items, item)
+        let eff = WearableResolutionPolicy.Inventory(items: items)
+            .effectiveAssetType(item)
         return eff == assetClothing || eff == assetBodyPart
             || eff == assetObject
     }
@@ -902,10 +791,11 @@ public enum InventoryActionPolicy {
     /// State-aware tap follows loaded AT_LINK targets (resolved type,
     /// not invType fallback — unresolved texture link = action sheet).
     public static func primaryTapDecision(
-        items: [InventoryLinkItem], item: InventoryLinkItem
+        items: [WearableResolutionPolicy.Item], item: WearableResolutionPolicy.Item
     ) -> PrimaryTapDecision {
         primaryTapDecision(assetType:
-            InventoryLinkResolution.resolveItem(items, item).assetType)
+            WearableResolutionPolicy.Inventory(items: items)
+                .resolveItem(item).assetType)
     }
 }
 
