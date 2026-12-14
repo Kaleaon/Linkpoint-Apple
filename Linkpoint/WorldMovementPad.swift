@@ -70,6 +70,7 @@ struct WorldPadButton: View {
     var label: String
     var systemImage: String
     var accessibilityId: String
+    var accessibilityHint: String = "Double-tap to step, or touch and hold to move continuously."
     /// Pressed state changed (held movement for the dispatch loop).
     var onPressedChanged: (Bool) -> Void = { _ in }
     /// A tap passed the hold gate: fire the step.
@@ -88,7 +89,11 @@ struct WorldPadButton: View {
                 .foregroundStyle(isPressed ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
         }
         .accessibilityLabel(label)
+        .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            onTapStep()
+        }
         .accessibilityIdentifier(accessibilityId)
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -142,7 +147,22 @@ struct WorldPadButton: View {
                         onPressedChanged: { setPressed(turnLeft: $0) },
                         onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: 1) }
                     )
-                    Spacer().frame(width: 48, height: 48)
+                    Button {
+                        let next = !renderingSettingsStore.quickPrefsAlwaysRun
+                        renderingSettingsStore.setQuickPrefsAlwaysRun(next)
+                        LinkpointAccessibilityAnnouncer.announcePolite(next ? "Run on" : "Run off")
+                    } label: {
+                        Image(systemName: renderingSettingsStore.quickPrefsAlwaysRun ? "figure.run" : "figure.walk")
+                            .linkpointFont(.title3)
+                            .frame(width: 48, height: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(renderingSettingsStore.quickPrefsAlwaysRun ? .accentColor : nil)
+                    .accessibilityLabel("Run")
+                    .accessibilityValue(renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
+                    .accessibilityHint("Double-tap to toggle running speed.")
+                    .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
+                    .accessibilityIdentifier("world_run_toggle")
                     WorldPadButton(
                         label: "Turn Right",
                         systemImage: "chevron.right",
@@ -151,13 +171,29 @@ struct WorldPadButton: View {
                         onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: -1) }
                     )
                 }
-                WorldPadButton(
-                    label: "Back",
-                    systemImage: "chevron.down",
-                    accessibilityId: "world_move_back",
-                    onPressedChanged: { setPressed(backward: $0) },
-                    onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
-                )
+                HStack(spacing: 4) {
+                    WorldPadButton(
+                        label: "Strafe Left",
+                        systemImage: "arrow.left.to.line",
+                        accessibilityId: "world_strafe_left",
+                        onPressedChanged: { setPressed(strafeLeft: $0) },
+                        onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: 1) }
+                    )
+                    WorldPadButton(
+                        label: "Back",
+                        systemImage: "chevron.down",
+                        accessibilityId: "world_move_back",
+                        onPressedChanged: { setPressed(backward: $0) },
+                        onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
+                    )
+                    WorldPadButton(
+                        label: "Strafe Right",
+                        systemImage: "arrow.right.to.line",
+                        accessibilityId: "world_strafe_right",
+                        onPressedChanged: { setPressed(strafeRight: $0) },
+                        onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: -1) }
+                    )
+                }
             }
             .accessibilityIdentifier("world_dpad")
             .onChange(of: pressed) { _, newPressed in
@@ -169,12 +205,16 @@ struct WorldPadButton: View {
             forward: Bool? = nil,
             backward: Bool? = nil,
             turnLeft: Bool? = nil,
-            turnRight: Bool? = nil
+            turnRight: Bool? = nil,
+            strafeLeft: Bool? = nil,
+            strafeRight: Bool? = nil
         ) {
             if let forward { pressed.forward = forward }
             if let backward { pressed.backward = backward }
             if let turnLeft { pressed.turnLeft = turnLeft }
             if let turnRight { pressed.turnRight = turnRight }
+            if let strafeLeft { pressed.strafeLeft = strafeLeft }
+            if let strafeRight { pressed.strafeRight = strafeRight }
         }
     }
 
@@ -208,7 +248,13 @@ struct WorldPadButton: View {
                 if renderingSettingsStore.movementControlStyle == .joystick {
                     VirtualTouchJoystick(
                         horizontalMode: joystickHorizontalMode,
-                        onStateChanged: { renderingSettingsStore.setMovementJoystick($0) }
+                        onStateChanged: { renderingSettingsStore.setMovementJoystick($0) },
+                        onStep: { channel, direction in
+                            renderingSettingsStore.movementTapStep(channel, direction: direction)
+                        },
+                        onSwitchToDPad: {
+                            renderingSettingsStore.setMovementControlStyle(.dpad)
+                        }
                     )
                     // Epoch bump recreates the joystick (fresh knob,
                     // centred) — the visible half of the §10.5 fix:

@@ -106,6 +106,7 @@ struct InventoryTexturePreviewView: View {
                                 }
                             }
                         }
+                        .accessibilityHidden(true)
                     }
                     if loading {
                         ProgressView("Decoding J2K texture…")
@@ -125,6 +126,15 @@ struct InventoryTexturePreviewView: View {
                             .scaledToFit()
                             .scaleEffect(displayZoom)
                             .offset(displayPan)
+                            .accessibilityLabel(
+                                AccessibleControlsDefaults.texturePreviewAccessibilityLabel(
+                                    name: item.name,
+                                    width: preview.width,
+                                    height: preview.height,
+                                    hasAlpha: preview.hasAlpha,
+                                    zoom: displayZoom
+                                )
+                            )
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -150,27 +160,56 @@ struct InventoryTexturePreviewView: View {
                 )
 
                 if let preview {
-                    HStack(spacing: 6) {
-                        ForEach([1.0, 2.0, 4.0], id: \.self) { preset in
-                            Button("\(Int(preset))x") {
-                                zoom = preset
-                                if preset == 1 { pan = .zero }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach([1.0, 2.0, 4.0], id: \.self) { preset in
+                                Button {
+                                    zoom = preset
+                                    if preset == 1 { pan = .zero }
+                                } label: {
+                                    Text("\(Int(preset))x")
+                                        .frame(
+                                            minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                            minHeight: AccessibleControlsDefaults.minControlRowHeight
+                                        )
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(abs(displayZoom - preset) < 0.25 ? .accentColor : .secondary)
+                                .accessibilityLabel("Zoom \(Int(preset))x")
+                                .accessibilityIdentifier("texture_preview_zoom_\(Int(preset))x")
+                            }
+                            Button {
+                                showCheckerboard.toggle()
+                            } label: {
+                                Label(L10n.Shell.Inventory.alpha.key, systemImage: "grid")
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .tint(abs(displayZoom - preset) < 0.25 ? .accentColor : .secondary)
-                            .accessibilityIdentifier("texture_preview_zoom_\(Int(preset))x")
+                            .tint(showCheckerboard ? .accentColor : .secondary)
+                            .accessibilityIdentifier("texture_preview_checkerboard_toggle")
                         }
-                        Spacer()
-                        Button {
-                            showCheckerboard.toggle()
-                        } label: {
-                            Label(L10n.Shell.Inventory.alpha.key, systemImage: "grid")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(showCheckerboard ? .accentColor : .secondary)
-                        .accessibilityIdentifier("texture_preview_checkerboard_toggle")
+                    }
+                    if displayZoom > 1.01 {
+                        AccessibleDirectionalPanBar(
+                            accessibilityIdPrefix: "texture_preview_pan",
+                            resetTitle: "Center",
+                            resetSystemImage: "arrow.counterclockwise",
+                            resetAccessibilityLabel: "Center texture preview",
+                            onPan: { direction in
+                                pan = AccessibleControlsDefaults.texturePanOffset(
+                                    zoom: displayZoom,
+                                    currentPan: pan,
+                                    direction: direction
+                                )
+                                return "Panned texture \(direction.defaultTitle.lowercased())"
+                            },
+                            onReset: {
+                                pan = .zero
+                                return "Centered texture preview"
+                            }
+                        )
                     }
                     Text(TexturePixelConversion.infoLine(
                         width: preview.width, height: preview.height, hasAlpha: preview.hasAlpha

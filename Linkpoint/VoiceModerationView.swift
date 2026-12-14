@@ -127,29 +127,26 @@ struct VoiceModerationView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("voice_sheet_mute_button")
                 }
-                Text(voiceStore.isPushToTalkActive ? "Talking (release to mute)" : "Hold to talk")
+                Text(voiceStore.isPushToTalkActive ? "Talking (tap or release to mute)" : "Hold or tap to talk")
                     .linkpointFont(16, weight: .medium)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .background(
                         RoundedRectangle(cornerRadius: 10)
                             .fill(voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18))
                     )
                     .foregroundStyle(voiceStore.isPushToTalkActive ? Color.white : Color.primary)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { _ in
-                                if !voiceStore.isPushToTalkActive {
-                                    voiceStore.setPushToTalk(true)
-                                }
-                            }
-                            .onEnded { _ in
-                                voiceStore.setPushToTalk(false)
-                            }
+                    .accessibleHoldOrToggleAction(
+                        isActive: voiceStore.isPushToTalkActive,
+                        label: "Push to talk",
+                        activeValue: "Active",
+                        inactiveValue: "Inactive",
+                        hint: "Double-tap or tap to toggle transmitting, or touch and hold to talk.",
+                        activeAnnouncement: "Push to talk active",
+                        inactiveAnnouncement: "Push to talk inactive",
+                        onActiveChanged: { active in
+                            voiceStore.setPushToTalk(active)
+                        }
                     )
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("Push to talk")
-                    .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
                     .accessibilityIdentifier("voice_sheet_ptt_button")
             } header: {
                 Text("Spatial voice")
