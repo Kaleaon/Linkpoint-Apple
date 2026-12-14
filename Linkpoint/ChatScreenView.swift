@@ -208,7 +208,9 @@ private struct LocalChatPaneView: View {
             HStack(spacing: 8) {
                 TextField(placeholderText, text: $draft)
                     .textFieldStyle(.roundedBorder)
+                    .focusEffectDisabled()
                     .focused($composerFocused)
+                    .linkpointFocusRing(isFocused: composerFocused)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
                     .submitLabel(.send)

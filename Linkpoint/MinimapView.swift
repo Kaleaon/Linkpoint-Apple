@@ -364,6 +364,7 @@ struct MinimapView: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
+            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 8))
             .onTapGesture(count: 2) { point in
                 if let waypoint = tapToSetWaypoint(at: point, snapshot: snapshot, headingDegrees: heading, size: size) {
                     navigation.teleportToWaypoint(waypoint)

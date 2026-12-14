@@ -1848,7 +1848,7 @@ extension AccessibleControlsDefaults {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LinkpointFocusableButtonStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(.isButton)
@@ -1932,7 +1932,7 @@ extension AccessibleControlsDefaults {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(spokenLabel)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

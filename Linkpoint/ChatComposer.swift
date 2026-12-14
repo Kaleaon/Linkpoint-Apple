@@ -206,7 +206,9 @@ struct ChatComposerView: View {
             HStack(spacing: 8) {
                 TextField(speechRange.placeholder, text: $text, onCommit: submit)
                     .textFieldStyle(.roundedBorder)
+                    .focusEffectDisabled()
                     .focused($fieldFocused)
+                    .linkpointFocusRing(isFocused: fieldFocused)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
                     .frame(minHeight: 44)

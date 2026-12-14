@@ -436,7 +436,9 @@ struct EepEditorDrawerView: View {
         )
         .textFieldStyle(.roundedBorder)
         .linkpointFont(.body)
+        .focusEffectDisabled()
         .focused($isAssetNameFocused)
+        .linkpointFocusRing(isFocused: isAssetNameFocused)
         .accessibilityLabel("Settings asset name")
         .accessibilityIdentifier("eep_asset_name_input")
 

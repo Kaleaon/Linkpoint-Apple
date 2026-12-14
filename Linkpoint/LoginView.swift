@@ -621,11 +621,16 @@ struct LoginView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .textContentType(.username)
+            .focusEffectDisabled()
             .focused($focusedField, equals: .name)
             .disabled(working)
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointFocusRing(
+                isFocused: focusedField == .name,
+                shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+            )
             .submitLabel(.next)
             .onSubmit { focusedField = .password }
         }
@@ -648,11 +653,16 @@ struct LoginView: View {
 
         SecureField(L10n.Login.password.key, text: $password)
             .textContentType(.password)
+            .focusEffectDisabled()
             .focused($focusedField, equals: .password)
             .disabled(working)
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointFocusRing(
+                isFocused: focusedField == .password,
+                shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+            )
             .submitLabel(.go)
             .onSubmit {
                 if canSubmitLogin {
@@ -676,12 +686,17 @@ struct LoginView: View {
             TextField(L10n.Shell.Login.authenticatorCode.key, text: $mfaCode)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
+                .focusEffectDisabled()
                 .focused($focusedField, equals: .mfa)
                 .numericKeyboardDismissToolbar { focusedField = nil }
                 .disabled(working)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                .linkpointFocusRing(
+                    isFocused: focusedField == .mfa,
+                    shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+                )
         }
 
         // LINKS row (U-64, mirror cycle 26): CREATE ACCOUNT

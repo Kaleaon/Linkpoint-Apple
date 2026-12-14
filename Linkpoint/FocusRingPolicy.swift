@@ -102,6 +102,8 @@ enum FocusRingPolicy {
     static let defaultHaloWidth = 1.0
     static let maxRingWidth = 8.0
     static let maxHaloWidth = 4.0
+    /// Default rounded-rectangle corner radius used by Linkpoint chrome.
+    static let defaultCornerRadius: CGFloat = 8
 
     /// Android `LookResolver.resolveFocusRingPair`, verbatim in
     /// decision order, plus the unconditional-guarantee fallback
@@ -197,6 +199,33 @@ enum FocusRingPolicy {
             : defaultHaloWidth
         return (ring, halo)
     }
+
+    /// Total inset halo stroke width (`ring + 2 * halo`) after
+    /// sanitisation so `halo` points remain visible on each side
+    /// of the primary ring (WCAG 2.2 SC 2.4.13 / Technique C40).
+    static func totalStrokeWidth(
+        ringWidth: Double = defaultRingWidth,
+        haloWidth: Double = defaultHaloWidth
+    ) -> Double {
+        let widths = sanitizedWidths(ringWidth: ringWidth, haloWidth: haloWidth)
+        return widths.ring + 2 * widths.halo
+    }
+
+    /// Combines hardware-keyboard (`@FocusState`) and VoiceOver /
+    /// Switch Control (`@AccessibilityFocusState`) focus into a
+    /// single indicator visibility decision for panel headers.
+    static func resolvedHeaderFocus(
+        keyboardFocused: Bool,
+        accessibilityFocused: Bool
+    ) -> Bool {
+        keyboardFocused || accessibilityFocused
+    }
+
+    /// WCAG Failure F78 guardrail: system focus effects may only be
+    /// suppressed when `linkpointFocusRing` renders in the same control.
+    static func shouldSuppressSystemFocusEffect(rendersCustomFocusRing: Bool) -> Bool {
+        rendersCustomFocusRing
+    }
 }
 
 /// Draws the two-colour ring as an inset overlay when the caller
@@ -291,8 +320,129 @@ extension View {
     ) -> some View {
         linkpointFocusableHeader(
             isFocused: isFocused,
-            shape: RoundedRectangle(cornerRadius: 8),
+            shape: RoundedRectangle(cornerRadius: FocusRingPolicy.defaultCornerRadius),
             level: level, ringWidth: ringWidth, haloWidth: haloWidth
         )
+    }
+
+    /// Makes a custom non-native surface (such as radar, minimap,
+    /// or texture preview) keyboard-focusable with an internal
+    /// `@FocusState`, suppresses duplicate system outlines, and
+    /// draws the contrast-verified two-colour focus ring
+    /// (WCAG 2.2 SC 2.4.7, SC 1.4.11, SC 2.4.13; Techniques C40, G195).
+    func linkpointFocusableSurface<ShapeType: InsettableShape>(
+        shape: ShapeType,
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) -> some View {
+        modifier(LinkpointFocusableSurfaceModifier(
+            shape: shape,
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        ))
+    }
+
+    /// Rounded-rectangle convenience for `linkpointFocusableSurface`.
+    func linkpointFocusableSurface(
+        cornerRadius: CGFloat = FocusRingPolicy.defaultCornerRadius,
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) -> some View {
+        linkpointFocusableSurface(
+            shape: RoundedRectangle(cornerRadius: cornerRadius),
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        )
+    }
+}
+
+/// Reusable `ButtonStyle` replacement for `.buttonStyle(.plain)` on
+/// custom-styled buttons, chips, and shell tabs. Encapsulates
+/// `@FocusState` inside a child view, disables the duplicate system
+/// focus effect (Failure F78-safe because `linkpointFocusRing` always
+/// renders here), and draws the inset two-colour indicator using
+/// Techniques C40 and G195.
+struct LinkpointFocusableButtonStyle<ShapeType: InsettableShape>: ButtonStyle {
+    var shape: ShapeType
+    var ringWidth: Double = FocusRingPolicy.defaultRingWidth
+    var haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+
+    init(
+        shape: ShapeType,
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) {
+        self.shape = shape
+        self.ringWidth = ringWidth
+        self.haloWidth = haloWidth
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        LinkpointFocusableButtonBody(
+            configuration: configuration,
+            shape: shape,
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        )
+    }
+}
+
+extension LinkpointFocusableButtonStyle where ShapeType == RoundedRectangle {
+    init(
+        cornerRadius: CGFloat = FocusRingPolicy.defaultCornerRadius,
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) {
+        shape = RoundedRectangle(cornerRadius: cornerRadius)
+        self.ringWidth = ringWidth
+        self.haloWidth = haloWidth
+    }
+}
+
+private struct LinkpointFocusableButtonBody<ShapeType: InsettableShape>: View {
+    let configuration: ButtonStyle.Configuration
+    let shape: ShapeType
+    let ringWidth: Double
+    let haloWidth: Double
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        configuration.label
+            .focusEffectDisabled(
+                FocusRingPolicy.shouldSuppressSystemFocusEffect(rendersCustomFocusRing: true)
+            )
+            .focused($isFocused)
+            .linkpointFocusRing(
+                isFocused: isFocused,
+                shape: shape,
+                ringWidth: ringWidth,
+                haloWidth: haloWidth
+            )
+    }
+}
+
+/// ViewModifier backing `View.linkpointFocusableSurface(shape:)`:
+/// makes a custom non-native surface focusable, owns its
+/// `@FocusState`, suppresses duplicate system outlines, and draws
+/// the inset two-colour focus ring with zero layout shift.
+struct LinkpointFocusableSurfaceModifier<ShapeType: InsettableShape>: ViewModifier {
+    var shape: ShapeType
+    var ringWidth: Double = FocusRingPolicy.defaultRingWidth
+    var haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focusEffectDisabled(
+                FocusRingPolicy.shouldSuppressSystemFocusEffect(rendersCustomFocusRing: true)
+            )
+            .focused($isFocused)
+            .linkpointFocusRing(
+                isFocused: isFocused,
+                shape: shape,
+                ringWidth: ringWidth,
+                haloWidth: haloWidth
+            )
     }
 }
