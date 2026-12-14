@@ -27,6 +27,7 @@
                 cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
             }
         }
+
         @Published var initErrorMessage: String?
         @Published private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
