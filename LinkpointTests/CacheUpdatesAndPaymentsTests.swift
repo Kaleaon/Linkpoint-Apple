@@ -9,6 +9,60 @@ import XCTest
     @testable import Linkpoint
 #endif
 
+private final class CachingHttpTestURLProtocol: URLProtocol {
+    struct StubResponse {
+        let statusCode: Int
+        let headers: [String: String]
+        let body: Data
+    }
+
+    private static let lock = NSLock()
+    private static var handlers: [String: (URLRequest) -> StubResponse] = [:]
+
+    static func register(url: URL, handler: @escaping (URLRequest) -> StubResponse) {
+        lock.lock()
+        handlers[url.absoluteString] = handler
+        lock.unlock()
+    }
+
+    static func unregister(url: URL) {
+        lock.lock()
+        handlers.removeValue(forKey: url.absoluteString)
+        lock.unlock()
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.lock.lock()
+        let handler = Self.handlers[url.absoluteString]
+        Self.lock.unlock()
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let stub = handler(request)
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: stub.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: stub.headers
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !stub.body.isEmpty {
+            client?.urlProtocol(self, didLoad: stub.body)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 final class CacheUpdatesAndPaymentsTests: XCTestCase {
     // MARK: - Streaming Cache, CachingHttp & Budget Slider (Mirror Cycle 75)
 
@@ -244,6 +298,43 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         let smallElapsed = measureFullTrim(fileCount: 200, subdir: "small")
         let largeElapsed = measureFullTrim(fileCount: 600, subdir: "large")
         XCTAssertLessThan(largeElapsed, max(smallElapsed * 10.0, 5.0))
+    }
+
+    func testCacheDirectoryRejectsDotOnlyAccountKeysAndEnforcesContainment() throws {
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: ".."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "!!!", name: ".."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: "."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: "..."), "anonymous")
+        XCTAssertEqual(CacheDirectory.accountKey(gridKey: "", name: ""), "anonymous")
+
+        // Valid account keys with dots retain their existing directory names.
+        XCTAssertEqual(
+            CacheDirectory.accountKey(gridKey: "grid.osgrid.org", name: "first.last"),
+            "grid.osgrid.org_first.last"
+        )
+        XCTAssertEqual(
+            CacheDirectory.accountKey(gridKey: "agni", name: "First Last"),
+            "agni_first_last"
+        )
+
+        let caches = try XCTUnwrap(
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        )
+        let basePrefix = caches
+            .appendingPathComponent("LinkpointCache", isDirectory: true)
+            .standardizedFileURL.path + "/"
+
+        for hostile in ["..", ".", "...", "", "../escape", "a/b"] {
+            let root = CacheDirectory.rootURL(accountKey: hostile)
+            XCTAssertTrue(
+                root.standardizedFileURL.path.hasPrefix(basePrefix),
+                "Expected \(root.standardizedFileURL.path) to stay strictly inside \(basePrefix)"
+            )
+            XCTAssertNotEqual(root.lastPathComponent, "..")
+            XCTAssertNotEqual(root.lastPathComponent, ".")
+        }
+        XCTAssertEqual(CacheDirectory.rootURL(accountKey: "..").lastPathComponent, "anonymous")
+        XCTAssertEqual(CacheDirectory.rootURL(accountKey: ".").lastPathComponent, "anonymous")
     }
 
     // MARK: - App Store Update Check (Mirror Cycle 76)
@@ -1123,6 +1214,87 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         XCTAssertGreaterThan(legacyLockAcquisitions, 0)
         XCTAssertGreaterThanOrEqual(idleCpuElapsed, 0)
         XCTAssertGreaterThanOrEqual(legacyCpuElapsed, 0)
+    }
+
+    func testCachingHttpCachesPlainGetAndBypassesAuthorizationPostAndNon2xx() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-caching-http-e2e-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CachingHttpTestURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let cache = DiskByteCache(directory: tempDir, maxBytes: 1024 * 1024)
+        let client = CachingHttp(session: session, diskCache: cache, endpointPolicy: .publicOnly)
+
+        let assetUrl = URL(string: "https://asset-cdn.example/asset/\(UUID().uuidString)")!
+        let authUrl = URL(string: "https://asset-cdn.example/private/\(UUID().uuidString)")!
+        let missingUrl = URL(string: "https://asset-cdn.example/missing/\(UUID().uuidString)")!
+        defer {
+            CachingHttpTestURLProtocol.unregister(url: assetUrl)
+            CachingHttpTestURLProtocol.unregister(url: authUrl)
+            CachingHttpTestURLProtocol.unregister(url: missingUrl)
+        }
+
+        let lock = NSLock()
+        var assetFetches = 0
+        var authFetches = 0
+        var missingFetches = 0
+
+        CachingHttpTestURLProtocol.register(url: assetUrl) { _ in
+            lock.lock()
+            assetFetches += 1
+            lock.unlock()
+            return CachingHttpTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                body: Data("cached-payload".utf8)
+            )
+        }
+        CachingHttpTestURLProtocol.register(url: authUrl) { _ in
+            lock.lock()
+            authFetches += 1
+            lock.unlock()
+            return CachingHttpTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                body: Data("secret-payload".utf8)
+            )
+        }
+        CachingHttpTestURLProtocol.register(url: missingUrl) { _ in
+            lock.lock()
+            missingFetches += 1
+            lock.unlock()
+            return CachingHttpTestURLProtocol.StubResponse(
+                statusCode: 404,
+                headers: [:],
+                body: Data("not-found".utf8)
+            )
+        }
+
+        // Plain GET populates cache and serves second request from disk.
+        let firstGet = try await client.get(url: assetUrl)
+        let secondGet = try await client.get(url: assetUrl)
+        XCTAssertEqual(firstGet.statusCode, 200)
+        XCTAssertEqual(secondGet.statusCode, 200)
+        XCTAssertEqual(secondGet.body, Data("cached-payload".utf8))
+        XCTAssertEqual(assetFetches, 1)
+
+        // Authorization header bypasses cache completely (never read or written).
+        _ = try await client.get(url: authUrl, headers: ["Authorization": "Bearer token"])
+        _ = try await client.get(url: authUrl, headers: ["Authorization": "Bearer token"])
+        XCTAssertEqual(authFetches, 2)
+        XCTAssertFalse(cache.contains(key: CachingHttp.keyPrefix + authUrl.absoluteString))
+
+        // POST always bypasses cache.
+        _ = try await client.post(url: assetUrl, body: Data("req".utf8), contentType: "text/plain")
+        XCTAssertEqual(assetFetches, 2)
+
+        // Non-2xx responses are never stored in disk cache.
+        let miss = try await client.get(url: missingUrl)
+        XCTAssertEqual(miss.statusCode, 404)
+        XCTAssertEqual(missingFetches, 1)
+        XCTAssertFalse(cache.contains(key: CachingHttp.keyPrefix + missingUrl.absoluteString))
     }
 
     // MARK: - CachingHttp Redirect Delegate & SSRF Hardening

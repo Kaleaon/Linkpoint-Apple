@@ -519,7 +519,7 @@ struct FilamentWorldViewportView: View {
                 .accessibilityIdentifier("filament_metal_world_viewport")
                 .accessibilityLabel("3D World Viewport (\(renderingSettingsStore.renderBackendStatus.activeBackend.label))")
             #elseif canImport(UIKit)
-                WorldViewportHostView()
+                WorldViewportHostView(onOpenGraphicsSettings: onOpenGraphicsSettings)
                     .id(renderingSettingsStore.renderBackend)
             #else
                 Color.black

@@ -37,19 +37,25 @@ public final class WorldMapTileStore {
     private let cache: MapTileLRUCache<Data>
     public private(set) var currentGridKey: String = ""
     public private(set) var mapServerURL: String?
+    public private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
 
     public init(maxEntries: Int = defaultMaxEntries) {
         self.cache = MapTileLRUCache<Data>(maxEntries: max(1, maxEntries))
     }
 
     /// Updates the active grid context and login `map-server-url`.
-    /// Clears cached tiles whenever the grid or map server changes.
-    public func setGridContext(gridKey: String, rawMapServerURL: Any?) {
-        let sanitized = MapSearchTeleportPolicy.loginMapServerURL(rawMapServerURL)
-        if gridKey != currentGridKey || sanitized != mapServerURL {
+    /// Clears cached tiles whenever the grid, map server, or endpoint policy changes.
+    public func setGridContext(
+        gridKey: String,
+        rawMapServerURL: Any?,
+        policy: EndpointSecurityPolicy = .publicOnly
+    ) {
+        let sanitized = MapSearchTeleportPolicy.loginMapServerURL(rawMapServerURL, policy: policy)
+        if gridKey != currentGridKey || sanitized != mapServerURL || policy != endpointSecurityPolicy {
             cache.clear()
         }
         currentGridKey = gridKey
+        endpointSecurityPolicy = policy
         mapServerURL = sanitized
     }
 
@@ -57,6 +63,7 @@ public final class WorldMapTileStore {
     public func clear() {
         cache.clear()
         currentGridKey = ""
+        endpointSecurityPolicy = .publicOnly
         mapServerURL = nil
     }
 
@@ -68,7 +75,8 @@ public final class WorldMapTileStore {
             x: x,
             y: y,
             mapServerURL: mapServerURL,
-            zoomLevel: zoomLevel
+            zoomLevel: zoomLevel,
+            policy: endpointSecurityPolicy
         ) else {
             return nil
         }
