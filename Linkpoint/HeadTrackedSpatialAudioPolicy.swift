@@ -320,7 +320,7 @@ enum HeadTrackedSpatialAudioPolicy {
                 return "Off · Using constant-power stereo panning."
             case .active:
                 return "Active · Head-tracking headphones connected (HRTF)."
-            case .motionNotAuthorized:
+            case .systemOff:
                 return "System spatial audio is off or motion access is not authorized (stereo fallback active)."
             case .waitingForHeadphones:
                 return "Waiting for head-tracking headphones (stereo fallback active)."
