@@ -33,6 +33,10 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "Canonical 34-slot avatar wearable texture registry and on-demand BoM legacy baking (cycle 540)"
     },
+    "Linkpoint/BinauralHrtfMixerPolicy.swift": {
+      "owner_wave": "wave-3-voice-audio",
+      "dependency": "AVAudioSourceNode render wiring plus bundled/base Ogg Vorbis decoder and PCM cache (cycle 559)"
+    },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "dependency": "Xcode release build manifest generation script"
