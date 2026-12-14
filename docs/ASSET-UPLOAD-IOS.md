@@ -99,22 +99,25 @@ the commit; the commit totals 51 files +11,292/−1,058):
   reads the engine's `gltfAssets` bucket for the conversion
   cache.
 
-## Fail-closed (base verbs not landed yet)
+## Live upload leg & remaining gaps
 
-- **F120-B1 — no live upload leg.** Base has no
-  `uploadNewFileAgentInventory` / upload verbs yet (verified
-  against base-seed at cycle 120 — no such symbol in
-  `ViewerSession`), so `SessionBridge.uploadNewFileAgentInventory`
-  throws `AssetUploadBridgeError.baseVerbMissing` after the
-  session + capability checks and uploads NOTHING. The
-  studio's Upload button is disabled while
-  `hasUploadCapability` is false (connected AND the region
-  advertises `NewFileAgentInventory`), and the verbs still
-  fail closed if the capability vanishes between check and
-  call. The pure-Swift model / logic / converter / preloader
-  / cache in this cycle are all real; the live leg is
-  Joe-gated (needs a live session + real asset caps).
-  TODO(first-Xcode-build): wire the base verb once it lands.
+- **F120-B1 — CLOSED (native Swift two-step `NewFileAgentInventory` uploader).**
+  `CommerceInventoryStore` now executes live two-step HTTP LLSD uploads
+  directly against the region's `NewFileAgentInventory` capability over a
+  dedicated ephemeral `URLSession` (`assetUploadSession`, matching
+  `NotecardFetchSession`): Step 1 posts the LLSD XML quote request and
+  validates the returned one-time `uploader` URL scheme (HTTPS-only, with
+  local HTTP permitted only when `uploadCapabilityUrl` itself uses `http`);
+  `AssetUploadView` presents the server-quoted `upload_price` for explicit
+  user confirmation whenever `upload_price > 0` or differs from
+  `expectedUploadCostLinden`; Step 2 posts the binary `application/octet-stream`
+  payload, parses `new_asset` and `new_inventory_item`, triggers
+  `onFetchInventoryFolder` for the target folder, and records the receipt.
+  Images pass `.j2k`/`.j2c` codestreams directly and transcode PNG/JPEG/WebP
+  to power-of-two `.j2c` via `SnapshotImageRenderer.encodeJ2kCodestream`.
+  Raw `.bvh` animations and uncompressed `.wav` audio clips are gated with an
+  actionable format message before any network call until client encoders land,
+  while pre-encoded `.anim` and `.ogg` uploads work immediately.
 - **F120-B2 — preloader `requestMip` returns false.** Base's
   `TextureFetcher` has no requestMip / preview-mip surface
   yet, so no mip is ever actually requested; the planner
@@ -146,8 +149,10 @@ the commit; the commit totals 51 files +11,292/−1,058):
 
 ## Still open
 
-- F120-B1 / F120-B2 base follow-ups (upload verbs,
-  `requestMip` surface) — base decision, not this cycle.
+- F120-B2 base follow-up (`requestMip` surface) and optional
+  cross-platform `linkpoint-base` KMP upload verb consolidation.
+- Local Swift encoders for raw `.bvh` → `.anim` and `.wav` → Ogg Vorbis
+  (`.anim` and `.ogg` upload directly).
 - `MeshUploadDialog.kt`'s render-settings / non-upload
   hunks (+692/−176 total) — only the upload hunks were
   taken; the rest belong to their own cycles.

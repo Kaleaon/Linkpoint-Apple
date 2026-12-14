@@ -54,8 +54,8 @@ struct VoicePushToTalkControl: View {
                 minHeight: 44
             )
             .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(voiceStore.isPushToTalkActive ? activeBackgroundRGB.color : theme.scheme.surfaceVariant.color)
+                voiceStore.isPushToTalkActive ? activeBackgroundRGB.color : theme.scheme.surfaceVariant.color,
+                in: RoundedRectangle(cornerRadius: 10)
             )
             .foregroundStyle(voiceStore.isPushToTalkActive ? activeForegroundColor : theme.scheme.onSurface.color)
             .opacity(isDisabled ? 0.5 : 1.0)

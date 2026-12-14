@@ -1,0 +1,343 @@
+// SocialActionsGatewayTests.swift — Pure-Swift unit tests for
+// SocialActionsGateway, ResidentMuteStore, SocialChatStore social verbs,
+// incoming ChangeUserRights / TerminateFriendship packet reconciliation,
+// dialog-26 TeleportRequestOffer handling, and TeleportStore radar wiring.
+
+import Foundation
+@testable import LinkpointCore
+import XCTest
+
+private final class MockSocialActionsGateway: SocialActionsGateway {
+    var capabilityStatus: CapabilityAvailability = .available
+    var supportsTeleportRequest: Bool = true
+
+    var offeredTeleports: [(UUID, String)] = []
+    var requestedTeleports: [(UUID, String)] = []
+    var offeredFriendships: [(UUID, String)] = []
+    var terminatedFriendships: [UUID] = []
+    var grantedRights: [(UUID, Int)] = []
+    var mutedAvatars: [(UUID, String)] = []
+    var unmutedAvatars: [(UUID, String)] = []
+    var muteListRequestCount = 0
+
+    func offerTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        offeredTeleports.append((toId, message))
+        return .succeeded(message: "Teleport offer sent.")
+    }
+
+    func requestTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        requestedTeleports.append((toId, message))
+        return .succeeded(message: "Teleport request sent.")
+    }
+
+    func offerFriendship(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        offeredFriendships.append((toId, message))
+        return .succeeded(message: "Friend request sent.")
+    }
+
+    func terminateFriendship(friendId: UUID, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        terminatedFriendships.append(friendId)
+        return .succeeded(message: "Friend removed.")
+    }
+
+    func grantUserRights(friendId: UUID, rightsMask: Int, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        grantedRights.append((friendId, rightsMask))
+        return .succeeded(message: "Friend permissions updated.")
+    }
+
+    func muteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        mutedAvatars.append((agentId, name))
+        return .succeeded(message: "Muted \(name).")
+    }
+
+    func unmuteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else { return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason) }
+        unmutedAvatars.append((agentId, name))
+        return .succeeded(message: "Unmuted \(name).")
+    }
+
+    func requestMuteList(hasSession: Bool) {
+        if hasSession { muteListRequestCount += 1 }
+    }
+}
+
+@MainActor
+final class SocialActionsGatewayTests: XCTestCase {
+    private func makeIsolatedDefaults(suite: String = UUID().uuidString) -> UserDefaults {
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    func testGatewayRoutingAndPermissionClamping() {
+        let suite = "social-gateway-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        let mock = MockSocialActionsGateway()
+        store.socialActionsGateway = mock
+
+        let selfId = UUID()
+        let friendId = UUID()
+
+        // Disconnected state returns honest .disconnected
+        let offlineOffer = store.offerTeleport(toId: friendId, name: "Alice")
+        XCTAssertEqual(offlineOffer, .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason))
+        XCTAssertTrue(mock.offeredTeleports.isEmpty)
+
+        // Connect session
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: selfId.uuidString, displayName: "Tester")
+        XCTAssertEqual(mock.muteListRequestCount, 1)
+
+        // Self-target rejection
+        let selfOffer = store.offerTeleport(toId: selfId, name: "Tester")
+        XCTAssertFalse(selfOffer.isSuccess)
+        if case .rejected = selfOffer { } else { XCTFail("Expected .rejected for self teleport offer") }
+
+        // Offer Teleport
+        let tpOffer = store.offerTeleport(toId: friendId, name: "Alice", message: "Come visit")
+        XCTAssertTrue(tpOffer.isSuccess)
+        XCTAssertEqual(mock.offeredTeleports.count, 1)
+        XCTAssertEqual(mock.offeredTeleports.first?.0, friendId)
+        XCTAssertEqual(mock.offeredTeleports.first?.1, "Come visit")
+
+        // Request Teleport (dialog 26)
+        let tpReq = store.requestTeleport(toId: friendId, name: "Alice", message: "TP me?")
+        XCTAssertTrue(tpReq.isSuccess)
+        XCTAssertEqual(mock.requestedTeleports.count, 1)
+        XCTAssertEqual(mock.requestedTeleports.first?.0, friendId)
+
+        // Offer Friendship
+        let addFriend = store.offerFriendship(toId: friendId, name: "Alice")
+        XCTAssertTrue(addFriend.isSuccess)
+        XCTAssertEqual(mock.offeredFriendships.count, 1)
+
+        // Grant User Rights clamps out-of-range bits to RadarFriendRights.all (0x7)
+        let rawMask = 0xFF
+        let grantRes = store.grantUserRights(friendId: friendId, rightsMask: rawMask)
+        XCTAssertTrue(grantRes.isSuccess)
+        XCTAssertEqual(mock.grantedRights.count, 1)
+        XCTAssertEqual(mock.grantedRights.first?.1, RadarFriendRights.all)
+
+        // Terminate Friendship removes friend locally and calls gateway
+        store.applyFriends([FriendRow(id: friendId, name: "Alice", online: true, rightsGiven: 3, rightsHas: 1)])
+        store.applyFriendsList([FriendEntry(id: friendId, name: "Alice", isOnline: true)])
+        XCTAssertTrue(store.isFriend(friendId))
+
+        let removeRes = store.terminateFriendship(friendId: friendId, name: "Alice")
+        XCTAssertTrue(removeRes.isSuccess)
+        XCTAssertEqual(mock.terminatedFriendships, [friendId])
+        XCTAssertFalse(store.isFriend(friendId))
+
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testIncomingChangeUserRightsAndTerminateFriendshipPackets() {
+        let suite = "social-packets-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        let me = UUID()
+        let sessionId = UUID()
+        let friendId = UUID()
+
+        store.bindSession(gridKey: "agni", name: "Me Resident", agentId: me.uuidString, displayName: "Me")
+        store.applyFriends([
+            FriendRow(id: friendId, name: "Bob", online: true, rightsGiven: 1, rightsHas: 1),
+        ])
+        store.applyFriendsList([
+            FriendEntry(id: friendId, name: "Bob", isOnline: true),
+        ])
+
+        // Build Low 321 ChangeUserRights packet where we granted Online | Map | Modify (7)
+        var writer = RadarWireWriter()
+        writer.uuid(me)
+        writer.u8(1)
+        writer.uuid(friendId)
+        writer.s32(Int32(RadarFriendRights.online | RadarFriendRights.map | RadarFriendRights.modify))
+        let appliedRights = store.applyChangeUserRightsPacket(Data(writer.bytes))
+        XCTAssertTrue(appliedRights)
+        XCTAssertEqual(store.friendRightsGiven(for: friendId), RadarFriendRights.all)
+
+        // Build Low 300 TerminateFriendship packet
+        let termMsg = RadarWire.terminateFriendship(agentId: me, sessionId: sessionId, exFriendId: friendId)
+        let appliedTerm = store.applyTerminateFriendshipPacket(termMsg.body)
+        XCTAssertTrue(appliedTerm)
+        XCTAssertFalse(store.isFriend(friendId))
+
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testMutePersistenceFilteringAndVoiceSync() {
+        let suite = "social-mute-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let grieferId = UUID()
+        let friendlyId = UUID()
+        let selfId = UUID()
+
+        let store1 = SocialChatStore(muteDefaults: defaults)
+        let mock1 = MockSocialActionsGateway()
+        store1.socialActionsGateway = mock1
+
+        var voiceMuteCalls: [(UUID, Bool)] = []
+        store1.onSetVoicePeerMuted = { id, muted in
+            voiceMuteCalls.append((id, muted))
+        }
+        store1.bindSession(gridKey: "agni", name: "User One", agentId: selfId.uuidString, displayName: "User One")
+
+        // Mute griefer
+        let muteResult = store1.muteResident(agentId: grieferId, name: "Griefer", nowMs: 1_000)
+        XCTAssertTrue(muteResult.isSuccess)
+        XCTAssertTrue(store1.isResidentMuted(grieferId))
+        XCTAssertEqual(mock1.mutedAvatars.count, 1)
+        XCTAssertEqual(voiceMuteCalls.last?.0, grieferId)
+        XCTAssertEqual(voiceMuteCalls.last?.1, true)
+
+        // Local chat filtering suppresses muted avatar, keeps friendly + system + outgoing
+        let chatRows = [
+            LocalChatEntry(id: 1, kind: .local, fromId: grieferId, fromName: "Griefer", text: "spam", outgoing: false, timestampMs: 10, history: false, isMention: false),
+            LocalChatEntry(id: 2, kind: .local, fromId: friendlyId, fromName: "Friend", text: "hello", outgoing: false, timestampMs: 20, history: false, isMention: false),
+            LocalChatEntry(id: 3, kind: .system, fromId: nil, fromName: "Second Life", text: "notice", outgoing: false, timestampMs: 30, history: false, isMention: false),
+        ]
+        store1.applyLocalChatEntries(chatRows)
+        XCTAssertEqual(store1.localChatEntries.map(\.id), [2, 3])
+
+        // Reconnect with a fresh SocialChatStore backed by the same defaults: mute persists!
+        let store2 = SocialChatStore(muteDefaults: defaults)
+        let mock2 = MockSocialActionsGateway()
+        store2.socialActionsGateway = mock2
+        var reconnectVoiceMutes: [(UUID, Bool)] = []
+        store2.onSetVoicePeerMuted = { id, muted in
+            reconnectVoiceMutes.append((id, muted))
+        }
+        store2.bindSession(gridKey: "agni", name: "User One", agentId: selfId.uuidString, displayName: "User One")
+        XCTAssertTrue(store2.isResidentMuted(grieferId))
+        XCTAssertEqual(reconnectVoiceMutes.count, 1)
+        XCTAssertEqual(reconnectVoiceMutes.first?.0, grieferId)
+        XCTAssertEqual(reconnectVoiceMutes.first?.1, true)
+
+        // Unmute clears mute and unmutes voice
+        let unmuteRes = store2.unmuteResident(agentId: grieferId, name: "Griefer")
+        XCTAssertTrue(unmuteRes.isSuccess)
+        XCTAssertFalse(store2.isResidentMuted(grieferId))
+        XCTAssertEqual(reconnectVoiceMutes.last?.0, grieferId)
+        XCTAssertEqual(reconnectVoiceMutes.last?.1, false)
+
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testDialog26TeleportRequestPendingOfferAcceptAndDecline() {
+        let suite = "social-tp-req-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        let mock = MockSocialActionsGateway()
+        store.socialActionsGateway = mock
+
+        let selfId = UUID()
+        let requesterId = UUID()
+        store.bindSession(gridKey: "agni", name: "Host", agentId: selfId.uuidString, displayName: "Host")
+
+        // Accept sends StartLure via offerTeleport and removes offer
+        let offer1 = TeleportRequestOffer(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromName: "Guest One",
+            text: "Please TP me",
+            fromId: requesterId
+        )
+        store.receiveTeleportRequest(offer1, nowMs: 5_000)
+        XCTAssertEqual(store.pendingOffers.count, 1)
+        XCTAssertEqual(store.pendingOffers.first?.badgeTitle, "Teleport Request")
+        XCTAssertEqual(store.pendingOffers.first?.acceptLabel, "Offer Teleport")
+
+        if let pending = store.pendingOffers.first {
+            store.acceptPendingOffer(pending)
+        }
+        XCTAssertTrue(store.pendingOffers.isEmpty)
+        XCTAssertEqual(mock.offeredTeleports.count, 1)
+        XCTAssertEqual(mock.offeredTeleports.first?.0, requesterId)
+
+        // Decline sends NO packet and removes offer
+        let offer2 = TeleportRequestOffer(
+            id: RadarTeleportRequest.freshSessionId(),
+            fromName: "Guest Two",
+            text: "Can I come?",
+            fromId: UUID()
+        )
+        store.receiveTeleportRequest(offer2, nowMs: 6_000)
+        XCTAssertEqual(store.pendingOffers.count, 1)
+        if let pending = store.pendingOffers.first {
+            store.declinePendingOffer(pending)
+        }
+        XCTAssertTrue(store.pendingOffers.isEmpty)
+        XCTAssertEqual(mock.offeredTeleports.count, 1, "Declining a teleport request must send no packet")
+
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testTeleportStoreRadarAvailabilityEnablesProfileAndMute() {
+        let teleportStore = TeleportStore()
+        let avatarId = UUID()
+        let marker = MinimapMarker(
+            id: avatarId.uuidString,
+            name: "Nearby Pal",
+            x: 130,
+            y: 132,
+            z: 25,
+            kind: .other,
+            distanceMetres: 5
+        )
+        let resident = RadarResident(marker: marker)
+        let availability = teleportStore.radarActionAvailability(
+            for: resident,
+            isConnected: true,
+            movementAutoPilotState: .idle
+        )
+        XCTAssertTrue(availability.profileLookupSupported)
+        XCTAssertTrue(availability.avatarMuteSupported)
+        XCTAssertTrue(availability.isEnabled(.profile))
+        XCTAssertTrue(availability.isEnabled(.mute))
+
+        var profileCalledFor: UUID?
+        teleportStore.onRequestResidentProfile = { id, _ in
+            profileCalledFor = id
+            return .requestedProfile(agentId: id)
+        }
+        let profileResult = teleportStore.requestResidentProfile(
+            isConnected: true,
+            agentId: avatarId,
+            name: "Nearby Pal"
+        )
+        XCTAssertEqual(profileResult, .requestedProfile(agentId: avatarId))
+        XCTAssertEqual(profileCalledFor, avatarId)
+
+        var muteCalledFor: UUID?
+        teleportStore.onMuteAvatar = { id, _ in
+            muteCalledFor = id
+            return .mutedAvatar(agentId: id)
+        }
+        let muteResult = teleportStore.muteAvatar(
+            isConnected: true,
+            agentId: avatarId,
+            name: "Nearby Pal"
+        )
+        XCTAssertEqual(muteResult, .mutedAvatar(agentId: avatarId))
+        XCTAssertEqual(muteCalledFor, avatarId)
+    }
+
+    func testDestructiveSocialConfirmationSpecs() {
+        let id = UUID()
+        let removeSpec = SocialDestructiveConfirmationPolicy.spec(for: .removeFriend(id: id, name: "Alice"))
+        XCTAssertEqual(removeSpec.title, "Remove Friend?")
+        XCTAssertEqual(removeSpec.confirmAccessibilityId, "social_remove_friend_confirm")
+        XCTAssertTrue(removeSpec.message.contains("Alice"))
+
+        let muteSpec = SocialDestructiveConfirmationPolicy.spec(for: .muteResident(id: id, name: "Griefer"))
+        XCTAssertEqual(muteSpec.title, "Mute Griefer?")
+        XCTAssertEqual(muteSpec.confirmAccessibilityId, "social_mute_resident_confirm")
+        XCTAssertTrue(muteSpec.message.contains("Griefer"))
+    }
+}

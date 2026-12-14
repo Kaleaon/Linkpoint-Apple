@@ -339,6 +339,31 @@ extension EnvironmentValues {
 /// not motion). The E-3 0.2 s light fade is renderer-side
 /// and is NOT gated here — it is a light, not UI motion.
 enum AccessibilityMotion {
+    /// Pure-SwiftUI transition descriptor for overlays and floating banners,
+    /// enabling deterministic unit testing of Reduce Motion selection.
+    enum OverlayTransitionStyle: Equatable {
+        case crossfade
+        case scaleFade(scale: CGFloat)
+        case edgeFade(edge: Edge)
+
+        var transition: AnyTransition {
+            switch self {
+            case .crossfade:
+                return .opacity
+            case .scaleFade(let scale):
+                return .opacity.combined(with: .scale(scale: scale))
+            case .edgeFade(let edge):
+                return .move(edge: edge).combined(with: .opacity)
+            }
+        }
+    }
+
+    /// Crossfade duration used for overlays when Reduce Motion is active.
+    static let reducedCrossfadeDuration: Double = 0.15
+
+    /// Standard overlay transition duration when Reduce Motion is off.
+    static let standardOverlayDuration: Double = 0.2
+
     /// Shared UI motion gate: returns true when either the
     /// in-app reduce-motion toggle or the iOS system Reduce
     /// Motion setting is enabled.
@@ -351,6 +376,89 @@ enum AccessibilityMotion {
     /// standard slide otherwise.
     static func transition(reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .slide
+    }
+
+    /// Resolves the animation for imperative state updates (such as
+    /// `ScrollViewProxy.scrollTo`), returning `nil` when either the in-app
+    /// or system Reduce Motion setting is active (WCAG 2.2 SCR40 analogue).
+    static func imperativeAnimation(
+        inApp: Bool,
+        system: Bool,
+        animation: Animation? = .default
+    ) -> Animation? {
+        shouldReduceMotion(inApp: inApp, system: system) ? nil : animation
+    }
+
+    /// Runs `body` inside `withAnimation(animation)` when motion is allowed,
+    /// or executes `body` immediately without animation when either the
+    /// in-app or system Reduce Motion setting is active.
+    @discardableResult
+    static func withMotionSafeAnimation<Result>(
+        inApp: Bool,
+        system: Bool,
+        animation: Animation? = .default,
+        _ body: () throws -> Result
+    ) rethrows -> Result {
+        if let resolved = imperativeAnimation(inApp: inApp, system: system, animation: animation) {
+            return try withAnimation(resolved, body)
+        }
+        return try body()
+    }
+
+    /// Resolves the transition style for modal/card overlays: pure `.crossfade`
+    /// when Reduce Motion is active, or `.scaleFade` otherwise (WCAG 2.2 C39 analogue).
+    static func overlayTransitionStyle(
+        inApp: Bool,
+        system: Bool,
+        scale: CGFloat = 0.96
+    ) -> OverlayTransitionStyle {
+        shouldReduceMotion(inApp: inApp, system: system)
+            ? .crossfade
+            : .scaleFade(scale: scale)
+    }
+
+    /// Transition for modal and progress card overlays: `.opacity` crossfade
+    /// when Reduce Motion is active, `.opacity.combined(with: .scale)` otherwise.
+    static func overlayTransition(
+        inApp: Bool,
+        system: Bool,
+        scale: CGFloat = 0.96
+    ) -> AnyTransition {
+        overlayTransitionStyle(inApp: inApp, system: system, scale: scale).transition
+    }
+
+    /// Resolves the transition style for edge-anchored toasts/banners:
+    /// `.crossfade` when Reduce Motion is active, or `.edgeFade` otherwise.
+    static func toastTransitionStyle(
+        inApp: Bool,
+        system: Bool,
+        edge: Edge = .top
+    ) -> OverlayTransitionStyle {
+        shouldReduceMotion(inApp: inApp, system: system)
+            ? .crossfade
+            : .edgeFade(edge: edge)
+    }
+
+    /// Transition for floating toast overlays: `.opacity` crossfade when
+    /// Reduce Motion is active, `.move(edge:).combined(with: .opacity)` otherwise.
+    static func toastTransition(
+        inApp: Bool,
+        system: Bool,
+        edge: Edge = .top
+    ) -> AnyTransition {
+        toastTransitionStyle(inApp: inApp, system: system, edge: edge).transition
+    }
+
+    /// Timing curve for overlay presentation and dismissal: keeps a short
+    /// crossfade when Reduce Motion is active, or uses `standard` otherwise.
+    static func overlayAnimation(
+        inApp: Bool,
+        system: Bool,
+        standard: Animation = .easeInOut(duration: standardOverlayDuration)
+    ) -> Animation {
+        shouldReduceMotion(inApp: inApp, system: system)
+            ? .easeInOut(duration: reducedCrossfadeDuration)
+            : standard
     }
 }
 
