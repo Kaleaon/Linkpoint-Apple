@@ -146,7 +146,7 @@ enum FeaturedDesignCombos {
             layoutKey: "stargate", paletteKey: "stargate_atlantis"
         ),
         FeaturedDesignCombo(
-            id: "m3_expressive_dark", label: "M3 Expressive",
+            id: "m3_expressive_dark", label: "M3 Expressive", // linkpoint-copy-opt-out: Material 3 Expressive design system product name
             layoutKey: "m3_expressive", paletteKey: "material_design_dark"
         ),
         FeaturedDesignCombo(

@@ -1112,6 +1112,108 @@ final class SessionBridge {
                 )
             }
         }
+        commerceInventoryStore.onRezzedObjectCandidates = { [weak self] in
+            guard let session = self?.session else { return [] }
+            return session.scene.snapshot().map { obj in
+                let objectName = obj.fullId.flatMap { session.propertiesStore.get(fullId: $0)?.name }
+                return RezzedObjectCandidate(
+                    localId: Int64(obj.localId),
+                    parentId: Int64(obj.parentId),
+                    isAvatar: obj.isAvatar,
+                    name: objectName
+                )
+            }
+        }
+        commerceInventoryStore.onRequestTaskInventory = { [weak self] localId in
+            guard let session = self?.session else { return false }
+            return session.requestTaskInventory(localId: localId)
+        }
+        commerceInventoryStore.onTaskInventoryItems = { [weak self] localId in
+            guard let session = self?.session,
+                  let fullId = session.scene.get(localId: localId)?.fullId,
+                  let items = session.taskInventoryFor(taskId: fullId)
+            else {
+                return nil
+            }
+            return items.compactMap { entry in
+                guard let id = UUID(uuidString: "\(entry.itemId)") else { return nil }
+                return TaskInventoryEntry(
+                    id: id,
+                    name: entry.name,
+                    assetType: Int(entry.assetType),
+                    canCopy: entry.canCopy,
+                    isScript: entry.isScript
+                )
+            }
+        }
+        commerceInventoryStore.onCopyTaskInventoryToFolder = { [weak self] localId, itemId, folderId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString),
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString)
+            else {
+                return false
+            }
+            return session.copyTaskInventoryToFolder(localId: localId, itemId: itemUuid, folderId: folderUuid)
+        }
+        commerceInventoryStore.onDeleteObject = { [weak self] localId, force in
+            guard let session = self?.session else { return false }
+            return session.deleteObject(localId: localId, force: force)
+        }
+        commerceInventoryStore.onCreateNotecard = { [weak self] folderId, name, body in
+            guard let session = self?.session,
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let created = try await session.createNotecardAsync(
+                folderId: folderUuid,
+                name: name,
+                bodyText: body,
+                description: ""
+            )
+            guard let createdId = UUID(uuidString: "\(created.id)") else { return nil }
+            let createdParentId = UUID(uuidString: "\(created.parentId)") ?? folderId
+            return InventoryItemInfo(
+                id: createdId,
+                parentId: createdParentId,
+                name: created.name,
+                assetType: Int(created.assetType),
+                description: created.description_,
+                assetId: created.assetId.flatMap { UUID(uuidString: "\($0)") },
+                invType: Int(created.invType),
+                flags: Int(created.flags),
+                creatorId: UUID(uuidString: "\(created.creatorId)") ?? InventoryStreaming.nullUuid,
+                ownerId: UUID(uuidString: "\(created.ownerId)") ?? InventoryStreaming.nullUuid,
+                groupId: UUID(uuidString: "\(created.groupId)") ?? InventoryStreaming.nullUuid,
+                groupOwned: created.groupOwned,
+                baseMask: UInt32(bitPattern: created.baseMask),
+                ownerMask: UInt32(bitPattern: created.ownerMask),
+                groupMask: UInt32(bitPattern: created.groupMask),
+                everyoneMask: UInt32(bitPattern: created.everyoneMask),
+                nextOwnerMask: UInt32(bitPattern: created.nextOwnerMask),
+                saleType: Int(created.saleType),
+                salePrice: Int(created.salePrice),
+                creationDate: created.creationDate
+            )
+        }
+        commerceInventoryStore.onSaveNotecardText = { [weak self] itemId, body in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let newAsset = try await session.saveNotecardText(itemId: itemUuid, bodyText: body)
+            return UUID(uuidString: "\(newAsset)")
+        }
+        commerceInventoryStore.onGiveInventoryItem = { [weak self] itemId, recipientId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString),
+                  let recipientUuid = Uuid.companion.parse(text: recipientId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            return session.giveInventoryItem(itemId: itemUuid, recipientId: recipientUuid)
+        }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
@@ -2865,6 +2967,9 @@ final class SessionBridge {
                     || voiceCoordinator.activeSpec != nil
             renderingSettingsStore.backgroundCacheEngine?.pause()
             commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+            commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary(
+                reason: "Unpacking was cancelled because the app moved to the background."
+            )
             renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
@@ -3250,6 +3355,7 @@ final class SessionBridge {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+        commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
         flowSubscriptions.cancelAll()
         clearCoreCaches()

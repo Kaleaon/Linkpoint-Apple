@@ -197,6 +197,18 @@ if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged inventory verbs patch (task inventory, deleteObject, notecard
+# create/save, giveInventoryItem) if upstream linkpoint-base has not landed it
+# yet (idempotent).
+INVENTORY_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-inventory-verbs.patch"
+if [ -f "$INVENTORY_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun giveInventoryItem(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged inventory verbs patch to $BASE"
+    git -C "$BASE" apply --check "$INVENTORY_VERBS_PATCH"
+    git -C "$BASE" apply "$INVENTORY_VERBS_PATCH"
+  fi
+fi
+
 # Apply staged voice parity patch (ChatSessionRequest group voice, incoming
 # ChatterBoxInvitation voice invites + MuteFlags.VOICE_CHAT filter, ICE restart
 # reoffer) if upstream linkpoint-base has not landed it yet (idempotent).
