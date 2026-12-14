@@ -142,7 +142,8 @@ enum TerrainProjectorShadowPolicy {
                 bindings: [],
                 shadowMapEnabled: false,
                 disableReason: .sceneInactive,
-                skippedUndeclared: skipped)
+                skippedUndeclared: skipped
+            )
         }
 
         let reason: DisableReason?
@@ -162,15 +163,18 @@ enum TerrainProjectorShadowPolicy {
         var bindings: [Binding] = []
         if missing.isEmpty {
             bindings.append(.float(
-                name: paramUseShadowMap, value: enabled ? 1 : 0))
+                name: paramUseShadowMap, value: enabled ? 1 : 0
+            ))
             bindings.append(.matrix(
                 name: paramLightSpaceMatrix,
                 values: enabled
                     ? (inputs.lightSpaceMatrix ?? identityMatrix)
-                    : identityMatrix))
+                    : identityMatrix
+            ))
             bindings.append(.texture(
                 name: paramShadowMap,
-                role: enabled ? .shadowMap : .fallbackWhite))
+                role: enabled ? .shadowMap : .fallbackWhite
+            ))
         }
         if declared.contains(paramShadowFallback) {
             bindings.append(.float(name: paramShadowFallback, value: 1))
@@ -179,7 +183,8 @@ enum TerrainProjectorShadowPolicy {
             bindings: bindings,
             shadowMapEnabled: enabled,
             disableReason: reason,
-            skippedUndeclared: skipped)
+            skippedUndeclared: skipped
+        )
     }
 
     /// Registration-time plan: shadow map disabled, fallback
