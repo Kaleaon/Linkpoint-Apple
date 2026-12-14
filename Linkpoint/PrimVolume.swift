@@ -446,10 +446,15 @@ enum PrimVolume {
             let steps = (0 ..< n).map { k -> Step in
                 let t = b + (e - b) * Float(k) / Float(n - 1)
                 return Step(
-                    ox: p.shearX * t, oy: p.shearY * t, oz: t - 0.5,
+                    // Mirror cycle 551 (Android PR #545): linear
+                    // shear is centred on the path midpoint, and
+                    // top-size (pathScale) enters through the same
+                    // taper curve as taperX/taperY instead of a
+                    // plain lerp, so scale and taper compose.
+                    ox: p.shearX * (t - 0.5), oy: p.shearY * (t - 0.5), oz: t - 0.5,
                     xx: 1, xy: 0, xz: 0, yx: 0, yy: 1, yz: 0,
-                    sx: (1 + (p.pathScaleX - 1) * t) * taperScale(p.taperX, t),
-                    sy: (1 + (p.pathScaleY - 1) * t) * taperScale(p.taperY, t),
+                    sx: taperScale(1 - p.pathScaleX, t) * taperScale(p.taperX, t),
+                    sy: taperScale(1 - p.pathScaleY, t) * taperScale(p.taperY, t),
                     twist: (p.twistBegin + (p.twist - p.twistBegin) * t) * Float.pi,
                     t: t
                 )
