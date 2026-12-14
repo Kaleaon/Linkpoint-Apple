@@ -1173,7 +1173,10 @@ struct LoginView: View {
         let dismissedId = presentedCrashReportId
         presentedCrashReportId = nil
         if let dismissedId {
-            lifecycleStore.dismissCrashPrompt(reportId: dismissedId)
+            if !AutoBugReporter.shared.isReportReviewed(dismissedId)
+                || lifecycleStore.diagnosticsPendingCrashPrompt?.id == dismissedId {
+                lifecycleStore.dismissCrashPrompt(reportId: dismissedId)
+            }
             launchModals.cancelAll { modal in
                 if case .crashReport(let report) = modal {
                     return report.id == dismissedId
