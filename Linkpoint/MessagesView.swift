@@ -244,7 +244,6 @@ private struct ImConversationListView: View {
 private struct ImThreadDetailView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -312,74 +311,12 @@ private struct ImThreadDetailView: View {
 
             Divider()
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if lines.isEmpty {
-                            Text("No messages with \(partnerName) in this session yet.")
-                                .foregroundStyle(.secondary)
-                                .padding(12)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            ForEach(lines) { line in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 8) {
-                                        Button {
-                                            openSenderProfile(for: line)
-                                        } label: {
-                                            Text(line.fromName.isEmpty ? partnerName : line.fromName)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
-                                                .frame(minHeight: 44, alignment: .leading)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? partnerName : line.fromName)")
-                                        Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(line.text)
-                                        .fontWeight(line.isMention ? .bold : .regular)
-                                        .padding(6)
-                                        .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    if line.isMention {
-                                        Button {
-                                            openSenderProfile(for: line)
-                                        } label: {
-                                            Text("\(line.fromName) mentioned you")
-                                                .linkpointFont(.caption)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(Color.accentColor)
-                                                .frame(minHeight: 44, alignment: .leading)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
-                                    }
-                                }
-                                .id(line.id)
-                                .padding(.horizontal, 12)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-                .onAppear {
-                    if let last = lines.last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    }
-                }
-                .onChange(of: lines.count) { _, _ in
-                    guard let last = lines.last else { return }
-                    if systemReduceMotion {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    } else {
-                        withAnimation {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    }
-                }
-            }
+            ChatTranscriptView(
+                lines: lines,
+                emptyMessage: "No messages with \(partnerName) in this session yet.",
+                fallbackSenderName: partnerName,
+                onOpenProfile: { line in openSenderProfile(for: line) }
+            )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                 HStack(spacing: 6) {

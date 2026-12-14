@@ -60,6 +60,7 @@ protocol NavigationSessionDriver: AnyObject {
     var currentPosition: (x: Float, y: Float, z: Float)? { get }
     var currentBodyYaw: Float { get }
     var mapServerURL: String? { get }
+    var endpointSecurityPolicy: EndpointSecurityPolicy { get }
     var nearbyAvatars: [RadarNearbyAvatar] { get }
     var luaCommandPrefix: String { get }
 
@@ -79,6 +80,7 @@ protocol NavigationSessionDriver: AnyObject {
 }
 
 extension NavigationSessionDriver {
+    var endpointSecurityPolicy: EndpointSecurityPolicy { .publicOnly }
     func notifyTeleportCompleted() {}
 }
 
@@ -127,22 +129,30 @@ final class NavigationCoordinator: ObservableObject {
     // MARK: Internal state
 
     private let teleportStore: TeleportSessionStore
+    private let worldMapTileDebounceNanoseconds: UInt64
     private var driver: NavigationSessionDriver?
     private var pendingHistoryTransition: TeleportHistoryTransition?
     private var teleportObservationTask: Task<Void, Never>?
     private var autoPilotTask: Task<Void, Never>?
+    private var worldMapTileDebounceTask: Task<Void, Never>?
     private(set) var isForegroundActive: Bool = true
     private var isMapOrRadarVisible: Bool = false
 
     init(
         driver: NavigationSessionDriver? = nil,
         teleportStore: TeleportSessionStore = TeleportSessionStore(),
-        tileLoader: MapTileLoader? = nil
+        tileLoader: MapTileLoader? = nil,
+        worldMapTileDebounceNanoseconds: UInt64 = UInt64(MapSearchTeleportPolicy.mapBlockDebounceMs) * 1_000_000
     ) {
+        let policy = driver?.endpointSecurityPolicy ?? .publicOnly
         self.driver = driver
         self.teleportStore = teleportStore
-        self.tileLoader = tileLoader ?? MapTileLoader()
-        self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver?.mapServerURL)
+        self.tileLoader = tileLoader ?? MapTileLoader(endpointSecurityPolicy: policy)
+        self.worldMapTileDebounceNanoseconds = worldMapTileDebounceNanoseconds
+        self.mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(
+            driver?.mapServerURL,
+            policy: policy
+        )
     }
 
     func attach(driver: NavigationSessionDriver) {
@@ -152,7 +162,12 @@ final class NavigationCoordinator: ObservableObject {
 
     func syncFromDriver() {
         guard let driver else { return }
-        mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(driver.mapServerURL)
+        let policy = driver.endpointSecurityPolicy
+        tileLoader.updateEndpointSecurityPolicy(policy)
+        mapServerURL = MapSearchTeleportPolicy.sanitizeMapServerBase(
+            driver.mapServerURL,
+            policy: policy
+        )
         seedCurrentRegionBlock()
         if let current = driver.currentTeleportSession() {
             adoptTeleportSession(current)
@@ -166,6 +181,7 @@ final class NavigationCoordinator: ObservableObject {
         if !active {
             stopTeleportObservation()
             stopAutoPilotLoop()
+            cancelPendingWorldMapTileSync()
             tileLoader.pauseAndCancelInFlight()
         } else {
             if isMapOrRadarVisible {
@@ -186,6 +202,7 @@ final class NavigationCoordinator: ObservableObject {
             tileLoader.resume()
             syncFromDriver()
         } else {
+            cancelPendingWorldMapTileSync()
             tileLoader.pauseAndCancelInFlight()
         }
     }
@@ -193,6 +210,8 @@ final class NavigationCoordinator: ObservableObject {
     func resetForDisconnect() {
         stopTeleportObservation()
         stopAutoPilot()
+        cancelPendingWorldMapTileSync()
+        tileLoader.updateEndpointSecurityPolicy(.publicOnly)
         tileLoader.clear()
         teleportStore.cancelTeleportSession()
         teleportSession = nil
@@ -557,15 +576,43 @@ final class NavigationCoordinator: ObservableObject {
         selectedMapTap = result
     }
 
+    func scheduleVisibleWorldMapTiles(width: Float, height: Float) {
+        guard isForegroundActive, isMapOrRadarVisible, mapServerURL != nil else { return }
+        worldMapTileDebounceTask?.cancel()
+        let debounceNs = worldMapTileDebounceNanoseconds
+        worldMapTileDebounceTask = Task { @MainActor [weak self] in
+            if debounceNs > 0 {
+                try? await Task.sleep(for: .nanoseconds(debounceNs))
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.worldMapTileDebounceTask = nil
+            self.requestVisibleWorldMapTiles(width: width, height: height)
+        }
+    }
+
+    func cancelPendingWorldMapTileSync() {
+        worldMapTileDebounceTask?.cancel()
+        worldMapTileDebounceTask = nil
+    }
+
     func requestVisibleWorldMapTiles(width: Float, height: Float) {
+        cancelPendingWorldMapTileSync()
         guard isForegroundActive, isMapOrRadarVisible, let server = mapServerURL else { return }
         let visible = worldMapViewport.visibleGridBounds(width: width, height: height)
         let render = worldMapViewport.renderGridBounds(visible: visible)
+        var coordinates: [(x: Int, y: Int)] = []
+        coordinates.reserveCapacity((render.maxX - render.minX + 1) * (render.maxY - render.minY + 1))
         for gx in render.minX ... render.maxX {
             for gy in render.minY ... render.maxY {
-                tileLoader.requestTile(x: gx, y: gy, mapServerURL: server, zoomLevel: 1)
+                coordinates.append((x: gx, y: gy))
             }
         }
+        tileLoader.syncVisibleTiles(
+            coordinates: coordinates,
+            center: (x: worldMapViewport.centerGridX, y: worldMapViewport.centerGridY),
+            mapServerURL: server,
+            zoomLevel: 1
+        )
     }
 
     // MARK: - Group join
@@ -903,6 +950,10 @@ final class NavigationCoordinator: ObservableObject {
 
         var mapServerURL: String? {
             bridge?.teleportStore.mapServerURL
+        }
+
+        var endpointSecurityPolicy: EndpointSecurityPolicy {
+            bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
         }
 
         var nearbyAvatars: [RadarNearbyAvatar] {

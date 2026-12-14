@@ -146,7 +146,7 @@ enum FeaturedDesignCombos {
             layoutKey: "stargate", paletteKey: "stargate_atlantis"
         ),
         FeaturedDesignCombo(
-            id: "m3_expressive_dark", label: "M3 Expressive",
+            id: "m3_expressive_dark", label: "M3 Expressive", // linkpoint-copy-opt-out: Material 3 Expressive design system product name
             layoutKey: "m3_expressive", paletteKey: "material_design_dark"
         ),
         FeaturedDesignCombo(
@@ -276,10 +276,10 @@ private struct FeaturedDesignComboChip: View {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(comboPalette.color(token).color)
                             .frame(width: 10, height: 10)
-                            .overlay(
+                            .overlay {
                                 RoundedRectangle(cornerRadius: 3)
                                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.5)
-                            )
+                            }
                     }
                 }
                 Text(FeaturedDesignCombos.comboTitle(combo, activeLayout: activeLayout))
@@ -297,7 +297,9 @@ private struct FeaturedDesignComboChip: View {
                     : theme.scheme.surfaceContainerLow.color
             )
             .clipToSettingsShape(shape)
-            .overlay(chipBorder)
+            .overlay {
+                chipBorder
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("featured_combo_\(combo.id)")

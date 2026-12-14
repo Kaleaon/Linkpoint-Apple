@@ -840,36 +840,38 @@ private extension Array {
                     }
                 }
                 if customVisible {
-                    TextField(L10n.Shell.Payment.customLAmount.key, text: $customInput)
-                        .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .focused($focusedField, equals: .customAmount)
-                        .numericKeyboardDismissToolbar { focusedField = nil }
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Custom Linden dollar amount")
-                        .accessibilityIdentifier("payment_custom_amount_input")
-                        .accessibilityHint(validationText ?? "")
-                        .onChange(of: customInput) { _, newValue in
-                            let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
-                            if clean != newValue { customInput = clean }
-                            if !clean.isEmpty { selectedPreset = nil }
-                            submitError = nil
-                        }
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Payment.customLAmount.key,
+                        text: $customInput,
+                        accessibilityHint: validationText,
+                        accessibilityIdentifier: "payment_custom_amount_input"
+                    )
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .focused($focusedField, equals: .customAmount)
+                    .numericKeyboardDismissToolbar { focusedField = nil }
+                    .onChange(of: customInput) { _, newValue in
+                        let clean = LindenPaymentModalDefaults.sanitizeDigitsInput(newValue)
+                        if clean != newValue { customInput = clean }
+                        if !clean.isEmpty { selectedPreset = nil }
+                        submitError = nil
+                    }
                 }
                 if target.isResident {
-                    TextField(L10n.Shell.Payment.paymentNoteOptional.key, text: $paymentNote)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .focused($focusedField, equals: .note)
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityLabel("Payment note, optional")
-                        .accessibilityIdentifier("payment_description_input")
-                        .onChange(of: paymentNote) { _, newValue in
-                            let clean = PaymentValidator.sanitizeDescription(newValue)
-                            if clean != newValue { paymentNote = clean }
-                        }
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Payment.paymentNoteOptional.key,
+                        text: $paymentNote,
+                        accessibilityIdentifier: "payment_description_input"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: .note)
+                    .onChange(of: paymentNote) { _, newValue in
+                        let clean = PaymentValidator.sanitizeDescription(newValue)
+                        if clean != newValue { paymentNote = clean }
+                    }
                 }
                 if let issue = submitError ?? validationText {
                     AccessibleStatusBanner(issue, role: .error)

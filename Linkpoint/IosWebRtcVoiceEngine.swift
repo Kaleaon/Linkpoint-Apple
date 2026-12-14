@@ -332,21 +332,39 @@ import Foundation
             lock.unlock()
         }
 
+        func restartIce() {
+            lock.lock()
+            let isClosed = closed
+            lock.unlock()
+            guard !isClosed else { return }
+            peerConnection.restartIce()
+        }
+
         func createOffer() async throws -> String {
+            try await createOffer(iceRestart: false)
+        }
+
+        func createOffer(iceRestart: Bool) async throws -> String {
             lock.lock()
             guard !closed else {
                 lock.unlock()
                 throw IosWebRtcVoiceError.peerConnectionClosed
             }
-            guard didCreateDataChannel else {
-                lock.unlock()
-                throw IosWebRtcVoiceError.dataChannelRequiredBeforeOffer
+            if !iceRestart {
+                guard didCreateDataChannel else {
+                    lock.unlock()
+                    throw IosWebRtcVoiceError.dataChannelRequiredBeforeOffer
+                }
+                didCreateOffer = true
             }
-            didCreateOffer = true
             lock.unlock()
 
+            if iceRestart {
+                peerConnection.restartIce()
+            }
+
             let constraints = RTCMediaConstraints(
-                mandatoryConstraints: VoiceProcessingConstraintMapper.offerConstraints(),
+                mandatoryConstraints: VoiceProcessingConstraintMapper.offerConstraints(iceRestart: iceRestart),
                 optionalConstraints: nil
             )
             return try await withCheckedThrowingContinuation { continuation in
@@ -606,13 +624,23 @@ import Foundation
         }
 
         func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
-            guard newState == .failed else { return }
             lock.lock()
             let adapterListener = _listener
             let core = _coreListener
             lock.unlock()
-            adapterListener?.onIceConnectionFailed()
-            core?.onIceConnectionFailed()
+            switch newState {
+            case .failed:
+                adapterListener?.onIceConnectionFailed()
+                core?.onIceConnectionFailed()
+            case .disconnected:
+                adapterListener?.onIceConnectionDisconnected()
+                core?.onIceConnectionDisconnected()
+            case .connected, .completed:
+                adapterListener?.onIceConnectionConnected()
+                core?.onIceConnectionConnected()
+            default:
+                break
+            }
         }
 
         func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
@@ -677,6 +705,14 @@ import Foundation
 
         func createOffer() async throws -> String {
             try await adapter.createOffer()
+        }
+
+        func restartIce() {
+            adapter.restartIce()
+        }
+
+        func createOffer(iceRestart: Bool) async throws -> String {
+            try await adapter.createOffer(iceRestart: iceRestart)
         }
 
         func setLocalDescription(sdp: String) async throws {

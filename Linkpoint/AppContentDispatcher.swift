@@ -127,6 +127,9 @@ struct AppContentShellInputs {
     var accountLabel: String = "Resident"
     var gridLabel: String = "—"
     var isKeyboardVisible: Bool = false
+    var voiceHostPresent: Bool = false
+    var collapseSecondaryHeaderActions: Bool = false
+    var voiceInputs: SplitCockpitHeaderPolicy.VoiceInputs = .init()
     var onOpenBalance: () -> Void = {}
     var onOpenMyProfile: () -> Void = {}
     var onOpenAppearance: () -> Void = {}
@@ -343,13 +346,24 @@ struct RadarScreenView: View {
                             guard let uuid = resident.uuid else {
                                 return .disabled(reason: "Resident ID is unavailable for profile lookup.")
                             }
-                            return teleportStore.requestResidentProfile(isConnected: isConnected, agentId: uuid, name: resident.name)
+                            socialChatStore.openResidentProfile(id: uuid, fallbackName: resident.displayName)
+                            activeModal = nil
+                            return .requestedProfile(agentId: uuid)
                         },
                         onMute: {
                             guard let uuid = resident.uuid else {
                                 return .disabled(reason: "Resident ID is unavailable for muting.")
                             }
-                            return teleportStore.muteAvatar(isConnected: isConnected, agentId: uuid, name: resident.name)
+                            let outcome = socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
+                            statusBanner = outcome.statusMessage
+                            switch outcome {
+                            case .succeeded:
+                                return .mutedAvatar(agentId: uuid)
+                            case .disconnected(let reason), .unsupported(let reason):
+                                return .disabled(reason: reason)
+                            case .rejected(let reason), .failed(let reason):
+                                return .failed(reason: reason)
+                            }
                         },
                         onClose: {
                             activeModal = nil
@@ -901,24 +915,37 @@ struct RadarScreenView: View {
                     identifier: "radar_action_profile"
                 ) {
                     let result = onProfile()
-                    if case .disabled(let reason) = result {
+                    switch result {
+                    case .requestedProfile:
+                        onClose()
+                    case .disabled(let reason), .failed(let reason):
                         feedbackMessage = reason
-                    } else if case .failed(let reason) = result {
-                        feedbackMessage = reason
+                    default:
+                        break
                     }
                 }
 
-                actionRow(
-                    title: "Mute",
-                    systemImage: "speaker.slash",
-                    action: .mute,
-                    identifier: "radar_action_mute"
-                ) {
-                    let result = onMute()
-                    if case .disabled(let reason) = result {
-                        feedbackMessage = reason
-                    } else if case .failed(let reason) = result {
-                        feedbackMessage = reason
+                if let uuid = resident.uuid {
+                    Divider()
+                    ResidentSocialActionsSection(
+                        residentId: uuid,
+                        residentName: resident.displayName
+                    ) { result in
+                        feedbackMessage = result.statusMessage
+                    }
+                } else {
+                    actionRow(
+                        title: "Mute",
+                        systemImage: "speaker.slash",
+                        action: .mute,
+                        identifier: "radar_action_mute"
+                    ) {
+                        let result = onMute()
+                        if case .disabled(let reason) = result {
+                            feedbackMessage = reason
+                        } else if case .failed(let reason) = result {
+                            feedbackMessage = reason
+                        }
                     }
                 }
             }
@@ -1057,6 +1084,9 @@ enum AppContentDispatcher {
             savedAccountCount: shell.savedAccountCount,
             accountLabel: shell.accountLabel,
             gridLabel: shell.gridLabel,
+            voiceHostPresent: shell.voiceHostPresent,
+            collapseSecondaryHeaderActions: shell.collapseSecondaryHeaderActions,
+            voiceInputs: shell.voiceInputs,
             onSelectTab: onSelectTab,
             onOpenBalance: shell.onOpenBalance,
             onOpenMyProfile: shell.onOpenMyProfile,
@@ -1105,6 +1135,48 @@ enum AppContentDispatcher {
         }
         return "Linkpoint"
     }
+
+    /// Keyboard lifecycle events observed by `SessionShellHost` to hide
+    /// narrow-screen bottom bars while typing and restore them cleanly.
+    enum KeyboardVisibilityEvent: Equatable {
+        case willShow
+        case willHide
+        case hostDidDisappear
+    }
+
+    /// Pure state transition for `SessionShellHost.isKeyboardVisible`,
+    /// shared between the UIKit notification observer and unit tests.
+    static func nextKeyboardVisibility(
+        current: Bool,
+        event: KeyboardVisibilityEvent
+    ) -> Bool {
+        switch event {
+        case .willShow:
+            return true
+        case .willHide, .hostDidDisappear:
+            return false
+        }
+    }
+}
+
+private struct OpenWorldAreaSearchKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+private struct WorldZenModeChangedKey: EnvironmentKey {
+    static let defaultValue: ((Bool) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openWorldAreaSearch: (() -> Void)? {
+        get { self[OpenWorldAreaSearchKey.self] }
+        set { self[OpenWorldAreaSearchKey.self] = newValue }
+    }
+
+    var onWorldZenModeChanged: ((Bool) -> Void)? {
+        get { self[WorldZenModeChangedKey.self] }
+        set { self[WorldZenModeChangedKey.self] = newValue }
+    }
 }
 
 #if canImport(UIKit)
@@ -1145,7 +1217,7 @@ enum AppContentDispatcher {
                             Text("World Controls Staging")
                                 .linkpointFont(.headline)
                                 .linkpointHeading(.h2)
-                            Text("The 3D world viewport lands in a later milestone. Movement pad, hardware keyboard, and GameController inputs are live below.")
+                            Text("The 3D world viewport is coming in a future update. Movement pad, hardware keyboard, and GameController inputs are active below.")
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -1211,11 +1283,11 @@ enum AppContentDispatcher {
                     joystickHorizontalMode: horizontalMode
                 )
             }
-            .background(
+            .background {
                 WorldHardwareKeyCaptureView(controller: inputController, captureOnly: false)
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
-            )
+            }
             .onAppear {
                 horizontalMode = MovementPreferences.horizontalMode()
             }
@@ -1243,6 +1315,7 @@ enum AppContentDispatcher {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(VoiceStore.self) private var voiceStore
         @EnvironmentObject private var navigation: NavigationCoordinator
 
         var layout: LayoutPack
@@ -1251,13 +1324,19 @@ enum AppContentDispatcher {
         var shell: AppContentShellInputs
         var initialTab: DesignPackTab = .chat
         private var externalSelectedTab: Binding<DesignPackTab>?
+        private var externalIsZenMode: Binding<Bool>?
         private var worldContent: (() -> AnyView)?
 
         @State private var internalSelectedTab: DesignPackTab
         @State private var visitedTabs: Set<DesignPackTab>
+        @State private var internalIsZenMode = false
         @State private var showingMessagesSheet = false
         @State private var showingGridSearch = false
         @State private var showingOutfits = false
+        @State private var showingAreaSearch = false
+        @State private var splitCockpitEnabled = false
+        @State private var splitCockpitPane: SplitCockpitHeaderPolicy.Pane = .chat
+        @State private var isWorldZenMode = false
 
         init(
             layout: LayoutPack,
@@ -1266,6 +1345,7 @@ enum AppContentDispatcher {
             shell: AppContentShellInputs,
             initialTab: DesignPackTab = .chat,
             selectedTab: Binding<DesignPackTab>? = nil,
+            isZenMode: Binding<Bool>? = nil,
             worldContent: (() -> AnyView)? = nil
         ) {
             self.layout = layout
@@ -1274,6 +1354,7 @@ enum AppContentDispatcher {
             self.shell = shell
             self.initialTab = initialTab
             self.externalSelectedTab = selectedTab
+            self.externalIsZenMode = isZenMode
             self.worldContent = worldContent
             let startTab = selectedTab?.wrappedValue ?? initialTab
             _internalSelectedTab = State(initialValue: startTab)
@@ -1282,6 +1363,14 @@ enum AppContentDispatcher {
 
         private var activeTab: DesignPackTab {
             externalSelectedTab?.wrappedValue ?? internalSelectedTab
+        }
+
+        private var isZenMode: Bool {
+            externalIsZenMode?.wrappedValue ?? internalIsZenMode
+        }
+
+        private var effectiveZenMode: Bool {
+            isZenMode || isWorldZenMode
         }
 
         private func selectTab(_ tab: DesignPackTab) {
@@ -1296,7 +1385,15 @@ enum AppContentDispatcher {
         var body: some View {
             GeometryReader { proxy in
                 let wide = AppContentDispatcher.isWide(width: proxy.size.width)
-                let resolvedShell = resolvedShellInputs()
+                let canDockSplitCockpit = proxy.size.width >= AdaptiveSplitCockpitGeometry.wideLayoutMinWidth
+                    && !effectiveZenMode
+                let isSplitCockpitDocked = canDockSplitCockpit && splitCockpitEnabled
+                let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
+                    isZen: effectiveZenMode,
+                    availableWidth: Double(proxy.size.width),
+                    cockpitEnabled: splitCockpitEnabled
+                )
+                let resolvedShell = resolvedShellInputs(isWide: wide)
                 let context = AppContentDispatcher.makeShellContext(
                     shell: resolvedShell,
                     selectedTab: activeTab,
@@ -1307,18 +1404,64 @@ enum AppContentDispatcher {
                 DesignPackShellHost(layout: layout, context: context) {
                     VStack(spacing: 0) {
                         PendingOffersBannerView()
-                        activeContent
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        ZStack(alignment: .topTrailing) {
+                            HStack(spacing: 0) {
+                                activeContent
+                                    .environment(\.openWorldAreaSearch) {
+                                        handleWorldAreaSearch(cockpitDocked: isSplitCockpitDocked)
+                                    }
+                                    .environment(\.onWorldZenModeChanged) { zen in
+                                        isWorldZenMode = zen
+                                    }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                                if isSplitCockpitDocked {
+                                    Divider()
+                                    AdaptiveSplitCockpitPaneView(
+                                        selectedPane: $splitCockpitPane,
+                                        chatUnread: socialChatStore.chatUnreadCounts.totalCount,
+                                        peopleUnread: peopleUnreadCount,
+                                        onCollapse: {
+                                            splitCockpitEnabled = false
+                                        }
+                                    )
+                                    .frame(width: AdaptiveSplitCockpitGeometry.paneWidth(for: proxy.size.width))
+                                    .frame(maxHeight: .infinity)
+                                }
+                            }
+
+                            if reopenPlan.visible {
+                                ThemedHudChip(
+                                    label: reopenPlan.label,
+                                    systemImage: "sidebar.right",
+                                    accessibilityId: reopenPlan.identifier,
+                                    onTap: {
+                                        splitCockpitEnabled = true
+                                    }
+                                )
+                                .frame(minHeight: CGFloat(reopenPlan.minTarget))
+                                .accessibilityLabel(reopenPlan.accessibilityLabel)
+                                .padding(CGFloat(reopenPlan.edgePadding))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
                 .sheet(isPresented: $showingGridSearch) {
                     GridSearchView()
                         .linkpointScreenSurface()
                 }
+                .sheet(isPresented: $showingAreaSearch) {
+                    DockedAreaSearchPanelHost()
+                        .linkpointScreenSurface()
+                }
             }
             .linkpointScreenSurface()
             .onChange(of: activeTab) { _, tab in
                 visitedTabs.insert(tab)
+                if tab != .world {
+                    isWorldZenMode = false
+                }
             }
             .onChange(of: socialChatStore.imTarget) { _, target in
                 if target != nil {
@@ -1342,11 +1485,34 @@ enum AppContentDispatcher {
             }
         }
 
-        private func resolvedShellInputs() -> AppContentShellInputs {
+        private var peopleUnreadCount: Int {
+            socialChatStore.chatUnreadCounts.imTotal
+                + socialChatStore.groupChatInvites.count
+                + socialChatStore.pendingOffers.count
+        }
+
+        private func handleWorldAreaSearch(cockpitDocked: Bool) {
+            let route = SplitCockpitHeaderPolicy.areaSearchRoute(
+                cockpitDocked: cockpitDocked,
+                hasPaneOpener: true
+            )
+            switch route {
+            case .dockedPane(let pane):
+                splitCockpitPane = pane
+                splitCockpitEnabled = true
+            case .moreDestination:
+                showingAreaSearch = true
+            }
+        }
+
+        private func resolvedShellInputs(isWide: Bool) -> AppContentShellInputs {
             var copy = shell
             let originalMyProfile = shell.onOpenMyProfile
             copy.canGoBack = navigation.canGoBack
             copy.canGoForward = navigation.canGoForward
+            copy.voiceHostPresent = lifecycleStore.activeShellSession != nil
+            copy.collapseSecondaryHeaderActions = !isWide
+            copy.voiceInputs = SplitCockpitHeaderPolicy.voiceInputs(from: voiceStore)
             copy.onOpenMyProfile = {
                 socialChatStore.openMyProfile(
                     id: lifecycleStore.selfId,
@@ -1401,8 +1567,12 @@ enum AppContentDispatcher {
                     if let worldContent {
                         worldContent()
                     } else {
-                        WorldViewportView()
-                            .id(renderingSettingsStore.renderBackend)
+                        WorldViewportView(
+                            onZenModeChanged: { isZen in
+                                internalIsZenMode = isZen
+                            }
+                        )
+                        .id(renderingSettingsStore.renderBackend)
                     }
                 }
                 if visitedTabs.contains(.more) {
