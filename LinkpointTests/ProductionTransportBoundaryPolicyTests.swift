@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 588 (iOS): production transport boundary.
 // Android PR #756 merge 2ece76dc relocated the fake AIS
