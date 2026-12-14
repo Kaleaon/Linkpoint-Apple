@@ -26713,28 +26713,6 @@
         }
       }
     },
-    "shell.language.push.pending_base": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. The core language call is not wired in this build yet — the stored value is sent at the next login once it is."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. L'appel de langue du noyau n'est pas encore relié dans cette version — la valeur enregistrée sera envoyée à la prochaine connexion dès qu'il le sera."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存されました。コアの言語送信機能はこのビルドにまだ接続されていないため、対応後の次回ログイン時に送信されます。"
-          }
-        }
-      }
-    },
     "shell.language.push.pushed": {
       "localizations": {
         "en": {
@@ -26844,29 +26822,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "このアカウントに保存しました。現在セッションがないため、保存された値は次回のログイン時に送信されます。"
-          }
-        }
-      }
-    },
-    "shell.language.push_pending_base": {
-      "comment": "Shell-owned iOS chrome",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for this account. The core language call is not wired in this build yet — the stored value is sent at the next login once it is."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré pour ce compte. L’appel de langue du noyau n’est pas encore câblé dans cette version — la valeur enregistrée sera envoyée à la prochaine connexion dès qu’il le sera."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントに保存しました。コア言語呼び出しはこのビルドではまだ接続されていません。接続後、次回のログイン時に保存された値が送信されます。"
           }
         }
       }

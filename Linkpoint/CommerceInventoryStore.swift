@@ -149,6 +149,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -164,11 +165,13 @@ final class CommerceInventoryStore {
     init(
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
         aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
-        uploadTransport: (any CapabilityHTTPTransport)? = nil
+        uploadTransport: (any CapabilityHTTPTransport)? = nil,
+        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient()
     ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
+        self.uploadClient = uploadClient
     }
 
     /// Active grid `EndpointSecurityPolicy` enforced on capability URLs and
@@ -374,6 +377,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onMoveGrabbedObject: ((Int64, [Float], [Float], Int64) -> Bool)?
     @ObservationIgnored var onReleaseGrab: ((Int64) -> Void)?
     @ObservationIgnored var onSitOnGround: (() -> Void)?
+    @ObservationIgnored var onSitOnObject: ((UUID?, Int64) -> Bool)?
     @ObservationIgnored var onStandUp: (() -> Void)?
     @ObservationIgnored var onQueueTeleportPrompt: ((SlurlDestination) -> Void)?
     @ObservationIgnored var onTeleportToLandmark: ((String, String) -> Bool)?
@@ -462,6 +466,10 @@ final class CommerceInventoryStore {
 
     func applyCapabilities(_ caps: [String: String]) {
         capabilities = endpointSecurityPolicy.filterCapabilityUrls(caps)
+    }
+
+    func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
     }
 
     // MARK: - L$ Payments
@@ -697,6 +705,11 @@ final class CommerceInventoryStore {
 
     func sitOnGround() {
         onSitOnGround?()
+    }
+
+    @discardableResult
+    func sitOnObject(objectId: UUID?, localId: Int64) -> Bool {
+        onSitOnObject?(objectId, localId) ?? false
     }
 
     func standUp() {
@@ -1646,6 +1659,46 @@ final class CommerceInventoryStore {
             urlSession: urlSession
         )
         return completion.assetId
+    }
+
+    /// Policy-enforced two-step `NewFileAgentInventory` upload routed through
+    /// `uploadClient` (`NewFileAgentInventoryClient`).
+    func uploadNewFileAgentInventory(
+        name: String,
+        description: String,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        targetFolderId: UUID? = nil,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        bytes: Data = Data(),
+        urlSession: URLSession? = nil
+    ) async throws -> UUID {
+        guard hasActiveSession else {
+            throw AssetUploadBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw AssetUploadBridgeError.noUploadCapability
+        }
+        let folderId = targetFolderId ?? inventorySnapshot.rootId
+            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        let quoteRequest = NewFileAgentInventoryQuoteRequest(
+            folderId: folderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask
+        )
+        let client = urlSession.map { NewFileAgentInventoryClient(urlSession: $0) } ?? uploadClient
+        let confirm = try await client.upload(
+            capabilityUrl: capUrl,
+            request: quoteRequest,
+            bytes: bytes,
+            endpointPolicy: endpointSecurityPolicy
+        )
+        return confirm.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)

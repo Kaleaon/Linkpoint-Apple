@@ -389,12 +389,16 @@ private struct ReconnectRecoveryBannerView: View {
     }
 
     private var reconnectAnnouncement: String? {
+        if disconnected.isAutoReconnecting {
+            let status = disconnected.reconnectingStatusText ?? BackgroundSessionPolicy.statusReconnecting
+            return "\(status). \(attemptProgressText)"
+        }
         guard disconnected.isReconnecting else { return nil }
         return L10nKey(rawValue: "settings.reconnect_grid").localized(in: locale)
     }
 
     private var canSubmitRetry: Bool {
-        if disconnected.isReconnecting { return false }
+        if disconnected.isReconnecting || disconnected.isAutoReconnecting { return false }
         if disconnected.needsPassword && password.isEmpty { return false }
         if disconnected.needsMfa && MfaHardeningPolicy.sanitizeMfaToken(mfaCode).isEmpty {
             return false
@@ -402,95 +406,154 @@ private struct ReconnectRecoveryBannerView: View {
         return true
     }
 
+    private var attemptProgressText: String {
+        if disconnected.reconnectingAttempt > 0 {
+            return L10nKey(rawValue: "shell.reconnecting.attempt").formatted(
+                in: locale,
+                [
+                    "attempt": "\(disconnected.reconnectingAttempt)",
+                    "maxAttempts": "\(BackgroundSessionPolicy.maxAutoReloginAttempts)",
+                ]
+            )
+        }
+        return LocalizedStrings.resolve(
+            L10nKey(rawValue: "shell.reconnecting.restoring"),
+            locale: locale
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                if disconnected.isReconnecting {
+            if disconnected.isAutoReconnecting {
+                HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
                         .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "wifi.exclamationmark")
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
+                    Text(disconnected.reconnectingStatusText ?? BackgroundSessionPolicy.statusReconnecting)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                        .accessibilityIdentifier("reconnect_banner_title")
                 }
-                Text(LocalizedStringKey("settings.reconnect_grid"))
-                    .linkpointFont(.headline)
-                    .linkpointHeading(.h2)
-                    .accessibilityIdentifier("reconnect_banner_title")
-            }
 
-            if let reasonKey = disconnected.reasonKey {
-                Text(LocalizedStringKey(reasonKey))
+                Text(attemptProgressText)
                     .linkpointFont(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
-                Text(errorMessage)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("reconnect_banner_error")
-            }
-
-            if disconnected.needsPassword {
-                AccessibleLabeledSecureField(
-                    L10n.Login.password.key,
-                    text: $password,
-                    accessibilityIdentifier: "reconnect_password_field",
-                    minHeight: minTouchTarget
-                )
-                .textContentType(.password)
-                .textFieldStyle(.roundedBorder)
-                .disabled(disconnected.isReconnecting)
-            }
-
-            if disconnected.needsMfa {
-                AccessibleLabeledTextField(
-                    AppLocalization.string(.loginAuthenticatorCode, locale: locale),
-                    text: $mfaCode,
-                    accessibilityIdentifier: "reconnect_mfa_field",
-                    minHeight: minTouchTarget
-                )
-                .keyboardType(.asciiCapable)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .textContentType(.oneTimeCode)
-                .textFieldStyle(.roundedBorder)
-                .disabled(disconnected.isReconnecting)
-                .onChange(of: mfaCode) { _, newValue in
-                    let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
-                    if filtered != newValue {
-                        mfaCode = filtered
-                    }
-                }
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    let enteredPassword = password.isEmpty ? nil : password
-                    let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
-                    lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
-                } label: {
-                    Text(LocalizedStringKey("offlinegrid.retry_reconnection"))
-                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!canSubmitRetry)
-                .accessibilityIdentifier("reconnect_retry_button")
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .accessibilityIdentifier("reconnect_banner_attempt")
 
                 Button(role: .destructive) {
                     password = ""
                     mfaCode = ""
                     lifecycleStore.logout()
                 } label: {
-                    Text(LocalizedStringKey("shell.connected.log_out"))
-                        .frame(minHeight: minTouchTarget)
+                    Text(LocalizedStringKey("shell.reconnecting.cancel"))
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-                .accessibilityIdentifier("reconnect_logout_button")
+                .accessibilityIdentifier("reconnect_cancel_button")
+                .accessibilityLabel(LocalizedStrings.resolve(
+                    L10nKey(rawValue: "shell.reconnecting.cancel"),
+                    locale: locale
+                ))
+            } else {
+                HStack(spacing: 8) {
+                    if disconnected.isReconnecting {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "wifi.exclamationmark")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                    }
+                    Text(LocalizedStringKey("settings.reconnect_grid"))
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                        .accessibilityIdentifier("reconnect_banner_title")
+                }
+
+                if let reasonKey = disconnected.reasonKey {
+                    Text(LocalizedStringKey(reasonKey))
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                }
+
+                if let errorMessage = disconnected.errorMessage, !errorMessage.isEmpty {
+                    Text(errorMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(theme.scheme.error.color)
+                        .accessibilityIdentifier("reconnect_banner_error")
+                }
+
+                if disconnected.needsPassword {
+                    AccessibleLabeledSecureField(
+                        L10n.Login.password.key,
+                        text: $password,
+                        accessibilityIdentifier: "reconnect_password_field",
+                        minHeight: minTouchTarget
+                    )
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(disconnected.isReconnecting)
+                }
+
+                if disconnected.needsMfa {
+                    AccessibleLabeledTextField(
+                        AppLocalization.string(.loginAuthenticatorCode, locale: locale),
+                        text: $mfaCode,
+                        accessibilityIdentifier: "reconnect_mfa_field",
+                        minHeight: minTouchTarget
+                    )
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(disconnected.isReconnecting)
+                    .onChange(of: mfaCode) { _, newValue in
+                        let filtered = MfaHardeningPolicy.filterMfaInput(newValue)
+                        if filtered != newValue {
+                            mfaCode = filtered
+                        }
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        let enteredPassword = password.isEmpty ? nil : password
+                        let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
+                        lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
+                    } label: {
+                        Text(LocalizedStringKey("offlinegrid.retry_reconnection"))
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!canSubmitRetry)
+                    .accessibilityIdentifier("reconnect_retry_button")
+                    .accessibilityLabel(LocalizedStrings.resolve(
+                        L10nKey(rawValue: "offlinegrid.retry_reconnection"),
+                        locale: locale
+                    ))
+
+                    Button(role: .destructive) {
+                        password = ""
+                        mfaCode = ""
+                        lifecycleStore.logout()
+                    } label: {
+                        Text(LocalizedStringKey("shell.connected.log_out"))
+                            .frame(minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("reconnect_logout_button")
+                    .accessibilityLabel(LocalizedStrings.resolve(
+                        L10nKey(rawValue: "shell.connected.log_out"),
+                        locale: locale
+                    ))
+                }
             }
         }
         .padding()

@@ -92,6 +92,12 @@ struct ResidentProfileView: View {
                             .truncationMode(.middle)
                     }
 
+                    if let bornOn = profile.bornOn, !bornOn.isEmpty {
+                        LabeledContent("Born On") {
+                            Text(bornOn)
+                        }
+                    }
+
                     if let distance = profile.distanceMeters {
                         LabeledContent("Nearby Distance") {
                             Text("\(Int(distance.rounded())) m")
@@ -107,6 +113,8 @@ struct ResidentProfileView: View {
                         }
                     } else {
                         switch profile.loadState {
+                        case .loading:
+                            AccessibleLoadingRow("Loading resident profile…", font: .footnote)
                         case .pendingBaseVerb:
                             Text("Grid profile bio, join date, and group list are not available in this build yet.")
                                 .linkpointFont(.footnote)
