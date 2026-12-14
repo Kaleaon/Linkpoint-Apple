@@ -325,11 +325,17 @@ private struct ReconnectRecoveryBannerView: View {
     let disconnected: DisconnectedSession
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @State private var password = ""
     @State private var mfaCode = ""
 
     private var minTouchTarget: CGFloat {
         CGFloat(BackgroundGraceReconnectPolicy.minTouchTargetPt)
+    }
+
+    private var reconnectAnnouncement: String? {
+        guard disconnected.isReconnecting else { return nil }
+        return L10nKey(rawValue: "settings.reconnect_grid").localized(in: locale)
     }
 
     private var canSubmitRetry: Bool {
@@ -347,9 +353,11 @@ private struct ReconnectRecoveryBannerView: View {
                 if disconnected.isReconnecting {
                     ProgressView()
                         .controlSize(.small)
+                        .accessibilityHidden(true)
                 } else {
                     Image(systemName: "wifi.exclamationmark")
                         .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
                 }
                 Text(LocalizedStringKey("settings.reconnect_grid"))
                     .linkpointFont(.headline)
@@ -427,6 +435,7 @@ private struct ReconnectRecoveryBannerView: View {
         .overlay(alignment: .bottom) {
             Divider()
         }
+        .linkpointPoliteStatus(reconnectAnnouncement)
         .onChange(of: disconnected.needsPassword) { _, needsPassword in
             if needsPassword {
                 password = ""
@@ -460,11 +469,16 @@ private struct ReconnectingView: View {
         )
     }
 
+    private var reconnectingAnnouncement: String {
+        attempt > 0 ? "\(statusText). \(attemptLine)" : statusText
+    }
+
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
             ProgressView()
                 .controlSize(.large)
+                .accessibilityHidden(true)
             Text(statusText)
                 .linkpointFont(.title2)
                 .fontWeight(.semibold)
@@ -487,6 +501,7 @@ private struct ReconnectingView: View {
                 .accessibilityIdentifier("reconnecting_cancel_button")
             Spacer()
         }
+        .linkpointPoliteStatus(reconnectingAnnouncement)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.scheme.background.color, ignoresSafeAreaEdges: .all)
