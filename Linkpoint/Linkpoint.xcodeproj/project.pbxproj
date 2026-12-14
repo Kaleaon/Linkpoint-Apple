@@ -487,6 +487,7 @@
 		C491491491491462 /* ParcelAdminGatingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C491491491491463 /* ParcelAdminGatingPolicyTests.swift */; };
 		C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492463 /* SnapshotPreviewPolicyTests.swift */; };
 		C492492492492468 /* SnapshotCaptureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C492492492492469 /* SnapshotCaptureLogicTests.swift */; };
+		A1B2C3D4E5F6F902 /* NativeAssetUploaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F903 /* NativeAssetUploaderTests.swift */; };
 		C494494494494462 /* OutfitActionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C494494494494463 /* OutfitActionPolicyTests.swift */; };
 		C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C476476476476463 /* WearableLinkFetchPolicyTests.swift */; };
 		A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */; };
@@ -1179,6 +1180,7 @@
 		C491491491491463 /* ParcelAdminGatingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAdminGatingPolicyTests.swift; sourceTree = "<group>"; };
 		C492492492492463 /* SnapshotPreviewPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPreviewPolicyTests.swift; sourceTree = "<group>"; };
 		C492492492492469 /* SnapshotCaptureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotCaptureLogicTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6F903 /* NativeAssetUploaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAssetUploaderTests.swift; sourceTree = "<group>"; };
 		C494494494494463 /* OutfitActionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitActionPolicyTests.swift; sourceTree = "<group>"; };
 		C476476476476463 /* WearableLinkFetchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLinkFetchPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinWebViewNavigationPolicyTests.swift; sourceTree = "<group>"; };
@@ -2029,6 +2031,7 @@
 				C491491491491463 /* ParcelAdminGatingPolicyTests.swift */,
 				C492492492492463 /* SnapshotPreviewPolicyTests.swift */,
 				C492492492492469 /* SnapshotCaptureLogicTests.swift */,
+				A1B2C3D4E5F6F903 /* NativeAssetUploaderTests.swift */,
 				C494494494494463 /* OutfitActionPolicyTests.swift */,
 				C476476476476463 /* WearableLinkFetchPolicyTests.swift */,
 				A1B2C3D4E5F603F3 /* JoinWebViewNavigationPolicyTests.swift */,
@@ -2801,6 +2804,7 @@
 				C491491491491462 /* ParcelAdminGatingPolicyTests.swift in Sources */,
 				C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */,
 				C492492492492468 /* SnapshotCaptureLogicTests.swift in Sources */,
+				A1B2C3D4E5F6F902 /* NativeAssetUploaderTests.swift in Sources */,
 				C494494494494462 /* OutfitActionPolicyTests.swift in Sources */,
 				C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */,
 				A1B2C3D4E5F603F2 /* JoinWebViewNavigationPolicyTests.swift in Sources */,
