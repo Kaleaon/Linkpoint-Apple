@@ -409,6 +409,7 @@
 		C559559559559460 /* BinauralHrtfMixerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C559559559559461 /* BinauralHrtfMixerPolicy.swift */; };
 		C561561561561460 /* GyroCameraController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C561561561561461 /* GyroCameraController.swift */; };
 		C562562562562460 /* InventoryGiveConsolidationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C562562562562461 /* InventoryGiveConsolidationPolicy.swift */; };
+		C563563563563460 /* MapReplyArbitrationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C563563563563461 /* MapReplyArbitrationPolicy.swift */; };
 		C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */; };
 		C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521461 /* RebindDialogInputForwardingPolicy.swift */; };
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
@@ -447,6 +448,7 @@
 		C559559559559462 /* BinauralHrtfMixerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */; };
 		C561561561561462 /* GyroCameraControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C561561561561463 /* GyroCameraControllerTests.swift */; };
 		C562562562562462 /* InventoryGiveConsolidationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C562562562562463 /* InventoryGiveConsolidationPolicyTests.swift */; };
+		C563563563563462 /* MapReplyArbitrationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C563563563563463 /* MapReplyArbitrationPolicyTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
 		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
@@ -1079,6 +1081,7 @@
 		C559559559559461 /* BinauralHrtfMixerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinauralHrtfMixerPolicy.swift; sourceTree = "<group>"; };
 		C561561561561461 /* GyroCameraController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GyroCameraController.swift; sourceTree = "<group>"; };
 		C562562562562461 /* InventoryGiveConsolidationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryGiveConsolidationPolicy.swift; sourceTree = "<group>"; };
+		C563563563563461 /* MapReplyArbitrationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapReplyArbitrationPolicy.swift; sourceTree = "<group>"; };
 		C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicy.swift; sourceTree = "<group>"; };
 		C521521521521461 /* RebindDialogInputForwardingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicy.swift; sourceTree = "<group>"; };
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
@@ -1117,6 +1120,7 @@
 		C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinauralHrtfMixerPolicyTests.swift; sourceTree = "<group>"; };
 		C561561561561463 /* GyroCameraControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GyroCameraControllerTests.swift; sourceTree = "<group>"; };
 		C562562562562463 /* InventoryGiveConsolidationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryGiveConsolidationPolicyTests.swift; sourceTree = "<group>"; };
+		C563563563563463 /* MapReplyArbitrationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapReplyArbitrationPolicyTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -1555,6 +1559,7 @@
 				C559559559559461 /* BinauralHrtfMixerPolicy.swift */,
 				C561561561561461 /* GyroCameraController.swift */,
 				C562562562562461 /* InventoryGiveConsolidationPolicy.swift */,
+				C563563563563461 /* MapReplyArbitrationPolicy.swift */,
 				C522522522522461 /* BuyLandCovenantPurchaseErrorPolicy.swift */,
 				C521521521521461 /* RebindDialogInputForwardingPolicy.swift */,
 				C511511511511461 /* HoldJoystickAccessibility.swift */,
@@ -1945,6 +1950,7 @@
 				C559559559559463 /* BinauralHrtfMixerPolicyTests.swift */,
 				C561561561561463 /* GyroCameraControllerTests.swift */,
 				C562562562562463 /* InventoryGiveConsolidationPolicyTests.swift */,
+				C563563563563463 /* MapReplyArbitrationPolicyTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
 				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
@@ -2326,6 +2332,7 @@
 				C559559559559460 /* BinauralHrtfMixerPolicy.swift in Sources */,
 				C561561561561460 /* GyroCameraController.swift in Sources */,
 				C562562562562460 /* InventoryGiveConsolidationPolicy.swift in Sources */,
+				C563563563563460 /* MapReplyArbitrationPolicy.swift in Sources */,
 				C522522522522460 /* BuyLandCovenantPurchaseErrorPolicy.swift in Sources */,
 				C521521521521460 /* RebindDialogInputForwardingPolicy.swift in Sources */,
 				C511511511511460 /* HoldJoystickAccessibility.swift in Sources */,
@@ -2695,6 +2702,7 @@
 				C559559559559462 /* BinauralHrtfMixerPolicyTests.swift in Sources */,
 				C561561561561462 /* GyroCameraControllerTests.swift in Sources */,
 				C562562562562462 /* InventoryGiveConsolidationPolicyTests.swift in Sources */,
+				C563563563563462 /* MapReplyArbitrationPolicyTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
 				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
