@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Sit-camera clearing on camera transitions
+
 // (mirror cycle 549, Android PR #403)
 //
 // Origin: Linkpoint-Android PR #403 "Clear sit camera on
@@ -65,7 +66,6 @@ import Foundation
 
 /// Pure policy for PR #403's sit-camera clearing contract.
 enum SitCameraTransitionPolicy {
-
     // MARK: Sit override value
 
     /// Simulator-supplied sit camera. All four fields clear
@@ -214,7 +214,8 @@ enum SitCameraTransitionPolicy {
             mode: mode,
             clearedOverride: cleared,
             poseSource: mode == .follow ? .freshOrbit : .modePose,
-            announcement: announcement)
+            announcement: announcement
+        )
     }
 
     // MARK: Installing / updating the override
@@ -236,7 +237,8 @@ enum SitCameraTransitionPolicy {
         if forceMouselook { return .forcedMouselook }
         let candidate = Override(
             eyeOffset: eyeOffset, atOffset: atOffset,
-            frameOrigin: nil, frameRotation: nil)
+            frameOrigin: nil, frameRotation: nil
+        )
         if !candidate.isFinite { return .rejectedNonFinite }
         if !candidate.isInstallable { return .cleared }
         return .installed(candidate)
