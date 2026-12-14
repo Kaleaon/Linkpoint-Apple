@@ -18,14 +18,31 @@ git diff --cached --name-only --diff-filter=ACMR > "$STAGED_LIST"
 
 SWIFT_CHANGED=0
 SHELL_CHECKED=0
+BASH_CHECKED=0
+SH_CHECKED=0
 
 while IFS= read -r file; do
   [ -n "$file" ] || continue
 
   case "$file" in
     *.sh|.githooks/*)
-      echo "== [pre-commit] Checking POSIX sh syntax: $file"
-      git show ":$file" | sh -n
+      shebang="$(git show ":$file" | sed -n '1p')"
+      case "$shebang" in
+        '#!'*bash*)
+          if ! command -v bash >/dev/null 2>&1; then
+            echo "FAIL: 'bash' command not found in PATH (required to validate $file)." >&2
+            exit 1
+          fi
+          echo "== [pre-commit] Checking bash syntax (bash -n): $file"
+          git show ":$file" | bash -n
+          BASH_CHECKED=$((BASH_CHECKED + 1))
+          ;;
+        *)
+          echo "== [pre-commit] Checking POSIX sh syntax (sh -n): $file"
+          git show ":$file" | sh -n
+          SH_CHECKED=$((SH_CHECKED + 1))
+          ;;
+      esac
       SHELL_CHECKED=$((SHELL_CHECKED + 1))
       ;;
   esac
@@ -38,7 +55,7 @@ while IFS= read -r file; do
 done < "$STAGED_LIST"
 
 if [ "$SHELL_CHECKED" -gt 0 ]; then
-  echo "OK: $SHELL_CHECKED staged shell script(s) passed sh -n."
+  echo "OK: $SHELL_CHECKED staged shell script(s) passed syntax checks ($SH_CHECKED sh -n, $BASH_CHECKED bash -n)."
 fi
 
 if [ "$SWIFT_CHANGED" -eq 1 ]; then
