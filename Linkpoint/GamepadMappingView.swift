@@ -326,7 +326,7 @@ struct GamepadMappingDiagramView: View {
                 Circle()
                     .fill(Color.secondary.opacity(0.2))
                     .frame(width: 56, height: 56)
-                    .overlay(
+                    .overlay {
                         Circle()
                             .fill(Color.accentColor.opacity(0.35))
                             .frame(width: 24, height: 24)
@@ -334,7 +334,7 @@ struct GamepadMappingDiagramView: View {
                                 x: CGFloat(liveStickOffset(for: clickButton).x * 12),
                                 y: CGFloat(liveStickOffset(for: clickButton).y * 12)
                             )
-                    )
+                    }
                     .accessibilityHidden(true)
                 diagramButton(button: clickButton, shape: .circle)
             }
@@ -383,10 +383,10 @@ struct GamepadMappingDiagramView: View {
                     : Color.secondary.opacity(0.12),
                 in: buttonBackgroundShape(shape)
             )
-            .overlay(
+            .overlay {
                 buttonBackgroundShape(shape)
                     .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2)
-            )
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(spec?.fullName ?? button.displayLabel), \(WorldInputConfig.shortActionLabel(bound))")

@@ -4,6 +4,58 @@
 
 import Foundation
 import Observation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
+/// Pure-Swift projection of one item inside an in-world object's task inventory.
+struct TaskInventoryEntry: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let assetType: Int
+    let canCopy: Bool
+    let isScript: Bool
+}
+
+/// Configurable polling & spacing timings for `CommerceInventoryStore.unpackBoxItem`
+/// (production defaults match `SafeUnpackPolicy` and Android `ViewerHost.unpackBoxItem`).
+struct UnpackTimingConfig: Equatable {
+    var rezPollIntervalMs: Int = 250
+    var rezTimeoutMs: Int = 8_000
+    var taskInventoryPollIntervalMs: Int = 250
+    var taskInventoryTimeoutMs: Int = 8_000
+    var copySpacingMs: Int = SafeUnpackPolicy.copySpacingMs
+    var verifyPollMs: Int = SafeUnpackPolicy.verifyPollMs
+    var verifyDeadlineMs: Int = SafeUnpackPolicy.verifyDeadlineMs
+}
+
+/// Typed errors thrown by `CommerceInventoryStore.giveInventoryItem(item:recipientId:)`.
+enum InventoryGiveError: LocalizedError, Equatable {
+    case denied(InventoryGiveDenyReason)
+    case sendFailed
+    case cancelled
+
+    var errorDescription: String? {
+        switch self {
+        case .denied(.notConnected):
+            return "Connect to Second Life before giving inventory items."
+        case .denied(.invalidRecipient):
+            return "Select a valid resident recipient."
+        case .denied(.selfRecipient):
+            return "You cannot give an item to yourself."
+        case .denied(.isLink):
+            return "Inventory links cannot be given to another resident."
+        case .denied(.noTransferPermission):
+            return "This item does not have transfer permission."
+        case .denied(.inTrash):
+            return "Move this item out of Trash before giving it."
+        case .sendFailed:
+            return "Could not send the inventory offer to the simulator."
+        case .cancelled:
+            return "Inventory transfer was cancelled because the session became inactive."
+        }
+    }
+}
 
 @MainActor
 @Observable
@@ -33,10 +85,13 @@ final class CommerceInventoryStore {
     /// (BF-83-1: AIS3 DELETE `category/{id}/children`, else UDP
     /// `PurgeInventoryDescendents`). Enables Empty Trash in `InventoryView`.
     let supportsPurgeInventoryFolder = true
-    /// `linkpoint-base` does not yet export `giveInventoryItem` (U-67).
-    /// Gates live Give send in `InventoryView` so UI surfaces an honest
-    /// capability notice instead of faking success.
-    let supportsGiveInventoryItem = false
+    /// True when `SessionBridge` wires `onGiveInventoryItem` to `linkpoint-base`'s
+    /// `ViewerSession.giveInventoryItem` verb (`ImprovedInstantMessage` dialog 4).
+    /// Remains `false` on unwired stores so UI surfaces an honest capability notice.
+    var supportsGiveInventoryItem: Bool {
+        onGiveInventoryItem != nil
+    }
+
     /// `linkpoint-base` does not yet export batched `FetchInventoryDescendents2`
     /// multi-folder requests (U-67). Single-folder fetches remain active.
     let supportsBatchFetchInventoryDescendents = false
@@ -82,6 +137,7 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var lastAppearanceSyncRetry: LastAppearanceSyncRetry?
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
+    @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
@@ -90,8 +146,12 @@ final class CommerceInventoryStore {
         }
     )
 
-    init(shapeSyncTransport: (any CapabilityHTTPTransport)? = nil) {
+    init(
+        shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
+        aisLinkTransport: (any CapabilityHTTPTransport)? = nil
+    ) {
         self.shapeSyncTransportOverride = shapeSyncTransport
+        self.aisLinkTransportOverride = aisLinkTransport
     }
 
     /// Dedicated ephemeral URLSession for notecard fetches so bearer
@@ -99,6 +159,11 @@ final class CommerceInventoryStore {
     /// out of `URLCache.shared` and persistent cookie storage. Reused
     /// across fetches and invalidated on `deinit`.
     @ObservationIgnored private let notecardSession: URLSession = NotecardFetchSession.makeSession()
+
+    /// Dedicated ephemeral URLSession for two-step `NewFileAgentInventory`
+    /// uploads so bearer capability URLs and asset bytes never enter
+    /// `URLCache.shared` or persistent cookie storage.
+    @ObservationIgnored private let assetUploadSession: URLSession = NotecardFetchSession.makeSession()
 
     /// Callback consulted before touching the network for texture preview
     /// fetches (wired by `SessionBridge` to `!socialChatStore.textModePreferences.noAssetFetch`).
@@ -120,8 +185,14 @@ final class CommerceInventoryStore {
         notecardSession.configuration
     }
 
+    /// Exposes the active ephemeral asset-upload URLSession configuration for unit tests.
+    var assetUploadSessionConfiguration: URLSessionConfiguration {
+        assetUploadSession.configuration
+    }
+
     deinit {
         notecardSession.invalidateAndCancel()
+        assetUploadSession.invalidateAndCancel()
     }
 
     // MARK: - Capabilities (Fed Reactively from session.capabilities StateFlow)
@@ -191,7 +262,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onPayObject: ((UUID, Int, String) -> Void)?
     @ObservationIgnored var onRequestObjectPayPrice: ((UUID) async -> PaymentPayPriceOutcome)?
     @ObservationIgnored var onRequestObjectProperties: ((UUID) async -> ObjectSaleMetadata?)?
-    @ObservationIgnored var onRequestTaskInventory: ((UUID) async -> [ShoppingTaskItem]?)?
+    @ObservationIgnored var onFetchShoppingTaskInventory: ((UUID) async -> [ShoppingTaskItem]?)?
     @ObservationIgnored var onBuyObject: ((UUID, Int64, Int, Int, String) async -> BuyObjectResult)?
     @ObservationIgnored var onFetchInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCreateInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
@@ -237,6 +308,16 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
+    @ObservationIgnored var onRezzedObjectCandidates: (() -> [RezzedObjectCandidate])?
+    @ObservationIgnored var onRequestTaskInventory: ((Int64) -> Bool)?
+    @ObservationIgnored var onTaskInventoryItems: ((Int64) -> [TaskInventoryEntry]?)?
+    @ObservationIgnored var onCopyTaskInventoryToFolder: ((Int64, UUID, UUID) -> Bool)?
+    @ObservationIgnored var onDeleteObject: ((Int64, Bool) -> Bool)?
+    @ObservationIgnored var onCreateNotecard: ((UUID, String, String) async throws -> InventoryItemInfo?)?
+    @ObservationIgnored var onSaveNotecardText: ((UUID, String) async throws -> UUID?)?
+    @ObservationIgnored var onGiveInventoryItem: ((UUID, UUID) async throws -> Bool)?
+    @ObservationIgnored var unpackTiming = UnpackTimingConfig()
+    @ObservationIgnored private var activeUnpackTask: Task<Void, Never>?
 
     // MARK: - Session Binding
 
@@ -414,7 +495,7 @@ final class CommerceInventoryStore {
     }
 
     func requestTaskInventory(objectId: UUID) async -> [ShoppingTaskItem]? {
-        guard hasActiveSession, let handler = onRequestTaskInventory else {
+        guard hasActiveSession, let handler = onFetchShoppingTaskInventory else {
             return nil
         }
         let items = await handler(objectId)
@@ -451,7 +532,7 @@ final class CommerceInventoryStore {
         }
         guard let handler = onBuyObject else {
             return .invalidSale(
-                reason: "In-world object purchase requires linkpoint_base buyObjectAsync support (not yet available in this build)."
+                reason: "In-world object purchases are not available in this build yet."
             )
         }
         let result = await handler(objectId, localId, saleType, clampedPrice, objectName)
@@ -735,21 +816,36 @@ final class CommerceInventoryStore {
         unpackProgress = .idle
     }
 
-    /// Cycle 463 (#117B): manually delete a temporary rezzed
-    /// box kept in-world after an unconfirmed unpack (Android
-    /// ViewerHost.deleteUnpackedBox: delete if connected, then
-    /// Idle). D342.1: base has no deleteObject verb on iOS, so
-    /// this reports the honest pending error (box local id in
-    /// the reason) instead of pretending the box is gone.
+    /// Manually delete a temporary rezzed box kept in-world after an unconfirmed
+    /// unpack via the shared `deleteObject` verb, returning `unpackProgress` to
+    /// `.idle` on success.
     func deleteUnpackedBox(localId: Int64) {
-        guard case .unconfirmed(let name, _, _) = unpackProgress else {
+        let itemName: String
+        if case .unconfirmed(let name, _, _) = unpackProgress {
+            itemName = name
+        } else {
             unpackProgress = .idle
             return
         }
-        unpackProgress = .error(
-            itemName: name,
-            reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world."
-        )
+        guard hasActiveSession else {
+            unpackProgress = .error(itemName: itemName, reason: UnpackStepLabels.notConnected)
+            return
+        }
+        guard let deleteHandler = onDeleteObject else {
+            unpackProgress = .error(
+                itemName: itemName,
+                reason: "Deleting the kept box (local id \(localId)) needs the base deleteObject verb — not yet available on iOS. The box is still in-world."
+            )
+            return
+        }
+        if deleteHandler(localId, false) {
+            unpackProgress = .idle
+        } else {
+            unpackProgress = .error(
+                itemName: itemName,
+                reason: "Could not delete temporary box (local id \(localId)). The box may still be in-world."
+            )
+        }
     }
 
     /// Cycle 463 (#117B): Rez in World row (Android
@@ -794,26 +890,323 @@ final class CommerceInventoryStore {
     #endif
 
     func unpackBoxItem(item: InventoryItemInfo) {
+        activeUnpackTask?.cancel()
+        activeUnpackTask = nil
         guard hasActiveSession else {
             unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
             return
         }
-        unpackProgress = .error(
+        guard onRezInventoryItem != nil,
+              onRezzedObjectCandidates != nil,
+              onRequestTaskInventory != nil,
+              onTaskInventoryItems != nil,
+              onCreateInventoryFolderReturningId != nil,
+              onCopyTaskInventoryToFolder != nil,
+              onDeleteObject != nil
+        else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.baseVerbsPending
+            )
+            return
+        }
+        activeUnpackTask = Task { @MainActor [weak self] in
+            await self?.runUnpackBoxFlow(item: item)
+        }
+    }
+
+    private func runUnpackBoxFlow(item: InventoryItemInfo) async {
+        defer { activeUnpackTask = nil }
+        let timing = unpackTiming
+        let beforeLocalIds = Set((onRezzedObjectCandidates?() ?? []).map(\.localId))
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.rezzing)
+
+        let rezError: Error? = await withCheckedContinuation { continuation in
+            rezInventoryItem(itemId: item.id) { error in
+                continuation.resume(returning: error)
+            }
+        }
+        if Task.isCancelled || !hasActiveSession {
+            if hasActiveSession || unpackProgress != .idle {
+                unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            }
+            return
+        }
+        if let rezError {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: "Unable to rez \"\(item.name)\": \(rezError.localizedDescription)"
+            )
+            return
+        }
+
+        // Poll scene objects until the newly rezzed root object appears.
+        var rezzedBox: RezzedObjectCandidate?
+        var rezElapsedMs = 0
+        while rezElapsedMs <= timing.rezTimeoutMs {
+            if Task.isCancelled || !hasActiveSession {
+                if unpackProgress != .idle {
+                    unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+                }
+                return
+            }
+            let candidates = onRezzedObjectCandidates?() ?? []
+            if let matched = firstRezzedCandidate(
+                beforeLocalIds: beforeLocalIds,
+                objects: candidates,
+                boxName: item.name
+            ) {
+                rezzedBox = matched
+                break
+            }
+            if rezElapsedMs >= timing.rezTimeoutMs { break }
+            let stepMs = max(1, timing.rezPollIntervalMs)
+            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            rezElapsedMs += stepMs
+        }
+
+        guard let box = rezzedBox else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.boxDidNotRez)
+            return
+        }
+
+        // Request and wait for task inventory.
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.reading)
+        guard onRequestTaskInventory?(box.localId) == true else {
+            unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+            return
+        }
+
+        var taskItems: [TaskInventoryEntry]?
+        var invElapsedMs = 0
+        while invElapsedMs <= timing.taskInventoryTimeoutMs {
+            if Task.isCancelled || !hasActiveSession {
+                if unpackProgress != .idle {
+                    unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+                }
+                return
+            }
+            if let fetched = onTaskInventoryItems?(box.localId) {
+                taskItems = fetched
+                break
+            }
+            if invElapsedMs >= timing.taskInventoryTimeoutMs { break }
+            let stepMs = max(1, timing.taskInventoryPollIntervalMs)
+            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            invElapsedMs += stepMs
+        }
+
+        let unpackable = (taskItems ?? []).filter { !$0.isScript }
+        guard !unpackable.isEmpty else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.noCopyableItems(boxName: item.name)
+            )
+            return
+        }
+
+        // Create destination folder and copy each item with spacing.
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.copying(unpackable.count))
+        let parentFolderId = inventorySnapshot.rootId ?? item.parentId
+        let destinationFolderId: UUID
+        do {
+            destinationFolderId = try await createInventoryFolder(parentId: parentFolderId, name: item.name)
+        } catch {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: "Could not create folder \"\(item.name)\": \(error.localizedDescription)"
+            )
+            return
+        }
+
+        let preExistingIds = Set((inventorySnapshot.items[destinationFolderId] ?? []).map(\.id))
+        var copiedCount = 0
+        for taskItem in unpackable {
+            if Task.isCancelled || !hasActiveSession {
+                if unpackProgress != .idle {
+                    unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+                }
+                return
+            }
+            if onCopyTaskInventoryToFolder?(box.localId, taskItem.id, destinationFolderId) == true {
+                copiedCount += 1
+            }
+            if timing.copySpacingMs > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(timing.copySpacingMs) * 1_000_000)
+            }
+        }
+
+        guard copiedCount > 0 else {
+            unpackProgress = .error(
+                itemName: item.name,
+                reason: UnpackStepLabels.noCopyableItems(boxName: item.name)
+            )
+            return
+        }
+
+        // Verify simulator delivery before deleting the temporary box (Guardrail 1).
+        unpackProgress = .working(
             itemName: item.name,
-            reason: UnpackStepLabels.baseVerbsPending
+            stepLabel: SafeUnpackPolicy.verifyingLabel(copied: copiedCount)
+        )
+        var tracker = UnpackVerificationTracker(expectedCount: copiedCount)
+        var verifyElapsedMs = 0
+        var confirmedCount = 0
+        while true {
+            if Task.isCancelled || !hasActiveSession {
+                if unpackProgress != .idle {
+                    unpackProgress = .error(itemName: item.name, reason: UnpackStepLabels.notConnected)
+                }
+                return
+            }
+            let delivered = (inventorySnapshot.items[destinationFolderId] ?? []).map {
+                (id: $0.id, parentId: $0.parentId)
+            }
+            let confirmedIds = SafeUnpackPolicy.confirmedIds(
+                delivered: delivered,
+                destinationFolderId: destinationFolderId,
+                preExistingIds: preExistingIds
+            )
+            let decision = tracker.tick(elapsedMs: verifyElapsedMs, arrived: confirmedIds.count)
+            if case .stop(let confirmed) = decision {
+                confirmedCount = confirmed
+                break
+            }
+            let stepMs = max(1, timing.verifyPollMs)
+            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            verifyElapsedMs += stepMs
+        }
+
+        if confirmedCount == 0 {
+            // Unconfirmed-copy safety rule: NEVER delete the temporary box before confirmation.
+            unpackProgress = UnpackVerificationTracker.finalState(
+                confirmed: 0,
+                copied: copiedCount,
+                boxName: item.name,
+                boxLocalId: box.localId
+            )
+            return
+        }
+
+        unpackProgress = .working(itemName: item.name, stepLabel: UnpackStepLabels.cleaningUp)
+        _ = onDeleteObject?(box.localId, false)
+        fetchInventoryFolder(id: destinationFolderId) { _ in }
+        unpackProgress = UnpackVerificationTracker.finalState(
+            confirmed: confirmedCount,
+            copied: copiedCount,
+            boxName: item.name,
+            boxLocalId: box.localId
         )
     }
 
     func createNotecard(folderId: UUID, name: String, body: String) async throws {
-        _ = (folderId, name, body)
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        throw InventoryBridgeError.notecardSaveUnavailable
+        guard let handler = onCreateNotecard else { throw InventoryBridgeError.notecardSaveUnavailable }
+        let cleanedName = NotecardEditorRules.cleanedNewTitle(name)
+        let created = try await handler(folderId, cleanedName, body)
+        guard hasActiveSession else { throw InventoryBridgeError.noSession }
+        if let created {
+            upsertLocalInventoryItem(created)
+        }
+        fetchInventoryFolder(id: folderId) { _ in }
     }
 
     func saveNotecardText(item: InventoryItemInfo, body: String) async throws {
-        _ = (item, body)
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        throw InventoryBridgeError.notecardSaveUnavailable
+        guard let handler = onSaveNotecardText else { throw InventoryBridgeError.notecardSaveUnavailable }
+        let newAssetId = try await handler(item.id, body)
+        guard hasActiveSession else { throw InventoryBridgeError.noSession }
+        if let newAssetId, newAssetId != InventoryStreaming.nullUuid {
+            let updated = InventoryItemInfo(
+                id: item.id,
+                parentId: item.parentId,
+                name: item.name,
+                assetType: item.assetType,
+                description: item.description,
+                assetId: newAssetId,
+                invType: item.invType,
+                flags: item.flags,
+                creatorId: item.creatorId,
+                ownerId: item.ownerId,
+                lastOwnerId: item.lastOwnerId,
+                groupId: item.groupId,
+                groupOwned: item.groupOwned,
+                baseMask: item.baseMask,
+                ownerMask: item.ownerMask,
+                groupMask: item.groupMask,
+                everyoneMask: item.everyoneMask,
+                nextOwnerMask: item.nextOwnerMask,
+                saleType: item.saleType,
+                salePrice: item.salePrice,
+                creationDate: item.creationDate,
+                crc32: item.crc32
+            )
+            upsertLocalInventoryItem(updated)
+        }
+    }
+
+    /// Offers an inventory item to another resident after enforcing all
+    /// `InventoryRecentGivePolicy.giveDecision` permission guards.
+    /// Removes the local copy of a no-copy item only after confirmed send completion.
+    func giveInventoryItem(item: InventoryItemInfo, recipientId: UUID) async throws {
+        let decision = evaluateGiveDecision(item: item, recipientId: recipientId)
+        switch decision {
+        case .denied(let reason):
+            throw InventoryGiveError.denied(reason)
+        case .allowed(_, let removesLocalCopyAfterConfirmedSend):
+            guard let handler = onGiveInventoryItem else {
+                throw InventoryBridgeError.unsupportedVerb
+            }
+            let sent = try await handler(item.id, recipientId)
+            guard hasActiveSession else {
+                throw InventoryGiveError.cancelled
+            }
+            guard sent else {
+                throw InventoryGiveError.sendFailed
+            }
+            if removesLocalCopyAfterConfirmedSend {
+                removeLocalInventoryItem(itemId: item.id)
+            }
+        }
+    }
+
+    private func upsertLocalInventoryItem(_ item: InventoryItemInfo) {
+        var nextItems = inventorySnapshot.items
+        for (folderId, list) in nextItems {
+            let filtered = list.filter { $0.id != item.id }
+            if filtered.count != list.count {
+                nextItems[folderId] = filtered
+            }
+        }
+        var dest = nextItems[item.parentId] ?? []
+        dest.append(item)
+        nextItems[item.parentId] = dest
+        inventorySnapshot = InventorySnapshot(
+            rootId: inventorySnapshot.rootId,
+            folders: inventorySnapshot.folders,
+            items: nextItems,
+            loaded: inventorySnapshot.loaded
+        )
+    }
+
+    private func removeLocalInventoryItem(itemId: UUID) {
+        var nextItems = inventorySnapshot.items
+        var changed = false
+        for (folderId, list) in nextItems {
+            let filtered = list.filter { $0.id != itemId }
+            if filtered.count != list.count {
+                nextItems[folderId] = filtered
+                changed = true
+            }
+        }
+        if changed {
+            inventorySnapshot = InventorySnapshot(
+                rootId: inventorySnapshot.rootId,
+                folders: inventorySnapshot.folders,
+                items: nextItems,
+                loaded: inventorySnapshot.loaded
+            )
+        }
     }
 
     func createInventoryFolder(parentId: UUID, name: String, completion: @escaping (Error?) -> Void) {
@@ -949,7 +1342,7 @@ final class CommerceInventoryStore {
         handler(assetId, capUrl, notecardSession, completion)
     }
 
-    // MARK: - Asset Upload (mirror cycle 120)
+    // MARK: - Asset Upload (Two-Step NewFileAgentInventory HTTP LLSD)
 
     func uploadFolderId(forTypeDefault typeDefault: Int) -> UUID {
         if let folder = inventorySnapshot.folders.values.first(where: { $0.typeDefault == typeDefault }) {
@@ -958,23 +1351,161 @@ final class CommerceInventoryStore {
         return inventorySnapshot.rootId ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     }
 
-    func uploadNewFileAgentInventory(
+    /// Step 1 of generalized `NewFileAgentInventory` upload: posts the LLSD XML
+    /// quote request to `uploadCapabilityUrl`, validates the returned one-time
+    /// `uploader` URL scheme, and returns the server-quoted `upload_price`
+    /// without charging L$.
+    func requestNewFileAgentInventoryQuote(
         name: String,
         description: String,
         assetType: String,
         inventoryType: String,
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
-        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask
-    ) async throws -> UUID {
-        _ = (name, description, assetType, inventoryType, expectedUploadCost, targetFolderId, nextOwnerMask)
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
         guard hasActiveSession else {
             throw AssetUploadBridgeError.noSession
         }
-        guard hasUploadCapability else {
+        guard let capUrlString = uploadCapabilityUrl, !capUrlString.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        throw AssetUploadBridgeError.baseVerbMissing
+        guard let capURL = URL(string: capUrlString),
+              SnapshotLlsdCodec.isAllowedUploadURL(
+                  capURL,
+                  allowInsecureLocalHttp: capURL.scheme?.lowercased() == "http"
+              ) else {
+            throw AssetUploadBridgeError.invalidCapabilityURL
+        }
+
+        let resolvedFolderId = targetFolderId
+            ?? inventorySnapshot.rootId
+            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        let body = SnapshotLlsdCodec.encodeNewFileAgentInventoryQuote(
+            folderId: resolvedFolderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask
+        )
+
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw AssetUploadBridgeError.httpStatus(status)
+        }
+
+        let allowLocalHttp = capURL.scheme?.lowercased() == "http"
+        let parsed = try mapSnapshotUploadError {
+            try SnapshotLlsdCodec.parseQuoteResponse(
+                data,
+                allowInsecureLocalHttp: allowLocalHttp
+            ).get()
+        }
+        return NewFileAgentInventoryQuote(
+            uploaderURL: parsed.uploaderURL,
+            uploadPrice: parsed.uploadPrice,
+            targetFolderId: resolvedFolderId,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost
+        )
+    }
+
+    /// Step 2 of generalized `NewFileAgentInventory` upload: posts the binary
+    /// `application/octet-stream` payload to the one-time `uploaderURL`, parses
+    /// `new_asset` and `new_inventory_item` from the LLSD XML response, and
+    /// refreshes the target inventory folder via `onFetchInventoryFolder`.
+    func confirmNewFileAgentInventoryUpload(
+        quote: NewFileAgentInventoryQuote,
+        payload: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryCompletion {
+        guard hasActiveSession else {
+            throw AssetUploadBridgeError.noSession
+        }
+        guard !payload.isEmpty else {
+            throw AssetUploadBridgeError.emptyPayload
+        }
+        let allowLocalHttp = uploadCapabilityUrl
+            .flatMap(URL.init(string:))?
+            .scheme?
+            .lowercased() == "http"
+        guard SnapshotLlsdCodec.isAllowedUploadURL(
+            quote.uploaderURL,
+            allowInsecureLocalHttp: allowLocalHttp
+        ) else {
+            throw AssetUploadBridgeError.invalidUploaderURL
+        }
+
+        var httpRequest = NotecardFetchSession.makeRequest(url: quote.uploaderURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = payload
+
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw AssetUploadBridgeError.httpStatus(status)
+        }
+
+        let confirm = try mapSnapshotUploadError {
+            try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+        }
+        guard let assetId = UUID(uuidString: confirm.assetID) else {
+            throw AssetUploadBridgeError.malformedResponse(
+                "Invalid new_asset UUID in upload completion: \(confirm.assetID)"
+            )
+        }
+        let itemId = confirm.inventoryItemID.flatMap(UUID.init(uuidString:))
+        onFetchInventoryFolder?(quote.targetFolderId) { _ in }
+        return NewFileAgentInventoryCompletion(assetId: assetId, inventoryItemId: itemId)
+    }
+
+    /// Executes both Step 1 (LLSD quote) and Step 2 (binary payload upload)
+    /// against `NewFileAgentInventory` and returns the created `new_asset` UUID.
+    func uploadNewFileAgentInventory(
+        name: String,
+        description: String,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        payload: Data,
+        targetFolderId: UUID? = nil,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        urlSession: URLSession? = nil
+    ) async throws -> UUID {
+        guard !payload.isEmpty else {
+            throw AssetUploadBridgeError.emptyPayload
+        }
+        let quote = try await requestNewFileAgentInventoryQuote(
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            targetFolderId: targetFolderId,
+            nextOwnerMask: nextOwnerMask,
+            urlSession: urlSession
+        )
+        let completion = try await confirmNewFileAgentInventoryUpload(
+            quote: quote,
+            payload: payload,
+            urlSession: urlSession
+        )
+        return completion.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -986,7 +1517,7 @@ final class CommerceInventoryStore {
     func requestSnapshotUploadQuote(
         request quoteRequest: SnapshotPreviewPolicy.QuoteRequest,
         expectedUploadCost: Int = 10,
-        urlSession: URLSession = .shared
+        urlSession: URLSession? = nil
     ) async throws -> SnapshotQuoteServerResponse {
         guard hasActiveSession else {
             throw SnapshotUploadError.notConnected
@@ -1003,13 +1534,14 @@ final class CommerceInventoryStore {
             request: quoteRequest,
             expectedUploadCost: expectedUploadCost
         )
-        var httpRequest = URLRequest(url: capURL)
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
         httpRequest.httpMethod = "POST"
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = body
 
-        let (data, response) = try await urlSession.data(for: httpRequest)
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
@@ -1028,7 +1560,7 @@ final class CommerceInventoryStore {
         j2kBytes: Data,
         width: Int,
         height: Int,
-        urlSession: URLSession = .shared
+        urlSession: URLSession? = nil
     ) async throws -> SnapshotConfirmServerResponse {
         guard hasActiveSession else {
             throw SnapshotUploadError.notConnected
@@ -1036,18 +1568,68 @@ final class CommerceInventoryStore {
         guard SnapshotCaptureLogic.isValidJ2kPayload(bytes: j2kBytes, width: width, height: height) else {
             throw SnapshotUploadError.invalidJ2kPayload
         }
-        var httpRequest = URLRequest(url: uploaderURL)
+        var httpRequest = NotecardFetchSession.makeRequest(url: uploaderURL)
         httpRequest.httpMethod = "POST"
         httpRequest.setValue(SnapshotLlsdCodec.octetStreamContentType, forHTTPHeaderField: "Content-Type")
         httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
         httpRequest.httpBody = j2kBytes
 
-        let (data, response) = try await urlSession.data(for: httpRequest)
+        let session = urlSession ?? assetUploadSession
+        let (data, response) = try await session.data(for: httpRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
         }
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+    }
+
+    /// Step 1 for `AssetUploadView`: validates raw encoding support before any
+    /// network call, then requests a fee quote and one-time uploader URL.
+    func requestAssetUploadQuote(
+        kind: UploadAssetKind,
+        name: String,
+        description: String,
+        nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        targetFolderId: UUID? = nil,
+        inspection: AssetInspection? = nil,
+        fileName: String? = nil,
+        rawBytes: Data? = nil,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
+        if let unsupportedMessage = AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        ) {
+            throw AssetUploadBridgeError.unsupportedRawEncoding(unsupportedMessage)
+        }
+        let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        return try await requestNewFileAgentInventoryQuote(
+            name: name,
+            description: description,
+            assetType: descriptor.assetType,
+            inventoryType: descriptor.inventoryType,
+            expectedUploadCost: descriptor.expectedUploadCost,
+            targetFolderId: folder,
+            nextOwnerMask: nextOwnerMask,
+            urlSession: urlSession
+        )
+    }
+
+    /// Step 2 for `AssetUploadView`: commits the binary payload to the quoted
+    /// one-time uploader URL after user confirmation.
+    func confirmAssetUpload(
+        quote: NewFileAgentInventoryQuote,
+        payload: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryCompletion {
+        try await confirmNewFileAgentInventoryUpload(
+            quote: quote,
+            payload: payload,
+            urlSession: urlSession
+        )
     }
 
     func uploadAsset(
@@ -1057,53 +1639,65 @@ final class CommerceInventoryStore {
         bytes: Data,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
         targetFolderId: UUID? = nil,
-        inspection: AssetInspection? = nil
+        inspection: AssetInspection? = nil,
+        fileName: String? = nil,
+        urlSession: URLSession? = nil
     ) async throws -> UUID {
-        _ = bytes
-        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
-        let assetType: String
-        let inventoryType: String
-        let expectedUploadCost: Int
-        switch kind {
-        case .mesh:
-            assetType = "mesh"
-            inventoryType = "mesh"
-            expectedUploadCost = 10
-        case .image:
-            assetType = "texture"
-            inventoryType = "texture"
-            expectedUploadCost = 10
-        case .animation:
-            assetType = "animation"
-            inventoryType = "animation"
-            expectedUploadCost = 10
-        case .sound:
-            assetType = "sound"
-            inventoryType = "sound"
-            expectedUploadCost = 10
-        case .material:
-            assetType = "material"
-            inventoryType = "material"
-            expectedUploadCost = 0
-        case .text:
-            if case .text(let textInspection) = inspection, textInspection.isLslScript {
-                assetType = "lsltext"
-                inventoryType = "script"
-            } else {
-                assetType = "notecard"
-                inventoryType = "notecard"
-            }
-            expectedUploadCost = 0
+        if let unsupportedMessage = AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: bytes,
+            inspection: inspection
+        ) {
+            throw AssetUploadBridgeError.unsupportedRawEncoding(unsupportedMessage)
         }
+        let payload: Data
+        if kind == .image {
+            payload = try AssetUploadLogic.prepareImagePayload(bytes: bytes).bytes
+        } else {
+            guard !bytes.isEmpty else {
+                throw AssetUploadBridgeError.emptyPayload
+            }
+            payload = bytes
+        }
+        let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
+        let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
         return try await uploadNewFileAgentInventory(
             name: name,
             description: description,
-            assetType: assetType,
-            inventoryType: inventoryType,
-            expectedUploadCost: expectedUploadCost,
+            assetType: descriptor.assetType,
+            inventoryType: descriptor.inventoryType,
+            expectedUploadCost: descriptor.expectedUploadCost,
+            payload: payload,
             targetFolderId: folder,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            urlSession: urlSession
         )
+    }
+
+    private func mapSnapshotUploadError<T>(_ work: () throws -> T) throws -> T {
+        do {
+            return try work()
+        } catch let error as SnapshotUploadError {
+            switch error {
+            case .notConnected:
+                throw AssetUploadBridgeError.noSession
+            case .missingUploadCapability:
+                throw AssetUploadBridgeError.noUploadCapability
+            case .invalidCapabilityURL:
+                throw AssetUploadBridgeError.invalidCapabilityURL
+            case .invalidUploaderURL:
+                throw AssetUploadBridgeError.invalidUploaderURL
+            case .invalidJ2kPayload:
+                throw AssetUploadBridgeError.invalidImagePayload
+            case .httpStatus(let code):
+                throw AssetUploadBridgeError.httpStatus(code)
+            case .serverError(let message):
+                throw AssetUploadBridgeError.serverError(message)
+            case .malformedResponse(let detail):
+                throw AssetUploadBridgeError.malformedResponse(detail)
+            }
+        }
     }
 
     // MARK: - Wave 1 Policy Evaluation (Recent/Give, Batch Fetch, Outfits, Body Shape)
@@ -1503,9 +2097,23 @@ final class CommerceInventoryStore {
         shapeSyncCoordinator.cancelForLifecycleBoundary()
     }
 
+    /// Cancels any in-flight unpack task cleanly on disconnect or backgrounding
+    /// without deleting any kept unconfirmed box.
+    func cancelInFlightInventoryOperationsForLifecycleBoundary(
+        reason: String = UnpackStepLabels.notConnected
+    ) {
+        activeUnpackTask?.cancel()
+        activeUnpackTask = nil
+        if case .working(let itemName, _) = unpackProgress {
+            unpackProgress = .error(itemName: itemName, reason: reason)
+        }
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
+        activeUnpackTask?.cancel()
+        activeUnpackTask = nil
         hasActiveSession = false
         selfId = nil
         sessionLoginEpochSec = nil
@@ -1704,8 +2312,7 @@ extension CommerceInventoryStore: WearablesTransport {
         request.httpBody = body
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let (data, status) = try await performAisHttpRequest(request)
             let ok = (200 ... 299).contains(status)
             let extracted = Self.extractAisLinkUUID(from: data)
             let outcome = AgentWearablesCofSyncPolicy.createLinkOutcome(
@@ -1725,6 +2332,183 @@ extension CommerceInventoryStore: WearablesTransport {
         } catch {
             return UUID()
         }
+    }
+
+    func createInventoryLinks(
+        folderId: UUID,
+        requests: [AisLinkRequest]
+    ) async throws -> [UUID?] {
+        guard !requests.isEmpty else { return [] }
+        try Task.checkCancellation()
+
+        let folderIdStr = folderId.uuidString.lowercased()
+        let aisCap = hasActiveSession ? inventoryApiV3CapUrl : nil
+        let initialTransport = AisBatchCofSyncPolicy.transport(
+            aisAvailable: aisCap != nil,
+            aisStatus: nil
+        )
+        guard initialTransport == .ais, let cap = aisCap else {
+            return try await sequentialFallbackCreateLinks(
+                folderId: folderId,
+                requests: requests
+            )
+        }
+
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        let urlString = trimmedCap + AisBatchCofSyncPolicy.categoryPath(folderId: folderIdStr)
+        guard let url = URL(string: urlString) else {
+            return Array(repeating: nil, count: requests.count)
+        }
+
+        let chunks = AisBatchCofSyncPolicy.chunks(
+            requests,
+            maxPerBatch: AisBatchCofSyncPolicy.maxLinksPerBatch
+        )
+        var results: [UUID?] = []
+        results.reserveCapacity(requests.count)
+
+        for (chunkIndex, chunk) in chunks.enumerated() {
+            try Task.checkCancellation()
+
+            let linkDicts: [[String: Any]] = chunk.map { req in
+                [
+                    "linked_id": req.targetId.lowercased(),
+                    "type": req.assetType,
+                    "inv_type": req.invType,
+                    "name": AgentWearablesCofSyncPolicy.linkNameTruncated(req.name),
+                    "desc": req.description,
+                ]
+            }
+            let payload: [String: Any] = ["links": linkDicts]
+            guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+                results.append(contentsOf: Array(repeating: nil, count: chunk.count))
+                continue
+            }
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/llsd+json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+
+            let data: Data
+            let status: Int
+            do {
+                (data, status) = try await performAisHttpRequest(request)
+            } catch {
+                let isCancel = (error is CancellationError)
+                    || Task.isCancelled
+                    || (error as? URLError)?.code == .cancelled
+                switch AisBatchCofSyncPolicy.batchErrorRoute(
+                    isCancellation: isCancel,
+                    aisStatus: nil
+                ) {
+                case .propagateCancellation:
+                    throw CancellationError()
+                case .refreshOnly:
+                    results.append(contentsOf: Array(repeating: nil, count: chunk.count))
+                    continue
+                case .failure:
+                    throw error
+                }
+            }
+
+            if AisBatchCofSyncPolicy.transport(aisAvailable: true, aisStatus: status) == .udpSequential {
+                let remaining = chunks[chunkIndex...].flatMap { $0 }
+                let fallbackIds = try await sequentialFallbackCreateLinks(
+                    folderId: folderId,
+                    requests: remaining
+                )
+                results.append(contentsOf: fallbackIds)
+                return results
+            }
+
+            if !(200 ... 299).contains(status) {
+                switch AisBatchCofSyncPolicy.batchErrorRoute(
+                    isCancellation: Task.isCancelled,
+                    aisStatus: status
+                ) {
+                case .propagateCancellation:
+                    throw CancellationError()
+                case .refreshOnly:
+                    results.append(contentsOf: Array(repeating: nil, count: chunk.count))
+                    continue
+                case .failure:
+                    throw AisBatchCofSyncPolicy.HttpError(statusCode: status)
+                }
+            }
+
+            let bodyStr = String(data: data, encoding: .utf8) ?? ""
+            let parsed = AisBatchCofSyncPolicy.parsedLinksFromJson(bodyStr)
+            let singleFallbackId = chunk.count == 1
+                ? Self.extractAisLinkUUID(from: data)?.uuidString.lowercased()
+                : nil
+            let matchedStrings = AisBatchCofSyncPolicy.matchLinkIds(
+                folderId: folderIdStr,
+                requests: chunk,
+                parsed: parsed,
+                singleFallbackId: singleFallbackId
+            )
+
+            for (req, matchedStr) in zip(chunk, matchedStrings) {
+                switch AisBatchCofSyncPolicy.batchSlot(
+                    returnedId: matchedStr,
+                    targetId: req.targetId,
+                    cofId: folderIdStr
+                ) {
+                case .created(let linkId):
+                    results.append(UUID(uuidString: linkId))
+                case .needsRefresh, .invalidUuid:
+                    results.append(nil)
+                }
+            }
+        }
+
+        return results
+    }
+
+    private func performAisHttpRequest(_ request: URLRequest) async throws -> (Data, Int) {
+        if let override = aisLinkTransportOverride {
+            let (data, response) = try await override.send(request)
+            return (data, response.statusCode)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (data, status)
+    }
+
+    private func sequentialFallbackCreateLinks(
+        folderId: UUID,
+        requests: [AisLinkRequest]
+    ) async throws -> [UUID?] {
+        let folderIdStr = folderId.uuidString.lowercased()
+        var results: [UUID?] = []
+        results.reserveCapacity(requests.count)
+        for req in requests {
+            try Task.checkCancellation()
+            guard let targetUUID = UUID(uuidString: req.targetId) else {
+                results.append(nil)
+                continue
+            }
+            let returnedId = await createInventoryLink(
+                folderId: folderId,
+                targetId: targetUUID,
+                assetType: req.assetType,
+                invType: req.invType,
+                name: req.name,
+                description: req.description
+            )
+            switch AisBatchCofSyncPolicy.batchSlot(
+                returnedId: returnedId.uuidString.lowercased(),
+                targetId: req.targetId,
+                cofId: folderIdStr
+            ) {
+            case .created(let linkId):
+                results.append(UUID(uuidString: linkId))
+            case .needsRefresh, .invalidUuid:
+                results.append(nil)
+            }
+        }
+        return results
     }
 
     func deleteInventoryItem(itemId: UUID) async -> Bool {

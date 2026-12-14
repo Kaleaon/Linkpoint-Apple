@@ -73,7 +73,8 @@ enum HudOverlayPaddingPreset: String, CaseIterable, Equatable {
     static func fromKey(_ key: String?) -> HudOverlayPaddingPreset? {
         guard let key else { return nil }
         let cleaned = key.trimmingCharacters(
-            in: .whitespacesAndNewlines).lowercased()
+            in: .whitespacesAndNewlines
+        ).lowercased()
         return allCases.first { $0.rawValue == cleaned }
     }
 }
@@ -114,7 +115,8 @@ struct HudOverlayLayoutSettings: Equatable {
                 : Self.defaultGlobalScale,
             horizontalPadding: Self.clampPadding(horizontalPadding),
             topPadding: Self.clampPadding(topPadding),
-            bottomPadding: Self.clampPadding(bottomPadding))
+            bottomPadding: Self.clampPadding(bottomPadding)
+        )
     }
 
     var isDefault: Bool {
@@ -146,17 +148,17 @@ struct HudOverlayLayoutSettings: Equatable {
     /// on top of the safe area by `cockpitInsets`.
     var overlayExtraHorizontalInsetPoints: Int {
         Int((normalized.horizontalPadding
-            * Self.overlayPointMultiplier).rounded())
+                * Self.overlayPointMultiplier).rounded())
     }
 
     var overlayExtraTopInsetPoints: Int {
         Int((normalized.topPadding
-            * Self.overlayPointMultiplier).rounded())
+                * Self.overlayPointMultiplier).rounded())
     }
 
     var overlayExtraBottomInsetPoints: Int {
         Int((normalized.bottomPadding
-            * Self.overlayPointMultiplier).rounded())
+                * Self.overlayPointMultiplier).rounded())
     }
 
     func matchingPreset() -> HudOverlayPaddingPreset? {
@@ -192,7 +194,8 @@ struct HudOverlayLayoutSettings: Equatable {
     static func snappedPadding(_ value: Double) -> Double {
         guard value.isFinite else { return defaultPadding }
         return clampPadding(
-            (value / paddingStep).rounded() * paddingStep)
+            (value / paddingStep).rounded() * paddingStep
+        )
     }
 }
 
@@ -279,7 +282,8 @@ enum HudOverlayLayoutPolicy {
             top: cleanInset(safeAreaTop)
                 + Double(n.overlayExtraTopInsetPoints),
             bottom: cleanInset(safeAreaBottom)
-                + Double(n.overlayExtraBottomInsetPoints))
+                + Double(n.overlayExtraBottomInsetPoints)
+        )
     }
 
     /// Orthographic anchor for a HUD attachment point
@@ -305,7 +309,8 @@ enum HudOverlayLayoutPolicy {
         let paddingTop = min(n.topPadding,
                              HudOverlayLayoutSettings.maxEdgePadding)
         let paddingBottom = min(
-            n.bottomPadding, HudOverlayLayoutSettings.maxEdgePadding)
+            n.bottomPadding, HudOverlayLayoutSettings.maxEdgePadding
+        )
         let viewX: Double
         if y > 0 {
             viewX = (-y + 2 * paddingH) * safeAspect
@@ -338,7 +343,8 @@ enum HudOverlayLayoutPolicy {
             scaleFactor: perHud * n.globalScale,
             paddingH: n.horizontalPadding,
             paddingTop: n.topPadding,
-            paddingBottom: n.bottomPadding)
+            paddingBottom: n.bottomPadding
+        )
     }
 
     static func controlsPlan(
@@ -357,7 +363,8 @@ enum HudOverlayLayoutPolicy {
             paddingStep: HudOverlayLayoutSettings.paddingStep,
             minimumTargetPoints: 44,
             scalesControlText: false,
-            previewAnimated: !reduceMotion)
+            previewAnimated: !reduceMotion
+        )
     }
 
     static func previewPlan(
@@ -368,7 +375,8 @@ enum HudOverlayLayoutPolicy {
             horizontalInsetFraction: n.horizontalPadding,
             topInsetFraction: n.topPadding,
             bottomInsetFraction: n.bottomPadding,
-            scalePercent: n.globalScalePercent)
+            scalePercent: n.globalScalePercent
+        )
     }
 
     /// No-op updates neither persist nor bump the layout
@@ -385,6 +393,7 @@ enum HudOverlayLayoutPolicy {
             changed: changed,
             persist: changed,
             syncRendererNow: changed && sceneActive,
-            revisionBump: changed)
+            revisionBump: changed
+        )
     }
 }

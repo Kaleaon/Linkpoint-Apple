@@ -266,5 +266,5 @@ Findings:
   - `SessionBridge` now collects `session.transactionHistory.entries` (`MoneyBalanceReply` ledger) into `CommerceInventoryStore.paymentNotices`, collects `session.nameStore.names` and `session.groups` for resident and group-owned object owner resolution, and bridges `session.requestObjectProperties` + `session.resolveNames` for live sale metadata in `ObjectInteractionSheetView` -> `ObjectBuySheetView`.
 - **Remaining `linkpoint-base` upstream verbs (not yet exported at pinned `linkpoint-base.rev`):**
   - `requestObjectPayPrice` (`PayPriceReply` Low 162 decode) — `CommerceInventoryStore.requestObjectPayPrice` is async and callback-ready (`onRequestObjectPayPrice`), returning `.pendingCoreVerb` until exported.
-  - `requestTaskInventory` and `buyObjectAsync` — `CommerceInventoryStore.requestTaskInventory` / `buyObject` are callback-ready (`onRequestTaskInventory`, `onBuyObject`), returning honest capability feedback until exported.
+  - `requestTaskInventory` and `buyObjectAsync` — `CommerceInventoryStore.requestTaskInventory` / `buyObject` are callback-ready (`onFetchShoppingTaskInventory`, `onBuyObject`), returning honest capability feedback until exported.
   - `UUIDGroupNameRequest` / `UUIDGroupNameReply` (Low 237/238) for non-member group names.

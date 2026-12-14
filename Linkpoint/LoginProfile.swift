@@ -104,10 +104,17 @@ struct LoginProfile: Codable, Equatable {
         return "\(lower(gridKey))|\(lower(name))"
     }
 
-    /// Grid keys a profile may name (O3 spec §6, PC
-    /// `PcLoginProfile.KNOWN_GRID_KEYS`); anything else loads
-    /// as Agni (fail-open, V-O3-5).
+    /// Built-in grid keys a profile may name (O3 spec §6, PC
+    /// `PcLoginProfile.KNOWN_GRID_KEYS`); custom grids use unique
+    /// `custom:<id>` keys validated by `isValidGridKey(_:)`.
     static let knownGridKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely", "custom", "local"]
+
+    /// True when `gridKey` is either a built-in grid key or a unique
+    /// `custom:<id>` custom grid key.
+    static func isValidGridKey(_ gridKey: String) -> Bool {
+        let trimmed = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return knownGridKeys.contains(trimmed) || CustomGridRecord.isCustomGridKey(trimmed)
+    }
 
     /// A profile with the PC fail-open rules applied: the name
     /// trimmed, an unknown grid key replaced by Agni, the start
@@ -115,9 +122,10 @@ struct LoginProfile: Codable, Equatable {
     /// repaired here — the store drops it on load and upsert
     /// never saves it, exactly like the PC halves.
     static func sanitized(name: String, gridKey: String, customUrl: String, start: String, lastLoginMs: Int64 = 0) -> LoginProfile {
-        LoginProfile(
+        let trimmedGridKey = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return LoginProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            gridKey: knownGridKeys.contains(gridKey) ? gridKey : "agni",
+            gridKey: isValidGridKey(trimmedGridKey) ? trimmedGridKey : "agni",
             customUrl: customUrl.trimmingCharacters(in: .whitespacesAndNewlines),
             start: sanitizedStart(start),
             lastLoginMs: lastLoginMs
@@ -191,18 +199,28 @@ enum LoginProfileStore {
         else {
             return []
         }
-        return stored
+        var didMigrate = false
+        let loaded = stored
             .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map {
-                LoginProfile.sanitized(
-                    name: $0.name, gridKey: $0.gridKey,
-                    customUrl: $0.customUrl, start: $0.start,
-                    lastLoginMs: $0.lastLoginMs
+            .map { raw -> LoginProfile in
+                let sanitized = LoginProfile.sanitized(
+                    name: raw.name, gridKey: raw.gridKey,
+                    customUrl: raw.customUrl, start: raw.start,
+                    lastLoginMs: raw.lastLoginMs
                 )
+                let migrated = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
+                if migrated != sanitized {
+                    didMigrate = true
+                }
+                return migrated
             }
             .sorted { $0.lastLoginMs > $1.lastLoginMs }
             .prefix(maxProfiles)
             .map { $0 }
+        if didMigrate {
+            save(loaded, to: defaults)
+        }
+        return loaded
     }
 
     /// Store these profiles (most-recent-first, clamped to the
