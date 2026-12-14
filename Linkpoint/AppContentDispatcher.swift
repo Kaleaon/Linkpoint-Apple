@@ -127,6 +127,9 @@ struct AppContentShellInputs {
     var accountLabel: String = "Resident"
     var gridLabel: String = "—"
     var isKeyboardVisible: Bool = false
+    var voiceHostPresent: Bool = false
+    var collapseSecondaryHeaderActions: Bool = false
+    var voiceInputs: SplitCockpitHeaderPolicy.VoiceInputs = .init()
     var onOpenBalance: () -> Void = {}
     var onOpenMyProfile: () -> Void = {}
     var onOpenAppearance: () -> Void = {}
@@ -1081,6 +1084,9 @@ enum AppContentDispatcher {
             savedAccountCount: shell.savedAccountCount,
             accountLabel: shell.accountLabel,
             gridLabel: shell.gridLabel,
+            voiceHostPresent: shell.voiceHostPresent,
+            collapseSecondaryHeaderActions: shell.collapseSecondaryHeaderActions,
+            voiceInputs: shell.voiceInputs,
             onSelectTab: onSelectTab,
             onOpenBalance: shell.onOpenBalance,
             onOpenMyProfile: shell.onOpenMyProfile,
@@ -1128,6 +1134,48 @@ enum AppContentDispatcher {
             return region
         }
         return "Linkpoint"
+    }
+
+    /// Keyboard lifecycle events observed by `SessionShellHost` to hide
+    /// narrow-screen bottom bars while typing and restore them cleanly.
+    enum KeyboardVisibilityEvent: Equatable {
+        case willShow
+        case willHide
+        case hostDidDisappear
+    }
+
+    /// Pure state transition for `SessionShellHost.isKeyboardVisible`,
+    /// shared between the UIKit notification observer and unit tests.
+    static func nextKeyboardVisibility(
+        current: Bool,
+        event: KeyboardVisibilityEvent
+    ) -> Bool {
+        switch event {
+        case .willShow:
+            return true
+        case .willHide, .hostDidDisappear:
+            return false
+        }
+    }
+}
+
+private struct OpenWorldAreaSearchKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+private struct WorldZenModeChangedKey: EnvironmentKey {
+    static let defaultValue: ((Bool) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openWorldAreaSearch: (() -> Void)? {
+        get { self[OpenWorldAreaSearchKey.self] }
+        set { self[OpenWorldAreaSearchKey.self] = newValue }
+    }
+
+    var onWorldZenModeChanged: ((Bool) -> Void)? {
+        get { self[WorldZenModeChangedKey.self] }
+        set { self[WorldZenModeChangedKey.self] = newValue }
     }
 }
 
@@ -1268,8 +1316,8 @@ enum AppContentDispatcher {
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
+        @Environment(VoiceStore.self) private var voiceStore
         @EnvironmentObject private var navigation: NavigationCoordinator
-        @Environment(\.linkpointTheme) private var theme
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -1283,7 +1331,9 @@ enum AppContentDispatcher {
         @State private var internalSelectedTab: DesignPackTab
         @State private var visitedTabs: Set<DesignPackTab>
         @State private var internalIsZenMode = false
-        @State private var splitCockpitState = AdaptiveSplitCockpitState()
+        @State private var splitCockpitEnabled = false
+        @State private var splitCockpitPane: SplitCockpitHeaderPolicy.Pane = .chat
+        @State private var isWorldZenMode = false
 
         init(
             layout: LayoutPack,
@@ -1316,6 +1366,10 @@ enum AppContentDispatcher {
             externalIsZenMode?.wrappedValue ?? internalIsZenMode
         }
 
+        private var effectiveZenMode: Bool {
+            isZenMode || isWorldZenMode
+        }
+
         private func selectTab(_ tab: DesignPackTab) {
             visitedTabs.insert(tab)
             if let binding = externalSelectedTab {
@@ -1328,7 +1382,15 @@ enum AppContentDispatcher {
         var body: some View {
             GeometryReader { proxy in
                 let wide = AppContentDispatcher.isWide(width: proxy.size.width)
-                let resolvedShell = resolvedShellInputs()
+                let canDockSplitCockpit = proxy.size.width >= AdaptiveSplitCockpitGeometry.wideLayoutMinWidth
+                    && !effectiveZenMode
+                let isSplitCockpitDocked = canDockSplitCockpit && splitCockpitEnabled
+                let reopenPlan = SplitCockpitHeaderPolicy.reopenPlan(
+                    isZen: effectiveZenMode,
+                    availableWidth: Double(proxy.size.width),
+                    cockpitEnabled: splitCockpitEnabled
+                )
+                let resolvedShell = resolvedShellInputs(isWide: wide)
                 let context = AppContentDispatcher.makeShellContext(
                     shell: resolvedShell,
                     selectedTab: activeTab,
@@ -1339,14 +1401,56 @@ enum AppContentDispatcher {
                 DesignPackShellHost(layout: layout, context: context) {
                     VStack(spacing: 0) {
                         PendingOffersBannerView()
-                        activeContent(availableWidth: proxy.size.width)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        ZStack(alignment: .topTrailing) {
+                            HStack(spacing: 0) {
+                                activeContent
+                                    .environment(\.openWorldAreaSearch) {
+                                        handleWorldAreaSearch(cockpitDocked: isSplitCockpitDocked)
+                                    }
+                                    .environment(\.onWorldZenModeChanged) { zen in
+                                        isWorldZenMode = zen
+                                    }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                                if isSplitCockpitDocked {
+                                    Divider()
+                                    AdaptiveSplitCockpitPaneView(
+                                        selectedPane: $splitCockpitPane,
+                                        chatUnread: socialChatStore.chatUnreadCounts.totalCount,
+                                        peopleUnread: peopleUnreadCount,
+                                        onCollapse: {
+                                            splitCockpitEnabled = false
+                                        }
+                                    )
+                                    .frame(width: AdaptiveSplitCockpitGeometry.paneWidth(for: proxy.size.width))
+                                    .frame(maxHeight: .infinity)
+                                }
+                            }
+
+                            if reopenPlan.visible {
+                                ThemedHudChip(
+                                    label: reopenPlan.label,
+                                    systemImage: "sidebar.right",
+                                    accessibilityId: reopenPlan.identifier,
+                                    onTap: {
+                                        splitCockpitEnabled = true
+                                    }
+                                )
+                                .frame(minHeight: CGFloat(reopenPlan.minTarget))
+                                .accessibilityLabel(reopenPlan.accessibilityLabel)
+                                .padding(CGFloat(reopenPlan.edgePadding))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
             .linkpointScreenSurface()
             .onChange(of: activeTab) { _, tab in
                 visitedTabs.insert(tab)
+                if tab != .world {
+                    isWorldZenMode = false
+                }
             }
             .onChange(of: socialChatStore.imTarget) { _, target in
                 if target != nil {
@@ -1355,10 +1459,33 @@ enum AppContentDispatcher {
             }
         }
 
-        private func resolvedShellInputs() -> AppContentShellInputs {
+        private var peopleUnreadCount: Int {
+            socialChatStore.chatUnreadCounts.imTotal
+                + socialChatStore.groupChatInvites.count
+                + socialChatStore.pendingOffers.count
+        }
+
+        private func handleWorldAreaSearch(cockpitDocked: Bool) {
+            let route = SplitCockpitHeaderPolicy.areaSearchRoute(
+                cockpitDocked: cockpitDocked,
+                hasPaneOpener: true
+            )
+            switch route {
+            case .dockedPane(let pane):
+                splitCockpitPane = pane
+                splitCockpitEnabled = true
+            case .moreDestination:
+                modalCoordinator?.present(.areaSearch)
+            }
+        }
+
+        private func resolvedShellInputs(isWide: Bool) -> AppContentShellInputs {
             var copy = shell
             copy.canGoBack = navigation.canGoBack
             copy.canGoForward = navigation.canGoForward
+            copy.voiceHostPresent = lifecycleStore.activeShellSession != nil
+            copy.collapseSecondaryHeaderActions = !isWide
+            copy.voiceInputs = SplitCockpitHeaderPolicy.voiceInputs(from: voiceStore)
             copy.onOpenMyProfile = {
                 socialChatStore.openMyProfile(
                     id: lifecycleStore.selfId,
@@ -1382,17 +1509,7 @@ enum AppContentDispatcher {
         /// in-session `@State` (draft chat text, open group thread,
         /// minimap zoom/selection, scroll position).
         @ViewBuilder
-        private func activeContent(availableWidth: CGFloat) -> some View {
-            let showSplitCockpit = splitCockpitState.isSplitVisible(
-                isWorldTab: activeTab == .world,
-                isZen: isZenMode,
-                width: availableWidth
-            )
-            let showSplitExpand = splitCockpitState.showsExpandControl(
-                isWorldTab: activeTab == .world,
-                isZen: isZenMode,
-                width: availableWidth
-            )
+        private var activeContent: some View {
             ZStack {
                 if visitedTabs.contains(.chat) {
                     ChatScreenView()
@@ -1419,36 +1536,16 @@ enum AppContentDispatcher {
                         .accessibilityHidden(activeTab != .map)
                 }
                 if activeTab == .world {
-                    HStack(spacing: 0) {
-                        ZStack(alignment: .topTrailing) {
-                            if let worldContent {
-                                worldContent()
-                            } else {
-                                WorldViewportView(
-                                    onZenModeChanged: { isZen in
-                                        internalIsZenMode = isZen
-                                    }
-                                )
-                                .id(renderingSettingsStore.renderBackend)
+                    if let worldContent {
+                        worldContent()
+                    } else {
+                        WorldViewportView(
+                            onZenModeChanged: { isZen in
+                                internalIsZenMode = isZen
                             }
-
-                            if showSplitExpand {
-                                splitCockpitExpandButton
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        if showSplitCockpit {
-                            AdaptiveSplitCockpitView(
-                                state: $splitCockpitState,
-                                layout: layout,
-                                radar: radar
-                            )
-                            .frame(width: AdaptiveSplitCockpitGeometry.paneWidth(for: availableWidth))
-                            .frame(maxHeight: .infinity)
-                        }
+                        )
+                        .id(renderingSettingsStore.renderBackend)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if visitedTabs.contains(.more) {
                     MoreHubView(
@@ -1477,34 +1574,6 @@ enum AppContentDispatcher {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-
-        private var splitCockpitExpandButton: some View {
-            Button {
-                splitCockpitState.expand()
-            } label: {
-                Image(systemName: "sidebar.right")
-                    .linkpointFont(.body, weight: .semibold)
-                    .foregroundStyle(theme.scheme.onSurface.color)
-                    .frame(
-                        minWidth: CGFloat(RootMcpNavPolicy.splitExpandMinSize),
-                        minHeight: CGFloat(RootMcpNavPolicy.splitExpandMinSize)
-                    )
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(theme.scheme.surfaceContainerHigh.color.opacity(0.92))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(theme.scheme.outlineVariant.color.opacity(0.6), lineWidth: 1)
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 64)
-            .padding(.trailing, CGFloat(RootMcpNavPolicy.splitExpandPadding))
-            .accessibilityLabel(RootMcpNavPolicy.splitExpandLabel)
-            .accessibilityIdentifier(RootMcpNavPolicy.splitExpandTag)
         }
     }
 #endif

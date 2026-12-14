@@ -3,12 +3,70 @@
 // Vectors mirror Android HttpResponseCapTest /
 // OkHttpViewerHttpCapTest boundary cases.
 
+import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
+
+private final class CapPolicyTestURLProtocol: URLProtocol {
+    struct StubResponse {
+        let statusCode: Int
+        let headers: [String: String]
+        let chunks: [Data]
+    }
+
+    private static let lock = NSLock()
+    private static var handlers: [String: (URLRequest) -> StubResponse] = [:]
+
+    static func register(url: URL, handler: @escaping (URLRequest) -> StubResponse) {
+        lock.lock()
+        handlers[url.absoluteString] = handler
+        lock.unlock()
+    }
+
+    static func unregister(url: URL) {
+        lock.lock()
+        handlers.removeValue(forKey: url.absoluteString)
+        lock.unlock()
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.lock.lock()
+        let handler = Self.handlers[url.absoluteString]
+        Self.lock.unlock()
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let stub = handler(request)
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: stub.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: stub.headers
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in stub.chunks {
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
 
 final class HttpResponseCapPolicyTests: XCTestCase {
     func testConstants() {
@@ -212,5 +270,193 @@ final class HttpResponseCapPolicyTests: XCTestCase {
         XCTAssertEqual(HttpResponseCapPolicy.formatByteLimit(512), "512 bytes")
         XCTAssertEqual(HttpResponseCapPolicy.formatByteLimit(1), "1 byte")
         XCTAssertEqual(HttpResponseCapPolicy.formatByteLimit(0), "0 bytes")
+    }
+
+    // MARK: - CachingHttp Streaming Cap Enforcement
+
+    private func makeCapTestClient(tempDir: URL) -> CachingHttp {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CapPolicyTestURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let cache = DiskByteCache(directory: tempDir, maxBytes: 1024 * 1024)
+        return CachingHttp(session: session, diskCache: cache, endpointPolicy: .publicOnly)
+    }
+
+    func testCachingHttpStreamingAllowsExactCapAndAbortsAtCapPlusOne() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-cap-stream-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let client = makeCapTestClient(tempDir: tempDir)
+        let cap = 256
+        let exactUrl = URL(string: "https://sim.example/cap/exact-\(UUID().uuidString)")!
+        let overflowUrl = URL(string: "https://sim.example/cap/overflow-\(UUID().uuidString)")!
+        defer {
+            CapPolicyTestURLProtocol.unregister(url: exactUrl)
+            CapPolicyTestURLProtocol.unregister(url: overflowUrl)
+        }
+
+        CapPolicyTestURLProtocol.register(url: exactUrl) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                chunks: [Data(repeating: 0x41, count: 128), Data(repeating: 0x42, count: 128)]
+            )
+        }
+        CapPolicyTestURLProtocol.register(url: overflowUrl) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                chunks: [Data(repeating: 0x41, count: cap), Data([0x43])]
+            )
+        }
+
+        let exact = try await client.get(url: exactUrl, maxResponseBytes: cap)
+        XCTAssertEqual(exact.statusCode, 200)
+        XCTAssertEqual(exact.body.count, cap)
+
+        do {
+            _ = try await client.get(url: overflowUrl, maxResponseBytes: cap)
+            XCTFail("Expected HttpResponseTooLarge at cap + 1")
+        } catch let error as HttpResponseTooLarge {
+            XCTAssertEqual(error, HttpResponseTooLarge(kind: .streaming, maxBytes: cap))
+        }
+    }
+
+    func testCachingHttpRejectsDeclaredContentLengthOverCap() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-cap-declared-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let client = makeCapTestClient(tempDir: tempDir)
+        let url = URL(string: "https://sim.example/cap/declared-\(UUID().uuidString)")!
+        defer { CapPolicyTestURLProtocol.unregister(url: url) }
+
+        CapPolicyTestURLProtocol.register(url: url) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: ["Content-Length": "4096"],
+                chunks: [Data(repeating: 0x55, count: 4096)]
+            )
+        }
+
+        do {
+            _ = try await client.get(url: url, maxResponseBytes: 1024)
+            XCTFail("Expected declared-length rejection")
+        } catch let error as HttpResponseTooLarge {
+            XCTAssertEqual(
+                error,
+                HttpResponseTooLarge(kind: .declaredLength, maxBytes: 1024, declaredLength: 4096)
+            )
+        }
+    }
+
+    func testCachingHttpEnforces64KiBErrorCap() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-cap-error-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let client = makeCapTestClient(tempDir: tempDir)
+        let exactErrorUrl = URL(string: "https://sim.example/cap/err64k-\(UUID().uuidString)")!
+        let overErrorUrl = URL(string: "https://sim.example/cap/err64kplus1-\(UUID().uuidString)")!
+        defer {
+            CapPolicyTestURLProtocol.unregister(url: exactErrorUrl)
+            CapPolicyTestURLProtocol.unregister(url: overErrorUrl)
+        }
+
+        let errCap = HttpResponseCapPolicy.maxErrorResponseBytes
+        CapPolicyTestURLProtocol.register(url: exactErrorUrl) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 500,
+                headers: [:],
+                chunks: [Data(repeating: 0x45, count: errCap)]
+            )
+        }
+        CapPolicyTestURLProtocol.register(url: overErrorUrl) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 502,
+                headers: [:],
+                chunks: [Data(repeating: 0x45, count: errCap), Data([0x21])]
+            )
+        }
+
+        let exact = try await client.get(url: exactErrorUrl, maxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes)
+        XCTAssertEqual(exact.statusCode, 500)
+        XCTAssertEqual(exact.body.count, errCap)
+
+        do {
+            _ = try await client.get(url: overErrorUrl, maxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes)
+            XCTFail("Expected 64 KiB error cap rejection")
+        } catch let error as HttpResponseTooLarge {
+            XCTAssertEqual(error, HttpResponseTooLarge(kind: .streaming, maxBytes: errCap))
+        }
+    }
+
+    func testCachingHttpRejectsOversizedCachedHit() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-cap-cached-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let client = makeCapTestClient(tempDir: tempDir)
+        let url = URL(string: "https://asset-cdn.example/asset/cached-\(UUID().uuidString)")!
+        defer { CapPolicyTestURLProtocol.unregister(url: url) }
+
+        CapPolicyTestURLProtocol.register(url: url) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                chunks: [Data(repeating: 0x7A, count: 512)]
+            )
+        }
+
+        // First fetch populates disk cache under a 1024-byte cap.
+        let initial = try await client.get(url: url, maxResponseBytes: 1024)
+        XCTAssertEqual(initial.statusCode, 200)
+        XCTAssertEqual(initial.body.count, 512)
+
+        // Second fetch with a tighter 256-byte cap rejects the oversized cached hit.
+        do {
+            _ = try await client.get(url: url, maxResponseBytes: 256)
+            XCTFail("Expected cached-hit cap rejection")
+        } catch let error as HttpResponseTooLarge {
+            XCTAssertEqual(
+                error,
+                HttpResponseTooLarge(kind: .cached, maxBytes: 256, declaredLength: 512)
+            )
+        }
+    }
+
+    func testCachingHttpPostOverflowMapsToLoginFailure() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-cap-post-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let client = makeCapTestClient(tempDir: tempDir)
+        let url = URL(string: "https://login.example/cgi-bin/login.cgi?id=\(UUID().uuidString)")!
+        defer { CapPolicyTestURLProtocol.unregister(url: url) }
+
+        CapPolicyTestURLProtocol.register(url: url) { _ in
+            CapPolicyTestURLProtocol.StubResponse(
+                statusCode: 200,
+                headers: [:],
+                chunks: [Data(repeating: 0x58, count: 1025)]
+            )
+        }
+
+        do {
+            _ = try await client.post(
+                url: url,
+                body: Data("<methodCall/>".utf8),
+                contentType: "text/xml",
+                maxResponseBytes: 1024
+            )
+            XCTFail("Expected POST overflow to throw HttpResponseTooLarge")
+        } catch let error as HttpResponseTooLarge {
+            let failure = HttpResponseCapPolicy.loginFailure(for: error)
+            XCTAssertEqual(failure.code, "response_too_large")
+            XCTAssertEqual(failure.reason, "response_too_large")
+            XCTAssertFalse(failure.mfaRequired)
+            XCTAssertTrue(failure.message.contains("1 KiB"))
+        }
     }
 }
