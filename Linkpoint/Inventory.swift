@@ -444,6 +444,39 @@ struct InventorySnapshot: Equatable {
         return folderId != trash && isInSubtree(folderId, trash)
     }
 
+    /// True when [folderId] is the Current Outfit folder
+    /// (`FT_CURRENT_OUTFIT = 46`) or lies inside its subtree
+    /// (Android PR #609 `isCurrentOutfitFolder`). Walks the
+    /// parent chain checking every ancestor's typeDefault --
+    /// cycle-safe, and does not depend on a single first-match
+    /// COF lookup when the skeleton carries duplicates.
+    func isCurrentOutfitFolder(_ folderId: UUID) -> Bool {
+        var current: UUID? = folderId
+        var visited = Set<UUID>()
+        while let cur = current, visited.insert(cur).inserted {
+            guard let folder = folders[cur] else { return false }
+            if folder.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit {
+                return true
+            }
+            current = folder.parentId
+        }
+        return false
+    }
+
+    /// True when [item] resides directly in Current Outfit or
+    /// inside a subfolder under Current Outfit (PR #609
+    /// `isItemInCurrentOutfit`).
+    func isItemInCurrentOutfit(_ item: InventoryItemInfo) -> Bool {
+        isCurrentOutfitFolder(item.parentId)
+    }
+
+    /// True when [folderId] is the Trash root or inside Trash
+    /// (the subtree form; `isFolderInTrash` stays strict).
+    func isInTrashSubtree(_ folderId: UUID) -> Bool {
+        guard let trash = trashFolderId() else { return false }
+        return isInSubtree(folderId, trash)
+    }
+
     /// Collects [folderId] and all loaded/known descendant folder
     /// UUIDs recursively.
     func subtreeFolderIds(_ folderId: UUID) -> Set<UUID> {
@@ -524,16 +557,20 @@ struct InventorySnapshot: Equatable {
     }
 
     /// Eligible destination folders when moving an item or folder:
-    /// excludes Trash and its descendants (use "Move to Trash"
-    /// explicitly for trashing), and when moving [movingFolderId],
-    /// excludes that folder and its descendants to prevent cycles.
+    /// excludes Trash and Current Outfit and their descendants
+    /// (use "Move to Trash" explicitly for trashing; COF is
+    /// never a raw move destination, PR #609), and when moving
+    /// [movingFolderId], excludes that folder and its
+    /// descendants to prevent cycles.
     func eligibleMoveTargets(movingFolderId: UUID? = nil) -> [InventoryFolderInfo] {
         let excludedTrash = trashFolderId().map { subtreeFolderIds($0) } ?? []
+        let excludedCof = currentOutfitFolderId().map { subtreeFolderIds($0) } ?? []
         let excludedMoving = movingFolderId.map { subtreeFolderIds($0) } ?? []
         var keyed: [(folder: InventoryFolderInfo, isRootRank: Int, sortKey: String)] = []
         keyed.reserveCapacity(folders.count)
         for candidate in folders.values {
-            if excludedTrash.contains(candidate.id) || excludedMoving.contains(candidate.id) {
+            if excludedTrash.contains(candidate.id) || excludedCof.contains(candidate.id)
+                || excludedMoving.contains(candidate.id) {
                 continue
             }
             keyed.append((
@@ -752,14 +789,15 @@ enum InventoryActionLogic {
             let protectedFolder = state.isProtectedFolder(folder.id)
             let isTrashRoot = folder.typeDefault == 14 || (trashId != nil && folder.id == trashId)
             let inTrash = state.isFolderInTrash(folder.id)
+            let inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: protectedFolder,
                 isTrashRootFolder: isTrashRoot,
-                canCreateSubfolder: !isTrashRoot,
-                canRename: !protectedFolder,
-                canMove: !protectedFolder,
-                canMoveToTrash: !protectedFolder && trashId != nil && !inTrash && !isTrashRoot,
-                canDeletePermanentlyWithConfirm: !protectedFolder && (inTrash || trashId == nil),
+                canCreateSubfolder: !isTrashRoot && !inTrash && !inCurrentOutfit,
+                canRename: !protectedFolder && !inCurrentOutfit,
+                canMove: !protectedFolder && !inCurrentOutfit,
+                canMoveToTrash: !protectedFolder && !inCurrentOutfit && trashId != nil && !inTrash && !isTrashRoot,
+                canDeletePermanentlyWithConfirm: !protectedFolder && !inCurrentOutfit && (inTrash || trashId == nil),
                 canEmptyTrashWithConfirm: isTrashRoot,
                 canWearOrAttach: false,
                 canRezInWorld: false,
@@ -767,25 +805,159 @@ enum InventoryActionLogic {
             )
         case .item(let item):
             let inTrash = state.isItemInTrash(item)
-            let canWearOrAttach = item.assetType == assetClothing
-                || item.assetType == assetBodyPart
-                || item.assetType == assetObject
-            let canRezInWorld = item.assetType == assetObject
-            let canToggleGestureActive = item.assetType == assetGesture
+            let inCurrentOutfit = state.isItemInCurrentOutfit(item)
+            // Trashed items (and links resolving into Trash)
+            // lose use actions; COF items keep them so
+            // take-off/detach stays available (PR #609).
+            let canUseItemActions = !inTrash
+                && !state.isItemInTrash(state.resolveLinkedItem(item))
+            let canWearOrAttach = canUseItemActions
+                && (item.assetType == assetClothing
+                    || item.assetType == assetBodyPart
+                    || item.assetType == assetObject)
+            let canRezInWorld = canUseItemActions && item.assetType == assetObject
+            let canToggleGestureActive = canUseItemActions && item.assetType == assetGesture
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: false,
                 isTrashRootFolder: false,
-                canCreateSubfolder: trashId == nil || !state.isInSubtree(item.parentId, trashId!),
-                canRename: true,
-                canMove: true,
-                canMoveToTrash: trashId != nil && !inTrash,
-                canDeletePermanentlyWithConfirm: inTrash || trashId == nil,
+                canCreateSubfolder: !inCurrentOutfit
+                    && (trashId == nil || !state.isInSubtree(item.parentId, trashId!)),
+                canRename: !inCurrentOutfit,
+                canMove: !inCurrentOutfit,
+                canMoveToTrash: !inCurrentOutfit && trashId != nil && !inTrash,
+                canDeletePermanentlyWithConfirm: !inCurrentOutfit && (inTrash || trashId == nil),
                 canEmptyTrashWithConfirm: false,
                 canWearOrAttach: canWearOrAttach,
                 canRezInWorld: canRezInWorld,
                 canToggleGestureActive: canToggleGestureActive
             )
         }
+    }
+
+    // MARK: - Current Outfit / Trash guards (Android PR #609, cycle 579)
+    //
+    // Raw inventory mutations must never corrupt the Current
+    // Outfit folder, create self-referential AT_LINK_FOLDER
+    // entries, or wear/attach/rez trashed items. These verdicts
+    // are the iOS shell-side contract the bridge/view consult
+    // before any repository or UDP call; nil means allowed.
+    // iOS parameters: the reason is VoiceOver-readable sheet
+    // text (not colour alone), 44pt rows, single window,
+    // safe areas. Unknown folders reject with a refresh
+    // reason -- Android silently proceeds when findItem misses
+    // on some paths; that defect is not copied.
+
+    /// Rejection reason for renaming/moving/deleting a folder,
+    /// or nil when allowed.
+    static func currentOutfitFolderGuardReason(
+        state: InventorySnapshot, folderId: UUID
+    ) -> String? {
+        guard state.folders[folderId] != nil else {
+            return "Folder is not loaded; refresh inventory before changing it."
+        }
+        if state.isCurrentOutfitFolder(folderId) {
+            return "Folders inside Current Outfit cannot be renamed, moved, or deleted."
+        }
+        return nil
+    }
+
+    /// Rejection reason for creating a folder under [parentId].
+    static func createFolderGuardReason(
+        state: InventorySnapshot, parentId: UUID
+    ) -> String? {
+        guard state.folders[parentId] != nil else {
+            return "Folder is not loaded; refresh inventory before changing it."
+        }
+        if state.isCurrentOutfitFolder(parentId) {
+            return "Cannot create folders inside Current Outfit."
+        }
+        return nil
+    }
+
+    /// Rejection reason for raw item mutations (rename, move,
+    /// copy, link, trash, delete, share) on a COF item.
+    /// Properties and take-off/detach stay available -- they
+    /// are not raw mutations.
+    static func currentOutfitItemGuardReason(
+        state: InventorySnapshot, item: InventoryItemInfo
+    ) -> String? {
+        if state.isItemInCurrentOutfit(item) {
+            return "Items in Current Outfit cannot be changed directly. Take off or detach the worn item instead."
+        }
+        return nil
+    }
+
+    /// Rejection reason for wearing [folderId] as an outfit
+    /// folder (PR #609 `wearOutfitFolderResult` head guard):
+    /// Current Outfit itself, its subfolders, Trash, and
+    /// folders inside Trash all reject before any RLVa or
+    /// fetch work.
+    static func wearOutfitFolderRejection(
+        state: InventorySnapshot, folderId: UUID
+    ) -> String? {
+        guard let folder = state.folders[folderId] else {
+            return "Outfit folder is not loaded; refresh inventory before wearing it."
+        }
+        if folderId == state.currentOutfitFolderId()
+            || state.isCurrentOutfitFolder(folderId) {
+            return "Current Outfit cannot be worn as an outfit folder."
+        }
+        if folder.typeDefault == 14 || state.isInTrashSubtree(folderId) {
+            return "Restore this folder from Trash before wearing it as an outfit."
+        }
+        return nil
+    }
+
+    /// The base outfit folder COF sync may link with
+    /// AT_LINK_FOLDER, or nil when linking it would be
+    /// self-referential: the base is COF itself or lies inside
+    /// Current Outfit (PR #609 `CofSyncCoordinator`). Internal
+    /// COF item-link sync is unaffected; only the folder link
+    /// (and its stale-link sweep) is suppressed.
+    static func effectiveBaseOutfitFolderId(
+        state: InventorySnapshot, baseOutfitFolderId: UUID?, cofId: UUID?
+    ) -> UUID? {
+        guard let base = baseOutfitFolderId else { return nil }
+        if base == cofId || state.isCurrentOutfitFolder(base) { return nil }
+        return base
+    }
+
+    /// Inventory creation controls (New Notecard / Upload /
+    /// New Folder) show only outside search, Recent, Trash,
+    /// and Current Outfit (PR #609 InfoScreens toolbar gate).
+    static func canShowCreationControls(
+        state: InventorySnapshot, currentFolderId: UUID,
+        isGlobalSearch: Bool, isRecentView: Bool
+    ) -> Bool {
+        !isGlobalSearch && !isRecentView
+            && !state.isInTrashSubtree(currentFolderId)
+            && !state.isCurrentOutfitFolder(currentFolderId)
+    }
+
+    /// The folder outfit banner (Replace / Add) shows only
+    /// when the folder holds wearables and is outside Trash
+    /// and Current Outfit (PR #609 InfoScreens banner gate).
+    static func canShowOutfitBanner(
+        state: InventorySnapshot, currentFolderId: UUID, wearableCount: Int
+    ) -> Bool {
+        wearableCount > 0
+            && !state.isInTrashSubtree(currentFolderId)
+            && !state.isCurrentOutfitFolder(currentFolderId)
+    }
+
+    /// True when [folder] must never be bulk-deleted or moved:
+    /// protected system folder, root, Trash root, Lost and
+    /// Found root, or inside Current Outfit (PR #609
+    /// `isProtectedForBulkDelete`).
+    static func isProtectedForBulkDelete(
+        state: InventorySnapshot, folder: InventoryFolderInfo
+    ) -> Bool {
+        state.isProtectedFolder(folder.id)
+            || state.isCurrentOutfitFolder(folder.id)
+            || folder.id == state.rootId
+            || folder.id == state.trashFolderId()
+            || folder.typeDefault == 14
+            || folder.typeDefault == 16
     }
 }
 
@@ -813,6 +985,7 @@ struct InventoryBulkSelection: Equatable {
     /// selected for bulk move, trash, or permanent delete.
     func canSelectFolder(_ folderId: UUID, in snapshot: InventorySnapshot) -> Bool {
         !snapshot.isProtectedFolder(folderId)
+            && !snapshot.isCurrentOutfitFolder(folderId)
     }
 
     /// Toggles selection of [folderId]. Returns false and leaves
@@ -846,12 +1019,16 @@ struct InventoryBulkSelection: Equatable {
     mutating func prune(against snapshot: InventorySnapshot) {
         selectedFolderIds = selectedFolderIds.filter { id in
             snapshot.folders[id] != nil && !snapshot.isProtectedFolder(id)
+                && !snapshot.isCurrentOutfitFolder(id)
         }
-        var knownItems = Set<UUID>()
+        var knownItems: [UUID: InventoryItemInfo] = [:]
         for list in snapshot.items.values {
-            for item in list { knownItems.insert(item.id) }
+            for item in list { knownItems[item.id] = item }
         }
-        selectedItemIds = selectedItemIds.filter { knownItems.contains($0) }
+        selectedItemIds = selectedItemIds.filter { id in
+            guard let item = knownItems[id] else { return false }
+            return !snapshot.isItemInCurrentOutfit(item)
+        }
     }
 
     /// Eligible destination folders for bulk move: excludes Trash,
@@ -870,7 +1047,8 @@ struct InventoryBulkSelection: Equatable {
     /// is already selected so bulk operations never double-process a subtree.
     func resolvedTargets(in snapshot: InventorySnapshot) -> [InventoryTarget] {
         let validFolders = selectedFolderIds.compactMap { id -> InventoryFolderInfo? in
-            guard let folder = snapshot.folders[id], !snapshot.isProtectedFolder(id) else { return nil }
+            guard let folder = snapshot.folders[id], !snapshot.isProtectedFolder(id),
+                  !snapshot.isCurrentOutfitFolder(id) else { return nil }
             return folder
         }
         let validFolderSet = Set(validFolders.map(\.id))
@@ -884,7 +1062,9 @@ struct InventoryBulkSelection: Equatable {
         var seenItems = Set<UUID>()
         var matchedItems: [InventoryItemInfo] = []
         for list in snapshot.items.values {
-            for item in list where selectedItemIds.contains(item.id) && seenItems.insert(item.id).inserted {
+            for item in list where selectedItemIds.contains(item.id)
+                && !snapshot.isItemInCurrentOutfit(item)
+                && seenItems.insert(item.id).inserted {
                 let underSelectedFolder = validFolderSet.contains { folderId in
                     snapshot.isInSubtree(item.parentId, folderId)
                 }
@@ -906,8 +1086,10 @@ struct InventoryBulkSelection: Equatable {
             switch target {
             case .folder(let folder):
                 return !snapshot.isFolderInTrash(folder.id) && folder.typeDefault != 14
+                    && !snapshot.isCurrentOutfitFolder(folder.id)
             case .item(let item):
                 return !snapshot.isItemInTrash(item)
+                    && !snapshot.isItemInCurrentOutfit(item)
             }
         }
     }
