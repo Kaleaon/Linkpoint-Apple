@@ -74,22 +74,27 @@ enum ScriptWireIdPolicy {
     // NotTrusted, Unencoded. Viewer -> simulator reply
     // to a ScriptQuestion permission prompt.
     static let scriptAnswerYes = Message(
-        name: "ScriptAnswerYes", lowNumber: 132, viewerOutbound: true)
+        name: "ScriptAnswerYes", lowNumber: 132, viewerOutbound: true
+    )
     // Inbound permission prompt the answer replies to.
     static let scriptQuestion = Message(
-        name: "ScriptQuestion", lowNumber: 188, viewerOutbound: false)
+        name: "ScriptQuestion", lowNumber: 188, viewerOutbound: false
+    )
     // Trusted, Unencoded. Simulator -> viewer notice
     // that a script took or released avatar controls.
     // Never sent by the viewer.
     static let scriptControlChange = Message(
-        name: "ScriptControlChange", lowNumber: 189, viewerOutbound: false)
+        name: "ScriptControlChange", lowNumber: 189, viewerOutbound: false
+    )
     // NotTrusted, Unencoded, outbound.
     static let forceScriptControlRelease = Message(
-        name: "ForceScriptControlRelease", lowNumber: 192, viewerOutbound: true)
+        name: "ForceScriptControlRelease", lowNumber: 192, viewerOutbound: true
+    )
     // NotTrusted, Unencoded, outbound. This - not
     // ScriptControlChange - is Low 193.
     static let revokePermissions = Message(
-        name: "RevokePermissions", lowNumber: 193, viewerOutbound: true)
+        name: "RevokePermissions", lowNumber: 193, viewerOutbound: true
+    )
 
     static let table: [Message] = [
         scriptAnswerYes, scriptQuestion, scriptControlChange,

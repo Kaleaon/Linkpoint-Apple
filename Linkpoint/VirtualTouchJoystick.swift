@@ -302,6 +302,8 @@ struct VirtualTouchJoystick: View {
     var horizontalMode: JoystickHorizontalMode
     var onStateChanged: (TouchJoystickState) -> Void
     var diameter: CGFloat = 136
+    var onStep: ((MovementStepPulse.Channel, Int) -> Void)?
+    var onSwitchToDPad: (() -> Void)?
 
     @Environment(\.linkpointTheme) private var theme
 
@@ -328,7 +330,28 @@ struct VirtualTouchJoystick: View {
                 ? "Virtual movement joystick: drag to walk, run, and turn"
                 : "Virtual movement joystick: drag to walk, run, and strafe"
         )
-        .accessibilityHint("Drag to move; release to stop.")
+        .accessibilityHint("Drag to move, or use VoiceOver actions to step or switch to D-Pad.")
+        .accessibilityAction(named: "Step Forward") {
+            onStep?(.forward, 1)
+        }
+        .accessibilityAction(named: "Step Back") {
+            onStep?(.forward, -1)
+        }
+        .accessibilityAction(named: "Turn Left") {
+            onStep?(.turn, 1)
+        }
+        .accessibilityAction(named: "Turn Right") {
+            onStep?(.turn, -1)
+        }
+        .accessibilityAction(named: "Strafe Left") {
+            onStep?(.strafe, 1)
+        }
+        .accessibilityAction(named: "Strafe Right") {
+            onStep?(.strafe, -1)
+        }
+        .accessibilityAction(named: "Switch to D-Pad") {
+            onSwitchToDPad?()
+        }
         .accessibilityIdentifier("world_touch_joystick")
         .gatedSensoryFeedback(.impact, trigger: pressHapticCount)
         .gatedSensoryFeedback(.selection, trigger: detentHapticCount)

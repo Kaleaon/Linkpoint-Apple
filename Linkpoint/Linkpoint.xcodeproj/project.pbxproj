@@ -74,6 +74,7 @@
 		A1B2C3D4E5F600C4 /* DirectorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C5 /* DirectorViews.swift */; };
 		A1B2C3D4E5F600C6 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C7 /* Diagnostics.swift */; };
 		A1B2C3D4E5F600C8 /* DiagnosticsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600C9 /* DiagnosticsViews.swift */; };
+		DCF804BA62612A14C304FC23 /* HelpAndAboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F3B5CF8281B057FFF5A53F9 /* HelpAndAboutView.swift */; };
 		A1B2C3D4E5F600CA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CB /* Theme.swift */; };
 		A1B2C3D4E5F600CC /* Palettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CD /* Palettes.swift */; };
 		A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CF /* AppearanceViews.swift */; };
@@ -813,6 +814,7 @@
 		A1B2C3D4E5F600C5 /* DirectorViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600C7 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600C9 /* DiagnosticsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsViews.swift; sourceTree = "<group>"; };
+		0F3B5CF8281B057FFF5A53F9 /* HelpAndAboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpAndAboutView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CB /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CD /* Palettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palettes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CF /* AppearanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceViews.swift; sourceTree = "<group>"; };
@@ -1558,6 +1560,7 @@
 				A1B2C3D4E5F600C5 /* DirectorViews.swift */,
 				A1B2C3D4E5F600C7 /* Diagnostics.swift */,
 				A1B2C3D4E5F600C9 /* DiagnosticsViews.swift */,
+				0F3B5CF8281B057FFF5A53F9 /* HelpAndAboutView.swift */,
 				A1B2C3D4E5F600CB /* Theme.swift */,
 				A1B2C3D4E5F600CD /* Palettes.swift */,
 				A1B2C3D4E5F600CF /* AppearanceViews.swift */,
@@ -2398,6 +2401,7 @@
 				A1B2C3D4E5F600C4 /* DirectorViews.swift in Sources */,
 				A1B2C3D4E5F600C6 /* Diagnostics.swift in Sources */,
 				A1B2C3D4E5F600C8 /* DiagnosticsViews.swift in Sources */,
+				DCF804BA62612A14C304FC23 /* HelpAndAboutView.swift in Sources */,
 				A1B2C3D4E5F600CA /* Theme.swift in Sources */,
 				A1B2C3D4E5F600CC /* Palettes.swift in Sources */,
 				A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */,
@@ -3108,6 +3112,8 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator/Headers",
 				);
+				BUG_REPORT_ENDPOINT = "";
+				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
@@ -3204,6 +3210,8 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Frameworks/Filament.xcframework/ios-arm64-simulator/Headers",
 				);
+				BUG_REPORT_ENDPOINT = "";
+				BUG_REPORT_KEY = "";
 				INFOPLIST_FILE = Info.plist;
 				OTHER_LDFLAGS = (
 					"$(inherited)",

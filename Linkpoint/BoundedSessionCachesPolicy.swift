@@ -90,8 +90,11 @@ final class BoundedLruMap<Key: Hashable, Value> {
         lock.lock(); defer { lock.unlock() }
         let old = storage[key]
         storage[key] = value
-        if old == nil { order.append(key) }
-        else { touchLocked(key) }
+        if old == nil {
+            order.append(key)
+        } else {
+            touchLocked(key)
+        }
         while storage.count > maxEntries, let eldest = order.first {
             order.removeFirst()
             storage.removeValue(forKey: eldest)
