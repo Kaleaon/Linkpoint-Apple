@@ -47,7 +47,7 @@ if [ "$ALL_PRESENT" -eq 1 ] && [ -d "$FW_DIR/filament/include/filament" ]; then
 fi
 
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+trap 'rm -rf "${TMP_DIR:?}"' EXIT
 
 echo "Downloading Filament v${VERSION} iOS SDK from $URL"
 curl -fSL "$URL" -o "$TMP_DIR/filament-ios.tgz"
@@ -55,7 +55,7 @@ sh "$REPO_ROOT/scripts/verify-sha256.sh" "$TMP_DIR/filament-ios.tgz" "$FILAMENT_
 tar -xzf "$TMP_DIR/filament-ios.tgz" -C "$TMP_DIR"
 
 mkdir -p "$FW_DIR/filament"
-rm -rf "$FW_DIR/filament/include"
+rm -rf "${FW_DIR:?}/filament/include"
 cp -R "$TMP_DIR/filament/include" "$FW_DIR/filament/include"
 
 for fw in $REQUIRED_XCFRAMEWORKS; do
