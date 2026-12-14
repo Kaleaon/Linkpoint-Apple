@@ -26,7 +26,9 @@
 // `upload_error_text`, `upload_submit_btn`, `asset_upload_screen`,
 // `upload_copy_uuid_<uuid>`.
 
-import PhotosUI
+#if canImport(UIKit)
+    import PhotosUI
+#endif
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -57,7 +59,7 @@ struct AssetUploadView: View {
     @State private var showPhotoPicker: Bool = false
     @State private var showDocumentPicker: Bool = false
     @State private var showGlbSaver: Bool = false
-    @State private var imagePreview: UIImage?
+    @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
 
     private var payloadReady: Bool {
@@ -355,7 +357,7 @@ struct AssetUploadView: View {
                 Task { await prepareDirectMesh() }
             }
         case .image:
-            if let uiImage = UIImage(data: data) {
+            if let uiImage = PlatformImage(data: data) {
                 imagePreview = downsampled(uiImage, maxDimension: 512)
                 inspection = .image(AssetUploadLogic.inspectImage(
                     bytes: data, fileName: fileName,
@@ -463,13 +465,19 @@ struct AssetUploadView: View {
         return rawBytes ?? Data()
     }
 
-    private func downsampled(_ image: UIImage, maxDimension: CGFloat) -> UIImage? {
-        let scale = min(1, maxDimension / max(image.size.width, image.size.height))
-        guard scale < 1 else { return image }
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        return UIGraphicsImageRenderer(size: size).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
+    private func downsampled(_ image: PlatformImage, maxDimension: CGFloat) -> PlatformImage? {
+        #if canImport(UIKit)
+            let scale = min(1, maxDimension / max(image.size.width, image.size.height))
+            guard scale < 1 else { return image }
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            return UIGraphicsImageRenderer(size: size).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+        #else
+            // macOS preview is frame-capped by the card; no renderer pass.
+            _ = maxDimension
+            return image
+        #endif
     }
 }
 
@@ -575,7 +583,7 @@ struct ColladaToGltfPipelineCard: View {
 struct NonMeshAssetInspectionCard: View {
     @Environment(\.locale) private var locale
     let inspection: AssetInspection
-    let imagePreview: UIImage?
+    let imagePreview: PlatformImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -583,7 +591,7 @@ struct NonMeshAssetInspectionCard: View {
             switch inspection {
             case let .image(img):
                 if let preview = imagePreview {
-                    Image(uiImage: preview)
+                    Image(platformImage: preview)
                         .resizable()
                         .scaledToFit()
                         .frame(maxHeight: 160)
@@ -682,6 +690,7 @@ struct UploadReceiptsCard: View {
 
 // MARK: - Pickers (iOS: PHPicker for images, UIDocumentPicker otherwise)
 
+#if canImport(UIKit)
 struct PhotoPickerView: UIViewControllerRepresentable {
     let onPick: (Data, String) -> Void
     var onError: (String) -> Void = { _ in }
@@ -799,3 +808,109 @@ struct GlbSaverView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {}
 }
+
+#else
+    // macOS: same names/signatures as the UIKit representables above, backed
+    // by SwiftUI fileImporter/fileExporter panels (security-scoped reads).
+    private func readPickedFile(
+        _ url: URL,
+        onPick: (Data, String) -> Void,
+        onError: (String) -> Void
+    ) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            onPick(try Data(contentsOf: url), url.lastPathComponent)
+        } catch {
+            onError("Could not read file \"\(url.lastPathComponent)\": \(error.localizedDescription)")
+        }
+    }
+
+    private func reportPickerFailure(_ error: Error, onError: (String) -> Void) {
+        if (error as? CocoaError)?.code == .userCancelled { return }
+        onError("Could not read selected file: \(error.localizedDescription)")
+    }
+
+    struct PhotoPickerView: View {
+        let onPick: (Data, String) -> Void
+        var onError: (String) -> Void = { _ in }
+        @Environment(\.dismiss) private var dismiss
+        @State private var presented = true
+
+        var body: some View {
+            Color.clear
+                .frame(minWidth: 320, minHeight: 200)
+                .fileImporter(isPresented: $presented, allowedContentTypes: [.image]) { result in
+                    defer { dismiss() }
+                    switch result {
+                    case .success(let url):
+                        readPickedFile(url, onPick: onPick, onError: onError)
+                    case .failure(let error):
+                        reportPickerFailure(error, onError: onError)
+                    }
+                }
+        }
+    }
+
+    struct DocumentPickerView: View {
+        let onPick: (Data, String) -> Void
+        var onError: (String) -> Void = { _ in }
+        @Environment(\.dismiss) private var dismiss
+        @State private var presented = true
+
+        var body: some View {
+            Color.clear
+                .frame(minWidth: 320, minHeight: 200)
+                .fileImporter(isPresented: $presented, allowedContentTypes: [.data, .item]) { result in
+                    defer { dismiss() }
+                    switch result {
+                    case .success(let url):
+                        readPickedFile(url, onPick: onPick, onError: onError)
+                    case .failure(let error):
+                        reportPickerFailure(error, onError: onError)
+                    }
+                }
+        }
+    }
+
+    private struct GlbExportDocument: FileDocument {
+        static var readableContentTypes: [UTType] { [.data] }
+        var data: Data
+
+        init(data: Data) {
+            self.data = data
+        }
+
+        init(configuration: ReadConfiguration) throws {
+            data = configuration.file.regularFileContents ?? Data()
+        }
+
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            FileWrapper(regularFileWithContents: data)
+        }
+    }
+
+    struct GlbSaverView: View {
+        let data: Data
+        let fileName: String
+        var onError: (String) -> Void = { _ in }
+        @Environment(\.dismiss) private var dismiss
+        @State private var presented = true
+
+        var body: some View {
+            Color.clear
+                .frame(minWidth: 320, minHeight: 200)
+                .fileExporter(
+                    isPresented: $presented,
+                    document: GlbExportDocument(data: data),
+                    contentType: UTType(filenameExtension: "glb") ?? .data,
+                    defaultFilename: fileName.hasSuffix(".glb") ? String(fileName.dropLast(4)) : fileName
+                ) { result in
+                    defer { dismiss() }
+                    if case .failure(let error) = result {
+                        reportPickerFailure(error, onError: onError)
+                    }
+                }
+        }
+    }
+#endif
