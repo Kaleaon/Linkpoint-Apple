@@ -184,6 +184,8 @@ struct MovementPressedButtons: Equatable {
     var down: Bool = false
     var turnLeft: Bool = false
     var turnRight: Bool = false
+    var strafeLeft: Bool = false
+    var strafeRight: Bool = false
 
     static let none = MovementPressedButtons()
 
@@ -191,6 +193,13 @@ struct MovementPressedButtons: Equatable {
     var turn: Int {
         if turnLeft && !turnRight { return 1 }
         if turnRight && !turnLeft { return -1 }
+        return 0
+    }
+
+    /// Held DPad Strafe Left → +1, Strafe Right → −1.
+    var strafe: Int {
+        if strafeLeft && !strafeRight { return 1 }
+        if strafeRight && !strafeLeft { return -1 }
         return 0
     }
 }
@@ -226,6 +235,7 @@ enum MovementDispatcher {
         }()
         let touchStrafe: Int = {
             if joystick.active && joystick.strafeDir != 0 { return joystick.strafeDir }
+            if pressed.strafe != 0 { return pressed.strafe }
             return stepStrafe
         }()
         let stickTurnDir: Int = {

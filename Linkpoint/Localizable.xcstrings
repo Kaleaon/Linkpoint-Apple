@@ -3528,6 +3528,28 @@
         }
       }
     },
+    "friends.action.call_a11y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call {name}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeler {name}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{name}に通話"
+          }
+        }
+      }
+    },
     "friends.action.message_a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -5052,6 +5074,102 @@
         }
       }
     },
+    "inventory.bulk.move_to_trash_confirm": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Move {count} selected item to Trash?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Move {count} selected items to Trash?"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Déplacer {count} objet sélectionné vers la corbeille ?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Déplacer {count} objets sélectionnés vers la corbeille ?"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "選択した{count}件のアイテムをゴミ箱に移動しますか？"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inventory.bulk.no_copy_share_confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One or more selected items are no-copy and will be removed from your inventory when shared with {name}."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un ou plusieurs objets sélectionnés ne sont pas copiables et seront retirés de votre inventaire lors du partage avec {name}."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したアイテムにコピー不可のものが含まれており、{name}と共有するとインベントリから削除されます。"
+          }
+        }
+      }
+    },
+    "inventory.bulk.select_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout sélectionner"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて選択"
+          }
+        }
+      }
+    },
     "inventory.bulk.selected_count": {
       "extractionState": "manual",
       "localizations": {
@@ -5098,6 +5216,80 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld件選択中"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inventory.bulk.share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有"
+          }
+        }
+      }
+    },
+    "inventory.bulk.share_title": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Share {count} Item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Share {count} Items"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partager {count} objet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partager {count} objets"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "{count}件のアイテムを共有"
                 }
               }
             }
@@ -5399,6 +5591,29 @@
         }
       }
     },
+    "inventory.give.delivery_check": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery Check"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification de livraison"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配信チェック"
+          }
+        }
+      }
+    },
     "inventory.give.no_copy_message": {
       "localizations": {
         "en": {
@@ -5439,51 +5654,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "コピー不可アイテムを渡しますか？"
-          }
-        }
-      }
-    },
-    "inventory.give.this_resident": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "this resident"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ce résident"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この住人"
-          }
-        }
-      }
-    },
-    "inventory.give.delivery_check": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delivery Check"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vérification de livraison"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配信チェック"
           }
         }
       }
@@ -5530,6 +5700,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "送信先を選択"
+          }
+        }
+      }
+    },
+    "inventory.give.this_resident": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this resident"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ce résident"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この住人"
           }
         }
       }
@@ -16173,19 +16365,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "High-contrast theme is not available on iOS yet."
+            "value": "Boosts text contrast to 7:1, strengthens borders and chrome to 4.5:1, and thickens card outlines across every palette. Also activates automatically when iOS Increase Contrast is on."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le thème à contraste élevé n’est pas encore disponible sur iOS."
+            "value": "Augmente le contraste du texte à 7:1, renforce les bordures à 4,5:1 et épaissit les contours des cartes sur chaque palette. S’active aussi automatiquement avec Augmenter le contraste d’iOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハイコントラストテーマはまだiOSでは利用できません。"
+            "value": "すべてのパレットで文字コントラストを7:1、枠線と装飾を4.5:1に引き上げ、カードの輪郭を太くします。iOSの「コントラストを上げる」有効時も自動で適用されます。"
           }
         }
       }
@@ -16403,19 +16595,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies an Okabe-Ito colorblind-safe cue palette to chat and status indicators — cues are recoloured, never filtered or hidden. Your preset is saved and used in the Chat screen."
+            "value": "One Okabe-Ito cue mapping for every preset — radar markers, local chat speakers, and voice indicators are recoloured without filtering the screen, while keeping distinct shapes and labels."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applique une palette Okabe-Ito adaptée au daltonisme aux repères du chat et de statut — les repères sont recolorés, jamais filtrés. Votre préréglage est enregistré et utilisé dans l’écran Chat."
+            "value": "Une palette Okabe-Ito par préréglage — les repères radar, les noms du chat local et les indicateurs vocaux sont recolorés sans filtrer l’écran, tout en conservant formes et libellés distincts."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チャットやステータス表示に色覚特性に配慮したOkabe-Ito配色を適用します（フィルターや非表示ではなく再配色）。設定は保存され、チャット画面で使用されます。"
+            "value": "各プリセットにOkabe-Ito配色を適用します。画面をフィルターせず、レーダー・ローカルチャット・ボイスの表示を形状やラベルを保ったまま再配色します。"
           }
         }
       }
@@ -21495,6 +21687,28 @@
         }
       }
     },
+    "shell.crash.collector_not_configured_guidance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic collector upload is not configured in this build. Use Send bug report, Share, or Copy Markdown to export."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’envoi automatique vers le collecteur n’est pas configuré dans cette version. Utilisez Envoyer le rapport, Partager ou Copier en Markdown pour exporter."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このビルドでは自動コレクター送信が設定されていません。バグレポート送信、共有、またはMarkdownをコピーでエクスポートしてください。"
+          }
+        }
+      }
+    },
     "shell.crash.copy_markdown": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -21817,6 +22031,116 @@
         }
       }
     },
+    "shell.diagnostics.clear_all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout effacer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて削除"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.clear_all_confirm_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This permanently removes all queued bug and crash reports stored on this device."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cela supprime définitivement tous les rapports de bogue et de plantage enregistrés sur cet appareil."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスに保存されているすべてのバグ・クラッシュレポートを完全に削除します。"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.clear_all_confirm_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all queued reports?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer tous les rapports en file d’attente ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留中のレポートをすべて削除しますか？"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.copied_markdown_notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied sanitized Markdown report to clipboard."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapport Markdown nettoyé copié dans le presse-papiers."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サニタイズ済みMarkdownレポートをクリップボードにコピーしました。"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.copy_summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Summary"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le résumé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サマリーをコピー"
+          }
+        }
+      }
+    },
     "shell.diagnostics.endpoint_override_empty_default": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -21836,6 +22160,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "エンドポイント上書き（空欄 = デフォルト）"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.export_actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エクスポート"
           }
         }
       }
@@ -21974,6 +22320,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub へ送信済み"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.session_diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session Diagnostics"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics de session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション診断"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.share_summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Summary"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager le résumé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サマリーを共有"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.summary_copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied sanitized diagnostics summary to clipboard."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résumé des diagnostics nettoyé copié dans le presse-papiers."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サニタイズ済み診断サマリーをクリップボードにコピーしました。"
           }
         }
       }
@@ -25055,6 +25467,380 @@
           "stringUnit": {
             "state": "translated",
             "value": "スヌーズを解除"
+          }
+        }
+      }
+    },
+    "shell.help.about_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Linkpoint"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À propos de Linkpoint"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpointについて"
+          }
+        }
+      }
+    },
+    "shell.help.copy_system_info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy System Info"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier les infos système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム情報をコピー"
+          }
+        }
+      }
+    },
+    "shell.help.diagnostics_and_reports_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics & Bug Reports"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics et rapports de bogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断とバグレポート"
+          }
+        }
+      }
+    },
+    "shell.help.disclosure_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Third-Party Viewer Notice"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avis de client tiers"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サードパーティビューア通知"
+          }
+        }
+      }
+    },
+    "shell.help.grid_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grille"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッド"
+          }
+        }
+      }
+    },
+    "shell.help.not_connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non connecté"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未接続"
+          }
+        }
+      }
+    },
+    "shell.help.open_bug_reports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bug Reports"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapports de bogue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグレポート"
+          }
+        }
+      }
+    },
+    "shell.help.open_diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session Diagnostics"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics de session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション診断"
+          }
+        }
+      }
+    },
+    "shell.help.open_github_repository": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint-Apple Repository"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépôt Linkpoint-Apple"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint-Apple リポジトリ"
+          }
+        }
+      }
+    },
+    "shell.help.region_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リージョン"
+          }
+        }
+      }
+    },
+    "shell.help.renderer_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renderer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur de rendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レンダラー"
+          }
+        }
+      }
+    },
+    "shell.help.report_issue_on_github": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub Issues"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tickets GitHub"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub Issues"
+          }
+        }
+      }
+    },
+    "shell.help.share_system_info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share System Info"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager les infos système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム情報を共有"
+          }
+        }
+      }
+    },
+    "shell.help.support_links_section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support & Links"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assistance et liens"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サポートとリンク"
+          }
+        }
+      }
+    },
+    "shell.help.system_info_copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied sanitized system info to clipboard."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Infos système nettoyées copiées dans le presse-papiers."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サニタイズ済みシステム情報をクリップボードにコピーしました。"
+          }
+        }
+      }
+    },
+    "shell.help.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help & About"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aide et à propos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘルプと情報"
+          }
+        }
+      }
+    },
+    "shell.help.version_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バージョン"
           }
         }
       }
@@ -39229,6 +40015,28 @@
         }
       }
     },
+    "voice.action.accept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "応答"
+          }
+        }
+      }
+    },
     "voice.action.all_sound_settings": {
       "extractionState": "manual",
       "localizations": {
@@ -39248,6 +40056,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "すべてのサウンド・オーディオ設定"
+          }
+        }
+      }
+    },
+    "voice.action.call": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeler"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通話"
           }
         }
       }
@@ -39340,6 +40170,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ミュート"
+          }
+        }
+      }
+    },
+    "voice.action.reject": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reject"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refuser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拒否"
           }
         }
       }
@@ -39574,6 +40426,28 @@
         }
       }
     },
+    "voice.section.incoming_call": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incoming call"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel entrant"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "着信"
+          }
+        }
+      }
+    },
     "voice.section.moderation": {
       "extractionState": "manual",
       "localizations": {
@@ -39616,6 +40490,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "近くの話者"
+          }
+        }
+      }
+    },
+    "voice.section.one_on_one_calls": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1-on-1 calls"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appels individuels"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1対1通話"
           }
         }
       }

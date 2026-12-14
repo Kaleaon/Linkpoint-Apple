@@ -53,7 +53,103 @@ final class SessionBridge {
 
     // MARK: - Core Session & Flow Collector Lifecycle
 
-    private var session: ViewerSession?
+    private final class SessionBox {
+        weak var session: ViewerSession?
+    }
+
+    private struct LiveRecordingConsentGateway: RecordingConsentGateway {
+        let sessionBox: SessionBox
+
+        var capabilityStatus: CapabilityAvailability {
+            sessionBox.session != nil ? .available : .unavailable
+        }
+
+        func pushRecordingConsent(_ consent: Bool, hasSession: Bool) -> RecordingConsentPushResult {
+            guard hasSession, let session = sessionBox.session else { return .noSession }
+            return session.setRecordingConsent(consent: consent) ? .pushed : .noSession
+        }
+
+        func nearbyRecordingConsent(hasSession: Bool) -> [NearbyAvatarConsent] {
+            guard hasSession, let session = sessionBox.session else { return [] }
+            return session.nearbyRecordingConsent().map { row in
+                NearbyAvatarConsent(
+                    id: row.id,
+                    name: row.name,
+                    recordingConsent: row.recordingConsent?.boolValue
+                )
+            }
+        }
+    }
+
+    private struct LiveMotionInterpolationGateway: MotionInterpolationGateway {
+        let sessionBox: SessionBox
+
+        var capabilityStatus: CapabilityAvailability {
+            sessionBox.session != nil ? .available : .unavailable
+        }
+
+        var isAvailable: Bool {
+            sessionBox.session != nil
+        }
+
+        func requestMotionTick(hasSession: Bool) -> MotionTickResult {
+            guard hasSession, let session = sessionBox.session else { return .noSession }
+            return session.motionTick() ? .ticked : .noSession
+        }
+    }
+
+    private struct LiveAssetStreamingGateway: AssetStreamingGateway {
+        let sessionBox: SessionBox
+
+        var capabilityStatus: CapabilityAvailability {
+            sessionBox.session != nil ? .available : .unavailable
+        }
+
+        var capabilities: StreamingCapabilities {
+            guard sessionBox.session != nil else { return .noneLive }
+            return StreamingCapabilities(
+                priorityQueue: true,
+                liveReprioritization: true,
+                onDemand: true,
+                discardRefinement: false,
+                frameBudgetPump: true,
+                persistentCache: false,
+                bandwidthAdaptation: false,
+                meshLodFetch: false
+            )
+        }
+
+        func requestStreamingTick(hasSession: Bool) -> StreamingTickResult {
+            guard hasSession, let session = sessionBox.session else { return .noSession }
+            return session.streamingTick() ? .ticked : .noSession
+        }
+
+        func fetchTextureNow(id: String, noAssetFetch: Bool, hasSession: Bool) -> OnDemandFetchResult {
+            guard !id.isEmpty, let uuid = Uuid.companion.parse(text: id) else {
+                return .invalidArgument
+            }
+            guard !noAssetFetch else { return .gateOn }
+            guard hasSession, let session = sessionBox.session else { return .unsupported }
+            switch session.streamingFetchTextureNow(textureId: uuid, noAssetFetch: noAssetFetch) {
+            case 0:
+                return .queued
+            case 1:
+                return .gateOn
+            case 3:
+                return .busy
+            default:
+                return .unsupported
+            }
+        }
+    }
+
+    private let sessionBox: SessionBox
+    private var session: ViewerSession? {
+        didSet {
+            sessionBox.session = session
+        }
+    }
+
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
@@ -459,23 +555,32 @@ final class SessionBridge {
     }
 
     init(
-        recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway(),
-        motionGateway: any MotionInterpolationGateway = PendingBaseMotionInterpolationGateway(),
-        streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway(),
+        recordingConsentGateway: (any RecordingConsentGateway)? = nil,
+        motionGateway: (any MotionInterpolationGateway)? = nil,
+        streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: any DirectorySearchGateway = PendingBaseDirectorySearchGateway()
     ) {
         installDiagnosticsCrashHandlers()
+        let sessionBox = SessionBox()
+        self.sessionBox = sessionBox
         self.directoryGateway = directoryGateway
+
+        let resolvedRecordingConsentGateway = recordingConsentGateway
+            ?? LiveRecordingConsentGateway(sessionBox: sessionBox)
+        let resolvedMotionGateway = motionGateway
+            ?? LiveMotionInterpolationGateway(sessionBox: sessionBox)
+        let resolvedStreamingGateway = streamingGateway
+            ?? LiveAssetStreamingGateway(sessionBox: sessionBox)
 
         self.lifecycleStore = SessionLifecycleStore()
         self.teleportStore = TeleportStore()
-        self.voiceStore = VoiceStore(recordingConsentGateway: recordingConsentGateway)
+        self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsentGateway)
         self.socialChatStore = SocialChatStore()
         self.cameraDirectorStore = CameraDirectorStore()
         self.commerceInventoryStore = CommerceInventoryStore()
         self.renderingSettingsStore = RenderingSettingsStore(
-            motionGateway: motionGateway,
-            streamingGateway: streamingGateway
+            motionGateway: resolvedMotionGateway,
+            streamingGateway: resolvedStreamingGateway
         )
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator
@@ -536,12 +641,14 @@ final class SessionBridge {
             }
         }
         self.voiceCallKitCoordinator.onAcceptCall = { [weak self] call, channelUri, credentials, label in
+            self?.voiceStore.clearRingingIncomingCall(matching: call.callId)
             self?.performMultiagentJoin(
-                sessionId: call.sessionId.uuidString,
+                sessionId: call.sessionId.uuidString.lowercased(),
                 channelUri: channelUri,
                 credentials: credentials,
                 label: label,
-                isIceRetry: false
+                isIceRetry: false,
+                reportOutgoingToCallKit: false
             )
         }
         self.voiceCallKitCoordinator.onDeclineInvite = { [weak self] call in
@@ -722,21 +829,6 @@ final class SessionBridge {
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
-        renderingSettingsStore.onDispatchMovement = { [weak self] state in
-            guard let self,
-                  let session = self.session,
-                  self.lifecycleStore.hasLiveSession
-            else { return }
-            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
-            session.setMovement(
-                forward: Int32(state.forward),
-                strafe: Int32(state.strafe),
-                up: Int32(state.up),
-                yaw: state.yaw,
-                fly: state.fly,
-                fast: effectiveFast
-            )
-        }
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
@@ -813,6 +905,15 @@ final class SessionBridge {
         voiceStore.onJoinGroupVoice = { [weak self] groupId, groupName, isIceRetry in
             self?.joinGroupVoice(groupId: groupId, groupName: groupName, isIceRetry: isIceRetry)
         }
+        voiceStore.onCallResident = { [weak self] agentId, residentName in
+            self?.callResident(agentId: agentId, residentName: residentName)
+        }
+        voiceStore.onAcceptIncomingVoiceCall = { [weak self] callId in
+            self?.voiceCallKitCoordinator.acceptIncomingCall(callId: callId)
+        }
+        voiceStore.onRejectIncomingVoiceCall = { [weak self] callId in
+            self?.voiceCallKitCoordinator.rejectIncomingCall(callId: callId)
+        }
         voiceStore.onLeaveVoice = { [weak self] userInitiated, isDisconnect in
             self?.leaveVoice(userInitiated: userInitiated, isDisconnect: isDisconnect)
         }
@@ -839,12 +940,6 @@ final class SessionBridge {
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
-        }
-        voiceStore.onAcceptIncomingVoiceCall = { [weak self] callId in
-            self?.voiceCallKitCoordinator.acceptIncomingCall(callId: callId)
-        }
-        voiceStore.onRejectIncomingVoiceCall = { [weak self] callId in
-            self?.voiceCallKitCoordinator.rejectIncomingCall(callId: callId)
         }
         voiceStore.onReconnectVoice = { [weak self] in
             self?.scheduleIceRestart(trigger: .touchReconnectVoice)
@@ -915,6 +1010,21 @@ final class SessionBridge {
         commerceInventoryStore.onRequestBalanceRefresh = { [weak self] in
             self?.session?.refreshBalance()
         }
+        commerceInventoryStore.onRequestObjectPayPrice = { [weak self] objectId in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else {
+                return .loadFailed(reason: "Not connected to Second Life.")
+            }
+            if let cached = session.cachedObjectPayPrice(objectId: id) {
+                let buttons = cached.buttons.map { Int($0.int32Value) }
+                return .loaded(ObjectPayPrice(
+                    objectId: objectId,
+                    defaultPayPrice: Int(cached.defaultPayPrice),
+                    rawButtons: buttons
+                ))
+            }
+            _ = session.requestObjectPayPriceAsync(objectId: id)
+            return .loadFailed(reason: "Requested pay prices from simulator — tap Retry.")
+        }
         commerceInventoryStore.onPayResident = { [weak self] agentId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
             session.payResident(residentId: id, amount: Int32(amount), description: description)
@@ -922,6 +1032,30 @@ final class SessionBridge {
         commerceInventoryStore.onPayObject = { [weak self] objectId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else { return }
             session.payObject(objectId: id, amount: Int32(amount), objectName: description)
+        }
+        commerceInventoryStore.onUploadNewFileAgentInventory = { [weak self] name, description, assetType, inventoryType, folderId, data, expectedUploadCost, nextOwnerMask in
+            guard let session = self?.session,
+                  let coreFolderId = Uuid.companion.parse(text: folderId.uuidString) else {
+                throw AssetUploadBridgeError.noSession
+            }
+            let payload = KotlinByteArray(size: Int32(data.count))
+            for (index, byte) in data.enumerated() {
+                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
+            }
+            let createdId = try await session.uploadNewFileAgentInventory(
+                name: name,
+                description: description,
+                assetType: assetType,
+                inventoryType: inventoryType,
+                folderId: coreFolderId,
+                data: payload,
+                expectedUploadCost: Int32(expectedUploadCost),
+                nextOwnerMask: Int32(nextOwnerMask)
+            )
+            guard let uuid = UUID(uuidString: createdId.description) else {
+                throw AssetUploadBridgeError.noUploadCapability
+            }
+            return uuid
         }
         commerceInventoryStore.onFetchInventoryFolder = { [weak self] folderId, completion in
             guard let session = self?.session, let id = Uuid.companion.parse(text: folderId.uuidString) else {
@@ -1130,7 +1264,10 @@ final class SessionBridge {
             let request = NotecardFetchSession.makeRequest(url: url)
             Task {
                 do {
-                    let (data, response) = try await notecardSession.data(for: request)
+                    let (data, response) = try await notecardSession.boundedData(
+                        for: request,
+                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    )
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200 ..< 300).contains(status) else {
                         await MainActor.run { completion(nil, InventoryBridgeError.notecardFetchFailed(status)) }
@@ -1528,8 +1665,23 @@ final class SessionBridge {
             self.latestCoreScriptDialogsById.removeValue(forKey: dialog.id)
             return .sent(reply)
         }
-        socialChatStore.onAnswerScriptDialogText = { dialog, text in
-            ScriptDialogQueue().replyForText(dialog: dialog, text: text)
+        socialChatStore.onAnswerScriptDialogText = { [weak self] dialog, text in
+            let outcome = ScriptDialogQueue().replyForText(dialog: dialog, text: text)
+            guard case .sent(let reply) = outcome else { return outcome }
+            guard let self, let session = self.session,
+                  let offer = self.latestCoreScriptDialogsById[dialog.id] else {
+                return .refused("That dialog is no longer waiting — the session moved on.")
+            }
+            let sent = session.respondToScriptDialogText(
+                offer: offer,
+                text: reply.buttonLabel,
+                buttonIndex: Int32(reply.buttonIndex)
+            )
+            guard sent else {
+                return .refused("Could not send text-box reply to simulator.")
+            }
+            self.latestCoreScriptDialogsById.removeValue(forKey: dialog.id)
+            return .sent(reply)
         }
         socialChatStore.onDismissScriptDialog = { [weak self] dialog in
             guard let self, let session = self.session,
@@ -1548,6 +1700,25 @@ final class SessionBridge {
         }
         renderingSettingsStore.onApplyQuickCameraPreset = { [weak self] preset in
             self?.cameraDirectorStore.applyCameraPreset(preset.rawValue) ?? false
+        }
+        renderingSettingsStore.onSetCoreMovement = { [weak self] state in
+            guard let self,
+                  let session = self.session,
+                  self.lifecycleStore.hasLiveSession
+            else { return false }
+            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
+            session.setMovement(
+                forward: Int32(state.forward),
+                strafe: Int32(state.strafe),
+                up: Int32(state.up),
+                yaw: state.yaw,
+                fly: state.fly,
+                fast: effectiveFast,
+                turn: Int32(state.turn),
+                mouselook: state.mouselook,
+                fromAutoPilot: state.fromAutoPilot
+            )
+            return true
         }
         renderingSettingsStore.onApplyCoreAnimeshSettings = { [weak self] prefs in
             self?.session?.setAnimeshSettings(settings: prefs.toBase())
@@ -2337,6 +2508,7 @@ final class SessionBridge {
         let resolvedName = groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Group Voice"
             : groupName
+        stopVoiceSpatialTick()
         voiceLastGroupTarget = (id: groupId, name: resolvedName)
         voiceStore.applyVoiceStatusMessage(
             isIceRetry ? "Retrying group voice connection…" : "Joining \(resolvedName)…"
@@ -2344,15 +2516,15 @@ final class SessionBridge {
         Task { @MainActor [weak self] in
             guard let self, self.session === session else { return }
             await self.prepareMicrophonePermissionForJoin(session: session)
-            let spec: VoiceParityPolicy.Spec = .multiagent(channel: groupId, credentials: "")
             let groupTarget = VoiceParityCoordinator.GroupCallTarget(groupId: groupId, groupName: resolvedName)
-            _ = self.voiceCoordinator.beginJoin(
-                spec: spec,
+            let initialIce = self.voiceCoordinator.beginJoin(
+                spec: .multiagent,
                 gridKey: self.voiceGridKey,
                 isIceRetry: isIceRetry,
                 groupTarget: groupTarget
             )
-            self.voiceStore.applyVoiceActiveSpec(spec)
+            self.voiceEngine?.setInitialIceServersOverride(initialIce)
+            self.voiceStore.applyVoiceActiveSpec(.multiagent)
             self.voiceStore.applyVoiceChannelLabel(
                 self.voiceStore.voiceListenOnly ? "\(resolvedName) (Listen-Only)" : resolvedName
             )
@@ -2363,19 +2535,7 @@ final class SessionBridge {
                 persistencePlan: self.makeVoicePersistencePlan(label: resolvedName, connecting: true)
             )
             do {
-                let creds = try await session.voice.joinGroup(groupId: coreGroupId)
-                guard self.session === session else { return }
-                let resolvedSpec: VoiceParityPolicy.Spec = .multiagent(
-                    channel: creds.channelUri,
-                    credentials: creds.channelCredentials
-                )
-                _ = self.voiceCoordinator.beginJoin(
-                    spec: resolvedSpec,
-                    gridKey: self.voiceGridKey,
-                    isIceRetry: isIceRetry,
-                    groupTarget: groupTarget
-                )
-                self.voiceStore.applyVoiceActiveSpec(resolvedSpec)
+                _ = try await session.voice.joinGroup(groupId: coreGroupId)
             } catch {
                 guard self.session === session else { return }
                 self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
@@ -2385,14 +2545,66 @@ final class SessionBridge {
         }
     }
 
-    /// Join a multi-agent WebRTC voice channel with already-resolved channel
-    /// URI and credentials (used when accepting an incoming voice call invite).
+    /// Place an outgoing 1-on-1 resident WebRTC voice call via `ChatSessionRequest`.
+    private func callResident(agentId: String, residentName: String) {
+        guard let session, let targetUuid = Uuid.companion.parse(text: agentId) else {
+            voiceStore.applyVoiceStatusMessage("Invalid resident for voice call.")
+            return
+        }
+        guard voiceStore.voiceAvailability.permitsJoin else {
+            if case .unavailable(let reason) = voiceStore.voiceAvailability {
+                voiceStore.applyVoiceFailure(reason)
+            }
+            voiceStore.applyVoiceStatusMessage(voiceStore.voiceAvailability.statusText)
+            return
+        }
+        let label = residentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Voice Call"
+            : residentName
+        voiceStore.applyVoiceFailure(nil)
+        voiceStore.applyVoiceChannelLabel(label)
+        voiceStore.applyVoiceStatusMessage("Calling \(label)…")
+        Task { @MainActor [weak self] in
+            guard let self, self.session === session else { return }
+            do {
+                guard let resolved = try await session.startResidentVoiceCall(targetAgentId: targetUuid),
+                      !resolved.channelUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    guard self.session === session else { return }
+                    let failure = "Could not start voice call with \(label)."
+                    self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
+                    self.voiceStore.applyVoiceFailure(failure)
+                    self.voiceStore.applyVoiceStatusMessage(failure)
+                    return
+                }
+                guard self.session === session else { return }
+                self.performMultiagentJoin(
+                    sessionId: resolved.sessionId.description,
+                    channelUri: resolved.channelUri,
+                    credentials: resolved.channelCredentials,
+                    label: label,
+                    isIceRetry: false,
+                    reportOutgoingToCallKit: true
+                )
+            } catch {
+                guard self.session === session else { return }
+                let failure = error.localizedDescription
+                self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
+                self.voiceStore.applyVoiceFailure(failure)
+                self.voiceStore.applyVoiceStatusMessage(failure)
+            }
+        }
+    }
+
+    /// Join a multi-agent (P2P or group) WebRTC voice channel with already-resolved
+    /// channel URI and credentials, cleanly stopping the 10 Hz spatial pose tick
+    /// and honoring listen-only fallback when microphone permission is denied.
     private func performMultiagentJoin(
         sessionId: String,
         channelUri: String,
         credentials: String,
         label: String,
-        isIceRetry: Bool
+        isIceRetry: Bool,
+        reportOutgoingToCallKit: Bool = true
     ) {
         guard let session else {
             voiceStore.applyVoiceStatusMessage("Connect to a region before joining voice.")
@@ -2405,33 +2617,42 @@ final class SessionBridge {
             voiceStore.applyVoiceStatusMessage(voiceStore.voiceAvailability.statusText)
             return
         }
+        let trimmedUri = channelUri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedUri.isEmpty else {
+            let failure = "Missing voice channel URI for \(label)."
+            voiceStore.updateVoiceSessionState(.failed, failure: failure)
+            return
+        }
         let resolvedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Voice Call"
             : label
+        stopVoiceSpatialTick()
         voiceLastGroupTarget = (id: sessionId, name: resolvedLabel)
         Task { @MainActor [weak self] in
             guard let self, self.session === session else { return }
             await self.prepareMicrophonePermissionForJoin(session: session)
-            let spec: VoiceParityPolicy.Spec = .multiagent(channel: channelUri, credentials: credentials)
             let groupTarget = VoiceParityCoordinator.GroupCallTarget(groupId: sessionId, groupName: resolvedLabel)
-            _ = self.voiceCoordinator.beginJoin(
-                spec: spec,
+            let initialIce = self.voiceCoordinator.beginJoin(
+                spec: .multiagent,
                 gridKey: self.voiceGridKey,
                 isIceRetry: isIceRetry,
                 groupTarget: groupTarget
             )
-            self.voiceStore.applyVoiceActiveSpec(spec)
+            self.voiceEngine?.setInitialIceServersOverride(initialIce)
+            self.voiceStore.applyVoiceActiveSpec(.multiagent)
             self.voiceStore.applyVoiceChannelLabel(
                 self.voiceStore.voiceListenOnly ? "\(resolvedLabel) (Listen-Only)" : resolvedLabel
             )
             self.voiceStore.applyVoiceFailure(nil)
             self.voiceStore.updateVoiceSessionState(.connecting)
-            self.voiceCallKitCoordinator.reportOutgoingCallStarted(
-                label: resolvedLabel,
-                persistencePlan: self.makeVoicePersistencePlan(label: resolvedLabel, connecting: true)
-            )
+            if reportOutgoingToCallKit {
+                self.voiceCallKitCoordinator.reportOutgoingCallStarted(
+                    label: resolvedLabel,
+                    persistencePlan: self.makeVoicePersistencePlan(label: resolvedLabel, connecting: true)
+                )
+            }
             do {
-                try await session.voice.joinMultiagent(channel: channelUri, credentials: credentials)
+                try await session.voice.joinMultiagent(channel: trimmedUri, credentials: credentials)
             } catch {
                 guard self.session === session else { return }
                 self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
@@ -2461,6 +2682,7 @@ final class SessionBridge {
     }
 
     private func declineIncomingVoiceCallInvite(_ invite: IncomingVoiceCall482) {
+        voiceStore.clearRingingIncomingCall(matching: invite.callId)
         guard let session, let sessionId = Uuid.companion.parse(text: invite.sessionId.uuidString) else {
             return
         }

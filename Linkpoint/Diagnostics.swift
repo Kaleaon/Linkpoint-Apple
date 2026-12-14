@@ -915,7 +915,10 @@ final class DiagnosticsReporter {
             }
             let request = Self.makeUploadRequest(url: url, body: body, authKey: authKey)
             do {
-                let (_, response) = try await urlSession.data(for: request)
+                let (_, response) = try await urlSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxErrorResponseBytes
+                )
                 guard let http = response as? HTTPURLResponse,
                       (200 ..< 300).contains(http.statusCode) else {
                     break

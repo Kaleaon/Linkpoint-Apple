@@ -154,6 +154,7 @@ struct NotificationCenterDrawerView: View {
                 }
             }
         }
+        .linkpointOverlayPane(.notifications)
         .accessibilityIdentifier("notification_center_drawer")
     }
 }
@@ -255,7 +256,19 @@ private struct NotificationCardRowView: View {
                 socialChatStore.markNotificationRead(id: item.id)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibleRowActions(unreadRowActions)
         .accessibilityIdentifier("notification_card_\(item.id)")
+    }
+
+    private var unreadRowActions: [AccessibleRowAction] {
+        guard item.status == .unread else { return [] }
+        return [
+            AccessibleRowAction(name: "Mark as read") {
+                socialChatStore.markNotificationRead(id: item.id)
+                LinkpointAccessibilityAnnouncer.announcePolite("Marked \(item.title) as read")
+            },
+        ]
     }
 
     @ViewBuilder

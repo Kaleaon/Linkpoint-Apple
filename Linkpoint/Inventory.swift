@@ -212,6 +212,10 @@ struct InventorySnapshot: Equatable {
     let loaded: Set<UUID>
     private let childrenByParent: [UUID: [InventoryFolderInfo]]
     private let cachedTrashFolderId: UUID?
+    private let cachedCurrentOutfitFolderId: UUID?
+    private let cachedMyOutfitsFolderId: UUID?
+    private let itemById: [UUID: InventoryItemInfo]
+    private let cachedPolicyInventory: WearableResolutionPolicy.Inventory
 
     init(rootId: UUID? = nil,
          folders: [UUID: InventoryFolderInfo] = [:],
@@ -223,6 +227,8 @@ struct InventorySnapshot: Equatable {
         self.loaded = loaded
         var byParent: [UUID: [InventoryFolderInfo]] = [:]
         var trashId: UUID?
+        var currentOutfitId: UUID?
+        var myOutfitsId: UUID?
         for folder in folders.values {
             if let parentId = folder.parentId {
                 byParent[parentId, default: []].append(folder)
@@ -230,9 +236,36 @@ struct InventorySnapshot: Equatable {
             if trashId == nil && folder.typeDefault == 14 {
                 trashId = folder.id
             }
+            if currentOutfitId == nil && folder.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit {
+                currentOutfitId = folder.id
+            }
+            if myOutfitsId == nil && folder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
+                myOutfitsId = folder.id
+            }
         }
         self.childrenByParent = byParent
         self.cachedTrashFolderId = trashId
+        self.cachedCurrentOutfitFolderId = currentOutfitId
+        self.cachedMyOutfitsFolderId = myOutfitsId
+
+        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
+        let totalItemCount = items.values.reduce(0) { $0 + $1.count }
+        var flattenedPolicyItems: [WearableResolutionPolicy.Item] = []
+        flattenedPolicyItems.reserveCapacity(totalItemCount)
+        var byId: [UUID: InventoryItemInfo] = [:]
+        byId.reserveCapacity(totalItemCount)
+        for folderId in sortedFolderIds {
+            if let list = items[folderId] {
+                for item in list {
+                    flattenedPolicyItems.append(item.toWearablePolicyItem())
+                    if byId[item.id] == nil {
+                        byId[item.id] = item
+                    }
+                }
+            }
+        }
+        self.itemById = byId
+        self.cachedPolicyInventory = WearableResolutionPolicy.Inventory(items: flattenedPolicyItems)
     }
 
     static func == (lhs: InventorySnapshot, rhs: InventorySnapshot) -> Bool {
@@ -309,13 +342,13 @@ struct InventorySnapshot: Equatable {
     /// Returns the Current Outfit system folder (`FT_CURRENT_OUTFIT = 46`),
     /// if present in the folder skeleton.
     func currentOutfitFolderId() -> UUID? {
-        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit }?.id
+        cachedCurrentOutfitFolderId
     }
 
     /// Returns the My Outfits system folder (`FT_MY_OUTFITS = 48`),
     /// if present in the folder skeleton.
     func myOutfitsFolderId() -> UUID? {
-        folders.values.first { $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits }?.id
+        cachedMyOutfitsFolderId
     }
 
     /// Returns the Body Parts system folder (`FT_BODYPART = 13`),
@@ -326,38 +359,21 @@ struct InventorySnapshot: Equatable {
 
     /// Looks up an `InventoryItemInfo` by item UUID across all loaded folders.
     func findItem(id: UUID) -> InventoryItemInfo? {
-        for list in items.values {
-            if let match = list.first(where: { $0.id == id }) {
-                return match
-            }
-        }
-        return nil
+        itemById[id]
     }
 
     /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
     /// across all loaded folders so `AT_LINK` chains resolve consistently.
     func toWearablePolicyInventory() -> WearableResolutionPolicy.Inventory {
-        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
-        var flattened: [WearableResolutionPolicy.Item] = []
-        for folderId in sortedFolderIds {
-            if let list = items[folderId] {
-                flattened.append(contentsOf: list.map { $0.toWearablePolicyItem() })
-            }
-        }
-        return WearableResolutionPolicy.Inventory(items: flattened)
+        cachedPolicyInventory
     }
 
     /// Follows `AT_LINK` (24) chains across loaded folders using
     /// `WearableResolutionPolicy.Inventory.resolveItem(_:)`.
     func resolveLinkedItem(_ item: InventoryItemInfo) -> InventoryItemInfo {
-        let resolved = toWearablePolicyInventory().resolveItem(item.toWearablePolicyItem())
+        let resolved = cachedPolicyInventory.resolveItem(item.toWearablePolicyItem())
         if resolved.id == item.id { return item }
-        for list in items.values {
-            if let match = list.first(where: { $0.id == resolved.id }) {
-                return match
-            }
-        }
-        return item
+        return itemById[resolved.id] ?? item
     }
 
     /// Follows `AT_LINK` (24) chains and returns the target UUID even
@@ -1351,7 +1367,9 @@ enum NotecardParser {
             return ParsedNotecard(
                 bodyText: decodeCleanUtf8(
                     assetBytes, offset: startOffset,
-                    length: assetBytes.count - startOffset))
+                    length: assetBytes.count - startOffset
+                )
+            )
         }
 
         // Scan line-by-line in raw bytes for the outer `Text length
@@ -1389,20 +1407,23 @@ enum NotecardParser {
                     let safeLen = max(0, byteLength).clamped(to: 0 ... (assetBytes.count - bodyStart))
                     let embeddedBlock: [UInt8]? =
                         embeddedStart >= 0 && embeddedEnd > embeddedStart
-                        ? Array(assetBytes[embeddedStart ..< embeddedEnd])
-                        : nil
+                            ? Array(assetBytes[embeddedStart ..< embeddedEnd])
+                            : nil
                     return ParsedNotecard(
                         bodyText: decodeCleanUtf8(
-                            assetBytes, offset: bodyStart, length: safeLen),
+                            assetBytes, offset: bodyStart, length: safeLen
+                        ),
                         embeddedItemsBlock: embeddedBlock,
                         embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
-                        embeddedSectionPresent: embeddedStart >= 0)
+                        embeddedSectionPresent: embeddedStart >= 0
+                    )
                 }
             } else if braceDepth == 1 && !inEmbeddedBlock
                 && embeddedStart == -1
                 && startsWithAt(
                     assetBytes, offset: trimmedStart,
-                    prefix: embeddedItemsPrefix, limit: contentEnd) {
+                    prefix: embeddedItemsPrefix, limit: contentEnd
+                ) {
                 embeddedStart = trimmedStart
                 inEmbeddedBlock = true
                 embeddedBlockOpened = false
@@ -1410,7 +1431,8 @@ enum NotecardParser {
                 && braceDepth == 2
                 && startsWithAt(
                     assetBytes, offset: trimmedStart,
-                    prefix: countPrefix, limit: contentEnd) {
+                    prefix: countPrefix, limit: contentEnd
+                ) {
                 let countStart = trimmedStart + countPrefix.count
                 let countStr = String(
                     decoding: Array(assetBytes[countStart ..< contentEnd]),
@@ -1443,15 +1465,17 @@ enum NotecardParser {
 
         let embeddedBlock: [UInt8]? =
             embeddedStart >= 0 && embeddedEnd > embeddedStart
-            ? Array(assetBytes[embeddedStart ..< embeddedEnd])
-            : nil
+                ? Array(assetBytes[embeddedStart ..< embeddedEnd])
+                : nil
         return ParsedNotecard(
             bodyText: decodeCleanUtf8(
                 assetBytes, offset: startOffset,
-                length: assetBytes.count - startOffset),
+                length: assetBytes.count - startOffset
+            ),
             embeddedItemsBlock: embeddedBlock,
             embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
-            embeddedSectionPresent: embeddedStart >= 0)
+            embeddedSectionPresent: embeddedStart >= 0
+        )
     }
 
     static func extractBodyText(_ assetBytes: [UInt8]) -> String {
@@ -1475,7 +1499,8 @@ enum NotecardParser {
                 : embeddedItemsBlock + [0x0A]
         } else {
             embedded = Array(
-                "LLEmbeddedItems version 1\n{\ncount 0\n}\n".utf8)
+                "LLEmbeddedItems version 1\n{\ncount 0\n}\n".utf8
+            )
         }
         let textLengthLine = Array("Text length \(utf8Body.count)\n".utf8)
         return prefix + embedded + textLengthLine + utf8Body
