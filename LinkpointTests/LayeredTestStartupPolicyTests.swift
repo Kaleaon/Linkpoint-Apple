@@ -6,75 +6,92 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class LayeredTestStartupPolicyTests: XCTestCase {
-
     private typealias Policy = LayeredTestStartupPolicy
 
     func testThreeLayersWithDistinctRuntimes() {
         XCTAssertEqual(LayeredTestLayer.allCases.count, 3)
         XCTAssertEqual(
-            LayeredTestLayer.hostUnit.runtime, .hostProcess)
+            LayeredTestLayer.hostUnit.runtime, .hostProcess
+        )
         XCTAssertEqual(
-            LayeredTestLayer.simulatorUI.runtime, .simulator)
+            LayeredTestLayer.simulatorUI.runtime, .simulator
+        )
         XCTAssertEqual(
             LayeredTestLayer.deviceNative.runtime,
-            .deviceOrAppetize)
+            .deviceOrAppetize
+        )
     }
 
     func testOnlyDeviceLayerRequiresNativeGraphics() {
         XCTAssertFalse(
-            LayeredTestLayer.hostUnit.requiresNativeGraphics)
+            LayeredTestLayer.hostUnit.requiresNativeGraphics
+        )
         XCTAssertFalse(
-            LayeredTestLayer.simulatorUI.requiresNativeGraphics)
+            LayeredTestLayer.simulatorUI.requiresNativeGraphics
+        )
         XCTAssertTrue(
-            LayeredTestLayer.deviceNative.requiresNativeGraphics)
+            LayeredTestLayer.deviceNative.requiresNativeGraphics
+        )
     }
 
     func testRequiredCheckContextsAreDistinct() {
         let contexts = LayeredTestLayer.allCases.map(
-            \.requiredCheckContext)
+            \.requiredCheckContext
+        )
         XCTAssertEqual(Set(contexts).count, 3)
         XCTAssertTrue(contexts.contains(
-            "verify / iOS Device Native & Filament Tests"))
+            "verify / iOS Device Native & Filament Tests"
+        ))
     }
 
     func testPreflightSkipsSimulatorAndDeviceWithoutChanges() {
         XCTAssertEqual(
             Policy.shouldRun(
                 layer: .simulatorUI, appOrCoreChanged: false,
-                runtimeAvailable: true),
-            .skippedNoAppChanges)
+                runtimeAvailable: true
+            ),
+            .skippedNoAppChanges
+        )
         XCTAssertEqual(
             Policy.shouldRun(
                 layer: .deviceNative, appOrCoreChanged: false,
-                runtimeAvailable: true),
-            .skippedNoAppChanges)
+                runtimeAvailable: true
+            ),
+            .skippedNoAppChanges
+        )
         // Host layer always runs when its runtime exists.
         XCTAssertNil(Policy.shouldRun(
             layer: .hostUnit, appOrCoreChanged: false,
-            runtimeAvailable: true))
+            runtimeAvailable: true
+        ))
     }
 
     func testRuntimeUnavailableSkipDoesNotSatisfyGate() {
         let outcome = Policy.shouldRun(
             layer: .deviceNative, appOrCoreChanged: true,
-            runtimeAvailable: false)
+            runtimeAvailable: false
+        )
         XCTAssertEqual(outcome, .skippedRuntimeUnavailable)
         XCTAssertFalse(
             LayeredTestOutcome.skippedRuntimeUnavailable
-                .satisfiesRequiredCheck)
+                .satisfiesRequiredCheck
+        )
         XCTAssertTrue(
             LayeredTestOutcome.skippedNoAppChanges
-                .satisfiesRequiredCheck)
+                .satisfiesRequiredCheck
+        )
         XCTAssertTrue(
-            LayeredTestOutcome.passed.satisfiesRequiredCheck)
+            LayeredTestOutcome.passed.satisfiesRequiredCheck
+        )
         XCTAssertFalse(
-            LayeredTestOutcome.failed.satisfiesRequiredCheck)
+            LayeredTestOutcome.failed.satisfiesRequiredCheck
+        )
     }
 
     func testStartupOrderAndFailureModes() {
@@ -82,47 +99,58 @@ final class LayeredTestStartupPolicyTests: XCTestCase {
             Policy.StartupStep.allCases,
             [.bugReporterInstall, .flushPendingReportsBlocking,
              .nativeGraphicsInit, .hostConstruction,
-             .imageLoaderInstall, .localeSnapshot])
+             .imageLoaderInstall, .localeSnapshot]
+        )
         XCTAssertEqual(
             Policy.failureMode(for: .hostConstruction),
-            .captureSyncAndRethrow)
+            .captureSyncAndRethrow
+        )
         XCTAssertEqual(
             Policy.failureMode(for: .imageLoaderInstall),
-            .captureAndContinue)
+            .captureAndContinue
+        )
         XCTAssertEqual(
             Policy.failureMode(for: .nativeGraphicsInit),
-            .recordStateAndContinue)
+            .recordStateAndContinue
+        )
     }
 
     func testHostSeamStubsOnlyNativeGraphics() {
         XCTAssertTrue(Policy.seamIsValid(Policy.hostTestSeam))
         XCTAssertEqual(
-            Policy.hostTestSeam.stubbedStep, .nativeGraphicsInit)
+            Policy.hostTestSeam.stubbedStep, .nativeGraphicsInit
+        )
         XCTAssertTrue(Policy.hostTestSeam.stillWired.contains(
-            .bugReporterInstall))
+            .bugReporterInstall
+        ))
         XCTAssertTrue(Policy.hostTestSeam.stillWired.contains(
-            .hostConstruction))
+            .hostConstruction
+        ))
         XCTAssertFalse(Policy.hostTestSeam.stillWired.contains(
-            .nativeGraphicsInit))
+            .nativeGraphicsInit
+        ))
         let bad = Policy.NativeSeamStub(
             stubbedStep: .hostConstruction, reason: "x",
-            stillWired: [])
+            stillWired: []
+        )
         XCTAssertFalse(Policy.seamIsValid(bad))
     }
 
     func testSecondLifeSlurlRoutesToPendingLogin() {
         XCTAssertEqual(
             Policy.route(urlString: "secondlife://Ahern/128/64/25"),
-            .pendingLoginStartLocation("uri:Ahern&128&64&25"))
+            .pendingLoginStartLocation("uri:Ahern&128&64&25")
+        )
     }
 
     func testMapsHttpsUrlRoutesToPendingLogin() {
         XCTAssertEqual(
             Policy.route(
-                urlString:
-                    "https://maps.secondlife.com/secondlife/"
-                    + "Morris/200/150/30"),
-            .pendingLoginStartLocation("uri:Morris&200&150&30"))
+                urlString: "https://maps.secondlife.com/secondlife/"
+                    + "Morris/200/150/30"
+            ),
+            .pendingLoginStartLocation("uri:Morris&200&150&30")
+        )
     }
 
     func testMalformedSlurlsAreIgnored() {
@@ -137,29 +165,35 @@ final class LayeredTestStartupPolicyTests: XCTestCase {
             "",
         ] {
             XCTAssertEqual(
-                Policy.route(urlString: bad), .ignored, bad)
+                Policy.route(urlString: bad), .ignored, bad
+            )
         }
     }
 
     func testWidgetAndVoiceActionsRoute() {
         XCTAssertEqual(
             Policy.route(action: "presenceWidget.people"),
-            .peopleFriends)
+            .peopleFriends
+        )
         XCTAssertEqual(
-            Policy.route(action: "voice.openVoiceUI"), .world)
+            Policy.route(action: "voice.openVoiceUI"), .world
+        )
         XCTAssertEqual(
-            Policy.route(action: "unknown.action"), .ignored)
+            Policy.route(action: "unknown.action"), .ignored
+        )
     }
 
     func testNotificationPromptOnlyWhenNotDetermined() {
         XCTAssertTrue(Policy.shouldPromptForNotifications(
-            .notDetermined))
+            .notDetermined
+        ))
         for status in [
             Policy.NotificationAuthorization.authorized,
             .provisional, .ephemeral, .denied,
         ] {
             XCTAssertFalse(
-                Policy.shouldPromptForNotifications(status))
+                Policy.shouldPromptForNotifications(status)
+            )
         }
     }
 
@@ -173,64 +207,80 @@ final class LayeredTestStartupPolicyTests: XCTestCase {
         ])
         XCTAssertEqual(
             Policy.loginHeaderIdentifier(pack: "pipboy"),
-            "login_header_pipboy")
+            "login_header_pipboy"
+        )
         XCTAssertEqual(
             Policy.loginHeaderIdentifier(pack: "Swiss"),
-            "login_header_swiss")
+            "login_header_swiss"
+        )
         XCTAssertNil(Policy.loginHeaderIdentifier(pack: ""))
         XCTAssertNil(
-            Policy.loginHeaderIdentifier(pack: "bad pack!"))
+            Policy.loginHeaderIdentifier(pack: "bad pack!")
+        )
     }
 
     func testMipChainShape() {
         let levels = Policy.mipChainDimensions(
-            width: 16, height: 16)
+            width: 16, height: 16
+        )
         XCTAssertEqual(levels.count, 5)
         XCTAssertEqual(levels.first?.width, 16)
         XCTAssertEqual(levels.last?.width, 1)
         XCTAssertEqual(levels.last?.height, 1)
         XCTAssertEqual(
             Policy.mipChainDimensions(width: 1, height: 1).count,
-            1)
+            1
+        )
         XCTAssertTrue(
             Policy.mipChainDimensions(width: 0, height: 16)
-                .isEmpty)
+                .isEmpty
+        )
         // Non-square: each axis clamps at 1 independently.
         let rect = Policy.mipChainDimensions(
-            width: 16, height: 4)
+            width: 16, height: 4
+        )
         XCTAssertEqual(
-            rect.map(\.height), [4, 2, 1, 1, 1])
+            rect.map(\.height), [4, 2, 1, 1, 1]
+        )
     }
 
     func testNativeFormatsExcludeEtc2() {
         let raw = Policy.NativeTextureFormat.allCases.map(
-            \.rawValue)
+            \.rawValue
+        )
         XCTAssertTrue(raw.contains("astc4x4"))
         XCTAssertFalse(raw.contains { $0.contains("etc") })
     }
 
     func testProbeResultIsNotATautology() {
         XCTAssertTrue(Policy.probeSatisfiesSmoke(
-            .available, availabilityRequired: true))
+            .available, availabilityRequired: true
+        ))
         XCTAssertFalse(Policy.probeSatisfiesSmoke(
             .unavailable(reason: "missing"),
-            availabilityRequired: true))
+            availabilityRequired: true
+        ))
         XCTAssertTrue(Policy.probeSatisfiesSmoke(
             .unavailable(reason: "stock build"),
-            availabilityRequired: false))
+            availabilityRequired: false
+        ))
         XCTAssertFalse(Policy.probeSatisfiesSmoke(
-            .probeFailed, availabilityRequired: false))
+            .probeFailed, availabilityRequired: false
+        ))
     }
 
     func testDeclarationChecks() {
         XCTAssertTrue(Policy.declarationIsValid(
             schemes: ["secondlife", "sl", "hop"],
-            internalComponentsExported: false))
+            internalComponentsExported: false
+        ))
         XCTAssertFalse(Policy.declarationIsValid(
             schemes: ["secondlife"],
-            internalComponentsExported: false))
+            internalComponentsExported: false
+        ))
         XCTAssertFalse(Policy.declarationIsValid(
             schemes: ["secondlife", "sl", "hop"],
-            internalComponentsExported: true))
+            internalComponentsExported: true
+        ))
     }
 }

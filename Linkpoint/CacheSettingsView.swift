@@ -204,6 +204,11 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                                 Button(L10n.Common.clear.key) {
                                     renderingSettingsStore.clearCacheBucket(bucket)
                                 }
+                                .linkpointEntityActionLabel(
+                                    action: L10n.Common.clear.localized(in: locale),
+                                    entity: bucket.label,
+                                    fallbackEntity: "cache"
+                                )
                                 .accessibilityIdentifier("settings_cache_clear_\(bucket.dirName)")
                                 .disabled(!renderingSettingsStore.cacheReady)
                             }
