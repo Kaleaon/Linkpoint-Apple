@@ -18,7 +18,7 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
     // MARK: State kit
 
     func testStateBlockKindsSymbolsAndAnnouncements() {
-        XCTAssertEqual(StateBlockKind.allCases.count, 4)
+        XCTAssertEqual(StateBlockKind.allCases.count, 5)
         XCTAssertEqual(StateBlockKind.empty.symbolName, "tray")
         XCTAssertEqual(
             StateBlockKind.offline.symbolName, "cloud.slash"
@@ -740,4 +740,82 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.profileOpenEditorIdentifier,
                        "profile_open_editor_btn")
     }
+
+    // MARK: Cycle 578 D645/C.17 freshness + stale state
+
+    func testStaleIsFourthDistinctStateBlockKind() {
+        let kinds: [StateBlockKind] = [.loading, .empty, .error, .stale]
+        XCTAssertEqual(Set(kinds.map(\.rawValue)).count, 4)
+        XCTAssertEqual(Set(kinds.map(\.symbolName)).count, 4)
+        XCTAssertEqual(
+            Set(kinds.map(\.accessibilityIdentifier)).count, 4)
+        XCTAssertFalse(StateBlockKind.stale.announcesAssertively)
+        XCTAssertTrue(StateBlockKind.error.announcesAssertively)
+        // Offline stays its own kind, not folded into stale.
+        XCTAssertNotEqual(StateBlockKind.offline, .stale)
+    }
+
+    func testSimStatsFreshnessLiveCarriesAgeAndSource() {
+        let snap = Policy.SimTelemetrySnapshot(
+            simFps: 44.8, timeDilation: 0.998, physicsFps: nil,
+            pingRttMs: 48, packetLossRatio: 0.0002,
+            activeAgents: nil, activeScripts: nil,
+            updatedAtMs: 10_000)
+        let plan = Policy.simStatsFreshnessPlan(
+            snapshot: snap, nowMs: 12_000, lastUpdateText: "ignored")
+        XCTAssertEqual(plan.freshness, .live)
+        XCTAssertEqual(plan.ageText, "updated 2s ago")
+        XCTAssertEqual(plan.sourceLabel, "SimStats (Low 140)")
+        XCTAssertNil(plan.lastUpdateText)
+        XCTAssertEqual(plan.colourRole, .ok)
+        XCTAssertFalse(plan.figuresAreHistory)
+        XCTAssertNil(plan.stateBlockKind)
+        XCTAssertTrue(plan.statusLine.contains("Live"))
+    }
+
+    func testSimStatsFreshnessStaleShowsDateNoOkColour() {
+        let snap = Policy.SimTelemetrySnapshot(
+            simFps: 44.8, timeDilation: 0.998, physicsFps: nil,
+            pingRttMs: 48, packetLossRatio: nil,
+            activeAgents: nil, activeScripts: nil,
+            updatedAtMs: 10_000)
+        let plan = Policy.simStatsFreshnessPlan(
+            snapshot: snap, nowMs: 10_000 + 3_600_000,
+            lastUpdateText: "Dec 14, 2026, 9:00 AM")
+        XCTAssertEqual(plan.freshness, .stale)
+        XCTAssertEqual(plan.lastUpdateText, "Dec 14, 2026, 9:00 AM")
+        XCTAssertEqual(plan.colourRole, .muted)
+        XCTAssertTrue(plan.figuresAreHistory)
+        XCTAssertEqual(plan.stateBlockKind, .stale)
+        XCTAssertTrue(plan.statusLine.contains("last update"))
+        XCTAssertTrue(plan.statusLine.contains("history"))
+        // Missing date text falls back to age, never omitted.
+        let fallback = Policy.simStatsFreshnessPlan(
+            snapshot: snap, nowMs: 10_000 + 120_000,
+            lastUpdateText: "  ")
+        XCTAssertEqual(fallback.lastUpdateText, "updated 2m ago")
+        XCTAssertEqual(fallback.colourRole, .muted)
+        let text = Policy.formatSnapshotWithFreshness(
+            snapshot: snap, regionName: "Da Boom",
+            nowMs: 10_000 + 3_600_000,
+            lastUpdateText: "Dec 14, 2026, 9:00 AM")
+        XCTAssertTrue(text.contains("Stale"))
+        XCTAssertTrue(text.contains("Dec 14, 2026"))
+        XCTAssertFalse(text.contains("Live \u{00B7}"))
+    }
+
+    func testSimStatsFreshnessNeverReceivedIsEmptyNotStale() {
+        let plan = Policy.simStatsFreshnessPlan(
+            snapshot: nil, nowMs: 12_000, lastUpdateText: nil)
+        XCTAssertEqual(plan.freshness, .neverReceived)
+        XCTAssertNil(plan.ageText)
+        XCTAssertNil(plan.lastUpdateText)
+        XCTAssertEqual(plan.colourRole, .muted)
+        XCTAssertEqual(plan.stateBlockKind, .empty)
+        XCTAssertEqual(Policy.simStatsAgeText(ageMs: -5),
+                       "updated 0s ago")
+        XCTAssertEqual(Policy.simStatsAgeText(ageMs: 3_660_000),
+                       "updated 1h ago")
+    }
+
 }

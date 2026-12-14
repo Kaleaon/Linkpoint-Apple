@@ -210,6 +210,7 @@ enum InventorySharingPolicy {
             let blocked = state.isProtectedFolder(folder.id)
                 || state.isFolderInTrash(folder.id)
                 || folder.typeDefault == 14
+                || state.isCurrentOutfitFolder(folder.id)
             return InventoryShareCapabilities(
                 canShare: !blocked,
                 requiresNoCopyTransferConfirm: false,
@@ -217,6 +218,7 @@ enum InventorySharingPolicy {
             )
         case .item(let item):
             let transferable = !state.isItemInTrash(item)
+                && !state.isItemInCurrentOutfit(item)
                 && !item.isLink && item.canOwnerTransfer
             return InventoryShareCapabilities(
                 canShare: transferable,
