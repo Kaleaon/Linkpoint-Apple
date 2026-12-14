@@ -343,4 +343,208 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         XCTAssertNil(store.lindenBalance)
         XCTAssertNil(store.paymentTarget)
     }
+
+    // MARK: - Live Verbs & Gateway Wiring (Tier 1-3)
+
+    func testRequestObjectPayPriceReturnsLoadedOrLoadFailedAndNeverPendingCoreVerb() {
+        let store = CommerceInventoryStore()
+        let objectId = UUID()
+        let ownerId = UUID()
+
+        // Fail closed when disconnected.
+        let offline = store.requestObjectPayPrice(objectId: objectId, ownerId: ownerId)
+        guard case .loadFailed = offline else {
+            return XCTFail("Expected .loadFailed while disconnected, got \(offline)")
+        }
+
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+        let expected = ObjectPayPrice(objectId: objectId, defaultPayPrice: 25, rawButtons: [10, 25, 50, 100])
+        store.onRequestObjectPayPrice = { requestedId in
+            XCTAssertEqual(requestedId, objectId)
+            return .loaded(expected)
+        }
+        XCTAssertEqual(store.requestObjectPayPrice(objectId: objectId, ownerId: ownerId), .loaded(expected))
+
+        store.onRequestObjectPayPrice = { _ in .loadFailed(reason: "timeout") }
+        XCTAssertEqual(
+            store.requestObjectPayPrice(objectId: objectId, ownerId: nil),
+            .loadFailed(reason: "timeout")
+        )
+    }
+
+    func testSubmitConfirmedPaymentValidatesAndDispatchesResidentAndObjectTransfers() {
+        let store = CommerceInventoryStore()
+        let selfId = UUID()
+        let residentId = UUID()
+        let objectId = UUID()
+
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: selfId)
+        store.applyLindenBalance(500)
+
+        var residentCalls: [(UUID, Int, String)] = []
+        var objectCalls: [(UUID, Int, String)] = []
+        store.onPayResident = { id, amount, desc in residentCalls.append((id, amount, desc)) }
+        store.onPayObject = { id, amount, desc in objectCalls.append((id, amount, desc)) }
+
+        // Validation rules stay active: self-transfer is rejected before invoking callbacks.
+        let selfResult = store.submitConfirmedPayment(
+            target: .resident(id: selfId, name: "Self"),
+            amount: 10,
+            isResident: true,
+            ownerName: nil,
+            description: "self test",
+            usingCustomInput: true,
+            payPrice: nil
+        )
+        guard case .rejected(.selfTransferNotAllowed) = selfResult else {
+            return XCTFail("Expected .rejected(.selfTransferNotAllowed)")
+        }
+        XCTAssertTrue(residentCalls.isEmpty)
+
+        // Insufficient balance is rejected before invoking callbacks.
+        let overBalanceResult = store.submitConfirmedPayment(
+            target: .resident(id: residentId, name: "Friend"),
+            amount: 999,
+            isResident: true,
+            ownerName: nil,
+            description: "too much",
+            usingCustomInput: true,
+            payPrice: nil
+        )
+        guard case .rejected(.insufficientBalance(available: 500, requested: 999)) = overBalanceResult else {
+            return XCTFail("Expected .rejected(.insufficientBalance)")
+        }
+        XCTAssertTrue(residentCalls.isEmpty)
+
+        // Valid resident transfer dispatches onPayResident and returns .sent(notice:).
+        let residentResult = store.submitConfirmedPayment(
+            target: .resident(id: residentId, name: "Friend"),
+            amount: 50,
+            isResident: true,
+            ownerName: nil,
+            description: "Thanks!",
+            usingCustomInput: true,
+            payPrice: nil
+        )
+        guard case .sent(let residentNotice) = residentResult else {
+            return XCTFail("Expected .sent for valid resident payment")
+        }
+        XCTAssertEqual(residentNotice.amount, 50)
+        XCTAssertEqual(residentCalls.count, 1)
+        XCTAssertEqual(residentCalls.first?.0, residentId)
+        XCTAssertEqual(residentCalls.first?.1, 50)
+        XCTAssertEqual(residentCalls.first?.2, "Thanks!")
+
+        // Valid object transfer dispatches onPayObject and returns .sent(notice:).
+        let payPrice = ObjectPayPrice(objectId: objectId, defaultPayPrice: 25, rawButtons: [25, 50, -1, -1])
+        let objectResult = store.submitConfirmedPayment(
+            target: .inWorldObject(id: objectId, name: "Vendor Box", localId: 42, ownerId: residentId),
+            amount: 25,
+            isResident: false,
+            ownerName: "Friend",
+            description: "",
+            usingCustomInput: false,
+            payPrice: payPrice
+        )
+        guard case .sent(let objectNotice) = objectResult else {
+            return XCTFail("Expected .sent for valid object payment")
+        }
+        XCTAssertEqual(objectNotice.amount, 25)
+        XCTAssertEqual(objectCalls.count, 1)
+        XCTAssertEqual(objectCalls.first?.0, objectId)
+        XCTAssertEqual(objectCalls.first?.1, 25)
+        XCTAssertEqual(objectCalls.first?.2, "Vendor Box")
+    }
+
+    func testUploadNewFileAgentInventoryCompletesAcrossAllAssetKinds() async throws {
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+        store.applyCapabilities(["NewFileAgentInventory": "https://sim.example/cap/upload"])
+
+        var recordedTypes: [(String, String, Int)] = []
+        store.onUploadNewFileAgentInventory = { _, _, assetType, inventoryType, _, data, cost, _ in
+            recordedTypes.append((assetType, inventoryType, data.count + cost))
+            return UUID()
+        }
+
+        for kind in UploadAssetKind.allCases {
+            let sampleBytes = kind == .image
+                ? Data([0xFF, 0x4F, 0xFF, 0x51, 0x00, 0x2F])
+                : Data([0x01, 0x02, 0x03])
+            let uploadedId = try await store.uploadAsset(
+                kind: kind,
+                name: "Test \(kind.rawValue)",
+                description: "Upload test",
+                bytes: sampleBytes,
+                nextOwnerMask: AssetUploadLogic.fullPermissionsMask
+            )
+            XCTAssertNotEqual(uploadedId, UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)
+        }
+        XCTAssertEqual(recordedTypes.count, UploadAssetKind.allCases.count)
+    }
+
+    func testRenderingSettingsStoreSetMovementTransitionsWireStateToReadyWhenConnected() {
+        let store = RenderingSettingsStore()
+        var dispatched: [MovementControlState] = []
+        store.onSetCoreMovement = { state in
+            dispatched.append(state)
+            return true
+        }
+
+        let moveForward = MovementControlState(forward: 1, strafe: 0, up: 0, turn: 1, yaw: 0.5, fly: false, fast: true, mouselook: false, fromAutoPilot: false)
+
+        // Disconnected: fails closed without invoking core movement.
+        store.setMovement(moveForward)
+        XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
+        XCTAssertTrue(dispatched.isEmpty)
+
+        // Connected: sends movement to core and reports .ready.
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        store.setMovement(moveForward)
+        XCTAssertEqual(store.movementWireState, .ready)
+        XCTAssertEqual(dispatched, [moveForward])
+    }
+
+    func testLiveMotionAndStreamingGatewaysReportAvailableAndFailClosedWhenDisconnected() {
+        struct MockLiveMotionGateway: MotionInterpolationGateway {
+            var capabilityStatus: CapabilityAvailability { .available }
+            var isAvailable: Bool { true }
+            func requestMotionTick(hasSession: Bool) -> MotionTickResult {
+                hasSession ? .ticked : .noSession
+            }
+        }
+
+        struct MockLiveStreamingGateway: AssetStreamingGateway {
+            var capabilityStatus: CapabilityAvailability { .available }
+            var capabilities: StreamingCapabilities {
+                StreamingCapabilities(priorityQueue: true, liveReprioritization: true, onDemand: true, frameBudgetPump: true)
+            }
+
+            func requestStreamingTick(hasSession: Bool) -> StreamingTickResult {
+                hasSession ? .ticked : .noSession
+            }
+
+            func fetchTextureNow(id: String, noAssetFetch: Bool, hasSession: Bool) -> OnDemandFetchResult {
+                guard !id.isEmpty else { return .invalidArgument }
+                guard !noAssetFetch else { return .gateOn }
+                return hasSession ? .queued : .unsupported
+            }
+        }
+
+        let store = RenderingSettingsStore(
+            motionGateway: MockLiveMotionGateway(),
+            streamingGateway: MockLiveStreamingGateway()
+        )
+        XCTAssertEqual(store.requestMotionTick(), .noSession)
+        XCTAssertEqual(store.requestStreamingTick(), .noSession)
+        XCTAssertEqual(store.fetchTextureNow(id: "00000000-0000-0000-0000-000000000001"), .unsupported)
+
+        store.bindSession(gridKey: "agni", name: "Test Resident")
+        XCTAssertEqual(store.motionCapabilityStatus, .available)
+        XCTAssertEqual(store.requestMotionTick(), .ticked)
+        XCTAssertEqual(store.streamingCapabilityStatus, .available)
+        XCTAssertTrue(store.streamingCapabilities.onDemand)
+        XCTAssertEqual(store.requestStreamingTick(), .ticked)
+        XCTAssertEqual(store.fetchTextureNow(id: "00000000-0000-0000-0000-000000000001"), .queued)
+    }
 }

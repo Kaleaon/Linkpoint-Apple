@@ -376,15 +376,35 @@ struct StreamingSnapshot {
 /// the store exists, but no fetcher consumes it yet, so
 /// cache-first fetching is NOT a live capability — the
 /// milestone-true rule reads the fetch path, not the store.
-struct StreamingCapabilities {
-    let priorityQueue: Bool = false
-    let liveReprioritization: Bool = false
-    let onDemand: Bool = false
-    let discardRefinement: Bool = false
-    let frameBudgetPump: Bool = false
-    let persistentCache: Bool = false
-    let bandwidthAdaptation: Bool = false
-    let meshLodFetch: Bool = false
+struct StreamingCapabilities: Equatable {
+    let priorityQueue: Bool
+    let liveReprioritization: Bool
+    let onDemand: Bool
+    let discardRefinement: Bool
+    let frameBudgetPump: Bool
+    let persistentCache: Bool
+    let bandwidthAdaptation: Bool
+    let meshLodFetch: Bool
+
+    init(
+        priorityQueue: Bool = false,
+        liveReprioritization: Bool = false,
+        onDemand: Bool = false,
+        discardRefinement: Bool = false,
+        frameBudgetPump: Bool = false,
+        persistentCache: Bool = false,
+        bandwidthAdaptation: Bool = false,
+        meshLodFetch: Bool = false
+    ) {
+        self.priorityQueue = priorityQueue
+        self.liveReprioritization = liveReprioritization
+        self.onDemand = onDemand
+        self.discardRefinement = discardRefinement
+        self.frameBudgetPump = frameBudgetPump
+        self.persistentCache = persistentCache
+        self.bandwidthAdaptation = bandwidthAdaptation
+        self.meshLodFetch = meshLodFetch
+    }
 
     /// The M2 honesty line the card shows until the first
     /// capability flips: no streaming capability is live yet.
