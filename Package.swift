@@ -134,6 +134,7 @@ let package = Package(
                 "OutfitsView.swift",
                 "ParcelInfoView.swift",
                 "ResidentProfileView.swift",
+                "RlvaAuditSheetView.swift",
                 "SavedAccountsSheet.swift",
                 "ShapeStudioSheet.swift",
                 "ScriptDialog.swift",

@@ -423,33 +423,52 @@ struct CameraView: View {
         }
     }
 
-    // MARK: - Mode row (display live, switching disabled)
+    // MARK: - Mode row (live camera mode switcher)
 
     private var modeSection: some View {
         Section {
             Text("Mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "—")")
                 .linkpointFont(.body)
                 .accessibilityLabel("Camera mode \(cameraDirectorStore.cameraState.map { modeText($0.mode) } ?? "unknown")")
-            HStack {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
+                alignment: .leading,
+                spacing: 8
+            ) {
                 ForEach(CameraModeValue.allCases, id: \.self) { mode in
-                    Button(modeText(mode)) {}
-                        .buttonStyle(.bordered)
-                        .disabled(true)
-                        .accessibilityLabel("\(modeText(mode)) mode, unavailable")
+                    let isSelected = cameraDirectorStore.cameraState?.mode == mode
+                    let rigLabel = WorldViewportActionCoordinator.cameraRigMode(from: mode).label
+                    modeButton(mode: mode, label: rigLabel, isSelected: isSelected)
                 }
             }
         } header: {
             Text(L10n.Shell.Camera.cameraMode.key)
                 .accessibilityAddTraits(.isHeader)
         } footer: {
-            // Windows spec §6, translated: mode display is live
-            // once a camera state exists; switching needs the 3D
-            // view (Mouselook / Flycam) or the U-66 controller
-            // (Orbit), so the switcher stays disabled with the
-            // honest line. ThirdPerson is the preset-resolvable
-            // mode — the preset list above is its switcher.
             Text(LocalizedStringKey("camera.mode.footer"))
                 .linkpointFont(.footnote)
+        }
+    }
+
+    @ViewBuilder
+    private func modeButton(mode: CameraModeValue, label: String, isSelected: Bool) -> some View {
+        let action: () -> Void = {
+            let result = cameraDirectorStore.selectCameraMode(mode)
+            status = result.announcement ?? "Camera mode set to \(result.hudLabel)."
+        }
+        if isSelected {
+            Button(label, action: action)
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityLabel("\(label) camera mode")
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityIdentifier("camera_mode_\(mode.rawValue)_button")
+        } else {
+            Button(label, action: action)
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityLabel("\(label) camera mode")
+                .accessibilityIdentifier("camera_mode_\(mode.rawValue)_button")
         }
     }
 

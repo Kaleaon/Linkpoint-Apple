@@ -295,14 +295,48 @@ struct WorldRenderPrim: Equatable, Identifiable {
 /// Result of picking a 3D scene object or worn HUD prim.
 struct WorldPickResult: Equatable {
     var localId: Int64
+    var fullId: UUID?
     var label: String
     var isHudPrim: Bool
     var isAvatar: Bool
+    var isScripted: Bool
+    var isAnimesh: Bool
+    var hoverText: String?
     var face: Int
     var uv: SIMD2<Float>
     var st: SIMD2<Float>
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
+
+    init(
+        localId: Int64,
+        fullId: UUID? = nil,
+        label: String,
+        isHudPrim: Bool,
+        isAvatar: Bool,
+        isScripted: Bool = false,
+        isAnimesh: Bool = false,
+        hoverText: String? = nil,
+        face: Int,
+        uv: SIMD2<Float>,
+        st: SIMD2<Float>,
+        worldPosition: SIMD3<Float>,
+        distanceMeters: Float
+    ) {
+        self.localId = localId
+        self.fullId = fullId
+        self.label = label
+        self.isHudPrim = isHudPrim
+        self.isAvatar = isAvatar
+        self.isScripted = isScripted
+        self.isAnimesh = isAnimesh
+        self.hoverText = hoverText
+        self.face = face
+        self.uv = uv
+        self.st = st
+        self.worldPosition = worldPosition
+        self.distanceMeters = distanceMeters
+    }
 }
 
 /// Pure-Swift worn HUD layout state matching `WorldHudLayoutLimits`
@@ -435,6 +469,8 @@ protocol WorldRenderEngine: AnyObject {
     func orbitByYaw(_ radians: Float)
     /// Cycle camera mode (`follow` -> `freeOrbit` -> `cameraPan` -> `mouselook` -> `follow`).
     func cycleCameraMode()
+    /// Switch camera directly to a specific `CameraRigMode`.
+    func setCameraMode(_ mode: CameraRigMode)
     /// Snap camera to a deterministic preset relative to avatar yaw.
     func snapCamera(preset: CameraSnapPreset)
     /// Reset camera to default follow framing behind the avatar.
@@ -1289,9 +1325,13 @@ enum WorldSceneRayPicker {
         guard let best = bestHit else { return nil }
         return WorldPickResult(
             localId: best.prim.localId,
+            fullId: best.prim.fullId,
             label: best.prim.name,
             isHudPrim: false,
             isAvatar: best.prim.isAvatar,
+            isScripted: best.prim.isScripted,
+            isAnimesh: best.prim.isAnimesh,
+            hoverText: best.prim.hoverText,
             face: best.hit.face,
             uv: best.hit.uv,
             st: best.hit.uv,
@@ -1525,6 +1565,21 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func cycleCameraMode() {
         cameraState.cycleMode(avatarYaw: avatarYaw)
+    }
+
+    func setCameraMode(_ mode: CameraRigMode) {
+        switch mode {
+        case .follow:
+            cameraState.enterMovementFollow(avatarYaw: avatarYaw)
+        case .mouselook:
+            if cameraState.mode != .mouselook {
+                cameraState.toggleMouselook()
+            }
+        case .freeOrbit:
+            cameraState.enterCameraOnlyOrbit()
+        case .cameraPan:
+            cameraState.enterCameraOnlyPan()
+        }
     }
 
     func snapCamera(preset: CameraSnapPreset) {
