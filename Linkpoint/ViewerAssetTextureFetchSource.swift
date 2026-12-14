@@ -15,11 +15,17 @@ import ImageIO
 /// Builds the `ViewerAsset` texture request URL (`?texture_id=<uuid>` or
 /// `&texture_id=<uuid>` when the capability URL already carries query items).
 enum ViewerAssetTextureURL {
-    static func build(capabilityUrl: String, textureId: UUID) -> URL? {
+    static func build(
+        capabilityUrl: String,
+        textureId: UUID,
+        policy: EndpointSecurityPolicy = .publicOnly
+    ) -> URL? {
         let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty,
+              (try? policy.validateUrl(trimmed)) != nil else { return nil }
         let separator = trimmed.contains("?") ? "&" : "?"
-        return URL(string: "\(trimmed)\(separator)texture_id=\(textureId.uuidString.lowercased())")
+        let fullString = "\(trimmed)\(separator)texture_id=\(textureId.uuidString.lowercased())"
+        return try? policy.validateUrl(fullString)
     }
 }
 
@@ -39,8 +45,8 @@ enum ViewerAssetTextureError: LocalizedError, Equatable {
             return "Texture preview is disabled while No-Asset-Fetch mode is enabled."
         case .noCapability:
             return "This region does not offer the ViewerAsset capability."
-        case .invalidCapabilityUrl(let cap):
-            return "The ViewerAsset capability URL is not usable: \(cap)"
+        case .invalidCapabilityUrl:
+            return "The ViewerAsset capability URL is not usable."
         case .httpStatus(let code):
             return "Could not download texture (HTTP \(code))."
         case .networkFailure(let message):
@@ -158,6 +164,8 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     let maxDimension: Int
     private let capabilityUrlProvider: () -> String?
     private let isAssetFetchAllowed: () -> Bool
+    private let policyProvider: () -> EndpointSecurityPolicy
+    private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
 
     private let lock = NSLock()
@@ -165,30 +173,50 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     private var mipCache: [UUID: PooledTextureData] = [:]
     private var decodedImageCache: [UUID: DecodedTextureImage] = [:]
 
-    /// Foreground-only URLSession (`.ephemeral`, never `.background`).
-    private static func makeForegroundSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.waitsForConnectivity = false
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
+    /// Foreground-only URLSession (`.ephemeral`, never `.background`) guarded
+    /// by `EndpointPolicyRedirectDelegate`.
+    static func makeForegroundSession(policy: EndpointSecurityPolicy = .publicOnly) -> URLSession {
+        EndpointPolicySessionFactory.makeSession(
+            policy: policy,
+            timeoutIntervalForRequest: 30,
+            timeoutIntervalForResource: 60
+        )
+    }
+
+    /// Exposes the active foreground `URLSessionConfiguration` for unit tests.
+    var foregroundSessionConfiguration: URLSessionConfiguration? {
+        sessionHolder?.currentConfiguration
+    }
+
+    /// Exposes the active foreground `URLSessionDelegate` for unit tests.
+    var foregroundSessionDelegate: URLSessionDelegate? {
+        sessionHolder?.currentSession.delegate
     }
 
     init(
         maxDimension: Int = 1024,
         capabilityUrlProvider: @escaping () -> String?,
         isAssetFetchAllowed: @escaping () -> Bool = { true },
+        policyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
         dataLoader: DataLoader? = nil
     ) {
         self.maxDimension = max(maxDimension, 64)
         self.capabilityUrlProvider = capabilityUrlProvider
         self.isAssetFetchAllowed = isAssetFetchAllowed
+        self.policyProvider = policyProvider
         if let dataLoader {
+            self.sessionHolder = nil
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeForegroundSession()
+            let holder = EndpointPolicySessionHolder(
+                policy: policyProvider(),
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
+            self.sessionHolder = holder
             self.dataLoader = { url in
-                let (data, response) = try await session.boundedData(
+                holder.updatePolicy(policyProvider())
+                let (data, response) = try await holder.boundedData(
                     from: url,
                     maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
                 )
@@ -196,6 +224,16 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
                 return (data, status)
             }
         }
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy` on the foreground session.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        sessionHolder?.updatePolicy(policy)
+    }
+
+    /// Invalidates the foreground `URLSession` and resets its policy (called on logout/grid switch).
+    func invalidateSession(resettingPolicyTo policy: EndpointSecurityPolicy = .publicOnly) {
+        sessionHolder?.resetAndInvalidate(policy: policy)
     }
 
     // MARK: - TextureFetchSource
@@ -251,9 +289,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             onReady(cached)
             return true
         }
+        let policy = policyProvider()
         guard isAssetFetchAllowed(),
               let cap = capabilityUrlProvider(),
-              ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id) != nil else {
+              ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id, policy: policy) != nil else {
             return false
         }
         let dim = min(max(targetMaxDimension, 64), maxDimension)
@@ -280,9 +319,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             onReady(cached)
             return true
         }
+        let policy = policyProvider()
         guard isAssetFetchAllowed(),
               let cap = capabilityUrlProvider(),
-              ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id) != nil else {
+              ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id, policy: policy) != nil else {
             return false
         }
         let dim = min(max(targetMaxDimension, 32), maxDimension)
@@ -326,8 +366,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             return .failure(.noCapability)
         }
 
-        guard let url = ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id) else {
-            return .failure(.invalidCapabilityUrl(cap))
+        let policy = policyProvider()
+        guard let url = ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id, policy: policy),
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            return .failure(.invalidCapabilityUrl("blocked"))
         }
 
         let data: Data

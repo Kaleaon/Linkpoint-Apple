@@ -53,7 +53,7 @@ import Foundation
 /// Thrown when a transport blocks a connection, redirect,
 /// or capability URL under the active policy (Android
 /// `EndpointBlockedException`).
-public struct EndpointBlockedError: Error, Equatable {
+public struct EndpointBlockedError: Error, Equatable, Sendable {
     public let message: String
     public init(_ message: String) { self.message = message }
 }
@@ -63,7 +63,7 @@ public struct EndpointBlockedError: Error, Equatable {
 /// loopback, RFC 1918, link-local, CGNAT, ULA, multicast,
 /// unspecified, reserved, and IPv4-mapped IPv6 targets.
 /// Local/OpenSim grids opt in explicitly via `.allowLocal`.
-public struct EndpointSecurityPolicy: Equatable {
+public struct EndpointSecurityPolicy: Equatable, Sendable {
     public let allowsLocal: Bool
     public init(allowsLocal: Bool) { self.allowsLocal = allowsLocal }
 
@@ -467,7 +467,7 @@ public struct EndpointSecurityPolicy: Equatable {
         return next
     }
 
-    public struct RedirectDecision: Equatable {
+    public struct RedirectDecision: Equatable, Sendable {
         public let nextUrl: URL
         public let nextMethod: String
         public let dropBody: Bool
@@ -617,5 +617,315 @@ public struct EndpointSecurityPolicy: Equatable {
     /// the WKWebView default under ATS).
     public static func shouldBlockSplashNavigation(_ target: String) -> Bool {
         sanitizeOptionalHttpsUrl(target) == nil
+    }
+}
+
+// MARK: - URLSession Redirect Guard & Ephemeral Session Factory
+
+/// Shared `URLSessionTaskDelegate` enforcing `EndpointSecurityPolicy.redirectDecision`
+/// on every HTTP redirect hop:
+/// - Tracks per-task redirect counts up to `EndpointSecurityPolicy.maxRedirects`.
+/// - Rejects HTTPS-to-HTTP downgrades, cross-origin POST redirects, userinfo,
+///   non-HTTP(S) schemes, and non-public hosts under `.publicOnly`.
+/// - Strips `Authorization`, `Cookie`, and `Proxy-Authorization` on cross-host hops.
+/// - Rewrites 303 (and 301/302 on POST) to GET and drops the request body.
+public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    public let policy: EndpointSecurityPolicy
+    private let lock = NSLock()
+    private var redirectCounts: [Int: Int] = [:]
+
+    private static let sensitiveHeaderNames: Set<String> = [
+        "authorization",
+        "cookie",
+        "proxy-authorization",
+    ]
+
+    private static let bodyHeaderNames: Set<String> = [
+        "content-length",
+        "content-type",
+        "transfer-encoding",
+    ]
+
+    public init(policy: EndpointSecurityPolicy = .publicOnly) {
+        self.policy = policy
+        super.init()
+    }
+
+    /// Pure redirect-resolution helper shared by `URLSessionTaskDelegate` and unit tests.
+    /// Returns a sanitized `URLRequest` when the hop is permitted, or `nil` to block.
+    public func resolveRedirect(
+        taskIdentifier: Int,
+        response: HTTPURLResponse,
+        originalRequest: URLRequest?,
+        newRequest: URLRequest
+    ) -> URLRequest? {
+        guard let currentURL = response.url ?? originalRequest?.url else {
+            clearRedirectCount(for: taskIdentifier)
+            return nil
+        }
+        let method = originalRequest?.httpMethod ?? newRequest.httpMethod ?? "GET"
+        let location = Self.extractLocationHeader(from: response) ?? newRequest.url?.absoluteString ?? ""
+
+        lock.lock()
+        let redirectsSoFar = redirectCounts[taskIdentifier, default: 0]
+        lock.unlock()
+
+        guard let decision = try? policy.redirectDecision(
+            status: response.statusCode,
+            method: method,
+            current: currentURL,
+            location: location,
+            redirectsSoFar: redirectsSoFar
+        ) else {
+            clearRedirectCount(for: taskIdentifier)
+            return nil
+        }
+
+        lock.lock()
+        redirectCounts[taskIdentifier] = redirectsSoFar + 1
+        lock.unlock()
+
+        var sanitized = newRequest
+        sanitized.url = decision.nextUrl
+        sanitized.httpMethod = decision.nextMethod
+        if decision.dropBody {
+            sanitized.httpBody = nil
+            sanitized.httpBodyStream = nil
+            Self.stripHeaders(Self.bodyHeaderNames, from: &sanitized)
+        }
+        if decision.stripSensitiveHeaders {
+            Self.stripHeaders(Self.sensitiveHeaderNames, from: &sanitized)
+        }
+        return sanitized
+    }
+
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let next = resolveRedirect(
+            taskIdentifier: task.taskIdentifier,
+            response: response,
+            originalRequest: task.currentRequest ?? task.originalRequest,
+            newRequest: request
+        )
+        completionHandler(next)
+    }
+
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        clearRedirectCount(for: task.taskIdentifier)
+    }
+
+    private func clearRedirectCount(for taskIdentifier: Int) {
+        lock.lock()
+        redirectCounts.removeValue(forKey: taskIdentifier)
+        lock.unlock()
+    }
+
+    private static func extractLocationHeader(from response: HTTPURLResponse) -> String? {
+        for (rawKey, rawValue) in response.allHeaderFields {
+            if let key = rawKey as? String, key.lowercased() == "location" {
+                return rawValue as? String ?? String(describing: rawValue)
+            }
+        }
+        return nil
+    }
+
+    private static func stripHeaders(_ lowercasedNames: Set<String>, from request: inout URLRequest) {
+        guard let existing = request.allHTTPHeaderFields, !existing.isEmpty else { return }
+        for key in existing.keys where lowercasedNames.contains(key.lowercased()) {
+            request.setValue(nil, forHTTPHeaderField: key)
+        }
+    }
+}
+
+/// Shared factory for ephemeral, foreground-only, redirect-guarded `URLSession`
+/// instances bound to an `EndpointSecurityPolicy` (no disk cache, no shared cookie jar).
+public enum EndpointPolicySessionFactory {
+    public static func makeEphemeralConfiguration(
+        timeoutIntervalForRequest: TimeInterval? = nil,
+        timeoutIntervalForResource: TimeInterval? = nil
+    ) -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        #if !canImport(FoundationNetworking)
+            config.waitsForConnectivity = false
+        #endif
+        if let timeoutIntervalForRequest {
+            config.timeoutIntervalForRequest = timeoutIntervalForRequest
+        }
+        if let timeoutIntervalForResource {
+            config.timeoutIntervalForResource = timeoutIntervalForResource
+        }
+        return config
+    }
+
+    public static func makeSession(
+        policy: EndpointSecurityPolicy = .publicOnly,
+        timeoutIntervalForRequest: TimeInterval? = nil,
+        timeoutIntervalForResource: TimeInterval? = nil,
+        delegateQueue: OperationQueue? = nil
+    ) -> URLSession {
+        let config = makeEphemeralConfiguration(
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
+        return makeSession(configuration: config, policy: policy, delegateQueue: delegateQueue)
+    }
+
+    public static func makeSession(
+        configuration: URLSessionConfiguration,
+        policy: EndpointSecurityPolicy = .publicOnly,
+        delegateQueue: OperationQueue? = nil
+    ) -> URLSession {
+        let delegate = EndpointPolicyRedirectDelegate(policy: policy)
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: delegateQueue)
+    }
+}
+
+/// Thread-safe holder for a lifecycle-managed ephemeral `URLSession` bound to
+/// an `EndpointSecurityPolicy`. Cleanly invalidates replaced sessions on policy
+/// switch, logout, and `deinit` so stale redirect policies never persist.
+public final class EndpointPolicySessionHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private let timeoutIntervalForRequest: TimeInterval?
+    private let timeoutIntervalForResource: TimeInterval?
+    private var policy: EndpointSecurityPolicy
+    private var session: URLSession
+
+    public init(
+        policy: EndpointSecurityPolicy = .publicOnly,
+        timeoutIntervalForRequest: TimeInterval? = nil,
+        timeoutIntervalForResource: TimeInterval? = nil
+    ) {
+        self.policy = policy
+        self.timeoutIntervalForRequest = timeoutIntervalForRequest
+        self.timeoutIntervalForResource = timeoutIntervalForResource
+        self.session = EndpointPolicySessionFactory.makeSession(
+            policy: policy,
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
+    }
+
+    deinit {
+        session.invalidateAndCancel()
+    }
+
+    public var currentPolicy: EndpointSecurityPolicy {
+        lock.lock()
+        defer { lock.unlock() }
+        return policy
+    }
+
+    public var currentSession: URLSession {
+        lock.lock()
+        defer { lock.unlock() }
+        return session
+    }
+
+    public var currentConfiguration: URLSessionConfiguration {
+        currentSession.configuration
+    }
+
+    /// Updates the active policy, invalidating the prior `URLSession` and
+    /// creating a fresh redirect-guarded session when the policy changes.
+    public func updatePolicy(_ newPolicy: EndpointSecurityPolicy) {
+        lock.lock()
+        guard newPolicy != policy else {
+            lock.unlock()
+            return
+        }
+        let previous = session
+        policy = newPolicy
+        session = EndpointPolicySessionFactory.makeSession(
+            policy: newPolicy,
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
+        lock.unlock()
+        previous.invalidateAndCancel()
+    }
+
+    /// Always invalidates the current `URLSession` and creates a fresh one
+    /// bound to `policy` (called on logout or grid switch).
+    public func resetAndInvalidate(policy newPolicy: EndpointSecurityPolicy = .publicOnly) {
+        lock.lock()
+        let previous = session
+        policy = newPolicy
+        session = EndpointPolicySessionFactory.makeSession(
+            policy: newPolicy,
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
+        lock.unlock()
+        previous.invalidateAndCancel()
+    }
+
+    /// Defense-in-depth GET request validating `url` against the active policy
+    /// before dispatching through the redirect-guarded ephemeral `URLSession`
+    /// with `HttpResponseCapPolicy.defaultMaxResponseBytes` enforced.
+    public func data(from url: URL) async throws -> (Data, URLResponse) {
+        try await boundedData(
+            from: url,
+            maxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes
+        )
+    }
+
+    /// Defense-in-depth request validating `request.url` against the active policy
+    /// before dispatching through the redirect-guarded ephemeral `URLSession`
+    /// with `HttpResponseCapPolicy.defaultMaxResponseBytes` enforced.
+    public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes
+        )
+    }
+
+    /// Defense-in-depth GET request validating `url` against the active policy
+    /// and enforcing `HttpResponseCapPolicy` via streaming `boundedData`.
+    func boundedData(
+        from url: URL,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (Data, URLResponse) {
+        let (activePolicy, activeSession) = snapshot()
+        try activePolicy.validateUrl(url.absoluteString)
+        return try await activeSession.boundedData(
+            from: url,
+            maxResponseBytes: maxResponseBytes
+        )
+    }
+
+    /// Defense-in-depth request validating `request.url` against the active policy
+    /// and enforcing `HttpResponseCapPolicy` via streaming `boundedData`.
+    func boundedData(
+        for request: URLRequest,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) async throws -> (Data, URLResponse) {
+        let (activePolicy, activeSession) = snapshot()
+        guard let url = request.url else {
+            throw EndpointBlockedError("Request is missing a URL")
+        }
+        try activePolicy.validateUrl(url.absoluteString)
+        return try await activeSession.boundedData(
+            for: request,
+            maxResponseBytes: maxResponseBytes
+        )
+    }
+
+    private func snapshot() -> (EndpointSecurityPolicy, URLSession) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (policy, session)
     }
 }
