@@ -174,6 +174,7 @@ struct LinkpointApp: App {
         #if os(visionOS)
             ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
                 VisionOsImmersiveWorldView(xrController: xrSessionController)
+                    .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                     .environment(bridge.lifecycleStore)
                     .environment(bridge.cameraDirectorStore)
             }
@@ -187,6 +188,7 @@ struct LinkpointApp: App {
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
         @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+        @Environment(\.locale) private var locale
 
         var body: some View {
             #if canImport(RealityKit)
@@ -214,8 +216,12 @@ struct LinkpointApp: App {
                 }
             #else
                 VStack(spacing: 12) {
-                    Text("Linkpoint Spatial World")
-                    Button("Return to Window") {
+                    Text(LocalizedStrings.resolve(
+                        L10nKey(rawValue: "shell_xr_spatial_world"),
+                        locale: locale))
+                    Button(LocalizedStrings.resolve(
+                        L10nKey(rawValue: "shell_xr_return_to_window"),
+                        locale: locale)) {
                         Task { await dismissImmersiveSpace() }
                     }
                 }

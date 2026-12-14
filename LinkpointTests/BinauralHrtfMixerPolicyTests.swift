@@ -188,11 +188,12 @@ final class BinauralHrtfMixerPolicyTests: XCTestCase {
             .identity, to: V(x: 1, y: 0, z: 0))
         XCTAssertEqual(identity.x, 1, accuracy: 1e-5)
         // Head turned +90 deg about up (z): a world-front source
-        // (+y) moves to the listener's left (-x) in ear space.
+        // (+y) moves to the listener's right (+x) in ear space
+        // (+x right, +y forward, +z up; inverse/conjugate rotation).
         let s = sqrt(Float(0.5))
         let turned = P.applyingInverseHeadRotation(
             P.Quaternion(x: 0, y: 0, z: s, w: s), to: V(x: 0, y: 1, z: 0))
-        XCTAssertEqual(turned.x, -1, accuracy: 1e-5)
+        XCTAssertEqual(turned.x, 1, accuracy: 1e-5)
         XCTAssertEqual(turned.y, 0, accuracy: 1e-5)
         XCTAssertNil(P.Quaternion(x: 0, y: 0, z: 0, w: 0).normalized())
         XCTAssertTrue(P.Quaternion.identity.isEffectivelyIdentity)

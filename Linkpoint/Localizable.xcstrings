@@ -30699,6 +30699,50 @@
         }
       }
     },
+    "shell_xr_return_to_window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to Window"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour à la fenêtre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウィンドウに戻る"
+          }
+        }
+      }
+    },
+    "shell_xr_spatial_world": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint Spatial World"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monde spatial Linkpoint"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint 空間ワールド"
+          }
+        }
+      }
+    },
     "social_chat_groups": {
       "localizations": {
         "en": {

@@ -449,6 +449,23 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let opens = line.filter { $0 == "{" }.count
             let closes = line.filter { $0 == "}" }.count
+            if trimmed.hasPrefix("extension LocalizedStrings."),
+               trimmed.contains("{") {
+                // `extension LocalizedStrings.Shell {` — the shell
+                // enums live in an extension, not nested in the
+                // LocalizedStrings enum body; seed the stack with
+                // the dotted path so Shell.* keys are recorded.
+                let after = trimmed.dropFirst("extension ".count)
+                let dotted = after.prefix {
+                    $0.isLetter || $0.isNumber || $0 == "_" || $0 == "."
+                }
+                depth += opens - closes
+                for part in dotted.split(separator: ".") {
+                    stack.append(String(part))
+                    enumDepths.append(depth)
+                }
+                continue
+            }
             if let enumRange = trimmed.range(of: "enum "),
                trimmed.contains("{"),
                trimmed.hasPrefix("enum ") || trimmed.hasPrefix("public enum ") {
