@@ -91,6 +91,10 @@ fragment {
         // pixels are the quad's pixels. The textures are fetched + bound by EnvironmentRenderer;
         // uUseSunTexture/uUseMoonTexture stay 0 until the first fetch lands, so no disc is ever
         // drawn from the white placeholder.
+        // Horizon gate (mirror cycle 558, Android PR #554): sun/moon disc
+        // contributions fade out at/below the horizon so a body just above
+        // it cannot bleed its disc below it. smoothstep(0.0, 0.04, dir.z).
+        float horizonMask = smoothstep(0.0, 0.04, dir.z);
         vec3 sunDir = normalize(materialParams.uSunDir);
         vec3 moonDir = normalize(materialParams.uMoonDir);
         // Sun: the texture as-is, cross-faded by blend_factor (sunDiscF.glsl:40-42) — no brightness
@@ -103,7 +107,7 @@ fragment {
             vec2 sunUV = discUV(dir, sunDir, sunHalf * sunHoriz, sunHalf * sunVert);
             float sunMask = step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
             vec4 sunTex = mix(texture(materialParams_uSunTexture, sunUV), texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);
-            color += sunTex.rgb * sunTex.a * sunMask;
+            color += sunTex.rgb * sunTex.a * sunMask * horizonMask;
         }
         // Moon: the texture × moon_brightness, alpha × the horizon fade (moonF.glsl:40-54) —
         // fade = clamp(moon_dir.z² × 4, 0, 1) while the moon is above the horizon, 1.0 below it
@@ -120,7 +124,7 @@ fragment {
             float fade = 1.0;
             if (moonDir.z > 0.0) fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);
             vec4 moonTex = texture(materialParams_uMoonTexture, moonUV);
-            color += moonTex.rgb * materialParams.uMoonBrightness * moonTex.a * fade * moonMask;
+            color += moonTex.rgb * materialParams.uMoonBrightness * moonTex.a * fade * moonMask * horizonMask;
         }
         // Rainbow + 22° halo: class1/deferred/skyF.glsl rainbow() :79-96 / halo22() :98-103,
         // call site :204-209. Both take optic_d = dot(view direction, lightnorm) — the trunk's
