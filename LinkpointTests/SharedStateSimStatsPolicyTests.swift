@@ -341,7 +341,11 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         let duplicate = Policy.validateCreateLocalAccount(
             firstName: "Alice", lastName: "Visitor",
             existingKeys: ["alice visitor"])
-        XCTAssertEqual(duplicate, .failure(.alreadyExists))
+        if case .failure(let rejection) = duplicate {
+            XCTAssertEqual(rejection, .alreadyExists)
+        } else {
+            XCTFail("expected alreadyExists failure")
+        }
         XCTAssertEqual(
             Policy.validateResetLocalPassword(
                 firstName: "Alice", lastName: "Visitor",

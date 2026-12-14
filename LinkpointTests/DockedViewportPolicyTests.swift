@@ -3,7 +3,11 @@
 // UNVERIFIED-ON-APPLE until Xcode/Appetize runs them.
 
 import XCTest
+#if canImport(LinkpointCore)
+@testable import LinkpointCore
+#else
 @testable import Linkpoint
+#endif
 
 final class DockedViewportPolicyTests: XCTestCase {
     private let plain = DockedViewportGeometry(windowHeight: 800)
