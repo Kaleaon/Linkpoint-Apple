@@ -61,10 +61,6 @@
       "owner_wave": "wave-2-social-chat",
       "dependency": "iOS UNTextInputNotificationAction inline direct-reply handler for IM and group chat (cycle 532)"
     },
-    "Linkpoint/ConfirmDestructiveUndoPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "dependency": "Global destructive-action undo toast coordinator"
-    },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "dependency": "linkpoint-base seed capability handover lifecycle hook"
