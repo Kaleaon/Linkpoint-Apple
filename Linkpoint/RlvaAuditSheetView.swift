@@ -1,16 +1,20 @@
-// RlvaAuditSheetView.swift — Read-only RLVa restriction audit sheet backed by
-// `RlvaRestrictionStore` and `WorldViewportActionCoordinator`.
+// RlvaAuditSheetView.swift — Dedicated RLVa restriction audit sheet backed by
+// `CommerceInventoryStore.rlvaRestrictions` and `WorldViewportActionCoordinator`,
+// presented from `WorldToolsMenu`.
 
 #if canImport(UIKit)
     import SwiftUI
 
-    /// Read-only sheet presenting active RLVa restrictions from `RlvaRestrictionStore`.
+    /// Displays the live RLVa enabled state, capability gates, and active
+    /// per-object restrictions from `CommerceInventoryStore.rlvaRestrictions`.
     struct RlvaAuditSheetView: View {
-        let store: RlvaRestrictionStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismiss) private var dismiss
 
         private var snapshot: RlvaAuditSnapshot {
-            WorldViewportActionCoordinator.rlvaAuditSnapshot(from: store)
+            WorldViewportActionCoordinator.rlvaAuditSnapshot(
+                from: commerceInventoryStore.rlvaRestrictions
+            )
         }
 
         var body: some View {
@@ -21,49 +25,50 @@
                             .accessibilityIdentifier("rlva_audit_status_row")
                         LabeledContent("Active Restrictions", value: "\(snapshot.totalRestrictionCount)")
                             .accessibilityIdentifier("rlva_audit_count_row")
-                        LabeledContent("Controlling Objects", value: "\(snapshot.objects.count)")
+                        LabeledContent("Issuing Objects", value: "\(snapshot.objectGroups.count)")
                             .accessibilityIdentifier("rlva_audit_object_count_row")
-                        if snapshot.activeVisionSphereCount > 0 {
-                            LabeledContent("Vision Spheres", value: "\(snapshot.activeVisionSphereCount)")
+                        if snapshot.visionSphereActive {
+                            LabeledContent("Vision Sphere", value: "Active")
                                 .accessibilityIdentifier("rlva_audit_sphere_count_row")
                         }
                     } header: {
-                        Text("Summary")
-                            .linkpointHeading(.h2)
+                        Text("Overview")
+                            .accessibilityAddTraits(.isHeader)
                     }
 
-                    if snapshot.objects.isEmpty {
-                        Section {
-                            Text(
-                                snapshot.enabled
-                                    ? "No active RLVa restrictions are currently applied."
-                                    : "RLVa is disabled. All viewer actions are unrestricted."
-                            )
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("rlva_audit_empty_state")
-                        } header: {
-                            Text("Restrictions")
-                                .linkpointHeading(.h2)
+                    Section {
+                        ForEach(snapshot.gates) { gate in
+                            LabeledContent(gate.label, value: gate.allowed ? "Allowed" : "Restricted")
                         }
-                    } else {
-                        ForEach(snapshot.objects) { entry in
-                            Section {
-                                if entry.visionSphereActive {
-                                    Text("Vision sphere active")
-                                        .linkpointFont(.footnote)
+                    } header: {
+                        Text("Capability Gates")
+                            .accessibilityAddTraits(.isHeader)
+                    }
+
+                    Section {
+                        if snapshot.objectGroups.isEmpty {
+                            Text("No active RLVa restrictions.")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("rlva_audit_empty_state")
+                        } else {
+                            ForEach(snapshot.objectGroups) { group in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(group.id.uuidString)
+                                        .linkpointMonospacedFont(.caption)
                                         .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    ForEach(group.restrictions, id: \.self) { rule in
+                                        Text("@\(rule)")
+                                            .linkpointMonospacedFont(.body)
+                                    }
                                 }
-                                ForEach(entry.restrictions, id: \.self) { restriction in
-                                    Text(restriction)
-                                        .linkpointMonospacedFont(.footnote)
-                                }
-                            } header: {
-                                Text(entry.objectId.uuidString)
-                                    .linkpointMonospacedFont(.caption)
-                                    .accessibilityAddTraits(.isHeader)
+                                .padding(.vertical, 2)
                             }
                         }
+                    } header: {
+                        Text("Active Restrictions by Object")
+                            .accessibilityAddTraits(.isHeader)
                     }
                 }
                 .linkpointFormSurface()
@@ -73,7 +78,7 @@
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { dismiss() }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 48)
                             .accessibilityLabel("Close RLVa audit")
                             .accessibilityIdentifier("rlva_audit_close_button")
                     }

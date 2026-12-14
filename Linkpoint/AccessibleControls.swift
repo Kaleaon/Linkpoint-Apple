@@ -946,6 +946,196 @@ extension AccessibleControlsDefaults {
             )
         }
     }
+
+    /// Default per-tap pan increment (in points) for zoomed texture previews.
+    static let defaultTexturePanStep: CGFloat = 60
+
+    /// Pans a `WorldMapViewport` by `regions` in the given cardinal direction
+    /// (WCAG 2.2 SC 2.5.7 / G219 single-pointer alternative to map dragging).
+    static func worldMapPanViewport(
+        _ viewport: WorldMapViewport,
+        direction: AccessiblePanDirection,
+        regions: Float = 1
+    ) -> WorldMapViewport {
+        let delta = direction.gridDelta
+        return viewport.panByRegions(
+            dx: delta.dx * regions,
+            dy: delta.dy * regions
+        )
+    }
+
+    /// Computes the next clamped pan offset for a zoomed texture preview
+    /// (WCAG 2.2 SC 2.5.7 / G219 single-pointer alternative to drag panning).
+    static func texturePanOffset(
+        zoom: CGFloat,
+        currentPan: CGSize,
+        direction: AccessiblePanDirection,
+        step: CGFloat = defaultTexturePanStep
+    ) -> CGSize {
+        TexturePixelConversion.clampedPan(
+            zoom: zoom,
+            pan: currentPan,
+            change: direction.textureOffsetDelta(step: step)
+        )
+    }
+
+    /// Descriptive VoiceOver label for a decoded inventory texture preview
+    /// image (WCAG 2.2 SC 1.1.1 / G94).
+    static func texturePreviewAccessibilityLabel(
+        name: String,
+        width: Int,
+        height: Int,
+        hasAlpha: Bool,
+        zoom: CGFloat
+    ) -> String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmedName.isEmpty ? "Texture" : trimmedName
+        let details = TexturePixelConversion.infoLine(
+            width: width,
+            height: height,
+            hasAlpha: hasAlpha
+        )
+        let zoomText = formatMultiplier(Float(zoom))
+        return "\(title) texture preview, \(details), zoom \(zoomText)"
+    }
+}
+
+// MARK: - Shared directional pan & hold-or-toggle state models (pure Swift)
+
+/// Cardinal pan direction for `AccessibleDirectionalPanBar` (WCAG 2.2 SC 2.5.7 / G219).
+enum AccessiblePanDirection: String, CaseIterable, Equatable, Identifiable {
+    case north
+    case south
+    case east
+    case west
+
+    var id: String { rawValue }
+
+    var defaultTitle: String {
+        switch self {
+        case .north: return "North"
+        case .south: return "South"
+        case .east: return "East"
+        case .west: return "West"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .north: return "arrow.up"
+        case .south: return "arrow.down"
+        case .east: return "arrow.right"
+        case .west: return "arrow.left"
+        }
+    }
+
+    var defaultAccessibilityLabel: String {
+        "Pan \(defaultTitle)"
+    }
+
+    /// Discrete region grid delta (grid X east, grid Y north).
+    var gridDelta: (dx: Float, dy: Float) {
+        switch self {
+        case .north: return (0, 1)
+        case .south: return (0, -1)
+        case .east: return (1, 0)
+        case .west: return (-1, 0)
+        }
+    }
+
+    /// Viewport-panning offset delta for 2D SwiftUI `.offset(...)` previews:
+    /// panning North shifts the image downward to reveal upper content.
+    func textureOffsetDelta(step: CGFloat = AccessibleControlsDefaults.defaultTexturePanStep) -> CGSize {
+        switch self {
+        case .north: return CGSize(width: 0, height: step)
+        case .south: return CGSize(width: 0, height: -step)
+        case .east: return CGSize(width: -step, height: 0)
+        case .west: return CGSize(width: step, height: 0)
+        }
+    }
+}
+
+/// Pure-Swift state machine for controls that support BOTH touch press-and-hold
+/// and single-tap / VoiceOver double-tap toggling (e.g. Push-to-Talk in
+/// `VoiceModerationView`, WCAG 2.2 SC 2.5.7 & SC 4.1.2).
+///
+/// - Touch press-and-hold (`>= holdThresholdMs`): activates on press-down and
+///   deactivates on lift.
+/// - Quick single tap (`< holdThresholdMs`): latches active on first tap and
+///   deactivates on the next tap.
+/// - Assistive activation (`toggle()`): toggles active on/off cleanly without
+///   requiring a drag or sustained hold.
+struct AccessibleHoldOrToggleAction: Equatable {
+    static let holdThresholdMs: Int64 = 220
+
+    private(set) var isActive: Bool = false
+    private(set) var isLatchedByToggle: Bool = false
+    private(set) var isHolding: Bool = false
+    private var pressStartMs: Int64?
+
+    init(isActive: Bool = false) {
+        self.isActive = isActive
+        self.isLatchedByToggle = isActive
+    }
+
+    /// Records the start of a touch press. Activates immediately when idle so
+    /// press-and-hold push-to-talk has zero latency.
+    @discardableResult
+    mutating func pressBegan(nowMs: Int64) -> Bool {
+        guard !isHolding else { return isActive }
+        isHolding = true
+        pressStartMs = nowMs
+        if !isLatchedByToggle {
+            isActive = true
+        }
+        return isActive
+    }
+
+    /// Records the end of a touch press. Releases after a sustained hold or a
+    /// second tap on a latched toggle; latches active on a quick tap from idle.
+    @discardableResult
+    mutating func pressEnded(nowMs: Int64) -> Bool {
+        guard isHolding else { return isActive }
+        isHolding = false
+        let elapsedMs = max(0, nowMs - (pressStartMs ?? nowMs))
+        pressStartMs = nil
+
+        if isLatchedByToggle {
+            isLatchedByToggle = false
+            isActive = false
+        } else if elapsedMs < Self.holdThresholdMs {
+            isLatchedByToggle = true
+            isActive = true
+        } else {
+            isLatchedByToggle = false
+            isActive = false
+        }
+        return isActive
+    }
+
+    /// Toggles active state directly (VoiceOver double-tap, Switch Control,
+    /// or Voice Control activation).
+    @discardableResult
+    mutating func toggle() -> Bool {
+        isHolding = false
+        pressStartMs = nil
+        let next = !isActive
+        isActive = next
+        isLatchedByToggle = next
+        return isActive
+    }
+
+    /// Reconciles external state changes (e.g. moderator mute or voice leave).
+    mutating func syncExternal(isActive externalActive: Bool) {
+        self.isActive = externalActive
+        if !externalActive {
+            isLatchedByToggle = false
+            isHolding = false
+            pressStartMs = nil
+        } else if !isHolding {
+            isLatchedByToggle = true
+        }
+    }
 }
 
 #if canImport(SwiftUI) && canImport(UIKit)
@@ -1422,6 +1612,16 @@ extension AccessibleControlsDefaults {
                     AnyView(view.accessibilityAction(named: action.name, action.handler))
                 }
             }
+        }
+    }
+
+    extension View {
+        /// Attaches normalized VoiceOver custom rotor actions (`AccessibleRowAction`)
+        /// without requiring a full `AccessibleActionRow` wrapper.
+        func accessibleRowActions(_ actions: [AccessibleRowAction]) -> some View {
+            modifier(AccessibleRowCustomActionsModifier(
+                actions: AccessibleControlsDefaults.normalizedRowActions(actions)
+            ))
         }
     }
 
@@ -2641,7 +2841,7 @@ extension AccessibleControlsDefaults {
                 let generation = copyState.markCopied()
                 LinkpointAccessibilityAnnouncer.announcePolite(announcementText)
                 resetTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: resetDelayNanoseconds)
+                    try? await Task.sleep(for: .nanoseconds(resetDelayNanoseconds))
                     guard !Task.isCancelled else { return }
                     _ = copyState.resetIfCurrent(generation: generation)
                 }
@@ -2714,6 +2914,36 @@ extension AccessibleControlsDefaults {
 
     // MARK: - Live-region announcements (non-UIKit fallback)
 
+    /// Non-UIKit twin of `LinkpointAccessibilityAnnouncer` so shared SwiftUI
+    /// controls (`AccessibleDirectionalPanBar`, `accessibleHoldOrToggleAction`)
+    /// compile and post announcements cleanly under macOS SwiftPM builds.
+    enum LinkpointAccessibilityAnnouncer {
+        static func announce(
+            _ text: String,
+            priority: LinkpointAnnouncementPriority
+        ) {
+            guard let payload = AccessibleControlsDefaults.announcementPayload(
+                text, priority: priority
+            ) else { return }
+            switch payload.priority {
+            case .polite:
+                AccessibilityNotification.Announcement(payload.text).post()
+            case .assertive:
+                var attributed = AttributedString(payload.text)
+                attributed.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(attributed).post()
+            }
+        }
+
+        static func announcePolite(_ text: String) {
+            announce(text, priority: .polite)
+        }
+
+        static func announceAssertive(_ text: String) {
+            announce(text, priority: .assertive)
+        }
+    }
+
 //
     // The UIKit section above defines linkpointPoliteStatus /
     // linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
@@ -2781,6 +3011,167 @@ extension AccessibleControlsDefaults {
             self
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHeading(level)
+        }
+    }
+#endif
+
+#if canImport(SwiftUI)
+
+    // MARK: - Shared directional pan bar & hold-or-toggle modifier (WCAG 2.2 SC 2.5.7 / G219)
+
+    /// Shared inline directional pan bar providing >= 44 pt North, South, East,
+    /// West, and optional Reset/Center buttons with polite VoiceOver announcements
+    /// (WCAG 2.2 SC 2.5.7, Technique G219). Scrolls horizontally so labels never
+    /// clip at 200% Dynamic Type.
+    struct AccessibleDirectionalPanBar: View {
+        let accessibilityIdPrefix: String
+        var resetTitle: String?
+        var resetSystemImage: String = "scope"
+        var resetAccessibilityLabel: String?
+        let onPan: (AccessiblePanDirection) -> String?
+        var onReset: (() -> String?)?
+
+        var body: some View {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(AccessiblePanDirection.allCases) { direction in
+                        Button {
+                            let announcement = onPan(direction) ?? "Panned \(direction.defaultTitle.lowercased())"
+                            LinkpointAccessibilityAnnouncer.announcePolite(announcement)
+                        } label: {
+                            Label(direction.defaultTitle, systemImage: direction.systemImage)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(
+                                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                                )
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(direction.defaultAccessibilityLabel)
+                        .accessibilityIdentifier("\(accessibilityIdPrefix)_\(direction.rawValue)")
+                    }
+
+                    if let onReset {
+                        let title = resetTitle ?? "Reset"
+                        Button {
+                            let announcement = onReset() ?? "View centered"
+                            LinkpointAccessibilityAnnouncer.announcePolite(announcement)
+                        } label: {
+                            Label(title, systemImage: resetSystemImage)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(
+                                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                                )
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(resetAccessibilityLabel ?? title)
+                        .accessibilityIdentifier("\(accessibilityIdPrefix)_reset")
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("\(accessibilityIdPrefix)_bar")
+        }
+    }
+
+    private struct AccessibleHoldOrToggleActionModifier: ViewModifier {
+        let isActive: Bool
+        let label: String
+        let activeValue: String
+        let inactiveValue: String
+        let hint: String
+        let activeAnnouncement: String?
+        let inactiveAnnouncement: String?
+        let onActiveChanged: (Bool) -> Void
+
+        @State private var state = AccessibleHoldOrToggleAction()
+
+        private func nowMs() -> Int64 {
+            Int64(Date().timeIntervalSince1970 * 1000)
+        }
+
+        private func announceIfConfigured(active: Bool) {
+            if active, let activeAnnouncement {
+                LinkpointAccessibilityAnnouncer.announcePolite(activeAnnouncement)
+            } else if !active, let inactiveAnnouncement {
+                LinkpointAccessibilityAnnouncer.announcePolite(inactiveAnnouncement)
+            }
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in
+                            let wasActive = state.isActive
+                            let next = state.pressBegan(nowMs: nowMs())
+                            if next != wasActive || next != isActive {
+                                onActiveChanged(next)
+                            }
+                        }
+                        .onEnded { _ in
+                            let wasActive = state.isActive
+                            let wasLatched = state.isLatchedByToggle
+                            let next = state.pressEnded(nowMs: nowMs())
+                            if next != wasActive || next != isActive {
+                                onActiveChanged(next)
+                                announceIfConfigured(active: next)
+                            } else if !wasLatched && state.isLatchedByToggle {
+                                announceIfConfigured(active: true)
+                            }
+                        }
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(label)
+                .accessibilityValue(isActive ? activeValue : inactiveValue)
+                .accessibilityHint(hint)
+                .accessibilityAction {
+                    let next = state.toggle()
+                    onActiveChanged(next)
+                    announceIfConfigured(active: next)
+                }
+                .onAppear {
+                    state.syncExternal(isActive: isActive)
+                }
+                .onChange(of: isActive) { _, newValue in
+                    state.syncExternal(isActive: newValue)
+                }
+                .onDisappear {
+                    if state.isHolding {
+                        state.syncExternal(isActive: false)
+                        onActiveChanged(false)
+                    }
+                }
+        }
+    }
+
+    extension View {
+        /// Applies press-and-hold touch interaction alongside single-tap latch
+        /// and VoiceOver double-tap toggling (WCAG 2.2 SC 2.5.7 & SC 4.1.2).
+        func accessibleHoldOrToggleAction(
+            isActive: Bool,
+            label: String,
+            activeValue: String = "Active",
+            inactiveValue: String = "Inactive",
+            hint: String = "Double-tap or tap to toggle, or touch and hold.",
+            activeAnnouncement: String? = nil,
+            inactiveAnnouncement: String? = nil,
+            onActiveChanged: @escaping (Bool) -> Void
+        ) -> some View {
+            modifier(AccessibleHoldOrToggleActionModifier(
+                isActive: isActive,
+                label: label,
+                activeValue: activeValue,
+                inactiveValue: inactiveValue,
+                hint: hint,
+                activeAnnouncement: activeAnnouncement,
+                inactiveAnnouncement: inactiveAnnouncement,
+                onActiveChanged: onActiveChanged
+            ))
         }
     }
 #endif

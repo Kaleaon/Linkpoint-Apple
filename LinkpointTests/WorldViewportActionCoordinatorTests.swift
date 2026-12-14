@@ -330,8 +330,19 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
         let snapshot = WorldViewportActionCoordinator.rlvaAuditSnapshot(from: store)
         XCTAssertTrue(snapshot.enabled)
         XCTAssertEqual(snapshot.totalRestrictionCount, 2)
-        XCTAssertEqual(snapshot.objects.count, 1)
-        XCTAssertEqual(snapshot.objects.first?.objectId, collarId)
-        XCTAssertEqual(snapshot.objects.first?.restrictions, ["setenv", "tplm"])
+        XCTAssertEqual(snapshot.objectGroups.count, 1)
+        XCTAssertEqual(snapshot.objectGroups.first?.id, collarId)
+        XCTAssertEqual(snapshot.objectGroups.first?.restrictions, ["setenv", "tplm"])
+        XCTAssertFalse(snapshot.gates.isEmpty)
+    }
+
+    func testResolveToolsMenuActionHandlesPoser() {
+        let poser = WorldViewportActionCoordinator.resolveToolsMenuAction(
+            item: .poser,
+            selectedPick: nil,
+            canOpenEepEditor: true
+        )
+        XCTAssertEqual(poser.tool, .poser)
+        XCTAssertEqual(poser.action, .presentPoserSheet)
     }
 }

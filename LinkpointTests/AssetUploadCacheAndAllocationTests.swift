@@ -415,4 +415,182 @@ final class AssetUploadCacheAndAllocationTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Mesh Pipeline Gating & Folder Routing Tests
+
+    func testMeshPipelineCardVisibilityForPendingColladaAndOtherStages() {
+        XCTAssertFalse(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: .noFile))
+        XCTAssertTrue(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: .colladaLoadedPendingConversion))
+        XCTAssertTrue(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: .convertingColladaToGltf))
+        XCTAssertTrue(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: .gltfReady))
+        XCTAssertTrue(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: .directGltfReady))
+        XCTAssertTrue(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: .conversionFailed))
+
+        for nonMeshKind in UploadAssetKind.allCases where nonMeshKind != .mesh {
+            XCTAssertFalse(
+                AssetUploadLogic.shouldShowMeshPipelineCard(kind: nonMeshKind, meshStage: .colladaLoadedPendingConversion)
+            )
+            XCTAssertFalse(
+                AssetUploadLogic.shouldShowMeshPipelineCard(kind: nonMeshKind, meshStage: .gltfReady)
+            )
+        }
+    }
+
+    func testColladaConversionButtonGatingTransitions() {
+        XCTAssertFalse(AssetUploadLogic.canTriggerColladaConversion(stage: .noFile))
+        XCTAssertTrue(AssetUploadLogic.canTriggerColladaConversion(stage: .colladaLoadedPendingConversion))
+        XCTAssertFalse(AssetUploadLogic.canTriggerColladaConversion(stage: .convertingColladaToGltf))
+        XCTAssertTrue(AssetUploadLogic.canTriggerColladaConversion(stage: .gltfReady))
+        XCTAssertFalse(AssetUploadLogic.canTriggerColladaConversion(stage: .directGltfReady))
+        XCTAssertTrue(AssetUploadLogic.canTriggerColladaConversion(stage: .conversionFailed))
+    }
+
+    func testInitialLoadStateResetsStaleInspectionOnFileSwitch() throws {
+        let dae = makeMinimalCrateDae()
+        let converted = try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes: dae, fileName: "crate.dae"
+        )
+        XCTAssertTrue(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind: .mesh,
+                meshStage: .gltfReady,
+                inspection: .mesh(converted),
+                rawBytes: dae,
+                parseError: nil
+            )
+        )
+
+        // Switching to a new Collada file clears stale inspection and enters pending conversion.
+        let colladaState = AssetUploadLogic.initialLoadState(for: .mesh, fileName: "next.dae", bytes: dae)
+        XCTAssertNil(colladaState.inspection)
+        XCTAssertEqual(colladaState.meshStage, .colladaLoadedPendingConversion)
+        XCTAssertTrue(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: colladaState.meshStage))
+        XCTAssertTrue(AssetUploadLogic.canTriggerColladaConversion(stage: colladaState.meshStage))
+        XCTAssertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind: .mesh,
+                meshStage: colladaState.meshStage,
+                inspection: colladaState.inspection,
+                rawBytes: dae,
+                parseError: nil
+            )
+        )
+
+        // Switching to a direct .glb clears stale inspection and resets stage to .noFile until async prep finishes.
+        let glb = try XCTUnwrap(converted.glbBytes)
+        let glbState = AssetUploadLogic.initialLoadState(for: .mesh, fileName: "crate.glb", bytes: glb)
+        XCTAssertNil(glbState.inspection)
+        XCTAssertEqual(glbState.meshStage, .noFile)
+        XCTAssertFalse(AssetUploadLogic.shouldShowMeshPipelineCard(kind: .mesh, meshStage: glbState.meshStage))
+
+        // Switching to a non-mesh file also clears stale inspection and resets stage to .noFile.
+        let textBytes = Data("hello world".utf8)
+        let textState = AssetUploadLogic.initialLoadState(for: .text, fileName: "note.txt", bytes: textBytes)
+        XCTAssertNil(textState.inspection)
+        XCTAssertEqual(textState.meshStage, .noFile)
+    }
+
+    func testDestinationFolderResolutionAndDescription() {
+        let initialId = UUID()
+        let currentId = UUID()
+        let rootId = UUID()
+
+        // Precedence when useCurrentFolder is enabled: initial > current > root > nil.
+        XCTAssertEqual(
+            AssetUploadLogic.resolveUploadFolderId(
+                useCurrentFolder: true,
+                initialFolderId: initialId,
+                currentInventoryFolderId: currentId,
+                rootFolderId: rootId
+            ),
+            initialId
+        )
+        XCTAssertEqual(
+            AssetUploadLogic.resolveUploadFolderId(
+                useCurrentFolder: true,
+                initialFolderId: nil,
+                currentInventoryFolderId: currentId,
+                rootFolderId: rootId
+            ),
+            currentId
+        )
+        XCTAssertEqual(
+            AssetUploadLogic.resolveUploadFolderId(
+                useCurrentFolder: true,
+                initialFolderId: nil,
+                currentInventoryFolderId: nil,
+                rootFolderId: rootId
+            ),
+            rootId
+        )
+        XCTAssertNil(
+            AssetUploadLogic.resolveUploadFolderId(
+                useCurrentFolder: true,
+                initialFolderId: nil,
+                currentInventoryFolderId: nil,
+                rootFolderId: nil
+            )
+        )
+
+        // When useCurrentFolder is disabled, always return nil so the store uses the default type folder.
+        XCTAssertNil(
+            AssetUploadLogic.resolveUploadFolderId(
+                useCurrentFolder: false,
+                initialFolderId: initialId,
+                currentInventoryFolderId: currentId,
+                rootFolderId: rootId
+            )
+        )
+
+        // Description formatting covers default mode, named current folder, UUID fallback, and unloaded fallback.
+        XCTAssertEqual(
+            AssetUploadLogic.uploadFolderDescription(
+                useCurrentFolder: false,
+                resolvedFolderId: currentId,
+                resolvedFolderName: "My Meshes",
+                kind: .mesh
+            ),
+            "Default: Objects / Meshes (type 49)"
+        )
+        XCTAssertEqual(
+            AssetUploadLogic.uploadFolderDescription(
+                useCurrentFolder: true,
+                resolvedFolderId: currentId,
+                resolvedFolderName: "My Meshes",
+                kind: .mesh
+            ),
+            "Current: My Meshes"
+        )
+        XCTAssertEqual(
+            AssetUploadLogic.uploadFolderDescription(
+                useCurrentFolder: true,
+                resolvedFolderId: currentId,
+                resolvedFolderName: nil,
+                kind: .mesh
+            ),
+            "Current folder (\(currentId.uuidString))"
+        )
+        XCTAssertEqual(
+            AssetUploadLogic.uploadFolderDescription(
+                useCurrentFolder: true,
+                resolvedFolderId: nil,
+                resolvedFolderName: nil,
+                kind: .image
+            ),
+            "No inventory folder loaded — using default: Textures (type 0)"
+        )
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreClearsCurrentFolderIdOnLogout() {
+        let store = CommerceInventoryStore()
+        let folderId = UUID()
+        XCTAssertNil(store.currentInventoryFolderId)
+
+        store.currentInventoryFolderId = folderId
+        XCTAssertEqual(store.currentInventoryFolderId, folderId)
+
+        store.resetForLogout()
+        XCTAssertNil(store.currentInventoryFolderId)
+    }
 }

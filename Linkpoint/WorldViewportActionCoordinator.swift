@@ -15,6 +15,7 @@ enum WorldViewportToolAction: Equatable {
     case presentRlvaAuditSheet
     case presentDiagnosticsSheet
     case presentBuildStudio(localId: Int64, label: String, initialFaceIndex: Int)
+    case presentPoserSheet
     case suspended(WorldToolSuspension)
     case unavailable
 }
@@ -36,24 +37,6 @@ struct WorldViewportCameraTransitionResult: Equatable {
     let clearedSitOverride: Bool
     let hudLabel: String
     let announcement: String?
-}
-
-/// Read-only per-object entry projected from `RlvaRestrictionStore` for
-/// `RlvaAuditSheetView`.
-struct RlvaAuditObjectEntry: Equatable, Identifiable {
-    let objectId: UUID
-    let restrictions: [String]
-    let visionSphereActive: Bool
-
-    var id: UUID { objectId }
-}
-
-/// Read-only audit snapshot projected from `RlvaRestrictionStore`.
-struct RlvaAuditSnapshot: Equatable {
-    let enabled: Bool
-    let totalRestrictionCount: Int
-    let activeVisionSphereCount: Int
-    let objects: [RlvaAuditObjectEntry]
 }
 
 /// Pure-Swift viewport action coordinator in `LinkpointCore`.
@@ -78,6 +61,8 @@ enum WorldViewportActionCoordinator {
             return .rlvaAudit
         case .buildStudio:
             return .buildStudio
+        case .poser:
+            return .poser
         case .gestures, .search, .camera, .quickTouch, .inspect3D:
             return .none
         }
@@ -133,6 +118,8 @@ enum WorldViewportActionCoordinator {
                     initialFaceIndex: -1
                 )
             }
+        case .poser:
+            action = .presentPoserSheet
         }
 
         return WorldViewportToolResolution(
@@ -264,25 +251,6 @@ enum WorldViewportActionCoordinator {
 
     /// Builds a deterministic, sorted read-only audit snapshot from `RlvaRestrictionStore`.
     static func rlvaAuditSnapshot(from store: RlvaRestrictionStore) -> RlvaAuditSnapshot {
-        let allIds = Set(store.byObject.keys).union(store.sphereByObject.keys)
-        let sortedIds = allIds.sorted { $0.uuidString < $1.uuidString }
-        let entries: [RlvaAuditObjectEntry] = sortedIds.compactMap { id in
-            let restrictions = (store.byObject[id] ?? []).sorted()
-            let sphereActive = store.sphereByObject[id]?.active ?? false
-            guard !restrictions.isEmpty || sphereActive else { return nil }
-            return RlvaAuditObjectEntry(
-                objectId: id,
-                restrictions: restrictions,
-                visionSphereActive: sphereActive
-            )
-        }
-        let totalRestrictions = entries.reduce(0) { $0 + $1.restrictions.count }
-        let activeSpheres = entries.reduce(0) { $0 + ($1.visionSphereActive ? 1 : 0) }
-        return RlvaAuditSnapshot(
-            enabled: store.enabled,
-            totalRestrictionCount: totalRestrictions,
-            activeVisionSphereCount: activeSpheres,
-            objects: entries
-        )
+        RlvaAuditPolicy.snapshot(from: store)
     }
 }
