@@ -341,6 +341,10 @@
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
     },
+    "Linkpoint/TextureUploadBudgetPolicy.swift": {
+      "owner_wave": "wave-3-rendering",
+      "dependency": "Filament Metal per-frame texture upload budget gating (previously only referenced by deleted legacy MetalWorldRenderer)"
+    },
     "Linkpoint/ThemedTextFieldErrorPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "dependency": "ThemedTextField inline errorMessage semantics adoption"

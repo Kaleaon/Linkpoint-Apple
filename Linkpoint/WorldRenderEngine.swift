@@ -387,8 +387,8 @@ struct WorldSkyConfig: Equatable {
 // MARK: - WorldRenderEngine protocol (Requirement 1)
 
 /// Backend-agnostic 3D world rendering contract (trunk `WorldRenderEngine.kt`).
-/// Both the native MetalKit `.metalReduced` engine and a future Filament Metal
-/// engine conform to this protocol so app-shell views (`WorldViewportHostView`,
+/// Both the native MetalKit `.metalReduced` engine and the Filament Metal
+/// engine conform to this protocol so app-shell views (`WorldViewportView`,
 /// `LinkpointApp`, `AppContentDispatcher`) remain backend-agnostic.
 protocol WorldRenderEngine: AnyObject {
     var backend: RenderBackend { get }
@@ -1363,7 +1363,7 @@ enum WorldSceneRayPicker {
 // MARK: - Pure-Swift Headless / Base Engine Logic
 
 /// Pure-Swift implementation of the shared `WorldRenderEngine` state machine.
-/// Used directly in SwiftPM unit tests and composed by `MetalWorldRenderEngine`
+/// Used directly in SwiftPM unit tests and composed by concrete render engines
 /// so camera coupling, movement integration, HUD layout, and picking stay
 /// identical across backends.
 class BaseWorldRenderEngine: WorldRenderEngine {
@@ -1669,9 +1669,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
 /// Resolves the effective backend + `RenderBackendStatus` when constructing a
 /// 3D world render engine. On Metal 3 devices, `.metal` selects the native
-/// Filament Metal backend (`FilamentWorldRenderEngine`) with
+/// Filament Metal backend (`FilamentMetalRenderEngine`) with
 /// `fallbackOccurred == false`; on pre-Metal-3 devices or when Filament is
-/// unavailable, it falls back cleanly to `.metalReduced` (`MetalWorldRenderEngine`).
+/// unavailable, it falls back cleanly to `.metalReduced`.
 enum WorldRenderBackendResolver {
     static func resolve(
         requested: RenderBackend,

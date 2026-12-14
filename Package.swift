@@ -40,12 +40,8 @@
 // with #if canImport(UIKit) instead of excluded: ClientAoSessionAdapter,
 // PresenceViews, QuickPrefsViews, WorldDrawerMounts, WorldMovementPad.
 //
-// NOTE (Build Studio & Inventory Asset Picker): BuildStudioTextureLogic.swift
-// stays INCLUDED in LinkpointCore for `swift test`, while BuildStudioSheetView.swift
-// and InventoryAssetPickerSheetView.swift are excluded because they use
-// `#if canImport(UIKit)`-gated accessibility modifiers from AccessibleControls.swift
-// (`.linkpointPoliteStatus`, `.linkpointHeading`). Both SwiftUI view files remain
-// registered in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` for the iOS app target.
+// NOTE (Build Studio): BuildStudioTextureLogic.swift stays INCLUDED in
+// LinkpointCore for `swift test`.
 
 import PackageDescription
 
@@ -84,7 +80,6 @@ let package = Package(
                 "AssetUploadViews.swift",
                 "AvAudioSessionCoordinator.swift",
                 "BackgroundSessionSettingsView.swift",
-                "BuildStudioSheetView.swift",
                 "CalendarEventComposerView.swift",
                 "ChatComposer.swift",
                 "ChatScreenView.swift",
@@ -110,7 +105,6 @@ let package = Package(
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
-                "InventoryAssetPickerSheetView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",
                 "LanguagePreference.swift",
@@ -125,7 +119,6 @@ let package = Package(
                 "MacroPreferences.swift",
                 "MapRadarLogoAccessibility.swift",
                 "MessagesView.swift",
-                "MetalWorldRenderer.swift",
                 "MinimapView.swift",
                 "NotificationCenterViews.swift",
                 "NotificationPresentationViews.swift",
@@ -139,7 +132,6 @@ let package = Package(
                 "ScriptDialog.swift",
                 "ScriptDialogView.swift",
                 "SessionBridge.swift",
-                "SnapshotPreviewSheetView.swift",
                 "SoundSettingsView.swift",
                 "SpotShadowView.swift",
                 "TeleportProgressView.swift",
@@ -156,7 +148,6 @@ let package = Package(
                 "WorldInputSettings.swift",
                 "WorldKeyCommandAdapter.swift",
                 "WorldMapView.swift",
-                "WorldViewportHostView.swift",
                 "WorldViewportView.swift",
                 "Materials",
             ]

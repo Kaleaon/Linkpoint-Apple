@@ -3488,7 +3488,7 @@ final class SessionBridge {
 
     /// Builds a pure-Swift `WorldLiveSceneSnapshot` from the live `ViewerSession`
     /// (`session.scene.snapshot()`, `session.animesh.snapshot()`, `session.appearances`,
-    /// `WaterPrimRenderer`, and `terrainHeights`) for `MetalWorldRenderEngine`.
+    /// `WaterPrimRenderer`, and `terrainHeights`) for `WorldRenderEngine`.
     private func buildLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
         guard let session, case .connected(let connected) = lifecycleStore.state else {
             return nil
