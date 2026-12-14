@@ -1,75 +1,301 @@
+import Foundation
 import SwiftUI
 import XCTest
 
-#if canImport(Linkpoint)
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
     @testable import Linkpoint
-
-    final class AccessibilityMotionTests: XCTestCase {
-        // MARK: - AccessibilityMotion.shouldReduceMotion(inApp:system:)
-
-        func testShouldReduceMotionAllCombinations() {
-            XCTAssertFalse(AccessibilityMotion.shouldReduceMotion(inApp: false, system: false))
-            XCTAssertTrue(AccessibilityMotion.shouldReduceMotion(inApp: true, system: false))
-            XCTAssertTrue(AccessibilityMotion.shouldReduceMotion(inApp: false, system: true))
-            XCTAssertTrue(AccessibilityMotion.shouldReduceMotion(inApp: true, system: true))
-        }
-
-        // MARK: - EnvironmentValues.linkpointReduceMotion
-
-        func testEnvironmentKeyDefaultsFalseAndRoundTrips() {
-            var env = EnvironmentValues()
-            XCTAssertFalse(env.linkpointReduceMotion)
-
-            env.linkpointReduceMotion = true
-            XCTAssertTrue(env.linkpointReduceMotion)
-
-            env.linkpointReduceMotion = false
-            XCTAssertFalse(env.linkpointReduceMotion)
-        }
-
-        // MARK: - AccessibilitySettingsValue reduce_motion serialization & parsing
-
-        func testSerializeAndParseRoundTripReduceMotionTrue() {
-            let original = AccessibilitySettingsValue(
-                textScale: .large,
-                colourblind: .deutan,
-                highContrast: false,
-                reduceMotion: true,
-                captionsMode: .unavailable
-            )
-            let serialized = original.serialize()
-            XCTAssertTrue(serialized.contains("reduce_motion=true\n"))
-
-            let parsed = AccessibilitySettingsValue.parse(serialized)
-            XCTAssertEqual(parsed, original)
-            XCTAssertTrue(parsed.reduceMotion)
-        }
-
-        func testSerializeAndParseRoundTripReduceMotionFalse() {
-            let original = AccessibilitySettingsValue(
-                textScale: .system,
-                colourblind: .off,
-                highContrast: false,
-                reduceMotion: false,
-                captionsMode: .unavailable
-            )
-            let serialized = original.serialize()
-            XCTAssertTrue(serialized.contains("reduce_motion=false\n"))
-
-            let parsed = AccessibilitySettingsValue.parse(serialized)
-            XCTAssertEqual(parsed, original)
-            XCTAssertFalse(parsed.reduceMotion)
-        }
-
-        func testParseReduceMotionVariantsAndFailSafeDefaults() {
-            XCTAssertTrue(AccessibilitySettingsValue.parse("reduce_motion=true").reduceMotion)
-            XCTAssertTrue(AccessibilitySettingsValue.parse("reduce_motion=TRUE").reduceMotion)
-            XCTAssertTrue(AccessibilitySettingsValue.parse("reduce_motion=1").reduceMotion)
-            XCTAssertFalse(AccessibilitySettingsValue.parse("reduce_motion=false").reduceMotion)
-            XCTAssertFalse(AccessibilitySettingsValue.parse("reduce_motion=0").reduceMotion)
-            XCTAssertFalse(AccessibilitySettingsValue.parse("reduce_motion=invalid").reduceMotion)
-            XCTAssertFalse(AccessibilitySettingsValue.parse("# comment only\n").reduceMotion)
-            XCTAssertFalse(AccessibilitySettingsValue.parse(nil).reduceMotion)
-        }
-    }
 #endif
+
+final class AccessibilityMotionTests: XCTestCase {
+    // MARK: - AccessibilityMotion.shouldReduceMotion(inApp:system:)
+
+    func testShouldReduceMotionAllCombinations() {
+        XCTAssertFalse(AccessibilityMotion.shouldReduceMotion(inApp: false, system: false))
+        XCTAssertTrue(AccessibilityMotion.shouldReduceMotion(inApp: true, system: false))
+        XCTAssertTrue(AccessibilityMotion.shouldReduceMotion(inApp: false, system: true))
+        XCTAssertTrue(AccessibilityMotion.shouldReduceMotion(inApp: true, system: true))
+    }
+
+    // MARK: - Imperative animation gating (SCR40 analogue)
+
+    func testImperativeAnimationAllCombinations() {
+        XCTAssertEqual(
+            AccessibilityMotion.imperativeAnimation(inApp: false, system: false),
+            .default
+        )
+        XCTAssertNil(AccessibilityMotion.imperativeAnimation(inApp: true, system: false))
+        XCTAssertNil(AccessibilityMotion.imperativeAnimation(inApp: false, system: true))
+        XCTAssertNil(AccessibilityMotion.imperativeAnimation(inApp: true, system: true))
+
+        let custom = Animation.easeOut(duration: 0.25)
+        XCTAssertEqual(
+            AccessibilityMotion.imperativeAnimation(inApp: false, system: false, animation: custom),
+            custom
+        )
+        XCTAssertNil(
+            AccessibilityMotion.imperativeAnimation(inApp: true, system: false, animation: custom)
+        )
+        XCTAssertNil(
+            AccessibilityMotion.imperativeAnimation(inApp: false, system: true, animation: custom)
+        )
+        XCTAssertNil(
+            AccessibilityMotion.imperativeAnimation(inApp: true, system: true, animation: custom)
+        )
+        XCTAssertNil(
+            AccessibilityMotion.imperativeAnimation(inApp: false, system: false, animation: nil)
+        )
+    }
+
+    func testWithMotionSafeAnimationExecutesBodyAcrossAllCombinations() throws {
+        let combinations: [(Bool, Bool)] = [
+            (false, false),
+            (true, false),
+            (false, true),
+            (true, true),
+        ]
+
+        for (inApp, system) in combinations {
+            var count = 0
+            let value = AccessibilityMotion.withMotionSafeAnimation(
+                inApp: inApp,
+                system: system
+            ) {
+                count += 1
+                return 42
+            }
+            XCTAssertEqual(count, 1)
+            XCTAssertEqual(value, 42)
+        }
+
+        enum SampleError: Error {
+            case failed
+        }
+
+        XCTAssertThrowsError(
+            try AccessibilityMotion.withMotionSafeAnimation(inApp: true, system: false) {
+                throw SampleError.failed
+            }
+        )
+    }
+
+    // MARK: - Overlay & toast transitions (C39 analogue)
+
+    func testOverlayTransitionStyleAllCombinations() {
+        XCTAssertEqual(
+            AccessibilityMotion.overlayTransitionStyle(inApp: false, system: false),
+            .scaleFade(scale: 0.96)
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayTransitionStyle(inApp: true, system: false),
+            .crossfade
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayTransitionStyle(inApp: false, system: true),
+            .crossfade
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayTransitionStyle(inApp: true, system: true),
+            .crossfade
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayTransitionStyle(inApp: false, system: false, scale: 0.92),
+            .scaleFade(scale: 0.92)
+        )
+
+        // Ensure AnyTransition builders execute cleanly across all combinations.
+        _ = AccessibilityMotion.overlayTransition(inApp: false, system: false)
+        _ = AccessibilityMotion.overlayTransition(inApp: true, system: false)
+        _ = AccessibilityMotion.overlayTransition(inApp: false, system: true)
+        _ = AccessibilityMotion.overlayTransition(inApp: true, system: true)
+    }
+
+    func testToastTransitionStyleAllCombinations() {
+        XCTAssertEqual(
+            AccessibilityMotion.toastTransitionStyle(inApp: false, system: false),
+            .edgeFade(edge: .top)
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.toastTransitionStyle(inApp: true, system: false),
+            .crossfade
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.toastTransitionStyle(inApp: false, system: true),
+            .crossfade
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.toastTransitionStyle(inApp: true, system: true),
+            .crossfade
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.toastTransitionStyle(inApp: false, system: false, edge: .bottom),
+            .edgeFade(edge: .bottom)
+        )
+
+        _ = AccessibilityMotion.toastTransition(inApp: false, system: false)
+        _ = AccessibilityMotion.toastTransition(inApp: true, system: false)
+        _ = AccessibilityMotion.toastTransition(inApp: false, system: true)
+        _ = AccessibilityMotion.toastTransition(inApp: true, system: true)
+    }
+
+    // MARK: - Overlay animation timing
+
+    func testOverlayAnimationDefaultTimingAllCombinations() {
+        let reduced = Animation.easeInOut(duration: AccessibilityMotion.reducedCrossfadeDuration)
+        let standard = Animation.easeInOut(duration: AccessibilityMotion.standardOverlayDuration)
+
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: false, system: false),
+            standard
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: true, system: false),
+            reduced
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: false, system: true),
+            reduced
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: true, system: true),
+            reduced
+        )
+    }
+
+    func testOverlayAnimationCustomSpringTimingAllCombinations() {
+        let reduced = Animation.easeInOut(duration: AccessibilityMotion.reducedCrossfadeDuration)
+        let spring = Animation.spring(response: 0.32, dampingFraction: 0.86)
+
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: false, system: false, standard: spring),
+            spring
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: true, system: false, standard: spring),
+            reduced
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: false, system: true, standard: spring),
+            reduced
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(inApp: true, system: true, standard: spring),
+            reduced
+        )
+    }
+
+    // MARK: - ChatTranscriptView fallback sender resolution
+
+    func testChatTranscriptViewResolvedSenderNameFallback() {
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.resolvedSenderName("Alice Linden", fallback: "Partner"),
+            "Alice Linden"
+        )
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.resolvedSenderName("", fallback: "Partner"),
+            "Partner"
+        )
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.resolvedSenderName("", fallback: nil),
+            ""
+        )
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.resolvedSenderName("", fallback: ""),
+            ""
+        )
+    }
+
+    // MARK: - Static Reduce Motion adoption guardrails
+
+    func testAnimatedChatAndOverlayViewsUseAccessibilityMotion() throws {
+        let linkpointDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+
+        func readSource(_ fileName: String) throws -> String {
+            try String(contentsOf: linkpointDir.appendingPathComponent(fileName), encoding: .utf8)
+        }
+
+        let chatScreen = try readSource("ChatScreenView.swift")
+        XCTAssertFalse(chatScreen.contains("UIAccessibility.isReduceMotionEnabled"))
+        XCTAssertFalse(chatScreen.contains("PlatformBridge.isReduceMotionEnabled"))
+        XCTAssertTrue(chatScreen.contains("\\.linkpointReduceMotion"))
+        XCTAssertTrue(chatScreen.contains("AccessibilityMotion.withMotionSafeAnimation("))
+
+        let messages = try readSource("MessagesView.swift")
+        XCTAssertFalse(messages.contains("UIAccessibility.isReduceMotionEnabled"))
+        XCTAssertTrue(messages.contains("ChatTranscriptView("))
+        XCTAssertTrue(messages.contains("fallbackSenderName: partnerName"))
+
+        let teleport = try readSource("TeleportProgressView.swift")
+        XCTAssertTrue(teleport.contains("\\.accessibilityReduceMotion"))
+        XCTAssertTrue(teleport.contains("\\.linkpointReduceMotion"))
+        XCTAssertTrue(teleport.contains("AccessibilityMotion.overlayTransition("))
+        XCTAssertTrue(teleport.contains("AccessibilityMotion.overlayAnimation("))
+
+        let notifications = try readSource("NotificationPresentationViews.swift")
+        XCTAssertTrue(notifications.contains("AccessibilityMotion.toastTransition("))
+        XCTAssertTrue(notifications.contains("AccessibilityMotion.overlayTransition("))
+        XCTAssertTrue(notifications.contains("AccessibilityMotion.overlayAnimation("))
+    }
+
+    // MARK: - EnvironmentValues.linkpointReduceMotion
+
+    func testEnvironmentKeyDefaultsFalseAndRoundTrips() {
+        var env = EnvironmentValues()
+        XCTAssertFalse(env.linkpointReduceMotion)
+
+        env.linkpointReduceMotion = true
+        XCTAssertTrue(env.linkpointReduceMotion)
+
+        env.linkpointReduceMotion = false
+        XCTAssertFalse(env.linkpointReduceMotion)
+    }
+
+    // MARK: - AccessibilitySettingsValue reduce_motion serialization & parsing
+
+    func testSerializeAndParseRoundTripReduceMotionTrue() {
+        let original = AccessibilitySettingsValue(
+            textScale: .large,
+            colourblind: .deutan,
+            highContrast: false,
+            reduceMotion: true,
+            captionsMode: .unavailable
+        )
+        let serialized = original.serialize()
+        XCTAssertTrue(serialized.contains("reduce_motion=true\n"))
+
+        let parsed = AccessibilitySettingsValue.parse(serialized)
+        XCTAssertEqual(parsed, original)
+        XCTAssertTrue(parsed.reduceMotion)
+    }
+
+    func testSerializeAndParseRoundTripReduceMotionFalse() {
+        let original = AccessibilitySettingsValue(
+            textScale: .system,
+            colourblind: .off,
+            highContrast: false,
+            reduceMotion: false,
+            captionsMode: .unavailable
+        )
+        let serialized = original.serialize()
+        XCTAssertTrue(serialized.contains("reduce_motion=false\n"))
+
+        let parsed = AccessibilitySettingsValue.parse(serialized)
+        XCTAssertEqual(parsed, original)
+        XCTAssertFalse(parsed.reduceMotion)
+    }
+
+    func testParseReduceMotionVariantsAndFailSafeDefaults() {
+        XCTAssertTrue(AccessibilitySettingsValue.parse("reduce_motion=true").reduceMotion)
+        XCTAssertTrue(AccessibilitySettingsValue.parse("reduce_motion=TRUE").reduceMotion)
+        XCTAssertTrue(AccessibilitySettingsValue.parse("reduce_motion=1").reduceMotion)
+        XCTAssertFalse(AccessibilitySettingsValue.parse("reduce_motion=false").reduceMotion)
+        XCTAssertFalse(AccessibilitySettingsValue.parse("reduce_motion=0").reduceMotion)
+        XCTAssertFalse(AccessibilitySettingsValue.parse("reduce_motion=invalid").reduceMotion)
+        XCTAssertFalse(AccessibilitySettingsValue.parse("# comment only\n").reduceMotion)
+        XCTAssertFalse(AccessibilitySettingsValue.parse(nil).reduceMotion)
+    }
+}
