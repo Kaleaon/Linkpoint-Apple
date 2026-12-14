@@ -4,9 +4,9 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AsyncStateFeedbackPolicyTests: XCTestCase {
@@ -33,27 +33,34 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         let searching = GridSearchSnapshot571(tab: .people, searching: true)
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: searching, tab: .people,
-                                          items: ["stale"]).kind, .loading)
+                                          items: ["stale"]).kind, .loading
+        )
         let done = GridSearchSnapshot571(tab: .people, hasSearched: true)
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: done, tab: .people,
-                                          items: ["a"]).kind, .loaded)
+                                          items: ["a"]).kind, .loaded
+        )
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: done, tab: .people,
-                                          items: [String]()).kind, .empty)
+                                          items: [String]()).kind, .empty
+        )
         let timedOut = GridSearchSnapshot571(
-            tab: .people, hasSearched: true, timedOut: true)
+            tab: .people, hasSearched: true, timedOut: true
+        )
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: timedOut, tab: .people,
-                                          items: [String]()).kind, .timedOut)
+                                          items: [String]()).kind, .timedOut
+        )
         // Results beat a timeout flag (reply raced the timer).
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: timedOut, tab: .people,
-                                          items: ["a"]).kind, .loaded)
+                                          items: ["a"]).kind, .loaded
+        )
         let fresh = GridSearchSnapshot571(tab: .people)
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: fresh, tab: .people,
-                                          items: [String]()).kind, .idle)
+                                          items: [String]()).kind, .idle
+        )
     }
 
     func testGridSearchTabGuard() {
@@ -61,11 +68,13 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         let other = GridSearchSnapshot571(tab: .places, hasSearched: true)
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: other, tab: .people,
-                                          items: ["stale"]).kind, .idle)
+                                          items: ["stale"]).kind, .idle
+        )
         let otherSearching = GridSearchSnapshot571(tab: .places, searching: true)
         XCTAssertEqual(
             resolveGridSearchLoadState571(snapshot: otherSearching, tab: .people,
-                                          items: [String]()).kind, .idle)
+                                          items: [String]()).kind, .idle
+        )
     }
 
     func testGridSearchTimeoutStateMachine() {
@@ -88,29 +97,41 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         XCTAssertNil(AsyncStateFeedbackPolicy.validatedGridSearchTimeout(milliseconds: 0))
         XCTAssertEqual(
             AsyncStateFeedbackPolicy.validatedGridSearchTimeout(milliseconds: 8_000),
-            8_000)
+            8_000
+        )
     }
 
     func testInventoryPickerResolution() {
         XCTAssertEqual(
             resolveInventoryPickerLoadState571(
-                folderState: .loading(label: "AO"), items: ["a"]).kind, .loading)
+                folderState: .loading(label: "AO"), items: ["a"]
+            ).kind, .loading
+        )
         XCTAssertEqual(
             resolveInventoryPickerLoadState571(
-                folderState: .error(message: "no"), items: ["a"]).kind, .error)
+                folderState: .error(message: "no"), items: ["a"]
+            ).kind, .error
+        )
         XCTAssertEqual(
             resolveInventoryPickerLoadState571(
-                folderState: .timedOut(message: nil), items: [String]()).kind,
-            .timedOut)
+                folderState: .timedOut(message: nil), items: [String]()
+            ).kind,
+            .timedOut
+        )
         XCTAssertEqual(
             resolveInventoryPickerLoadState571(
-                folderState: .loaded(()), items: ["a"]).kind, .loaded)
+                folderState: .loaded(()), items: ["a"]
+            ).kind, .loaded
+        )
         XCTAssertEqual(
             resolveInventoryPickerLoadState571(
-                folderState: .idle, items: [String]()).kind, .empty)
+                folderState: .idle, items: [String]()
+            ).kind, .empty
+        )
         // Filtered-empty is distinguished from folder-empty.
         let filtered = resolveInventoryPickerLoadState571(
-            folderState: .loaded(()), items: [String](), hasActiveFilter: true)
+            folderState: .loaded(()), items: [String](), hasActiveFilter: true
+        )
         if case .empty(let message) = filtered {
             XCTAssertEqual(message, "async_state_empty_filtered")
         } else {
@@ -120,31 +141,42 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
 
     func testFeedbackTransitions() {
         XCTAssertEqual(AsyncActionFeedback.idle.transitioned(
-            to: .running(label: nil)), .running(label: nil))
+            to: .running(label: nil)
+        ), .running(label: nil))
         XCTAssertEqual(AsyncActionFeedback.running(label: nil).transitioned(
-            to: .success(message: "Saved")), .success(message: "Saved"))
+            to: .success(message: "Saved")
+        ), .success(message: "Saved"))
         XCTAssertEqual(AsyncActionFeedback.running(label: nil).transitioned(
-            to: .idle), .idle) // cancellation, no error
+            to: .idle
+        ), .idle) // cancellation, no error
         XCTAssertEqual(AsyncActionFeedback.error(message: "x").transitioned(
-            to: .running(label: nil)), .running(label: nil)) // retry
+            to: .running(label: nil)
+        ), .running(label: nil)) // retry
         XCTAssertEqual(AsyncActionFeedback.success(message: "x").transitioned(
-            to: .idle), .idle) // dismiss
+            to: .idle
+        ), .idle) // dismiss
         // Stale completions are rejected.
         XCTAssertNil(AsyncActionFeedback.idle.transitioned(
-            to: .success(message: "stale")))
+            to: .success(message: "stale")
+        ))
         XCTAssertNil(AsyncActionFeedback.success(message: "x").transitioned(
-            to: .error(message: "stale")))
+            to: .error(message: "stale")
+        ))
         XCTAssertNil(AsyncActionFeedback.running(label: nil).transitioned(
-            to: .running(label: "again")))
+            to: .running(label: "again")
+        ))
     }
 
     func testMessageResolution() {
         XCTAssertEqual(AsyncStateFeedbackPolicy.resolveMessage(
-            primary: "  hi ", override: "other", fallback: "fb"), "hi")
+            primary: "  hi ", override: "other", fallback: "fb"
+        ), "hi")
         XCTAssertEqual(AsyncStateFeedbackPolicy.resolveMessage(
-            primary: "   ", override: " other ", fallback: "fb"), "other")
+            primary: "   ", override: " other ", fallback: "fb"
+        ), "other")
         XCTAssertEqual(AsyncStateFeedbackPolicy.resolveMessage(
-            primary: nil, override: nil, fallback: "fb"), "fb")
+            primary: nil, override: nil, fallback: "fb"
+        ), "fb")
         XCTAssertEqual(resolvedFeedbackMessage571(.error(message: "  ")),
                        "Something went wrong. Please try again.")
         XCTAssertEqual(resolvedFeedbackMessage571(.success(message: "")),
@@ -155,7 +187,8 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
     func testPresentationPlanIOSParameters() {
         let error = asyncLoadPresentationPlan571(
             kind: .error, hasRetryHandler: true,
-            sceneIsActive: true, reduceMotion: false)
+            sceneIsActive: true, reduceMotion: false
+        )
         XCTAssertEqual(error.symbolName, "exclamationmark.triangle")
         XCTAssertTrue(error.showsRetry)
         XCTAssertEqual(error.announcement, .assertive)
@@ -163,19 +196,23 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         XCTAssertTrue(error.respectsSafeArea)
         let timeout = asyncLoadPresentationPlan571(
             kind: .timedOut, hasRetryHandler: false,
-            sceneIsActive: true, reduceMotion: false)
+            sceneIsActive: true, reduceMotion: false
+        )
         XCTAssertFalse(timeout.showsRetry)
         let backgrounded = asyncLoadPresentationPlan571(
             kind: .error, hasRetryHandler: true,
-            sceneIsActive: false, reduceMotion: false)
+            sceneIsActive: false, reduceMotion: false
+        )
         XCTAssertEqual(backgrounded.announcement, .deferredUntilSceneActive)
         let loading = asyncLoadPresentationPlan571(
             kind: .loading, hasRetryHandler: false,
-            sceneIsActive: true, reduceMotion: true)
+            sceneIsActive: true, reduceMotion: true
+        )
         XCTAssertFalse(loading.animatesSpinner)
         let success = asyncFeedbackPresentationPlan571(
             feedback: .success(message: "Saved"), hasRetryHandler: true,
-            hasDismissHandler: true, sceneIsActive: true, reduceMotion: false)
+            hasDismissHandler: true, sceneIsActive: true, reduceMotion: false
+        )
         XCTAssertEqual(success.symbolName, "checkmark.circle")
         XCTAssertTrue(success.showsDismiss)
         XCTAssertFalse(success.showsRetry)
@@ -184,12 +221,15 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
 
     func testIdentifiersAndKeys() {
         XCTAssertEqual(AsyncStateFeedbackPolicy.containerIdentifier(
-            prefix: "grid_search_people", kind: .timedOut),
-            "grid_search_people_timeout")
+            prefix: "grid_search_people", kind: .timedOut
+        ),
+        "grid_search_people_timeout")
         XCTAssertEqual(AsyncStateFeedbackPolicy.containerIdentifier(
-            prefix: "profile_picks", kind: .loading), "profile_picks_loading")
+            prefix: "profile_picks", kind: .loading
+        ), "profile_picks_loading")
         XCTAssertNil(AsyncStateFeedbackPolicy.containerIdentifier(
-            prefix: "ao_anim_picker", kind: .loaded))
+            prefix: "ao_anim_picker", kind: .loaded
+        ))
         XCTAssertEqual(AsyncStateFeedbackPolicy.containerIdentifierPrefixes.count, 12)
         XCTAssertEqual(AsyncStateFeedbackPolicy.bannerIdentifiers.count, 5)
         XCTAssertEqual(AsyncStateFeedbackPolicy.localizationKeys.count, 19)

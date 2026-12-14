@@ -8,13 +8,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class InventoryGiveConsolidationPolicyTests: XCTestCase {
-
     private let itemId = UUID(uuidString:
         "11111111-AAAA-4AAA-8AAA-111111111111")!
     private let recipientId = UUID(uuidString:
@@ -53,7 +52,8 @@ final class InventoryGiveConsolidationPolicyTests: XCTestCase {
             selfId: selfId,
             loginFullName: "Alice Tester",
             selfName: nil,
-            transactionId: transaction ?? txnId)
+            transactionId: transaction ?? txnId
+        )
     }
 
     private func plan(_ outcome: InventoryGiveOfferOutcome)
@@ -74,12 +74,16 @@ final class InventoryGiveConsolidationPolicyTests: XCTestCase {
         XCTAssertEqual(
             plan(InventoryGiveConsolidationPolicy.plan(request())),
             plan(InventoryGiveConsolidationPolicy.plan(
-                request(entryPoint: .giveInventoryItem))))
+                request(entryPoint: .giveInventoryItem)
+            ))
+        )
         // The removed path never sends, even when all guards pass.
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(
-                request(entryPoint: .giveInventory)),
-            .removedEntryPoint)
+                request(entryPoint: .giveInventory)
+            ),
+            .removedEntryPoint
+        )
     }
 
     func testCopyableItemStaysAndUsesFreshTransactionId() {
@@ -100,7 +104,8 @@ final class InventoryGiveConsolidationPolicyTests: XCTestCase {
 
     func testNoCopyItemRemovedLocallyAfterSend() {
         let sent = plan(InventoryGiveConsolidationPolicy.plan(
-            request(canOwnerCopy: false)))
+            request(canOwnerCopy: false)
+        ))
         XCTAssertEqual(sent?.requiresNoCopyConfirm, true)
         XCTAssertEqual(sent?.removesLocalCopyAfterSend, true,
                        "no-copy item must be removed locally")
@@ -109,7 +114,8 @@ final class InventoryGiveConsolidationPolicyTests: XCTestCase {
     func testEachOfferUsesDistinctTransactionId() {
         let first = plan(InventoryGiveConsolidationPolicy.plan(request()))
         let second = plan(InventoryGiveConsolidationPolicy.plan(
-            request(transaction: txnId2)))
+            request(transaction: txnId2)
+        ))
         XCTAssertNotNil(first)
         XCTAssertNotNil(second)
         if let first, let second {
@@ -121,53 +127,73 @@ final class InventoryGiveConsolidationPolicyTests: XCTestCase {
     func testTransactionIdMustNotReuseItemOrNull() {
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(
-                request(transaction: itemId)),
-            .denied(.invalidTransactionId))
+                request(transaction: itemId)
+            ),
+            .denied(.invalidTransactionId)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(request(
-                transaction: InventoryGiveConsolidationPolicy.nullUuid)),
-            .denied(.invalidTransactionId))
+                transaction: InventoryGiveConsolidationPolicy.nullUuid
+            )),
+            .denied(.invalidTransactionId)
+        )
     }
 
     func testGuardOrderDenials() {
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(
-                request(isConnected: false)),
-            .denied(.notConnected))
+                request(isConnected: false)
+            ),
+            .denied(.notConnected)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(
-                request(hasCircuit: false)),
-            .denied(.notConnected))
+                request(hasCircuit: false)
+            ),
+            .denied(.notConnected)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(request(
-                recipient: InventoryGiveConsolidationPolicy.nullUuid)),
-            .denied(.invalidRecipient))
+                recipient: InventoryGiveConsolidationPolicy.nullUuid
+            )),
+            .denied(.invalidRecipient)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(
-                request(recipient: selfId)),
-            .denied(.selfRecipient))
+                request(recipient: selfId)
+            ),
+            .denied(.selfRecipient)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(request(isLink: true)),
-            .denied(.isLink))
+            .denied(.isLink)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(
-                request(canOwnerTransfer: false)),
-            .denied(.noTransferPermission))
+                request(canOwnerTransfer: false)
+            ),
+            .denied(.noTransferPermission)
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.plan(request(inTrash: true)),
-            .denied(.inTrash))
+            .denied(.inTrash)
+        )
     }
 
     func testFromNameFallbackNeverForceUnwrapsLogin() {
         XCTAssertEqual(InventoryGiveConsolidationPolicy.resolvedFromName(
-            loginFullName: "Alice Tester", selfName: "Alice"),
-            "Alice Tester")
+            loginFullName: "Alice Tester", selfName: "Alice"
+        ),
+        "Alice Tester")
         XCTAssertEqual(InventoryGiveConsolidationPolicy.resolvedFromName(
-            loginFullName: nil, selfName: "Alice"), "Alice")
+            loginFullName: nil, selfName: "Alice"
+        ), "Alice")
         XCTAssertEqual(InventoryGiveConsolidationPolicy.resolvedFromName(
-            loginFullName: "  ", selfName: nil), "")
+            loginFullName: "  ", selfName: nil
+        ), "")
         XCTAssertEqual(InventoryGiveConsolidationPolicy.resolvedFromName(
-            loginFullName: nil, selfName: nil), "")
+            loginFullName: nil, selfName: nil
+        ), "")
     }
 
     func testAttachPickerTagHasSoleModalOwner() {
@@ -175,50 +201,69 @@ final class InventoryGiveConsolidationPolicyTests: XCTestCase {
             .catalogueIsCollisionFree)
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.owners(
-                of: "attach_picker_mode_add"),
-            [.attachmentPointPicker])
+                of: "attach_picker_mode_add"
+            ),
+            [.attachmentPointPicker]
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.owners(
-                of: "inventory_sheet_attach_slot"), [.itemSheet])
+                of: "inventory_sheet_attach_slot"
+            ), [.itemSheet]
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.owners(
-                of: "inventory_sheet_add_attachment"), [.itemSheet])
+                of: "inventory_sheet_add_attachment"
+            ), [.itemSheet]
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.owners(
-                of: "inventory_sheet_wear_attachment"), [.itemSheet])
+                of: "inventory_sheet_wear_attachment"
+            ), [.itemSheet]
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.owners(
-                of: "inventory_give_send_button"), [.giveSheet])
+                of: "inventory_give_send_button"
+            ), [.giveSheet]
+        )
     }
 
     func testCopyAssetUuidRowHiddenWithoutAssetUuid() {
         XCTAssertFalse(InventoryGiveConsolidationPolicy
             .showsCopyAssetUuid(assetId: nil))
         XCTAssertFalse(InventoryGiveConsolidationPolicy.showsCopyAssetUuid(
-            assetId: InventoryGiveConsolidationPolicy.nullUuid))
+            assetId: InventoryGiveConsolidationPolicy.nullUuid
+        ))
         XCTAssertTrue(InventoryGiveConsolidationPolicy
             .showsCopyAssetUuid(assetId: itemId))
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.owners(
-                of: "inventory_properties_copy_asset_uuid"),
-            [.propertiesSheet])
+                of: "inventory_properties_copy_asset_uuid"
+            ),
+            [.propertiesSheet]
+        )
     }
 
     func testCopiedUuidNoticeUsesLocalizedTemplateOnly() {
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.copiedUuidNotice(
-                template: "Copied %1$s to clipboard.", label: "Item UUID"),
-            "Copied Item UUID to clipboard.")
+                template: "Copied %1$s to clipboard.", label: "Item UUID"
+            ),
+            "Copied Item UUID to clipboard."
+        )
         XCTAssertEqual(
             InventoryGiveConsolidationPolicy.copiedUuidNotice(
                 template: "%@ in die Zwischenablage kopiert.",
-                label: "Item UUID"),
-            "Item UUID in die Zwischenablage kopiert.")
+                label: "Item UUID"
+            ),
+            "Item UUID in die Zwischenablage kopiert."
+        )
         XCTAssertNil(InventoryGiveConsolidationPolicy.copiedUuidNotice(
-            template: "Copied to clipboard.", label: "Item UUID"),
-            "no placeholder means no hardcoded-English fallback")
+            template: "Copied to clipboard.", label: "Item UUID"
+        ),
+        "no placeholder means no hardcoded-English fallback")
         XCTAssertNil(InventoryGiveConsolidationPolicy.copiedUuidNotice(
-            template: "%1$s %1$s", label: "Item UUID"))
+            template: "%1$s %1$s", label: "Item UUID"
+        ))
         XCTAssertEqual(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints,
                        44)
     }

@@ -189,6 +189,7 @@ struct CameraView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
                         }
                         .accessibilityIdentifier("camera_inline_error")
@@ -457,8 +458,10 @@ struct CameraView: View {
 
     private var saveSection: some View {
         Section {
-            TextField(L10n.Shell.Camera.presetName.key, text: $newPresetName)
-                .accessibilityLabel("New preset name")
+            AccessibleLabeledTextField(
+                L10n.Shell.Camera.presetName.key,
+                text: $newPresetName
+            )
             Stepper("Camera X \(newCameraX, specifier: "%.2f")", value: $newCameraX, in: -10 ... 10, step: 0.1)
             Stepper("Camera Y \(newCameraY, specifier: "%.2f")", value: $newCameraY, in: -10 ... 10, step: 0.1)
             Stepper("Camera Z \(newCameraZ, specifier: "%.2f")", value: $newCameraZ, in: -10 ... 10, step: 0.1)
