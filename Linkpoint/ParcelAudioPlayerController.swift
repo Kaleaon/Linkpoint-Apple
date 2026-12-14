@@ -72,6 +72,7 @@ final class ParcelAudioPlayerController {
         observedTeleportStore = teleportStore
         self.endpointPolicyProvider = endpointPolicyProvider
         self.soundSettings = soundSettings.clamped()
+        isStreamEnabled = self.soundSettings.parcelStreamEnabled
         recomputeVolume()
 
         teleportStore.onParcelChanged = { [weak self] parcel in
@@ -85,10 +86,22 @@ final class ParcelAudioPlayerController {
     }
 
     /// Updates `AVPlayer.volume` immediately when `SoundAudioSettings` changes
-    /// (e.g. `SoundSettingsView` slider or `Mute all audio` toggle).
+    /// (e.g. `SoundSettingsView` slider, parcel stream switch, or `Mute all audio` toggle).
     func applySoundAudioSettings(_ settings: SoundAudioSettings) {
+        let wasEnabled = soundSettings.parcelStreamEnabled
         soundSettings = settings.clamped()
         recomputeVolume()
+
+        if !soundSettings.parcelStreamEnabled {
+            if isStreamEnabled || playbackState.isPlayingOrLoading {
+                pause()
+            }
+        } else if !wasEnabled {
+            isStreamEnabled = true
+            if validatedStreamUrl != nil, !playbackState.isPlayingOrLoading {
+                play()
+            }
+        }
     }
 
     /// Applies `AudioFocusArbiter` state transitions forwarded by
