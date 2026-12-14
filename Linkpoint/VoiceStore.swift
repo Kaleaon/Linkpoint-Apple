@@ -42,14 +42,34 @@ final class VoiceStore {
 
     // MARK: - Wave 2: Incoming Voice Call Lifecycle (IncomingVoiceCallPolicy)
 
-    /// `linkpoint-base` does not yet export live incoming voice-call signaling
-    /// (U-67). The lifecycle state machine and persistence plan run locally
-    /// while wire invite accept/reject signaling stays capability-gated.
-    let supportsIncomingVoiceCallSignaling = false
+    /// Bound to `linkpoint_base`'s `VoiceController.supportsIncomingVoiceCallSignaling`
+    /// when a live session is active (defaults to `false` when disconnected/unwired).
+    private(set) var supportsIncomingVoiceCallSignaling: Bool = false
     @ObservationIgnored private var incomingCallLifecycle = IncomingVoiceCallLifecycle482()
     private(set) var ringingIncomingCall: IncomingVoiceCall482?
     private(set) var activeVoiceCallLabel: String?
     private(set) var activeCallPersistencePlan: ActiveVoiceCallPersistencePlan482?
+
+    // MARK: - ICE Restart Reconnect Surface (IceRestartReconnectPolicy)
+
+    private(set) var isIceRestartInFlight: Bool = false
+    private(set) var voiceScenePhase: IceRestartReconnectPolicy.ScenePhase = .active
+
+    var reconnectShellSurface: IceRestartReconnectPolicy.ShellSurface {
+        let policyState: IceRestartReconnectPolicy.SessionState
+        switch voiceSessionState {
+        case .idle: policyState = .idle
+        case .connecting: policyState = .connecting
+        case .connected: policyState = .connected
+        case .closing, .closed: policyState = .closed
+        case .failed: policyState = .failed
+        }
+        return IceRestartReconnectPolicy.shellSurface(
+            state: policyState,
+            restartInFlight: isIceRestartInFlight,
+            scene: voiceScenePhase
+        )
+    }
 
     // MARK: - Recording Consent (U-67) via Typed Capability Gateway
 
@@ -103,6 +123,9 @@ final class VoiceStore {
     @ObservationIgnored var onPauseParcelAudio: (() -> Void)?
     @ObservationIgnored var onRecoverParcelAudio: (() -> Void)?
     @ObservationIgnored var onStopParcelAudio: (() -> Void)?
+    @ObservationIgnored var onAcceptIncomingVoiceCall: ((String?) -> Void)?
+    @ObservationIgnored var onRejectIncomingVoiceCall: ((String?) -> Void)?
+    @ObservationIgnored var onReconnectVoice: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -538,6 +561,54 @@ final class VoiceStore {
 
     // MARK: - Incoming Voice Call Lifecycle (Wave 2)
 
+    func applySupportsIncomingVoiceCallSignaling(_ supported: Bool) {
+        supportsIncomingVoiceCallSignaling = supported
+    }
+
+    func applyIceRestartInFlight(_ inFlight: Bool) {
+        isIceRestartInFlight = inFlight
+    }
+
+    func applyVoiceScenePhase(_ phase: IceRestartReconnectPolicy.ScenePhase) {
+        voiceScenePhase = phase
+    }
+
+    func reconnectVoice() {
+        onReconnectVoice?()
+    }
+
+    /// Synchronizes `ringingIncomingCall` with `VoiceCallKitCoordinator` when
+    /// CallKit, notification actions, or the 45 s timeout resolve an invite.
+    func syncRingingIncomingCall(_ call: IncomingVoiceCall482?) {
+        ringingIncomingCall = call
+        if call == nil {
+            _ = incomingCallLifecycle.clear()
+        } else if incomingCallLifecycle.ringing?.callId != call?.callId, let call {
+            _ = incomingCallLifecycle.onInvite(call)
+        }
+    }
+
+    /// UI entry point for accepting the ringing call banner. Delegates through
+    /// `SessionBridge` / `VoiceCallKitCoordinator` when wired so async
+    /// `ChatSessionRequest` credential resolution preserves the 45 s deadline.
+    func requestAcceptIncomingVoiceCall(callId: String? = nil) {
+        if let handler = onAcceptIncomingVoiceCall {
+            handler(callId)
+        } else {
+            _ = acceptIncomingVoiceCall(callId: callId)
+        }
+    }
+
+    /// UI entry point for declining the ringing call banner. Delegates through
+    /// `SessionBridge` / `VoiceCallKitCoordinator` so the decline verb is sent.
+    func requestRejectIncomingVoiceCall(callId: String? = nil) {
+        if let handler = onRejectIncomingVoiceCall {
+            handler(callId)
+        } else {
+            _ = rejectIncomingVoiceCall(callId: callId)
+        }
+    }
+
     @discardableResult
     func receiveIncomingVoiceCall(_ call: IncomingVoiceCall482) -> [IncomingVoiceCallEvent482] {
         let events = incomingCallLifecycle.onInvite(call)
@@ -596,6 +667,8 @@ final class VoiceStore {
 
     func resetForLogout() {
         hasActiveSession = false
+        supportsIncomingVoiceCallSignaling = false
+        isIceRestartInFlight = false
         _ = incomingCallLifecycle.clear()
         ringingIncomingCall = nil
         activeVoiceCallLabel = nil
