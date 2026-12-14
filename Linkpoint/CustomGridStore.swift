@@ -1,4 +1,4 @@
-// Linkpoint for iOS — persistent custom OpenSim grid registry.
+// Linkpoint for iOS — persistent custom OpenSim grid registry & local login gate.
 //
 // Stores user-added OpenSim grids under unique `custom:<id>` keys so custom
 // grids survive app relaunch, saved-profile switching, and session reconnect
@@ -6,6 +6,9 @@
 // credentials.
 
 import Foundation
+
+/// Backwards-compatible alias for `CustomGridRecord`.
+public typealias CustomGrid = CustomGridRecord
 
 /// One persisted custom OpenSim grid entry.
 /// NEVER stores passwords or session credentials.
@@ -112,6 +115,23 @@ public struct ReconnectGridTarget: Equatable {
 /// tests. Never persists passwords or credentials.
 public enum CustomGridStore {
     public static let defaultsKey = "linkpoint.customGrids"
+    public static let legacyCustomKey = "custom"
+
+    /// True when `key` is a unique persisted custom grid key (`custom:<id>`).
+    public static func isPersistedCustomKey(_ key: String) -> Bool {
+        CustomGridRecord.isCustomGridKey(key)
+    }
+
+    /// True when `key` is either the legacy `"custom"` key or a unique `custom:<id>` key.
+    public static func isCustomKey(_ key: String) -> Bool {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed == legacyCustomKey || CustomGridRecord.isCustomGridKey(trimmed)
+    }
+
+    /// Derives a fallback display label from a login URL.
+    public static func fallbackLabel(forLoginUrl rawUrl: String) -> String {
+        CustomGridRecord.derivedLabel(fromLoginURL: rawUrl)
+    }
 
     /// Loads persisted custom grids. Fail-open on corrupt data (returns `[]`),
     /// dropping malformed entries and deduplicating by `key`.
@@ -150,6 +170,24 @@ public enum CustomGridStore {
     public static func save(_ records: [CustomGridRecord], to defaults: UserDefaults = .standard) {
         guard let data = try? JSONEncoder().encode(records) else { return }
         defaults.set(data, forKey: defaultsKey)
+    }
+
+    /// Convenience alias for `upsert(label:loginUrl:allowInsecureHTTP:key:in:)`.
+    @discardableResult
+    public static func add(
+        label: String,
+        loginUrl: String,
+        key: String? = nil,
+        allowInsecureHTTP: Bool = false,
+        to defaults: UserDefaults = .standard
+    ) -> CustomGridRecord? {
+        upsert(
+            label: label,
+            loginUrl: loginUrl,
+            allowInsecureHTTP: allowInsecureHTTP,
+            key: key,
+            in: defaults
+        )
     }
 
     /// Inserts or updates a custom grid record.
@@ -222,6 +260,11 @@ public enum CustomGridStore {
         return load(from: defaults).first { $0.key == trimmed }
     }
 
+    /// Convenience alias for `record(forKey:in:)`.
+    public static func grid(forKey key: String, in defaults: UserDefaults = .standard) -> CustomGridRecord? {
+        record(forKey: key, in: defaults)
+    }
+
     /// Looks up a custom grid record by normalized login URL.
     public static func record(forLoginURL loginUrl: String, in defaults: UserDefaults = .standard) -> CustomGridRecord? {
         let normalized = CustomGridRecord.normalizeLoginURL(loginUrl)
@@ -229,6 +272,11 @@ public enum CustomGridStore {
         return load(from: defaults).first {
             $0.loginUrl.caseInsensitiveCompare(normalized) == .orderedSame
         }
+    }
+
+    /// Convenience alias for `record(forLoginURL:in:)`.
+    public static func grid(forLoginUrl loginUrl: String, in defaults: UserDefaults = .standard) -> CustomGridRecord? {
+        record(forLoginURL: loginUrl, in: defaults)
     }
 
     /// Updates the stored `allowInsecureHTTP` consent flag for an existing custom grid.
@@ -382,5 +430,208 @@ public enum CustomGridStore {
             loginUrl: builtInUrl,
             allowInsecureHTTP: retainedAllowInsecureHTTP
         )
+    }
+}
+
+/// Pure-Swift grid descriptor shared by `LinkpointCore` tests and `SessionBridge`.
+struct ResolvedGridDescriptor: Equatable {
+    let key: String
+    let label: String
+    let loginUrl: String
+    let origin: LocalSimulatorAutoStartPolicy.GridOrigin
+}
+
+/// Pure-Swift grid resolution across built-in grids and `CustomGridStore`,
+/// with explicit `LocalSimulatorAutoStartPolicy.GridOrigin` tagging.
+enum GridRegistry {
+    static var builtInGrids: [ResolvedGridDescriptor] {
+        var all = [
+            ResolvedGridDescriptor(
+                key: "agni",
+                label: "Second Life (Main Grid - Agni)",
+                loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                origin: .builtIn
+            ),
+            ResolvedGridDescriptor(
+                key: "aditi",
+                label: "Second Life Beta (Aditi)",
+                loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi",
+                origin: .builtIn
+            ),
+            ResolvedGridDescriptor(
+                key: "osgrid",
+                label: "OSgrid (OpenSim)",
+                loginUrl: "https://login.osgrid.org/",
+                origin: .builtIn
+            ),
+            ResolvedGridDescriptor(
+                key: "kitely",
+                label: "Kitely (OpenSim)",
+                loginUrl: "https://login.kitely.com/",
+                origin: .builtIn
+            ),
+            ResolvedGridDescriptor(
+                key: LocalRegion.gridKey,
+                label: LocalRegion.gridLabel,
+                loginUrl: LocalRegion.localLoginURL,
+                origin: .builtIn
+            ),
+        ]
+        #if DEBUG
+            all.append(
+                ResolvedGridDescriptor(
+                    key: "opensim-local",
+                    label: "Local OpenSim (development)",
+                    loginUrl: "http://127.0.0.1:9000/",
+                    origin: .builtIn
+                )
+            )
+        #endif
+        return all
+    }
+
+    static func migratedGridKey(_ key: String) -> String {
+        key == LocalRegion.legacyMockKey ? LocalRegion.gridKey : key
+    }
+
+    /// Returns `.builtIn` only when `key` matches a built-in grid key; every
+    /// user-added or unknown grid resolves as `.custom`.
+    static func gridOrigin(forKey key: String) -> LocalSimulatorAutoStartPolicy.GridOrigin {
+        let migrated = migratedGridKey(key)
+        return builtInGrids.contains { $0.key == migrated } ? .builtIn : .custom
+    }
+
+    /// Returns `.builtIn` only when both `key` and `loginUrl` match a built-in
+    /// grid definition, preventing a custom grid that reuses `"local"` from
+    /// inheriting built-in local privileges.
+    static func gridOrigin(forKey key: String, loginUrl: String) -> LocalSimulatorAutoStartPolicy.GridOrigin {
+        let migrated = migratedGridKey(key)
+        let trimmedUrl = loginUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        return builtInGrids.contains { $0.key == migrated && $0.loginUrl == trimmedUrl }
+            ? .builtIn
+            : .custom
+    }
+
+    /// Resolves `gridKey` across built-in grids and `CustomGridStore`,
+    /// optionally using `fallbackCustomUrl` when a saved profile or reconnect
+    /// context carries a custom URI not yet in the store. Fails open to Agni.
+    static func resolve(
+        gridKey: String,
+        fallbackCustomUrl: String? = nil,
+        fallbackLabel: String? = nil,
+        in defaults: UserDefaults = .standard
+    ) -> ResolvedGridDescriptor {
+        let migrated = migratedGridKey(gridKey)
+        if let builtIn = builtInGrids.first(where: { $0.key == migrated }) {
+            return builtIn
+        }
+        if let custom = CustomGridStore.record(forKey: migrated, in: defaults) {
+            return ResolvedGridDescriptor(
+                key: custom.key,
+                label: custom.label,
+                loginUrl: custom.loginUrl,
+                origin: .custom
+            )
+        }
+        if let rawFallback = fallbackCustomUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawFallback.isEmpty {
+            if let matched = CustomGridStore.record(forLoginURL: rawFallback, in: defaults) {
+                return ResolvedGridDescriptor(
+                    key: matched.key,
+                    label: matched.label,
+                    loginUrl: matched.loginUrl,
+                    origin: .custom
+                )
+            }
+            let trimmedLabel = fallbackLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let label = trimmedLabel.isEmpty ? CustomGridRecord.derivedLabel(fromLoginURL: rawFallback) : trimmedLabel
+            return ResolvedGridDescriptor(
+                key: CustomGridRecord.isCustomGridKey(migrated) ? migrated : CustomGridStore.legacyCustomKey,
+                label: label,
+                loginUrl: rawFallback,
+                origin: .custom
+            )
+        }
+        return builtInGrids[0]
+    }
+}
+
+/// Pure-Swift backstop validation for `SessionBridge.login` and
+/// `SessionBridge.reconnectSession`, consulting `LocalSimulatorAutoStartPolicy`
+/// and `LoginTransportSecurity`.
+enum SessionLoginGate {
+    enum LoginDecision: Equatable {
+        case allow
+        case reject(message: String)
+    }
+
+    enum ReconnectDecision: Equatable {
+        case allow(effectivePassword: String)
+        case needsPassword
+        case reject(message: String)
+    }
+
+    static func validateLogin(
+        gridKey: String,
+        gridLabel: String,
+        loginUrl: String,
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin,
+        password: String,
+        tosAccepted: Bool,
+        allowInsecureHTTP: Bool = false
+    ) -> LoginDecision {
+        if !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: gridKey, origin: origin),
+           password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .reject(message: "Please enter your password before logging in.")
+        }
+        if LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(gridKey: gridKey, origin: origin),
+           !tosAccepted {
+            return .reject(
+                message: "Please read and accept \(gridLabel)'s Terms of Service on the login screen before logging in."
+            )
+        }
+        let transportGridKey = origin == .builtIn ? gridKey : CustomGridStore.legacyCustomKey
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            loginUrl,
+            gridKey: transportGridKey,
+            allowInsecureHTTP: allowInsecureHTTP
+        ).failureMessage {
+            return .reject(message: failureMessage)
+        }
+        return .allow
+    }
+
+    static func validateReconnect(
+        gridKey: String,
+        gridLabel: String,
+        origin: LocalSimulatorAutoStartPolicy.GridOrigin,
+        providedPassword: String?,
+        retainedPassword: String?,
+        tosAccepted: Bool
+    ) -> ReconnectDecision {
+        let passwordOptional = LocalSimulatorAutoStartPolicy.isPasswordOptional(
+            gridKey: gridKey,
+            origin: origin
+        )
+        let effectivePassword = (providedPassword?.isEmpty == false ? providedPassword : nil)
+            ?? (retainedPassword?.isEmpty == false ? retainedPassword : nil)
+
+        if !passwordOptional {
+            guard let effectivePassword,
+                  !effectivePassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .needsPassword
+            }
+            if LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(gridKey: gridKey, origin: origin),
+               !tosAccepted {
+                return .reject(message: "Please accept \(gridLabel)'s Terms of Service before reconnecting.")
+            }
+            return .allow(effectivePassword: effectivePassword)
+        }
+
+        if LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(gridKey: gridKey, origin: origin),
+           !tosAccepted {
+            return .reject(message: "Please accept \(gridLabel)'s Terms of Service before reconnecting.")
+        }
+        return .allow(effectivePassword: effectivePassword ?? "")
     }
 }

@@ -545,13 +545,17 @@ extension GitHubIssuePayload: Identifiable {
                         Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
-                        TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
-                            .lineLimit(1 ... 4)
-                            .disabled(sendNotice != nil)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                            .accessibilityIdentifier("crash_dialog_notes")
+                        AccessibleLabeledField(
+                            L10n.Shell.Crash.whatWereYouDoingWhen.key,
+                            accessibilityIdentifier: "crash_dialog_notes"
+                        ) {
+                            TextField(L10n.Shell.Crash.whatWereYouDoingWhen.key, text: $notes, axis: .vertical)
+                                .lineLimit(1 ... 4)
+                                .disabled(sendNotice != nil)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        }
                         Button(showTrace ? "Hide Sanitized Stack Trace" : "Inspect Sanitized Stack Trace") {
                             showTrace.toggle()
                         }

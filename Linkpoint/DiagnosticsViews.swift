@@ -74,10 +74,13 @@ struct BugReportsView: View {
                 Text(LocalizedStringKey("diagnostics.reports.auto_send_note"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                TextField(L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key, text: Binding(
-                    get: { lifecycleStore.diagnosticsEndpointOverride },
-                    set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
-                ))
+                AccessibleLabeledTextField(
+                    L10n.Shell.Diagnostics.endpointOverrideEmptyDefault.key,
+                    text: Binding(
+                        get: { lifecycleStore.diagnosticsEndpointOverride },
+                        set: { lifecycleStore.setDiagnosticsEndpointOverride($0) }
+                    )
+                )
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
             }
@@ -188,7 +191,10 @@ struct BugReportsView: View {
                 .accessibilityIdentifier("bug_reports_clear_all")
             }
             Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
-                TextField(L10n.Shell.Common.title.key, text: $manualTitle)
+                AccessibleLabeledTextField(
+                    L10n.Shell.Common.title.key,
+                    text: $manualTitle
+                )
                 TextEditor(text: $manualDetail)
                     .frame(minHeight: 120)
                 if let message = manualSentMessage {

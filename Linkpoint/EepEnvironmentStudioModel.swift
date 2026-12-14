@@ -39,8 +39,8 @@ enum EepGridApplyScope: String, Equatable, Sendable {
     case region
 }
 
-/// Asset type when saving an EEP Settings asset to Inventory.
-enum EepSaveAssetTarget: String, CaseIterable, Equatable, Hashable, Sendable {
+/// Asset type when saving a local EEP preset.
+enum EepSaveAssetTarget: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
     case dayCycle = "day_cycle"
     case sky
     case water
@@ -57,7 +57,7 @@ enum EepSaveAssetTarget: String, CaseIterable, Equatable, Hashable, Sendable {
 // MARK: - Sky, Water, and Environment Snapshots
 
 /// Pure-Swift projection of the 17 tunable EEP Sky parameters.
-struct EepSkyParameters: Equatable, Sendable {
+struct EepSkyParameters: Codable, Equatable, Sendable {
     var sunAzimuth: Float = 180.0
     var sunElevation: Float = 45.0
     var sunlightR: Float = 0.95
@@ -103,7 +103,7 @@ struct EepSkyParameters: Equatable, Sendable {
 }
 
 /// Pure-Swift projection of the 9 tunable EEP Water parameters.
-struct EepWaterParameters: Equatable, Sendable {
+struct EepWaterParameters: Codable, Equatable, Sendable {
     var fogR: Float = 0.015
     var fogG: Float = 0.149
     var fogB: Float = 0.251
@@ -210,6 +210,219 @@ struct EepGridApplyConfirmation: Equatable, Sendable, Identifiable {
     var message: String
 
     var id: String { "\(scope.rawValue):\(targetName)" }
+}
+
+// MARK: - Local EEP Preset Persistence
+
+/// Errors surfaced when persisting or managing local EEP presets.
+enum EepPresetStoreError: LocalizedError, Equatable, Sendable {
+    case noActiveAccount
+    case presetNotFound
+    case encodingFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .noActiveAccount:
+            return "Sign in to save environment presets locally."
+        case .presetNotFound:
+            return "The selected preset could not be found."
+        case .encodingFailed:
+            return "Could not prepare preset data for local storage."
+        }
+    }
+}
+
+/// Persisted local EEP preset record for Sky, Water, or Day Cycle tuning.
+struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var target: EepSaveAssetTarget
+    var sky: EepSkyParameters
+    var water: EepWaterParameters
+    var useFourPhaseCycle: Bool
+    var dayLengthHours: Float
+    var timeOfDayFraction: Float
+    var updatedAtEpochSeconds: Double
+
+    init(
+        id: String = UUID().uuidString,
+        name: String,
+        target: EepSaveAssetTarget,
+        sky: EepSkyParameters,
+        water: EepWaterParameters,
+        useFourPhaseCycle: Bool,
+        dayLengthHours: Float,
+        timeOfDayFraction: Float,
+        updatedAtEpochSeconds: Double = Date().timeIntervalSince1970
+    ) {
+        self.id = id
+        self.name = name
+        self.target = target
+        self.sky = sky
+        self.water = water
+        self.useFourPhaseCycle = useFourPhaseCycle
+        self.dayLengthHours = dayLengthHours
+        self.timeOfDayFraction = timeOfDayFraction
+        self.updatedAtEpochSeconds = updatedAtEpochSeconds
+    }
+
+    /// Returns a copy with all numeric values clamped to canonical studio bounds
+    /// and the preset name normalized to a non-empty 63-character maximum.
+    func clamped() -> EepPresetRecord {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = trimmedName.isEmpty
+            ? "Linkpoint EEP"
+            : String(trimmedName.prefix(EepRanges.maxAssetNameLength))
+        let resolvedHours = dayLengthHours.isFinite && dayLengthHours > 0
+            ? EepRanges.clamp(dayLengthHours, to: EepRanges.dayLengthHours)
+            : EepRanges.defaultDayLengthHours
+        return EepPresetRecord(
+            id: id.isEmpty ? UUID().uuidString : id,
+            name: resolvedName,
+            target: target,
+            sky: sky.clamped(),
+            water: water.clamped(),
+            useFourPhaseCycle: useFourPhaseCycle,
+            dayLengthHours: resolvedHours,
+            timeOfDayFraction: EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit),
+            updatedAtEpochSeconds: updatedAtEpochSeconds.isFinite ? updatedAtEpochSeconds : 0
+        )
+    }
+
+    /// Captures a clamped preset record from the active `EepDraftState`.
+    static func fromDraft(
+        _ draft: EepDraftState,
+        id: String = UUID().uuidString,
+        updatedAtEpochSeconds: Double = Date().timeIntervalSince1970
+    ) -> EepPresetRecord {
+        EepPresetRecord(
+            id: id,
+            name: draft.assetName,
+            target: draft.saveTarget,
+            sky: draft.buildSky(),
+            water: draft.buildWater(),
+            useFourPhaseCycle: draft.useFourPhaseCycle,
+            dayLengthHours: draft.dayLengthHours,
+            timeOfDayFraction: draft.timeOfDayFraction,
+            updatedAtEpochSeconds: updatedAtEpochSeconds
+        ).clamped()
+    }
+}
+
+private struct EepPresetCatalogEnvelope: Codable {
+    var version: Int = 1
+    var presets: [EepPresetRecord]
+}
+
+/// Per-account atomic JSON store for local EEP presets under
+/// `Application Support/linkpoint/eep-presets/<grid>_<name>/eep-presets.json`.
+struct EepPresetStore {
+    static let category = "eep-presets"
+    static let fileName = "eep-presets.json"
+
+    private let fileStore: AccountFileStore
+
+    init(
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
+        self.fileStore = AccountFileStore(
+            category: Self.category,
+            rootDirectory: rootDirectory,
+            fileManager: fileManager
+        )
+    }
+
+    /// Loads saved presets for the given account. Returns `[]` when no file
+    /// exists or when the stored JSON is corrupt, clamping all loaded values.
+    func load(gridKey: String, name: String) -> [EepPresetRecord] {
+        guard let data = fileStore.loadData(
+            fileName: Self.fileName,
+            gridKey: gridKey,
+            name: name
+        ) else {
+            return []
+        }
+        let decoder = JSONDecoder()
+        if let envelope = try? decoder.decode(EepPresetCatalogEnvelope.self, from: data) {
+            return envelope.presets.map { $0.clamped() }
+        }
+        if let legacyArray = try? decoder.decode([EepPresetRecord].self, from: data) {
+            return legacyArray.map { $0.clamped() }
+        }
+        return []
+    }
+
+    /// Atomically writes the full preset catalog for the given account as UTF-8 JSON.
+    func save(_ presets: [EepPresetRecord], gridKey: String, name: String) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let envelope = EepPresetCatalogEnvelope(
+            version: 1,
+            presets: presets.map { $0.clamped() }
+        )
+        let data = try encoder.encode(envelope)
+        guard let json = String(data: data, encoding: .utf8) else {
+            throw EepPresetStoreError.encodingFailed
+        }
+        try fileStore.saveStringThrowing(
+            json,
+            fileName: Self.fileName,
+            gridKey: gridKey,
+            name: name
+        )
+    }
+
+    /// Inserts or replaces a preset (matching by `id` or case-insensitive name + target),
+    /// writes the updated list atomically, and returns the persisted catalog.
+    @discardableResult
+    func upsert(
+        _ record: EepPresetRecord,
+        existing: [EepPresetRecord]? = nil,
+        gridKey: String,
+        name: String
+    ) throws -> [EepPresetRecord] {
+        let clampedRecord = record.clamped()
+        var current = existing ?? load(gridKey: gridKey, name: name)
+        if let index = current.firstIndex(where: {
+            $0.id == clampedRecord.id
+                || ($0.target == clampedRecord.target
+                    && $0.name.caseInsensitiveCompare(clampedRecord.name) == .orderedSame)
+        }) {
+            let preservedId = current[index].id
+            var replacement = clampedRecord
+            replacement.id = preservedId
+            current[index] = replacement
+        } else {
+            current.append(clampedRecord)
+        }
+        current.sort { lhs, rhs in
+            if lhs.updatedAtEpochSeconds != rhs.updatedAtEpochSeconds {
+                return lhs.updatedAtEpochSeconds > rhs.updatedAtEpochSeconds
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+        try save(current, gridKey: gridKey, name: name)
+        return current
+    }
+
+    /// Deletes a preset by `id`, writes the updated list atomically, and returns
+    /// the persisted catalog.
+    @discardableResult
+    func delete(
+        id: String,
+        existing: [EepPresetRecord]? = nil,
+        gridKey: String,
+        name: String
+    ) throws -> [EepPresetRecord] {
+        var current = existing ?? load(gridKey: gridKey, name: name)
+        guard let index = current.firstIndex(where: { $0.id == id }) else {
+            throw EepPresetStoreError.presetNotFound
+        }
+        current.remove(at: index)
+        try save(current, gridKey: gridKey, name: name)
+        return current
+    }
 }
 
 // MARK: - Unified EepDraftState
@@ -413,6 +626,58 @@ struct EepDraftState: Equatable, Sendable {
         )
     }
 
+    /// Applies a saved local preset onto the active draft according to its target
+    /// (`.sky`, `.water`, or `.dayCycle`), clamping all applied values.
+    mutating func applyPreset(_ preset: EepPresetRecord) {
+        let clamped = preset.clamped()
+        switch clamped.target {
+        case .sky:
+            applySkyParameters(clamped.sky)
+        case .water:
+            applyWaterParameters(clamped.water)
+        case .dayCycle:
+            applySkyParameters(clamped.sky)
+            applyWaterParameters(clamped.water)
+            useFourPhaseCycle = clamped.useFourPhaseCycle
+            dayLengthHours = clamped.dayLengthHours
+            timeOfDayFraction = clamped.timeOfDayFraction
+        }
+        setAssetName(clamped.name)
+        saveTarget = clamped.target
+    }
+
+    private mutating func applySkyParameters(_ sky: EepSkyParameters) {
+        sunAzimuth = sky.sunAzimuth
+        sunElevation = sky.sunElevation
+        sunlightR = sky.sunlightR
+        sunlightG = sky.sunlightG
+        sunlightB = sky.sunlightB
+        ambientLevel = sky.ambientLevel
+        blueHorizonR = sky.blueHorizonR
+        blueHorizonG = sky.blueHorizonG
+        blueHorizonB = sky.blueHorizonB
+        hazeHorizon = sky.hazeHorizon
+        hazeDensity = sky.hazeDensity
+        cloudShadow = sky.cloudShadow
+        cloudScale = sky.cloudScale
+        starBrightness = sky.starBrightness
+        moonBrightness = sky.moonBrightness
+        gamma = sky.gamma
+        probeAmbiance = sky.probeAmbiance
+    }
+
+    private mutating func applyWaterParameters(_ water: EepWaterParameters) {
+        fogR = water.fogR
+        fogG = water.fogG
+        fogB = water.fogB
+        waterFogDensity = water.waterFogDensity
+        underwaterFogMod = water.underwaterFogMod
+        fresnelScale = water.fresnelScale
+        fresnelOffset = water.fresnelOffset
+        blurMultiplier = water.blurMultiplier
+        waveSpeed = water.waveSpeed
+    }
+
     /// Formats a 0...1 day-cycle fraction as 24-hour `"HH:MM"`.
     static func formatCycleHour(_ fraction: Float) -> String {
         let clamped = EepRanges.clamp(fraction, to: EepRanges.unit)
@@ -443,12 +708,16 @@ struct EepEditorSessionState: Equatable, Sendable {
     var parcelLocalId: Int?
     var parcelName: String?
     var regionName: String?
+    var supportsParcelGridApply: Bool = false
+    var supportsRegionGridApply: Bool = false
 
     init(
         environment: EepEnvironmentSnapshot = .fallback,
         isConnected: Bool = false,
         rlvaEnabled: Bool = false,
-        rlvaCanSetEnvironment: Bool = true
+        rlvaCanSetEnvironment: Bool = true,
+        supportsParcelGridApply: Bool = false,
+        supportsRegionGridApply: Bool = false
     ) {
         self.draft = EepDraftState.fromEnvironment(environment)
         self.isConnected = isConnected
@@ -457,6 +726,8 @@ struct EepEditorSessionState: Equatable, Sendable {
         self.parcelLocalId = environment.parcelLocalId
         self.parcelName = environment.parcelName
         self.regionName = environment.regionName
+        self.supportsParcelGridApply = supportsParcelGridApply
+        self.supportsRegionGridApply = supportsRegionGridApply
     }
 
     /// RLVa and connection-state gate controlling whether the EEP Environment
@@ -477,15 +748,16 @@ struct EepEditorSessionState: Equatable, Sendable {
         )
     }
 
-    /// Explicit Parcel apply button enablement: disabled while busy or when
-    /// no active parcel ID is available.
+    /// Explicit Parcel apply button enablement: requires parcel grid-write
+    /// support, an active parcel ID, and an idle studio.
     var canApplyToParcel: Bool {
-        !isWorking && parcelLocalId != nil
+        supportsParcelGridApply && !isWorking && parcelLocalId != nil
     }
 
-    /// Explicit Region apply button enablement: disabled while busy.
+    /// Explicit Region apply button enablement: requires region grid-write
+    /// support and an idle studio.
     var canApplyToRegion: Bool {
-        !isWorking
+        supportsRegionGridApply && !isWorking
     }
 
     /// Revert button enablement: disabled while busy.
@@ -535,6 +807,18 @@ struct EepEditorSessionState: Equatable, Sendable {
         draft.revertToRegion(regionEnvironment)
         errorMessage = nil
         statusMessage = "Reverted to region/parcel sky"
+    }
+
+    /// Applies a saved local preset to the active draft and produces the
+    /// immediate local preview payload.
+    @discardableResult
+    mutating func applyPreset(_ preset: EepPresetRecord) -> EepLocalPreviewPayload {
+        let clamped = preset.clamped()
+        draft.applyPreset(clamped)
+        hasLocalOverride = true
+        errorMessage = nil
+        statusMessage = "Applied \(clamped.target.label) preset \"\(clamped.name)\""
+        return draft.buildPreviewPayload()
     }
 
     /// Builds a confirmation alert payload for Parcel or Region apply, stating
