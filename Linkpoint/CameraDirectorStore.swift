@@ -26,6 +26,8 @@ final class CameraDirectorStore {
     private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
     private(set) var cameraState: CameraStateValue?
     private(set) var leapCameraReply: LeapCameraReply?
+    private(set) var sitCameraOverride: SitCameraTransitionPolicy.Override?
+    private(set) var lastCameraModeAnnouncement: String?
 
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
 
@@ -166,6 +168,58 @@ final class CameraDirectorStore {
         }
         guard hasActiveSession else { return }
         onDriveCoreCamera?(state)
+    }
+
+    /// Installs or clears the session-only sit-camera override (Cycle 549).
+    func installSitCameraOverride(_ override: SitCameraTransitionPolicy.Override?) {
+        sitCameraOverride = override
+    }
+
+    /// Selects a camera mode through `WorldViewportActionCoordinator` and
+    /// `SitCameraTransitionPolicy`, clearing any active sit-camera override
+    /// and forwarding the updated `CameraStateValue` to `onDriveCoreCamera`.
+    @discardableResult
+    func selectCameraMode(_ mode: CameraModeValue) -> WorldViewportCameraTransitionResult {
+        let currentRigMode = cameraState.map {
+            WorldViewportActionCoordinator.cameraRigMode(from: $0.mode)
+        } ?? .follow
+        let result = WorldViewportActionCoordinator.applyCameraModeSelection(
+            target: mode,
+            currentRigMode: currentRigMode,
+            sitOverride: sitCameraOverride
+        )
+        applyCameraTransitionResult(result)
+        return result
+    }
+
+    /// Cycles the camera mode through `WorldViewportActionCoordinator` and
+    /// `SitCameraTransitionPolicy`, clearing any active sit-camera override
+    /// and forwarding the updated `CameraStateValue` to `onDriveCoreCamera`.
+    @discardableResult
+    func cycleCameraMode(from currentRigMode: CameraRigMode? = nil) -> WorldViewportCameraTransitionResult {
+        let effectiveMode = currentRigMode ?? cameraState.map {
+            WorldViewportActionCoordinator.cameraRigMode(from: $0.mode)
+        } ?? .follow
+        let result = WorldViewportActionCoordinator.applyCameraModeCycle(
+            currentRigMode: effectiveMode,
+            sitOverride: sitCameraOverride
+        )
+        applyCameraTransitionResult(result)
+        return result
+    }
+
+    private func applyCameraTransitionResult(_ result: WorldViewportCameraTransitionResult) {
+        sitCameraOverride = result.sitOverride
+        lastCameraModeAnnouncement = result.announcement
+        var nextState = cameraState ?? CameraStateValue(
+            position: .zero,
+            rotation: .identity,
+            focus: CameraVec3(x: 1, y: 0, z: 0),
+            fovRadians: CameraPresetValue.defaultFovRadians,
+            mode: result.cameraModeValue
+        )
+        nextState.mode = result.cameraModeValue
+        driveCamera(to: nextState)
     }
 
     #if canImport(UIKit)
