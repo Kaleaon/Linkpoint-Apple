@@ -41,7 +41,7 @@ import Foundation
 // MARK: - Shared state kit
 
 enum StateBlockKind: String, CaseIterable, Equatable {
-    case empty, loading, error, offline
+    case empty, loading, error, offline, stale
 
     /// SF Symbol per kind (Android: Inbox / HourglassEmpty /
     /// ErrorOutline / CloudOff).
@@ -51,6 +51,7 @@ enum StateBlockKind: String, CaseIterable, Equatable {
         case .loading: return "hourglass"
         case .error: return "exclamationmark.triangle"
         case .offline: return "cloud.slash"
+        case .stale: return "clock.arrow.circlepath"
         }
     }
 
@@ -91,7 +92,6 @@ struct StateBlockPlan: Equatable {
 }
 
 enum SharedStateSimStatsPolicy {
-
     static let minimumCtaHeightPt = 44.0
     static let maximumContentWidthPt = 520.0
     static let shimmerMinAlpha = 0.32
@@ -127,7 +127,8 @@ enum SharedStateSimStatsPolicy {
         sceneActive: Bool
     ) -> Result<StateBlockPlan, StateBlockRejection> {
         let trimmedMessage = message.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmedMessage.isEmpty else {
             return .failure(.blankMessage)
         }
@@ -165,8 +166,9 @@ enum SharedStateSimStatsPolicy {
             minimumCtaHeightPt: minimumCtaHeightPt,
             maximumContentWidthPt: maximumContentWidthPt,
             shimmerEnabled: !reduceMotion && sceneActive,
-            shimmerAlphaRange: shimmerMinAlpha...shimmerMaxAlpha,
-            shimmerDurationMs: shimmerDurationMs))
+            shimmerAlphaRange: shimmerMinAlpha ... shimmerMaxAlpha,
+            shimmerDurationMs: shimmerDurationMs
+        ))
     }
 
     /// Tree skeleton indent steps (Android cycles idx % 3).
@@ -178,7 +180,8 @@ enum SharedStateSimStatsPolicy {
     static func nonBlank(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -232,7 +235,8 @@ enum SharedStateSimStatsPolicy {
         return SimStatsPacket(
             regionX: regionWords[0], regionY: regionWords[1],
             regionFlags: regionWords[2],
-            objectCapacity: regionWords[3], stats: stats)
+            objectCapacity: regionWords[3], stats: stats
+        )
     }
 
     struct CircuitCounters: Equatable {
@@ -276,8 +280,8 @@ enum SharedStateSimStatsPolicy {
             updatedAtMs > 0
                 && nowMs >= updatedAtMs
                 && nowMs - updatedAtMs
-                    <= SharedStateSimStatsPolicy
-                        .telemetryFreshnessWindowMs
+                <= SharedStateSimStatsPolicy
+                .telemetryFreshnessWindowMs
         }
 
         /// Same field order/labels as Android formatSnapshot,
@@ -374,14 +378,18 @@ enum SharedStateSimStatsPolicy {
             simFps: fps(SimStatId.simFps, carry?.simFps),
             timeDilation: dilation,
             physicsFps: fps(
-                SimStatId.physicsFps, carry?.physicsFps),
+                SimStatId.physicsFps, carry?.physicsFps
+            ),
             pingRttMs: ping,
             packetLossRatio: loss,
             activeAgents: count(
-                SimStatId.agents, carry?.activeAgents),
+                SimStatId.agents, carry?.activeAgents
+            ),
             activeScripts: count(
-                SimStatId.activeScripts, carry?.activeScripts),
-            updatedAtMs: nowMs))
+                SimStatId.activeScripts, carry?.activeScripts
+            ),
+            updatedAtMs: nowMs
+        ))
     }
 
     /// Diagnostics tiles in origin order, with the one-tap
@@ -392,6 +400,124 @@ enum SharedStateSimStatsPolicy {
     ]
     static let copyTelemetrySnapshotTitle =
         "Copy Telemetry Snapshot"
+
+    // MARK: - SimStats freshness presentation (cycle 578, D645/C.17)
+
+    //
+    // DESIGN_LANGUAGE Appendix C.17: a figure without its age
+    // is a claim the screen cannot back. Live figures carry
+    // age + named source; stale figures are labelled history,
+    // show the last-update date, and never take the ok/live
+    // colour. Loading/empty/error/stale are four distinct
+    // state-block states (.stale above; .offline is separate).
+    // iOS parameters: status is a VoiceOver-readable line, not
+    // colour alone; 44pt targets; single window; safe areas.
+
+    enum SimStatsFreshness: String, Equatable {
+        case live, stale, neverReceived
+    }
+
+    /// Colour role only -- the view maps .ok to the theme ok
+    /// colour and .muted to secondary; stale/never are muted
+    /// by construction, so no caller can paint history green.
+    enum FreshnessColourRole: String, Equatable {
+        case ok, muted
+    }
+
+    struct SimStatsFreshnessPlan: Equatable {
+        let freshness: SimStatsFreshness
+        /// e.g. "updated 2s ago"; nil when never received.
+        let ageText: String?
+        /// Named source, e.g. "SimStats (Low 140)".
+        let sourceLabel: String
+        /// Caller-formatted last-update date; present only
+        /// when stale (live shows age, never shows neither).
+        let lastUpdateText: String?
+        let colourRole: FreshnessColourRole
+        /// True when figures are last-known history.
+        let figuresAreHistory: Bool
+        /// State-block kind for a figure-less presentation;
+        /// nil when figures (live or stale) are shown.
+        let stateBlockKind: StateBlockKind?
+        let statusLine: String
+        let accessibilityIdentifier: String
+    }
+
+    static let simStatsSourceLabel = "SimStats (Low 140)"
+    static let circuitSourceLabel = "Circuit measurement"
+
+    static func simStatsAgeText(ageMs: Int64) -> String {
+        let seconds = max(0, ageMs) / 1_000
+        if seconds < 60 { return "updated \(seconds)s ago" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "updated \(minutes)m ago" }
+        return "updated \(minutes / 60)h ago"
+    }
+
+    /// Freshness plan for one snapshot. `lastUpdateText` is
+    /// formatted by the caller in the user's locale/time zone
+    /// (policy stays locale-free, as with receipts); a stale
+    /// plan without it falls back to the age text so the
+    /// last-update moment is never silently omitted.
+    static func simStatsFreshnessPlan(
+        snapshot: SimTelemetrySnapshot?,
+        nowMs: Int64,
+        sourceLabel: String = simStatsSourceLabel,
+        lastUpdateText: String?
+    ) -> SimStatsFreshnessPlan {
+        let source = nonBlank(sourceLabel) ?? simStatsSourceLabel
+        guard let snapshot, snapshot.updatedAtMs > 0 else {
+            return SimStatsFreshnessPlan(
+                freshness: .neverReceived, ageText: nil,
+                sourceLabel: source, lastUpdateText: nil,
+                colourRole: .muted, figuresAreHistory: false,
+                stateBlockKind: .empty,
+                statusLine: "No SimStats received yet \u{00B7} \(source)",
+                accessibilityIdentifier: "simstats_freshness_never"
+            )
+        }
+        let ageMs = max(0, nowMs - snapshot.updatedAtMs)
+        let age = simStatsAgeText(ageMs: ageMs)
+        if snapshot.isLive(nowMs: nowMs) {
+            return SimStatsFreshnessPlan(
+                freshness: .live, ageText: age,
+                sourceLabel: source, lastUpdateText: nil,
+                colourRole: .ok, figuresAreHistory: false,
+                stateBlockKind: nil,
+                statusLine: "Live \u{00B7} \(age) \u{00B7} \(source)",
+                accessibilityIdentifier: "simstats_freshness_live"
+            )
+        }
+        let lastUpdate = nonBlank(lastUpdateText) ?? age
+        return SimStatsFreshnessPlan(
+            freshness: .stale, ageText: age,
+            sourceLabel: source, lastUpdateText: lastUpdate,
+            colourRole: .muted, figuresAreHistory: true,
+            stateBlockKind: .stale,
+            statusLine: "Stale \u{00B7} last update \(lastUpdate)"
+                + " \u{00B7} \(source) \u{00B7} figures are history",
+            accessibilityIdentifier: "simstats_freshness_stale"
+        )
+    }
+
+    /// Copyable snapshot with C.17 freshness: age+source when
+    /// live; last-update date + history label (no live claim)
+    /// when stale. Extends, never replaces, formatSnapshot.
+    static func formatSnapshotWithFreshness(
+        snapshot: SimTelemetrySnapshot,
+        regionName: String?,
+        nowMs: Int64,
+        lastUpdateText: String?
+    ) -> String {
+        let plan = simStatsFreshnessPlan(
+            snapshot: snapshot, nowMs: nowMs,
+            lastUpdateText: lastUpdateText
+        )
+        let base = snapshot.formatSnapshot(
+            regionName: regionName, nowMs: nowMs
+        )
+        return base + " | " + plan.statusLine
+    }
 
     // MARK: - Transactions
 
@@ -440,7 +566,8 @@ enum SharedStateSimStatsPolicy {
         query: String
     ) -> [TransactionNotice] {
         let q = query.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return notices.filter { notice in
             guard tab.includes(notice.direction) else {
                 return false
@@ -571,8 +698,9 @@ enum SharedStateSimStatsPolicy {
         _ line: String
     ) -> LocalGridAccountSummary? {
         let fields = line.split(
-            separator: "|", omittingEmptySubsequences: false)
-            .map(String.init)
+            separator: "|", omittingEmptySubsequences: false
+        )
+        .map(String.init)
         guard fields.count >= 4,
               let id = UUID(uuidString: fields[0]),
               let root = UUID(uuidString: fields[1]),
@@ -583,7 +711,8 @@ enum SharedStateSimStatsPolicy {
             id: id, rootFolderId: root,
             firstName: fields[2], lastName: fields[3],
             hasCustomPassword: fields.count >= 5
-                && nonBlank(fields[4]) != nil)
+                && nonBlank(fields[4]) != nil
+        )
     }
 
     struct LocalAccountFilePlan: Equatable {
@@ -600,7 +729,8 @@ enum SharedStateSimStatsPolicy {
         var quarantined: [String] = []
         for line in lines {
             if line.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty {
+                in: .whitespacesAndNewlines
+            ).isEmpty {
                 continue
             }
             if let parsed = parseLocalAccountLine(line) {
@@ -613,7 +743,8 @@ enum SharedStateSimStatsPolicy {
             $0.fullName.lowercased() < $1.fullName.lowercased()
         }
         return LocalAccountFilePlan(
-            accounts: accounts, quarantinedLines: quarantined)
+            accounts: accounts, quarantinedLines: quarantined
+        )
     }
 
     enum LocalAccountRejection: Equatable, Error {
@@ -626,7 +757,7 @@ enum SharedStateSimStatsPolicy {
         firstName: String, lastName: String,
         existingKeys: Set<String>
     ) -> Result<(first: String, last: String, key: String),
-                LocalAccountRejection> {
+        LocalAccountRejection> {
         let first = normalizeLocalName(firstName, fallback: "Resident")
         let last = normalizeLocalName(lastName, fallback: "Visitor")
         let key = localAccountKey(firstName: first, lastName: last)
@@ -646,9 +777,12 @@ enum SharedStateSimStatsPolicy {
         }
         let key = localAccountKey(
             firstName: normalizeLocalName(
-                firstName, fallback: "Resident"),
+                firstName, fallback: "Resident"
+            ),
             lastName: normalizeLocalName(
-                lastName, fallback: "Visitor"))
+                lastName, fallback: "Visitor"
+            )
+        )
         guard existingKeys.contains(key) else {
             return .failure(.notFound)
         }
@@ -699,14 +833,15 @@ enum SharedStateSimStatsPolicy {
             let tail = rest[amp...]
             guard let semi = tail.firstIndex(of: ";"),
                   tail.distance(from: tail.startIndex, to: semi)
-                      <= 10
+                  <= 10
             else {
                 result += "&"
                 rest = rest[rest.index(after: amp)...]
                 continue
             }
             let entity = String(
-                tail[tail.index(after: tail.startIndex)..<semi])
+                tail[tail.index(after: tail.startIndex) ..< semi]
+            )
             switch entity {
             case "amp": result += "&"
             case "lt": result += "<"
@@ -716,7 +851,8 @@ enum SharedStateSimStatsPolicy {
             default:
                 if entity.hasPrefix("#x") || entity.hasPrefix("#X"),
                    let code = UInt32(
-                       entity.dropFirst(2), radix: 16),
+                       entity.dropFirst(2), radix: 16
+                   ),
                    let scalar = UnicodeScalar(code) {
                     result += String(scalar)
                 } else if entity.hasPrefix("#"),
@@ -762,7 +898,8 @@ enum SharedStateSimStatsPolicy {
                 : "00000000-0000-0000-0000-000000000000"
             entries.append(
                 "objects/\(sanitizeOarFileName(prim.name))"
-                    + "_\(index + 1)_\(uuid).xml")
+                    + "_\(index + 1)_\(uuid).xml"
+            )
         }
         return entries
     }
@@ -818,12 +955,13 @@ enum SharedStateSimStatsPolicy {
             .flatMap(nonBlank) ?? "Prim \(localId)"
         return LocalScenePrim(
             localId: localId, name: name,
-            x: clamped(x, 0...256, 128),
-            y: clamped(y, 0...256, 128),
-            z: clamped(z, 0...4_096, oarTerrainHeight + 1),
-            scaleX: clamped(scaleX, 0.05...64, 1),
-            scaleY: clamped(scaleY, 0.05...64, 1),
-            scaleZ: clamped(scaleZ, 0.05...64, 1))
+            x: clamped(x, 0 ... 256, 128),
+            y: clamped(y, 0 ... 256, 128),
+            z: clamped(z, 0 ... 4_096, oarTerrainHeight + 1),
+            scaleX: clamped(scaleX, 0.05 ... 64, 1),
+            scaleY: clamped(scaleY, 0.05 ... 64, 1),
+            scaleZ: clamped(scaleZ, 0.05 ... 64, 1)
+        )
     }
 
     // MARK: - Screen parity routes
@@ -878,7 +1016,8 @@ enum SharedStateSimStatsPolicy {
         _ prims: [LocalScenePrim], query: String
     ) -> [LocalScenePrim] {
         let q = query.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !q.isEmpty else { return prims }
         return prims.filter {
             $0.name.range(of: q, options: .caseInsensitive) != nil
@@ -892,4 +1031,310 @@ enum SharedStateSimStatsPolicy {
     static let parityScreenRowHeightPt = 44.0
     static let parityScreensSingleWindow = true
     static let paritySearchAboveKeyboard = true
+
+    // MARK: - NOTICES / PROFILE screen content (cycle 577)
+
+    //
+    // Convergence remainder of Android PR #540: cycle 567
+    // landed the CACHE/NOTICES/PROFILE routes and the
+    // NoticesTab cases, but not the screens' content rules
+    // (MoreScreens.kt NoticesScreen/ProfileScreen). iOS
+    // parameters: single-window NavigationStack push, 44pt
+    // rows/chips (Android 48dp), safe areas, readable-width
+    // panel cap on iPad, no second window. Origin defect not
+    // copied: Android treats any stored sub-view other than
+    // "im" as System and any other than "picks" as 2nd Life,
+    // so a stale/unknown value silently switches screens;
+    // here unknown resolves to the screen default and is
+    // reported unrecognised so the caller can rewrite it.
+
+    /// Readable-width cap for the parity panels (Android
+    /// widthIn max 760dp); full width on iPhone, capped and
+    /// centred on iPad within the single window.
+    static let parityPanelMaxWidthPt = 760.0
+
+    struct TabResolution<Tab: Equatable>: Equatable {
+        let tab: Tab
+        let recognised: Bool
+    }
+
+    enum ProfileTab: String, CaseIterable, Equatable {
+        case secondLife = "2nd_life"
+        case picks
+
+        var accessibilityIdentifier: String {
+            switch self {
+            case .secondLife: return "profile_tab_2nd_life"
+            case .picks: return "profile_tab_picks"
+            }
+        }
+    }
+
+    static let profileScreenIdentifier = "profile_screen"
+    static let profileOpenEditorIdentifier =
+        "profile_open_editor_btn"
+    static let profilePicksEmptyIdentifier =
+        "profile_picks_empty"
+    static let noticesScreenIdentifier = "notices_screen"
+    static let noticesMarkAllReadIdentifier =
+        "notices_mark_all_read"
+    static let noticesEmptyStateIdentifier =
+        "notices_empty_state"
+    static let cacheScreenIdentifier = "cache_screen"
+
+    static func noticesTabIdentifier(
+        _ tab: NoticesTab
+    ) -> String {
+        switch tab {
+        case .im: return "notices_tab_im"
+        case .system: return "notices_tab_system"
+        }
+    }
+
+    /// Stored sub-view resolution: absent (nil) is the
+    /// Android default and counts as recognised; a present
+    /// but unknown value falls back to the same default
+    /// with recognised == false, never to the other tab.
+    static func resolveProfileTab(
+        stored: String?
+    ) -> TabResolution<ProfileTab> {
+        guard let stored else {
+            return TabResolution(
+                tab: .secondLife, recognised: true
+            )
+        }
+        if let tab = ProfileTab(rawValue: stored) {
+            return TabResolution(tab: tab, recognised: true)
+        }
+        return TabResolution(
+            tab: .secondLife, recognised: false
+        )
+    }
+
+    static func resolveNoticesTab(
+        stored: String?
+    ) -> TabResolution<NoticesTab> {
+        guard let stored else {
+            return TabResolution(tab: .im, recognised: true)
+        }
+        if let tab = NoticesTab(rawValue: stored) {
+            return TabResolution(tab: tab, recognised: true)
+        }
+        return TabResolution(tab: .im, recognised: false)
+    }
+
+    /// More-list placement of the three parity routes
+    /// (Android MoreScreen sections): PROFILE under avatar
+    /// creation, NOTICES under world/social, CACHE under
+    /// viewer/system. Unknown route keys resolve to nil.
+    enum MoreRoutePlacement: String, Equatable {
+        case avatarCreation
+        case worldSocial
+        case viewerSystem
+    }
+
+    static func moreRoutePlacement(
+        routeKey: String
+    ) -> MoreRoutePlacement? {
+        switch routeKey {
+        case "PROFILE": return .avatarCreation
+        case "NOTICES": return .worldSocial
+        case "CACHE": return .viewerSystem
+        default: return nil
+        }
+    }
+
+    /// The standalone CACHE screen reuses the storage &
+    /// cache settings items verbatim (Android
+    /// storageAndCacheSettingsItems); it is not a second
+    /// cache implementation.
+    static let cacheScreenReusesStorageSettings = true
+
+    // MARK: Notices content
+
+    /// Kind partition exactly as Android: IM tab shows
+    /// offers and web links; System tab shows simulator
+    /// alerts, script dialogs and script permissions.
+    static func noticesKinds(
+        for tab: NoticesTab
+    ) -> [NotificationKind] {
+        switch tab {
+        case .im: return [.offer, .webLink]
+        case .system:
+            return [
+                .simulatorAlert, .scriptDialog,
+                .scriptPermission,
+            ]
+        }
+    }
+
+    static func filterNotices(
+        _ records: [NotificationRecord], tab: NoticesTab
+    ) -> [NotificationRecord] {
+        let kinds = noticesKinds(for: tab)
+        return records.filter { kinds.contains($0.kind) }
+    }
+
+    /// Group notices render only under the System tab.
+    static func groupNoticesVisible(
+        tab: NoticesTab
+    ) -> Bool {
+        tab == .system
+    }
+
+    /// Empty state shows only when the filtered list is
+    /// empty and no group notices would render beneath it.
+    static func noticesShowsEmptyState(
+        tab: NoticesTab, filteredCount: Int,
+        groupNoticeCount: Int
+    ) -> Bool {
+        filteredCount <= 0
+            && (tab == .im || groupNoticeCount <= 0)
+    }
+
+    static func noticesEmptyMessageKey(
+        tab: NoticesTab
+    ) -> String {
+        switch tab {
+        case .im: return "notices_empty_im"
+        case .system: return "notices_empty_system"
+        }
+    }
+
+    /// Mark-all-read appears when any record (either tab)
+    /// is unread; tapping a row marks that record read.
+    static func noticesMarkAllReadVisible(
+        _ records: [NotificationRecord]
+    ) -> Bool {
+        records.contains { $0.status == .unread }
+    }
+
+    struct NoticeRowDisplay: Equatable {
+        let title: String
+        let subtitle: String?
+        let body: String?
+        let emphasised: Bool
+    }
+
+    static func noticeRowDisplay(
+        _ record: NotificationRecord
+    ) -> NoticeRowDisplay {
+        NoticeRowDisplay(
+            title: nonBlank(record.title) ?? "—",
+            subtitle: nonBlank(record.subtitle),
+            body: nonBlank(record.body),
+            emphasised: record.status == .unread
+        )
+    }
+
+    struct GroupNoticeSummary: Equatable {
+        let id: String
+        let subject: String
+        let groupName: String
+        let senderName: String
+        let body: String
+
+        var displaySubject: String {
+            SharedStateSimStatsPolicy.nonBlank(subject)
+                ?? SharedStateSimStatsPolicy.nonBlank(
+                    groupName
+                ) ?? "—"
+        }
+
+        var displayMeta: String {
+            let group =
+                SharedStateSimStatsPolicy.nonBlank(
+                    groupName
+                ) ?? "—"
+            let sender =
+                SharedStateSimStatsPolicy.nonBlank(
+                    senderName
+                ) ?? "—"
+            return "\(group) · \(sender)"
+        }
+
+        var displayBody: String? {
+            SharedStateSimStatsPolicy.nonBlank(body)
+        }
+    }
+
+    // MARK: Profile content
+
+    struct ProfileFetchPlan: Equatable {
+        let requestProfile: Bool
+        let requestPicks: Bool
+    }
+
+    /// Both requests fire only with a self id; a failed
+    /// profile request degrades to the em-dash detail and
+    /// a failed picks request to the empty state, never
+    /// an error screen (Android runCatching semantics).
+    static func profileFetchPlan(
+        hasSelfId: Bool
+    ) -> ProfileFetchPlan {
+        ProfileFetchPlan(
+            requestProfile: hasSelfId,
+            requestPicks: hasSelfId
+        )
+    }
+
+    enum ProfileContentPlan: Equatable {
+        case loadingSkeleton
+        case picksEmpty
+        case picksList
+        case secondLifeDetail
+    }
+
+    /// Loading skeleton wins over both tabs; Picks splits
+    /// empty/list; 2nd Life always shows the detail card.
+    static func profileContentPlan(
+        tab: ProfileTab, isLoading: Bool, pickCount: Int
+    ) -> ProfileContentPlan {
+        if isLoading { return .loadingSkeleton }
+        switch tab {
+        case .picks:
+            return pickCount > 0 ? .picksList : .picksEmpty
+        case .secondLife:
+            return .secondLifeDetail
+        }
+    }
+
+    struct ProfileDisplay: Equatable {
+        let bornOn: String
+        let about: String
+        let profileUrl: String?
+        /// Display text always; openable only for http(s),
+        /// so a stored javascript:/file: value can never
+        /// become a tappable link at wiring time.
+        let profileUrlIsOpenable: Bool
+    }
+
+    static func profileDisplay(
+        bornOn: String?, about: String?,
+        profileUrl: String?
+    ) -> ProfileDisplay {
+        let url = nonBlank(profileUrl)
+        let lower = url?.lowercased() ?? ""
+        return ProfileDisplay(
+            bornOn: nonBlank(bornOn) ?? "—",
+            about: nonBlank(about) ?? "—",
+            profileUrl: url,
+            profileUrlIsOpenable: lower.hasPrefix(
+                "https://"
+            ) || lower.hasPrefix("http://")
+        )
+    }
+
+    struct PickRowDisplay: Equatable {
+        let name: String
+        let subtitle: String
+    }
+
+    static func pickRowDisplay(
+        name: String, pickId: String
+    ) -> PickRowDisplay {
+        PickRowDisplay(
+            name: nonBlank(name) ?? "—", subtitle: pickId
+        )
+    }
 }

@@ -687,7 +687,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 // queued Android LookResolver migration.
             }
         }
-        .background(
+        .background {
             GeometryReader { proxy in
                 Color.clear
                     .onAppear { measuredWidth = proxy.size.width }
@@ -695,8 +695,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                         measuredWidth = width
                     }
             }
-        )
-        .background(shape.fill(fill.color))
+        }
+        .background(fill.color, in: shape)
         .overlay {
             if let border {
                 shape.stroke(border.color, lineWidth: border.width)
@@ -1193,6 +1193,7 @@ struct ThemedHudChipLabel: View {
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     var minHeight: CGFloat = 36
+    var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
 
     @Environment(\.linkpointTheme) private var theme
 
@@ -1227,11 +1228,33 @@ struct ThemedHudChipLabel: View {
                 .tracking(pack.uppercaseHeaders ? 0.9 : 0)
                 .foregroundStyle(colors.foreground.color)
                 .lineLimit(1)
+            if let badge = badgePlan,
+               SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
+               let badgeLabel = badge.label {
+                let badgeBg = badge.usesSelectedColors
+                    ? scheme.primary.color
+                    : scheme.primaryContainer.color
+                let badgeFg = badge.usesSelectedColors
+                    ? scheme.onPrimary.color
+                    : scheme.onPrimaryContainer.color
+                Text(badgeLabel)
+                    .linkpointFont(.caption2, weight: .bold)
+                    .foregroundStyle(badgeFg)
+                    .padding(.horizontal, CGFloat(badge.horizontalPadding))
+                    .padding(.vertical, CGFloat(badge.verticalPadding))
+                    .frame(
+                        minWidth: CGFloat(badge.minSize),
+                        minHeight: CGFloat(badge.minSize)
+                    )
+                    .background(badgeBg, in: Capsule())
+                    .accessibilityIdentifier(badge.identifier)
+                    .accessibilityHidden(badge.pillHiddenFromAccessibility)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(minHeight: minHeight)
-        .background(shape.fill(bg.color))
+        .background(bg.color, in: shape)
         .overlay {
             if let border {
                 shape.stroke(border.color, lineWidth: border.width)
@@ -1265,6 +1288,9 @@ struct ThemedHudChip: View {
     /// `selected` param): the `isSelected` trait is set and
     /// the tap haptic is `.selection`.
     var selected: Bool?
+    /// Optional trailing unread badge pill driven by
+    /// `SplitCockpitHeaderPolicy.badgePlan`.
+    var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
     var accessibilityId: String
     var onTap: () -> Void
 
@@ -1281,11 +1307,13 @@ struct ThemedHudChip: View {
                 label: label,
                 systemImage: systemImage,
                 active: isActive,
-                accentSlot: accentSlot
+                accentSlot: accentSlot,
+                badgePlan: badgePlan
             )
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityId)
+        .accessibilityValue(badgePlan?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,
@@ -1341,7 +1369,7 @@ struct ThemedHudIconButton: View {
                 .linkpointFont(iconSize)
                 .foregroundStyle(colors.foreground.color)
                 .frame(minWidth: minSize, minHeight: minSize)
-                .background(shape.fill(bg.color))
+                .background(bg.color, in: shape)
                 .overlay {
                     if let border {
                         shape.stroke(border.color, lineWidth: border.width)
