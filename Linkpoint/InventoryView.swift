@@ -2144,7 +2144,7 @@ private struct InventoryGiveSheetView: View {
         var seen = Set<UUID>()
         var list: [(id: UUID, name: String, subtitle: String)] = []
         for friend in friends where seen.insert(friend.id).inserted {
-            list.append((friend.id, friend.name, friend.isOnline ? "Friend · Online" : "Friend"))
+            list.append((friend.id, friend.name, friend.online ? "Friend · Online" : "Friend"))
         }
         for resident in nearbyResidents where seen.insert(resident.id).inserted {
             list.append((resident.id, resident.name, "Nearby"))
