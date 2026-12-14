@@ -363,7 +363,7 @@ final class WorldCockpitTests: XCTestCase {
 
     // MARK: - Capability-gated WorldToolsMenu filtering
 
-    func testHostSupportedItemsHidesRlvaEvenWhenEnabled() {
+    func testHostSupportedItemsIncludesWiredRlvaAndPoser() {
         var cockpit = WorldCockpitState()
         cockpit.isConnected = true
         cockpit.rlvaEnabled = true
@@ -371,16 +371,18 @@ final class WorldCockpitTests: XCTestCase {
         cockpit.developerMode = true
         cockpit.diagnosticPickMode = false
         cockpit.buildStudioAvailable = true
+        cockpit.poserAvailable = true
 
         let menu = WorldToolsMenu(
             cockpit: cockpit,
             supportedItems: WorldToolsMenu.hostSupportedItems
         )
 
-        XCTAssertFalse(menu.visibleItems.contains(.rlva))
+        XCTAssertTrue(menu.visibleItems.contains(.rlva))
+        XCTAssertTrue(menu.visibleItems.contains(.poser))
         XCTAssertEqual(
             menu.visibleItems,
-            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .inspect3D]
+            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .poser, .rlva, .inspect3D]
         )
     }
 

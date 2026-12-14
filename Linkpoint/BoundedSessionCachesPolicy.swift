@@ -241,7 +241,8 @@ enum BoundedSessionCachesPolicy {
         var total: Int64 = 0
         for entry in entriesLruFirst {
             let r = total.addingReportingOverflow(
-                max(entry.bytes, 0))
+                max(entry.bytes, 0)
+            )
             total = r.overflow ? Int64.max : r.partialValue
         }
         var evict: [String] = []
@@ -270,7 +271,8 @@ enum BoundedSessionCachesPolicy {
             clearRequestedObjectProps: true,
             clearKnownNames: clearKnownNames,
             clearGroupNames: false,
-            clearLandmarkCache: false)
+            clearLandmarkCache: false
+        )
     }
 
     /// Prune queuedHints after an upload frame only
