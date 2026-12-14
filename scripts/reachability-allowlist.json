@@ -157,6 +157,10 @@
       "owner_wave": "wave-3-inventory-appearance",
       "dependency": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
     },
+    "Linkpoint/LayeredTestStartupPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "host/simulator/device test layers, startup native-graphics seam, deep-link routing and login identifiers consume layered test startup policy (cycle 565)"
+    },
     "Linkpoint/LitBlendMaterialPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "dependency": "Filament Metal lit transparent blend PBR material pipeline"
