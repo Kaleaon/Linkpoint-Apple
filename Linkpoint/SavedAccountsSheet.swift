@@ -80,7 +80,7 @@ struct SavedAccountsSheet: View {
                     List(lifecycleStore.savedProfiles, id: \.label) { profile in
                         SavedAccountRow(
                             profile: profile,
-                            gridLabel: SessionBridge.grid(forKey: profile.gridKey).label,
+                            gridLabel: SessionBridge.displayLabel(forProfile: profile),
                             isActive: isActive(profile),
                             onSwitch: {
                                 dismiss()
