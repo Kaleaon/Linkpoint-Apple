@@ -109,7 +109,8 @@ struct CachePurgeResult: Equatable {
                    rhs: CachePurgeResult) -> CachePurgeResult {
         CachePurgeResult(
             filesRemoved: lhs.filesRemoved + rhs.filesRemoved,
-            bytesFreed: lhs.bytesFreed + rhs.bytesFreed)
+            bytesFreed: lhs.bytesFreed + rhs.bytesFreed
+        )
     }
 }
 
@@ -149,8 +150,9 @@ struct TieredReclaimPlan: Equatable {
             && lhs.totalPlanned == rhs.totalPlanned
             && lhs.tier2External.count == rhs.tier2External.count
             && zip(lhs.tier2External, rhs.tier2External)
-                .allSatisfy { $0.bucket == $1.bucket
-                    && $0.bytes == $1.bytes }
+            .allSatisfy { $0.bucket == $1.bucket
+                && $0.bytes == $1.bytes
+            }
     }
 }
 
@@ -175,6 +177,7 @@ struct StreamingReclaimPlan: Equatable {
         case deferredMediaActive
         case none
     }
+
     var mode: Mode
     var bytesToFree: Int64
 }
@@ -278,7 +281,8 @@ enum GlobalCacheQuotaPolicy {
     ) -> DownloadsBudgetSplit {
         guard totalDownloadsBytes > 0 else {
             return DownloadsBudgetSplit(
-                managedBytes: 0, httpBytes: 0, coilBytes: 0)
+                managedBytes: 0, httpBytes: 0, coilBytes: 0
+            )
         }
         let share = totalDownloadsBytes / 3
         let external = downloadsEnabled
@@ -286,7 +290,8 @@ enum GlobalCacheQuotaPolicy {
         return DownloadsBudgetSplit(
             managedBytes: max(totalDownloadsBytes - share * 2, 0),
             httpBytes: external,
-            coilBytes: external)
+            coilBytes: external
+        )
     }
 
     /// Cap one external reclaim at the remaining need;
@@ -310,10 +315,11 @@ enum GlobalCacheQuotaPolicy {
         remaining -= tier1
         var tier2: [(bucket: CacheQuotaBucket, bytes: Int64)] = []
         for bucket in CacheQuotaBucket.purgeOrder
-        where bucket.hasExternalReclaimer && remaining > 0 {
+            where bucket.hasExternalReclaimer && remaining > 0 {
             let take = cappedExternalReclaim(
                 availableBytes: externalBytes[bucket] ?? 0,
-                remainingBytes: remaining)
+                remainingBytes: remaining
+            )
             if take > 0 {
                 tier2.append((bucket: bucket, bytes: take))
                 remaining -= take
@@ -325,7 +331,8 @@ enum GlobalCacheQuotaPolicy {
             tier1InactiveBytes: tier1,
             tier2External: tier2,
             tier3ManagedBytes: tier3,
-            totalPlanned: max(bytesToFree, 0) - remaining)
+            totalPlanned: max(bytesToFree, 0) - remaining
+        )
     }
 
     /// Global sweep decision: all-grids usage vs quota.
@@ -360,7 +367,8 @@ enum GlobalCacheQuotaPolicy {
             reclaimBytes: reclaim,
             forced: forceSweep,
             runNow: reclaim > 0 && sceneActive,
-            deferToBackgroundTask: reclaim > 0 && !sceneActive)
+            deferToBackgroundTask: reclaim > 0 && !sceneActive
+        )
     }
 
     /// Low-disk need: min-free plus headroom
@@ -375,7 +383,7 @@ enum GlobalCacheQuotaPolicy {
         let headroom = min(minFreeDiskBytes / 6,
                            128 * 1024 * 1024)
         return max(minFreeDiskBytes + headroom
-                   - max(liveFreeDiskBytes, 0), 0)
+            - max(liveFreeDiskBytes, 0), 0)
     }
 
     /// Streaming: key eviction while the cache is
@@ -391,14 +399,17 @@ enum GlobalCacheQuotaPolicy {
         }
         if cacheActive {
             return StreamingReclaimPlan(
-                mode: .keyEviction, bytesToFree: bytesToFree)
+                mode: .keyEviction, bytesToFree: bytesToFree
+            )
         }
         if mediaSessionActive {
             return StreamingReclaimPlan(
-                mode: .deferredMediaActive, bytesToFree: 0)
+                mode: .deferredMediaActive, bytesToFree: 0
+            )
         }
         return StreamingReclaimPlan(
-            mode: .directoryTrim, bytesToFree: bytesToFree)
+            mode: .directoryTrim, bytesToFree: bytesToFree
+        )
     }
 
     /// Streaming keys ordered by oldest last-touch;
