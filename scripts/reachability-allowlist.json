@@ -193,6 +193,10 @@
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS settings/Quick Prefs controls + cockpit insets + Metal fit/pick consume HUD overlay layout settings (cycle 583)"
     },
+    "Linkpoint/GlobalCacheQuotaPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "dependency": "iOS cache manager + streaming/downloads reclaimers consume global multi-grid quota tiered purge plans (cycle 584)"
+    },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "dependency": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
