@@ -904,7 +904,7 @@ struct DockedSessionHost: View {
     static func panelBuilders(session: ConnectedSession) -> [String: DockedPanelBuilder] {
         [
             "world_3d": DockedPanelBuilder(ownsNavigationStack: false) {
-                AnyView(FilamentWorldViewportView().linkpointScreenSurface())
+                AnyView(KeyedWorldViewportHost().linkpointScreenSurface())
             },
             "radar": DockedPanelBuilder(ownsNavigationStack: false) {
                 AnyView(RadarScreenView().linkpointScreenSurface())
@@ -1015,13 +1015,13 @@ struct DockedSessionHost: View {
     }
 }
 
-/// Wrapper that keys `WorldViewportView` by `renderingSettingsStore.renderBackend`
+/// Wrapper that keys `WorldViewportHostView` by `renderingSettingsStore.renderBackend`
 /// inside static panel-builder closures (`DockedSessionHost`).
 private struct KeyedWorldViewportHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
-        WorldViewportView()
+        WorldViewportHostView()
             .id(renderingSettingsStore.renderBackend)
     }
 }
@@ -1236,7 +1236,7 @@ struct SessionShellHost: View {
         // Live Filament 1.81 on Metal 3D viewport, keyed by `renderingSettingsStore.renderBackend`
         // so switching between `.metal` and `.metalReduced` tears down the old
         // engine and remounts the new tier cleanly.
-        WorldViewportView(
+        WorldViewportHostView(
             onOpenGraphicsSettings: {
                 presentedSheet = .tool(.graphicsSettings)
             },

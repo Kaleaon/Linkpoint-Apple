@@ -1401,7 +1401,7 @@ enum AppContentDispatcher {
                     if let worldContent {
                         worldContent()
                     } else {
-                        WorldViewportView()
+                        WorldViewportHostView()
                             .id(renderingSettingsStore.renderBackend)
                     }
                 }

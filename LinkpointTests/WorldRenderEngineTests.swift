@@ -707,4 +707,92 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertNotNil(offsetHit)
         XCTAssertNotEqual(offsetHit?.uv.x ?? 0.5, centerHit?.uv.x ?? 0.5)
     }
+
+    // MARK: - Live Graphics Settings & SceneStore LOD Telemetry
+
+    func testBaseWorldRenderEngineAppliesGraphicsSettingsInPlace() throws {
+        let engine: WorldRenderEngine = BaseWorldRenderEngine(backend: .metal)
+        let baseEngine = try XCTUnwrap(engine as? BaseWorldRenderEngine)
+        var prefs = GraphicsRenderPreferences.default
+        prefs.ssaoQuality = .high
+        prefs.ssrEnabled = true
+        prefs.antiAliasingMode = .msaa4x
+        prefs.glowOn = true
+        prefs.shadowDetail = 2
+
+        let snapshot = prefs.toSnapshot()
+        engine.applyGraphicsSettings(snapshot)
+
+        XCTAssertEqual(baseEngine.appliedGraphicsSettings.ssaoQuality, .high)
+        XCTAssertEqual(baseEngine.appliedGraphicsSettings.ssrEnabled, true)
+        XCTAssertEqual(baseEngine.appliedGraphicsSettings.antiAliasingMode, .msaa4x)
+        XCTAssertEqual(baseEngine.appliedGraphicsSettings.glowOn, true)
+        XCTAssertEqual(baseEngine.appliedGraphicsSettings.shadowDetail, 2)
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreSceneIngestionKillAndLodHistogram() {
+        let store = RenderingSettingsStore()
+        // Honest gating: before any objects or diagnostics arrive, histogram is nil.
+        XCTAssertNil(store.computeLodHistogram(cameraEye: SIMD3<Float>(128, 128, 25)))
+
+        let nearObject = SceneCullObject(
+            localId: 1001,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(130, 128, 25),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(2, 2, 2),
+            sculptKind: .mesh
+        )
+        let farObject = SceneCullObject(
+            localId: 1002,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(220, 128, 25),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .prim
+        )
+        let hudObject = SceneCullObject(
+            localId: 1003,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: 31,
+            isHud: true,
+            position: SIMD3<Float>(128, 128, 25),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.5, 0.5, 0.5),
+            sculptKind: .prim
+        )
+
+        store.ingestSceneObjects([nearObject, farObject, hudObject])
+        XCTAssertEqual(store.sceneStore.objectCount, 3)
+
+        let counts = store.computeLodHistogram(cameraEye: SIMD3<Float>(128, 128, 25))
+        XCTAssertNotNil(counts)
+        // HUD is excluded; nearObject is highLod (detail 3), farObject is lowest (detail 0).
+        XCTAssertEqual(counts?.highLod, 1)
+        XCTAssertEqual(counts?.lowest, 1)
+        XCTAssertEqual((counts?.lowest ?? 0) + (counts?.low ?? 0) + (counts?.medium ?? 0) + (counts?.highLod ?? 0), 2)
+
+        // Kill farObject and verify it leaves SceneStore and the histogram.
+        store.removeSceneObject(localId: 1002)
+        XCTAssertEqual(store.sceneStore.objectCount, 2)
+        let afterKill = store.computeLodHistogram(cameraEye: SIMD3<Float>(128, 128, 25))
+        XCTAssertEqual(afterKill?.highLod, 1)
+        XCTAssertEqual(afterKill?.lowest, 0)
+
+        // Region change clear empties SceneStore.
+        store.clearSceneStore()
+        XCTAssertEqual(store.sceneStore.objectCount, 0)
+        XCTAssertNil(store.computeLodHistogram(cameraEye: SIMD3<Float>(128, 128, 25)))
+    }
 }

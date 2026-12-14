@@ -142,6 +142,7 @@
             createdEngine.isFlying = renderingStore.quickPrefsIsFlying
             createdEngine.textureFetchSource = commerceStore.textureFetchSource
             createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
+            createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.toSnapshot())
             if let baseEngine = createdEngine as? BaseWorldRenderEngine {
                 baseEngine.locomotionProvider = { [weak renderingStore] in
                     renderingStore?.movementLocomotion ?? .neutral
@@ -223,6 +224,7 @@
             if let engine {
                 engine.isFlying = renderingStore.quickPrefsIsFlying
                 engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+                engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.toSnapshot())
                 syncLiveScene(
                     renderingStore: renderingStore,
                     teleportStore: teleportStore,
@@ -281,6 +283,14 @@
             }
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
+            renderingStore.noteViewportTelemetry(
+                cameraEye: engine.cameraPose.eye,
+                diagnostics: engine.diagnosticsSnapshot,
+                selectedLocalId: selectedPick?.localId
+            )
+            if renderingStore.showLodDebug {
+                renderingStore.refreshLodDebugSnapshot()
+            }
         }
 
         private func startSceneSyncTimer() {
@@ -312,6 +322,16 @@
                 cockpit.closeTool()
             }
             focusController?.overlayOpen = isBlockingOverlayOpen
+            if let renderingStore = boundRenderingStore, let engine {
+                renderingStore.noteViewportTelemetry(
+                    cameraEye: engine.cameraPose.eye,
+                    diagnostics: engine.diagnosticsSnapshot,
+                    selectedLocalId: pick?.localId
+                )
+                if renderingStore.showLodDebug {
+                    renderingStore.refreshLodDebugSnapshot()
+                }
+            }
         }
 
         func dismissPick() {
@@ -320,6 +340,16 @@
             focusController?.overlayOpen = blocking
             if !blocking {
                 focusController?.noteOverlayClosed()
+            }
+            if let renderingStore = boundRenderingStore, let engine {
+                renderingStore.noteViewportTelemetry(
+                    cameraEye: engine.cameraPose.eye,
+                    diagnostics: engine.diagnosticsSnapshot,
+                    selectedLocalId: nil
+                )
+                if renderingStore.showLodDebug {
+                    renderingStore.refreshLodDebugSnapshot()
+                }
             }
         }
     }
@@ -393,6 +423,14 @@
             }
             .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
                 syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.graphicsRenderPreferences) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
+                if isEnabled {
+                    renderingSettingsStore.refreshLodDebugSnapshot()
+                }
             }
             .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
                 controller.syncLiveScene(
