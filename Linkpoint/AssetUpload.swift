@@ -26,8 +26,17 @@
 // mono 44100 Hz, BVH 2 joints / 60 frames, full-perms mask 581632).
 
 import Foundation
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+#if canImport(ImageIO)
+    import ImageIO
+#endif
 #if canImport(linkpoint_base)
     import linkpoint_base
+#endif
+#if canImport(UniformTypeIdentifiers)
+    import UniformTypeIdentifiers
 #endif
 
 /// Categories supported by the Local Asset Upload Studio (trunk `UploadAssetKind`).
@@ -250,6 +259,30 @@ struct UploadedAssetReceipt: Identifiable, Equatable {
     let assetId: UUID
     let convertedFromCollada: Bool
     var id: UUID { assetId }
+}
+
+/// Step 1 quote returned by `NewFileAgentInventory` (`L$0` charged until Step 2).
+struct NewFileAgentInventoryQuote: Equatable {
+    let uploaderURL: URL
+    let uploadPrice: Int
+    let targetFolderId: UUID
+    let assetType: String
+    let inventoryType: String
+    let expectedUploadCost: Int
+}
+
+/// Step 2 completion returned by the one-time `NewFileAgentInventory` uploader URL.
+struct NewFileAgentInventoryCompletion: Equatable {
+    let assetId: UUID
+    let inventoryItemId: UUID?
+}
+
+/// Wire-level Second Life `NewFileAgentInventory` metadata for an upload kind.
+struct AssetUploadWireDescriptor: Equatable {
+    let assetType: String
+    let inventoryType: String
+    let expectedUploadCost: Int
+    let defaultFolderType: Int
 }
 
 /// Pure, testable rules for local asset type detection, Collada -> glTF 2.0
@@ -648,19 +681,275 @@ enum AssetUploadLogic {
         )
     }
 
+    /// Wire-level Second Life `NewFileAgentInventory` type and cost mapping.
+    static func wireDescriptor(
+        for kind: UploadAssetKind,
+        inspection: AssetInspection? = nil
+    ) -> AssetUploadWireDescriptor {
+        let assetType: String
+        let inventoryType: String
+        let expectedUploadCost: Int
+        switch kind {
+        case .mesh:
+            assetType = "mesh"
+            inventoryType = "mesh"
+            expectedUploadCost = 10
+        case .image:
+            assetType = "texture"
+            inventoryType = "texture"
+            expectedUploadCost = 10
+        case .animation:
+            assetType = "animation"
+            inventoryType = "animation"
+            expectedUploadCost = 10
+        case .sound:
+            assetType = "sound"
+            inventoryType = "sound"
+            expectedUploadCost = 10
+        case .material:
+            assetType = "material"
+            inventoryType = "material"
+            expectedUploadCost = 0
+        case .text:
+            if case .text(let textInspection) = inspection, textInspection.isLslScript {
+                assetType = "lsltext"
+                inventoryType = "script"
+            } else {
+                assetType = "notecard"
+                inventoryType = "notecard"
+            }
+            expectedUploadCost = 0
+        }
+        return AssetUploadWireDescriptor(
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            defaultFolderType: kind.defaultFolderType
+        )
+    }
+
+    /// Returns an actionable format-guidance message when the selected file uses a
+    /// raw encoding (`.bvh` or `.wav`) that cannot be uploaded directly without a
+    /// client-side transcoder. Pre-encoded `.anim` and `.ogg` files return `nil`.
+    static func unsupportedRawEncodingMessage(
+        kind: UploadAssetKind,
+        fileName: String? = nil,
+        bytes: Data? = nil,
+        inspection: AssetInspection? = nil
+    ) -> String? {
+        let lower = fileName?.lowercased() ?? ""
+        switch kind {
+        case .animation:
+            let isBvhByName = lower.hasSuffix(".bvh")
+            let isBvhByMagic: Bool
+            if let bytes, bytes.count >= 9 {
+                let head = String(decoding: bytes.prefix(64), as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                isBvhByMagic = head.hasPrefix("HIERARCHY")
+            } else {
+                isBvhByMagic = false
+            }
+            let isBvhByInspection: Bool
+            if case .animation(let anim) = inspection {
+                isBvhByInspection = anim.formatLabel.lowercased().contains(".bvh")
+            } else {
+                isBvhByInspection = false
+            }
+            if isBvhByName || isBvhByMagic || isBvhByInspection {
+                return "Raw .bvh animations cannot be uploaded directly yet because no Swift .bvh-to-.anim encoder is bundled. Convert the animation to a Second Life binary .anim file and select the .anim file instead."
+            }
+            return nil
+        case .sound:
+            let isWavByName = lower.hasSuffix(".wav")
+            let isWavByMagic: Bool
+            if let bytes, bytes.count >= 12 {
+                let riff = String(decoding: bytes.prefix(4), as: UTF8.self)
+                let wave = String(decoding: bytes.subdata(in: 8 ..< 12), as: UTF8.self)
+                isWavByMagic = riff == "RIFF" && wave == "WAVE"
+            } else {
+                isWavByMagic = false
+            }
+            let isWavByInspection: Bool
+            if case .sound(let sound) = inspection {
+                isWavByInspection = sound.formatLabel.lowercased().contains(".wav")
+            } else {
+                isWavByInspection = false
+            }
+            if isWavByName || isWavByMagic || isWavByInspection {
+                return "Uncompressed .wav audio cannot be uploaded directly yet because no Swift Ogg Vorbis encoder is bundled. Convert the clip to Ogg Vorbis (.ogg, 44.1 kHz, up to 30 seconds) and select the .ogg file instead."
+            }
+            return nil
+        case .mesh, .image, .material, .text:
+            return nil
+        }
+    }
+
+    /// True whenever Step 2 must pause for explicit user confirmation:
+    /// any non-zero server-quoted fee or any fee that differs from the estimate.
+    static func requiresFeeConfirmation(quotedPrice: Int, expectedPrice: Int) -> Bool {
+        quotedPrice > 0 || quotedPrice != expectedPrice
+    }
+
+    /// Formats the explicit Step 1 -> Step 2 fee confirmation prompt for `AssetUploadView`.
+    static func feeConfirmationMessage(
+        assetName: String,
+        quotedPrice: Int,
+        expectedPrice: Int
+    ) -> String {
+        let displayName = assetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "this asset" : "\"\(assetName)\""
+        let feeText = quotedPrice > 0 ? "L$\(quotedPrice)" : "L$0 (Free)"
+        if quotedPrice != expectedPrice {
+            let expectedText = expectedPrice > 0 ? "L$\(expectedPrice)" : "L$0 (Free)"
+            return "The region quoted \(feeText) to upload \(displayName) (estimated \(expectedText)). Confirm to charge \(feeText) and complete the upload."
+        }
+        return "The region quoted \(feeText) to upload \(displayName). Confirm to charge \(feeText) and complete the upload."
+    }
+
+    /// Parses image width and height from an ISO 15444-1 JPEG 2000 codestream SIZ marker (`FF 4F FF 51 ...`).
+    static func parseJ2kCodestreamDimensions(_ data: Data) -> (width: Int, height: Int)? {
+        guard data.count >= 24 else { return nil }
+        let bytes = [UInt8](data.prefix(24))
+        guard bytes[0] == 0xFF, bytes[1] == 0x4F, bytes[2] == 0xFF, bytes[3] == 0x51 else {
+            return nil
+        }
+        func readUInt32BE(_ offset: Int) -> UInt32 {
+            (UInt32(bytes[offset]) << 24)
+                | (UInt32(bytes[offset + 1]) << 16)
+                | (UInt32(bytes[offset + 2]) << 8)
+                | UInt32(bytes[offset + 3])
+        }
+        let xSiz = readUInt32BE(8)
+        let ySiz = readUInt32BE(12)
+        let xOSiz = readUInt32BE(16)
+        let yOSiz = readUInt32BE(20)
+        guard xSiz > xOSiz, ySiz > yOSiz else { return nil }
+        return (width: Int(xSiz - xOSiz), height: Int(ySiz - yOSiz))
+    }
+
+    /// Prepares `.image` upload bytes for `NewFileAgentInventory`:
+    /// - Raw `.j2k`/`.j2c` codestreams and JP2 containers pass through directly.
+    /// - Non-`.j2k` images (PNG, JPEG, WebP) transcode to power-of-two `<= 1024×1024`
+    ///   ISO 15444-1 `.j2c` codestreams verified by `SnapshotCaptureLogic.isValidJ2kPayload`.
+    static func prepareImagePayload(
+        bytes: Data,
+        transcoder: ((Data) throws -> (bytes: Data, width: Int, height: Int))? = nil
+    ) throws -> (bytes: Data, width: Int, height: Int) {
+        guard !bytes.isEmpty else {
+            throw AssetUploadBridgeError.emptyPayload
+        }
+        if let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: bytes) {
+            let dims = parseJ2kCodestreamDimensions(codestream)
+            return (codestream, dims?.width ?? 0, dims?.height ?? 0)
+        }
+        if let transcoder {
+            let encoded = try transcoder(bytes)
+            guard SnapshotCaptureLogic.isValidJ2kPayload(
+                bytes: encoded.bytes,
+                width: encoded.width,
+                height: encoded.height
+            ) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            return encoded
+        }
+        #if canImport(ImageIO) && canImport(CoreGraphics)
+            return try encodeImageDataToJ2kCodestream(bytes)
+        #else
+            throw AssetUploadBridgeError.invalidImagePayload
+        #endif
+    }
+
+    #if canImport(ImageIO) && canImport(CoreGraphics)
+        private static func encodeImageDataToJ2kCodestream(
+            _ data: Data
+        ) throws -> (bytes: Data, width: Int, height: Int) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            let uploadDims = SnapshotCaptureLogic.computeUploadDimensions(
+                sourceWidth: max(cgImage.width, 1),
+                sourceHeight: max(cgImage.height, 1),
+                resolution: .screen
+            )
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+            guard let context = CGContext(
+                data: nil,
+                width: uploadDims.width,
+                height: uploadDims.height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo
+            ) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            context.interpolationQuality = .high
+            context.draw(
+                cgImage,
+                in: CGRect(x: 0, y: 0, width: uploadDims.width, height: uploadDims.height)
+            )
+            guard let resized = context.makeImage() else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            let jp2Data = NSMutableData()
+            #if canImport(UniformTypeIdentifiers)
+                let jp2Type = UTType("public.jpeg-2000")?.identifier ?? "public.jpeg-2000"
+            #else
+                let jp2Type = "public.jpeg-2000"
+            #endif
+            guard let destination = CGImageDestinationCreateWithData(
+                jp2Data as CFMutableData,
+                jp2Type as CFString,
+                1,
+                nil
+            ) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            let options: [CFString: Any] = [
+                kCGImageDestinationLossyCompressionQuality: 0.88,
+            ]
+            CGImageDestinationAddImage(destination, resized, options as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            guard let codestream = SnapshotCaptureLogic.extractJ2kCodestream(fromJp2: jp2Data as Data),
+                  SnapshotCaptureLogic.isValidJ2kPayload(
+                      bytes: codestream,
+                      width: uploadDims.width,
+                      height: uploadDims.height
+                  ) else {
+                throw AssetUploadBridgeError.invalidImagePayload
+            }
+            return (codestream, uploadDims.width, uploadDims.height)
+        }
+    #endif
+
     /// Gate grid upload trigger:
     /// - Collada (`.dae`) meshes: conversion MUST have succeeded (`GLTF_READY`
     ///   with non-null `glbBytes` and non-empty `llMeshBytes`).
     /// - Direct `.glb`/`.gltf` meshes: `DIRECT_GLTF_READY` with non-empty `llMeshBytes`.
+    /// - Raw `.bvh` animations and uncompressed `.wav` audio clips are blocked until
+    ///   converted to `.anim` or `.ogg`.
     /// - All other asset types: non-empty raw bytes and no blocking parse error.
     static func isReadyForGridUpload(
         kind: UploadAssetKind,
         meshStage: MeshConversionStage,
         inspection: AssetInspection?,
         rawBytes: Data?,
-        parseError: String?
+        parseError: String?,
+        fileName: String? = nil
     ) -> Bool {
         guard parseError == nil else { return false }
+        guard unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        ) == nil else {
+            return false
+        }
         switch kind {
         case .mesh:
             guard case let .mesh(mesh) = inspection else { return false }

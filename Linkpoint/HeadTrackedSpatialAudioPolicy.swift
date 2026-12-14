@@ -406,3 +406,18 @@ enum HeadTrackedSpatialAudioPolicy {
         status.isActive && isForeground && !sessionInterrupted
     }
 }
+
+extension HeadTrackedSpatialAudioPolicy.Status {
+    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
+    /// stored flag — OS, preference, available, system-enabled
+    /// (incl. motion authorization), head tracker, multichannel
+    /// (headphone/multichannel route). Any gate false => stereo.
+    enum Gate: CaseIterable, Equatable {
+        case os, preference, available, systemEnabled
+        case headTracker, multichannel
+    }
+}
+
+extension HeadTrackedSpatialAudioPolicy.Announcement {
+    enum Priority: Equatable { case polite }
+}

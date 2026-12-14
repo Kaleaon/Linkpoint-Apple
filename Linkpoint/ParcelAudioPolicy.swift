@@ -1,0 +1,448 @@
+// Linkpoint for iOS — pure-Swift parcel audio volume scaling, URL validation,
+// playback state, and AudioFocusArbiter coordinator core.
+//
+// Kept free of AVFoundation / UIKit / SafariServices imports so `LinkpointCore`
+// compiles and tests cleanly under `swift test` on Linux and macOS.
+
+import Foundation
+
+extension SoundAudioSettings {
+    /// Effective `AVPlayer.volume` in `[0.0, 1.0]` for parcel audio streams.
+    /// Returns `0.0` when `mainMuted` or `parcelMuted` is enabled; otherwise scales
+    /// `mainVolume * parcelStreamVolume * mediaState.volumeScale` after clamping.
+    func effectiveParcelStreamVolume(
+        mediaState: MediaAudioState = .gained,
+        parcelMuted: Bool = false
+    ) -> Float {
+        let safe = clamped()
+        if safe.mainMuted || parcelMuted {
+            return 0.0
+        }
+        let focusScale = mediaState.volumeScale.isFinite
+            ? min(max(mediaState.volumeScale, 0.0), 1.0)
+            : 0.0
+        let product = Double(safe.mainVolume) * Double(safe.parcelStreamVolume) * focusScale
+        guard product.isFinite else { return 0.0 }
+        return Float(min(max(product, 0.0), 1.0))
+    }
+}
+
+/// Validation outcome for `ParcelSnapshot.musicUrl` before creating an `AVPlayerItem`.
+enum ParcelStreamUrlValidation: Equatable, Sendable {
+    case empty
+    case allowed(URL)
+    case blockedCleartextAts(host: String, message: String)
+    case blocked(reason: String)
+
+    /// Validates a parcel audio stream URL against `EndpointSecurityPolicy.validateUrl`
+    /// and strict App Transport Security (`NSAllowsArbitraryLoads = false`,
+    /// `NSAllowsLocalNetworking = true`).
+    static func validate(
+        _ rawUrl: String?,
+        policy: EndpointSecurityPolicy
+    ) -> ParcelStreamUrlValidation {
+        guard let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return .empty
+        }
+        let validatedUrl: URL
+        do {
+            validatedUrl = try policy.validateUrl(trimmed)
+        } catch let error as EndpointBlockedError {
+            return .blocked(reason: error.message)
+        } catch {
+            return .blocked(reason: error.localizedDescription)
+        }
+        let scheme = validatedUrl.scheme?.lowercased() ?? ""
+        let host = validatedUrl.host ?? ""
+        if scheme == "http" && !EndpointSecurityPolicy.isLocalHostTarget(host) {
+            return .blockedCleartextAts(
+                host: host,
+                message: "Blocked cleartext HTTP audio stream on '\(host)'. iOS App Transport Security requires HTTPS for remote parcel streams."
+            )
+        }
+        return .allowed(validatedUrl)
+    }
+}
+
+/// Validation outcome for `ParcelSnapshot.mediaUrl` before presenting `SFSafariViewController`.
+enum ParcelMediaUrlValidation: Equatable, Sendable {
+    case empty
+    case allowed(url: URL, host: String)
+    case blocked(reason: String)
+
+    /// Enforces `EndpointSecurityPolicy.sanitizeOptionalHttpsUrl` and `policy.validateUrl`
+    /// so non-HTTPS schemes, embedded userinfo, malformed URLs, and disallowed private/local
+    /// hosts are rejected with actionable error messages.
+    static func validate(
+        _ rawUrl: String?,
+        policy: EndpointSecurityPolicy
+    ) -> ParcelMediaUrlValidation {
+        guard let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return .empty
+        }
+        guard let sanitized = EndpointSecurityPolicy.sanitizeOptionalHttpsUrl(trimmed) else {
+            if let components = URLComponents(string: trimmed) {
+                if components.user != nil || components.password != nil {
+                    return .blocked(
+                        reason: "Blocked parcel media URL containing embedded credentials (userinfo)."
+                    )
+                }
+                if let scheme = components.scheme?.lowercased(), scheme != "https" {
+                    return .blocked(
+                        reason: "Parcel media requires HTTPS; blocked '\(scheme)://' URL."
+                    )
+                }
+            }
+            return .blocked(reason: "Blocked invalid parcel media URL. Only valid HTTPS URLs are allowed.")
+        }
+        do {
+            let validated = try policy.validateUrl(sanitized)
+            return .allowed(url: validated, host: validated.host ?? "")
+        } catch let error as EndpointBlockedError {
+            return .blocked(reason: error.message)
+        } catch {
+            return .blocked(reason: error.localizedDescription)
+        }
+    }
+}
+
+/// User-visible playback state for parcel audio in `ParcelInfoView`.
+enum ParcelAudioPlaybackState: Equatable, Sendable {
+    case idle
+    case stopped
+    case loading
+    case playing
+    case ducked
+    case pausedByFocus(AudioSuspensionReason)
+    case blocked(String)
+    case failed(String)
+
+    var isPlayingOrLoading: Bool {
+        switch self {
+        case .loading, .playing, .ducked:
+            return true
+        case .idle, .stopped, .pausedByFocus, .blocked, .failed:
+            return false
+        }
+    }
+
+    var statusLabel: String {
+        switch self {
+        case .idle:
+            return "No stream"
+        case .stopped:
+            return "Paused"
+        case .loading:
+            return "Buffering..."
+        case .playing:
+            return "Playing"
+        case .ducked:
+            return "Playing (Ducked for Voice)"
+        case .pausedByFocus(let reason):
+            switch reason {
+            case .interruption:
+                return "Paused (Audio Interrupted)"
+            case .interruptionNeedsRecovery:
+                return "Paused (Tap Play to Resume)"
+            case .routeDeviceLost:
+                return "Paused (Audio Output Disconnected)"
+            case .activationDenied:
+                return "Paused (Audio Busy)"
+            case .none:
+                return "Paused"
+            }
+        case .blocked:
+            return "Blocked"
+        case .failed:
+            return "Playback Error"
+        }
+    }
+}
+
+/// Platform-neutral backend contract executed by `AudioFocusCoordinatorCore`
+/// in response to `AudioFocusArbiter` action lists.
+protocol AudioSessionFocusBackend: AnyObject {
+    /// Configure and activate the voice audio session. Returns `false` if the
+    /// system denies activation so the arbiter can restore parcel media instead
+    /// of leaving it ducked.
+    func activateVoiceSession(managedByCallKit: Bool) -> Bool
+
+    /// Configure and activate the parcel media playback session. Returns `false`
+    /// if the system denies activation.
+    func activateMediaSession() -> Bool
+
+    /// Restore any saved session configuration and deactivate with
+    /// `.notifyOthersOnDeactivation`.
+    func deactivateSessionNotifyOthers()
+}
+
+/// Thread-safe bridge between `AudioFocusArbiter` and `AvAudioSessionCoordinator`.
+/// Executes returned `AudioFocusAction`s on an `AudioSessionFocusBackend` and
+/// emits media-state and microphone-suspension callbacks without holding locks.
+final class AudioFocusCoordinatorCore {
+    static let defaultVoiceOwner = "webrtc-voice"
+
+    private let lock = NSLock()
+    private var arbiter = AudioFocusArbiter()
+    private var voiceManagedByCallKit = false
+    private weak var backend: AudioSessionFocusBackend?
+
+    var onMediaAudioStateChanged: ((MediaAudioState, AudioSuspensionReason) -> Void)?
+    var onMicrophoneSuspensionChanged: ((Bool) -> Void)?
+
+    init(backend: AudioSessionFocusBackend? = nil) {
+        self.backend = backend
+    }
+
+    func attachBackend(_ backend: AudioSessionFocusBackend) {
+        lock.lock()
+        self.backend = backend
+        lock.unlock()
+    }
+
+    var mediaState: MediaAudioState {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.mediaState
+    }
+
+    var suspension: AudioSuspensionReason {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.suspension
+    }
+
+    var voiceActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.voiceActive
+    }
+
+    var mediaWanted: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.mediaWanted
+    }
+
+    var voiceSuspended: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.voiceSuspended
+    }
+
+    var hasActiveAudio: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.voiceActive || arbiter.mediaWanted
+    }
+
+    @discardableResult
+    func requestVoice(
+        owner: String = AudioFocusCoordinatorCore.defaultVoiceOwner,
+        managedByCallKit: Bool = false
+    ) -> [AudioFocusAction] {
+        lock.lock()
+        voiceManagedByCallKit = managedByCallKit
+        let actions = arbiter.requestVoice(owner: owner)
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: owner,
+            managedByCallKit: managedByCallKit
+        )
+        return actions
+    }
+
+    @discardableResult
+    func endVoice(
+        owner: String = AudioFocusCoordinatorCore.defaultVoiceOwner,
+        externalLoss: Bool = false
+    ) -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.endVoice(owner: owner, externalLoss: externalLoss)
+        if !arbiter.voiceActive {
+            voiceManagedByCallKit = false
+        }
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: false
+        )
+        return actions
+    }
+
+    @discardableResult
+    func setMediaWanted(_ wanted: Bool) -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.setMediaWanted(wanted)
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
+        return actions
+    }
+
+    @discardableResult
+    func interruptionBegan() -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.interruptionBegan()
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
+        return actions
+    }
+
+    @discardableResult
+    func interruptionEnded(shouldResume: Bool) -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.interruptionEnded(shouldResume: shouldResume)
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
+        return actions
+    }
+
+    @discardableResult
+    func routeOldDeviceUnavailable() -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.routeOldDeviceUnavailable()
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
+        return actions
+    }
+
+    @discardableResult
+    func routeNewDeviceAvailable() -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.routeNewDeviceAvailable()
+        lock.unlock()
+        return actions
+    }
+
+    @discardableResult
+    func explicitRecovery() -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.explicitRecovery()
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let managed = voiceManagedByCallKit
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: managed
+        )
+        return actions
+    }
+
+    @discardableResult
+    func release() -> [AudioFocusAction] {
+        lock.lock()
+        voiceManagedByCallKit = false
+        let actions = arbiter.release()
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        lock.unlock()
+
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: false
+        )
+        return actions
+    }
+
+    private func execute(
+        actions: [AudioFocusAction],
+        mediaState: MediaAudioState,
+        suspension: AudioSuspensionReason,
+        voiceOwnerForDenial: String?,
+        managedByCallKit: Bool
+    ) {
+        guard !actions.isEmpty else { return }
+
+        lock.lock()
+        let currentBackend = backend
+        let mediaHandler = onMediaAudioStateChanged
+        let micHandler = onMicrophoneSuspensionChanged
+        lock.unlock()
+
+        for action in actions {
+            switch action {
+            case .activateVoiceSession:
+                if let currentBackend, !currentBackend.activateVoiceSession(managedByCallKit: managedByCallKit),
+                   let owner = voiceOwnerForDenial {
+                    lock.lock()
+                    voiceManagedByCallKit = false
+                    let recoveryActions = arbiter.voiceActivationDenied(owner: owner)
+                    let recoverySnapshot = (arbiter.mediaState, arbiter.suspension)
+                    lock.unlock()
+                    execute(
+                        actions: recoveryActions,
+                        mediaState: recoverySnapshot.0,
+                        suspension: recoverySnapshot.1,
+                        voiceOwnerForDenial: nil,
+                        managedByCallKit: false
+                    )
+                    return
+                }
+            case .activateMediaSession:
+                _ = currentBackend?.activateMediaSession()
+            case .deactivateNotifyOthers:
+                currentBackend?.deactivateSessionNotifyOthers()
+            case .duckParcelStreams, .restoreParcelStreams, .pauseParcelStreams:
+                mediaHandler?(mediaState, suspension)
+            case .suspendMicrophone:
+                micHandler?(true)
+            case .resumeMicrophone:
+                micHandler?(false)
+            }
+        }
+    }
+}
