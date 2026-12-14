@@ -71,6 +71,7 @@ struct TextModeView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .linkpointTouchTarget()
                             .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
                         }
                         .accessibilityIdentifier("text_mode_inline_error")
@@ -192,23 +193,40 @@ struct TextModeView: View {
                         .accessibilityLabel(accessibilityLabel(object))
 
                         WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                            let label = objectLabel(object)
+
                             Button(L10n.Shell.TextMode.touch.key) {
                                 touchObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.TextMode.touch.localized(in: locale),
+                                entity: label,
+                                fallbackEntity: "object"
+                            )
 
                             Button(L10n.Shell.TextMode.grab.key) {
                                 grabObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.TextMode.grab.localized(in: locale),
+                                entity: label,
+                                fallbackEntity: "object"
+                            )
 
                             Button(L10n.Shell.TextMode.release.key) {
                                 releaseObject(object)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .linkpointEntityActionLabel(
+                                action: L10n.Shell.TextMode.release.localized(in: locale),
+                                entity: label,
+                                fallbackEntity: "object"
+                            )
 
                             Button(selectedLocalId == object.localId ? "Selected ✓" : "Select") {
                                 selectObject(object)
@@ -435,6 +453,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Teleport to landmark \(landmark.name)")
                 }
             }
@@ -474,6 +493,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Play gesture \(gesture.name)")
                 }
             }
@@ -501,6 +521,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Start animation \(animation.name)")
                     Button(L10n.Shell.Common.stop.key) {
                         commerceInventoryStore.stopAnimation(id: animation.id)
@@ -508,6 +529,7 @@ struct TextModeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .linkpointTouchTarget()
                     .accessibilityLabel("Stop animation \(animation.name)")
                 }
             }

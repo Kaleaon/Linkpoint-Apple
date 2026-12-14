@@ -361,7 +361,9 @@ struct WorldMapView: View {
             }
         }
         .frame(width: tileSize, height: tileSize)
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+        .overlay {
+            Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+        }
         .position(
             x: CGFloat(origin.0) + tileSize / 2,
             y: CGFloat(origin.1) + tileSize / 2
@@ -382,7 +384,9 @@ struct WorldMapView: View {
             Circle()
                 .fill(Color.yellow)
                 .frame(width: 12, height: 12)
-                .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .overlay {
+                    Circle().stroke(Color.white, lineWidth: 2)
+                }
                 .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
                 .accessibilityHidden(true)
         }

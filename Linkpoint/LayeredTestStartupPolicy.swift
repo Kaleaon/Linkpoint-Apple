@@ -123,7 +123,6 @@ enum LayeredTestOutcome: String, Equatable {
 }
 
 enum LayeredTestStartupPolicy {
-
     /// Preflight gate: simulator/device layers run only
     /// when app, core, or material inputs changed; the
     /// host layer always runs (it is cheap and native-free).
@@ -200,7 +199,8 @@ enum LayeredTestStartupPolicy {
             + "in the host test process",
         stillWired: StartupStep.allCases.filter {
             $0 != .nativeGraphicsInit
-        })
+        }
+    )
 
     /// The seam is valid only if exactly the native step
     /// is stubbed and every other step remains wired in
@@ -209,9 +209,9 @@ enum LayeredTestStartupPolicy {
         stub.stubbedStep == .nativeGraphicsInit
             && !stub.reason.isEmpty
             && stub.stillWired
-                == StartupStep.allCases.filter {
-                    $0 != .nativeGraphicsInit
-                }
+            == StartupStep.allCases.filter {
+                $0 != .nativeGraphicsInit
+            }
     }
 
     // MARK: - Deep-link routing pins
@@ -238,38 +238,45 @@ enum LayeredTestStartupPolicy {
     /// (pin the Android tests lacked).
     static func route(urlString: String) -> DeepLinkDestination {
         let trimmed = urlString.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         let lower = trimmed.lowercased()
         let path: String
         if lower.hasPrefix("secondlife://") {
             path = String(trimmed.dropFirst("secondlife://".count))
         } else if lower.hasPrefix(
-            "https://maps.secondlife.com/secondlife/") {
+            "https://maps.secondlife.com/secondlife/"
+        ) {
             path = String(trimmed.dropFirst(
-                "https://maps.secondlife.com/secondlife/".count))
+                "https://maps.secondlife.com/secondlife/".count
+            ))
         } else if lower.hasPrefix(
-            "http://maps.secondlife.com/secondlife/") {
+            "http://maps.secondlife.com/secondlife/"
+        ) {
             path = String(trimmed.dropFirst(
-                "http://maps.secondlife.com/secondlife/".count))
+                "http://maps.secondlife.com/secondlife/".count
+            ))
         } else {
             return .ignored
         }
         let parts = path.split(
-            separator: "/", omittingEmptySubsequences: false)
+            separator: "/", omittingEmptySubsequences: false
+        )
         guard parts.count == 4,
               !parts[0].isEmpty,
               let x = Int(parts[1]),
               let y = Int(parts[2]),
               let z = Int(parts[3]),
-              (0...512).contains(x),
-              (0...512).contains(y),
+              (0 ... 512).contains(x),
+              (0 ... 512).contains(y),
               z >= 0
         else { return .ignored }
         let region = String(parts[0])
             .replacingOccurrences(of: "%20", with: " ")
         guard !region.contains("&") else { return .ignored }
         return .pendingLoginStartLocation(
-            "uri:\(region)&\(x)&\(y)&\(z)")
+            "uri:\(region)&\(x)&\(y)&\(z)"
+        )
     }
 
     /// Widget / notification action routing (Android
