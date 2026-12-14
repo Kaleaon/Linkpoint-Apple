@@ -28,7 +28,8 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
             XCTAssertTrue(
                 ProductionTransportBoundaryPolicy
                     .decision(for: decl(name, kind, .app))
-                    .isAllowed, name)
+                    .isAllowed, name
+            )
         }
     }
 
@@ -41,7 +42,8 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
             XCTAssertFalse(
                 ProductionTransportBoundaryPolicy
                     .decision(for: decl(name, kind, .app))
-                    .isAllowed, name)
+                    .isAllowed, name
+            )
         }
     }
 
@@ -49,11 +51,13 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
         XCTAssertTrue(
             ProductionTransportBoundaryPolicy.decision(
                 for: decl("FakeAisTransport", .fakeAis, .tests)
-            ).isAllowed)
+            ).isAllowed
+        )
         XCTAssertTrue(
             ProductionTransportBoundaryPolicy.decision(
                 for: decl("StubHttp", .mockHttp, .tests)
-            ).isAllowed)
+            ).isAllowed
+        )
     }
 
     func testFakeNamedForLiveStackRejected() {
@@ -62,25 +66,29 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
         XCTAssertFalse(
             ProductionTransportBoundaryPolicy.decision(
                 for: decl("OkHttpAisTransport", .fakeAis, .tests)
-            ).isAllowed)
+            ).isAllowed
+        )
         XCTAssertFalse(
             ProductionTransportBoundaryPolicy.decision(
                 for: decl("UrlSessionAisTransport", .fakeAis, .tests)
-            ).isAllowed)
+            ).isAllowed
+        )
     }
 
     func testProductionTypeWithDoubleNameRejected() {
         XCTAssertFalse(
             ProductionTransportBoundaryPolicy.decision(
                 for: decl("FakeHttp", .liveHttpStack, .app)
-            ).isAllowed)
+            ).isAllowed
+        )
     }
 
     func testEmptyNameRejected() {
         XCTAssertFalse(
             ProductionTransportBoundaryPolicy.decision(
                 for: decl("  ", .liveHttpStack, .app)
-            ).isAllowed)
+            ).isAllowed
+        )
     }
 
     func testSingleProductionStackRule() {
@@ -92,9 +100,10 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(
             ProductionTransportBoundaryPolicy.violations(in: ok),
-            [])
+            []
+        )
         let twoStacks = ok + [
-            decl("LegacyRawSocketHttp", .legacyRawSocketHttp, .app)
+            decl("LegacyRawSocketHttp", .legacyRawSocketHttp, .app),
         ]
         let found = ProductionTransportBoundaryPolicy
             .violations(in: twoStacks)
@@ -122,7 +131,8 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
             XCTAssertEqual(
                 ProductionTransportBoundaryPolicy
                     .isEndpointPolicySubject(kind),
-                kind.isLive, kind.rawValue)
+                kind.isLive, kind.rawValue
+            )
         }
     }
 
@@ -130,58 +140,77 @@ final class ProductionTransportBoundaryPolicyTests: XCTestCase {
         let p = ProductionTransportBoundaryPolicy.self
         XCTAssertEqual(
             p.aisOutcome(status: 200, headers: [:]),
-            .success(status: 200))
+            .success(status: 200)
+        )
         XCTAssertEqual(
             p.aisOutcome(status: 204, headers: [:]),
-            .success(status: 204))
+            .success(status: 204)
+        )
         XCTAssertEqual(
             p.aisOutcome(status: 405, headers: [:]),
-            .capabilityUnavailable(status: 405))
+            .capabilityUnavailable(status: 405)
+        )
         XCTAssertEqual(
             p.aisOutcome(status: 501, headers: [:]),
-            .capabilityUnavailable(status: 501))
+            .capabilityUnavailable(status: 501)
+        )
         XCTAssertEqual(
             p.aisOutcome(status: 404, headers: [:]),
-            .httpError(status: 404, retryAfterSeconds: nil))
+            .httpError(status: 404, retryAfterSeconds: nil)
+        )
         XCTAssertEqual(
             p.aisOutcome(
-                status: 429, headers: ["Retry-After": "30"]),
-            .httpError(status: 429, retryAfterSeconds: 30))
+                status: 429, headers: ["Retry-After": "30"]
+            ),
+            .httpError(status: 429, retryAfterSeconds: 30)
+        )
     }
 
     func testRetryAfterParsingBounds() {
         let p = ProductionTransportBoundaryPolicy.self
         XCTAssertEqual(
-            p.retryAfterSeconds(headers: ["retry-after": " 5 "]), 5)
+            p.retryAfterSeconds(headers: ["retry-after": " 5 "]), 5
+        )
         XCTAssertEqual(
             p.retryAfterSeconds(headers: ["RETRY-AFTER": "99999999"]),
-            ProductionTransportBoundaryPolicy.maxRetryAfterSeconds)
+            ProductionTransportBoundaryPolicy.maxRetryAfterSeconds
+        )
         XCTAssertNil(p.retryAfterSeconds(headers: [:]))
         XCTAssertNil(
-            p.retryAfterSeconds(headers: ["Retry-After": "-3"]))
+            p.retryAfterSeconds(headers: ["Retry-After": "-3"])
+        )
         XCTAssertNil(
             p.retryAfterSeconds(
-                headers: ["Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"]))
+                headers: ["Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"]
+            )
+        )
         XCTAssertNil(
-            p.retryAfterSeconds(headers: ["Retry-After": "soon"]))
+            p.retryAfterSeconds(headers: ["Retry-After": "soon"])
+        )
     }
 
     func testIosProductionPlanConstants() {
         XCTAssertEqual(
             ProductionTransportBoundaryPolicy.productionStackName,
-            "URLSession (ephemeral)")
+            "URLSession (ephemeral)"
+        )
         XCTAssertTrue(
             ProductionTransportBoundaryPolicy
-                .requiresAppTransportSecurity)
+                .requiresAppTransportSecurity
+        )
         XCTAssertTrue(
             ProductionTransportBoundaryPolicy
-                .lanGridNeedsLocalNetworkPrompt)
+                .lanGridNeedsLocalNetworkPrompt
+        )
         XCTAssertFalse(
             ProductionTransportBoundaryPolicy
-                .claimsNetworkEntitlement)
+                .claimsNetworkEntitlement
+        )
         XCTAssertEqual(
-            ProductionTransportBoundaryPolicy.retryTouchTargetPt, 44)
+            ProductionTransportBoundaryPolicy.retryTouchTargetPt, 44
+        )
         XCTAssertEqual(
-            ProductionTransportBoundaryPolicy.aisTimeoutSeconds, 30)
+            ProductionTransportBoundaryPolicy.aisTimeoutSeconds, 30
+        )
     }
 }

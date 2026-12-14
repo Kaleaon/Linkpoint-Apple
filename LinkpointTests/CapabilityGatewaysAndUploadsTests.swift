@@ -532,12 +532,12 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
     }
 
     @MainActor
-    func testPayPriceQueryUnblockedWhileLiveTransferRemainsGated() {
+    func testPayPriceQueryUnblockedWhileUnwiredTransferFailsClosed() {
         let store = CommerceInventoryStore()
         store.bindSession(gridKey: "agni", name: "Test Resident")
         let objectId = UUID()
         let expected = ObjectPayPrice(objectId: objectId, defaultPayPrice: 10, rawButtons: [5, 10, 25, 50])
-        store.onRequestObjectPayPrice = { id, _ in
+        store.onRequestObjectPayPrice = { id in
             XCTAssertEqual(id, objectId)
             return .loaded(expected)
         }
@@ -554,10 +554,10 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             usingCustomInput: false,
             payPrice: expected
         )
-        if case .transferGated = submit {
-            // expected compliance guardrail
+        if case .disconnected = submit {
+            // expected fail-closed behavior when onPayObject is not wired
         } else {
-            XCTFail("Expected .transferGated while live money transfers remain gated")
+            XCTFail("Expected .disconnected when onPayObject is unwired, got \(submit)")
         }
     }
 

@@ -119,7 +119,7 @@ import Foundation
 /// (T2) — and adds `purgePriority`: lower numbers are purged
 /// first when disk space is tight so avatar glTF/meshes/
 /// textures survive longest (GLTF_ASSETS is the most protected).
-enum CacheBucket: String, CaseIterable {
+enum CacheBucket: String, CaseIterable, Sendable {
     case sounds = "sounds"
     case streaming = "streaming"
     case textures = "textures"
@@ -982,6 +982,24 @@ final class AssetCacheManager: @unchecked Sendable {
         recomputeLimits()
     }
 
+    /// Atomically update the total limit and all per-bucket enabled flags,
+    /// propagating `DiskByteCache.enabled` and recomputing per-bucket limits
+    /// once instead of once per property.
+    func applyPreferences(totalLimitBytes: Int64, bucketEnabled newBucketEnabled: [CacheBucket: Bool]) {
+        let clampedTotal = min(max(0, totalLimitBytes), Self.maxTotalCacheBytes)
+        let resolved: [CacheBucket: Bool] = configLock.withLock {
+            totalLimitBytesValue = clampedTotal
+            for bucket in CacheBucket.allCases {
+                bucketEnabled[bucket] = newBucketEnabled[bucket] ?? true
+            }
+            return bucketEnabled
+        }
+        for bucket in CacheBucket.allCases {
+            diskCacheFor(bucket)?.enabled = resolved[bucket] ?? true
+        }
+        recomputeLimits()
+    }
+
     /// Move the whole cache tree to a new root, optionally
     /// clearing the old one. iOS has no external-storage
     /// location (D75.3), so there is no `externalLocation`
@@ -1266,11 +1284,12 @@ final class AssetCacheManager: @unchecked Sendable {
     // MARK: - Private
 
     private func recomputeLimits() {
-        sounds.setMaxBytes(bucketLimitBytes(.sounds))
-        textures.setMaxBytes(bucketLimitBytes(.textures))
-        meshesAssets.setMaxBytes(bucketLimitBytes(.meshesAssets))
-        gltfAssets.setMaxBytes(bucketLimitBytes(.gltfAssets))
-        downloads.setMaxBytes(bucketLimitBytes(.downloads))
+        let (limit, enabledMap) = configLock.withLock { (totalLimitBytesValue, bucketEnabled) }
+        sounds.setMaxBytes(Self.computeBucketLimitBytes(.sounds, totalLimitBytes: limit, bucketEnabled: enabledMap))
+        textures.setMaxBytes(Self.computeBucketLimitBytes(.textures, totalLimitBytes: limit, bucketEnabled: enabledMap))
+        meshesAssets.setMaxBytes(Self.computeBucketLimitBytes(.meshesAssets, totalLimitBytes: limit, bucketEnabled: enabledMap))
+        gltfAssets.setMaxBytes(Self.computeBucketLimitBytes(.gltfAssets, totalLimitBytes: limit, bucketEnabled: enabledMap))
+        downloads.setMaxBytes(Self.computeBucketLimitBytes(.downloads, totalLimitBytes: limit, bucketEnabled: enabledMap))
     }
 
     private func diskCacheFor(_ bucket: CacheBucket) -> DiskByteCache? {
@@ -1321,7 +1340,7 @@ final class AssetCacheManager: @unchecked Sendable {
 /// pattern (LodPreferences). `isEnabled` is the iOS global
 /// enable/disable: when false the bridge applies a 0-byte total
 /// limit, so every bucket refuses puts and reports 0.
-struct CachePreferences: Codable, Equatable, AccountJSONPreferences {
+struct CachePreferences: Codable, Equatable, Sendable, AccountJSONPreferences {
     var totalLimitMb: Int
     var isEnabled: Bool
     var bucketEnabled: [String: Bool]
@@ -1511,5 +1530,103 @@ final class CacheOverviewRefreshCoordinator {
         sequence &+= 1
         activeTask?.cancel()
         activeTask = nil
+    }
+}
+
+/// Serializes off-main-actor cache initialization, preference reconfiguration,
+/// and clear operations at `.utility` priority so `@MainActor` never blocks on
+/// directory scans, sorts, or file unlinks. Rapid preference updates coalesce
+/// cleanly while logout or session switches cancel pending work and discard
+/// stale completions.
+@MainActor
+final class CacheOperationsCoordinator {
+    private struct PendingOperation {
+        let generation: UInt64
+        let coalesceKey: String?
+        let work: @Sendable () -> Void
+    }
+
+    private let workerQueue = DispatchQueue(label: "linkpoint.cache.operations", qos: .utility)
+    private var generation: UInt64 = 0
+    private var isRunning: Bool = false
+    private var pendingOperations: [PendingOperation] = []
+    private var idleContinuations: [CheckedContinuation<Void, Never>] = []
+
+    /// Enqueue an off-main-actor operation on the serial `.utility` queue.
+    /// When `coalesceKey` is non-nil and the tail pending operation shares the
+    /// same key and generation, the superseded pending operation is replaced in place.
+    func enqueue<Result: Sendable>(
+        coalesceKey: String? = nil,
+        operation: @escaping @Sendable () -> Result,
+        onComplete: @escaping @MainActor (Result) -> Void
+    ) {
+        let capturedGeneration = generation
+        let work: @Sendable () -> Void = { [weak self] in
+            let result = operation()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.generation == capturedGeneration {
+                    onComplete(result)
+                }
+                self.finishCurrentAndDrainNext()
+            }
+        }
+        let item = PendingOperation(
+            generation: capturedGeneration,
+            coalesceKey: coalesceKey,
+            work: work
+        )
+        if let coalesceKey,
+           let lastIndex = pendingOperations.indices.last,
+           pendingOperations[lastIndex].coalesceKey == coalesceKey,
+           pendingOperations[lastIndex].generation == capturedGeneration {
+            pendingOperations[lastIndex] = item
+        } else {
+            pendingOperations.append(item)
+        }
+        drainIfIdle()
+    }
+
+    /// Increment the coordinator generation and drop all queued operations that
+    /// have not started yet. Any currently running operation's completion is
+    /// discarded once it finishes.
+    func cancelPending() {
+        generation &+= 1
+        pendingOperations.removeAll()
+    }
+
+    /// Await completion of all currently active and queued operations.
+    func waitUntilIdle() async {
+        guard isRunning || !pendingOperations.isEmpty else { return }
+        await withCheckedContinuation { continuation in
+            idleContinuations.append(continuation)
+        }
+    }
+
+    private func drainIfIdle() {
+        guard !isRunning else { return }
+        guard !pendingOperations.isEmpty else {
+            resumeIdleWaiters()
+            return
+        }
+        let next = pendingOperations.removeFirst()
+        isRunning = true
+        workerQueue.async {
+            next.work()
+        }
+    }
+
+    private func finishCurrentAndDrainNext() {
+        isRunning = false
+        drainIfIdle()
+    }
+
+    private func resumeIdleWaiters() {
+        guard !idleContinuations.isEmpty else { return }
+        let waiters = idleContinuations
+        idleContinuations.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 }

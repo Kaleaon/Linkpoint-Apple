@@ -222,14 +222,14 @@ if [ -f "$VOICE_PARITY_PATCH" ] && [ -f "$VOICE_TYPES_KT" ]; then
   fi
 fi
 
-# Apply staged UDP verbs wave patch if upstream linkpoint-base has not
-# landed it yet (idempotent).
-UDP_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-udp-verbs-wave.patch"
-if [ -f "$UDP_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+# Apply staged Tier 1-3 live verbs patch (O-PAY-1, O-SD-1, B346-1, F120-B1,
+# B8.17, U-68, U-69) if upstream linkpoint-base has not landed it yet (idempotent).
+LIVE_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-live-verbs.patch"
+if [ -f "$LIVE_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   if ! grep -q "fun respondToScriptDialogText" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged UDP verbs wave patch to $BASE"
-    git -C "$BASE" apply --check "$UDP_VERBS_PATCH"
-    git -C "$BASE" apply "$UDP_VERBS_PATCH"
+    echo "Applying staged live verbs patch to $BASE"
+    git -C "$BASE" apply --check "$LIVE_VERBS_PATCH"
+    git -C "$BASE" apply "$LIVE_VERBS_PATCH"
   fi
 fi
 

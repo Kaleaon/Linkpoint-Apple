@@ -819,6 +819,16 @@ final class SessionLifecycleStore {
         invalidateAndRefreshDiagnosticsState()
     }
 
+    func deleteBugReport(reportId: String) {
+        AutoBugReporter.shared.deleteReport(reportId: reportId)
+        invalidateAndRefreshDiagnosticsState()
+    }
+
+    func clearAllBugReports() {
+        AutoBugReporter.shared.clearAll()
+        invalidateAndRefreshDiagnosticsState()
+    }
+
     func sendCrashReportToGitHub(
         report: BugReport,
         additionalNotes: String = "",

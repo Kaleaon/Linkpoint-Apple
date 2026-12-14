@@ -53,7 +53,103 @@ final class SessionBridge {
 
     // MARK: - Core Session & Flow Collector Lifecycle
 
-    private var session: ViewerSession?
+    private final class SessionBox {
+        weak var session: ViewerSession?
+    }
+
+    private struct LiveRecordingConsentGateway: RecordingConsentGateway {
+        let sessionBox: SessionBox
+
+        var capabilityStatus: CapabilityAvailability {
+            sessionBox.session != nil ? .available : .unavailable
+        }
+
+        func pushRecordingConsent(_ consent: Bool, hasSession: Bool) -> RecordingConsentPushResult {
+            guard hasSession, let session = sessionBox.session else { return .noSession }
+            return session.setRecordingConsent(consent: consent) ? .pushed : .noSession
+        }
+
+        func nearbyRecordingConsent(hasSession: Bool) -> [NearbyAvatarConsent] {
+            guard hasSession, let session = sessionBox.session else { return [] }
+            return session.nearbyRecordingConsent().map { row in
+                NearbyAvatarConsent(
+                    id: row.id,
+                    name: row.name,
+                    recordingConsent: row.recordingConsent?.boolValue
+                )
+            }
+        }
+    }
+
+    private struct LiveMotionInterpolationGateway: MotionInterpolationGateway {
+        let sessionBox: SessionBox
+
+        var capabilityStatus: CapabilityAvailability {
+            sessionBox.session != nil ? .available : .unavailable
+        }
+
+        var isAvailable: Bool {
+            sessionBox.session != nil
+        }
+
+        func requestMotionTick(hasSession: Bool) -> MotionTickResult {
+            guard hasSession, let session = sessionBox.session else { return .noSession }
+            return session.motionTick() ? .ticked : .noSession
+        }
+    }
+
+    private struct LiveAssetStreamingGateway: AssetStreamingGateway {
+        let sessionBox: SessionBox
+
+        var capabilityStatus: CapabilityAvailability {
+            sessionBox.session != nil ? .available : .unavailable
+        }
+
+        var capabilities: StreamingCapabilities {
+            guard sessionBox.session != nil else { return .noneLive }
+            return StreamingCapabilities(
+                priorityQueue: true,
+                liveReprioritization: true,
+                onDemand: true,
+                discardRefinement: false,
+                frameBudgetPump: true,
+                persistentCache: false,
+                bandwidthAdaptation: false,
+                meshLodFetch: false
+            )
+        }
+
+        func requestStreamingTick(hasSession: Bool) -> StreamingTickResult {
+            guard hasSession, let session = sessionBox.session else { return .noSession }
+            return session.streamingTick() ? .ticked : .noSession
+        }
+
+        func fetchTextureNow(id: String, noAssetFetch: Bool, hasSession: Bool) -> OnDemandFetchResult {
+            guard !id.isEmpty, let uuid = Uuid.companion.parse(text: id) else {
+                return .invalidArgument
+            }
+            guard !noAssetFetch else { return .gateOn }
+            guard hasSession, let session = sessionBox.session else { return .unsupported }
+            switch session.streamingFetchTextureNow(textureId: uuid, noAssetFetch: noAssetFetch) {
+            case 0:
+                return .queued
+            case 1:
+                return .gateOn
+            case 3:
+                return .busy
+            default:
+                return .unsupported
+            }
+        }
+    }
+
+    private let sessionBox: SessionBox
+    private var session: ViewerSession? {
+        didSet {
+            sessionBox.session = session
+        }
+    }
+
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
@@ -471,6 +567,8 @@ final class SessionBridge {
         residentProfileGateway: (any ResidentProfileGateway)? = nil
     ) {
         installDiagnosticsCrashHandlers()
+        let sessionBox = SessionBox()
+        self.sessionBox = sessionBox
         let anchor = SessionGatewayAnchor()
         self.gatewayAnchor = anchor
 
@@ -481,20 +579,9 @@ final class SessionBridge {
         let camera = CameraDirectorStore()
 
         let resolvedRecordingConsent: any RecordingConsentGateway = recordingConsentGateway
-            ?? LiveRecordingConsentGateway(
-                hasSessionProvider: { anchor.bridge?.session != nil },
-                pushHandler: { consent in
-                    anchor.bridge?.session?.setRecordingConsent(consent: consent) ?? false
-                },
-                nearbyHandler: { [] }
-            )
+            ?? LiveRecordingConsentGateway(sessionBox: sessionBox)
         let resolvedMotion: any MotionInterpolationGateway = motionGateway
-            ?? LiveMotionInterpolationGateway(
-                hasSessionProvider: { anchor.bridge?.session != nil },
-                tickHandler: {
-                    anchor.bridge?.session?.motionTick() ?? false
-                }
-            )
+            ?? LiveMotionInterpolationGateway(sessionBox: sessionBox)
         let resolvedStreaming: any AssetStreamingGateway = streamingGateway
             ?? LiveViewerAssetStreamingGateway(
                 textureFetchSource: commerce.textureFetchSource,
@@ -790,21 +877,6 @@ final class SessionBridge {
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
-        renderingSettingsStore.onDispatchMovement = { [weak self] state in
-            guard let self,
-                  let session = self.session,
-                  self.lifecycleStore.hasLiveSession
-            else { return }
-            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
-            session.setMovement(
-                forward: Int32(state.forward),
-                strafe: Int32(state.strafe),
-                up: Int32(state.up),
-                yaw: state.yaw,
-                fly: state.fly,
-                fast: effectiveFast
-            )
-        }
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
@@ -983,6 +1055,21 @@ final class SessionBridge {
         commerceInventoryStore.onRequestBalanceRefresh = { [weak self] in
             self?.session?.refreshBalance()
         }
+        commerceInventoryStore.onRequestObjectPayPrice = { [weak self] objectId in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else {
+                return .loadFailed(reason: "Not connected to Second Life.")
+            }
+            if let cached = session.cachedObjectPayPrice(objectId: id) {
+                let buttons = cached.buttons.map { Int($0.int32Value) }
+                return .loaded(ObjectPayPrice(
+                    objectId: objectId,
+                    defaultPayPrice: Int(cached.defaultPayPrice),
+                    rawButtons: buttons
+                ))
+            }
+            _ = session.requestObjectPayPriceAsync(objectId: id)
+            return .loadFailed(reason: "Requested pay prices from simulator — tap Retry.")
+        }
         commerceInventoryStore.onPayResident = { [weak self] agentId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
             session.payResident(residentId: id, amount: Int32(amount), description: description)
@@ -990,6 +1077,30 @@ final class SessionBridge {
         commerceInventoryStore.onPayObject = { [weak self] objectId, amount, description in
             guard let session = self?.session, let id = Uuid.companion.parse(text: objectId.uuidString) else { return }
             session.payObject(objectId: id, amount: Int32(amount), objectName: description)
+        }
+        commerceInventoryStore.onUploadNewFileAgentInventory = { [weak self] name, description, assetType, inventoryType, folderId, data, expectedUploadCost, nextOwnerMask in
+            guard let session = self?.session,
+                  let coreFolderId = Uuid.companion.parse(text: folderId.uuidString) else {
+                throw AssetUploadBridgeError.noSession
+            }
+            let payload = KotlinByteArray(size: Int32(data.count))
+            for (index, byte) in data.enumerated() {
+                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
+            }
+            let createdId = try await session.uploadNewFileAgentInventory(
+                name: name,
+                description: description,
+                assetType: assetType,
+                inventoryType: inventoryType,
+                folderId: coreFolderId,
+                data: payload,
+                expectedUploadCost: Int32(expectedUploadCost),
+                nextOwnerMask: Int32(nextOwnerMask)
+            )
+            guard let uuid = UUID(uuidString: createdId.description) else {
+                throw AssetUploadBridgeError.noUploadCapability
+            }
+            return uuid
         }
         commerceInventoryStore.onFetchInventoryFolder = { [weak self] folderId, completion in
             guard let session = self?.session, let id = Uuid.companion.parse(text: folderId.uuidString) else {
@@ -1603,7 +1714,14 @@ final class SessionBridge {
                   let offer = self.latestCoreScriptDialogsById[dialog.id] else {
                 return .refused("That dialog is no longer waiting — the session moved on.")
             }
-            session.respondToScriptDialogText(offer: offer, text: text)
+            let sent = session.respondToScriptDialogText(
+                offer: offer,
+                text: reply.buttonLabel,
+                buttonIndex: Int32(reply.buttonIndex)
+            )
+            guard sent else {
+                return .refused("Could not send text-box reply to simulator.")
+            }
             self.latestCoreScriptDialogsById.removeValue(forKey: dialog.id)
             return .sent(reply)
         }
@@ -1625,6 +1743,25 @@ final class SessionBridge {
         renderingSettingsStore.onApplyQuickCameraPreset = { [weak self] preset in
             self?.cameraDirectorStore.applyCameraPreset(preset.rawValue) ?? false
         }
+        renderingSettingsStore.onSetCoreMovement = { [weak self] state in
+            guard let self,
+                  let session = self.session,
+                  self.lifecycleStore.hasLiveSession
+            else { return false }
+            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
+            session.setMovement(
+                forward: Int32(state.forward),
+                strafe: Int32(state.strafe),
+                up: Int32(state.up),
+                yaw: state.yaw,
+                fly: state.fly,
+                fast: effectiveFast,
+                turn: Int32(state.turn),
+                mouselook: state.mouselook,
+                fromAutoPilot: state.fromAutoPilot
+            )
+            return true
+        }
         renderingSettingsStore.onApplyCoreAnimeshSettings = { [weak self] prefs in
             self?.session?.setAnimeshSettings(settings: prefs.toBase())
         }
@@ -1645,42 +1782,6 @@ final class SessionBridge {
             session.updateAgentLanguage { ok, _ in
                 completion(ok?.boolValue == true ? .pushed : .noCap)
             }
-        }
-        renderingSettingsStore.onSetCoreMovement = { [weak self] state in
-            guard let self,
-                  let session = self.session,
-                  self.lifecycleStore.hasLiveSession
-            else { return false }
-            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
-            session.setMovement(
-                forward: Int32(state.forward),
-                strafe: Int32(state.strafe),
-                up: Int32(state.up),
-                yaw: state.yaw,
-                fly: state.fly,
-                fast: effectiveFast,
-                turn: Int32(state.turn),
-                mouselook: state.mouselook,
-                fromAutoPilot: state.fromAutoPilot
-            )
-            return true
-        }
-        commerceInventoryStore.onRequestObjectPayPrice = { [weak self] objectId, _ in
-            guard let self, let session = self.session,
-                  let coreId = Uuid.companion.parse(text: objectId.uuidString.lowercased()) else {
-                return .loadFailed(reason: "Not connected to Second Life.")
-            }
-            if let raw = session.cachedObjectPayPrice(objectId: coreId), !raw.isEmpty {
-                let values = raw.map { $0.intValue }
-                let defaultPrice = values[0]
-                let buttons = Array(values.dropFirst())
-                return .loaded(ObjectPayPrice(
-                    objectId: objectId,
-                    defaultPayPrice: defaultPrice,
-                    rawButtons: buttons
-                ))
-            }
-            return .loadFailed(reason: "Requesting object pay price from simulator — tap Retry once received.")
         }
     }
 
