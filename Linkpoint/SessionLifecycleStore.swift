@@ -576,6 +576,16 @@ final class SessionLifecycleStore {
         refreshDiagnosticsState()
     }
 
+    func deleteBugReport(reportId: String) {
+        AutoBugReporter.shared.deleteReport(reportId: reportId)
+        refreshDiagnosticsState()
+    }
+
+    func clearAllBugReports() {
+        AutoBugReporter.shared.clearAll()
+        refreshDiagnosticsState()
+    }
+
     func sendCrashReportToGitHub(
         report: BugReport,
         additionalNotes: String = "",

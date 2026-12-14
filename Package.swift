@@ -110,6 +110,7 @@ let package = Package(
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
                 "GroupChatView.swift",
+                "HelpAndAboutView.swift",
                 "InventoryAssetPickerSheetView.swift",
                 "InventoryView.swift",
                 "IosWebRtcVoiceEngine.swift",

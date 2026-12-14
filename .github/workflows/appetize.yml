@@ -358,6 +358,8 @@ jobs:
           DERIVED_DATA_PATH: build-appetize/DerivedData
           CLEAN_DERIVED_DATA: "0"
           XCODE_DESTINATION: ${{ steps.simulator.outputs.destination }}
+          BUG_REPORT_ENDPOINT: ${{ secrets.BUG_REPORT_ENDPOINT }}
+          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
         run: |
           set -o pipefail
           if ! sh scripts/package-appetize.sh ../linkpoint-base 2>&1 | tee /tmp/appetize-build.log; then
@@ -373,6 +375,9 @@ jobs:
 
       - name: Run Xcode simulator unit tests (LinkpointTests)
         working-directory: Linkpoint-Apple
+        env:
+          BUG_REPORT_ENDPOINT: ${{ secrets.BUG_REPORT_ENDPOINT }}
+          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
         run: |
           set -o pipefail
           if ! xcodebuild test \
@@ -386,7 +391,9 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-test.log; then
+            ONLY_ACTIVE_ARCH=YES \
+            BUG_REPORT_ENDPOINT="${BUG_REPORT_ENDPOINT:-}" \
+            BUG_REPORT_KEY="${BUG_REPORT_KEY:-}" 2>&1 | tee /tmp/xcodebuild-test.log; then
             grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-test.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
@@ -571,6 +578,9 @@ jobs:
 
       - name: Build Linkpoint (Release, iphoneos, unsigned)
         working-directory: Linkpoint-Apple
+        env:
+          BUG_REPORT_ENDPOINT: ${{ secrets.BUG_REPORT_ENDPOINT }}
+          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
         run: |
           set -o pipefail
           if ! xcodebuild build \
@@ -582,7 +592,9 @@ jobs:
             -derivedDataPath build-device/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" 2>&1 | tee /tmp/xcodebuild-device-release.log; then
+            CODE_SIGN_IDENTITY="" \
+            BUG_REPORT_ENDPOINT="${BUG_REPORT_ENDPOINT:-}" \
+            BUG_REPORT_KEY="${BUG_REPORT_KEY:-}" 2>&1 | tee /tmp/xcodebuild-device-release.log; then
             grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-device-release.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
