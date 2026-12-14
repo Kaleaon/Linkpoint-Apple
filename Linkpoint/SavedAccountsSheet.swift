@@ -161,16 +161,22 @@ struct SavedAccountsSheet: View {
 /// trailing swipe action) so destructive removal sits away from
 /// routine switching.
 private struct SavedAccountRow: View {
+    @Environment(\.locale) private var locale
+
     let profile: LoginProfile
     let gridLabel: String
     let isActive: Bool
     let onSwitch: () -> Void
     let onRemove: () -> Void
 
+    private var accountEntity: String {
+        "\(profile.name) · \(gridLabel)"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(profile.name) · \(gridLabel)")
+                Text(accountEntity)
                     .linkpointFont(.body)
                 if isActive {
                     Text(L10n.Shell.Common.active.key)
@@ -183,6 +189,11 @@ private struct SavedAccountRow: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(isActive)
+                .linkpointEntityActionLabel(
+                    action: L10n.Shell.Common.switch.localized(in: locale),
+                    entity: accountEntity,
+                    fallbackEntity: "account"
+                )
                 .accessibilityIdentifier("saved_account_switch_\(profile.gridKey)_\(profile.name)")
             Menu {
                 Button(role: .destructive, action: onRemove) {
@@ -192,6 +203,11 @@ private struct SavedAccountRow: View {
                         Image(systemName: "trash")
                     }
                 }
+                .linkpointEntityActionLabel(
+                    action: L10n.Shell.Common.remove.localized(in: locale),
+                    entity: accountEntity,
+                    fallbackEntity: "account"
+                )
                 .accessibilityIdentifier("saved_account_remove_\(profile.gridKey)_\(profile.name)")
             } label: {
                 Image(systemName: "ellipsis.circle")

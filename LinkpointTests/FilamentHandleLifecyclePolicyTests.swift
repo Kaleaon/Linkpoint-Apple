@@ -23,20 +23,24 @@ final class FilamentHandleLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(
             P.skyboxTransition(buildSucceeded: true, overridesWorldSky: false),
             [.buildNewSkybox, .swapManagerReference,
-             .repointSceneToNewSkybox, .destroyOldSkybox])
+             .repointSceneToNewSkybox, .destroyOldSkybox]
+        )
         XCTAssertEqual(
             P.skyboxTransition(buildSucceeded: true, overridesWorldSky: true),
             [.buildNewSkybox, .swapManagerReference,
-             .leaveSceneUntouched, .destroyOldSkybox])
+             .leaveSceneUntouched, .destroyOldSkybox]
+        )
     }
 
     func testSkyboxBuildFailureKeepsOld() {
         XCTAssertEqual(
             P.skyboxTransition(buildSucceeded: false, overridesWorldSky: false),
-            [.buildNewSkybox, .keepOldSkybox])
+            [.buildNewSkybox, .keepOldSkybox]
+        )
         XCTAssertEqual(
             P.skyboxTransition(buildSucceeded: false, overridesWorldSky: true),
-            [.buildNewSkybox, .keepOldSkybox])
+            [.buildNewSkybox, .keepOldSkybox]
+        )
     }
 
     func testBackdropRemovalAndTeardownOrder() {
@@ -52,15 +56,18 @@ final class FilamentHandleLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(
             P.refractionDestroySteps(boundTargetIsPassTarget: true, passTargetExists: true),
             [.detachRenderTargetFromView, .destroyRenderTarget,
-             .destroyColourTexture, .destroyDepthTexture, .clearStoredReferences])
+             .destroyColourTexture, .destroyDepthTexture, .clearStoredReferences]
+        )
         // View rebound elsewhere: never steal its binding.
         XCTAssertEqual(
             P.refractionDestroySteps(boundTargetIsPassTarget: false, passTargetExists: true),
             [.destroyRenderTarget, .destroyColourTexture,
-             .destroyDepthTexture, .clearStoredReferences])
+             .destroyDepthTexture, .clearStoredReferences]
+        )
         XCTAssertEqual(
             P.refractionDestroySteps(boundTargetIsPassTarget: true, passTargetExists: false),
-            [.clearStoredReferences])
+            [.clearStoredReferences]
+        )
     }
 
     func testGeometrySwapSuccessOrder() {

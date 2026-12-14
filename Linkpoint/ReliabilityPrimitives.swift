@@ -281,10 +281,10 @@ struct ActionErrorBanner: View {
             Color.red.opacity(0.12),
             in: RoundedRectangle(cornerRadius: 10)
         )
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Color.red.opacity(0.35), lineWidth: 1)
-        )
+        }
         .linkpointAssertiveAlert(message)
     }
 
