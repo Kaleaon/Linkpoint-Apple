@@ -181,8 +181,8 @@ enum InventoryGiveConsolidationPolicy {
 
     static var catalogueIsCollisionFree: Bool {
         var seen = Set<String>()
-        for action in sheetActions {
-            if !seen.insert(action.identifier).inserted { return false }
+        for action in sheetActions where !seen.insert(action.identifier).inserted {
+            return false
         }
         return true
     }
@@ -217,7 +217,8 @@ enum InventoryGiveConsolidationPolicy {
         for candidate in [loginFullName, selfName] {
             if let candidate {
                 let trimmed = candidate.trimmingCharacters(
-                    in: .whitespacesAndNewlines)
+                    in: .whitespacesAndNewlines
+                )
                 if !trimmed.isEmpty { return trimmed }
             }
         }
@@ -255,16 +256,19 @@ enum InventoryGiveConsolidationPolicy {
             transactionId: request.transactionId,
             recipientId: request.recipientId,
             recipientName: request.recipientName.trimmingCharacters(
-                in: .whitespacesAndNewlines),
+                in: .whitespacesAndNewlines
+            ),
             itemId: request.itemId,
             assetType: request.assetType,
             itemName: request.itemName,
             fromName: resolvedFromName(
                 loginFullName: request.loginFullName,
-                selfName: request.selfName),
+                selfName: request.selfName
+            ),
             dialogName: "INVENTORY_OFFERED",
             requiresNoCopyConfirm: noCopy,
-            removesLocalCopyAfterSend: noCopy))
+            removesLocalCopyAfterSend: noCopy
+        ))
     }
 
     /// Each offer gets its own transaction UUID: two plans for

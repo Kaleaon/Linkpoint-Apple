@@ -207,11 +207,21 @@ final class PolicyWiringIntegrationTests: XCTestCase {
     }
 
     func testSplitCockpitHeaderPolicyReopenAndAreaSearchRouting() {
-        let reopen = SplitCockpitHeaderPolicy.reopenPlan(cockpitDocked: true, collapsed: true)
-        XCTAssertNotNil(reopen)
-        XCTAssertGreaterThanOrEqual(reopen?.minTouchTargetPt ?? 0, 48)
-        XCTAssertEqual(SplitCockpitHeaderPolicy.areaSearchRoute(cockpitDocked: true), .dockedPane)
-        XCTAssertEqual(SplitCockpitHeaderPolicy.areaSearchRoute(cockpitDocked: false), .modalSheet)
+        let reopen = SplitCockpitHeaderPolicy.reopenPlan(
+            isZen: false,
+            availableWidth: 1024,
+            cockpitEnabled: false
+        )
+        XCTAssertTrue(reopen.visible)
+        XCTAssertGreaterThanOrEqual(reopen.minTarget, 48)
+        XCTAssertEqual(
+            SplitCockpitHeaderPolicy.areaSearchRoute(cockpitDocked: true, hasPaneOpener: true),
+            .dockedPane(.objects)
+        )
+        XCTAssertEqual(
+            SplitCockpitHeaderPolicy.areaSearchRoute(cockpitDocked: false, hasPaneOpener: true),
+            .moreDestination("AREA_SEARCH")
+        )
         XCTAssertTrue(SplitCockpitHeaderPolicy.pipBoyTelemetryVisible(isWide: true, keyboardVisible: false))
         XCTAssertFalse(SplitCockpitHeaderPolicy.pipBoyTelemetryVisible(isWide: true, keyboardVisible: true))
     }

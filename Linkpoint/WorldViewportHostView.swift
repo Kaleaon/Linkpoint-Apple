@@ -343,11 +343,14 @@
         @EnvironmentObject private var clientAoStore: ClientAoStore
         @EnvironmentObject private var clientAoAdapter: ClientAoSessionAdapter
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
+        @Environment(\.onWorldZenModeChanged) private var onWorldZenModeChanged
 
         @StateObject private var controller = WorldViewportHostController()
         @State private var showingGesturesSheet = false
         @State private var showingCameraSheet = false
         @State private var showingDiagnosticsSheet = false
+        @State private var showingAreaSearchSheet = false
         @State private var buildStudioTarget: BuildStudioTarget?
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -361,6 +364,7 @@
         var reopenPane: SplitCockpitHeaderPolicy.Pane?
         var onReopenSplitPane: ((SplitCockpitHeaderPolicy.Pane) -> Void)?
         var onOpenAreaSearch: (() -> Void)?
+        var onZenModeChanged: ((Bool) -> Void)?
         var bottomClearance: CGFloat = WorldDrawerGeometry.bottomClearanceWithoutChatBar
 
         var body: some View {
@@ -384,9 +388,17 @@
                     aoAdapter: clientAoAdapter
                 )
                 syncEepConnectionState()
+                onZenModeChanged?(controller.cockpit.zenMode)
+                onWorldZenModeChanged?(controller.cockpit.zenMode)
             }
             .onDisappear {
+                onZenModeChanged?(false)
+                onWorldZenModeChanged?(false)
                 controller.detach()
+            }
+            .onChange(of: controller.cockpit.zenMode) { _, isZen in
+                onZenModeChanged?(isZen)
+                onWorldZenModeChanged?(isZen)
             }
             .onChange(of: lifecycleStore.state) { _, _ in
                 syncEepConnectionState()
@@ -457,6 +469,10 @@
             .sheet(isPresented: $showingDiagnosticsSheet) {
                 DiagnosticsSummaryView(regionName: activeRegionName)
             }
+            .sheet(isPresented: $showingAreaSearchSheet) {
+                DockedAreaSearchPanelHost()
+                    .linkpointScreenSurface()
+            }
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(target: target)
             }
@@ -526,7 +542,9 @@
                     }
                 )
                 .ignoresSafeArea()
-                .background(SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor))
+                .background {
+                    SnapshotViewportCaptureAnchor(box: viewportCaptureAnchor)
+                }
             } else {
                 ZStack {
                     Color.black
@@ -650,16 +668,39 @@
                                     let scopeLabel = (scope == .parcel) ? "Parcel" : "Region"
                                     controller.eepSession.failGridApply(
                                         scope: scope,
-                                        message: "\(scopeLabel) grid write is not yet connected in the session bridge; your local preview remains active."
+                                        message: "\(scopeLabel) apply is unavailable in this build. Local preview and saved presets remain active."
                                     )
                                 },
                                 onSaveAsset: { draftSnapshot in
-                                    let resolvedName = draftSnapshot.assetName.isEmpty
-                                        ? "Linkpoint EEP"
-                                        : draftSnapshot.assetName
-                                    controller.eepSession.errorMessage = nil
-                                    controller.eepSession.statusMessage =
-                                        "Prepared \(draftSnapshot.saveTarget.label) asset \"\(resolvedName)\""
+                                    do {
+                                        let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                                        controller.eepSession.errorMessage = nil
+                                        controller.eepSession.statusMessage =
+                                            "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                                    } catch {
+                                        controller.eepSession.statusMessage = nil
+                                        controller.eepSession.errorMessage =
+                                            "Could not save preset locally: \(error.localizedDescription)"
+                                    }
+                                },
+                                savedPresets: renderingSettingsStore.eepPresets,
+                                onApplyPreset: { preset in
+                                    _ = renderingSettingsStore.applyEepPreset(
+                                        preset,
+                                        to: &controller.eepSession
+                                    )
+                                },
+                                onDeletePreset: { preset in
+                                    do {
+                                        let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                                        controller.eepSession.errorMessage = nil
+                                        controller.eepSession.statusMessage =
+                                            "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                                    } catch {
+                                        controller.eepSession.statusMessage = nil
+                                        controller.eepSession.errorMessage =
+                                            "Could not delete preset: \(error.localizedDescription)"
+                                    }
                                 }
                             )
                         }
@@ -780,15 +821,20 @@
                     )
                 }
             case .search:
-                switch SplitCockpitHeaderPolicy.areaSearchRoute(cockpitDocked: cockpitDocked) {
-                case .dockedPane:
-                    if let onReopenSplitPane {
-                        onReopenSplitPane(.areaSearch)
+                switch SplitCockpitHeaderPolicy.areaSearchRoute(
+                    cockpitDocked: cockpitDocked,
+                    hasPaneOpener: onReopenSplitPane != nil
+                ) {
+                case .dockedPane(let pane):
+                    onReopenSplitPane?(pane)
+                case .moreDestination:
+                    if let onOpenAreaSearch {
+                        onOpenAreaSearch()
+                    } else if let openWorldAreaSearch {
+                        openWorldAreaSearch()
                     } else {
-                        onOpenAreaSearch?()
+                        showingAreaSearchSheet = true
                     }
-                case .modalSheet:
-                    onOpenAreaSearch?()
                 }
             case .quickTouch, .rlva:
                 break
@@ -980,15 +1026,25 @@
             }
 
             let format = UIGraphicsImageRendererFormat()
-            format.scale = targetView.traitCollection.displayScale > 0
-                ? targetView.traitCollection.displayScale
-                : PlatformBridge.displayScale
+            format.scale = Self.resolvedDisplayScale(for: targetView)
             format.opaque = true
             let renderer = UIGraphicsImageRenderer(size: cropRect.size, format: format)
             return renderer.image { ctx in
                 ctx.cgContext.translateBy(x: -cropRect.origin.x, y: -cropRect.origin.y)
                 targetView.drawHierarchy(in: targetView.bounds, afterScreenUpdates: true)
             }
+        }
+
+        private static func resolvedDisplayScale(for view: UIView) -> CGFloat {
+            #if os(iOS)
+                if let windowScale = view.window?.windowScene?.screen.scale, windowScale > 0 {
+                    return windowScale
+                }
+            #endif
+            if view.traitCollection.displayScale > 0 {
+                return view.traitCollection.displayScale
+            }
+            return 2.0
         }
 
         private func hostingViewControllerView(from view: UIView) -> UIView? {

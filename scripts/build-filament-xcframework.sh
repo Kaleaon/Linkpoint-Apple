@@ -12,6 +12,7 @@
 #
 # Environment overrides:
 #   FILAMENT_VERSION   (default: 1.81.0)
+#   FILAMENT_SHA256    (required when overriding FILAMENT_VERSION)
 #   LLVM_AR            (optional path to llvm-ar on Linux)
 set -eu
 # shellcheck disable=SC3040
@@ -20,7 +21,15 @@ if (set -o pipefail) 2>/dev/null; then
 fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FILAMENT_VERSION="${FILAMENT_VERSION:-1.81.0}"
+DEFAULT_FILAMENT_VERSION="1.81.0"
+DEFAULT_FILAMENT_SHA256="faf99a72eb07b68f095d166f39722f7ebcd3ec5d1748e072f4ea5da9900a8f11"
+FILAMENT_VERSION="${FILAMENT_VERSION:-$DEFAULT_FILAMENT_VERSION}"
+if [ "$FILAMENT_VERSION" = "$DEFAULT_FILAMENT_VERSION" ]; then
+  FILAMENT_SHA256="${FILAMENT_SHA256:-$DEFAULT_FILAMENT_SHA256}"
+elif [ -z "${FILAMENT_SHA256:-}" ]; then
+  echo "FAIL: Custom FILAMENT_VERSION (${FILAMENT_VERSION}) requires an explicit FILAMENT_SHA256." >&2
+  exit 1
+fi
 OUT="$REPO_ROOT/Linkpoint/Frameworks/Filament.xcframework"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/filament-xcfw.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -31,6 +40,8 @@ if [ -z "$FILAMENT_DIR" ]; then
   URL="https://github.com/google/filament/releases/download/v${FILAMENT_VERSION}/filament-v${FILAMENT_VERSION}-ios.tgz"
   echo "== Downloading Filament v${FILAMENT_VERSION} iOS release"
   curl -fSL "$URL" -o "$TARBALL"
+  echo "== Verifying SHA-256 of Filament v${FILAMENT_VERSION} archive"
+  sh "$REPO_ROOT/scripts/verify-sha256.sh" "$TARBALL" "$FILAMENT_SHA256"
   tar -xzf "$TARBALL" -C "$WORK_DIR"
   FILAMENT_DIR="$WORK_DIR/filament"
 fi

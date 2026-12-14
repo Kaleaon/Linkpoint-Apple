@@ -21,7 +21,7 @@
 import Foundation
 
 #if os(iOS) || os(visionOS)
-    final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
+    final class AvAudioSessionCoordinator: VoiceAdapterAudioSession, AudioSessionFocusBackend {
         private struct SavedSessionState {
             let category: AVAudioSession.Category
             let mode: AVAudioSession.Mode
@@ -29,8 +29,7 @@ import Foundation
         }
 
         private let lock = NSLock()
-        private let voiceFocusOwner = "webrtc_voice"
-        private var focusArbiter = AudioFocusArbiter()
+        private let focusCore = AudioFocusCoordinatorCore()
         private var savedState: SavedSessionState?
         private var isVoiceActive = false
         private var isManagedByCallKit = false
@@ -58,21 +57,83 @@ import Foundation
         /// True while `AudioFocusArbiter` has suspended voice capture due to an
         /// interruption, route device loss, or denied activation.
         var isVoiceAudioSuspended: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return focusArbiter.voiceSuspended
+            focusCore.voiceSuspended
+        }
+
+        /// Called on the main actor when `AudioFocusArbiter` updates parcel
+        /// media playback state (`.gained`, `.ducked`, `.paused`).
+        var onMediaAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
+
+        /// Called on the main actor when `AudioFocusArbiter` suspends (`true`)
+        /// or resumes (`false`) microphone capture due to focus contention.
+        var onMicrophoneSuspensionChanged: (@MainActor (Bool) -> Void)?
+
+        var mediaAudioState: MediaAudioState {
+            focusCore.mediaState
+        }
+
+        var audioSuspensionReason: AudioSuspensionReason {
+            focusCore.suspension
+        }
+
+        init() {
+            focusCore.attachBackend(self)
+            focusCore.onMediaAudioStateChanged = { [weak self] state, suspension in
+                Task { @MainActor [weak self] in
+                    self?.onMediaAudioStateChanged?(state, suspension)
+                }
+            }
+            focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
+                Task { @MainActor [weak self] in
+                    self?.onMicrophoneSuspensionChanged?(suspended)
+                    self?.onFocusSuspensionChanged?(suspended)
+                }
+            }
         }
 
         deinit {
-            endVoiceAudioSession()
+            releaseAllAudioFocus()
+        }
+
+        // MARK: - Parcel Media Focus Arbitration
+
+        /// Registers or clears parcel audio stream interest with `AudioFocusArbiter`.
+        func setParcelMediaWanted(_ wanted: Bool) {
+            if wanted {
+                ensureSessionSavedAndObserversInstalled()
+            }
+            focusCore.setMediaWanted(wanted)
+        }
+
+        /// Explicit user recovery after an interruption without `.shouldResume`,
+        /// headphone disconnect, or denied activation.
+        func requestParcelAudioRecovery() {
+            ensureSessionSavedAndObserversInstalled()
+            focusCore.explicitRecovery()
+        }
+
+        /// Releases both voice and parcel media focus, restoring saved session
+        /// state and deactivating `AVAudioSession` with `.notifyOthersOnDeactivation`.
+        func releaseAllAudioFocus() {
+            lock.lock()
+            let wasVoice = isVoiceActive
+            isVoiceActive = false
+            isManagedByCallKit = false
+            let activationHandler = onAudioSessionActivationChanged
+            lock.unlock()
+
+            if wasVoice {
+                activationHandler?(false, AVAudioSession.sharedInstance())
+            }
+            focusCore.release()
         }
 
         // MARK: - VoiceAdapterAudioSession
 
         /// Save the current `AVAudioSession` configuration and configure the
-        /// category/mode per `ActiveVoiceCallPersistencePlan482`:
-        /// - `.microphone`: `.playAndRecord` + `.voiceChat`
-        /// - `.listenOnly`: `.playback` + `.voiceChat`
+        /// category/mode per `ActiveVoiceCallPersistencePlan482` and `AudioFocusPolicy`:
+        /// - `.microphone`: `.playAndRecord` + `.voiceChat` + `.duckOthers`
+        /// - `.listenOnly`: `.playback` + `.voiceChat` + `.duckOthers`
         ///
         /// When `managedByCallKit` is `true`, category/mode are configured here
         /// and activation (`setActive(true)`) is owned by CallKit's
@@ -82,49 +143,17 @@ import Foundation
             captureMode: ActiveVoiceCallPersistencePlan482.CaptureMode,
             managedByCallKit: Bool
         ) {
+            ensureSessionSavedAndObserversInstalled()
             lock.lock()
-            let session = AVAudioSession.sharedInstance()
-            if !isVoiceActive {
-                savedState = SavedSessionState(
-                    category: session.category,
-                    mode: session.mode,
-                    options: session.categoryOptions
-                )
-                isVoiceActive = true
-                installNotificationObserversLocked()
-            }
+            isVoiceActive = true
             currentCaptureMode = captureMode
             isManagedByCallKit = managedByCallKit
-            let actions = focusArbiter.requestVoice(owner: voiceFocusOwner)
-            let suspended = focusArbiter.voiceSuspended
-            let activationHandler = onAudioSessionActivationChanged
             lock.unlock()
 
-            if actions.contains(.suspendMicrophone) {
-                Task { @MainActor [weak self] in
-                    self?.onFocusSuspensionChanged?(suspended)
-                }
-                return
-            }
-
-            applyCategory(for: captureMode, on: session)
-            if !managedByCallKit {
-                do {
-                    try session.setActive(true)
-                    activationHandler?(true, session)
-                    Task { @MainActor [weak self] in
-                        self?.onFocusSuspensionChanged?(false)
-                    }
-                } catch {
-                    lock.lock()
-                    _ = focusArbiter.voiceActivationDenied(owner: voiceFocusOwner)
-                    let deniedSuspended = focusArbiter.voiceSuspended
-                    lock.unlock()
-                    Task { @MainActor [weak self] in
-                        self?.onFocusSuspensionChanged?(deniedSuspended)
-                    }
-                }
-            }
+            focusCore.requestVoice(
+                owner: AudioFocusCoordinatorCore.defaultVoiceOwner,
+                managedByCallKit: managedByCallKit
+            )
         }
 
         /// Save the current `AVAudioSession` configuration and switch to the
@@ -154,6 +183,11 @@ import Foundation
 
             applyCategory(for: captureMode, on: audioSession)
             activationHandler?(true, audioSession)
+            if focusCore.suspension == .interruption {
+                focusCore.interruptionEnded(shouldResume: true)
+            } else if focusCore.suspension != .none {
+                focusCore.explicitRecovery()
+            }
             Task { @MainActor [weak self] in
                 self?.onInterruptionChanged?(false)
             }
@@ -169,15 +203,18 @@ import Foundation
 
             activationHandler?(false, audioSession)
             if stillActiveCall {
+                focusCore.interruptionBegan()
                 Task { @MainActor [weak self] in
                     self?.onInterruptionChanged?(true)
                 }
             }
         }
 
-        /// Restore the saved `AVAudioSession` configuration and deactivate audio
-        /// immediately so idle sessions comply with App Store Review Guideline 2.5.4.
-        /// Strictly idempotent: subsequent calls after the first restore are no-ops.
+        /// End the voice audio session via `AudioFocusArbiter`. If parcel media
+        /// is still wanted, switches back to `.playback` and restores 1.0x volume;
+        /// otherwise restores the saved `AVAudioSession` configuration and
+        /// deactivates audio immediately so idle sessions comply with App Store
+        /// Review Guideline 2.5.4. Strictly idempotent.
         func endVoiceAudioSession() {
             lock.lock()
             guard isVoiceActive else {
@@ -186,10 +223,71 @@ import Foundation
             }
             isVoiceActive = false
             isManagedByCallKit = false
-            _ = focusArbiter.endVoice(owner: voiceFocusOwner, externalLoss: false)
+            let activationHandler = onAudioSessionActivationChanged
+            lock.unlock()
+
+            activationHandler?(false, AVAudioSession.sharedInstance())
+            focusCore.endVoice(
+                owner: AudioFocusCoordinatorCore.defaultVoiceOwner,
+                externalLoss: false
+            )
+        }
+
+        /// Explicitly attempts to recover voice audio focus after a route loss,
+        /// denied activation, or interruption without `shouldResume`.
+        @discardableResult
+        func requestExplicitVoiceRecovery() -> Bool {
+            ensureSessionSavedAndObserversInstalled()
+            focusCore.explicitRecovery()
+            return !focusCore.voiceSuspended
+        }
+
+        // MARK: - AudioSessionFocusBackend
+
+        func activateVoiceSession(managedByCallKit: Bool) -> Bool {
+            lock.lock()
+            let captureMode = currentCaptureMode
+            let activationHandler = onAudioSessionActivationChanged
+            lock.unlock()
+
+            let session = AVAudioSession.sharedInstance()
+            applyCategory(for: captureMode, on: session)
+            if managedByCallKit {
+                return true
+            }
+            do {
+                try session.setActive(true)
+                activationHandler?(true, session)
+                return true
+            } catch {
+                lock.lock()
+                isVoiceActive = false
+                isManagedByCallKit = false
+                lock.unlock()
+                return false
+            }
+        }
+
+        func activateMediaSession() -> Bool {
+            ensureSessionSavedAndObserversInstalled()
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(
+                    .playback,
+                    mode: .default,
+                    options: [.duckOthers]
+                )
+                try session.setActive(true)
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        func deactivateSessionNotifyOthers() {
+            lock.lock()
             let previous = savedState
             savedState = nil
-            let activationHandler = onAudioSessionActivationChanged
             removeNotificationObserversLocked()
             lock.unlock()
 
@@ -198,7 +296,6 @@ import Foundation
             }
 
             let session = AVAudioSession.sharedInstance()
-            activationHandler?(false, session)
             if let previous {
                 do {
                     try session.setCategory(
@@ -217,46 +314,20 @@ import Foundation
             }
         }
 
-        /// Explicitly attempts to recover voice audio focus after a route loss,
-        /// denied activation, or interruption without `shouldResume`.
-        @discardableResult
-        func requestExplicitVoiceRecovery() -> Bool {
+        private func ensureSessionSavedAndObserversInstalled() {
             lock.lock()
-            let actions = focusArbiter.explicitRecovery()
-            let captureMode = currentCaptureMode
-            let managedByCallKit = isManagedByCallKit
-            let suspended = focusArbiter.voiceSuspended
-            let activationHandler = onAudioSessionActivationChanged
-            lock.unlock()
-
-            guard actions.contains(.activateVoiceSession) else {
-                Task { @MainActor [weak self] in
-                    self?.onFocusSuspensionChanged?(suspended)
-                }
-                return !suspended
-            }
-
             let session = AVAudioSession.sharedInstance()
-            applyCategory(for: captureMode, on: session)
-            if !managedByCallKit {
-                do {
-                    try session.setActive(true)
-                    activationHandler?(true, session)
-                } catch {
-                    lock.lock()
-                    _ = focusArbiter.voiceActivationDenied(owner: voiceFocusOwner)
-                    let deniedSuspended = focusArbiter.voiceSuspended
-                    lock.unlock()
-                    Task { @MainActor [weak self] in
-                        self?.onFocusSuspensionChanged?(deniedSuspended)
-                    }
-                    return false
-                }
+            if savedState == nil {
+                savedState = SavedSessionState(
+                    category: session.category,
+                    mode: session.mode,
+                    options: session.categoryOptions
+                )
             }
-            Task { @MainActor [weak self] in
-                self?.onFocusSuspensionChanged?(false)
+            if interruptionObserver == nil && routeChangeObserver == nil {
+                installNotificationObserversLocked()
             }
-            return true
+            lock.unlock()
         }
 
         private func applyCategory(
@@ -321,35 +392,25 @@ import Foundation
                       let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
                     return
                 }
-                let interrupted = (type == .began)
-                let shouldResume: Bool
-                if type == .ended,
-                   let rawOptions = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt {
-                    let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
-                    shouldResume = options.contains(.shouldResume)
-                } else {
-                    shouldResume = false
-                }
-
-                self.lock.lock()
-                let actions: [AudioFocusAction]
-                if interrupted {
-                    actions = self.focusArbiter.interruptionBegan()
-                } else {
-                    actions = self.focusArbiter.interruptionEnded(shouldResume: shouldResume)
-                }
-                let captureMode = self.currentCaptureMode
-                let suspended = self.focusArbiter.voiceSuspended
-                self.lock.unlock()
-
-                if actions.contains(.activateVoiceSession) {
-                    let audioSession = AVAudioSession.sharedInstance()
-                    self.applyCategory(for: captureMode, on: audioSession)
-                    try? audioSession.setActive(true)
-                }
-                Task { @MainActor [weak self] in
-                    self?.onFocusSuspensionChanged?(suspended)
-                    self?.onInterruptionChanged?(interrupted)
+                if type == .began {
+                    self.focusCore.interruptionBegan()
+                    Task { @MainActor [weak self] in
+                        self?.onInterruptionChanged?(true)
+                    }
+                } else if type == .ended {
+                    let shouldResume: Bool
+                    if let rawOptions = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt {
+                        let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
+                        shouldResume = options.contains(.shouldResume)
+                    } else {
+                        shouldResume = false
+                    }
+                    self.focusCore.interruptionEnded(shouldResume: shouldResume)
+                    if shouldResume {
+                        Task { @MainActor [weak self] in
+                            self?.onInterruptionChanged?(false)
+                        }
+                    }
                 }
             }
 
@@ -363,22 +424,15 @@ import Foundation
                       let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else {
                     return
                 }
-                var suspensionUpdate: Bool?
-                self.lock.lock()
                 switch reason {
                 case .oldDeviceUnavailable:
-                    _ = self.focusArbiter.routeOldDeviceUnavailable()
-                    suspensionUpdate = self.focusArbiter.voiceSuspended
+                    self.focusCore.routeOldDeviceUnavailable()
                 case .newDeviceAvailable:
-                    _ = self.focusArbiter.routeNewDeviceAvailable()
+                    self.focusCore.routeNewDeviceAvailable()
                 default:
                     break
                 }
-                self.lock.unlock()
                 Task { @MainActor [weak self] in
-                    if let suspensionUpdate {
-                        self?.onFocusSuspensionChanged?(suspensionUpdate)
-                    }
                     self?.onRouteChanged?(reason)
                 }
             }
@@ -399,13 +453,14 @@ import Foundation
 #else
     /// macOS / non-AVAudioSession voice audio coordinator backed by `AVAudioEngine`
     /// (CoreAudio host) and `AVCaptureDevice` microphone authorization checks.
-    final class AvAudioSessionCoordinator: VoiceAdapterAudioSession {
+    final class AvAudioSessionCoordinator: VoiceAdapterAudioSession, AudioSessionFocusBackend {
         enum RouteChangeReason: UInt {
             case unknown = 0
             case configurationChange = 1
         }
 
         private let lock = NSLock()
+        private let focusCore = AudioFocusCoordinatorCore()
         private var isVoiceActive = false
         #if canImport(AVFAudio)
             private var engine: AVAudioEngine?
@@ -421,13 +476,62 @@ import Foundation
         /// Called on the main actor when the CoreAudio hardware configuration changes.
         var onRouteChanged: (@MainActor (RouteChangeReason) -> Void)?
 
-        var isVoiceAudioSuspended: Bool { false }
+        var isVoiceAudioSuspended: Bool {
+            focusCore.voiceSuspended
+        }
 
         @discardableResult
-        func requestExplicitVoiceRecovery() -> Bool { true }
+        func requestExplicitVoiceRecovery() -> Bool {
+            focusCore.explicitRecovery()
+            return !focusCore.voiceSuspended
+        }
+
+        /// Called on the main actor when `AudioFocusArbiter` updates parcel media state.
+        var onMediaAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
+
+        /// Called on the main actor when `AudioFocusArbiter` updates mic suspension.
+        var onMicrophoneSuspensionChanged: (@MainActor (Bool) -> Void)?
+
+        var mediaAudioState: MediaAudioState {
+            focusCore.mediaState
+        }
+
+        var audioSuspensionReason: AudioSuspensionReason {
+            focusCore.suspension
+        }
+
+        init() {
+            focusCore.attachBackend(self)
+            focusCore.onMediaAudioStateChanged = { [weak self] state, suspension in
+                Task { @MainActor [weak self] in
+                    self?.onMediaAudioStateChanged?(state, suspension)
+                }
+            }
+            focusCore.onMicrophoneSuspensionChanged = { [weak self] suspended in
+                Task { @MainActor [weak self] in
+                    self?.onMicrophoneSuspensionChanged?(suspended)
+                    self?.onFocusSuspensionChanged?(suspended)
+                }
+            }
+        }
 
         deinit {
-            endVoiceAudioSession()
+            releaseAllAudioFocus()
+        }
+
+        func setParcelMediaWanted(_ wanted: Bool) {
+            focusCore.setMediaWanted(wanted)
+        }
+
+        func requestParcelAudioRecovery() {
+            focusCore.explicitRecovery()
+        }
+
+        func releaseAllAudioFocus() {
+            lock.lock()
+            isVoiceActive = false
+            lock.unlock()
+            focusCore.release()
         }
 
         func beginVoiceAudioSession() {
@@ -437,20 +541,8 @@ import Foundation
                 return
             }
             isVoiceActive = true
-            #if canImport(AVFAudio)
-                let audioEngine = AVAudioEngine()
-                engine = audioEngine
-                configChangeObserver = NotificationCenter.default.addObserver(
-                    forName: .AVAudioEngineConfigurationChange,
-                    object: audioEngine,
-                    queue: nil
-                ) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.onRouteChanged?(.configurationChange)
-                    }
-                }
-            #endif
             lock.unlock()
+            focusCore.requestVoice(owner: AudioFocusCoordinatorCore.defaultVoiceOwner)
         }
 
         func endVoiceAudioSession() {
@@ -460,6 +552,37 @@ import Foundation
                 return
             }
             isVoiceActive = false
+            lock.unlock()
+            focusCore.endVoice(owner: AudioFocusCoordinatorCore.defaultVoiceOwner)
+        }
+
+        func activateVoiceSession(managedByCallKit: Bool) -> Bool {
+            lock.lock()
+            #if canImport(AVFAudio)
+                if engine == nil {
+                    let audioEngine = AVAudioEngine()
+                    engine = audioEngine
+                    configChangeObserver = NotificationCenter.default.addObserver(
+                        forName: .AVAudioEngineConfigurationChange,
+                        object: audioEngine,
+                        queue: nil
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in
+                            self?.onRouteChanged?(.configurationChange)
+                        }
+                    }
+                }
+            #endif
+            lock.unlock()
+            return true
+        }
+
+        func activateMediaSession() -> Bool {
+            true
+        }
+
+        func deactivateSessionNotifyOthers() {
+            lock.lock()
             #if canImport(AVFAudio)
                 if let observer = configChangeObserver {
                     NotificationCenter.default.removeObserver(observer)
