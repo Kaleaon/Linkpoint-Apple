@@ -219,6 +219,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var quickPrefsIsFlying: Bool = false
     var quickPrefsSkyPreset: QuickSkyPreset = .region
     private(set) var eepLocalPreview: EepLocalPreviewPayload?
+    private(set) var eepPresets: [EepPresetRecord] = []
     var quickPrefsCameraPreset: QuickCameraPreset = .rear
     var quickPrefsMaxAvatarComplexity: Int = QuickPrefsMath.complexityDefault
 
@@ -288,6 +289,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored private var languageAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var accessibilityAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var worldInputAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var eepPresetsAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private let eepPresetStore: EepPresetStore
     @ObservationIgnored private var pendingPreLoginAppearance: AppearanceValue?
     @ObservationIgnored private var glowPreferences: GlowPreferences = .default
 
@@ -301,10 +304,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         motionGateway: any MotionInterpolationGateway = PendingBaseMotionInterpolationGateway(),
         streamingGateway: any AssetStreamingGateway = PendingBaseAssetStreamingGateway(),
         hoverSyncTransport: (any CapabilityHTTPTransport)? = nil,
-        hoverDebounceNanoseconds: UInt64 = HoverSyncCoordinator.defaultDebounceNanoseconds
+        hoverDebounceNanoseconds: UInt64 = HoverSyncCoordinator.defaultDebounceNanoseconds,
+        eepPresetStore: EepPresetStore = EepPresetStore()
     ) {
         self.motionGateway = motionGateway
         self.streamingGateway = streamingGateway
+        self.eepPresetStore = eepPresetStore
         self.hoverSyncCoordinator = HoverSyncCoordinator(
             transport: hoverSyncTransport,
             debounceNanoseconds: hoverDebounceNanoseconds
@@ -350,6 +355,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func bindSession(gridKey: String, name: String) {
         hasActiveSession = true
+        movementWireState = onDispatchMovement != nil ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
@@ -374,6 +380,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
         worldInputAccount = (gridKey: gridKey, name: name)
         loadWorldInputSettings()
+
+        eepPresetsAccount = (gridKey: gridKey, name: name)
+        eepPresets = eepPresetStore.load(gridKey: gridKey, name: name)
 
         appearanceAccount = (gridKey: gridKey, name: name)
         loadAppearance()
@@ -625,7 +634,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Streaming Cache
 
+    func ensureDownloadsCache(gridKey: String, name: String) -> DiskByteCache {
+        if let manager = cacheManager,
+           let account = cacheAccount,
+           account.gridKey == gridKey,
+           account.name == name {
+            return manager.downloads
+        }
+        loadCachePreferences(gridKey: gridKey, name: name)
+        if let manager = cacheManager {
+            return manager.downloads
+        }
+        let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
+        let root = CacheDirectory.rootURL(accountKey: key)
+        return DiskByteCache(
+            directory: root.appendingPathComponent(CacheBucket.downloads.dirName),
+            maxBytes: 0,
+            enabled: false
+        )
+    }
+
     func loadCachePreferences(gridKey: String, name: String) {
+        if let existing = cacheManager,
+           let account = cacheAccount,
+           account.gridKey == gridKey,
+           account.name == name {
+            _ = existing
+            refreshCacheOverview()
+            return
+        }
         let prefs = CachePreferences.load(gridKey: gridKey, name: name)
         cacheAccount = (gridKey: gridKey, name: name)
         cachePreferences = prefs
@@ -1097,6 +1134,59 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
     }
 
+    /// Saves the clamped EEP draft as a per-account local preset JSON record
+    /// and updates `eepPresets` only when the atomic write succeeds.
+    @discardableResult
+    func saveEepPreset(from draft: EepDraftState) throws -> EepPresetRecord {
+        guard let account = eepPresetsAccount else {
+            throw EepPresetStoreError.noActiveAccount
+        }
+        let candidate = EepPresetRecord.fromDraft(draft)
+        let updated = try eepPresetStore.upsert(
+            candidate,
+            existing: eepPresets,
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        eepPresets = updated
+        return updated.first(where: {
+            $0.target == candidate.target
+                && $0.name.caseInsensitiveCompare(candidate.name) == .orderedSame
+        }) ?? candidate
+    }
+
+    /// Applies a saved local preset to the active EEP studio session and
+    /// dispatches an immediate live local preview update.
+    @discardableResult
+    func applyEepPreset(
+        _ preset: EepPresetRecord,
+        to session: inout EepEditorSessionState
+    ) -> EepLocalPreviewPayload {
+        let payload = session.applyPreset(preset)
+        applyEepLocalPreview(payload)
+        return payload
+    }
+
+    /// Deletes a saved local preset by ID from per-account storage and updates
+    /// `eepPresets` only when the atomic write succeeds.
+    @discardableResult
+    func deleteEepPreset(id: String) throws -> EepPresetRecord {
+        guard let account = eepPresetsAccount else {
+            throw EepPresetStoreError.noActiveAccount
+        }
+        guard let existing = eepPresets.first(where: { $0.id == id }) else {
+            throw EepPresetStoreError.presetNotFound
+        }
+        let updated = try eepPresetStore.delete(
+            id: id,
+            existing: eepPresets,
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        eepPresets = updated
+        return existing
+    }
+
     @discardableResult
     func applyQuickCameraPreset(_ preset: QuickCameraPreset) -> Bool {
         quickPrefsCameraPreset = preset
@@ -1156,6 +1246,15 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored var onManualMovement: ((Int, Int, Int, Int) -> Void)?
     /// Hook notified when movement supplies a verified body heading yaw.
     @ObservationIgnored var onVerifiedHeadingYaw: ((Float) -> Void)?
+    /// Hook invoked when `setMovement(_:)` dispatches a movement state while
+    /// a live session is active. Injected by `SessionBridge` so `LinkpointCore`
+    /// stays free of `linkpoint_base` imports.
+    @ObservationIgnored var onDispatchMovement: ((MovementControlState) -> Void)?
+
+    func handleMovementDisconnect() {
+        hasActiveSession = false
+        movementWireState = .pendingBaseGapB346_1
+    }
 
     func setMovement(_ state: MovementControlState) {
         let activeAutoPilot = autoPilotStateProvider?() ?? .idle
@@ -1178,6 +1277,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
         lastDispatchedMovement = state
+        if hasActiveSession {
+            onDispatchMovement?(state)
+        }
         if !state.fromAutoPilot && state.hasInput {
             onManualMovement?(state.forward, state.strafe, state.up, state.turn)
         }
@@ -1420,6 +1522,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func resetForLogout() {
         hasActiveSession = false
+        movementWireState = .pendingBaseGapB346_1
         sessionCapabilities = [:]
         adaptiveFrameGovernor.reset()
         adaptiveBudgetSnapshot = nil
@@ -1455,6 +1558,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         waterPrimPlans = [:]
         waterPrimDrawCount = 0
         clearEepLocalPreview()
+        eepPresetsAccount = nil
+        eepPresets = []
         preEepPreviewWaterFogSettings = nil
         waterFogSettings = .default
         waterPrimMeshSupply.clear()

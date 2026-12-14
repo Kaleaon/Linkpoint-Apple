@@ -248,6 +248,10 @@ jobs:
         working-directory: Linkpoint-Apple
         run: python3 scripts/check-pbxproj-manifest.py
 
+      - name: Verify SwiftUI theme and typography guardrail
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-theme-typography.py
+
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
         run: |
@@ -400,7 +404,7 @@ jobs:
         run: sha256sum -c Linkpoint.appetize.zip.sha256
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: build-appetize/Linkpoint.appetize.zip
 

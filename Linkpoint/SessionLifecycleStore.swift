@@ -112,12 +112,15 @@ struct MacroCallbackSummary: Identifiable {
 }
 
 /// Failures the inventory store can report before the base is involved.
-enum InventoryBridgeError: LocalizedError {
+enum InventoryBridgeError: LocalizedError, Equatable {
     case noSession
     case noTrashFolder
     case noViewerAssetCap
+    case noNewFileAgentInventoryCap
+    case noUpdateNotecardCap
     case badCapUrl
     case notecardFetchFailed(Int)
+    case notecardUploadFailed(String)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
     case unsupportedVerb
@@ -130,10 +133,16 @@ enum InventoryBridgeError: LocalizedError {
             return "This grid has no Trash folder."
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
+        case .noNewFileAgentInventoryCap:
+            return "This region does not advertise the NewFileAgentInventory capability required to create notecards."
+        case .noUpdateNotecardCap:
+            return "This region does not advertise the UpdateNotecardAgentInventory capability required to save notecard edits."
         case .badCapUrl:
             return "The ViewerAsset capability URL is not usable."
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
+        case .notecardUploadFailed(let reason):
+            return reason
         case .invalidCreatedFolderId:
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
@@ -152,9 +161,13 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
     case baseVerbMissing
     case invalidCapabilityURL
     case invalidUploaderURL
+    case invalidCapabilityUrl
+    case invalidUploaderUrl
+    case invalidPayload(String)
     case httpStatus(Int)
     case malformedResponse(String)
     case serverError(String)
+    case transportError(String)
     case unsupportedRawEncoding(String)
     case invalidImagePayload
     case emptyPayload
@@ -164,19 +177,27 @@ enum AssetUploadBridgeError: LocalizedError, Equatable {
         case .noSession:
             return "Not connected to Second Life"
         case .noUploadCapability:
-            return "This region does not offer asset uploads."
+            return "This region does not advertise the NewFileAgentInventory capability required for asset uploads."
         case .baseVerbMissing:
             return "Asset upload is not available in this build yet (the shared core has no upload verbs)."
         case .invalidCapabilityURL:
             return "The region returned an invalid NewFileAgentInventory capability URL."
         case .invalidUploaderURL:
             return "The region returned an invalid or insecure one-time uploader URL."
+        case .invalidCapabilityUrl:
+            return "The upload capability URL is invalid or uses an untrusted scheme."
+        case .invalidUploaderUrl:
+            return "The server returned an invalid or untrusted uploader URL."
+        case .invalidPayload(let reason):
+            return reason
         case .httpStatus(let code):
             return "Asset upload request failed with HTTP \(code)."
         case .malformedResponse(let detail):
-            return "Unexpected server response during asset upload: \(detail)"
+            return detail.isEmpty ? "The region returned an unexpected upload response." : detail
         case .serverError(let message):
             return message.isEmpty ? "The simulator rejected the asset upload." : message
+        case .transportError(let detail):
+            return "Upload network request failed: \(detail)"
         case .unsupportedRawEncoding(let message):
             return message
         case .invalidImagePayload:
@@ -195,6 +216,7 @@ final class SessionLifecycleStore {
     /// Preference keys shared with LoginView and UserDefaults.
     enum Prefs {
         static let gridKey = "linkpoint.gridKey"
+        static let customGridUrl = "linkpoint.customGridUrl"
         static let rememberedName = "linkpoint.rememberedName"
         static let rememberName = "linkpoint.rememberName"
         static let startLocation = "linkpoint.startLocation"
@@ -306,6 +328,7 @@ final class SessionLifecycleStore {
 
     private var criticalMessageSeenGridKey: String?
     private let defaults: UserDefaults
+    private let keychain: KeychainStore
 
     // Coordinator hooks (wired by SessionBridge)
     @ObservationIgnored var onLogoutRequested: (() -> Void)?
@@ -377,8 +400,9 @@ final class SessionLifecycleStore {
     let updates = AppUpdateController()
     let launchModals = LaunchModalCoordinator()
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .shared) {
         self.defaults = defaults
+        self.keychain = keychain
         let storedGridKey = defaults.string(forKey: Prefs.gridKey) ?? "agni"
         let migrated = Self.migratedGridKey(storedGridKey)
         self.lastGridKey = migrated
@@ -432,7 +456,12 @@ final class SessionLifecycleStore {
     }
 
     func persistLoginSuccessPrefs(gridKey: String, name: String, start: String, customUrl: String = "") {
+        let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
+            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
+            : trimmedCustomUrl
         defaults.set(gridKey, forKey: Prefs.gridKey)
+        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
         defaults.set(rememberName, forKey: Prefs.rememberName)
         defaults.set(start, forKey: Prefs.startLocation)
         defaults.set(rememberName ? name : "", forKey: Prefs.rememberedName)
@@ -440,7 +469,7 @@ final class SessionLifecycleStore {
         rememberedName = rememberName ? name : ""
         startLocation = start
         if rememberName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: customUrl)
+            recordSavedAccount(gridKey: gridKey, name: name, start: start, customUrl: resolvedCustomUrl)
         }
     }
 
@@ -469,8 +498,9 @@ final class SessionLifecycleStore {
     // MARK: - Capabilities (Reactive StateFlow Feed)
 
     func applyCapabilities(_ capabilities: [String: String]) {
-        sessionCapabilities = capabilities
-        onCapabilitiesChanged?(capabilities)
+        let filtered = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
+        sessionCapabilities = filtered
+        onCapabilitiesChanged?(filtered)
     }
 
     // MARK: - Saved Accounts
@@ -481,10 +511,15 @@ final class SessionLifecycleStore {
     }
 
     func recordSavedAccount(gridKey: String, name: String, start: String, customUrl: String = "") {
-        let profile = LoginProfile.sanitized(
-            name: name, gridKey: gridKey, customUrl: customUrl, start: start,
+        let trimmedCustomUrl = customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCustomUrl = trimmedCustomUrl.isEmpty
+            ? (CustomGridStore.record(forKey: gridKey, in: defaults)?.loginUrl ?? "")
+            : trimmedCustomUrl
+        let sanitized = LoginProfile.sanitized(
+            name: name, gridKey: gridKey, customUrl: resolvedCustomUrl, start: start,
             lastLoginMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
+        let profile = CustomGridStore.migrateLegacyCustomProfile(sanitized, in: defaults)
         savedProfiles = upsertLoginProfile(savedProfiles, profile)
         LoginProfileStore.save(savedProfiles, to: defaults)
     }
@@ -492,19 +527,41 @@ final class SessionLifecycleStore {
     func removeSavedAccount(_ profile: LoginProfile) {
         savedProfiles = removeLoginProfile(savedProfiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(savedProfiles, to: defaults)
+        MfaHardeningPolicy.deleteMfaHash(
+            gridKey: profile.gridKey,
+            name: profile.name,
+            keychain: keychain
+        )
     }
 
     func switchToSavedAccount(_ profile: LoginProfile) {
         resetNotificationPresentation()
         onSwitchSavedAccount?()
-        defaults.set(profile.gridKey, forKey: Prefs.gridKey)
-        defaults.set(profile.name, forKey: Prefs.rememberedName)
+        let migratedProfile = CustomGridStore.migrateLegacyCustomProfile(profile, in: defaults)
+        let resolvedCustomUrl: String
+        if !migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            resolvedCustomUrl = migratedProfile.customUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+            if CustomGridStore.isPersistedCustomKey(migratedProfile.gridKey),
+               CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults) == nil {
+                CustomGridStore.add(
+                    label: CustomGridStore.fallbackLabel(forLoginUrl: resolvedCustomUrl),
+                    loginUrl: resolvedCustomUrl,
+                    key: migratedProfile.gridKey,
+                    to: defaults
+                )
+            }
+        } else {
+            resolvedCustomUrl = CustomGridStore.grid(forKey: migratedProfile.gridKey, in: defaults)?.loginUrl ?? ""
+        }
+        defaults.set(migratedProfile.gridKey, forKey: Prefs.gridKey)
+        defaults.set(resolvedCustomUrl, forKey: Prefs.customGridUrl)
+        defaults.set(migratedProfile.name, forKey: Prefs.rememberedName)
         defaults.set(true, forKey: Prefs.rememberName)
-        defaults.set(profile.start, forKey: Prefs.startLocation)
+        defaults.set(migratedProfile.start, forKey: Prefs.startLocation)
         rememberName = true
-        lastGridKey = profile.gridKey
-        rememberedName = profile.name
-        startLocation = profile.start
+        lastGridKey = migratedProfile.gridKey
+        rememberedName = migratedProfile.name
+        startLocation = migratedProfile.start
         if hasLiveSession {
             logout()
         } else {
@@ -939,6 +996,7 @@ final class SessionLifecycleStore {
         clearNotificationsForSessionEnd(summary: "Expired (logged out)")
         clearViewerNotices()
         sessionCapabilities = [:]
+        endpointSecurityPolicy = .publicOnly
         lastNetworkHandoverAction = nil
         state = .idle
     }
