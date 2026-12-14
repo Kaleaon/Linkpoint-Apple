@@ -685,6 +685,7 @@ struct DesignPackPresenceChip: View {
 /// `PresenceSettingsDialog` have no iOS equivalent yet (D353-4).
 struct DesignPackHeaderActions: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let balance: String
     let presenceStatus: MorePresenceStatus
@@ -730,7 +731,7 @@ struct DesignPackHeaderActions: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_balance_pill")
-            .accessibilityLabel("Refresh L$ balance and view payments")
+            .accessibilityLabel(AppLocalization.string(.chromeTopbarBalanceA11y, locale: locale))
 
             // Anchor 2: Theme & Layout selector.
             Button(action: onOpenAppearance) {
@@ -741,7 +742,7 @@ struct DesignPackHeaderActions: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_appearance_button")
-            .accessibilityLabel("Theme and layout")
+            .accessibilityLabel(AppLocalization.string(.chromeTopbarAppearanceA11y, locale: locale))
 
             // Anchor 3: unified Account Hub — avatar icon + presence
             // dot; the sheet holds profile, presence, teleport
@@ -765,7 +766,13 @@ struct DesignPackHeaderActions: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_account_hub_button")
-            .accessibilityLabel("Account menu (\(presenceStatus.label))")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .chromeTopbarAccountMenuA11y,
+                    locale: locale,
+                    placeholders: ["status": presenceStatus.label]
+                )
+            )
         }
         .sheet(isPresented: $showAccountHub) {
             AccountHubSheet(

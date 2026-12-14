@@ -17,6 +17,7 @@ struct LocalChatView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.locale) private var locale
     var onMessageSent: (() -> Void)?
 
     @State private var coalescer = ChatAnnouncementCoalescer()
@@ -32,7 +33,7 @@ struct LocalChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         if entries.isEmpty {
-                            Text("Local chat messages from nearby residents, objects, and the simulator will appear here.")
+                            Text(AppLocalization.string(.chatLocalEmptyState, locale: locale))
                                 .foregroundStyle(.secondary)
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,12 +149,15 @@ struct LocalChatView: View {
                     signedInDisplayName: lifecycleStore.signedInDisplayName
                 ))
         guard let targetId = resolvedId else { return }
-        let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+        let displayName = line.fromName.isEmpty
+            ? AppLocalization.string(.commonResident, locale: locale)
+            : line.fromName
         socialChatStore.openProfile(id: targetId, name: displayName)
     }
 }
 
 private struct LocalChatRowView: View {
+    @Environment(\.locale) private var locale
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     let onOpenProfile: () -> Void
@@ -167,7 +171,7 @@ private struct LocalChatRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             if line.kind == .system {
                 HStack(spacing: 8) {
-                    Text("System")
+                    Text(AppLocalization.string(.chatSenderSystem, locale: locale))
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
@@ -180,23 +184,32 @@ private struct LocalChatRowView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 2)
             } else {
+                let senderDisplayName = line.fromName.isEmpty
+                    ? AppLocalization.string(.commonResident, locale: locale)
+                    : line.fromName
                 HStack(spacing: 8) {
                     Button(action: onOpenProfile) {
-                        Text(line.fromName.isEmpty ? "Resident" : line.fromName)
+                        Text(senderDisplayName)
                             .fontWeight(.bold)
                             .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
                             .frame(minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
+                    .accessibilityLabel(
+                        AppLocalization.string(
+                            .chatSenderOpenProfileA11y,
+                            locale: locale,
+                            placeholders: ["name": senderDisplayName]
+                        )
+                    )
                     if line.kind == .objectIm {
-                        Text("Object")
+                        Text(AppLocalization.string(.chatSenderObject, locale: locale))
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.18))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .accessibilityLabel("Object chat")
+                            .accessibilityLabel(AppLocalization.string(.chatSenderObjectA11y, locale: locale))
                     }
                     Text(timestamp, format: .dateTime.hour().minute())
                         .linkpointFont(.caption)
@@ -209,14 +222,26 @@ private struct LocalChatRowView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                 if line.isMention {
                     Button(action: onOpenProfile) {
-                        Text("\(line.fromName) mentioned you")
-                            .linkpointFont(.caption)
-                            .fontWeight(.bold)
-                            .foregroundStyle(Color.accentColor)
-                            .frame(minHeight: 44, alignment: .leading)
+                        Text(
+                            AppLocalization.string(
+                                .chatMentionBanner,
+                                locale: locale,
+                                placeholders: ["name": line.fromName]
+                            )
+                        )
+                        .linkpointFont(.caption)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(line.fromName) mentioned you. Tap to open profile.")
+                    .accessibilityLabel(
+                        AppLocalization.string(
+                            .chatMentionBannerA11y,
+                            locale: locale,
+                            placeholders: ["name": line.fromName]
+                        )
+                    )
                 }
                 if !links.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {

@@ -11,6 +11,7 @@ struct FriendsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(\.locale) private var locale
     @State private var searchQuery = ""
 
     private var filteredFriends: [FriendRow] {
@@ -32,7 +33,7 @@ struct FriendsView: View {
             } else {
                 NavigationStack {
                     friendsContent
-                        .navigationTitle("People")
+                        .navigationTitle(AppLocalization.string(.friendsTitle, locale: locale))
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
@@ -56,30 +57,45 @@ struct FriendsView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField("Search friends and nearby…", text: $searchQuery)
+                TextField(AppLocalization.string(.friendsSearchPlaceholder, locale: locale), text: $searchQuery)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("friends_search_field")
                 if !searchQuery.isEmpty {
-                    Button("Clear") {
+                    Button(AppLocalization.string(.commonClear, locale: locale)) {
                         searchQuery = ""
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Clear search")
+                    .accessibilityLabel(AppLocalization.string(.inventoryClearSearch, locale: locale))
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
 
             List {
-                Section("Friends (\(onlineFriendsCount) online / \(filteredFriends.count))") {
+                Section(
+                    AppLocalization.string(
+                        .friendsSectionFriendsCount,
+                        locale: locale,
+                        placeholders: [
+                            "online": "\(onlineFriendsCount)",
+                            "total": "\(filteredFriends.count)",
+                        ]
+                    )
+                ) {
                     if filteredFriends.isEmpty {
-                        Text(searchQuery.isEmpty
-                            ? "No friends loaded yet."
-                            : "No friends matching \"\(searchQuery)\".")
-                            .foregroundStyle(.secondary)
+                        Text(
+                            searchQuery.isEmpty
+                                ? AppLocalization.string(.friendsEmptyNoFriends, locale: locale)
+                                : AppLocalization.string(
+                                    .friendsEmptyNoFriendsMatching,
+                                    locale: locale,
+                                    placeholders: ["query": searchQuery]
+                                )
+                        )
+                        .foregroundStyle(.secondary)
                     } else {
                         ForEach(filteredFriends) { friend in
                             FriendDirectoryRowView(
@@ -95,12 +111,24 @@ struct FriendsView: View {
                     }
                 }
 
-                Section("Nearby (\(filteredNearby.count))") {
+                Section(
+                    AppLocalization.string(
+                        .friendsSectionNearbyCount,
+                        locale: locale,
+                        placeholders: ["count": "\(filteredNearby.count)"]
+                    )
+                ) {
                     if filteredNearby.isEmpty {
-                        Text(searchQuery.isEmpty
-                            ? "No nearby residents detected right now."
-                            : "No nearby residents matching \"\(searchQuery)\".")
-                            .foregroundStyle(.secondary)
+                        Text(
+                            searchQuery.isEmpty
+                                ? AppLocalization.string(.friendsEmptyNoNearby, locale: locale)
+                                : AppLocalization.string(
+                                    .friendsEmptyNoNearbyMatching,
+                                    locale: locale,
+                                    placeholders: ["query": searchQuery]
+                                )
+                        )
+                        .foregroundStyle(.secondary)
                     } else {
                         ForEach(filteredNearby) { resident in
                             NearbyDirectoryRowView(
@@ -131,23 +159,28 @@ struct FriendsView: View {
 }
 
 private struct FriendDirectoryRowView: View {
+    @Environment(\.locale) private var locale
     let friend: FriendRow
     let onMessage: () -> Void
     let onProfile: () -> Void
 
     var body: some View {
+        let statusLabel = AppLocalization.string(
+            friend.online ? .commonOnline : .commonOffline,
+            locale: locale
+        )
         HStack(spacing: 12) {
             Button(action: onProfile) {
                 HStack(spacing: 10) {
                     Circle()
                         .fill(friend.online ? Color.green : Color.secondary.opacity(0.45))
                         .frame(width: 10, height: 10)
-                        .accessibilityLabel(friend.online ? "Online" : "Offline")
+                        .accessibilityLabel(statusLabel)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(friend.name)
                             .fontWeight(.semibold)
                             .lineLimit(1)
-                        Text(friend.online ? "Online" : "Offline")
+                        Text(statusLabel)
                             .linkpointFont(.caption)
                             .foregroundStyle(friend.online ? Color.green : Color.secondary)
                     }
@@ -164,19 +197,32 @@ private struct FriendDirectoryRowView: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Message \(friend.name)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .friendsActionMessageA11y,
+                    locale: locale,
+                    placeholders: ["name": friend.name]
+                )
+            )
 
             Button(action: onProfile) {
                 Image(systemName: "person.crop.circle")
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Profile for \(friend.name)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .friendsActionProfileA11y,
+                    locale: locale,
+                    placeholders: ["name": friend.name]
+                )
+            )
         }
     }
 }
 
 private struct NearbyDirectoryRowView: View {
+    @Environment(\.locale) private var locale
     let resident: NearbyResidentRow
     let onMessage: () -> Void
     let onProfile: () -> Void
@@ -185,7 +231,7 @@ private struct NearbyDirectoryRowView: View {
         if let distance = resident.distanceMetres {
             return "\(Int(distance.rounded())) m"
         }
-        return "Nearby"
+        return AppLocalization.string(.friendsNearbyLabel, locale: locale)
     }
 
     var body: some View {
@@ -201,7 +247,7 @@ private struct NearbyDirectoryRowView: View {
                                 .fontWeight(.semibold)
                                 .lineLimit(1)
                             if resident.isFriend {
-                                Text("Friend")
+                                Text(AppLocalization.string(.commonFriend, locale: locale))
                                     .linkpointFont(.caption2)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -226,14 +272,26 @@ private struct NearbyDirectoryRowView: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Message \(resident.name)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .friendsActionMessageA11y,
+                    locale: locale,
+                    placeholders: ["name": resident.name]
+                )
+            )
 
             Button(action: onProfile) {
                 Image(systemName: "person.crop.circle")
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Profile for \(resident.name)")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .friendsActionProfileA11y,
+                    locale: locale,
+                    placeholders: ["name": resident.name]
+                )
+            )
         }
     }
 }

@@ -158,7 +158,12 @@ struct LinkpointApp: App {
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandMenu("World") {
-                Button("Teleport Home") {
+                Button(
+                    AppLocalization.string(
+                        .shellActionTeleportHome,
+                        locale: bridge.renderingSettingsStore.appLocale
+                    )
+                ) {
                     bridge.teleportStore.teleportHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
@@ -218,10 +223,12 @@ struct LinkpointApp: App {
                 VStack(spacing: 12) {
                     Text(LocalizedStrings.resolve(
                         L10nKey(rawValue: "shell_xr_spatial_world"),
-                        locale: locale))
+                        locale: locale
+                    ))
                     Button(LocalizedStrings.resolve(
                         L10nKey(rawValue: "shell_xr_return_to_window"),
-                        locale: locale)) {
+                        locale: locale
+                    )) {
                         Task { await dismissImmersiveSpace() }
                     }
                 }
@@ -317,6 +324,7 @@ struct ContentView: View {
 /// and enforces touch-first >= 44 pt tap targets.
 private struct ReconnectRecoveryBannerView: View {
     let disconnected: DisconnectedSession
+    @Environment(\.locale) private var locale
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
     @State private var password = ""
@@ -374,13 +382,16 @@ private struct ReconnectRecoveryBannerView: View {
             }
 
             if disconnected.needsMfa {
-                TextField("Authenticator code", text: $mfaCode)
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minHeight: minTouchTarget)
-                    .disabled(disconnected.isReconnecting)
-                    .accessibilityIdentifier("reconnect_mfa_field")
+                TextField(
+                    AppLocalization.string(.loginAuthenticatorCode, locale: locale),
+                    text: $mfaCode
+                )
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .textFieldStyle(.roundedBorder)
+                .frame(minHeight: minTouchTarget)
+                .disabled(disconnected.isReconnecting)
+                .accessibilityIdentifier("reconnect_mfa_field")
             }
 
             HStack(spacing: 12) {
@@ -487,6 +498,7 @@ private struct ReconnectingView: View {
 /// routing, and all session-level prompt sheets and alerts so the
 /// two session shells cannot drift.
 struct SessionShellContainer<Content: View>: View {
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -582,11 +594,11 @@ struct SessionShellContainer<Content: View>: View {
                 ),
                 presenting: teleportStore.pendingTeleportPrompt
             ) { _ in
-                Button("Cancel", role: .cancel) {
+                Button(AppLocalization.string(.commonCancel, locale: locale), role: .cancel) {
                     teleportStore.dismissPendingTeleport()
                 }
                 .accessibilityIdentifier("external_teleport_cancel")
-                Button("Teleport") {
+                Button(AppLocalization.string(.screenTeleport, locale: locale)) {
                     if let confirmed = teleportStore.consumePendingTeleportPrompt() {
                         navigationCoordinator.teleportToSlurl(confirmed)
                     }
@@ -635,6 +647,7 @@ private final class DockedWindowRef {
 /// launchers for all settings and feature sheets from `ConnectedView`.
 struct DockedSettingsHubView: View {
     let session: ConnectedSession
+    @Environment(\.locale) private var locale
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -682,14 +695,14 @@ struct DockedSettingsHubView: View {
 
     var body: some View {
         Form {
-            Section("Layout & Session") {
+            Section(AppLocalization.string(.shellSectionLayoutSession, locale: locale)) {
                 NavigationLink("Docked layout") {
                     DockedLayoutSettingsView()
                 }
-                Button("Appearance") { activeSheet = .appearance }
-                Button("Language") { activeSheet = .language }
-                Button("Accessibility") { activeSheet = .accessibility }
-                Button("Saved accounts") { activeSheet = .savedAccounts }
+                Button(AppLocalization.string(.shellAppearanceTitle, locale: locale)) { activeSheet = .appearance }
+                Button(AppLocalization.string(.shellLanguageTitle, locale: locale)) { activeSheet = .language }
+                Button(AppLocalization.string(.shellActionAccessibility, locale: locale)) { activeSheet = .accessibility }
+                Button(AppLocalization.string(.shellActionSavedAccounts, locale: locale)) { activeSheet = .savedAccounts }
                 Button(lindenBalanceLabel) {
                     commerceInventoryStore.refreshLindenBalance()
                     activeSheet = .balance
@@ -697,28 +710,28 @@ struct DockedSettingsHubView: View {
                 .accessibilityIdentifier("docked_settings_balance_button")
             }
 
-            Section("Graphics & Rendering") {
-                Button("Graphics") { activeSheet = .graphics }
-                Button("Shadow detail") { activeSheet = .shadowDetail }
-                Button("Glow / bloom") { activeSheet = .glow }
-                Button("LOD") { activeSheet = .lod }
-                Button("Motion smoothing") { activeSheet = .motionSmoothing }
-                Button("Asset streaming") { activeSheet = .assetStreaming }
+            Section(AppLocalization.string(.shellSectionGraphicsRendering, locale: locale)) {
+                Button(AppLocalization.string(.shellActionGraphics, locale: locale)) { activeSheet = .graphics }
+                Button(AppLocalization.string(.shellActionShadowDetail, locale: locale)) { activeSheet = .shadowDetail }
+                Button(AppLocalization.string(.shellActionGlowBloom, locale: locale)) { activeSheet = .glow }
+                Button(AppLocalization.string(.shellActionLod, locale: locale)) { activeSheet = .lod }
+                Button(AppLocalization.string(.shellActionMotionSmoothing, locale: locale)) { activeSheet = .motionSmoothing }
+                Button(AppLocalization.string(.shellActionAssetStreaming, locale: locale)) { activeSheet = .assetStreaming }
             }
 
-            Section("Controls & World") {
-                Button("Quick-Prefs") { activeSheet = .quickPrefs }
-                Button("Controls") { activeSheet = .controls }
-                Button("Animation overrider") { activeSheet = .clientAo }
-                Button("Gestures") { activeSheet = .gestures }
-                Button("Director") { activeSheet = .director }
-                Button("Local Region") { activeSheet = .localRegion }
+            Section(AppLocalization.string(.shellSectionControlsWorld, locale: locale)) {
+                Button(AppLocalization.string(.shellActionQuickPrefs, locale: locale)) { activeSheet = .quickPrefs }
+                Button(AppLocalization.string(.shellActionControls, locale: locale)) { activeSheet = .controls }
+                Button(AppLocalization.string(.shellActionAnimationOverrider, locale: locale)) { activeSheet = .clientAo }
+                Button(AppLocalization.string(.shellActionGestures, locale: locale)) { activeSheet = .gestures }
+                Button(AppLocalization.string(.shellActionDirector, locale: locale)) { activeSheet = .director }
+                Button(AppLocalization.string(.shellActionLocalRegion, locale: locale)) { activeSheet = .localRegion }
             }
 
-            Section("Chat & Privacy") {
-                Button("Privacy") { activeSheet = .privacy }
-                Button("Message rules") { activeSheet = .omnifilter }
-                Button("Chat logs") { activeSheet = .chatLogs }
+            Section(AppLocalization.string(.shellSectionChatPrivacy, locale: locale)) {
+                Button(AppLocalization.string(.shellActionPrivacy, locale: locale)) { activeSheet = .privacy }
+                Button(AppLocalization.string(.shellActionMessageRules, locale: locale)) { activeSheet = .omnifilter }
+                Button(AppLocalization.string(.shellActionChatLogs, locale: locale)) { activeSheet = .chatLogs }
                 Button {
                     activeSheet = .notifications
                 } label: {
@@ -734,11 +747,11 @@ struct DockedSettingsHubView: View {
                 }
             }
 
-            Section("System & Diagnostics") {
-                Button("Cache") { activeSheet = .cache }
-                Button("Diagnostics") { activeSheet = .diagnostics }
-                Button("Bug reports") { activeSheet = .bugReports }
-                Button("Updates") { activeSheet = .updates }
+            Section(AppLocalization.string(.shellSectionSystemDiagnostics, locale: locale)) {
+                Button(AppLocalization.string(.screenCache, locale: locale)) { activeSheet = .cache }
+                Button(AppLocalization.string(.screenDiagnostics, locale: locale)) { activeSheet = .diagnostics }
+                Button(AppLocalization.string(.shellActionBugReports, locale: locale)) { activeSheet = .bugReports }
+                Button(AppLocalization.string(.shellActionUpdates, locale: locale)) { activeSheet = .updates }
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -1415,6 +1428,7 @@ private struct SessionToolHubSheetView: View {
     let hub: SessionHubSheet
     let toolBuilder: (SessionToolSheet) -> AnyView
 
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var activeTool: SessionToolSheet?
 
@@ -1590,7 +1604,7 @@ private struct SessionToolHubSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
             .sheet(item: $activeTool) { tool in
@@ -1655,6 +1669,7 @@ private enum SettingsHubSheet: String, Identifiable {
 /// `ConnectedView` so zero capabilities are hidden by the six-tab shell.
 struct SettingsHubView: View {
     let session: ConnectedSession
+    @Environment(\.locale) private var locale
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -1677,14 +1692,14 @@ struct SettingsHubView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Appearance & Interface") {
+                Section(AppLocalization.string(.shellSectionAppearanceInterface, locale: locale)) {
                     row("Appearance", systemImage: "paintpalette.fill") { activeSheet = .appearance }
                     row("Language", systemImage: "globe") { activeSheet = .language }
                     row("Accessibility", systemImage: "figure.roll") { activeSheet = .accessibility }
                     row("Docked layout", systemImage: "rectangle.split.2x2") { activeSheet = .dockedLayout }
                 }
 
-                Section("Graphics & Rendering") {
+                Section(AppLocalization.string(.shellSectionGraphicsRendering, locale: locale)) {
                     row("Graphics", systemImage: "sparkles.tv") { activeSheet = .graphics }
                     row("Shadow detail", systemImage: "shadow") { activeSheet = .shadowDetail }
                     row("Glow / bloom", systemImage: "sun.max.fill") { activeSheet = .glow }
@@ -1693,7 +1708,7 @@ struct SettingsHubView: View {
                     row("Asset streaming", systemImage: "arrow.down.circle") { activeSheet = .assetStreaming }
                 }
 
-                Section("World & Avatar") {
+                Section(AppLocalization.string(.shellSectionWorldAvatar, locale: locale)) {
                     row("Quick-Prefs", systemImage: "dial.medium", identifier: "world_quick_prefs_chip") {
                         activeSheet = .quickPrefs
                     }
@@ -1706,7 +1721,7 @@ struct SettingsHubView: View {
                     row("Minimap", systemImage: "map.fill") { activeSheet = .minimap }
                 }
 
-                Section("Communication & Privacy") {
+                Section(AppLocalization.string(.shellSectionCommunicationPrivacy, locale: locale)) {
                     row("Groups", systemImage: "person.3.fill") { activeSheet = .groups }
                     row("Chat logs", systemImage: "text.alignleft") { activeSheet = .chatLogs }
                     row("Message rules", systemImage: "line.3.horizontal.decrease.circle") {
@@ -1721,14 +1736,14 @@ struct SettingsHubView: View {
                     row("Privacy", systemImage: "hand.raised.fill") { activeSheet = .privacy }
                 }
 
-                Section("Tools & Automation") {
+                Section(AppLocalization.string(.shellSectionToolsAutomation, locale: locale)) {
                     row("Automation (/lua)", systemImage: "terminal.fill") { activeSheet = .macroConsole }
                     row("Text mode", systemImage: "doc.plaintext") { activeSheet = .textMode }
                     row("Director", systemImage: "film.fill") { activeSheet = .director }
                     row("Upload", systemImage: "square.and.arrow.up") { activeSheet = .assetUpload }
                 }
 
-                Section("Account & Commerce") {
+                Section(AppLocalization.string(.shellSectionAccountCommerce, locale: locale)) {
                     row(lindenBalanceRowTitle, systemImage: "creditcard.fill") {
                         commerceInventoryStore.refreshLindenBalance()
                         activeSheet = .balance
@@ -1744,12 +1759,15 @@ struct SettingsHubView: View {
                         dismiss()
                         lifecycleStore.logout()
                     } label: {
-                        Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")
-                            .frame(minHeight: 44)
+                        Label(
+                            AppLocalization.string(.shellActionLogOut, locale: locale),
+                            systemImage: "rectangle.portrait.and.arrow.right"
+                        )
+                        .frame(minHeight: 44)
                     }
                 }
 
-                Section("System & Diagnostics") {
+                Section(AppLocalization.string(.shellSectionSystemDiagnostics, locale: locale)) {
                     row("Diagnostics", systemImage: "waveform.path.ecg", identifier: "session_diagnostics_button") {
                         activeSheet = .diagnostics
                     }
@@ -1759,10 +1777,10 @@ struct SettingsHubView: View {
                     row("Updates", systemImage: "arrow.triangle.2.circlepath.circle") { activeSheet = .updates }
                 }
             }
-            .navigationTitle(theme.header("Settings & Tools"))
+            .navigationTitle(theme.header(AppLocalization.string(.shellSettingsToolsTitle, locale: locale)))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                         .accessibilityIdentifier("settings_hub_done_button")
                 }
             }
@@ -1906,7 +1924,7 @@ private struct NotificationCenterSheetView: View {
                 if !socialChatStore.supportsLiveNotificationProtocols {
                     Section {
                         Label(
-                            "Live grid LoadURL and script-debit notification packets are not yet enabled in linkpoint-base. Local caution alerts and history are active.",
+                            AppLocalization.string(.shellNotificationsLiveProtocolNotice, locale: locale),
                             systemImage: "info.circle"
                         )
                         .linkpointFont(.footnote)
@@ -1915,7 +1933,7 @@ private struct NotificationCenterSheetView: View {
                 }
 
                 Section {
-                    Picker("Filter", selection: $selectedTab) {
+                    Picker(AppLocalization.string(.commonFilter, locale: locale), selection: $selectedTab) {
                         Text(NotificationCenterPolicy.FilterTab.all.rawValue)
                             .tag(NotificationCenterPolicy.FilterTab.all)
                         Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
@@ -1936,7 +1954,13 @@ private struct NotificationCenterSheetView: View {
                     )
                 }
 
-                Section("Notifications (\(filteredItems.count))") {
+                Section(
+                    AppLocalization.string(
+                        .shellNotificationsSectionCount,
+                        locale: locale,
+                        placeholders: ["count": "\(filteredItems.count)"]
+                    )
+                ) {
                     if filteredItems.isEmpty {
                         Text(emptyCategoryMessage)
                             .linkpointFont(.subheadline)
@@ -1969,14 +1993,14 @@ private struct NotificationCenterSheetView: View {
                                 }
                                 HStack(spacing: 12) {
                                     if item.status == .unread {
-                                        Button("Mark Read") {
+                                        Button(AppLocalization.string(.settingsMarkRead, locale: locale)) {
                                             socialChatStore.markNotificationRead(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
                                         .frame(minHeight: 44)
                                     }
                                     if item.isActive {
-                                        Button("Dismiss") {
+                                        Button(AppLocalization.string(.commonDismiss, locale: locale)) {
                                             socialChatStore.dismissNotification(id: item.id)
                                         }
                                         .buttonStyle(.bordered)
@@ -1989,17 +2013,17 @@ private struct NotificationCenterSheetView: View {
                     }
                 }
             }
-            .navigationTitle("Notifications")
+            .navigationTitle(AppLocalization.string(.shellNotificationsTitle, locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Mark All Read") {
+                    Button(AppLocalization.string(.shellNotificationsMarkAllRead, locale: locale)) {
                         socialChatStore.markAllNotificationsRead()
                     }
                     .disabled(socialChatStore.unreadNotificationCount == 0)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
         }
@@ -2013,6 +2037,7 @@ private struct NotificationCenterSheetView: View {
 /// destinations so no tap ever fails silently.
 struct UnavailableFeatureSheetView: View {
     let notice: UnavailableFeatureNotice
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
 
@@ -2040,7 +2065,7 @@ struct UnavailableFeatureSheetView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -2049,10 +2074,10 @@ struct UnavailableFeatureSheetView: View {
             }
             .padding(.vertical, 24)
             .linkpointScreenSurface()
-            .navigationTitle("Not Available Yet")
+            .navigationTitle(AppLocalization.string(.shellNotAvailableYet, locale: locale))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
                 }
             }
         }

@@ -369,24 +369,11 @@ public final class DockedSessionWindow: ObservableObject {
         if let builder = panelBuilders[id] {
             view = builder()
         } else {
-            let reason = def?.availability.unavailableReason
-            let message = if let reason, !reason.isEmpty {
-                "The \(title) panel is not available in this build. \(reason)."
-            } else {
-                "The \(title) panel is not available in this build."
-            }
             view = AnyView(
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title)
-                        .linkpointFont(.headline)
-                    Text(message)
-                        .linkpointFont(.body)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(message)
+                UnavailablePanelPlaceholderView(
+                    title: title,
+                    reason: def?.availability.unavailableReason
+                )
             )
         }
         built[id] = view
@@ -982,6 +969,7 @@ public final class DockedSessionWindow: ObservableObject {
 /// end-point); moving a sheet is a later gesture, not this chunk.
 public struct DockedSessionView: View {
     @ObservedObject public var window: DockedSessionWindow
+    @Environment(\.locale) private var locale
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var showingLegacyList = false
@@ -1058,7 +1046,12 @@ public struct DockedSessionView: View {
                         let title = LpLayoutModel.def(id)?.title ?? id
                         Button(
                             window.state.panels[id]?.open == true
-                                ? "Close \(title)" : title
+                                ? AppLocalization.string(
+                                    .shellDockedClosePanel,
+                                    locale: locale,
+                                    placeholders: ["name": title]
+                                )
+                                : title
                         ) {
                             window.togglePanelFromLauncher(id)
                         }
@@ -1072,20 +1065,30 @@ public struct DockedSessionView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityLabel("Panels — open or close panels")
+                .accessibilityLabel(AppLocalization.string(.shellDockedPanelsA11y, locale: locale))
 
                 Button {
                     window.toggleZen()
                 } label: {
-                    Text(window.state.zen ? "Exit Zen" : "Zen")
-                        .linkpointFont(.caption, weight: .semibold)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(minWidth: 44, minHeight: 44)
+                    Text(
+                        AppLocalization.string(
+                            window.state.zen ? .shellDockedExitZen : .shellDockedZen,
+                            locale: locale
+                        )
+                    )
+                    .linkpointFont(.caption, weight: .semibold)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityLabel(window.state.zen ? "Exit Zen" : "Enter Zen")
+                .accessibilityLabel(
+                    AppLocalization.string(
+                        window.state.zen ? .shellDockedExitZen : .shellDockedEnterZen,
+                        locale: locale
+                    )
+                )
 
                 Menu {
                     ForEach(LayoutPacks.all, id: \.key) { pack in
@@ -1113,7 +1116,13 @@ public struct DockedSessionView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .layoutPriority(-1)
-                .accessibilityLabel("Layout pack: \(activePack.name)")
+                .accessibilityLabel(
+                    AppLocalization.string(
+                        .shellDockedLayoutPackA11y,
+                        locale: locale,
+                        placeholders: ["name": activePack.name]
+                    )
+                )
                 .accessibilityHint(activePack.subtitle)
 
                 Spacer(minLength: 4)
@@ -1131,7 +1140,11 @@ public struct DockedSessionView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityLabel(
-                        "More panels — \(window.legacyStripIds.count) not yet docked"
+                        AppLocalization.string(
+                            .shellDockedMorePanelsA11y,
+                            locale: locale,
+                            placeholders: ["count": "\(window.legacyStripIds.count)"]
+                        )
                     )
                     .accessibilityIdentifier("docked_more_legacy_button")
                 }
@@ -1156,7 +1169,11 @@ public struct DockedSessionView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(
-                        "Layout \(activePack.name) applies when Zen is off"
+                        AppLocalization.string(
+                            .shellDockedZenLayoutA11y,
+                            locale: locale,
+                            placeholders: ["name": activePack.name]
+                        )
                     )
             }
         }
@@ -1285,7 +1302,7 @@ public struct DockedSessionView: View {
             VStack(spacing: 0) {
                 Picker(L10n.Shell.Docked.chatMode.key, selection: $window.chatMode) {
                     Text(L10n.Shell.Docked.local.key).tag(DockedChatMode.local)
-                    Text("IM").tag(DockedChatMode.im)
+                    Text(AppLocalization.string(.shellDockedIm, locale: locale)).tag(DockedChatMode.im)
                     Text(L10n.Shell.Docked.group.key).tag(DockedChatMode.group)
                 }
                 .pickerStyle(.segmented)
@@ -1300,9 +1317,11 @@ public struct DockedSessionView: View {
                     HStack {
                         Text(L10n.Shell.Docked.groupChatLivesInThe.key)
                         Spacer()
-                        Button("GROUPS") { window.raiseGroups() }
-                            .buttonStyle(.bordered)
-                            .frame(minHeight: 44)
+                        Button(AppLocalization.string(.shellDockedGroupsButton, locale: locale)) {
+                            window.raiseGroups()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
                     }
                 }
             }
@@ -1372,7 +1391,7 @@ public struct DockedSessionView: View {
         NavigationStack {
             List {
                 if !availableIds.isEmpty {
-                    Section("Available") {
+                    Section(AppLocalization.string(.commonAvailable, locale: locale)) {
                         ForEach(availableIds, id: \.self) { id in
                             Button {
                                 pendingLegacyPanelId = id
@@ -1381,7 +1400,7 @@ public struct DockedSessionView: View {
                                 HStack {
                                     Text(LpLayoutModel.def(id)?.title ?? id)
                                     Spacer()
-                                    Text("Ready")
+                                    Text(AppLocalization.string(.commonReady, locale: locale))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -1391,11 +1410,12 @@ public struct DockedSessionView: View {
                     }
                 }
                 if !unavailableIds.isEmpty {
-                    Section("Not yet available in this build") {
+                    Section(AppLocalization.string(.shellDockedNotAvailableSection, locale: locale)) {
                         ForEach(unavailableIds, id: \.self) { id in
                             let def = LpLayoutModel.def(id)
                             let title = def?.title ?? id
-                            let reason = def?.availability.unavailableReason ?? "Not wired in this build"
+                            let reason = def?.availability.unavailableReason
+                                ?? AppLocalization.string(.shellDockedNotWiredReason, locale: locale)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(title)
                                     .linkpointFont(.body)
@@ -1406,7 +1426,13 @@ public struct DockedSessionView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(title), unavailable: \(reason)")
+                            .accessibilityLabel(
+                                AppLocalization.string(
+                                    .shellDockedUnavailableRowA11y,
+                                    locale: locale,
+                                    placeholders: ["name": title, "reason": reason]
+                                )
+                            )
                         }
                     }
                 }
@@ -1422,5 +1448,41 @@ public struct DockedSessionView: View {
                 }
             }
         }
+    }
+}
+
+private struct UnavailablePanelPlaceholderView: View {
+    @Environment(\.locale) private var locale
+    let title: String
+    let reason: String?
+
+    private var message: String {
+        if let reason, !reason.isEmpty {
+            AppLocalization.string(
+                .shellDockedPanelUnavailableReason,
+                locale: locale,
+                placeholders: ["name": title, "reason": reason]
+            )
+        } else {
+            AppLocalization.string(
+                .shellDockedPanelUnavailable,
+                locale: locale,
+                placeholders: ["name": title]
+            )
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .linkpointFont(.headline)
+            Text(message)
+                .linkpointFont(.body)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(message)
     }
 }

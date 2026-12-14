@@ -304,6 +304,45 @@ final class AppLocalizationTests: XCTestCase {
         }
     }
 
+    func testDailyDriverPluralVariationsPresentInCatalog() throws {
+        let root = try loadCatalog()
+        guard let strings = root["strings"] as? [String: [String: Any]] else {
+            XCTFail("Missing strings dictionary")
+            return
+        }
+        let dailyDriverPluralKeys: [AppLocalization.CoreKey] = [
+            .inventoryBulkDeleteConfirm,
+            .inventorySearchUnloadedFoldersA11y,
+            .inventoryBulkSelectedCount,
+            .inventoryRecentUnloadedFoldersNotice,
+            .searchGroupMembersCount,
+        ]
+        for coreKey in dailyDriverPluralKeys {
+            let key = coreKey.rawValue
+            let entry = try XCTUnwrap(strings[key], "Missing plural key \(key)")
+            let locs = try XCTUnwrap(entry["localizations"] as? [String: [String: Any]])
+            for lang in AppLocalization.supportedLocales {
+                let loc = try XCTUnwrap(locs[lang], "Missing \(lang) for \(key)")
+                let variations = try XCTUnwrap(loc["variations"] as? [String: Any], "Missing variations for \(key) [\(lang)]")
+                let plural = try XCTUnwrap(variations["plural"] as? [String: Any], "Missing plural for \(key) [\(lang)]")
+                XCTAssertNotNil(plural["other"], "Missing 'other' for \(key) [\(lang)]")
+                if lang == "en" || lang == "fr" {
+                    XCTAssertNotNil(plural["one"], "Missing 'one' for \(key) [\(lang)]")
+                }
+                for (category, variantObj) in plural {
+                    let variant = try XCTUnwrap(variantObj as? [String: Any])
+                    let unit = try XCTUnwrap(variant["stringUnit"] as? [String: Any])
+                    let value = try XCTUnwrap(unit["value"] as? String)
+                    _ = extractBalancedPlaceholders(from: value, context: "\(key) [\(lang).\(category)]")
+                    XCTAssertTrue(
+                        value.contains("%lld"),
+                        "Plural variant \(key) [\(lang).\(category)] must contain %lld"
+                    )
+                }
+            }
+        }
+    }
+
     func testSystemDefaultRowLabelHasBalancedParentheses() {
         let cases: [(String, String, String, String)] = [
             ("System language", "English (US)", "en", "System language (English (US) (en))"),
@@ -345,6 +384,19 @@ final class AppLocalizationTests: XCTestCase {
             "Linkpoint/LinkpointApp.swift",
             "Linkpoint/LindenPaymentModal.swift",
             "Linkpoint/GroupChatView.swift",
+            "Linkpoint/ViewerNoticeBannerView.swift",
+            "Linkpoint/LoginPackChrome.swift",
+            "Linkpoint/LocalChatView.swift",
+            "Linkpoint/MessagesView.swift",
+            "Linkpoint/FriendsView.swift",
+            "Linkpoint/InventoryView.swift",
+            "Linkpoint/OutfitsView.swift",
+            "Linkpoint/VoiceMixerView.swift",
+            "Linkpoint/MinimapView.swift",
+            "Linkpoint/WorldMapView.swift",
+            "Linkpoint/GridSearchView.swift",
+            "Linkpoint/DesignPackShells.swift",
+            "Linkpoint/DockedSessionWindow.swift",
         ]
         let root = repoRootURL()
         for relativePath in migratedFiles {

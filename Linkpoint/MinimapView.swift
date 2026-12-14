@@ -148,7 +148,13 @@ struct MinimapView: View {
                     Text(status)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Minimap status: \(status)")
+                        .accessibilityLabel(
+                            AppLocalization.string(
+                                .mapMinimapStatusA11y,
+                                locale: locale,
+                                placeholders: ["status": status]
+                            )
+                        )
                     markerList(snapshot: snapshot)
                     mutedLine
                 } else {
@@ -247,7 +253,7 @@ struct MinimapView: View {
             }
             .pickerStyle(.segmented)
             .frame(minHeight: 44)
-            .accessibilityLabel("Minimap zoom: close 64 metres, medium 128 metres, far 256 metres")
+            .accessibilityLabel(AppLocalization.string(.mapMinimapZoomA11y, locale: locale))
             AccessibleSwitchRow(
                 title: L10n.Shell.Minimap.rotate.localized(in: locale),
                 isOn: $rotateMap,
@@ -766,7 +772,13 @@ struct MinimapView: View {
                 ) != nil
                 Text(row)
                     .linkpointFont(.body)
-                    .accessibilityLabel("Waypoint: \(row)")
+                    .accessibilityLabel(
+                        AppLocalization.string(
+                            .mapWaypointLabelA11y,
+                            locale: locale,
+                            placeholders: ["name": row]
+                        )
+                    )
                 HStack(spacing: 12) {
                     Button(L10n.Shell.Minimap.clearWaypoint.key) {
                         teleportStore.clearWaypoint()
@@ -782,13 +794,14 @@ struct MinimapView: View {
                     .frame(minHeight: 44)
                     .disabled(!canTeleport || !teleportStore.isSessionConnected)
                     .accessibilityLabel(
-                        canTeleport
-                            ? "Teleport to waypoint"
-                            : "Teleport to waypoint — unavailable without a region name"
+                        AppLocalization.string(
+                            canTeleport ? .mapWaypointTeleportA11y : .mapWaypointTeleportUnavailableA11y,
+                            locale: locale
+                        )
                     )
                 }
                 if !canTeleport {
-                    Text("Teleport requires a known region name for this waypoint.")
+                    Text(AppLocalization.string(.mapWaypointRegionRequired, locale: locale))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -796,7 +809,7 @@ struct MinimapView: View {
                 Text(L10n.Shell.Minimap.noWaypointPromoteAPing.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("No waypoint set")
+                    .accessibilityLabel(AppLocalization.string(.mapWaypointNoneA11y, locale: locale))
             }
             waypointCoordinateForm(snapshot: snapshot)
         }
@@ -809,12 +822,12 @@ struct MinimapView: View {
         let hasInput = !waypointXInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !waypointYInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Set waypoint by coordinates")
+            Text(AppLocalization.string(.mapWaypointSetByCoords, locale: locale))
                 .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("X (0–256)")
+                    Text(AppLocalization.string(.mapWaypointCoordX, locale: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("0–256", text: $waypointXInput)
@@ -824,11 +837,11 @@ struct MinimapView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Waypoint X coordinate, 0 to 256")
+                        .accessibilityLabel(AppLocalization.string(.mapWaypointCoordXA11y, locale: locale))
                         .accessibilityIdentifier("minimap_waypoint_x_input")
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Y (0–256)")
+                    Text(AppLocalization.string(.mapWaypointCoordY, locale: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("0–256", text: $waypointYInput)
@@ -838,10 +851,10 @@ struct MinimapView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Waypoint Y coordinate, 0 to 256")
+                        .accessibilityLabel(AppLocalization.string(.mapWaypointCoordYA11y, locale: locale))
                         .accessibilityIdentifier("minimap_waypoint_y_input")
                 }
-                Button("Set waypoint") {
+                Button(AppLocalization.string(.mapWaypointSetButton, locale: locale)) {
                     guard let coords = parsedWaypointCoordinates else { return }
                     let z = snapshot.selfPosition?.z ?? 25.0
                     teleportStore.setWaypointFromMapTap(x: coords.x, y: coords.y, z: z)
@@ -850,11 +863,11 @@ struct MinimapView: View {
                 .controlSize(.large)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .disabled(parsedWaypointCoordinates == nil)
-                .accessibilityLabel("Set waypoint")
+                .accessibilityLabel(AppLocalization.string(.mapWaypointSetButton, locale: locale))
                 .accessibilityIdentifier("minimap_set_waypoint_button")
             }
             if hasInput && parsedWaypointCoordinates == nil {
-                Text("Enter numeric X and Y coordinates between 0 and 256.")
+                Text(AppLocalization.string(.mapWaypointInvalidCoords, locale: locale))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.red)
             }
@@ -892,15 +905,26 @@ struct MinimapView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .disabled(!teleportStore.isSessionConnected || parsedSlurlDestination == nil)
                 .accessibilityLabel(
-                    parsedSlurlDestination.map { "Teleport to \($0.toDisplayLabel())" }
-                        ?? "Go — enter a valid region name or SLurl"
+                    parsedSlurlDestination.map {
+                        AppLocalization.string(
+                            .mapTeleportToA11y,
+                            locale: locale,
+                            placeholders: ["destination": $0.toDisplayLabel()]
+                        )
+                    } ?? AppLocalization.string(.mapSlurlGoInvalidA11y, locale: locale)
                 )
             }
             if !slurlDestinationInput.isEmpty {
                 if let dest = parsedSlurlDestination {
-                    Text("Destination: \(dest.toDisplayLabel())")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        AppLocalization.string(
+                            .mapDestinationLabel,
+                            locale: locale,
+                            placeholders: ["destination": dest.toDisplayLabel()]
+                        )
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
                 } else {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(.footnote)
@@ -911,7 +935,13 @@ struct MinimapView: View {
                 Text(notice)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Navigation notice: \(notice)")
+                    .accessibilityLabel(
+                        AppLocalization.string(
+                            .mapNoticeA11y,
+                            locale: locale,
+                            placeholders: ["status": notice]
+                        )
+                    )
             }
         }
     }
@@ -937,8 +967,12 @@ struct MinimapView: View {
                         selectedMarkerId = selectedMarkerId == marker.id ? nil : marker.id
                     } label: {
                         HStack {
-                            Text(marker.textModeRow ?? marker.name ?? "Unknown")
-                                .linkpointFont(.body)
+                            Text(
+                                marker.textModeRow
+                                    ?? marker.name
+                                    ?? AppLocalization.string(.commonUnknown, locale: locale)
+                            )
+                            .linkpointFont(.body)
                             Spacer()
                             if selectedMarkerId == marker.id {
                                 Text(L10n.Shell.Minimap.selected.key)
@@ -951,7 +985,7 @@ struct MinimapView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(markerLabel(marker, edgeClamped: clamped))
-                    .accessibilityAction(named: "Set waypoint here") {
+                    .accessibilityAction(named: AppLocalization.string(.mapWaypointSetHereA11y, locale: locale)) {
                         let x = min(max(marker.x, 0), MinimapGeometry.regionSizeMetres)
                         let y = min(max(marker.y, 0), MinimapGeometry.regionSizeMetres)
                         teleportStore.setWaypointFromMapTap(x: x, y: y, z: marker.z)
