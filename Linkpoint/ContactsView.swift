@@ -310,36 +310,41 @@ private struct ContactEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Resident name", text: $name)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Resident name")
-                        .accessibilityIdentifier("contact_editor_name_field")
+                    AccessibleLabeledTextField(
+                        "Resident name",
+                        text: $name,
+                        accessibilityIdentifier: "contact_editor_name_field"
+                    )
 
-                    TextField("Resident UUID (optional)", text: $residentUUID)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Resident UUID, optional")
-                        .accessibilityIdentifier("contact_editor_uuid_field")
+                    AccessibleLabeledTextField(
+                        "Resident UUID (optional)",
+                        text: $residentUUID,
+                        accessibilityIdentifier: "contact_editor_uuid_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 } header: {
                     Text("Resident")
                         .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    TextField("SLurl link (optional)", text: $slurl)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("SLurl link, optional")
-                        .accessibilityIdentifier("contact_editor_slurl_field")
+                    AccessibleLabeledTextField(
+                        "SLurl link (optional)",
+                        text: $slurl,
+                        accessibilityIdentifier: "contact_editor_slurl_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
 
-                    TextField("Notes (optional)", text: $notes, axis: .vertical)
-                        .lineLimit(3 ... 8)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Notes, optional")
-                        .accessibilityIdentifier("contact_editor_notes_field")
+                    AccessibleLabeledTextField(
+                        "Notes (optional)",
+                        text: $notes,
+                        axis: .vertical,
+                        accessibilityIdentifier: "contact_editor_notes_field"
+                    )
+                    .lineLimit(3 ... 8)
                 } header: {
                     Text("Details")
                         .accessibilityAddTraits(.isHeader)

@@ -519,7 +519,7 @@ struct FilamentWorldViewportView: View {
                 .accessibilityIdentifier("filament_metal_world_viewport")
                 .accessibilityLabel("3D World Viewport (\(renderingSettingsStore.renderBackendStatus.activeBackend.label))")
             #elseif canImport(UIKit)
-                WorldViewportHostView()
+                WorldViewportHostView(onOpenGraphicsSettings: onOpenGraphicsSettings)
                     .id(renderingSettingsStore.renderBackend)
             #else
                 Color.black
@@ -546,6 +546,7 @@ struct FilamentWorldViewportView: View {
                             Button(AppLocalization.string(.commonDismiss, locale: locale)) { renderingSettingsStore.dismissRenderFallbackNotice() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .linkpointTouchTarget()
                                 .accessibilityIdentifier("render_fallback_dismiss_button")
                             if let openSettings = onOpenGraphicsSettings {
                                 Button(AppLocalization.string(.shellActionOpenGraphicsSettings, locale: locale)) {
@@ -554,6 +555,7 @@ struct FilamentWorldViewportView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .linkpointTouchTarget()
                                 .accessibilityIdentifier("render_fallback_settings_button")
                             }
                         }

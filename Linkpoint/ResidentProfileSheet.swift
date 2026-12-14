@@ -26,7 +26,6 @@ struct ResidentProfileSheet: View {
     @State private var copiedId = false
     @State private var actionBanner: String?
     @State private var actionBannerIsError = false
-    @State private var confirmingRemoveFriend = false
     @State private var showingEditSheet = false
 
     init(profile: ResidentProfile) {
@@ -66,7 +65,8 @@ struct ResidentProfileSheet: View {
     }
 
     private var isMuted: Bool {
-        profile.hasValidUUID && (socialChatStore.isResidentMuted(id: profile.id) || profile.isMuted)
+        profile.hasValidUUID
+            && (socialChatStore.isResidentMuted(profile.id, name: resolvedName) || profile.isMuted)
     }
 
     private var resolvedName: String {
@@ -159,16 +159,6 @@ struct ResidentProfileSheet: View {
                         .accessibilityIdentifier("resident_profile_edit_toolbar_button")
                     }
                 }
-            }
-            .confirmationDialog(
-                "Remove \(resolvedName) from your friends list?",
-                isPresented: $confirmingRemoveFriend,
-                titleVisibility: .visible
-            ) {
-                Button("Remove Friend", role: .destructive) {
-                    performRemoveFriend()
-                }
-                Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $showingEditSheet) {
                 ResidentProfileEditorSheet(
@@ -298,28 +288,11 @@ struct ResidentProfileSheet: View {
                     socialChatStore.openIm(partnerId: id, partnerName: name)
                 } label: {
                     Label("Message \(resolvedName)", systemImage: "bubble.left.fill")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Message \(resolvedName)")
                 .accessibilityIdentifier("resident_profile_message_button")
-
-                if isFriend {
-                    Button(role: .destructive) {
-                        confirmingRemoveFriend = true
-                    } label: {
-                        Label("Remove Friend", systemImage: "person.badge.minus")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("resident_profile_remove_friend_button")
-                } else {
-                    Button {
-                        performAddFriend()
-                    } label: {
-                        Label("Add Friend", systemImage: "person.badge.plus")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("resident_profile_add_friend_button")
-                }
 
                 Button {
                     let target = PaymentTarget.resident(id: profile.id, name: resolvedName)
@@ -328,28 +301,18 @@ struct ResidentProfileSheet: View {
                     commerceInventoryStore.openPaymentModal(target)
                 } label: {
                     Label("Pay L$", systemImage: "dollarsign.circle")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
+                .buttonStyle(.bordered)
                 .accessibilityIdentifier("resident_profile_pay_button")
 
-                Button {
-                    performOfferTeleport()
-                } label: {
-                    Label("Offer Teleport", systemImage: "location.fill")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .accessibilityIdentifier("resident_profile_offer_teleport_button")
-
-                Button(role: isMuted ? nil : .destructive) {
-                    performToggleMute()
-                } label: {
-                    Label(
-                        isMuted ? "Unmute Resident" : "Mute / Block Resident",
-                        systemImage: isMuted ? "speaker.wave.2" : "speaker.slash.fill"
+                #if canImport(UIKit)
+                    ResidentSocialActionsSection(
+                        residentId: profile.id,
+                        residentName: resolvedName,
+                        isSelf: isSelf
                     )
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .accessibilityIdentifier("resident_profile_mute_button")
+                #endif
             }
 
             if profile.hasValidUUID {
@@ -361,8 +324,9 @@ struct ResidentProfileSheet: View {
                         copiedId ? "Resident UUID Copied" : "Copy Resident UUID",
                         systemImage: copiedId ? "checkmark" : "doc.on.doc"
                     )
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
+                .accessibilityLabel(copiedId ? "Resident UUID Copied" : "Copy Resident UUID")
                 .accessibilityIdentifier("resident_profile_copy_uuid_button")
             }
         }
@@ -499,57 +463,7 @@ struct ResidentProfileSheet: View {
         }
     }
 
-    // MARK: - Actions
-
-    private func performAddFriend() {
-        switch socialChatStore.sendFriendRequest(toId: profile.id) {
-        case .live:
-            actionBannerIsError = false
-            actionBanner = "Friend request sent to \(resolvedName)."
-        case .unsupported(let reason), .failed(let reason):
-            actionBannerIsError = true
-            actionBanner = reason
-        }
-    }
-
-    private func performRemoveFriend() {
-        switch socialChatStore.removeFriend(friendId: profile.id) {
-        case .live:
-            actionBannerIsError = false
-            actionBanner = "Removed \(resolvedName) from friends."
-        case .unsupported(let reason), .failed(let reason):
-            actionBannerIsError = true
-            actionBanner = reason
-        }
-    }
-
-    private func performOfferTeleport() {
-        switch socialChatStore.offerTeleport(toId: profile.id) {
-        case .live:
-            actionBannerIsError = false
-            actionBanner = "Teleport offer sent to \(resolvedName)."
-        case .unsupported(let reason), .failed(let reason):
-            actionBannerIsError = true
-            actionBanner = reason
-        }
-    }
-
-    private func performToggleMute() {
-        let wasMuted = isMuted
-        let outcome = wasMuted
-            ? socialChatStore.unmuteResident(id: profile.id, name: resolvedName)
-            : socialChatStore.muteResident(id: profile.id, name: resolvedName)
-        switch outcome {
-        case .live:
-            actionBannerIsError = false
-            actionBanner = wasMuted
-                ? "\(resolvedName) has been unmuted."
-                : "\(resolvedName) has been muted."
-        case .unsupported(let reason), .failed(let reason):
-            actionBannerIsError = true
-            actionBanner = reason
-        }
-    }
+    // MARK: - Helpers
 
     private func initials(for name: String) -> String {
         let parts = name.split(whereSeparator: { $0.isWhitespace })
@@ -673,7 +587,7 @@ private struct ResidentProfileEditorSheet: View {
                     AccessibleSwitchRow(
                         title: "Show in search",
                         isOn: $allowPublish,
-                        subtitle: "Allow other residents to find your profile in grid search."
+                        summary: "Allow other residents to find your profile in grid search."
                     )
                     .accessibilityIdentifier("profile_editor_publish_toggle")
                 }
