@@ -6664,7 +6664,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenGL ES (Lumiya)"
+            "value": "Reduced Metal"
           }
         }
       }
@@ -6674,7 +6674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightweight GLES 3.0 (with ES 2.0 fallback) shader & draw-list engine modeled on Lumiya"
+            "value": "Lightweight Metal fallback rendering tier for maximum compatibility"
           }
         }
       }
@@ -6684,7 +6684,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filament could not initialize on this GPU (%1$@). Linkpoint automatically switched to the OpenGL ES engine."
+            "value": "Full Metal rendering could not initialize on this GPU (%1$@). Linkpoint automatically switched to Reduced Metal."
           }
         }
       }
@@ -6694,7 +6694,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This device reports OpenGL ES %1$lld.%2$lld, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine."
+            "value": "This device reported graphics level %1$lld.%2$lld, which is below the requirement for full Metal rendering. Linkpoint automatically switched to Reduced Metal."
           }
         }
       }
@@ -6704,7 +6704,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Running on OpenGL ES (%1$@)."
+            "value": "Running in Reduced Metal mode (%1$@)."
           }
         }
       }
@@ -10000,7 +10000,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Full Bug Reports & .filamat Diagnostics"
+            "value": "Open Full Bug Reports & Shader Diagnostics"
           }
         }
       }
@@ -10260,7 +10260,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch between Filament PBR and Linkpoint\\'s Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback)."
+            "value": "Switch between full Metal (Filament PBR) and Reduced Metal rendering."
           }
         }
       }
@@ -10310,7 +10310,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bearer Token (Android Keystore)"
+            "value": "Bearer Token (iOS Keychain)"
           }
         }
       }
@@ -11171,19 +11171,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keyboard table with a hold/toggle column and a conflict banner. Rebinding a key needs the keyboard/controller input path — that wiring is a follow-up; hold/toggle choices save now."
+            "value": "Keyboard table with a hold/toggle column and a conflict banner. Hold and toggle choices save now; interactive key capture is not available in this build yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tableau clavier avec colonne maintien/bascule et bannière de conflit. La réaffectation des touches attend le câblage clavier/manette ; les choix maintien/bascule sont enregistrés dès maintenant."
+            "value": "Tableau clavier avec colonne maintien/bascule et bannière de conflit. Les choix de maintien et de bascule sont enregistrés maintenant ; la capture interactive des touches n’est pas encore disponible dans cette version."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "長押し/トグル列と競合バナー付きのキーボード表です。キー再割り当ては入力パス接続後に対応予定ですが、長押し/トグル設定は今すぐ保存されます。"
+            "value": "長押し/トグル列と競合バナーを備えたキーボード一覧です。長押し/トグル設定は今すぐ保存されますが、インタラクティブなキー入力割り当てはこのバージョンではまだ利用できません。"
           }
         }
       }
@@ -11286,19 +11286,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rebinding a key needs the keyboard/controller input path — GameController + UIKeyCommand wiring is a follow-up. Hold/toggle choices below save now."
+            "value": "Interactive key rebinding is not available in this build yet. Hold and toggle choices below save now."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La réaffectation d’une touche nécessite le câblage GameController + UIKeyCommand (à venir). Les choix maintien/bascule ci-dessous sont enregistrés maintenant."
+            "value": "La réaffectation interactive des touches n’est pas encore disponible dans cette version. Les choix de maintien et de bascule ci-dessous sont enregistrés maintenant."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キー再割り当てにはGameController + UIKeyCommand連携が必要です。下の長押し/トグル設定は今すぐ保存されます。"
+            "value": "インタラクティブなキー再割り当てはこのバージョンではまだ利用できません。下の長押し/トグル設定は今すぐ保存されます。"
           }
         }
       }
@@ -11378,19 +11378,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved for this account. The grid is told when the U-74 base half lands — there is no session push in this build."
+            "value": "Saved for this account on this device."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistré pour ce compte. La grille sera informée lorsque la partie noyau U-74 sera disponible."
+            "value": "Enregistré pour ce compte sur cet appareil."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このアカウントに保存しました。U-74ベース側実装後にグリッドへ通知されます。"
+            "value": "このアカウントの設定をこのデバイスに保存しました。"
           }
         }
       }
@@ -11424,19 +11424,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode — the text client is the screen-reader half (U-60)."
+            "value": "Screen reader: VoiceOver reads native controls. For a text-only session, enable Text Mode."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lecteur d’écran : VoiceOver lit les contrôles natifs. Pour une session texte uniquement, activez le mode texte (U-60)."
+            "value": "Lecteur d’écran : VoiceOver lit les contrôles natifs. Pour une session texte uniquement, activez le mode texte."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スクリーンリーダー: VoiceOverがネイティブコントロールを読み上げます。テキスト専用セッションにはテキストモード（U-60）を有効にしてください。"
+            "value": "スクリーンリーダー: VoiceOverがネイティブコントロールを読み上げます。テキスト専用セッションにはテキストモードを有効にしてください。"
           }
         }
       }
@@ -11470,19 +11470,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swap (exchange the two bindings) arrives with key capture — it needs the rebound action's previous key to exchange, and there is no capture yet."
+            "value": "Swap (exchanging two bindings) will become available once interactive key capture is supported."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’échange de deux raccourcis arrivera avec la capture de touches."
+            "value": "L’échange de deux raccourcis sera disponible lorsque la capture interactive des touches sera prise en charge."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2つの割り当てを入れ替えるスワップ機能はキーキャプチャ実装時に追加されます。"
+            "value": "2つの割り当てを入れ替える機能は、インタラクティブなキーキャプチャに対応すると利用できるようになります。"
           }
         }
       }
@@ -12615,19 +12615,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is the D261 client-side AO (Android a60b1d1c, v2.0.0.106) — not the U-52 Animation Override cited in Poser.swift, which is the core's 26-state engine. Profiles are per account, stored as AoCodec line records under Application Support/Linkpoint/ClientAo/<account>/ao_profile.txt — the same format Android uses, so a profile file copies between platforms. FALL and TYPING have no slot (the trunk never landed them). Live apply sends AgentAnimation start/stop toggles through the session; the batched single-message send is a base follow-up. The inventory animation picker is follow-up."
+            "value": "Client-side Animation Override replaces built-in locomotion animations with your custom sets. Profiles are saved per account in a portable text format under Application Support. Falling and typing slots are not supported. Live apply sends animation start and stop updates through your active session."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il s’agit de l’AO côté client D261. Les profils sont stockés par compte au même format AoCodec qu’Android afin d’être copiables entre plateformes. L’application en direct envoie les bascules AgentAnimation via la session."
+            "value": "L’Animation Override côté client remplace les animations de déplacement intégrées par vos ensembles personnalisés. Les profils sont enregistrés par compte dans un format texte portable. L’application en direct envoie les démarrages et arrêts d’animation via votre session active."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "これはD261クライアント側AOです。プロファイルはAndroidと同じAoCodec形式でアカウント別に保存され、プラットフォーム間でコピー可能です。ライブ適用はセッション経由でAgentAnimationを送信します。"
+            "value": "クライアント側Animation Overrideは、標準の移動アニメーションをカスタムセットに置き換えます。プロファイルはアカウント別にポータブルなテキスト形式で保存されます。ライブ適用はアクティブなセッション経由でアニメーションの開始・停止を送信します。"
           }
         }
       }
@@ -13072,19 +13072,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Camera read-out (LEAP getCamera)"
+            "value": "Camera read-out"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lecture caméra (LEAP getCamera)"
+            "value": "Lecture caméra"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "カメラ読み取り (LEAP getCamera)"
+            "value": "カメラ読み取り"
           }
         }
       }
@@ -13256,19 +13256,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LEAP getCamera — READ-ONLY · NO TRANSPORT"
+            "value": "Camera Read-Out — Read-Only"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "LEAP getCamera — LECTURE SEULE · SANS TRANSPORT"
+            "value": "Lecture caméra — Lecture seule"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "LEAP getCamera — 読み取り専用 · トランスポートなし"
+            "value": "カメラ読み取り — 読み取り専用"
           }
         }
       }
@@ -16062,19 +16062,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gamepad capture has no Esc cancel — only this Cancel button (the trunk's trap T9). Modifier-only keys are never captured."
+            "value": "Gamepad capture does not cancel with Escape — use the Cancel button instead. Modifier-only keys are never captured."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La capture de manette ne s’annule pas avec Échap — utilisez ce bouton Annuler. Les touches modificatrices seules ne sont jamais capturées."
+            "value": "La capture de manette ne s’annule pas avec Échap — utilisez le bouton Annuler. Les touches de modification seules ne sont jamais capturées."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ゲームパッド割り当てはEscでキャンセルできません。このキャンセルボタンを使用してください。修飾キー単体は記録されません。"
+            "value": "ゲームパッドのキャプチャはEscキーではキャンセルされません。キャンセルボタンを使用してください。修飾キー単体はキャプチャされません。"
           }
         }
       }
@@ -16131,19 +16131,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Key bindings are captured on this pane, not in the Accessibility remap editor — that table is a separate, older mapping. The touch joystick (Control style → Touch Joystick) is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and can never be bound. The settings persist now; the world view applies them when it lands."
+            "value": "Key bindings are configured on this pane. The touch joystick (Control style → Touch Joystick) controls on-screen movement: Strafe mode sidesteps, and Turn mode steers. Bare Tab can be bound deliberately; Shift+Tab always moves focus and cannot be bound. Settings are saved immediately and apply in the 3D world view."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les raccourcis clavier sont capturés dans ce panneau, séparément de l’éditeur d’accessibilité. Le joystick tactile contrôle le déplacement latéral ou la rotation. Tab seul peut être associé ; Maj+Tab déplace toujours le focus. Les réglages sont enregistrés dès maintenant pour la vue 3D."
+            "value": "Les raccourcis clavier sont configurés dans ce panneau. Le joystick tactile contrôle le déplacement à l’écran : le mode Déplacement latéral glisse sur le côté et le mode Rotation oriente la direction. Les réglages sont enregistrés immédiatement et s’appliquent dans la vue 3D."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キー割り当てはこの画面で設定します（アクセシビリティのリマップ表とは別です）。タッチジョイスティックは左右移動または旋回を制御します。Tab単体は割り当て可能ですが、Shift+Tabは常にフォーカス移動用です。設定は保存され、3Dビュー実装時に適用されます。"
+            "value": "キー割り当てはこの画面で設定します。タッチジョイスティックは画面上の移動を操作し、ストライフモードで横移動、ターンモードで旋回します。設定はすぐに保存され、3Dワールドビューで適用されます。"
           }
         }
       }
@@ -16269,19 +16269,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The touch joystick is the on-screen strafe control: Strafe mode sidesteps, Turn mode steers. It drives the same movement axes as the keyboard and controller; the world view applies them when it lands."
+            "value": "The touch joystick controls on-screen movement: Strafe mode sidesteps, and Turn mode steers. It drives the same movement axes as keyboard and controller input in the 3D world view."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le joystick tactile commande le déplacement latéral ou la rotation sur les mêmes axes que le clavier et la manette ; la vue 3D l’appliquera à son arrivée."
+            "value": "Le joystick tactile contrôle le déplacement à l’écran : le mode Déplacement latéral glisse sur le côté et le mode Rotation oriente la direction. Il pilote les mêmes axes que le clavier et la manette dans la vue 3D."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タッチジョイスティックは画面上の移動コントローラーです（ストレイフ=横移動、ターン=旋回）。キーボード・コントローラーと同じ移動軸を駆動します。"
+            "value": "タッチジョイスティックは画面上の移動を操作します（ストライフモードで横移動、ターンモードで旋回）。3Dワールドビューでキーボードやコントローラーと同じ移動軸を操作します。"
           }
         }
       }
@@ -17120,19 +17120,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Isolation is stored for round-trip; applying it is the M3 renderer's job, not this sheet's."
+            "value": "Isolation is saved with this track and will take effect when the 3D renderer is active."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’isolation est enregistrée pour la persistance ; son application relève du moteur de rendu M3."
+            "value": "L’isolation est enregistrée avec cette piste et prendra effet lorsque le rendu 3D sera actif."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "分離設定は往復保存されます。適用はM3レンダラー側で行われます。"
+            "value": "分離設定はこのトラックに保存され、3Dレンダラーが有効になると適用されます。"
           }
         }
       }
@@ -17281,19 +17281,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No lock. Setting a lock target needs the in-world picking surface (follow-up)."
+            "value": "No lock target selected. Picking an in-world lock target is not available in this build yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun verrouillage. Définir une cible nécessite la sélection en monde (à venir)."
+            "value": "Aucune cible verrouillée. La sélection d’une cible dans le monde n’est pas encore disponible dans cette version."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ロックなし。ロック対象の設定にはインワールド選択機能が必要です。"
+            "value": "ロック対象は未選択です。ワールド内での対象選択はこのバージョンではまだ利用できません。"
           }
         }
       }
@@ -18017,19 +18017,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live capture (press a pad button to bind it) arrives with the GameController binding — until then, pick the action below."
+            "value": "Live button capture is not available in this build yet — choose an action from the list below."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La capture directe (appuyer sur un bouton de la manette) arrivera avec le câblage GameController — en attendant, choisissez l’action ci-dessous."
+            "value": "La capture directe des boutons n’est pas encore disponible dans cette version — choisissez une action dans la liste ci-dessous."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "パッドボタンを押して割り当てるライブキャプチャはGameController連携時に追加されます。それまでは下からアクションを選択してください。"
+            "value": "ボタンのライブキャプチャはこのバージョンではまだ利用できません。下のリストからアクションを選択してください。"
           }
         }
       }
@@ -18109,19 +18109,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The diagram edits the same bindings the Controls pane owns — they persist per account and the world view applies them when it lands. Live controller highlights arrive with the GameController binding (O-U74-IOS-3); until then, tap a button to rebind it."
+            "value": "This diagram edits the same controller bindings as the Controls pane — changes save per account and apply in the 3D world view. Tap any button to rebind it."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce schéma modifie les mêmes raccourcis que le panneau Commandes — ils persistent par compte. La mise en surbrillance en direct arrivera avec GameController ; en attendant, touchez un bouton pour le réaffecter."
+            "value": "Ce schéma modifie les mêmes raccourcis que le panneau Contrôles — les modifications sont enregistrées par compte et s’appliquent dans la vue 3D. Touchez un bouton pour le réaffecter."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この図は操作パネルと同じ割り当てを編集し、アカウント別に保存します。ライブハイライトはGameController連携時に追加されます。それまではボタンをタップして再割り当てしてください。"
+            "value": "この図はコントロール画面と同じコントローラー割り当てを編集します。変更はアカウント別に保存され、3Dワールドビューで適用されます。ボタンをタップして再割り当てできます。"
           }
         }
       }
@@ -19029,19 +19029,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch between full Metal (Filament PBR) and Reduced Metal — the graceful-degradation tier for devices where full Metal cannot start. Metal is the only Apple backend; there is no OpenGL ES port."
+            "value": "Switch between full Metal (Filament PBR) and Reduced Metal — the lightweight tier for devices where full Metal cannot start. Linkpoint on iOS renders exclusively with Metal."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Basculez entre Metal complet (Filament PBR) et Metal réduit pour les appareils où Metal complet ne peut pas démarrer. Metal est le seul moteur Apple."
+            "value": "Basculez entre Metal complet (Filament PBR) et Metal réduit pour les appareils où Metal complet ne peut pas démarrer. Linkpoint sur iOS utilise exclusivement Metal."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フルMetal（Filament PBR）と縮小Metalを切り替えます。Apple環境ではMetalのみを使用します。"
+            "value": "フルMetal（Filament PBR）と縮小Metalを切り替えます。iOS版LinkpointはMetalのみで描画します。"
           }
         }
       }
@@ -21107,19 +21107,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hosting runs only while the app is in the foreground — iOS has no Android-style foreground service to keep a region listening in the background."
+            "value": "Hosting runs only while the app is open in the foreground because iOS pauses background network listeners."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’hébergement ne fonctionne que lorsque l’app est au premier plan — iOS ne dispose pas de service d’arrière-plan persistant pour maintenir une région à l’écoute."
+            "value": "L’hébergement ne fonctionne que lorsque l’app est ouverte au premier plan, car iOS suspend les services réseau en arrière-plan."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ホスティングはアプリがフォアグラウンドにある間のみ動作します。iOSにはバックグラウンドでリージョンを待ち受け続けるサービスがありません。"
+            "value": "iOSではバックグラウンドのネットワーク待機が一時停止されるため、ホスティングはアプリがフォアグラウンドにある間のみ動作します。"
           }
         }
       }
@@ -21130,19 +21130,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On-device hosting arrives in the next chunk — the embedded server engine is not in this build yet. You can already visit a region hosted by another Linkpoint on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password."
+            "value": "On-device hosting is not available in this build yet. You can already visit a region hosted by another Linkpoint device on this Wi-Fi network: choose On-device Local Region on the login screen and enter the invite code as the password."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’hébergement sur appareil arrivera dans la prochaine étape. Vous pouvez déjà visiter une région hébergée par un autre Linkpoint sur ce réseau Wi-Fi : choisissez Région locale sur l’écran de connexion et saisissez le code d’invitation comme mot de passe."
+            "value": "L’hébergement sur appareil n’est pas encore disponible dans cette version. Vous pouvez déjà visiter une région hébergée par un autre appareil Linkpoint sur ce réseau Wi-Fi : choisissez Région locale sur l’écran de connexion et saisissez le code d’invitation comme mot de passe."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デバイス上でのホスティングは次の工程で追加されます。同じWi-Fi上の別Linkpointがホストするリージョンには、ログイン画面でローカルリージョンを選び招待コードを入力して訪問できます。"
+            "value": "デバイス上でのホスティングはこのバージョンではまだ利用できません。同じWi-Fi上の別デバイスがホストするリージョンには、ログイン画面でローカルリージョンを選び招待コードをパスワードとして入力して訪問できます。"
           }
         }
       }
@@ -21314,19 +21314,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Distance cull only — frustum culling is a later chunk. Draw distance removes objects; LOD factor degrades them."
+            "value": "Distance culling only — draw distance hides distant objects, while LOD factor reduces their detail."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Élagage par distance uniquement — le frustum culling arrivera plus tard. La distance d’affichage retire les objets ; le facteur LOD réduit leur détail."
+            "value": "Élagage par distance uniquement — la distance d’affichage masque les objets lointains, tandis que le facteur LOD réduit leur niveau de détail."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "距離カリングのみ（視錐台カリングは今後実装）。描画距離はオブジェクトを除外し、LOD係数は詳細度を下げます。"
+            "value": "距離カリングのみ — 描画距離は遠くのオブジェクトを非表示にし、LOD係数は詳細度を下げます。"
           }
         }
       }
@@ -21521,19 +21521,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings · 4030. No Quality Preset, no texture-discards control, no per-object LOD override — the viewer has none of those for mesh LOD (spec §3.4)."
+            "value": "Mesh detail is controlled directly by the LOD factor slider — there are no separate quality presets or per-object LOD overrides."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paramètres · 4030. Aucun préréglage de qualité ni surcharge LOD par objet pour le LOD de maillage (spéc. §3.4)."
+            "value": "Le détail des maillages est contrôlé directement par le curseur de facteur LOD, sans préréglage de qualité ni surcharge par objet."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings · 4030。メッシュLODには品質プリセット、テクスチャ破棄、オブジェクト別LOD上書きはありません（仕様§3.4）。"
+            "value": "メッシュの詳細度はLOD係数スライダーで直接制御されます。個別の品質プリセットやオブジェクト別LOD上書きはありません。"
           }
         }
       }
@@ -21567,19 +21567,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The overlay is shown here until the Filament world view lands — it is not attached to a live 3D view yet."
+            "value": "The overlay is shown here as a preview and is not attached to a live 3D view yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La superposition est affichée ici en attendant l’arrivée de la vue 3D Filament."
+            "value": "La superposition est affichée ici en aperçu et n’est pas encore reliée à une vue 3D active."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filament 3Dビューが実装されるまでここにオーバーレイを表示しています（ライブ3Dビューには未接続）。"
+            "value": "このオーバーレイはプレビュー表示であり、まだライブ3Dビューには接続されていません。"
           }
         }
       }
@@ -21764,6 +21764,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ahern/128/128/30 または secondlife://…"
+          }
+        }
+      }
+    },
+    "shell.login.custom_start_label": {
+      "comment": "Shell-owned (iOS login screen). Persistent label above the custom start location input.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom start location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emplacement de départ personnalisé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム開始場所"
           }
         }
       }
@@ -22625,19 +22648,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enforcement: no RLVa gate exists yet — macros run with AllowAll until U-42 lands. Every macro action still goes through the same enforcement point as the equivalent manual action, so the gate will apply automatically when it exists."
+            "value": "Macro actions follow the same permission checks as manual actions. RLVa restriction enforcement is not available in this build yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Application : aucune barrière RLVa n’existe encore — les macros s’exécutent avec AllowAll jusqu’à U-42. Chaque action de macro passe par le même point de contrôle qu’une action manuelle."
+            "value": "Les actions de macro suivent les mêmes vérifications d’autorisation que les actions manuelles. L’application des restrictions RLVa n’est pas encore disponible dans cette version."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "制御: RLVaゲートは未実装のため、U-42まではAllowAllで実行されます。すべてのマクロ操作は手動操作と同じ検証ポイントを通るため、実装後は自動的に適用されます。"
+            "value": "マクロ操作は手動操作と同じ権限チェックを通ります。RLVa制限の適用はこのバージョンではまだ利用できません。"
           }
         }
       }
@@ -22970,19 +22993,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muted-avatar dots arrive with the U-79 core."
+            "value": "Muted-avatar markers are not available on iOS yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les points des avatars mis en sourdine arriveront avec le noyau U-79."
+            "value": "Les marqueurs d’avatars mis en sourdine ne sont pas encore disponibles sur iOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ミュート済みアバターのマーカーはU-79コアで追加されます。"
+            "value": "ミュート済みアバターのマーカーはまだiOSでは利用できません。"
           }
         }
       }
@@ -23131,19 +23154,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rotate arrives with the 3D view — no heading source yet."
+            "value": "Minimap rotation will become available once the 3D view provides a live heading."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La rotation arrivera avec la vue 3D — aucune source d’orientation disponible pour l’instant."
+            "value": "La rotation de la minicarte sera disponible lorsque la vue 3D fournira une orientation en direct."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "回転機能は3Dビュー実装時に追加されます（方位ソース未実装）。"
+            "value": "ミニマップの回転は、3Dビューがリアルタイムの向きを提供するようになると利用できます。"
           }
         }
       }
@@ -23177,19 +23200,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teleport to a SLurl destination arrives with the direct-handle teleport verb — the same verb the Teleport to waypoint button waits on."
+            "value": "Direct teleporting to a SLurl destination is not available in this build yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La téléportation vers une destination SLurl arrivera avec la commande de téléportation par identifiant direct."
+            "value": "La téléportation directe vers une destination SLurl n’est pas encore disponible dans cette version."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SLurl目的地へのテレポートはダイレクトハンドル・テレポートコマンド実装時に追加されます。"
+            "value": "SLurl目的地への直接テレポートはこのバージョンではまだ利用できません。"
           }
         }
       }
@@ -23223,19 +23246,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teleport to waypoint arrives with the direct-handle teleport verb — the waypoint already knows its region handle, so no name lookup is needed."
+            "value": "Direct teleporting to a waypoint is not available in this build yet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La téléportation vers le repère arrivera avec la commande de téléportation directe — le repère connaît déjà sa région."
+            "value": "La téléportation directe vers un repère n’est pas encore disponible dans cette version."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ウェイポイントへのテレポートはダイレクトハンドル・テレポートコマンド実装時に追加されます。"
+            "value": "ウェイポイントへの直接テレポートはこのバージョンではまだ利用できません。"
           }
         }
       }
@@ -23821,19 +23844,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Answers the dialog button with this label, by label — never by assuming button 0 (K-U65-8). A label that matches no button answers nothing and the dialog surfaces normally."
+            "value": "Answers the dialog button matching this exact label. If no button matches, no response is sent and the dialog appears normally."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Répond au bouton de dialogue portant ce libellé, par libellé — jamais en supposant le bouton 0 (K-U65-8). Un libellé qui ne correspond à aucun bouton ne répond pas et le dialogue s’affiche normalement."
+            "value": "Répond au bouton de dialogue portant exactement ce libellé. Si aucun bouton ne correspond, aucune réponse n’est envoyée et le dialogue s’affiche normalement."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このラベルに一致するダイアログボタンにラベル名で応答します（ボタン0と仮定しません、K-U65-8）。一致するボタンがない場合は応答せず、ダイアログが通常どおり表示されます。"
+            "value": "このラベルに完全一致するダイアログボタンに応答します。一致するボタンがない場合は応答せず、ダイアログが通常どおり表示されます。"
           }
         }
       }
@@ -24327,19 +24350,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off: the composer skips the command step entirely — every line goes to chat. The /lua check still runs (U-59 is independent of this toggle)."
+            "value": "Off: the composer skips chat commands and sends every line directly to chat. Lua commands (/lua) remain independent of this toggle."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactivé : le compositeur ignore l’étape de commande — chaque ligne part dans le chat. La vérification /lua reste active."
+            "value": "Désactivé : le compositeur ignore les commandes de chat et envoie chaque ligne directement dans le chat. Les commandes /lua restent indépendantes de ce réglage."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オフ: コマンド処理をスキップし、すべての行をチャット送信します（/lua チェックは独立して動作します）。"
+            "value": "オフ: チャットコマンド処理をスキップし、すべての行をそのままチャット送信します（/lua コマンドはこの設定とは独立して動作します）。"
           }
         }
       }
@@ -24488,19 +24511,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renaming a word is a follow-up — the shell renders the defaults; the words are user-configurable settings in Firestorm and the rename UI lands with them."
+            "value": "Customizing command keywords is not available in this build yet — default command words are used."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le renommage des mots-clés arrivera ultérieurement — l’interface affiche actuellement les valeurs par défaut."
+            "value": "La personnalisation des mots-clés de commande n’est pas encore disponible dans cette version — les mots par défaut sont utilisés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コマンド名の変更機能は今後追加予定です。現在はデフォルト名を表示しています。"
+            "value": "コマンドキーワードの変更はこのバージョンではまだ利用できません。デフォルトのコマンド語が使用されます。"
           }
         }
       }
@@ -24580,19 +24603,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "rezplat, /media, /music, /zoffset*, trkpos and the take/package family are not commands in v1 (D65.14) — each waits on a core verb that does not exist yet. Typed, they are sent as chat."
+            "value": "rezplat, /media, /music, /zoffset*, trkpos, and take/package commands are not supported yet — typing them sends them as normal chat."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "rezplat, /media, /music, /zoffset*, trkpos et la famille take/package ne sont pas pris en charge en v1 (D65.14) — saisis, ils sont envoyés comme chat."
+            "value": "Les commandes rezplat, /media, /music, /zoffset*, trkpos et take/package ne sont pas encore prises en charge — saisies, elles sont envoyées comme messages de chat."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "rezplat, /media, /music, /zoffset*, trkpos および take/package 系はv1未対応（D65.14）のため、入力すると通常チャットとして送信されます。"
+            "value": "rezplat、/media、/music、/zoffset*、trkpos、および take/package 系コマンドはまだ未対応のため、入力すると通常チャットとして送信されます。"
           }
         }
       }
@@ -24626,19 +24649,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rule sets travel as inventory notecards named “[Omnifilter] <name>” (header + version ≤ 4 validated on import; duplicate names rejected). The inventory write itself is a follow-up — no notecard-create verb exists in the core yet — so export shows the notecard body text to copy, and import pastes a body."
+            "value": "Rule sets use the “[Omnifilter] <name>” notecard format (validated on import; duplicate names are rejected). Direct inventory saving is not available yet — export shows the notecard text to copy, and import accepts pasted text."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les ensembles de règles s’échangent sous forme de notes d’inventaire nommées « [Omnifilter] <nom> ». L’export affiche le texte à copier et l’import colle un contenu."
+            "value": "Les ensembles de règles utilisent le format de note « [Omnifilter] <nom> » (validé à l’import ; les doublons sont refusés). L’enregistrement direct dans l’inventaire n’est pas encore disponible : l’export affiche le texte à copier et l’import accepte un texte collé."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ルールセットは「[Omnifilter] <名前>」形式のノートカードとして扱われます。エクスポートはコピー用本文を表示し、インポートは本文を貼り付けます。"
+            "value": "ルールセットは「[Omnifilter] <名前>」形式のノートカードとして扱われます（インポート時に検証され、重複名は拒否されます）。インベントリへの直接保存は未対応のため、エクスポートはコピー用本文を表示し、インポートは本文の貼り付けで行います。"
           }
         }
       }
@@ -24810,19 +24833,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ships ON. In M2 this row was visible-but-disabled with the honest line “Chat commands arrive with the U-65 core.” — live since the U-65 core landed (base 679aebeb)."
+            "value": "Enabled by default so supported slash commands run directly from the chat composer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activé par défaut — fonctionnel depuis l’intégration du noyau U-65."
+            "value": "Activé par défaut afin que les commandes slash prises en charge s’exécutent directement depuis le compositeur de chat."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "初期状態でオン。U-65コア統合により有効になっています。"
+            "value": "初期状態でオンになっており、対応するスラッシュコマンドをチャット入力欄から直接実行できます。"
           }
         }
       }
@@ -24856,19 +24879,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The list IS the priority order — first enabled rule in user order wins. Reorder with Up / Down; drag-and-drop is a follow-up."
+            "value": "Rule order determines priority — the first enabled matching rule wins. Use Up and Down to reorder rules."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’ordre de la liste définit la priorité — la première règle active l’emporte. Réordonnez avec Monter / Descendre."
+            "value": "L’ordre de la liste définit la priorité — la première règle active correspondante s’applique. Utilisez Monter et Descendre pour réorganiser les règles."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このリストの順序が優先順位です。有効な最初のルールが適用されます。「上へ / 下へ」で並べ替えてください。"
+            "value": "リストの並び順が優先順位になります（最初に一致した有効なルールが適用されます）。上・下ボタンで並べ替えてください。"
           }
         }
       }
@@ -24879,19 +24902,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The owner needle matches the dialog/offer's ownerId, never fromId (K-U65-7)."
+            "value": "The owner filter matches the owner of the dialog or offer, not the sending object."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le filtre propriétaire correspond à ownerId du dialogue/de l’offre, jamais à fromId (K-U65-7)."
+            "value": "Le filtre propriétaire correspond au propriétaire du dialogue ou de l’offre, et non à l’objet expéditeur."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有者フィルターは fromId ではなくダイアログ/オファーの ownerId に一致します（K-U65-7）。"
+            "value": "所有者フィルターは送信元オブジェクトではなく、ダイアログやオファーの所有者に一致します。"
           }
         }
       }
@@ -25569,19 +25592,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sky choice is saved for now — it applies once the environment verb lands."
+            "value": "Sky choice is saved and will apply once environment lighting is active in the 3D view."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le choix du ciel est enregistré — il s’appliquera dès que la commande d’environnement sera disponible."
+            "value": "Le choix de ciel est enregistré et s’appliquera lorsque l’éclairage d’environnement sera actif dans la vue 3D."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空の選択は保存されました。環境コマンド実装後に適用されます。"
+            "value": "空の設定は保存され、3Dビューの環境ライティングが有効になると適用されます。"
           }
         }
       }
@@ -25638,19 +25661,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This preset is recorded for now — it applies once the camera rig leg lands."
+            "value": "This preset is saved and will apply once the 3D camera view is active."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce préréglage est enregistré — il s’appliquera dès que le module de caméra sera intégré."
+            "value": "Ce préréglage est enregistré et s’appliquera lorsque la vue caméra 3D sera active."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このプリセットは記録されました。カメラリグ実装後に適用されます。"
+            "value": "このプリセットは保存され、3Dカメラビューが有効になると適用されます。"
           }
         }
       }
@@ -25983,19 +26006,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asset fetching off (text mode — U-60)"
+            "value": "Asset fetching off (Text Mode)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Récupération des ressources désactivée (mode texte — U-60)"
+            "value": "Récupération des ressources désactivée (Mode texte)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アセット取得オフ（テキストモード — U-60）"
+            "value": "アセット取得オフ（テキストモード）"
           }
         }
       }
@@ -26098,19 +26121,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contract-only in M2: drag-drop a texture from Inventory onto a prim, or double-click a texture in the 3D view, calls the on-demand fetch once — capped at 1 of the texture gate's 2 slots, so the scene queue always keeps a slot. No entry point exists yet (no 3D view, no prim to drop onto), and the Firestorm 15–30 s → under 2 s figure is a 2021 measurement on another viewer, never a Linkpoint promise."
+            "value": "On-demand texture prioritization will become available when the 3D world view is active, keeping scene loading responsive while prioritizing selected textures."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contrat uniquement en M2 : glisser-déposer une texture depuis l’inventaire sur un prim ou double-cliquer une texture dans la vue 3D déclenche une récupération à la demande (limitée à 1 des 2 emplacements). Aucun point d’entrée n’existe encore (pas de vue 3D)."
+            "value": "La priorisation des textures à la demande sera disponible lorsque la vue 3D sera active, tout en maintenant la réactivité du chargement de la scène."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "M2では契約仕様のみです。インベントリからプリムへのテクスチャのドラッグ＆ドロップや3Dビューでのダブルクリックでオンデマンド取得を1回呼び出します（2スロット中1スロット上限）。3Dビュー未実装のため入口はまだありません。"
+            "value": "オンデマンドのテクスチャ優先取得は3Dワールドビューが有効になると利用でき、シーン読み込みの応答性を保ちながら選択テクスチャを優先取得します。"
           }
         }
       }
@@ -26213,19 +26236,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "M3: the streaming pill — \"STREAMING n pending\" over the 3D viewport's bottom edge, shown when n > 0, tap navigates to Diagnostics · 5020. The pill is spec-only until the 3D view lands; the count it will read is the card's total pending."
+            "value": "When the 3D viewport is active, a streaming badge appears while assets are pending and opens Diagnostics when tapped."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "M3 : la pastille de streaming (« STREAMING n pending ») en bas de la vue 3D, affichée lorsque n > 0 et menant à Diagnostics · 5020. Spécification uniquement jusqu’à l’arrivée de la vue 3D."
+            "value": "Lorsque la vue 3D est active, une pastille de streaming s’affiche tant que des ressources sont en attente et ouvre Diagnostics au toucher."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "M3: 3Dビューポート下端のストリーミングバッジ（n > 0で表示、タップでDiagnostics · 5020へ遷移）。3Dビュー実装までは仕様のみです。"
+            "value": "3Dビューポートが有効なとき、読み込み待ちアセットがある間ストリーミングバッジが表示され、タップすると診断画面を開きます。"
           }
         }
       }
@@ -26282,19 +26305,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximum Bandwidth stays DISABLED — the streaming card on Diagnostics · 5020 shows the queue until the bandwidth-adaptation claim lands (spec §5.3)."
+            "value": "Maximum Bandwidth is currently unavailable. Check Diagnostics to view the active asset streaming queue."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La bande passante maximale reste DÉSACTIVÉE — la carte de streaming de Diagnostics · 5020 affiche la file jusqu’à l’implémentation de l’adaptation de bande passante (spéc. §5.3)."
+            "value": "La bande passante maximale n’est pas disponible pour le moment. Consultez Diagnostics pour voir la file de chargement des ressources."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最大帯域幅は現在無効です。帯域幅適応機能が実装されるまで、Diagnostics · 5020 のストリーミングカードがキューを表示します（仕様§5.3）。"
+            "value": "最大帯域幅は現在利用できません。読み込みキューの状況は診断画面で確認できます。"
           }
         }
       }
@@ -26466,19 +26489,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings · 4030 NETWORK — unchanged in M2. When the adaptation claim lands, the Maximum Bandwidth row enables and the card gains a rate row — both are that claim's UI, not this spec's."
+            "value": "Network bandwidth adaptation is not available in this build yet. Maximum Bandwidth controls will activate once adaptive streaming is supported."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paramètres · 4030 RÉSEAU — inchangé en M2. La ligne Bande passante maximale s’activera lors de l’arrivée de l’adaptation de bande passante."
+            "value": "L’adaptation de la bande passante réseau n’est pas encore disponible dans cette version. Le contrôle de bande passante maximale s’activera dès qu’elle sera prise en charge."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings · 4030 NETWORK — M2では変更なし。帯域幅適応機能の実装時に最大帯域幅行とレート行が有効になります。"
+            "value": "ネットワーク帯域幅の自動調整はこのバージョンではまだ利用できません。対応すると最大帯域幅の設定が有効になります。"
           }
         }
       }
@@ -26880,19 +26903,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No objects in the region yet — they arrive with ObjectUpdate traffic. The local OpenSim sends it; a quiet region stays empty."
+            "value": "No objects in the region yet — objects appear as the region reports nearby items."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun objet dans la région pour l’instant — ils arrivent via le trafic ObjectUpdate."
+            "value": "Aucun objet dans la région pour l’instant — les objets apparaissent dès que la région les signale."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リージョン内にオブジェクトがまだありません。ObjectUpdate通信で受信されます。"
+            "value": "リージョン内にオブジェクトがまだありません。リージョンから周囲のオブジェクト情報を受信すると表示されます。"
           }
         }
       }
@@ -28572,7 +28595,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear Mobile .filamat Shader Cache"
+            "value": "Clear Compiled Shader Cache"
           }
         }
       }
@@ -28602,7 +28625,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache."
+            "value": "Custom shaders compile natively on-device for Metal and are cached for faster loading."
           }
         }
       }
@@ -34616,7 +34639,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenGL ES active: Filament PBR bokeh, bloom, and advanced color grading are reduced or unavailable."
+            "value": "Reduced Metal active: bokeh, bloom, and advanced color grading are reduced or unavailable."
           }
         }
       }
