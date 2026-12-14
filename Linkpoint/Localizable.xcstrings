@@ -23357,6 +23357,29 @@
         }
       }
     },
+    "shell.docked.session_options_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session options"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options de session"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションオプション"
+          }
+        }
+      }
+    },
     "shell.docked.unavailable_row_a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -28030,6 +28053,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "ログインする前に、%1$@ のウェブサイトに掲載されている利用規約をお読みください。"
+          }
+        }
+      }
+    },
+    "shell.login.verify_and_log_in": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify & Log in"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier et se connecter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認してログイン"
           }
         }
       }

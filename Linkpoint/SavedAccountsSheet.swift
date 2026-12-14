@@ -44,6 +44,7 @@ struct SavedAccountsSheet: View {
     /// the Alt Switcher's "Auto-Reply" button opens the full
     /// Presence & Auto-Response settings.
     @State private var showingPresenceSettings = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -78,18 +79,23 @@ struct SavedAccountsSheet: View {
                     .padding()
                 } else {
                     List(lifecycleStore.savedProfiles, id: \.label) { profile in
+                        let gridLabel = SessionBridge.displayLabel(forProfile: profile)
                         SavedAccountRow(
                             profile: profile,
-                            gridLabel: SessionBridge.displayLabel(forProfile: profile),
+                            gridLabel: gridLabel,
                             isActive: isActive(profile),
                             onSwitch: {
-                                dismiss()
-                                lifecycleStore.switchToSavedAccount(profile)
+                                requestSwitch(to: profile, gridLabel: gridLabel)
                             },
                             onRemove: {
-                                lifecycleStore.removeSavedAccount(profile)
+                                requestRemove(profile, gridLabel: gridLabel)
                             }
                         )
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                                requestRemove(profile, gridLabel: gridLabel)
+                            }
+                        }
                     }
                     .listStyle(.plain)
                 }
@@ -111,6 +117,32 @@ struct SavedAccountsSheet: View {
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(config: socialChatStore.presenceConfig)
         }
+        .destructiveConfirmation($pendingDestructiveAction)
+    }
+
+    private func requestSwitch(to profile: LoginProfile, gridLabel: String) {
+        if lifecycleStore.hasLiveSession {
+            pendingDestructiveAction = PendingDestructiveAction.switchSavedAccount(
+                name: profile.name,
+                gridLabel: gridLabel
+            ) {
+                dismiss()
+                lifecycleStore.switchToSavedAccount(profile)
+            }
+        } else {
+            dismiss()
+            lifecycleStore.switchToSavedAccount(profile)
+        }
+    }
+
+    private func requestRemove(_ profile: LoginProfile, gridLabel: String) {
+        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+            .removeSavedAccount,
+            name: profile.name,
+            secondary: gridLabel
+        ) {
+            lifecycleStore.removeSavedAccount(profile)
+        }
     }
 
     /// Android's `isActive` rule (PresenceAndLogsUi.kt): the
@@ -124,9 +156,10 @@ struct SavedAccountsSheet: View {
 }
 
 /// One saved-account row: `name · grid label`, an Active mark
-/// for the signed-in account, Switch + Remove at the 44pt
-/// floor. Switch is disabled on the active row — switching to
-/// the account already signed in is a no-op.
+/// for the signed-in account, primary Switch button at the 44pt
+/// floor, and Remove isolated in a trailing overflow menu (and
+/// trailing swipe action) so destructive removal sits away from
+/// routine switching.
 private struct SavedAccountRow: View {
     @Environment(\.locale) private var locale
 
@@ -162,15 +195,27 @@ private struct SavedAccountRow: View {
                     fallbackEntity: "account"
                 )
                 .accessibilityIdentifier("saved_account_switch_\(profile.gridKey)_\(profile.name)")
-            Button(L10n.Shell.Common.remove.key, role: .destructive, action: onRemove)
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+            Menu {
+                Button(role: .destructive, action: onRemove) {
+                    Label {
+                        Text(L10n.Shell.Common.remove.key)
+                    } icon: {
+                        Image(systemName: "trash")
+                    }
+                }
                 .linkpointEntityActionLabel(
                     action: L10n.Shell.Common.remove.localized(in: locale),
                     entity: accountEntity,
                     fallbackEntity: "account"
                 )
                 .accessibilityIdentifier("saved_account_remove_\(profile.gridKey)_\(profile.name)")
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .linkpointFont(.body)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Account actions for \(profile.name)")
+            .accessibilityIdentifier("saved_account_actions_\(profile.gridKey)_\(profile.name)")
         }
         .frame(minHeight: 44)
     }

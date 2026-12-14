@@ -468,6 +468,7 @@ enum AppLocalization {
         case shellDockedExitZen = "shell.docked.exit_zen"
         case shellDockedLayoutPackA11y = "shell.docked.layout_pack_a11y"
         case shellDockedMorePanelsA11y = "shell.docked.more_panels_a11y"
+        case shellDockedSessionOptionsA11y = "shell.docked.session_options_a11y"
         case shellDockedZenLayoutA11y = "shell.docked.zen_layout_a11y"
         case shellDockedGroupsButton = "shell.docked.groups_button"
         case shellDockedIm = "shell.docked.im"

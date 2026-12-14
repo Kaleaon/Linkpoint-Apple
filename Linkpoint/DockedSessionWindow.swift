@@ -974,6 +974,7 @@ public struct DockedSessionView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @State private var showingLegacyList = false
     @State private var pendingLegacyPanelId: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     public init(window: DockedSessionWindow) {
         self.window = window
@@ -1149,19 +1150,28 @@ public struct DockedSessionView: View {
                     .accessibilityIdentifier("docked_more_legacy_button")
                 }
 
-                Button(role: .destructive) {
-                    lifecycleStore.logout()
+                Menu {
+                    Button(role: .destructive) {
+                        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.logout) {
+                            lifecycleStore.logout()
+                        }
+                    } label: {
+                        Label {
+                            Text(L10n.Shell.Connected.logOut.key)
+                        } icon: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                        }
+                    }
+                    .accessibilityIdentifier("docked_logout_button")
                 } label: {
-                    Text(L10n.Shell.Connected.logOut.key)
-                        .linkpointFont(.caption, weight: .semibold)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                    Image(systemName: "ellipsis.circle")
+                        .linkpointFont(.body)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityIdentifier("docked_logout_button")
-                .accessibilityLabel(L10n.Shell.Connected.logOut.key)
+                .accessibilityLabel(AppLocalization.string(.shellDockedSessionOptionsA11y, locale: locale))
+                .accessibilityIdentifier("docked_session_menu")
             }
 
             if window.state.zen {
@@ -1288,6 +1298,7 @@ public struct DockedSessionView: View {
                 }
             }
         )
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     /// The Chat panel: LOCAL / IM / GROUP modes in one panel
