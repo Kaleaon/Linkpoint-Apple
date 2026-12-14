@@ -453,6 +453,7 @@
 		C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */; };
 		C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */; };
 		C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546463 /* IceRestartReconnectPolicyTests.swift */; };
+		C59100015910000159100462 /* VoiceParityWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59100015910000159100463 /* VoiceParityWiringTests.swift */; };
 		C547547547547462 /* InventoryMultiSelectBulkPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */; };
 		C548548548548462 /* SplitCockpitHeaderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */; };
 		C549549549549462 /* SitCameraTransitionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C549549549549463 /* SitCameraTransitionPolicyTests.swift */; };
@@ -1165,6 +1166,7 @@
 		C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicyTests.swift; sourceTree = "<group>"; };
 		C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicyTests.swift; sourceTree = "<group>"; };
 		C546546546546463 /* IceRestartReconnectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicyTests.swift; sourceTree = "<group>"; };
+		C59100015910000159100463 /* VoiceParityWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParityWiringTests.swift; sourceTree = "<group>"; };
 		C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryMultiSelectBulkPolicyTests.swift; sourceTree = "<group>"; };
 		C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitCockpitHeaderPolicyTests.swift; sourceTree = "<group>"; };
 		C549549549549463 /* SitCameraTransitionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitCameraTransitionPolicyTests.swift; sourceTree = "<group>"; };
@@ -2038,6 +2040,7 @@
 				C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */,
 				C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */,
 				C546546546546463 /* IceRestartReconnectPolicyTests.swift */,
+				C59100015910000159100463 /* VoiceParityWiringTests.swift */,
 				C547547547547463 /* InventoryMultiSelectBulkPolicyTests.swift */,
 				C548548548548463 /* SplitCockpitHeaderPolicyTests.swift */,
 				C549549549549463 /* SitCameraTransitionPolicyTests.swift */,
@@ -2830,6 +2833,7 @@
 				C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */,
 				C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */,
 				C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */,
+				C59100015910000159100462 /* VoiceParityWiringTests.swift in Sources */,
 				C547547547547462 /* InventoryMultiSelectBulkPolicyTests.swift in Sources */,
 				C548548548548462 /* SplitCockpitHeaderPolicyTests.swift in Sources */,
 				C549549549549462 /* SitCameraTransitionPolicyTests.swift in Sources */,
