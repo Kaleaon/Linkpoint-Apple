@@ -278,8 +278,12 @@ struct ContentView: View {
         // App Store update gate (mirror cycle 76): the throttled
         // launch check + the update alert, attached at the root so
         // it pops on the login screen as well as in session,
-        // coordinated with LoginView's post-crash sheet.
+        // coordinated with the root post-crash sheet.
         .appUpdateGate(lifecycleStore.updates, coordinator: lifecycleStore.launchModals)
+        // Root post-crash prompt gate: mirrors AppUpdateGateModifier so
+        // automatic post-crash prompts present across both login and
+        // connected sessions without colliding with update alerts or sheets.
+        .crashPromptGate(coordinator: lifecycleStore.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()
@@ -739,6 +743,8 @@ struct DockedSettingsHubView: View {
                 Button("Cache") { activeSheet = .cache }
                 Button("Diagnostics") { activeSheet = .diagnostics }
                 Button("Bug reports") { activeSheet = .bugReports }
+                Button(L10n.Shell.Help.title.key) { activeSheet = .helpAndAbout }
+                    .accessibilityIdentifier("docked_settings_help_about_button")
                 Button("Updates") { activeSheet = .updates }
             }
         }
@@ -1032,6 +1038,7 @@ private enum SessionToolSheet: String, Identifiable {
     case omnifilter
     case bugReports
     case diagnostics
+    case helpAndAbout
     case localRegion
     case dockedLayout
     case appearance
@@ -1131,6 +1138,8 @@ private struct SessionToolSheetDestinationView: View {
             BugReportsView()
         case .diagnostics:
             DiagnosticsSummaryView(regionName: session.regionName ?? "")
+        case .helpAndAbout:
+            HelpAndAboutView(regionName: session.regionName ?? "")
         case .localRegion:
             LocalRegionView()
         case .dockedLayout:
@@ -1522,6 +1531,7 @@ private struct SessionToolHubSheetView: View {
                     ToolRow(title: "Cache", subtitle: "Storage usage & cache clearing", systemImage: "internaldrive", tool: .cache),
                     ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
                     ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
+                    ToolRow(title: "Help & About", subtitle: "Version, renderer info & support links", systemImage: "questionmark.circle", tool: .helpAndAbout, accessibilityId: "session_help_about_button"),
                     ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
                     ToolRow(title: "Background & Notifications", subtitle: "Keep connection & local alerts while backgrounded", systemImage: "bell.badge", tool: .backgroundSession, accessibilityId: "session_background_settings_button"),
                     ToolRow(title: "Saved accounts", subtitle: "Switch or remove saved logins", systemImage: "person.2.fill", tool: .savedAccounts),
@@ -1542,6 +1552,7 @@ private struct SessionToolHubSheetView: View {
                 ToolSection(title: "Diagnostics & Reports", rows: [
                     ToolRow(title: "Diagnostics", subtitle: "Live session metrics & health", systemImage: "waveform.path.ecg", tool: .diagnostics, accessibilityId: "session_diagnostics_button"),
                     ToolRow(title: "Bug reports", subtitle: "Crash logs & issue submission", systemImage: "ladybug.fill", tool: .bugReports),
+                    ToolRow(title: "Help & About", subtitle: "Version, renderer info & support links", systemImage: "questionmark.circle", tool: .helpAndAbout, accessibilityId: "session_help_about_button"),
                     ToolRow(title: "Updates", subtitle: "App version & update checks", systemImage: "arrow.triangle.2.circlepath", tool: .updates),
                     ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
                     ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
