@@ -95,7 +95,7 @@ struct LocalChatView: View {
         }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { break }
                 socialChatStore.refreshGroupChat()
             }
@@ -128,7 +128,7 @@ struct LocalChatView: View {
         guard delayMs > 0 else { return }
         announceTask?.cancel()
         announceTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled else { return }
             let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
             if let text = coalescer.flush(nowMs: flushNowMs, force: true) {

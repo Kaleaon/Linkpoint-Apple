@@ -2138,7 +2138,7 @@ extension AccessibleControlsDefaults {
                 let generation = copyState.markCopied()
                 LinkpointAccessibilityAnnouncer.announcePolite(announcementText)
                 resetTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: resetDelayNanoseconds)
+                    try? await Task.sleep(for: .nanoseconds(resetDelayNanoseconds))
                     guard !Task.isCancelled else { return }
                     _ = copyState.resetIfCurrent(generation: generation)
                 }
