@@ -892,4 +892,299 @@ enum SharedStateSimStatsPolicy {
     static let parityScreenRowHeightPt = 44.0
     static let parityScreensSingleWindow = true
     static let paritySearchAboveKeyboard = true
+
+    // MARK: - NOTICES / PROFILE screen content (cycle 577)
+    //
+    // Convergence remainder of Android PR #540: cycle 567
+    // landed the CACHE/NOTICES/PROFILE routes and the
+    // NoticesTab cases, but not the screens' content rules
+    // (MoreScreens.kt NoticesScreen/ProfileScreen). iOS
+    // parameters: single-window NavigationStack push, 44pt
+    // rows/chips (Android 48dp), safe areas, readable-width
+    // panel cap on iPad, no second window. Origin defect not
+    // copied: Android treats any stored sub-view other than
+    // "im" as System and any other than "picks" as 2nd Life,
+    // so a stale/unknown value silently switches screens;
+    // here unknown resolves to the screen default and is
+    // reported unrecognised so the caller can rewrite it.
+
+    /// Readable-width cap for the parity panels (Android
+    /// widthIn max 760dp); full width on iPhone, capped and
+    /// centred on iPad within the single window.
+    static let parityPanelMaxWidthPt = 760.0
+
+    struct TabResolution<Tab: Equatable>: Equatable {
+        let tab: Tab
+        let recognised: Bool
+    }
+
+    enum ProfileTab: String, CaseIterable, Equatable {
+        case secondLife = "2nd_life"
+        case picks
+
+        var accessibilityIdentifier: String {
+            switch self {
+            case .secondLife: return "profile_tab_2nd_life"
+            case .picks: return "profile_tab_picks"
+            }
+        }
+    }
+
+    static let profileScreenIdentifier = "profile_screen"
+    static let profileOpenEditorIdentifier =
+        "profile_open_editor_btn"
+    static let profilePicksEmptyIdentifier =
+        "profile_picks_empty"
+    static let noticesScreenIdentifier = "notices_screen"
+    static let noticesMarkAllReadIdentifier =
+        "notices_mark_all_read"
+    static let noticesEmptyStateIdentifier =
+        "notices_empty_state"
+    static let cacheScreenIdentifier = "cache_screen"
+
+    static func noticesTabIdentifier(
+        _ tab: NoticesTab
+    ) -> String {
+        switch tab {
+        case .im: return "notices_tab_im"
+        case .system: return "notices_tab_system"
+        }
+    }
+
+    /// Stored sub-view resolution: absent (nil) is the
+    /// Android default and counts as recognised; a present
+    /// but unknown value falls back to the same default
+    /// with recognised == false, never to the other tab.
+    static func resolveProfileTab(
+        stored: String?
+    ) -> TabResolution<ProfileTab> {
+        guard let stored else {
+            return TabResolution(
+                tab: .secondLife, recognised: true)
+        }
+        if let tab = ProfileTab(rawValue: stored) {
+            return TabResolution(tab: tab, recognised: true)
+        }
+        return TabResolution(
+            tab: .secondLife, recognised: false)
+    }
+
+    static func resolveNoticesTab(
+        stored: String?
+    ) -> TabResolution<NoticesTab> {
+        guard let stored else {
+            return TabResolution(tab: .im, recognised: true)
+        }
+        if let tab = NoticesTab(rawValue: stored) {
+            return TabResolution(tab: tab, recognised: true)
+        }
+        return TabResolution(tab: .im, recognised: false)
+    }
+
+    /// More-list placement of the three parity routes
+    /// (Android MoreScreen sections): PROFILE under avatar
+    /// creation, NOTICES under world/social, CACHE under
+    /// viewer/system. Unknown route keys resolve to nil.
+    enum MoreRoutePlacement: String, Equatable {
+        case avatarCreation
+        case worldSocial
+        case viewerSystem
+    }
+
+    static func moreRoutePlacement(
+        routeKey: String
+    ) -> MoreRoutePlacement? {
+        switch routeKey {
+        case "PROFILE": return .avatarCreation
+        case "NOTICES": return .worldSocial
+        case "CACHE": return .viewerSystem
+        default: return nil
+        }
+    }
+
+    /// The standalone CACHE screen reuses the storage &
+    /// cache settings items verbatim (Android
+    /// storageAndCacheSettingsItems); it is not a second
+    /// cache implementation.
+    static let cacheScreenReusesStorageSettings = true
+
+    // MARK: Notices content
+
+    /// Kind partition exactly as Android: IM tab shows
+    /// offers and web links; System tab shows simulator
+    /// alerts, script dialogs and script permissions.
+    static func noticesKinds(
+        for tab: NoticesTab
+    ) -> [NotificationKind] {
+        switch tab {
+        case .im: return [.offer, .webLink]
+        case .system:
+            return [
+                .simulatorAlert, .scriptDialog,
+                .scriptPermission,
+            ]
+        }
+    }
+
+    static func filterNotices(
+        _ records: [NotificationRecord], tab: NoticesTab
+    ) -> [NotificationRecord] {
+        let kinds = noticesKinds(for: tab)
+        return records.filter { kinds.contains($0.kind) }
+    }
+
+    /// Group notices render only under the System tab.
+    static func groupNoticesVisible(
+        tab: NoticesTab
+    ) -> Bool {
+        tab == .system
+    }
+
+    /// Empty state shows only when the filtered list is
+    /// empty and no group notices would render beneath it.
+    static func noticesShowsEmptyState(
+        tab: NoticesTab, filteredCount: Int,
+        groupNoticeCount: Int
+    ) -> Bool {
+        filteredCount <= 0
+            && (tab == .im || groupNoticeCount <= 0)
+    }
+
+    static func noticesEmptyMessageKey(
+        tab: NoticesTab
+    ) -> String {
+        switch tab {
+        case .im: return "notices_empty_im"
+        case .system: return "notices_empty_system"
+        }
+    }
+
+    /// Mark-all-read appears when any record (either tab)
+    /// is unread; tapping a row marks that record read.
+    static func noticesMarkAllReadVisible(
+        _ records: [NotificationRecord]
+    ) -> Bool {
+        records.contains { $0.status == .unread }
+    }
+
+    struct NoticeRowDisplay: Equatable {
+        let title: String
+        let subtitle: String?
+        let body: String?
+        let emphasised: Bool
+    }
+
+    static func noticeRowDisplay(
+        _ record: NotificationRecord
+    ) -> NoticeRowDisplay {
+        NoticeRowDisplay(
+            title: nonBlank(record.title) ?? "—",
+            subtitle: nonBlank(record.subtitle),
+            body: nonBlank(record.body),
+            emphasised: record.status == .unread)
+    }
+
+    struct GroupNoticeSummary: Equatable {
+        let id: String
+        let subject: String
+        let groupName: String
+        let senderName: String
+        let body: String
+
+        var displaySubject: String {
+            SharedStateSimStatsPolicy.nonBlank(subject)
+                ?? SharedStateSimStatsPolicy.nonBlank(
+                    groupName) ?? "—"
+        }
+
+        var displayMeta: String {
+            let group =
+                SharedStateSimStatsPolicy.nonBlank(
+                    groupName) ?? "—"
+            let sender =
+                SharedStateSimStatsPolicy.nonBlank(
+                    senderName) ?? "—"
+            return "\(group) · \(sender)"
+        }
+
+        var displayBody: String? {
+            SharedStateSimStatsPolicy.nonBlank(body)
+        }
+    }
+
+    // MARK: Profile content
+
+    struct ProfileFetchPlan: Equatable {
+        let requestProfile: Bool
+        let requestPicks: Bool
+    }
+
+    /// Both requests fire only with a self id; a failed
+    /// profile request degrades to the em-dash detail and
+    /// a failed picks request to the empty state, never
+    /// an error screen (Android runCatching semantics).
+    static func profileFetchPlan(
+        hasSelfId: Bool
+    ) -> ProfileFetchPlan {
+        ProfileFetchPlan(
+            requestProfile: hasSelfId,
+            requestPicks: hasSelfId)
+    }
+
+    enum ProfileContentPlan: Equatable {
+        case loadingSkeleton
+        case picksEmpty
+        case picksList
+        case secondLifeDetail
+    }
+
+    /// Loading skeleton wins over both tabs; Picks splits
+    /// empty/list; 2nd Life always shows the detail card.
+    static func profileContentPlan(
+        tab: ProfileTab, isLoading: Bool, pickCount: Int
+    ) -> ProfileContentPlan {
+        if isLoading { return .loadingSkeleton }
+        switch tab {
+        case .picks:
+            return pickCount > 0 ? .picksList : .picksEmpty
+        case .secondLife:
+            return .secondLifeDetail
+        }
+    }
+
+    struct ProfileDisplay: Equatable {
+        let bornOn: String
+        let about: String
+        let profileUrl: String?
+        /// Display text always; openable only for http(s),
+        /// so a stored javascript:/file: value can never
+        /// become a tappable link at wiring time.
+        let profileUrlIsOpenable: Bool
+    }
+
+    static func profileDisplay(
+        bornOn: String?, about: String?,
+        profileUrl: String?
+    ) -> ProfileDisplay {
+        let url = nonBlank(profileUrl)
+        let lower = url?.lowercased() ?? ""
+        return ProfileDisplay(
+            bornOn: nonBlank(bornOn) ?? "—",
+            about: nonBlank(about) ?? "—",
+            profileUrl: url,
+            profileUrlIsOpenable: lower.hasPrefix(
+                "https://") || lower.hasPrefix("http://"))
+    }
+
+    struct PickRowDisplay: Equatable {
+        let name: String
+        let subtitle: String
+    }
+
+    static func pickRowDisplay(
+        name: String, pickId: String
+    ) -> PickRowDisplay {
+        PickRowDisplay(
+            name: nonBlank(name) ?? "—", subtitle: pickId)
+    }
 }
