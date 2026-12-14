@@ -1043,6 +1043,22 @@ final class SocialChatStore {
         NotificationCenterPolicy.badgeLabel(unread: unreadNotificationCount)
     }
 
+    /// iOS notification category identifier for inline direct-reply actions (Mirror Cycle 532).
+    func directReplyCategoryIdentifier(for target: ChatDirectReplyTarget) -> String {
+        target.isGroup ? ChatDirectReplyPolicy.categoryGroupChat : ChatDirectReplyPolicy.categoryPrivateIm
+    }
+
+    /// Resolves reconnect action when a user taps a disconnected inline-reply failure notification.
+    func directReplyReconnectDecision(
+        state: ChatDirectReplyConnectionState,
+        reconnect: Bool
+    ) -> ChatDirectReplyReconnectDecision {
+        chatDirectReplyReconnectDecision(
+            state: state,
+            reconnect: reconnect
+        )
+    }
+
     var hasCautionNotification: Bool {
         pendingScriptPermissions.contains(where: { $0.requiresCaution })
             || notifications.contains(where: { $0.isActive && $0.requiresCaution })

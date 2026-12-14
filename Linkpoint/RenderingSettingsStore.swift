@@ -38,6 +38,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by the Filament Metal renderer.
     @ObservationIgnored let sceneStore = SceneStore()
+    /// Session and persisted object/avatar derender blacklist store (Mirror Cycle 529).
+    @ObservationIgnored let assetBlacklistStore = AssetBlacklistStore()
+
+    func assetBlacklistPersistenceKey(for accountKey: String) -> String {
+        AssetBlacklistPolicy.persistenceKey(accountKey: accountKey)
+    }
+
+    @discardableResult
+    func clearTemporaryDerenderedAssets() -> Bool {
+        assetBlacklistStore.clearTemporary()
+    }
     /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
     /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
@@ -408,6 +419,48 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             reconciledLod.save(gridKey: account.gridKey, name: account.name)
         }
         armAdaptiveQuality()
+    }
+
+    var ssaoQuality: SsaoQuality {
+        graphicsRenderPreferences.ssaoQuality
+    }
+
+    var antiAliasingMode: AntiAliasingMode {
+        graphicsRenderPreferences.antiAliasingMode
+    }
+
+    var ssrEnabled: Bool {
+        graphicsRenderPreferences.resolvedSsrEnabled
+    }
+
+    var activeWorldRenderQualityConfig: WorldRenderQualityConfig {
+        WorldRenderQualityConfig.resolve(
+            backend: renderBackend,
+            drawDistanceMeters: graphicsRenderPreferences.drawDistanceMeters,
+            shadowDetail: shadowDetail,
+            glowOn: glowOn,
+            ssaoQuality: ssaoQuality,
+            antiAliasingMode: antiAliasingMode,
+            ssrEnabled: ssrEnabled
+        )
+    }
+
+    func setSsaoQuality(_ quality: SsaoQuality) {
+        var next = graphicsRenderPreferences
+        next.ssaoQualityKey = quality.key
+        updateGraphicsRenderPreferences(next)
+    }
+
+    func setAntiAliasingMode(_ mode: AntiAliasingMode) {
+        var next = graphicsRenderPreferences
+        next.antiAliasingModeKey = mode.key
+        updateGraphicsRenderPreferences(next)
+    }
+
+    func setSsrEnabled(_ enabled: Bool) {
+        var next = graphicsRenderPreferences
+        next.ssrEnabled = enabled
+        updateGraphicsRenderPreferences(next)
     }
 
     func setRenderBackend(_ backend: RenderBackend) {
