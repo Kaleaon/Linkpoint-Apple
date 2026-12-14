@@ -1071,8 +1071,9 @@ extension LocalizedStrings.Shell {
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
+        public static let verifyAndLogIn = L10nKey(rawValue: "shell.login.verify_and_log_in")
         public static let viewerVersion = L10nKey(rawValue: "shell.login.viewer_version")
-        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, viewerVersion]
+        public static let allKeys: [L10nKey] = [authenticatorCode, createAccount, customProfile, customRegionOrSlurl, customStartLabel, destinationValue, enterAValidRegionName, forgotPassword, grid, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savedAccounts, sendBugReportSaved, startAt, verifyAndLogIn, viewerVersion]
     }
 
     public enum Macro {

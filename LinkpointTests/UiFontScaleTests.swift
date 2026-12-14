@@ -215,4 +215,246 @@ final class UiFontScaleTests: XCTestCase {
             "Found raw .font( or fixed .system(size: regressions: \(violations.joined(separator: ", "))"
         )
     }
+
+    /// Both `UiFontScale.font` overloads must accept an explicit
+    /// `DynamicTypeSize` across every system category as well as `nil`.
+    func testFontBuildersAcceptDynamicTypeSize() {
+        for category in DynamicTypeSize.allCases {
+            let semantic = UiFontScale.font(
+                style: .body,
+                scale: 1.0,
+                dynamicTypeSize: category
+            )
+            let numeric = UiFontScale.font(
+                basePt: 17.0,
+                scale: 1.0,
+                dynamicTypeSize: category
+            )
+            XCTAssertNotNil(semantic)
+            XCTAssertNotNil(numeric)
+        }
+        XCTAssertNotNil(UiFontScale.font(style: .body, scale: 1.0, dynamicTypeSize: nil))
+        XCTAssertNotNil(UiFontScale.font(basePt: 17.0, scale: 1.0, dynamicTypeSize: nil))
+    }
+
+    #if canImport(UIKit)
+        /// Trait-based `UIFontMetrics` scaling must increase monotonically
+        /// across `DynamicTypeSize` categories and scale body text to at
+        /// least 200% at accessibility sizes (WCAG 2.2 SC 1.4.4).
+        func testDynamicTypeMonotonicScalingAndWCAG200Percent() {
+            let categories = DynamicTypeSize.allCases
+            XCTAssertGreaterThanOrEqual(categories.count, 12)
+
+            // Semantic `.body` style (17pt baseline at `.large`):
+            var previousBodySize: CGFloat = 0
+            for category in categories {
+                let pointSize = UiFontScale.scaledUIFont(
+                    style: .body,
+                    scale: 1.0,
+                    dynamicTypeSize: category
+                ).pointSize
+                XCTAssertGreaterThan(
+                    pointSize,
+                    previousBodySize,
+                    "Body font must increase monotonically at \(category)"
+                )
+                previousBodySize = pointSize
+            }
+
+            let bodyLarge = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: 1.0,
+                dynamicTypeSize: .large
+            ).pointSize
+            let bodyAX3 = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: 1.0,
+                dynamicTypeSize: .accessibility3
+            ).pointSize
+            let bodyAX5 = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: 1.0,
+                dynamicTypeSize: .accessibility5
+            ).pointSize
+            XCTAssertEqual(bodyLarge, LinkpointTextStyle.body.basePointSize, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(
+                bodyAX3,
+                LinkpointTextStyle.body.basePointSize * 2.0,
+                "Body text must reach >= 200% at .accessibility3 for WCAG 2.2 SC 1.4.4"
+            )
+            XCTAssertGreaterThanOrEqual(
+                bodyAX5,
+                LinkpointTextStyle.body.basePointSize * 2.0,
+                "Body text must reach >= 200% at .accessibility5 for WCAG 2.2 SC 1.4.4"
+            )
+
+            // Every semantic style must be monotonically non-decreasing across categories:
+            for style in LinkpointTextStyle.allCases {
+                var previousSize: CGFloat = 0
+                for category in categories {
+                    let pointSize = UiFontScale.scaledUIFont(
+                        style: style,
+                        scale: 1.0,
+                        dynamicTypeSize: category
+                    ).pointSize
+                    XCTAssertGreaterThanOrEqual(
+                        pointSize,
+                        previousSize,
+                        "\(style.rawValue) must not shrink at \(category)"
+                    )
+                    previousSize = pointSize
+                }
+                let largeSize = UiFontScale.scaledUIFont(
+                    style: style,
+                    scale: 1.0,
+                    dynamicTypeSize: .large
+                ).pointSize
+                let ax5Size = UiFontScale.scaledUIFont(
+                    style: style,
+                    scale: 1.0,
+                    dynamicTypeSize: .accessibility5
+                ).pointSize
+                XCTAssertEqual(largeSize, style.basePointSize, accuracy: 0.01)
+                XCTAssertGreaterThan(ax5Size, largeSize)
+            }
+
+            // Explicit numeric `basePt` via `UIFontMetrics.default`:
+            var previousNumericSize: CGFloat = 0
+            for category in categories {
+                let pointSize = UiFontScale.scaledUIFont(
+                    basePt: 17.0,
+                    scale: 1.0,
+                    dynamicTypeSize: category
+                ).pointSize
+                XCTAssertGreaterThanOrEqual(
+                    pointSize,
+                    previousNumericSize,
+                    "Numeric basePt font must not shrink at \(category)"
+                )
+                previousNumericSize = pointSize
+            }
+            let numericLarge = UiFontScale.scaledUIFont(
+                basePt: 17.0,
+                scale: 1.0,
+                dynamicTypeSize: .large
+            ).pointSize
+            let numericAX3 = UiFontScale.scaledUIFont(
+                basePt: 17.0,
+                scale: 1.0,
+                dynamicTypeSize: .accessibility3
+            ).pointSize
+            let numericAX5 = UiFontScale.scaledUIFont(
+                basePt: 17.0,
+                scale: 1.0,
+                dynamicTypeSize: .accessibility5
+            ).pointSize
+            XCTAssertEqual(numericLarge, 17.0, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(numericAX3, 34.0)
+            XCTAssertGreaterThanOrEqual(numericAX5, 34.0)
+        }
+
+        /// In-app `linkpointTextScale` multiplies the base size before
+        /// `UIFontMetrics` applies `dynamicTypeSize`, and repeated switches
+        /// never compound.
+        func testDynamicTypeCombinesWithShellScaleWithoutCompounding() {
+            let sequence: [(AccessibilityTextScale, DynamicTypeSize)] = [
+                (.system, .large),
+                (.large, .accessibility3),
+                (.extraLarge, .accessibility5),
+                (.system, .large),
+                (.extraLarge, .large),
+                (.system, .accessibility3),
+                (.system, .large),
+            ]
+            var lastBodySize: CGFloat = 0
+            for (shellScale, category) in sequence {
+                let expected = UiFontScale.scaledUIFont(
+                    style: .body,
+                    scale: shellScale.multiplier,
+                    dynamicTypeSize: category
+                ).pointSize
+                lastBodySize = UiFontScale.scaledUIFont(
+                    style: .body,
+                    scale: shellScale.multiplier,
+                    dynamicTypeSize: category
+                ).pointSize
+                XCTAssertEqual(lastBodySize, expected, accuracy: 0.0001)
+            }
+            XCTAssertEqual(lastBodySize, LinkpointTextStyle.body.basePointSize, accuracy: 0.01)
+
+            let bodyLarge125 = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: AccessibilityTextScale.large.multiplier,
+                dynamicTypeSize: .large
+            ).pointSize
+            let bodyLarge150 = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: AccessibilityTextScale.extraLarge.multiplier,
+                dynamicTypeSize: .large
+            ).pointSize
+            XCTAssertEqual(bodyLarge125, 21.25, accuracy: 0.01)
+            XCTAssertEqual(bodyLarge150, 25.5, accuracy: 0.01)
+
+            let bodyAX3System = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: AccessibilityTextScale.system.multiplier,
+                dynamicTypeSize: .accessibility3
+            ).pointSize
+            let bodyAX3Large = UiFontScale.scaledUIFont(
+                style: .body,
+                scale: AccessibilityTextScale.large.multiplier,
+                dynamicTypeSize: .accessibility3
+            ).pointSize
+            XCTAssertGreaterThan(bodyAX3Large, bodyAX3System)
+        }
+    #endif
+
+    /// Static regression guard: both `LinkpointTextStyleModifier` and
+    /// `LinkpointFontModifier` in `Linkpoint/UiFontScale.swift` must
+    /// observe `@Environment(\.dynamicTypeSize)` and pass it into
+    /// `UiFontScale.font(...)` so live iOS Dynamic Type changes re-render
+    /// every view using `.linkpointFont` / `.linkpointMonospacedFont`.
+    func testModifiersObserveDynamicTypeSize() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let repoRoot = testFileURL
+            .deletingLastPathComponent() // LinkpointTests
+            .deletingLastPathComponent() // repo root
+        let uiFontScaleURL = repoRoot
+            .appendingPathComponent("Linkpoint", isDirectory: true)
+            .appendingPathComponent("UiFontScale.swift")
+
+        guard FileManager.default.fileExists(atPath: uiFontScaleURL.path) else {
+            throw XCTSkip("UiFontScale.swift not accessible at \(uiFontScaleURL.path)")
+        }
+
+        let source = try String(contentsOf: uiFontScaleURL, encoding: .utf8)
+        let textStyleRange = try XCTUnwrap(
+            source.range(of: "private struct LinkpointTextStyleModifier: ViewModifier"),
+            "Expected LinkpointTextStyleModifier in UiFontScale.swift"
+        )
+        let fontModifierRange = try XCTUnwrap(
+            source.range(of: "private struct LinkpointFontModifier: ViewModifier"),
+            "Expected LinkpointFontModifier in UiFontScale.swift"
+        )
+
+        let textStyleBody = String(source[textStyleRange.lowerBound ..< fontModifierRange.lowerBound])
+        let fontModifierBody = String(source[fontModifierRange.lowerBound...])
+
+        XCTAssertTrue(
+            textStyleBody.contains("@Environment(\\.dynamicTypeSize)"),
+            "LinkpointTextStyleModifier must observe @Environment(\\.dynamicTypeSize)"
+        )
+        XCTAssertTrue(
+            textStyleBody.contains("dynamicTypeSize:"),
+            "LinkpointTextStyleModifier must pass dynamicTypeSize to UiFontScale.font(...)"
+        )
+        XCTAssertTrue(
+            fontModifierBody.contains("@Environment(\\.dynamicTypeSize)"),
+            "LinkpointFontModifier must observe @Environment(\\.dynamicTypeSize)"
+        )
+        XCTAssertTrue(
+            fontModifierBody.contains("dynamicTypeSize:"),
+            "LinkpointFontModifier must pass dynamicTypeSize to UiFontScale.font(...)"
+        )
+    }
 }
