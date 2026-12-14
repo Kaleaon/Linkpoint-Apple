@@ -37,6 +37,12 @@
       "kind": "zero-caller",
       "reason": "AVAudioSourceNode render wiring plus bundled/base Ogg Vorbis decoder and PCM cache (cycle 559)"
     },
+    "Linkpoint/BoundedSessionCachesPolicy.swift": {
+      "owner_wave": "wave-3-world-state",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "iOS session maps + animation fetcher + texture coordinator consume bounded LRU caps, region reset and hint-prune plans (cycle 585)"
+    },
     "Linkpoint/BuildManifestIntegrityPolicy.swift": {
       "owner_wave": "wave-3-security-release",
       "disposition": "deferred-ui-wiring",
