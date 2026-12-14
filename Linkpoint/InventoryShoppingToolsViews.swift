@@ -491,4 +491,3 @@ struct InventoryUnpackStatusBanner: View {
         }
     }
 }
-
