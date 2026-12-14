@@ -16,6 +16,7 @@ import SwiftUI
 #endif
 
 #if os(iOS)
+
     // MARK: - UIViewRepresentable host for WorldSurfaceView + FilamentMetalRenderEngine
 
     /// Bridges UIKit's `CAMetalLayer`-backed `WorldSurfaceView` to SwiftUI and
@@ -291,11 +292,11 @@ struct WorldViewportView: View {
     }
 
     var body: some View {
-        ZStack {
-            if let reason = fallbackPlaceholderReason {
-                safeFallbackView(reason: reason)
-            } else {
-                #if os(iOS)
+        #if os(iOS)
+            ZStack {
+                if let reason = fallbackPlaceholderReason {
+                    safeFallbackView(reason: reason)
+                } else {
                     WorldMetalSurfaceRepresentable(
                         requestedBackend: renderingSettingsStore.renderBackend,
                         qualityConfig: activeQualityConfig,
@@ -312,27 +313,31 @@ struct WorldViewportView: View {
                     .id(renderingSettingsStore.renderBackend)
                     .ignoresSafeArea(.container, edges: [])
                     .accessibilityIdentifier("world_metal_viewport")
-                #else
-                    safeFallbackView(reason: "Filament Metal 3D viewport is currently available on iOS.")
-                        .accessibilityIdentifier("world_metal_viewport")
-                #endif
-            }
+                }
 
-            // Safe-area-aware HUD overlays.
-            hudOverlays
-        }
-        .onChange(of: renderingSettingsStore.renderBackend) { _, _ in
-            // Allow retry when the user switches backend tier in Graphics Settings.
-            fallbackPlaceholderReason = nil
-        }
-        .onChange(of: clientAoAdapter.runtime) { _, runtime in
-            cockpit.aoEnabled = runtime.enabled
-            cockpit.aoSlotShortLabel = runtime.detectedSlot.shortLabel
-        }
-        .onAppear {
-            cockpit.aoEnabled = clientAoAdapter.runtime.enabled
-            cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
-        }
+                // Safe-area-aware HUD overlays.
+                hudOverlays
+            }
+            .onChange(of: renderingSettingsStore.renderBackend) { _, _ in
+                // Allow retry when the user switches backend tier in Graphics Settings.
+                fallbackPlaceholderReason = nil
+            }
+            .onChange(of: clientAoAdapter.runtime) { _, runtime in
+                cockpit.aoEnabled = runtime.enabled
+                cockpit.aoSlotShortLabel = runtime.detectedSlot.shortLabel
+            }
+            .onAppear {
+                cockpit.aoEnabled = clientAoAdapter.runtime.enabled
+                cockpit.aoSlotShortLabel = clientAoAdapter.runtime.detectedSlot.shortLabel
+            }
+        #else
+            WorldViewportHostView(
+                onOpenGraphicsSettings: onOpenGraphicsSettings,
+                onOpenVoiceControls: onOpenVoiceControls
+            )
+            .id(renderingSettingsStore.renderBackend)
+            .accessibilityIdentifier("world_metal_viewport")
+        #endif
     }
 
     @ViewBuilder

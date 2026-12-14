@@ -197,6 +197,18 @@ if [ -f "$WEARABLES_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged visionOS Kotlin/Native targets patch (xrosArm64, xrosSimulatorArm64)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+VISIONOS_PATCH="$REPO_ROOT/docs/linkpoint-base-visionos-targets.patch"
+BUILD_GRADLE_KTS="$BASE/build.gradle.kts"
+if [ -f "$VISIONOS_PATCH" ] && [ -f "$BUILD_GRADLE_KTS" ]; then
+  if ! grep -q "xrosSimulatorArm64" "$BUILD_GRADLE_KTS"; then
+    echo "Applying staged visionOS targets patch to $BASE"
+    git -C "$BASE" apply --check "$VISIONOS_PATCH"
+    git -C "$BASE" apply "$VISIONOS_PATCH"
+  fi
+fi
+
 # Kotlin/Native framework tasks. Release is used so neither Appetize nor device
 # builds link a -Onone debug core.
 cd "$BASE"

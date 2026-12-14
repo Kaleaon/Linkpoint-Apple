@@ -818,7 +818,7 @@ extension AccessibleControlsDefaults {
     }
 }
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 
     // MARK: - Live-region announcements (D90.2)
 
@@ -828,16 +828,18 @@ extension AccessibleControlsDefaults {
     /// critical errors and conflicts interrupt immediately. Blank or
     /// whitespace-only strings never post a notification.
     enum LinkpointAccessibilityAnnouncer {
-        static func attributedAnnouncement(
-            for payload: AccessibilityAnnouncementPayload
-        ) -> NSAttributedString {
-            NSAttributedString(
-                string: payload.text,
-                attributes: [
-                    .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech,
-                ]
-            )
-        }
+        #if canImport(UIKit)
+            static func attributedAnnouncement(
+                for payload: AccessibilityAnnouncementPayload
+            ) -> NSAttributedString {
+                NSAttributedString(
+                    string: payload.text,
+                    attributes: [
+                        .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech,
+                    ]
+                )
+            }
+        #endif
 
         static func announce(
             _ text: String, priority: LinkpointAnnouncementPriority
@@ -845,8 +847,19 @@ extension AccessibleControlsDefaults {
             guard let payload = AccessibleControlsDefaults.announcementPayload(
                 text, priority: priority
             ) else { return }
-            let attributed = attributedAnnouncement(for: payload)
-            UIAccessibility.post(notification: .announcement, argument: attributed)
+            #if canImport(UIKit)
+                let attributed = attributedAnnouncement(for: payload)
+                UIAccessibility.post(notification: .announcement, argument: attributed)
+            #else
+                switch payload.priority {
+                case .polite:
+                    AccessibilityNotification.Announcement(payload.text).post()
+                case .assertive:
+                    var attributed = AttributedString(payload.text)
+                    attributed.accessibilitySpeechAnnouncementPriority = .high
+                    AccessibilityNotification.Announcement(attributed).post()
+                }
+            #endif
         }
 
         static func announcePolite(_ text: String) {
@@ -1857,7 +1870,7 @@ extension AccessibleControlsDefaults {
 
 #endif
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
 
     /// Accessible >= 44pt filter / preset chip conveying selection via
     /// non-color cues (checkmark icon, bold text, heavier border) plus
@@ -1928,7 +1941,7 @@ extension AccessibleControlsDefaults {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(isSelected ? tint : Color(.separator), lineWidth: isSelected ? 2 : 1)
+                        .stroke(isSelected ? tint : separatorBorderColor, lineWidth: isSelected ? 2 : 1)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
@@ -1936,6 +1949,14 @@ extension AccessibleControlsDefaults {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(spokenLabel)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        }
+
+        private var separatorBorderColor: Color {
+            #if canImport(UIKit)
+                Color(.separator)
+            #else
+                theme.scheme.outlineVariant.color
+            #endif
         }
     }
 
@@ -1963,7 +1984,7 @@ extension AccessibleControlsDefaults {
 
         var body: some View {
             Button {
-                UIPasteboard.general.string = valueToCopy
+                PlatformBridge.copyToClipboard(valueToCopy)
                 copied = true
                 LinkpointAccessibilityAnnouncer.announcePolite(
                     AccessibleControlsDefaults.copyButtonAnnouncement(subject: subject)
@@ -2083,15 +2104,19 @@ extension AccessibleControlsDefaults {
         let onDismiss: () -> Void
 
         func body(content: Content) -> some View {
-            content.toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        onDismiss()
+            #if canImport(UIKit)
+                content.toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") {
+                            onDismiss()
+                        }
+                        .accessibilityIdentifier("keyboard_done_button")
                     }
-                    .accessibilityIdentifier("keyboard_done_button")
                 }
-            }
+            #else
+                content
+            #endif
         }
     }
 
@@ -2133,7 +2158,7 @@ extension AccessibleControlsDefaults {
 
         var body: some View {
             Button {
-                UIPasteboard.general.string = valueToCopy
+                PlatformBridge.copyToClipboard(valueToCopy)
                 resetTask?.cancel()
                 let generation = copyState.markCopied()
                 LinkpointAccessibilityAnnouncer.announcePolite(announcementText)
@@ -2204,80 +2229,4 @@ extension AccessibleControlsDefaults {
         }
     }
 
-#endif
-
-#if canImport(SwiftUI) && !canImport(UIKit)
-    import SwiftUI
-
-    // MARK: - Live-region announcements (non-UIKit fallback)
-
-//
-    // The UIKit section above defines linkpointPoliteStatus /
-    // linkpointAssertiveAlert via UIAccessibility. SwiftPM-included
-    // files (e.g. SharedChatComponents) call those helpers, so the
-    // macOS SwiftPM build (no UIKit) needs the same surface. This
-    // fallback posts through SwiftUI's cross-platform
-    // AccessibilityNotification.Announcement (macOS 14+ / iOS 17+),
-    // reusing the same pure payload/dedupe resolution as UIKit.
-    // Assertive announcements carry .high speech priority; polite
-    // announcements post at default priority.
-
-    private struct LinkpointLiveRegionModifier: ViewModifier {
-        let announcement: String?
-        let priority: LinkpointAnnouncementPriority
-        @State private var lastAnnounced: String?
-
-        private func emitIfNeeded(_ raw: String?) {
-            let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
-                raw,
-                priority: priority,
-                lastAnnounced: lastAnnounced
-            )
-            lastAnnounced = resolution.nextLastAnnounced
-            guard let payload = resolution.payload else { return }
-            switch payload.priority {
-            case .polite:
-                AccessibilityNotification.Announcement(payload.text).post()
-            case .assertive:
-                var attributed = AttributedString(payload.text)
-                attributed.accessibilitySpeechAnnouncementPriority = .high
-                AccessibilityNotification.Announcement(attributed).post()
-            }
-        }
-
-        func body(content: Content) -> some View {
-            content
-                .onAppear {
-                    emitIfNeeded(announcement)
-                }
-                .onChange(of: announcement ?? "") { _, newValue in
-                    emitIfNeeded(newValue)
-                }
-        }
-    }
-
-    extension View {
-        func linkpointPoliteStatus(_ announcement: String? = nil) -> some View {
-            modifier(LinkpointLiveRegionModifier(
-                announcement: announcement, priority: .polite
-            ))
-        }
-
-        func linkpointAssertiveAlert(_ announcement: String? = nil) -> some View {
-            modifier(LinkpointLiveRegionModifier(
-                announcement: announcement, priority: .assertive
-            ))
-        }
-
-        /// Semantic section or panel heading (WCAG 2.2 SC 1.3.1, 2.4.6, 4.1.2).
-        /// Non-UIKit twin of the UIKit-section helper above: SwiftPM-included
-        /// files (FocusRingPolicy) call it on macOS, where the UIKit section
-        /// is compiled out. Always pairs `.accessibilityAddTraits(.isHeader)`
-        /// with `.accessibilityHeading(level)`.
-        func linkpointHeading(_ level: AccessibilityHeadingLevel = .h2) -> some View {
-            self
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHeading(level)
-        }
-    }
 #endif
