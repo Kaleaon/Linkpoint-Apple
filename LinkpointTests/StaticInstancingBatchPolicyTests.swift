@@ -59,40 +59,48 @@ final class StaticInstancingBatchPolicyTests: XCTestCase {
         // sqrt(1 + 0.25 + 0.25) = sqrt(1.5)
         let r = Policy.boundRadius(
             scale: Vec(x: 2, y: 1, z: 1),
-            localHalfExtents: Vec(x: 0.5, y: 0.5, z: 0.5))
+            localHalfExtents: Vec(x: 0.5, y: 0.5, z: 0.5)
+        )
         XCTAssertEqual(r ?? -1, Float(1.5).squareRoot(), accuracy: 0.0001)
         // Negative scale mirrors; radius uses absolutes.
         XCTAssertEqual(
             Policy.boundRadius(
                 scale: Vec(x: -2, y: 1, z: 1),
-                localHalfExtents: Vec(x: 0.5, y: 0.5, z: 0.5)),
-            r)
+                localHalfExtents: Vec(x: 0.5, y: 0.5, z: 0.5)
+            ),
+            r
+        )
         // Degenerate prim floors at 0.05, never zero.
         XCTAssertEqual(
             Policy.boundRadius(scale: .zero, localHalfExtents: .zero),
-            Policy.minimumBound)
+            Policy.minimumBound
+        )
     }
 
     func testBoundRadiusRejectsNonFinite() {
         XCTAssertNil(Policy.boundRadius(
             scale: Vec(x: .nan, y: 1, z: 1),
-            localHalfExtents: Vec(x: 0.5, y: 0.5, z: 0.5)))
+            localHalfExtents: Vec(x: 0.5, y: 0.5, z: 0.5)
+        ))
         XCTAssertNil(Policy.boundRadius(
             scale: Vec(x: 1, y: 1, z: 1),
-            localHalfExtents: Vec(x: 0.5, y: .infinity, z: 0.5)))
+            localHalfExtents: Vec(x: 0.5, y: .infinity, z: 0.5)
+        ))
     }
 
     func testUnionBoundsOfMemberSpheres() {
         let box = Policy.unionBounds(
             positions: [Vec(x: 0, y: 0, z: 0), Vec(x: 4, y: 0, z: 0)],
-            radii: [1, 1])
+            radii: [1, 1]
+        )
         XCTAssertEqual(box?.center, Vec(x: 2, y: 0, z: 0))
         XCTAssertEqual(box?.halfExtents.x, 3)
         XCTAssertEqual(box?.halfExtents.y, 1)
         XCTAssertEqual(box?.halfExtents.z, 1)
         // Degenerate member floors every axis at 0.05.
         let point = Policy.unionBounds(
-            positions: [Vec(x: 1, y: 2, z: 3)], radii: [0])
+            positions: [Vec(x: 1, y: 2, z: 3)], radii: [0]
+        )
         XCTAssertEqual(point?.center, Vec(x: 1, y: 2, z: 3))
         XCTAssertEqual(point?.halfExtents.x, Policy.minimumBound)
         XCTAssertEqual(point?.halfExtents.y, Policy.minimumBound)
@@ -102,13 +110,17 @@ final class StaticInstancingBatchPolicyTests: XCTestCase {
     func testUnionBoundsRejectsBadInput() {
         XCTAssertNil(Policy.unionBounds(positions: [], radii: []))
         XCTAssertNil(Policy.unionBounds(
-            positions: [Vec(x: 0, y: 0, z: 0)], radii: [1, 1]))
+            positions: [Vec(x: 0, y: 0, z: 0)], radii: [1, 1]
+        ))
         XCTAssertNil(Policy.unionBounds(
-            positions: [Vec(x: .nan, y: 0, z: 0)], radii: [1]))
+            positions: [Vec(x: .nan, y: 0, z: 0)], radii: [1]
+        ))
         XCTAssertNil(Policy.unionBounds(
-            positions: [Vec(x: 0, y: 0, z: 0)], radii: [.nan]))
+            positions: [Vec(x: 0, y: 0, z: 0)], radii: [.nan]
+        ))
         XCTAssertNil(Policy.unionBounds(
-            positions: [Vec(x: 0, y: 0, z: 0)], radii: [-1]))
+            positions: [Vec(x: 0, y: 0, z: 0)], radii: [-1]
+        ))
     }
 
     func testBoundsRefreshDecisions() {
@@ -116,22 +128,26 @@ final class StaticInstancingBatchPolicyTests: XCTestCase {
             Policy.boundsRefresh(transformsChanged: false,
                                  boundsDirty: false,
                                  renderableReady: true),
-            .none)
+            .none
+        )
         XCTAssertEqual(
             Policy.boundsRefresh(transformsChanged: true,
                                  boundsDirty: false,
                                  renderableReady: true),
-            .refreshNow)
+            .refreshNow
+        )
         XCTAssertEqual(
             Policy.boundsRefresh(transformsChanged: false,
                                  boundsDirty: true,
                                  renderableReady: true),
-            .refreshNow)
+            .refreshNow
+        )
         XCTAssertEqual(
             Policy.boundsRefresh(transformsChanged: true,
                                  boundsDirty: false,
                                  renderableReady: false),
-            .deferredUntilRenderableReady)
+            .deferredUntilRenderableReady
+        )
     }
 
     func testMemberUpdateEvictsOnKinematicsOnset() {
@@ -139,36 +155,44 @@ final class StaticInstancingBatchPolicyTests: XCTestCase {
             Policy.memberUpdate(hasNonZeroKinematics: true,
                                 transformChanged: false,
                                 renderableReady: true),
-            .evictToSingleton)
+            .evictToSingleton
+        )
         XCTAssertEqual(
             Policy.memberUpdate(hasNonZeroKinematics: true,
                                 transformChanged: true,
                                 renderableReady: false),
-            .evictToSingleton)
+            .evictToSingleton
+        )
         XCTAssertEqual(
             Policy.memberUpdate(hasNonZeroKinematics: false,
                                 transformChanged: true,
                                 renderableReady: true),
-            .refreshBounds)
+            .refreshBounds
+        )
         XCTAssertEqual(
             Policy.memberUpdate(hasNonZeroKinematics: false,
                                 transformChanged: true,
                                 renderableReady: false),
-            .deferredUntilRenderableReady)
+            .deferredUntilRenderableReady
+        )
         XCTAssertEqual(
             Policy.memberUpdate(hasNonZeroKinematics: false,
                                 transformChanged: false,
                                 renderableReady: true),
-            .unchanged)
+            .unchanged
+        )
     }
 
     func testShadowMotionDirty() {
         XCTAssertTrue(Policy.shadowMotionDirty(
-            transformsChanged: true, memberMoved: false))
+            transformsChanged: true, memberMoved: false
+        ))
         XCTAssertTrue(Policy.shadowMotionDirty(
-            transformsChanged: false, memberMoved: true))
+            transformsChanged: false, memberMoved: true
+        ))
         XCTAssertFalse(Policy.shadowMotionDirty(
-            transformsChanged: false, memberMoved: false))
+            transformsChanged: false, memberMoved: false
+        ))
     }
 
     func testIosParameters() {
@@ -186,19 +210,23 @@ final class StaticInstancingBatchPolicyTests: XCTestCase {
         XCTAssertEqual(
             Policy.lifecycleRefresh(boundsDirty: false,
                                     isForeground: true),
-            .none)
+            .none
+        )
         XCTAssertEqual(
             Policy.lifecycleRefresh(boundsDirty: false,
                                     isForeground: false),
-            .none)
+            .none
+        )
         XCTAssertEqual(
             Policy.lifecycleRefresh(boundsDirty: true,
                                     isForeground: false),
-            .persistDirtyWhileBackgrounded)
+            .persistDirtyWhileBackgrounded
+        )
         XCTAssertEqual(
             Policy.lifecycleRefresh(boundsDirty: true,
                                     isForeground: true),
-            .refreshBeforeFirstForegroundFrame)
+            .refreshBeforeFirstForegroundFrame
+        )
     }
 
     func testThermalStopsNewBatchesOnly() {
