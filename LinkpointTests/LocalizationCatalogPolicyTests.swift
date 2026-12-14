@@ -341,19 +341,24 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             contentsOf: linkpointSourceDirectory().appendingPathComponent("LoginView.swift"),
             encoding: .utf8
         )
+        let localAutoStartPolicySource = try String(
+            contentsOf: linkpointSourceDirectory().appendingPathComponent("LocalSimulatorAutoStartPolicy.swift"),
+            encoding: .utf8
+        )
         let localizedStringsSource = try String(
             contentsOf: linkpointSourceDirectory().appendingPathComponent("LocalizedStrings.swift"),
             encoding: .utf8
         )
         let typedKeyMap = Self.extractTypedKeyMap(from: localizedStringsSource)
-        let consumedKeys = Self.extractLocalizationKeys(from: loginSource, typedKeyMap: typedKeyMap)
+        let combinedLoginSource = loginSource + "\n" + localAutoStartPolicySource
+        let consumedKeys = Self.extractLocalizationKeys(from: combinedLoginSource, typedKeyMap: typedKeyMap)
         for key in coreLoginKeys {
             XCTAssertNotNil(
                 catalog[key],
                 "Localizable.xcstrings must contain core login key \(key)"
             )
             XCTAssertTrue(
-                consumedKeys.contains(key) || loginSource.contains("\"\(key)\""),
+                consumedKeys.contains(key) || combinedLoginSource.contains("\"\(key)\""),
                 "LoginView.swift must consume catalog key \(key)"
             )
         }

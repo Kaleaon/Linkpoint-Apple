@@ -118,7 +118,7 @@ struct GridSearchView: View {
     @ViewBuilder
     private var resultsContent: some View {
         if teleportStore.gridSearchLoading {
-            ProgressView(
+            AccessibleLoadingStateView(
                 AppLocalization.string(
                     .searchSearchingProgress,
                     locale: locale,

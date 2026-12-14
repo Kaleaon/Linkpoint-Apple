@@ -6280,6 +6280,28 @@
         }
       }
     },
+    "login.delete_custom_grid_hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes this saved custom grid from the grid picker."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprime cette grille personnalisée enregistrée du sélecteur de grilles."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存されたこのカスタムグリッドをグリッド選択から削除します。"
+          }
+        }
+      }
+    },
     "login.forgot_password": {
       "localizations": {
         "en": {

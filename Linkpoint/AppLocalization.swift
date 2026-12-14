@@ -180,6 +180,10 @@ enum AppLocalization {
         case shellBalanceWithAmount = "shell.balance.with_amount"
         case shellBalanceUnknown = "shell.balance.unknown"
 
+        // MARK: - Login
+
+        case loginDeleteCustomGridHint = "login.delete_custom_grid_hint"
+
         // MARK: - Payments & Balance sheet
 
         case paymentBalanceTitle = "payment.balance.title"
