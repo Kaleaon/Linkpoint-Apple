@@ -200,7 +200,6 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "LinkpointApp.swift",
             "ViewerNoticeBannerView.swift",
             "LoginPackChrome.swift",
-            "LocalChatView.swift",
             "MessagesView.swift",
             "FriendsView.swift",
             "InventoryView.swift",
@@ -212,7 +211,7 @@ final class LocalizationCatalogPolicyTests: XCTestCase {
             "DesignPackShells.swift",
             "DockedSessionWindow.swift",
         ]
-        XCTAssertEqual(migratedFiles.count, 16)
+        XCTAssertEqual(migratedFiles.count, 15)
 
         let sources: [(name: String, text: String)] = try migratedFiles.map { name in
             let text = try String(

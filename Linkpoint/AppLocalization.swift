@@ -295,6 +295,9 @@ enum AppLocalization {
         case inventoryNotecardEmpty = "inventory.notecard.empty"
         case inventoryGiveButtonDefault = "inventory.give.button_default"
         case inventoryGiveButtonToName = "inventory.give.button_to_name"
+        case inventoryGiveNoCopyTitle = "inventory.give.no_copy_title"
+        case inventoryGiveNoCopyMessage = "inventory.give.no_copy_message"
+        case inventoryGiveThisResident = "inventory.give.this_resident"
 
         // MARK: - Outfits
 
@@ -440,6 +443,7 @@ enum AppLocalization {
         case chromeTopbarBalanceA11y = "chrome.topbar.balance_a11y"
         case chromeTopbarAppearanceA11y = "chrome.topbar.appearance_a11y"
         case chromeTopbarAccountMenuA11y = "chrome.topbar.account_menu_a11y"
+        case chromeTopbarMoreActionsA11y = "chrome.topbar.more_actions_a11y"
         case shellCommonAdd = "shell.common.add"
         case shellCommonDelete = "shell.common.delete"
         case shellCommonEdit = "shell.common.edit"

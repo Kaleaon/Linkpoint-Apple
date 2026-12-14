@@ -88,7 +88,8 @@ public struct EndpointSecurityPolicy: Equatable {
     public static func isLoopbackHost(_ rawHost: String?) -> Bool {
         guard let rawHost else { return false }
         let host = normalizedHost(rawHost)
-        return host == "localhost" || host == "127.0.0.1"
+        return host == "localhost" || host.hasSuffix(".localhost")
+            || host == "127.0.0.1"
             || host == "::1" || host == "0:0:0:0:0:0:0:1"
             || host == "10.0.2.2"
     }
@@ -112,21 +113,99 @@ public struct EndpointSecurityPolicy: Equatable {
         if host.hasPrefix("[") && host.hasSuffix("]") {
             host = String(host.dropFirst().dropLast())
         }
+        while host.hasSuffix(".") {
+            host.removeLast()
+        }
         return host
     }
 
     // MARK: - Address ranges (Android isDisallowedPublicAddress)
 
-    public static func parseIpv4(_ host: String) -> [UInt8]? {
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4 else { return nil }
-        var bytes: [UInt8] = []
-        for part in parts {
-            guard !part.isEmpty, part.allSatisfy({ $0.isNumber }),
-                  let value = UInt8(part) else { return nil }
-            bytes.append(value)
+    private static func parseIpv4Part(_ part: Substring) -> UInt64? {
+        guard !part.isEmpty else { return nil }
+        let radix: Int
+        let digits: Substring
+        if part.hasPrefix("0x") {
+            digits = part.dropFirst(2)
+            guard !digits.isEmpty else { return nil }
+            radix = 16
+        } else if part.count > 1 && part.hasPrefix("0") {
+            digits = part.dropFirst()
+            radix = 8
+        } else {
+            digits = part
+            radix = 10
         }
-        return bytes
+        guard digits.allSatisfy({ ch in
+            guard let ascii = ch.asciiValue else { return false }
+            switch radix {
+            case 8: return ascii >= 48 && ascii <= 55
+            case 10: return ascii >= 48 && ascii <= 57
+            case 16: return (ascii >= 48 && ascii <= 57) || (ascii >= 97 && ascii <= 102)
+            default: return false
+            }
+        }) else { return nil }
+        return UInt64(digits, radix: radix)
+    }
+
+    private static func looksLikeNumericIpv4Host(_ normalized: String) -> Bool {
+        guard let lastLabel = normalized.split(separator: ".", omittingEmptySubsequences: false).last,
+              !lastLabel.isEmpty else { return false }
+        if lastLabel.allSatisfy({ ch in
+            guard let ascii = ch.asciiValue else { return false }
+            return ascii >= 48 && ascii <= 57
+        }) {
+            return true
+        }
+        if lastLabel.hasPrefix("0x") {
+            let rest = lastLabel.dropFirst(2)
+            return rest.isEmpty || rest.allSatisfy { ch in
+                guard let ascii = ch.asciiValue else { return false }
+                return (ascii >= 48 && ascii <= 57) || (ascii >= 97 && ascii <= 102)
+            }
+        }
+        return false
+    }
+
+    /// Parses canonical dotted-quad and POSIX `inet_aton`
+    /// shorthand/integer/octal/hex IPv4 literals to 4 bytes.
+    /// Leading-zero octets (e.g. `0177.0.0.1`) are parsed as
+    /// octal rather than decimal.
+    public static func parseIpv4(_ host: String) -> [UInt8]? {
+        let normalized = normalizedHost(host)
+        guard !normalized.isEmpty else { return nil }
+        let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1 ... 4).contains(parts.count) else { return nil }
+        var values: [UInt64] = []
+        values.reserveCapacity(parts.count)
+        for part in parts {
+            guard let value = parseIpv4Part(part) else { return nil }
+            values.append(value)
+        }
+        let addr: UInt32
+        switch values.count {
+        case 1:
+            guard values[0] <= 0xFFFF_FFFF else { return nil }
+            addr = UInt32(values[0])
+        case 2:
+            guard values[0] <= 0xFF, values[1] <= 0xFF_FFFF else { return nil }
+            addr = (UInt32(values[0]) << 24) | UInt32(values[1])
+        case 3:
+            guard values[0] <= 0xFF, values[1] <= 0xFF, values[2] <= 0xFFFF else { return nil }
+            addr = (UInt32(values[0]) << 24) | (UInt32(values[1]) << 16) | UInt32(values[2])
+        case 4:
+            guard values.allSatisfy({ $0 <= 0xFF }) else { return nil }
+            addr = (UInt32(values[0]) << 24) | (UInt32(values[1]) << 16)
+                | (UInt32(values[2]) << 8) | UInt32(values[3])
+        default:
+            return nil
+        }
+        return [
+            UInt8((addr >> 24) & 0xFF),
+            UInt8((addr >> 16) & 0xFF),
+            UInt8((addr >> 8) & 0xFF),
+            UInt8(addr & 0xFF),
+        ]
     }
 
     /// Expands an IPv6 literal (with optional `::` and a
@@ -308,8 +387,11 @@ public struct EndpointSecurityPolicy: Equatable {
         guard let host = url.host, !host.isEmpty else {
             throw EndpointBlockedError("URL is missing a host")
         }
+        let normalized = Self.normalizedHost(host)
+        guard !normalized.isEmpty else {
+            throw EndpointBlockedError("URL is missing a host")
+        }
         if !allowsLocal {
-            let normalized = Self.normalizedHost(host)
             if Self.isLoopbackHost(host) || Self.isIpv4MappedIpv6Literal(host) {
                 throw EndpointBlockedError(
                     "Blocked non-public host \(host) under public-only policy"
@@ -322,6 +404,8 @@ public struct EndpointSecurityPolicy: Equatable {
                     throw EndpointBlockedError("Blocked invalid IP host \(host)")
                 }
                 try validate(addressBytes: v6, context: host)
+            } else if Self.looksLikeNumericIpv4Host(normalized) {
+                throw EndpointBlockedError("Blocked invalid IP host \(host)")
             }
         }
         return url
@@ -435,8 +519,7 @@ public struct EndpointSecurityPolicy: Equatable {
     ]
 
     public static func registrableDomain(_ rawHost: String) -> String {
-        var host = normalizedHost(rawHost)
-        while host.hasSuffix(".") { host = String(host.dropLast()) }
+        let host = normalizedHost(rawHost)
         if isIpLiteral(host) || !host.contains(".") { return host }
         let labels = host.split(separator: ".").map(String.init)
         if labels.count <= 2 { return host }

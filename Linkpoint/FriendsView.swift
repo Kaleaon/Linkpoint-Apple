@@ -194,7 +194,7 @@ private struct FriendDirectoryRowView: View {
 
             Button(action: onMessage) {
                 Image(systemName: "bubble.left.fill")
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
             .accessibilityLabel(
@@ -204,10 +204,11 @@ private struct FriendDirectoryRowView: View {
                     placeholders: ["name": friend.name]
                 )
             )
+            .accessibilityIdentifier("friend_dir_message_\(friend.id.uuidString)")
 
             Button(action: onProfile) {
                 Image(systemName: "person.crop.circle")
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
             .accessibilityLabel(
@@ -216,6 +217,12 @@ private struct FriendDirectoryRowView: View {
                     locale: locale,
                     placeholders: ["name": friend.name]
                 )
+            )
+            .accessibilityIdentifier("friend_dir_profile_\(friend.id.uuidString)")
+
+            ResidentSocialQuickMenu(
+                residentId: friend.id,
+                residentName: friend.name
             )
         }
     }
@@ -269,7 +276,7 @@ private struct NearbyDirectoryRowView: View {
 
             Button(action: onMessage) {
                 Image(systemName: "bubble.left.fill")
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
             .accessibilityLabel(
@@ -279,10 +286,11 @@ private struct NearbyDirectoryRowView: View {
                     placeholders: ["name": resident.name]
                 )
             )
+            .accessibilityIdentifier("nearby_dir_message_\(resident.id.uuidString)")
 
             Button(action: onProfile) {
                 Image(systemName: "person.crop.circle")
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
             .accessibilityLabel(
@@ -291,6 +299,12 @@ private struct NearbyDirectoryRowView: View {
                     locale: locale,
                     placeholders: ["name": resident.name]
                 )
+            )
+            .accessibilityIdentifier("nearby_dir_profile_\(resident.id.uuidString)")
+
+            ResidentSocialQuickMenu(
+                residentId: resident.id,
+                residentName: resident.name
             )
         }
     }
