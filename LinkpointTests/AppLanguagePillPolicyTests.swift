@@ -6,13 +6,12 @@
 
 import XCTest
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class AppLanguagePillPolicyTests: XCTestCase {
-
     private typealias Policy = AppLanguagePillPolicy
 
     func testCatalogAutonymsCodesAndCoverage() {
@@ -58,7 +57,8 @@ final class AppLanguagePillPolicyTests: XCTestCase {
 
     func testResolutionSourcesAndRtl() {
         XCTAssertEqual(
-            Policy.resolveActive(selectedTag: "ja", systemTag: "fr").source, .explicit)
+            Policy.resolveActive(selectedTag: "ja", systemTag: "fr").source, .explicit
+        )
         let system = Policy.resolveActive(selectedTag: "", systemTag: "fr-FR")
         XCTAssertEqual(system.entry.tag, "fr")
         XCTAssertEqual(system.source, .system)
@@ -75,54 +75,64 @@ final class AppLanguagePillPolicyTests: XCTestCase {
     func testSystemDefaultNativeNameKeepsUnsupportedDisplay() {
         XCTAssertEqual(
             Policy.systemDefaultNativeName(systemTag: "es-MX", systemDisplayName: "x"),
-            "Español")
+            "Español"
+        )
         XCTAssertEqual(
             Policy.systemDefaultNativeName(systemTag: "it-IT", systemDisplayName: "Italiano"),
-            "Italiano")
+            "Italiano"
+        )
         XCTAssertEqual(
             Policy.systemDefaultNativeName(systemTag: "it-IT", systemDisplayName: "  "),
-            "English")
+            "English"
+        )
     }
 
     func testFilterFoldedSearchAndCodePrefix() {
         let all = Policy.filter(
             query: "", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertTrue(all.includeSystemDefault)
         XCTAssertEqual(all.languages.count, Policy.catalog.count)
 
         let ja = Policy.filter(
             query: "日本語", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertFalse(ja.includeSystemDefault)
         XCTAssertEqual(ja.languages.map(\.tag), ["ja"])
 
         // Diacritic-folded: no accent needed to find Español.
         let es = Policy.filter(
             query: "espanol", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertEqual(es.languages.map(\.tag), ["es"])
 
         let ar = Policy.filter(
             query: "العربية", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertEqual(ar.languages.map(\.tag), ["ar"])
 
         let system = Policy.filter(
             query: "system", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertTrue(system.includeSystemDefault)
 
         let none = Policy.filter(
             query: "klingon", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertFalse(none.includeSystemDefault)
         XCTAssertTrue(none.languages.isEmpty)
 
         // Code match is exact/prefix, not substring.
         let de = Policy.filter(
             query: "de", systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertEqual(de.languages.map(\.tag), ["de"])
     }
 
@@ -137,7 +147,8 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         let plan = Policy.pickerPlan(
             selectedTag: "ja", query: "",
             systemDefaultLabel: "System default",
-            systemTag: "fr", systemDisplayName: "Français")
+            systemTag: "fr", systemDisplayName: "Français"
+        )
         XCTAssertEqual(plan.sheetIdentifier, "language_picker_sheet")
         XCTAssertEqual(plan.searchIdentifier, "language_sheet_search")
         XCTAssertEqual(plan.closeIdentifier, "language_sheet_close")
@@ -155,18 +166,21 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertEqual(jaRow?.checkmarkSymbolName, "checkmark")
         XCTAssertEqual(jaRow?.minTouchTargetPt, 44)
         XCTAssertEqual(
-            plan.rows.filter(\.isSelected).count, 1)
+            plan.rows.filter(\.isSelected).count, 1
+        )
 
         let systemPlan = Policy.pickerPlan(
             selectedTag: "", query: "klingon",
             systemDefaultLabel: "System default",
-            systemTag: "en", systemDisplayName: "English")
+            systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertTrue(systemPlan.rows.isEmpty)
     }
 
     func testSettingsPanelPlan() {
         let explicit = Policy.settingsPanelPlan(
-            selectedTag: "de", systemTag: "en", systemDisplayName: "English")
+            selectedTag: "de", systemTag: "en", systemDisplayName: "English"
+        )
         XCTAssertEqual(explicit.panelIdentifier, "settings_language_panel")
         XCTAssertEqual(explicit.buttonIdentifier, "settings_language_picker_button")
         XCTAssertFalse(explicit.summaryIsSystemDefault)
@@ -175,7 +189,8 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertEqual(explicit.minTouchTargetPt, 44)
 
         let system = Policy.settingsPanelPlan(
-            selectedTag: "", systemTag: "ko-KR", systemDisplayName: "한국어")
+            selectedTag: "", systemTag: "ko-KR", systemDisplayName: "한국어"
+        )
         XCTAssertTrue(system.summaryIsSystemDefault)
         XCTAssertEqual(system.summaryNativeName, "한국어")
     }
@@ -222,27 +237,37 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         typealias Inputs = AppLanguagePillPolicy.LoginBlockerInputs
         XCTAssertEqual(
             Policy.loginSubmitBlocker(Inputs(isWorking: true))?.localizationKey,
-            "shell.login.blocker.signing_in")
+            "shell.login.blocker.signing_in"
+        )
         XCTAssertEqual(
             Policy.loginSubmitBlocker(Inputs(
-                nameIsBlank: true, passwordIsEmpty: true))?.localizationKey,
-            "shell.login.blocker.enter_name_and_password")
+                nameIsBlank: true, passwordIsEmpty: true
+            ))?.localizationKey,
+            "shell.login.blocker.enter_name_and_password"
+        )
         XCTAssertEqual(
             Policy.loginSubmitBlocker(Inputs(nameIsBlank: true))?.localizationKey,
-            "shell.login.blocker.enter_name")
+            "shell.login.blocker.enter_name"
+        )
         XCTAssertEqual(
             Policy.loginSubmitBlocker(Inputs(passwordIsEmpty: true))?.localizationKey,
-            "shell.login.blocker.enter_password")
+            "shell.login.blocker.enter_password"
+        )
         XCTAssertNil(Policy.loginSubmitBlocker(Inputs(
-            passwordIsEmpty: true, passwordOptional: true, tosAccepted: true)))
+            passwordIsEmpty: true, passwordOptional: true, tosAccepted: true
+        )))
         XCTAssertEqual(
             Policy.loginSubmitBlocker(Inputs(
-                customStartMode: true, hasSelectedDestination: false))?.localizationKey,
-            "shell.login.blocker.invalid_start_location")
+                customStartMode: true, hasSelectedDestination: false
+            ))?.localizationKey,
+            "shell.login.blocker.invalid_start_location"
+        )
         XCTAssertEqual(
             Policy.loginSubmitBlocker(Inputs(
-                needsMfa: true, mfaInputIsEmpty: true))?.localizationKey,
-            "shell.login.blocker.enter_mfa_code")
+                needsMfa: true, mfaInputIsEmpty: true
+            ))?.localizationKey,
+            "shell.login.blocker.enter_mfa_code"
+        )
         let grid = Policy.loginSubmitBlocker(Inputs(gridLabel: "Agni"))
         XCTAssertEqual(grid?.localizationKey, "shell.login.blocker.accept_grid_tos")
         XCTAssertEqual(grid?.formatArg, "Agni")

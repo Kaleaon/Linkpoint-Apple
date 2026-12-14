@@ -449,7 +449,7 @@ struct ObjectInteractionSheetView: View {
                     contentsStatusMessage = nil
                 } else {
                     taskItems = []
-                    contentsStatusMessage = "Task inventory listing and mutations require linkpoint_base task-inventory verbs (not yet available in this build)."
+                    contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
                 }
             }
             .alert(
@@ -520,10 +520,10 @@ struct ObjectInteractionSheetView: View {
 
     private func handleCopyAllToInventory() {
         guard capabilities.taskInventory else {
-            contentsStatusMessage = "Copy to Inventory requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+            contentsStatusMessage = "Copying object contents to Inventory is not available in this build yet."
             return
         }
-        guard let rootId = commerceInventoryStore.inventorySnapshot.rootFolderId else {
+        guard let rootId = commerceInventoryStore.inventorySnapshot.rootId else {
             contentsStatusMessage = "Inventory root folder is not loaded yet."
             return
         }
@@ -548,7 +548,7 @@ struct ObjectInteractionSheetView: View {
 
     private func handleCopyAndWear() {
         guard capabilities.taskInventory else {
-            contentsStatusMessage = "Copy & Wear requires linkpoint_base wearFolderOutfitItems support (not yet available in this build)."
+            contentsStatusMessage = "Copy & Wear is not available in this build yet."
             return
         }
         let ids = (taskItems ?? []).map(\.itemId)
@@ -572,10 +572,10 @@ struct ObjectInteractionSheetView: View {
 
     private func handleCopySingleItem(_ item: ShoppingTaskItem) {
         guard capabilities.taskInventory else {
-            contentsStatusMessage = "Copying \(item.name) requires linkpoint_base copyTaskInventory support (not yet available in this build)."
+            contentsStatusMessage = "Copying \(item.name) to Inventory is not available in this build yet."
             return
         }
-        guard let rootId = commerceInventoryStore.inventorySnapshot.rootFolderId else {
+        guard let rootId = commerceInventoryStore.inventorySnapshot.rootId else {
             contentsStatusMessage = "Inventory root folder is not loaded yet."
             return
         }
@@ -595,7 +595,7 @@ struct ObjectInteractionSheetView: View {
 
     private func handleRemoveItem(_ item: ShoppingTaskItem) {
         guard capabilities.taskInventory else {
-            contentsStatusMessage = "Removing \(item.name) requires linkpoint_base removeTaskInventoryItem support (not yet available in this build)."
+            contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
             return
         }
         copyBusy = true
@@ -631,7 +631,7 @@ struct DockedObjectsPanelHost: View {
             List {
                 Section {
                     if objects.isEmpty {
-                        Text("No nearby objects reported yet. Tap Refresh once ObjectUpdate traffic arrives from the region.")
+                        Text("No nearby objects reported yet. Tap Refresh once region updates arrive.")
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -764,11 +764,14 @@ struct DockedAreaSearchPanelHost: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("Search name, creator, owner, ID, or UUID", text: $queryText)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("area_search_query_field")
+                    AccessibleLabeledTextField(
+                        "Search",
+                        text: $queryText,
+                        prompt: "Search name, creator, owner, ID, or UUID",
+                        accessibilityIdentifier: "area_search_query_field"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
 
                     Picker("Category", selection: $kindFilter) {
                         ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
@@ -789,7 +792,7 @@ struct DockedAreaSearchPanelHost: View {
                 } footer: {
                     Text(commerceInventoryStore.baseCapabilities.objectProperties
                         ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
-                        : "Searches loaded ObjectUpdate metadata and cached object properties. Live region-wide object name lookup activates when linkpoint_base object-properties verbs are available.")
+                        : "Filters objects reported in the current region. Live region-wide object name lookup is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
 
@@ -897,7 +900,7 @@ struct DockedParcelPanelHost: View {
                 }
 
                 Section {
-                    Text("Read-only mode: parcel property edits, access lists, and object returns require pending linkpoint_base parcel-admin bridge verbs.")
+                    Text("Read-only mode: editing parcel properties, access lists, and returning objects are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -943,7 +946,7 @@ struct DockedPoserPanelHost: View {
                     Text("Live Controls")
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Interactive per-bone rotation editing requires pending linkpoint_base poser bridge verbs and is unavailable in this build.")
+                    Text("Interactive per-bone rotation editing is not available in this build yet.")
                         .linkpointFont(.footnote)
                 }
 
@@ -986,7 +989,7 @@ struct DockedPhotoToolsPanelHost: View {
                 }
 
                 Section {
-                    Text("WindLight sky overrides, depth-of-field sliders, and high-resolution snapshot capture require pending linkpoint_base environment and renderer verbs in this build.")
+                    Text("Sky overrides, depth-of-field sliders, and high-resolution snapshot capture are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -1022,7 +1025,7 @@ struct DockedMaterialEditorPanelHost: View {
                 }
 
                 Section {
-                    Text("In-world glTF PBR material editing and upload require pending linkpoint_base material-editor bridge verbs in this build.")
+                    Text("In-world PBR material editing and upload are not available in this build yet.")
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {

@@ -58,14 +58,14 @@ struct MuteAndBlacklistView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("mute_blacklist_tab_picker")
 
-                    TextField(
-                        selectedTab == .muted ? "Search muted residents or objects" : "Search derendered assets",
-                        text: $searchQuery
+                    AccessibleLabeledTextField(
+                        "Search",
+                        text: $searchQuery,
+                        prompt: selectedTab == .muted ? "Search muted residents or objects" : "Search derendered assets",
+                        accessibilityIdentifier: "mute_blacklist_search_field"
                     )
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("mute_blacklist_search_field")
                 }
 
                 if selectedTab == .muted {
@@ -167,7 +167,7 @@ struct MuteAndBlacklistView: View {
                     Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text("Server mute-list sync requires linkpoint_base mute-list verbs (not yet available in this build). Local Asset Blacklist derendering is active in the Asset Blacklist tab.")
+                    Text("Server mute-list sync is not available in this build yet. Local Asset Blacklist derendering is active in the Asset Blacklist tab.")
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -204,13 +204,7 @@ struct MuteAndBlacklistView: View {
 
         Section {
             if socialChatStore.muteListLoading {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Syncing mute list from simulator…")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(minHeight: 44)
+                AccessibleLoadingRow("Syncing mute list from simulator…", font: .subheadline)
             } else if filteredMutes.isEmpty {
                 Text(socialChatStore.muteList.isEmpty
                     ? "No muted residents or objects."
@@ -342,14 +336,16 @@ private struct AddMuteEntrySheetView: View {
                     }
                     .frame(minHeight: 44)
 
-                    TextField("Name", text: $name)
-                        .frame(minHeight: 44)
+                    AccessibleLabeledTextField("Name", text: $name)
 
                     if type != .byName {
-                        TextField("UUID (optional for name-only)", text: $uuidText)
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
-                            .frame(minHeight: 44)
+                        AccessibleLabeledTextField(
+                            "UUID",
+                            text: $uuidText,
+                            prompt: "UUID (optional for name-only)"
+                        )
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
                     }
                 } header: {
                     Text("Mute Entry")
@@ -404,12 +400,10 @@ private struct AddBlacklistEntrySheetView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Asset or Object UUID", text: $uuidText)
+                    AccessibleLabeledTextField("Asset or Object UUID", text: $uuidText)
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
-                        .frame(minHeight: 44)
-                    TextField("Label (optional)", text: $name)
-                        .frame(minHeight: 44)
+                    AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
                     Picker("Asset Type", selection: $type) {
                         ForEach(AssetBlacklistType.allCases, id: \.self) { assetType in
                             Text(assetType.label).tag(assetType)

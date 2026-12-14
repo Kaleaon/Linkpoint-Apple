@@ -1,8 +1,12 @@
 // ParcelInfoView.swift — Live parcel details and administration view
-// (`MoreScreen.parcel` and docked `parcel` panel) enforcing per-action
-// `ParcelAdminGatingPolicy` permissions and `linkpoint_base` runtime
-// capability checks.
+// (`MoreScreen.parcel` and docked `parcel` panel) displaying live
+// `session.parcel` metadata, native `AVPlayer` parcel audio controls,
+// explicit `SFSafariViewController` handoff for validated `mediaUrl`,
+// and per-action `ParcelAdminGatingPolicy` administration.
 
+#if canImport(SafariServices) && canImport(UIKit)
+    import SafariServices
+#endif
 import SwiftUI
 
 struct ParcelInfoView: View {
@@ -10,6 +14,8 @@ struct ParcelInfoView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(\.openURL) private var openURL
 
     @State private var draftName = ""
     @State private var draftDescription = ""
@@ -21,6 +27,8 @@ struct ParcelInfoView: View {
     @State private var statusMessage: String?
     @State private var showingAccessSheet = false
     @State private var pendingReturnKind: ParcelReturnKind?
+    @State private var activeSafariMediaUrl: IdentifiableMediaUrl?
+    @State private var mediaErrorMessage: String?
 
     private var parcel: ParcelSnapshot? {
         teleportStore.currentParcel
@@ -134,13 +142,18 @@ struct ParcelInfoView: View {
                 if let parcel {
                     Section {
                         if canEditIdentity {
-                            TextField("Parcel Name", text: $draftName)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("parcel_name_input")
-                            TextField("Description", text: $draftDescription, axis: .vertical)
-                                .lineLimit(2 ... 5)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("parcel_description_input")
+                            AccessibleLabeledTextField(
+                                "Parcel Name",
+                                text: $draftName,
+                                accessibilityIdentifier: "parcel_name_input"
+                            )
+                            AccessibleLabeledTextField(
+                                "Description",
+                                text: $draftDescription,
+                                axis: .vertical,
+                                accessibilityIdentifier: "parcel_description_input"
+                            )
+                            .lineLimit(2 ... 5)
                         } else {
                             infoRow("Parcel", value: parcel.displayName)
                             if !parcel.descriptionText.isEmpty {
@@ -190,23 +203,26 @@ struct ParcelInfoView: View {
                     if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
                         Section {
                             if canEditMedia {
-                                TextField("Audio Stream URL", text: $draftMusicUrl)
-                                    .textInputAutocapitalization(.never)
-                                    .disableAutocorrection(true)
-                                    .frame(minHeight: 44)
-                                    .accessibilityIdentifier("parcel_music_url_input")
-                                TextField("Parcel Media URL", text: $draftMediaUrl)
-                                    .textInputAutocapitalization(.never)
-                                    .disableAutocorrection(true)
-                                    .frame(minHeight: 44)
-                                    .accessibilityIdentifier("parcel_media_url_input")
-                            } else {
-                                if let musicUrl = parcel.musicUrl {
-                                    infoRow("Audio Stream", value: musicUrl)
-                                }
-                                if let mediaUrl = parcel.mediaUrl {
-                                    infoRow("Parcel Media", value: mediaUrl)
-                                }
+                                AccessibleLabeledTextField(
+                                    "Audio Stream URL",
+                                    text: $draftMusicUrl,
+                                    accessibilityIdentifier: "parcel_music_url_input"
+                                )
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                                AccessibleLabeledTextField(
+                                    "Parcel Media URL",
+                                    text: $draftMediaUrl,
+                                    accessibilityIdentifier: "parcel_media_url_input"
+                                )
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                            }
+                            if let musicUrl = parcel.musicUrl {
+                                parcelAudioStreamSection(musicUrl: musicUrl)
+                            }
+                            if let mediaUrl = parcel.mediaUrl {
+                                parcelMediaHandoffSection(mediaUrl: mediaUrl)
                             }
                         } header: {
                             Text("Media & Audio")
@@ -317,7 +333,7 @@ struct ParcelInfoView: View {
                 } footer: {
                     Text(capabilities.supportsSlice2AnyParcelMutation
                         ? "Each administrative action is gated by your parcel ownership and group power bits."
-                        : "Parcel editing, access-list updates, and object returns are disabled until parcel mutation and group-power APIs are supported in the shared viewer core.")
+                        : "Parcel editing, access-list updates, and object returns are currently read-only on iOS.")
                         .linkpointFont(.footnote)
                 }
 
@@ -373,6 +389,169 @@ struct ParcelInfoView: View {
             }
         }
         .accessibilityIdentifier("parcel_info_view")
+        .sheet(item: $activeSafariMediaUrl) { item in
+            #if canImport(SafariServices) && canImport(UIKit)
+                SafariMediaSheetView(url: item.url)
+                    .ignoresSafeArea()
+            #else
+                VStack(spacing: 12) {
+                    Text(item.url.absoluteString)
+                        .linkpointFont(.footnote)
+                    Button("Open in Browser") {
+                        openURL(item.url)
+                        activeSafariMediaUrl = nil
+                    }
+                }
+                .padding()
+            #endif
+        }
+    }
+
+    @ViewBuilder
+    private func parcelAudioStreamSection(musicUrl: String) -> some View {
+        let state = parcelAudioPlayer.playbackState
+        let isPlayingOrLoading = state.isPlayingOrLoading
+        let isMuted = parcelAudioPlayer.isParcelMuted
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Audio Stream")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(state.statusLabel)
+                    .linkpointFont(.caption, weight: .semibold)
+                    .foregroundStyle(audioStatusColor(for: state))
+                    .accessibilityIdentifier("parcel_audio_status_label")
+            }
+
+            Text(musicUrl)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .textSelection(.enabled)
+
+            if case .blocked(let reason) = state {
+                Text(reason)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("parcel_audio_blocked_notice")
+            } else if case .failed(let message) = state {
+                Text(message)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("parcel_audio_failed_notice")
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    parcelAudioPlayer.togglePlayPause()
+                } label: {
+                    Label(
+                        isPlayingOrLoading ? "Pause" : "Play",
+                        systemImage: isPlayingOrLoading ? "pause.fill" : "play.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isAudioBlocked(state))
+                .accessibilityIdentifier("parcel_audio_play_pause_button")
+
+                Button {
+                    parcelAudioPlayer.toggleParcelMuted()
+                } label: {
+                    Label(
+                        isMuted ? "Unmute" : "Mute",
+                        systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("parcel_audio_mute_button")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func parcelMediaHandoffSection(mediaUrl: String) -> some View {
+        let previewValidation = ParcelMediaUrlValidation.validate(
+            mediaUrl,
+            policy: lifecycleStore.endpointSecurityPolicy
+        )
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Parcel Media")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if case .allowed(_, let host) = previewValidation, !host.isEmpty {
+                    Text(host)
+                        .linkpointFont(.caption, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("parcel_media_destination_host")
+                }
+            }
+
+            Text(mediaUrl)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .textSelection(.enabled)
+
+            if let mediaErrorMessage {
+                Text(mediaErrorMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("parcel_media_error_notice")
+            }
+
+            Button {
+                openValidatedParcelMedia(mediaUrl)
+            } label: {
+                Label("Open Media", systemImage: "safari")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("parcel_media_open_button")
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func openValidatedParcelMedia(_ rawUrl: String) {
+        let validation = ParcelMediaUrlValidation.validate(
+            rawUrl,
+            policy: lifecycleStore.endpointSecurityPolicy
+        )
+        switch validation {
+        case .allowed(let url, _):
+            mediaErrorMessage = nil
+            #if canImport(SafariServices) && canImport(UIKit)
+                activeSafariMediaUrl = IdentifiableMediaUrl(url: url)
+            #else
+                openURL(url)
+            #endif
+        case .blocked(let reason):
+            mediaErrorMessage = reason
+        case .empty:
+            mediaErrorMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func isAudioBlocked(_ state: ParcelAudioPlaybackState) -> Bool {
+        if case .blocked = state { return true }
+        return false
+    }
+
+    private func audioStatusColor(for state: ParcelAudioPlaybackState) -> Color {
+        switch state {
+        case .playing:
+            return .green
+        case .ducked:
+            return .orange
+        case .blocked, .failed:
+            return .red
+        case .idle, .stopped, .loading, .pausedByFocus:
+            return .secondary
+        }
     }
 
     private func flagToggleRow(title: String, bit: Int, id: String) -> some View {
@@ -504,12 +683,10 @@ private struct ParcelAccessListSheetView: View {
 
                 if canEditCurrentTab {
                     Section {
-                        TextField("Resident UUID", text: $newResidentUuid)
+                        AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
                             .textInputAutocapitalization(.never)
                             .disableAutocorrection(true)
-                            .frame(minHeight: 44)
-                        TextField("Display Name (optional)", text: $newResidentName)
-                            .frame(minHeight: 44)
+                        AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
                         Button("Add to \(selectedTab.rawValue) List") {
                             addEntry()
                         }
@@ -622,3 +799,24 @@ private struct ParcelAccessListSheetView: View {
         }
     }
 }
+
+private struct IdentifiableMediaUrl: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+#if canImport(SafariServices) && canImport(UIKit)
+    private struct SafariMediaSheetView: UIViewControllerRepresentable {
+        let url: URL
+
+        func makeUIViewController(context: Context) -> SFSafariViewController {
+            let config = SFSafariViewController.Configuration()
+            config.entersReaderIfAvailable = false
+            let controller = SFSafariViewController(url: url, configuration: config)
+            controller.dismissButtonStyle = .close
+            return controller
+        }
+
+        func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+    }
+#endif

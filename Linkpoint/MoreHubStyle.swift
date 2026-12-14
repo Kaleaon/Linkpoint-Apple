@@ -371,13 +371,13 @@ struct UnavailableFeatureNotice: Identifiable, Equatable {
         let message: String
         switch screen {
         case .areaSearch:
-            message = "Area search requires region-wide object name and property lookup that is not yet available in the shared viewer core on iOS."
+            message = "Region-wide area search by object name and properties is not available on iOS yet."
         case .objects:
-            message = "Nearby object inspection, sit-on-object, and prim editing require object property and interaction APIs that are not yet available in the shared viewer core on iOS."
+            message = "Nearby object inspection, sit-on-object, and prim editing are not available on iOS yet."
         case .blocked:
-            message = "Managing muted residents and objects requires server-synced mute-list support that is not yet available in the shared viewer core on iOS."
+            message = "Managing server-synced muted residents and objects is not available on iOS yet."
         default:
-            message = "\(screen.label) is not available on iOS yet. This destination will appear here once its native iOS view lands."
+            message = "\(screen.label) is not available on iOS yet."
         }
         return UnavailableFeatureNotice(
             id: screen.rawValue,
@@ -401,7 +401,7 @@ struct UnavailableFeatureNotice: Identifiable, Equatable {
                 id: "blacklist",
                 title: "Asset Blacklist",
                 subtitle: "Local derender & asset filtering",
-                message: "Asset blacklisting requires object and asset derender APIs that are not yet available in the shared viewer core on iOS.",
+                message: "Asset blacklisting and local object derendering are not available on iOS yet.",
                 sfSymbol: "eye.slash"
             )
         default:
@@ -959,10 +959,12 @@ struct MoreHubView: View {
         }
         .buttonStyle(.plain)
         .background(
-            RoundedRectangle(cornerRadius: radius)
-                .fill(MoreHubStyle.profileSurface(chrome).color(theme.scheme))
+            MoreHubStyle.profileSurface(chrome).color(theme.scheme),
+            in: RoundedRectangle(cornerRadius: radius)
         )
-        .overlay(borderOverlay(layout: layout, radius: radius))
+        .overlay {
+            borderOverlay(layout: layout, radius: radius)
+        }
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier("more_item_my_profile")
     }
@@ -1047,10 +1049,12 @@ struct MoreHubView: View {
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: radius)
-                .fill(MoreHubStyle.tileSurface(chrome).color(theme.scheme))
+            MoreHubStyle.tileSurface(chrome).color(theme.scheme),
+            in: RoundedRectangle(cornerRadius: radius)
         )
-        .overlay(borderOverlay(layout: layout, radius: radius))
+        .overlay {
+            borderOverlay(layout: layout, radius: radius)
+        }
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier(tile.testTag)
     }
@@ -1079,10 +1083,12 @@ struct MoreHubView: View {
                 }
             }
             .background(
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(MoreHubStyle.sectionSurface(chrome).color(theme.scheme))
+                MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
+                in: RoundedRectangle(cornerRadius: radius)
             )
-            .overlay(borderOverlay(layout: layout, radius: radius))
+            .overlay {
+                borderOverlay(layout: layout, radius: radius)
+            }
             .clipShape(RoundedRectangle(cornerRadius: radius))
         }
         .accessibilityIdentifier(

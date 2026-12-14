@@ -328,6 +328,9 @@ enum PendingOfferRow: Identifiable, Equatable {
     /// A teleport lure (IM dialog 22). Accept teleports; decline
     /// sends nothing (the trunk's decline arm removes it cleanly).
     case lure(id: UUID, fromId: UUID, fromName: String, text: String)
+    /// An incoming teleport request (IM dialog 26). Accepting sends a
+    /// `StartLure` teleport offer; declining sends no packet.
+    case teleportRequest(id: UUID, fromId: UUID, fromName: String, text: String)
     /// A friendship offer (IM dialog 38).
     case friend(id: UUID, fromId: UUID, fromName: String, text: String)
     /// An inventory offer: dialog 4 from an agent (`fromTask`
@@ -343,6 +346,7 @@ enum PendingOfferRow: Identifiable, Equatable {
     var id: UUID {
         switch self {
         case .lure(let id, _, _, _): return id
+        case .teleportRequest(let id, _, _, _): return id
         case .friend(let id, _, _, _): return id
         case .inventory(let id, _, _, _, _, _, _): return id
         case .groupInvite(let id, _, _, _, _, _, _, _): return id
@@ -351,13 +355,12 @@ enum PendingOfferRow: Identifiable, Equatable {
 
     /// The sender id the Block button would mute — nil for a group
     /// invitation (there is no resident to block; the trunk sets
-    /// the same nil). The iOS banner has NO Block button at all
-    /// (O82-2: the base has no mute-entity verb); this is kept so
-    /// the rule stays visible to the next leg.
+    /// the same nil).
     var blockableSenderId: UUID? {
         switch self {
         case .groupInvite: return nil
         case .lure(_, let fromId, _, _): return fromId
+        case .teleportRequest(_, let fromId, _, _): return fromId
         case .friend(_, let fromId, _, _): return fromId
         case .inventory(_, let fromId, _, _, _, _, _): return fromId
         }
@@ -367,6 +370,7 @@ enum PendingOfferRow: Identifiable, Equatable {
     var badgeTitle: String {
         switch self {
         case .lure: return "Teleport Offer"
+        case .teleportRequest: return "Teleport Request"
         case .friend: return "Friendship Offer"
         case .inventory(_, _, _, _, _, _, let fromTask):
             return fromTask ? "Object Inventory Offer" : "Inventory Offer"
@@ -380,6 +384,8 @@ enum PendingOfferRow: Identifiable, Equatable {
         switch self {
         case .groupInvite(_, _, _, _, let fee, _, _, _):
             return fee > 0 ? "Pay L$\(fee) & Join" : "Join Group"
+        case .teleportRequest:
+            return "Offer Teleport"
         default:
             return "Accept"
         }

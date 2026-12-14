@@ -70,8 +70,15 @@ final class SocialChatStore {
     var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
+    private(set) var mutedResidents: [MutedResidentRecord] = []
+    private(set) var lastSocialActionMessage: String?
 
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
+
+    @ObservationIgnored private let muteStore: ResidentMuteStore
+    @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
+    @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
+    @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -100,7 +107,7 @@ final class SocialChatStore {
     @ObservationIgnored private var friendNames: [String] = []
 
     // Account bindings & chat-log state
-    @ObservationIgnored private var hasActiveSession: Bool = false
+    private(set) var hasActiveSession: Bool = false
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -145,7 +152,8 @@ final class SocialChatStore {
         @ObservationIgnored var onDismissScriptDialog: ((ScriptDialog) -> Void)?
     #endif
 
-    init() {
+    init(muteDefaults: UserDefaults = .standard) {
+        self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
             status: .online,
@@ -166,6 +174,12 @@ final class SocialChatStore {
         hasActiveSession = true
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
+        muteStore.bindAccount(gridKey: gridKey, avatarName: name)
+        mutedResidents = muteStore.entries
+        for muted in mutedResidents {
+            onSetVoicePeerMuted?(muted.id, true)
+        }
+        socialActionsGateway.requestMuteList(hasSession: true)
         chatReadCursors.reset()
         chatUnreadCounts = ChatUnreadCounts485()
         groupSnoozeAccount = (gridKey: gridKey, name: name)
@@ -217,18 +231,32 @@ final class SocialChatStore {
     }
 
     func applyPendingOffers(_ rows: [PendingOfferRow]) {
-        pendingOffers = rows
+        let filteredCore = rows.filter { offer in
+            guard let senderId = offer.blockableSenderId else { return true }
+            return !muteStore.isMuted(agentId: senderId)
+        }
+        let coreIds = Set(filteredCore.map(\.id))
+        let remainingRequests = pendingTeleportRequests.filter { offer in
+            guard !coreIds.contains(offer.id) else { return false }
+            if let senderId = offer.blockableSenderId, muteStore.isMuted(agentId: senderId) {
+                return false
+            }
+            return true
+        }
+        pendingTeleportRequests = remainingRequests
+        pendingOffers = filteredCore + remainingRequests
     }
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
-        localChatEntries = rows
+        localChatEntries = muteStore.filterLocalChat(rows)
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
 
     func applyGroupChatEntries(_ rows: [GroupChatEntry], logRecords: [ChatLogRecord] = []) {
-        groupChatEntries = rows
-        for entry in rows where entry.id > lastGroupUnreadChatId {
+        let filtered = muteStore.filterGroupChat(rows)
+        groupChatEntries = filtered
+        for entry in filtered where entry.id > lastGroupUnreadChatId {
             lastGroupUnreadChatId = entry.id
             let snoozed: Bool = {
                 #if canImport(UIKit)
@@ -302,10 +330,11 @@ final class SocialChatStore {
 
     #if canImport(UIKit)
         func applyImChatEntries(_ rows: [ImChatEntry]) {
-            imChatEntries = rows
+            let filtered = muteStore.filterImChat(rows)
+            imChatEntries = filtered
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            for entry in rows where entry.id > lastAutoReplyChatId {
+            for entry in filtered where entry.id > lastAutoReplyChatId {
                 lastAutoReplyChatId = entry.id
                 guard !entry.outgoing, !entry.history else { continue }
                 let senderId = entry.fromId ?? entry.partnerId
@@ -400,6 +429,7 @@ final class SocialChatStore {
         groupNotices = []
         groupChatInvites = []
         pendingOffers = []
+        pendingTeleportRequests = []
         groupChatEntries = []
         groupTarget = nil
         localChatEntries = []
@@ -450,11 +480,31 @@ final class SocialChatStore {
     }
 
     func acceptPendingOffer(_ offer: PendingOfferRow) {
+        if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
+            let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
+            if request.accept() == .sendLure {
+                _ = offerTeleport(toId: fromId, name: fromName)
+            }
+            pendingTeleportRequests.removeAll { $0.id == id }
+            pendingOffers.removeAll { $0.id == id }
+            resolveNotificationByReference(offer.id.uuidString, status: .resolved, summary: "Teleport Offered")
+            return
+        }
         onAcceptPendingOffer?(offer)
         resolveNotificationByReference(offer.id.uuidString, status: .resolved, summary: "Accepted")
     }
 
     func declinePendingOffer(_ offer: PendingOfferRow) {
+        if case .teleportRequest(let id, let fromId, let fromName, let text) = offer {
+            let request = TeleportRequestOffer(id: id, fromName: fromName, text: text, fromId: fromId)
+            if request.refuse() == .noPacket {
+                // Dialog-26 teleport request refusal sends no wire packet.
+            }
+            pendingTeleportRequests.removeAll { $0.id == id }
+            pendingOffers.removeAll { $0.id == id }
+            resolveNotificationByReference(offer.id.uuidString, status: .dismissed, summary: "Declined")
+            return
+        }
         onDeclinePendingOffer?(offer)
         resolveNotificationByReference(offer.id.uuidString, status: .dismissed, summary: "Declined")
     }
@@ -1008,6 +1058,11 @@ final class SocialChatStore {
                     offerId: ref, nowMs: nowMs, kind: .lure,
                     fromName: fromName, text: text, senderId: fromId.uuidString
                 )
+            case .teleportRequest(_, let fromId, let fromName, let text):
+                record = NotificationCenterPolicy.offerRecord(
+                    offerId: ref, nowMs: nowMs, kind: .teleportRequest,
+                    fromName: fromName, text: text, senderId: fromId.uuidString
+                )
             case .friend(_, let fromId, let fromName, let text):
                 record = NotificationCenterPolicy.offerRecord(
                     offerId: ref, nowMs: nowMs, kind: .friend,
@@ -1326,7 +1381,7 @@ final class SocialChatStore {
             return
         }
         guard muteCapabilities.muteListSync, let handler = onRequestMuteList else {
-            muteListStatusMessage = "Server mute-list sync requires linkpoint_base mute-list verbs (not yet available in this build)."
+            muteListStatusMessage = "Server mute-list sync is not available in this build yet."
             return
         }
         muteListLoading = true
@@ -1357,7 +1412,7 @@ final class SocialChatStore {
             return false
         }
         guard muteCapabilities.muteListSync, let handler = onAddMuteEntry else {
-            muteListStatusMessage = "Adding muted entries requires linkpoint_base mute-list verbs (not yet available in this build)."
+            muteListStatusMessage = "Adding muted entries is not available in this build yet."
             return false
         }
         let entry = MuteEntry(id: id, name: name, type: type, flags: flags)
@@ -1379,7 +1434,7 @@ final class SocialChatStore {
             return false
         }
         guard muteCapabilities.muteListSync, let handler = onRemoveMuteEntry else {
-            muteListStatusMessage = "Removing muted entries requires linkpoint_base mute-list verbs (not yet available in this build)."
+            muteListStatusMessage = "Removing muted entries is not available in this build yet."
             return false
         }
         let ok = await handler(entry)
@@ -1460,10 +1515,307 @@ final class SocialChatStore {
         UserDefaults.standard.set(encoded, forKey: key)
     }
 
+    // MARK: - Unified Social Actions Gateway
+
+    var isSessionConnected: Bool { hasActiveSession }
+
+    var supportsTeleportRequest: Bool { socialActionsGateway.supportsTeleportRequest }
+
+    func isFriend(_ agentId: UUID) -> Bool {
+        friendsList.contains { $0.id == agentId } || friendEntries.contains { $0.id == agentId }
+    }
+
+    func friendRightsGiven(for agentId: UUID) -> Int {
+        guard let friend = friendsList.first(where: { $0.id == agentId }) else { return 0 }
+        return RadarFriendRights.clamped(Int(friend.rightsGiven))
+    }
+
+    func isResidentMuted(_ agentId: UUID, name: String? = nil) -> Bool {
+        muteStore.isMuted(agentId: agentId, name: name)
+    }
+
+    @discardableResult
+    func offerTeleport(toId: UUID, name: String, message: String = "Join me") -> SocialActionResult {
+        if let selfId = signedInAgentId, selfId == toId {
+            let result = SocialActionResult.rejected(reason: "You cannot offer a teleport to yourself.")
+            lastSocialActionMessage = result.statusMessage
+            return result
+        }
+        let result = socialActionsGateway.offerTeleport(
+            toId: toId,
+            message: message,
+            hasSession: hasActiveSession
+        )
+        let resolved: SocialActionResult
+        if case .succeeded = result {
+            let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            resolved = .succeeded(message: target.isEmpty ? "Teleport offer sent." : "Teleport offer sent to \(target).")
+        } else {
+            resolved = result
+        }
+        lastSocialActionMessage = resolved.statusMessage
+        return resolved
+    }
+
+    @discardableResult
+    func requestTeleport(
+        toId: UUID,
+        name: String,
+        message: String = "Could you send me a teleport?"
+    ) -> SocialActionResult {
+        if let selfId = signedInAgentId, selfId == toId {
+            let result = SocialActionResult.rejected(reason: "You cannot request a teleport from yourself.")
+            lastSocialActionMessage = result.statusMessage
+            return result
+        }
+        let result = socialActionsGateway.requestTeleport(
+            toId: toId,
+            message: message,
+            hasSession: hasActiveSession
+        )
+        let resolved: SocialActionResult
+        if case .succeeded = result {
+            let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            resolved = .succeeded(message: target.isEmpty ? "Teleport request sent." : "Teleport request sent to \(target).")
+        } else {
+            resolved = result
+        }
+        lastSocialActionMessage = resolved.statusMessage
+        return resolved
+    }
+
+    @discardableResult
+    func offerFriendship(
+        toId: UUID,
+        name: String,
+        message: String = "Would you like to be my friend?"
+    ) -> SocialActionResult {
+        if let selfId = signedInAgentId, selfId == toId {
+            let result = SocialActionResult.rejected(reason: "You cannot add yourself as a friend.")
+            lastSocialActionMessage = result.statusMessage
+            return result
+        }
+        let result = socialActionsGateway.offerFriendship(
+            toId: toId,
+            message: message,
+            hasSession: hasActiveSession
+        )
+        let resolved: SocialActionResult
+        if case .succeeded = result {
+            let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            resolved = .succeeded(message: target.isEmpty ? "Friend request sent." : "Friend request sent to \(target).")
+        } else {
+            resolved = result
+        }
+        lastSocialActionMessage = resolved.statusMessage
+        return resolved
+    }
+
+    @discardableResult
+    func terminateFriendship(friendId: UUID, name: String) -> SocialActionResult {
+        let result = socialActionsGateway.terminateFriendship(
+            friendId: friendId,
+            hasSession: hasActiveSession
+        )
+        let resolved: SocialActionResult
+        if case .succeeded = result {
+            removeFriendLocally(friendId: friendId)
+            let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            resolved = .succeeded(message: target.isEmpty ? "Friend removed." : "Removed \(target) from friends.")
+        } else {
+            resolved = result
+        }
+        lastSocialActionMessage = resolved.statusMessage
+        return resolved
+    }
+
+    @discardableResult
+    func grantUserRights(friendId: UUID, rightsMask: Int) -> SocialActionResult {
+        let clamped = RadarFriendRights.clamped(rightsMask)
+        let result = socialActionsGateway.grantUserRights(
+            friendId: friendId,
+            rightsMask: clamped,
+            hasSession: hasActiveSession
+        )
+        lastSocialActionMessage = result.statusMessage
+        return result
+    }
+
+    @discardableResult
+    func muteResident(
+        agentId: UUID,
+        name: String,
+        nowMs: Int64? = nil
+    ) -> SocialActionResult {
+        if let selfId = signedInAgentId, selfId == agentId {
+            let result = SocialActionResult.rejected(reason: "You cannot mute yourself.")
+            lastSocialActionMessage = result.statusMessage
+            return result
+        }
+        let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? agentId.uuidString
+            : name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let gatewayResult = socialActionsGateway.muteAvatar(
+            agentId: agentId,
+            name: targetName,
+            hasSession: hasActiveSession
+        )
+        guard gatewayResult.isSuccess else {
+            lastSocialActionMessage = gatewayResult.statusMessage
+            return gatewayResult
+        }
+        let ts = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000)
+        _ = muteStore.mute(agentId: agentId, name: targetName, nowMs: ts)
+        mutedResidents = muteStore.entries
+        onSetVoicePeerMuted?(agentId, true)
+        reapplyMuteFilters()
+        let result = SocialActionResult.succeeded(message: "Muted \(targetName).")
+        lastSocialActionMessage = result.statusMessage
+        return result
+    }
+
+    @discardableResult
+    func unmuteResident(agentId: UUID, name: String) -> SocialActionResult {
+        let existingName = mutedResidents.first(where: { $0.id == agentId })?.name
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetName = existingName ?? (trimmed.isEmpty ? agentId.uuidString : trimmed)
+        let gatewayResult = socialActionsGateway.unmuteAvatar(
+            agentId: agentId,
+            name: targetName,
+            hasSession: hasActiveSession
+        )
+        guard gatewayResult.isSuccess else {
+            lastSocialActionMessage = gatewayResult.statusMessage
+            return gatewayResult
+        }
+        _ = muteStore.unmute(agentId: agentId)
+        mutedResidents = muteStore.entries
+        onSetVoicePeerMuted?(agentId, false)
+        let result = SocialActionResult.succeeded(message: "Unmuted \(targetName).")
+        lastSocialActionMessage = result.statusMessage
+        return result
+    }
+
+    /// Reconcile the persistent mute store with a grid-synced mute list
+    /// snapshot (`session.muteStore.entries`) and mirror voice peer mutes.
+    func applyGridMuteEntries(_ entries: [MutedResidentRecord]) {
+        let previousIds = Set(mutedResidents.map(\.id))
+        let reconciled = muteStore.reconcileFromGrid(entries)
+        mutedResidents = reconciled
+        let currentIds = Set(reconciled.map(\.id))
+        for addedId in currentIds.subtracting(previousIds) {
+            onSetVoicePeerMuted?(addedId, true)
+        }
+        for removedId in previousIds.subtracting(currentIds) {
+            onSetVoicePeerMuted?(removedId, false)
+        }
+        reapplyMuteFilters()
+    }
+
+    /// Decode and apply an incoming `ChangeUserRights` (Low 321) packet
+    /// using `RadarWire.decodeChangeUserRights` and
+    /// `RadarFriendList.applyingChangeUserRights`.
+    @discardableResult
+    func applyChangeUserRightsPacket(_ body: Data, selfAgentId: UUID? = nil) -> Bool {
+        guard let decoded = RadarWire.decodeChangeUserRights(body),
+              let me = selfAgentId ?? signedInAgentId else {
+            return false
+        }
+        let radarFriends = friendsList.map {
+            RadarFriend(
+                id: $0.id,
+                name: $0.name,
+                rightsGiven: Int($0.rightsGiven),
+                rightsHas: Int($0.rightsHas)
+            )
+        }
+        let updated = RadarFriendList.applyingChangeUserRights(
+            radarFriends,
+            agentId: me,
+            messageAgentId: decoded.agentId,
+            rights: decoded.rights
+        )
+        let byId = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
+        let updatedRows = friendsList.map { row -> FriendRow in
+            guard let patched = byId[row.id] else { return row }
+            return FriendRow(
+                id: row.id,
+                name: row.name,
+                online: row.online,
+                rightsGiven: Int32(RadarFriendRights.clamped(patched.rightsGiven)),
+                rightsHas: Int32(RadarFriendRights.clamped(patched.rightsHas))
+            )
+        }
+        applyFriends(updatedRows)
+        return true
+    }
+
+    /// Decode and apply an incoming `TerminateFriendship` (Low 300) packet
+    /// using `RadarWire.decodeTerminateFriendship`.
+    @discardableResult
+    func applyTerminateFriendshipPacket(_ body: Data, selfAgentId: UUID? = nil) -> Bool {
+        guard let decoded = RadarWire.decodeTerminateFriendship(body) else {
+            return false
+        }
+        let me = selfAgentId ?? signedInAgentId
+        let removedId: UUID
+        if let me, decoded.agentId == me {
+            removedId = decoded.exFriendId
+        } else if let me, decoded.exFriendId == me {
+            removedId = decoded.agentId
+        } else {
+            removedId = decoded.exFriendId
+        }
+        removeFriendLocally(friendId: removedId)
+        return true
+    }
+
+    /// Surface an incoming IM dialog-26 `TeleportRequestOffer` in the
+    /// pending offers flow (suppressing requests from muted senders).
+    func receiveTeleportRequest(_ offer: TeleportRequestOffer, nowMs: Int64? = nil) {
+        guard !muteStore.isMuted(agentId: offer.fromId, name: offer.fromName) else {
+            return
+        }
+        let row = PendingOfferRow.teleportRequest(
+            id: offer.id,
+            fromId: offer.fromId,
+            fromName: offer.fromName,
+            text: offer.text
+        )
+        pendingTeleportRequests.removeAll { $0.id == offer.id }
+        pendingTeleportRequests.append(row)
+        pendingOffers.removeAll { $0.id == offer.id }
+        pendingOffers.append(row)
+        syncLiveOffersAndDialogsToNotifications(nowMs: nowMs ?? Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    private func removeFriendLocally(friendId: UUID) {
+        applyFriends(friendsList.filter { $0.id != friendId })
+        applyFriendsList(friendEntries.filter { $0.id != friendId })
+    }
+
+    private func reapplyMuteFilters() {
+        localChatEntries = muteStore.filterLocalChat(localChatEntries)
+        groupChatEntries = muteStore.filterGroupChat(groupChatEntries)
+        #if canImport(UIKit)
+            imChatEntries = muteStore.filterImChat(imChatEntries)
+        #endif
+        pendingTeleportRequests = pendingTeleportRequests.filter { offer in
+            guard let senderId = offer.blockableSenderId else { return true }
+            return !muteStore.isMuted(agentId: senderId)
+        }
+        pendingOffers = pendingOffers.filter { offer in
+            guard let senderId = offer.blockableSenderId else { return true }
+            return !muteStore.isMuted(agentId: senderId)
+        }
+        recomputeChatUnreadCounts()
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
         hasActiveSession = false
+        lastSocialActionMessage = nil
         signedInAgentId = nil
         signedInDisplayName = nil
         muteList = []

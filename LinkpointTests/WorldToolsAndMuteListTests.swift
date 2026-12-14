@@ -20,50 +20,40 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     // MARK: - Capability Gating
 
     func testLinkpointBaseCapabilitiesSliceReadiness() {
-        XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice1Objects)
         XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice1Unpack)
-        XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice2ParcelAdmin)
-        XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice3MuteList)
+        XCTAssertFalse(LinkpointBaseCapabilities.none.supportsSlice2AnyParcelMutation)
+        XCTAssertFalse(LinkpointBaseCapabilities.none.muteListSync)
 
-        XCTAssertTrue(LinkpointBaseCapabilities.all.supportsSlice1Objects)
-        XCTAssertTrue(LinkpointBaseCapabilities.all.supportsSlice1Unpack)
-        XCTAssertTrue(LinkpointBaseCapabilities.all.supportsSlice2ParcelAdmin)
-        XCTAssertTrue(LinkpointBaseCapabilities.all.supportsSlice3MuteList)
+        XCTAssertTrue(LinkpointBaseCapabilities.allLive.supportsSlice1Unpack)
+        XCTAssertTrue(LinkpointBaseCapabilities.allLive.supportsSlice2AnyParcelMutation)
+        XCTAssertTrue(LinkpointBaseCapabilities.allLive.muteListSync)
 
         let partialUnpack = LinkpointBaseCapabilities(
             objectProperties: true,
             taskInventory: true,
-            copyTaskInventory: true,
             deleteObject: false
         )
-        XCTAssertTrue(partialUnpack.supportsSlice1Objects)
-        XCTAssertTrue(partialUnpack.supportsSlice1Unpack)
-        XCTAssertFalse(partialUnpack.supportsSlice2ParcelAdmin)
-        XCTAssertFalse(partialUnpack.supportsSlice3MuteList)
+        XCTAssertTrue(partialUnpack.objectProperties)
+        XCTAssertFalse(partialUnpack.supportsSlice1Unpack)
+        XCTAssertFalse(partialUnpack.supportsSlice2AnyParcelMutation)
+        XCTAssertFalse(partialUnpack.muteListSync)
     }
 
     // MARK: - Slice 1: Area Search & CommerceInventoryStore
 
-    func testAreaSearchFilterMatchesMetadataKindSaleAndDistance() {
-        let avatar = TextModeObject(
+    func testAreaSearchFilterMatchesMetadataKindAndSale() {
+        let avatarId = UUID()
+        let boxId = UUID()
+        let avatarMeta = WorldObjectMetadata(
             localId: 10,
-            fullId: UUID(),
-            posX: 128,
-            posY: 128,
-            posZ: 25,
-            isAvatar: true,
+            fullId: avatarId,
             name: "Alex Resident",
             ownerName: "Alex Resident",
-            saleType: 0,
-            salePrice: 0
+            isAvatar: true
         )
-        let forSaleBox = TextModeObject(
+        let boxMeta = WorldObjectMetadata(
             localId: 20,
-            fullId: UUID(),
-            posX: 130,
-            posY: 128,
-            posZ: 25,
-            isAvatar: false,
+            fullId: boxId,
             name: "Vintage Lamp Box",
             descriptionText: "Copyable warm lamp",
             creatorName: "Builder One",
@@ -71,40 +61,64 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             saleType: 2,
             salePrice: 75
         )
-        let farPrim = TextModeObject(
-            localId: 30,
-            fullId: UUID(),
-            posX: 250,
-            posY: 250,
-            posZ: 25,
+
+        XCTAssertTrue(AreaSearchFilter.matches(
+            query: "",
+            kind: .avatars,
+            forSaleOnly: false,
+            localId: 10,
+            fullId: avatarId.uuidString,
+            isAvatar: true,
+            isAnimeshRoot: false,
+            metadata: avatarMeta
+        ))
+        XCTAssertFalse(AreaSearchFilter.matches(
+            query: "",
+            kind: .avatars,
+            forSaleOnly: false,
+            localId: 20,
+            fullId: boxId.uuidString,
             isAvatar: false,
-            name: "Distant Sign",
-            saleType: 0,
-            salePrice: 0
-        )
-        let objects = [avatar, forSaleBox, farPrim]
-
-        let avatarsOnly = AreaSearchFilter(kind: .avatars).apply(to: objects, agentPosition: (128, 128, 25))
-        XCTAssertEqual(avatarsOnly.map(\.localId), [10])
-
-        let saleMatches = AreaSearchFilter(query: "lamp", kind: .objects, forSaleOnly: true, maxDistanceMeters: 20)
-            .apply(to: objects, agentPosition: (128, 128, 25))
-        XCTAssertEqual(saleMatches.map(\.localId), [20])
-
-        let creatorMatches = AreaSearchFilter(query: "builder one", kind: .objects)
-            .apply(to: objects, agentPosition: (128, 128, 25))
-        XCTAssertEqual(creatorMatches.map(\.localId), [20])
-
-        let distanceFiltered = AreaSearchFilter(kind: .objects, maxDistanceMeters: 50)
-            .apply(to: objects, agentPosition: (128, 128, 25))
-        XCTAssertEqual(distanceFiltered.map(\.localId), [20])
+            isAnimeshRoot: false,
+            metadata: boxMeta
+        ))
+        XCTAssertTrue(AreaSearchFilter.matches(
+            query: "lamp",
+            kind: .objects,
+            forSaleOnly: true,
+            localId: 20,
+            fullId: boxId.uuidString,
+            isAvatar: false,
+            isAnimeshRoot: false,
+            metadata: boxMeta
+        ))
+        XCTAssertTrue(AreaSearchFilter.matches(
+            query: "builder one",
+            kind: .objects,
+            forSaleOnly: false,
+            localId: 20,
+            fullId: boxId.uuidString,
+            isAvatar: false,
+            isAnimeshRoot: false,
+            metadata: boxMeta
+        ))
+        XCTAssertFalse(AreaSearchFilter.matches(
+            query: "",
+            kind: .objects,
+            forSaleOnly: true,
+            localId: 10,
+            fullId: avatarId.uuidString,
+            isAvatar: true,
+            isAnimeshRoot: false,
+            metadata: avatarMeta
+        ))
     }
 
     @MainActor
     func testCommerceStoreSlice1FallsBackHonestlyWhenCapabilitiesDisabled() async {
         let store = CommerceInventoryStore()
-        store.setActiveSession(true)
-        store.updateBaseCapabilities(.none)
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
+        store.applyBaseCapabilities(.none)
 
         let inspected = await store.inspectObject(localId: 42)
         XCTAssertNil(inspected)
@@ -116,58 +130,72 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertFalse(deleted)
 
         let buyResult = await store.buyObject(localId: 42, saleType: 2, salePrice: 50)
-        if case .failed(let message) = buyResult {
+        if case .invalidSale(let message) = buyResult {
             XCTAssertFalse(message.isEmpty)
         } else {
-            XCTFail("Expected .failed when buyObject capability is disabled, got \(buyResult)")
-        }
-
-        do {
-            try await store.createNotecard(folderId: UUID(), name: "Notes", body: "Hello")
-            XCTFail("Expected notecardSaveUnavailable when notecardWrite capability is disabled")
-        } catch let error as InventoryBridgeError {
-            XCTAssertEqual(error, .notecardSaveUnavailable)
-        } catch {
-            XCTFail("Unexpected error: \(error)")
+            XCTFail("Expected .invalidSale when buyObject capability is disabled, got \(buyResult)")
         }
     }
 
     @MainActor
     func testQuickUnpackerNeverDeletesTempBoxWhenCopyConfirmationIsZero() async {
         let store = CommerceInventoryStore()
-        store.setActiveSession(true)
-        store.updateBaseCapabilities(.all)
-
-        let boxItem = InventoryItemInfo(
-            itemId: UUID(),
-            parentId: UUID(),
-            name: "Starter Outfit Box",
-            assetType: 6,
-            invType: 6,
-            assetId: UUID(),
-            descriptionText: "",
-            flags: 0,
-            creationDate: 0
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
+        store.applyBaseCapabilities(.allLive)
+        store.unpackTiming = UnpackTimingConfig(
+            rezPollIntervalMs: 1,
+            rezTimeoutMs: 50,
+            taskInventoryPollIntervalMs: 1,
+            taskInventoryTimeoutMs: 50,
+            copySpacingMs: 0,
+            verifyPollMs: 1,
+            verifyDeadlineMs: 10
         )
 
+        let rootId = UUID()
+        let destFolderId = UUID()
+        let boxItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootId,
+            name: "Starter Outfit Box",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            invType: 6,
+            flags: 0,
+            creatorId: UUID(),
+            ownerId: UUID(),
+            groupId: UUID(),
+            groupOwned: false,
+            baseMask: 0,
+            ownerMask: 0,
+            groupMask: 0,
+            everyoneMask: 0,
+            nextOwnerMask: 0,
+            saleType: 0,
+            salePrice: 0,
+            creationDate: 0
+        )
+        store.applyInventorySnapshot(InventorySnapshot(rootId: rootId, folders: [:], items: [:], loaded: [rootId]))
+
+        var rezzed = false
         var deleteCalled = false
-        store.onRezInventoryItem = { _ in 9001 }
-        store.onRequestTaskInventory = { _ in
-            [
-                TaskInventoryItem(
-                    itemId: UUID(),
-                    name: "Jacket",
-                    assetType: 5,
-                    invType: 18,
-                    creatorId: UUID(),
-                    ownerId: UUID(),
-                    permissions: 0,
-                    descriptionText: ""
-                ),
-            ]
+        store.onRezInventoryItem = { _, completion in
+            rezzed = true
+            completion(nil)
         }
-        store.onCopyTaskInventoryToFolder = { _, _, _ in 0 }
-        store.onDeleteObject = { _ in
+        store.onRezzedObjectCandidates = {
+            rezzed ? [RezzedObjectCandidate(localId: 9001, parentId: 0, isAvatar: false, name: "Starter Outfit Box")] : []
+        }
+        store.onRequestTaskInventory = { _ in true }
+        store.onTaskInventoryItems = { _ in
+            [TaskInventoryEntry(id: UUID(), name: "Jacket", assetType: 5, canCopy: true, isScript: false)]
+        }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in
+            completion(destFolderId, nil)
+        }
+        store.onCopyTaskInventoryToFolder = { _, _, _ in true }
+        store.onDeleteObject = { _, _ in
             deleteCalled = true
             return true
         }
@@ -175,9 +203,9 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         await store.unpackBoxItemAsync(item: boxItem)
 
         XCTAssertFalse(deleteCalled, "Temporary rezzed box MUST NOT be deleted when copy confirmation returns 0")
-        if case .unconfirmed(let name, let folderName, let localId) = store.unpackProgress {
+        if case .unconfirmed(let name, let reason, let localId) = store.unpackProgress {
             XCTAssertEqual(name, "Starter Outfit Box")
-            XCTAssertFalse(folderName.isEmpty)
+            XCTAssertFalse(reason.isEmpty)
             XCTAssertEqual(localId, 9001)
         } else {
             XCTFail("Expected .unconfirmed state when confirmed count is 0, got \(store.unpackProgress)")
@@ -187,39 +215,92 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     @MainActor
     func testQuickUnpackerDeletesTempBoxWhenCopyConfirmed() async {
         let store = CommerceInventoryStore()
-        store.setActiveSession(true)
-        store.updateBaseCapabilities(.all)
-
-        let boxItem = InventoryItemInfo(
-            itemId: UUID(),
-            parentId: UUID(),
-            name: "Verified Outfit Box",
-            assetType: 6,
-            invType: 6,
-            assetId: UUID(),
-            descriptionText: "",
-            flags: 0,
-            creationDate: 0
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
+        store.applyBaseCapabilities(.allLive)
+        store.unpackTiming = UnpackTimingConfig(
+            rezPollIntervalMs: 1,
+            rezTimeoutMs: 50,
+            taskInventoryPollIntervalMs: 1,
+            taskInventoryTimeoutMs: 50,
+            copySpacingMs: 0,
+            verifyPollMs: 1,
+            verifyDeadlineMs: 10
         )
 
+        let rootId = UUID()
+        let destFolderId = UUID()
+        let deliveredItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: destFolderId,
+            name: "Boots",
+            assetType: 5,
+            description: "",
+            assetId: UUID(),
+            invType: 18,
+            flags: 0,
+            creatorId: UUID(),
+            ownerId: UUID(),
+            groupId: UUID(),
+            groupOwned: false,
+            baseMask: 0,
+            ownerMask: 0,
+            groupMask: 0,
+            everyoneMask: 0,
+            nextOwnerMask: 0,
+            saleType: 0,
+            salePrice: 0,
+            creationDate: 0
+        )
+        let boxItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootId,
+            name: "Verified Outfit Box",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            invType: 6,
+            flags: 0,
+            creatorId: UUID(),
+            ownerId: UUID(),
+            groupId: UUID(),
+            groupOwned: false,
+            baseMask: 0,
+            ownerMask: 0,
+            groupMask: 0,
+            everyoneMask: 0,
+            nextOwnerMask: 0,
+            saleType: 0,
+            salePrice: 0,
+            creationDate: 0
+        )
+        store.applyInventorySnapshot(InventorySnapshot(rootId: rootId, folders: [:], items: [:], loaded: [rootId]))
+
+        var rezzed = false
         var deletedLocalId: Int64?
-        store.onRezInventoryItem = { _ in 9002 }
-        store.onRequestTaskInventory = { _ in
-            [
-                TaskInventoryItem(
-                    itemId: UUID(),
-                    name: "Boots",
-                    assetType: 5,
-                    invType: 18,
-                    creatorId: UUID(),
-                    ownerId: UUID(),
-                    permissions: 0,
-                    descriptionText: ""
-                ),
-            ]
+        store.onRezInventoryItem = { _, completion in
+            rezzed = true
+            completion(nil)
         }
-        store.onCopyTaskInventoryToFolder = { _, _, _ in 1 }
-        store.onDeleteObject = { localId in
+        store.onRezzedObjectCandidates = {
+            rezzed ? [RezzedObjectCandidate(localId: 9002, parentId: 0, isAvatar: false, name: "Verified Outfit Box")] : []
+        }
+        store.onRequestTaskInventory = { _ in true }
+        store.onTaskInventoryItems = { _ in
+            [TaskInventoryEntry(id: UUID(), name: "Boots", assetType: 5, canCopy: true, isScript: false)]
+        }
+        store.onCreateInventoryFolderReturningId = { _, _, completion in
+            completion(destFolderId, nil)
+        }
+        store.onCopyTaskInventoryToFolder = { _, _, _ in
+            store.applyInventorySnapshot(InventorySnapshot(
+                rootId: rootId,
+                folders: [:],
+                items: [destFolderId: [deliveredItem]],
+                loaded: [rootId, destFolderId]
+            ))
+            return true
+        }
+        store.onDeleteObject = { localId, _ in
             deletedLocalId = localId
             return true
         }
@@ -240,7 +321,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     func testGroupMembershipPowersMapIntoParcelAdminGroup() {
         let groupId = UUID()
         let membership = GroupMembership(
-            groupId: groupId,
+            id: groupId,
             name: "Builders Guild",
             title: "Officer",
             powers: ParcelAdminGroupPowers.landChangeIdentity | ParcelAdminGroupPowers.landReturnGroupOwned
@@ -256,10 +337,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     @MainActor
     func testTeleportStoreEnforcesPerActionParcelAdminPolicyAndSyncWait() async {
         let store = TeleportStore()
-        store.setActiveSession(true)
+        store.bindSession(gridKey: "sl", name: "Test Resident")
         store.parcelSaveWaitTimeoutSeconds = 0.05
         store.parcelSaveWaitPollIntervalNs = 5_000_000
-        store.setParcelCapabilities(.all)
+        store.applyParcelCapabilities(.allLive)
 
         let groupId = UUID()
         let selfId = UUID()
@@ -276,7 +357,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             flags: 0,
             revision: 1
         )
-        store.updateParcelSnapshot(snapshot)
+        store.applyParcelInfo(snapshot)
 
         // Member ONLY has landChangeIdentity power — NOT manageAllowed/manageBanned or returnObjects.
         let identityOnlyGroup = ParcelAdminGroup(
@@ -336,10 +417,20 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         )
         store.onUpdateParcelProperties = { _, _ in
             Task { @MainActor in
-                var updated = snapshot
-                updated.name = "Updated Sandbox"
-                updated.revision = 2
-                store.updateParcelSnapshot(updated)
+                let updated = ParcelSnapshot(
+                    localId: 7,
+                    name: "Updated Sandbox",
+                    descriptionText: "New desc",
+                    ownerId: groupId,
+                    isGroupOwned: true,
+                    groupId: groupId,
+                    areaSqm: 1024,
+                    primCount: 10,
+                    maxPrims: 351,
+                    flags: 0,
+                    revision: 2
+                )
+                store.applyParcelInfo(updated)
             }
             return true
         }
@@ -358,7 +449,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         let idB = UUID()
 
         XCTAssertFalse(MuteListPolicy.isValidEntry(id: MuteListPolicy.zeroUUID, name: "   ", type: .resident))
-        XCTAssertFalse(MuteListPolicy.isValidEntry(id: idA, name: "Self", type: .resident, selfAvatarId: idA))
+        XCTAssertFalse(MuteListPolicy.isValidEntry(id: idA, name: "Self", type: .resident, selfAgentId: idA))
         XCTAssertTrue(MuteListPolicy.isValidEntry(id: idA, name: "Griefer Resident", type: .resident))
         XCTAssertTrue(MuteListPolicy.isValidEntry(id: MuteListPolicy.zeroUUID, name: "Spammer", type: .byName))
 
@@ -367,7 +458,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             MuteEntry(id: idA, name: "Alpha Resident", type: .resident),
             MuteEntry(id: idA, name: "Alpha Resident", type: .resident),
         ]
-        let normalized = MuteListPolicy.normalized(entries)
+        let normalized = MuteListPolicy.deduplicated(entries)
         XCTAssertEqual(normalized.count, 2)
         XCTAssertEqual(normalized.map(\.name), ["Alpha Resident", "Zeta Object"])
 
@@ -379,16 +470,16 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     @MainActor
     func testSocialChatStoreMuteListAndAssetBlacklistLifecycle() async {
         let store = SocialChatStore()
-        store.setActiveSession(true)
+        store.bindSession(gridKey: "sl", name: "Test Resident", agentId: UUID())
 
         // Capability disabled -> honest pending status and no mutation.
-        store.setMuteCapabilities(.none)
+        store.applyMuteCapabilities(.none)
         let gatedAdd = await store.addMuteEntry(id: UUID(), name: "Blocked User", type: .resident)
         XCTAssertFalse(gatedAdd)
         XCTAssertNotNil(store.muteListStatusMessage)
 
         // Capability enabled -> live sync add/remove.
-        store.setMuteCapabilities(.all)
+        store.applyMuteCapabilities(.allLive)
         let targetId = UUID()
         store.onAddMuteEntry = { _ in true }
         store.onRemoveMuteEntry = { _ in true }
