@@ -825,7 +825,7 @@ final class CommerceInventoryStore {
             }
             if rezElapsedMs >= timing.rezTimeoutMs { break }
             let stepMs = max(1, timing.rezPollIntervalMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             rezElapsedMs += stepMs
         }
 
@@ -856,7 +856,7 @@ final class CommerceInventoryStore {
             }
             if invElapsedMs >= timing.taskInventoryTimeoutMs { break }
             let stepMs = max(1, timing.taskInventoryPollIntervalMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             invElapsedMs += stepMs
         }
 
@@ -896,7 +896,7 @@ final class CommerceInventoryStore {
                 copiedCount += 1
             }
             if timing.copySpacingMs > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(timing.copySpacingMs) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(timing.copySpacingMs))
             }
         }
 
@@ -937,7 +937,7 @@ final class CommerceInventoryStore {
                 break
             }
             let stepMs = max(1, timing.verifyPollMs)
-            try? await Task.sleep(nanoseconds: UInt64(stepMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(stepMs))
             verifyElapsedMs += stepMs
         }
 
