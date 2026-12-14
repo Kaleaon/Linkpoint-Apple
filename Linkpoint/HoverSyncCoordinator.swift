@@ -186,7 +186,7 @@ final class HoverSyncCoordinator {
         let delay = debounceNanoseconds
         debounceTask = Task { @MainActor [weak self] in
             if delay > 0 {
-                try? await Task.sleep(nanoseconds: delay)
+                try? await Task.sleep(for: .nanoseconds(delay))
             }
             guard let self, !Task.isCancelled else { return }
             guard self.gate.generation == expectedGeneration else { return }

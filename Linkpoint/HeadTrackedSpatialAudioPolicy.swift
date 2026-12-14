@@ -181,6 +181,10 @@ enum HeadTrackedSpatialAudioPolicy {
         /// toggle this policy may assert on its own).
         var systemSpatialEnabled = false
 
+        /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
+        /// stored flag — OS, preference, available, system-enabled
+        /// (incl. motion authorization), head tracker, multichannel
+        /// (headphone/multichannel route). Any gate false => stereo.
         func gate(_ gate: Gate) -> Bool {
             switch gate {
             case .os: return osSupportsHeadTracking
@@ -200,10 +204,7 @@ enum HeadTrackedSpatialAudioPolicy {
         var isActive: Bool { Gate.allCases.allSatisfy { gate($0) } }
     }
 
-    /// D627 Appendix C.8: active is a DERIVED six-gate AND, never a
-    /// stored flag — OS, preference, available, system-enabled
-    /// (incl. motion authorization), head tracker, multichannel
-    /// (headphone/multichannel route). Any gate false => stereo.
+    /// D627 Appendix C.8 six-gate AND gates for head-tracked spatial audio.
     enum Gate: CaseIterable, Equatable {
         case os, preference, available, systemEnabled
         case headTracker, multichannel
@@ -232,14 +233,15 @@ enum HeadTrackedSpatialAudioPolicy {
         status.isActive ? .spatializer51 : .stereoFallback
     }
 
+    /// Priority for VoiceOver announcements posted on spatial-audio status changes.
+    enum AnnouncementPriority: Equatable { case polite }
+
     /// Polite atomic live region, iOS form: a VoiceOver announcement
     /// posted whole on status change. There is deliberately no
     /// assertive case — spatial-audio status never interrupts.
-    enum Priority: Equatable { case polite }
-
     struct Announcement: Equatable {
         var text: String
-        var priority: Priority = .polite
+        var priority: AnnouncementPriority = .polite
         var isAtomic: Bool = true
     }
 
