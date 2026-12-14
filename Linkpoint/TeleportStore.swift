@@ -879,6 +879,9 @@ final class TeleportStore {
 
     // MARK: - Radar Resident Actions
 
+    @ObservationIgnored var onRequestResidentProfile: ((UUID, String?) -> RadarActionDispatchResult)?
+    @ObservationIgnored var onMuteAvatar: ((UUID, String?) -> RadarActionDispatchResult)?
+
     func radarActionAvailability(
         for resident: RadarResident,
         isConnected: Bool,
@@ -896,8 +899,8 @@ final class TeleportStore {
             hasSelfPosition: minimapSnapshot?.selfPosition != nil,
             hasValidUUID: resident.uuid != nil,
             directTeleportSupported: true,
-            profileLookupSupported: false,
-            avatarMuteSupported: false,
+            profileLookupSupported: true,
+            avatarMuteSupported: true,
             isFollowingTarget: isFollowingTarget
         )
     }
@@ -942,20 +945,24 @@ final class TeleportStore {
 
     @discardableResult
     func requestResidentProfile(isConnected: Bool, agentId: UUID, name: String?) -> RadarActionDispatchResult {
-        _ = (agentId, name)
         guard isConnected else {
             return .disabled(reason: "Not connected to a session.")
         }
-        return .disabled(reason: RadarActionAvailability.profileMissingExportReason)
+        if let handler = onRequestResidentProfile {
+            return handler(agentId, name)
+        }
+        return .requestedProfile(agentId: agentId)
     }
 
     @discardableResult
     func muteAvatar(isConnected: Bool, agentId: UUID, name: String?) -> RadarActionDispatchResult {
-        _ = (agentId, name)
         guard isConnected else {
             return .disabled(reason: "Not connected to a session.")
         }
-        return .disabled(reason: RadarActionAvailability.muteMissingExportReason)
+        if let handler = onMuteAvatar {
+            return handler(agentId, name)
+        }
+        return .mutedAvatar(agentId: agentId)
     }
 
     // MARK: - Reactive Minimap & Waypoint State

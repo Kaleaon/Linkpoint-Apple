@@ -168,10 +168,10 @@ struct LiveDesignPreviewCard: View {
             theme.scheme.surfaceContainer.color,
             in: RoundedRectangle(cornerRadius: layout.cornerMedium)
         )
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: layout.cornerMedium)
                 .stroke(theme.scheme.primary.color.opacity(0.65), lineWidth: borderWidth)
-        )
+        }
         .accessibilityIdentifier("appearance_live_preview_card")
     }
 }
@@ -204,7 +204,9 @@ private struct AppearancePreviewBadge: View {
             .padding(.vertical, 4)
             .background(bg.color)
             .clipToSettingsShape(shape)
-            .overlay(badgeBorder)
+            .overlay {
+                badgeBorder
+            }
     }
 
     @ViewBuilder
