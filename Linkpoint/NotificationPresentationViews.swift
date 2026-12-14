@@ -156,10 +156,10 @@ private struct AlertToastCardView: View {
             theme.scheme.surfaceContainer.color.opacity(0.96),
             in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
         )
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-        )
+        }
         .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 4)
         .contentShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous))
         .onTapGesture(perform: onDismiss)
@@ -242,10 +242,10 @@ struct SimulatorAlertModalView: View {
             theme.scheme.surfaceContainerHigh.color,
             in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
         )
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-        )
+        }
         .shadow(color: .black.opacity(0.32), radius: 18, x: 0, y: 8)
         .padding(.horizontal, 20)
         .accessibilityElement(children: .contain)
@@ -365,10 +365,10 @@ struct LoadUrlCautionModalView: View {
                             theme.scheme.surfaceContainer.color,
                             in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                         )
-                        .overlay(
+                        .overlay {
                             RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-                        )
+                        }
 
                         Button {
                             copyToClipboard(destination.displayURL)
@@ -449,10 +449,10 @@ struct LoadUrlCautionModalView: View {
             theme.scheme.surfaceContainerHigh.color,
             in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
         )
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-        )
+        }
         .shadow(color: .black.opacity(0.32), radius: 18, x: 0, y: 8)
         .padding(.horizontal, 20)
         .onChange(of: item.id) { _, _ in

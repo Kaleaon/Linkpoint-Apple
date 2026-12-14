@@ -237,29 +237,35 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         var folders = makeSnapshot().folders
         folders[cofId] = InventoryFolderInfo(
             id: cofId, parentId: rootId, name: "Current Outfit",
-            typeDefault: 46, version: 1)
+            typeDefault: 46, version: 1
+        )
         folders[cofSubId] = InventoryFolderInfo(
             id: cofSubId, parentId: cofId, name: "Nested COF",
-            typeDefault: -1, version: 1)
+            typeDefault: -1, version: 1
+        )
         var items = makeSnapshot().items
         items[cofId] = [InventoryItemInfo(
             id: UUID(uuidString: "20000000-0000-4000-8000-000000000091")!,
             parentId: cofId, name: "Red Shirt", assetType: 24,
-            description: "", assetId: shirtId)]
+            description: "", assetId: shirtId
+        )]
         items[cofSubId] = [InventoryItemInfo(
             id: UUID(uuidString: "20000000-0000-4000-8000-000000000092")!,
             parentId: cofSubId, name: "Nested Jacket",
             assetType: InventoryActionLogic.assetClothing,
-            description: "", assetId: UUID())]
+            description: "", assetId: UUID()
+        )]
         items[userFolderId] = (items[userFolderId] ?? []) + [
             InventoryItemInfo(
                 id: UUID(uuidString: "20000000-0000-4000-8000-000000000093")!,
                 parentId: userFolderId, name: "Discarded Link",
-                assetType: 24, description: "", assetId: trashedItemId),
+                assetType: 24, description: "", assetId: trashedItemId
+            ),
         ]
         return InventorySnapshot(
             rootId: rootId, folders: folders, items: items,
-            loaded: [rootId, userFolderId, trashId, cofId, cofSubId])
+            loaded: [rootId, userFolderId, trashId, cofId, cofSubId]
+        )
     }
 
     func testCurrentOutfitSubtreeHelpersAndMoveTargets() {
@@ -272,7 +278,8 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertTrue(snap.isItemInCurrentOutfit(snap.items[cofId]!.first!))
         XCTAssertTrue(snap.isItemInCurrentOutfit(snap.items[cofSubId]!.first!))
         XCTAssertFalse(snap.isItemInCurrentOutfit(
-            snap.items[userFolderId]!.first { $0.id == shirtId }!))
+            snap.items[userFolderId]!.first { $0.id == shirtId }!
+        ))
         let targets = Set(snap.eligibleMoveTargets().map(\.id))
         XCTAssertFalse(targets.contains(cofId))
         XCTAssertFalse(targets.contains(cofSubId))
@@ -286,18 +293,21 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         let cofSub = snap.children(of: cofId).first!
         for folder in [snap.folders[cofId]!, cofSub] {
             let caps = InventoryActionLogic.capabilitiesFor(
-                state: snap, target: .folder(folder))
+                state: snap, target: .folder(folder)
+            )
             XCTAssertFalse(caps.canCreateSubfolder)
             XCTAssertFalse(caps.canRename)
             XCTAssertFalse(caps.canMove)
             XCTAssertFalse(caps.canMoveToTrash)
             XCTAssertFalse(caps.canDeletePermanentlyWithConfirm)
             XCTAssertTrue(InventoryActionLogic.isProtectedForBulkDelete(
-                state: snap, folder: folder))
+                state: snap, folder: folder
+            ))
         }
         let cofItem = snap.items[cofSub.id]!.first!
         let caps = InventoryActionLogic.capabilitiesFor(
-            state: snap, target: .item(cofItem))
+            state: snap, target: .item(cofItem)
+        )
         XCTAssertFalse(caps.canCreateSubfolder)
         XCTAssertFalse(caps.canRename)
         XCTAssertFalse(caps.canMove)
@@ -306,7 +316,8 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         // Take-off/detach use stays available for worn items.
         XCTAssertTrue(caps.canWearOrAttach)
         let share = InventorySharingPolicy.capabilities(
-            state: snap, target: .item(cofItem))
+            state: snap, target: .item(cofItem)
+        )
         XCTAssertFalse(share.canShare)
         XCTAssertTrue(share.canViewProperties)
     }
@@ -315,7 +326,8 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         let snap = makeCofSnapshot()
         let trashed = snap.items[trashId]!.first!
         let caps = InventoryActionLogic.capabilitiesFor(
-            state: snap, target: .item(trashed))
+            state: snap, target: .item(trashed)
+        )
         XCTAssertFalse(caps.canWearOrAttach)
         XCTAssertFalse(caps.canRezInWorld)
         XCTAssertFalse(caps.canMoveToTrash)
@@ -325,13 +337,15 @@ final class InventoryActionsAndBulkTests: XCTestCase {
             $0.name == "Discarded Link"
         }!
         let linkCaps = InventoryActionLogic.capabilitiesFor(
-            state: snap, target: .item(link))
+            state: snap, target: .item(link)
+        )
         XCTAssertFalse(linkCaps.canWearOrAttach)
         XCTAssertFalse(linkCaps.canRezInWorld)
         // Normal item keeps use actions.
         let shirt = snap.items[userFolderId]!.first { $0.id == shirtId }!
         XCTAssertTrue(InventoryActionLogic.capabilitiesFor(
-            state: snap, target: .item(shirt)).canWearOrAttach)
+            state: snap, target: .item(shirt)
+        ).canWearOrAttach)
     }
 
     func testGuardVerdictsWearSyncAndChromeGates() {
@@ -339,46 +353,65 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         let cofId = snap.currentOutfitFolderId()!
         let cofSubId = snap.children(of: cofId).first!.id
         XCTAssertNotNil(InventoryActionLogic.currentOutfitFolderGuardReason(
-            state: snap, folderId: cofSubId))
+            state: snap, folderId: cofSubId
+        ))
         XCTAssertNil(InventoryActionLogic.currentOutfitFolderGuardReason(
-            state: snap, folderId: userFolderId))
+            state: snap, folderId: userFolderId
+        ))
         XCTAssertNotNil(InventoryActionLogic.currentOutfitFolderGuardReason(
-            state: snap, folderId: UUID()))
+            state: snap, folderId: UUID()
+        ))
         XCTAssertNotNil(InventoryActionLogic.createFolderGuardReason(
-            state: snap, parentId: cofId))
+            state: snap, parentId: cofId
+        ))
         XCTAssertEqual(
             InventoryActionLogic.wearOutfitFolderRejection(
-                state: snap, folderId: cofId),
-            "Current Outfit cannot be worn as an outfit folder.")
+                state: snap, folderId: cofId
+            ),
+            "Current Outfit cannot be worn as an outfit folder."
+        )
         XCTAssertEqual(
             InventoryActionLogic.wearOutfitFolderRejection(
-                state: snap, folderId: trashedFolderId),
-            "Restore this folder from Trash before wearing it as an outfit.")
+                state: snap, folderId: trashedFolderId
+            ),
+            "Restore this folder from Trash before wearing it as an outfit."
+        )
         XCTAssertNil(InventoryActionLogic.wearOutfitFolderRejection(
-            state: snap, folderId: userFolderId))
+            state: snap, folderId: userFolderId
+        ))
         XCTAssertNil(InventoryActionLogic.effectiveBaseOutfitFolderId(
-            state: snap, baseOutfitFolderId: cofId, cofId: cofId))
+            state: snap, baseOutfitFolderId: cofId, cofId: cofId
+        ))
         XCTAssertNil(InventoryActionLogic.effectiveBaseOutfitFolderId(
-            state: snap, baseOutfitFolderId: cofSubId, cofId: cofId))
+            state: snap, baseOutfitFolderId: cofSubId, cofId: cofId
+        ))
         XCTAssertEqual(
             InventoryActionLogic.effectiveBaseOutfitFolderId(
-                state: snap, baseOutfitFolderId: userFolderId, cofId: cofId),
-            userFolderId)
+                state: snap, baseOutfitFolderId: userFolderId, cofId: cofId
+            ),
+            userFolderId
+        )
         XCTAssertFalse(InventoryActionLogic.canShowCreationControls(
             state: snap, currentFolderId: cofId,
-            isGlobalSearch: false, isRecentView: false))
+            isGlobalSearch: false, isRecentView: false
+        ))
         XCTAssertFalse(InventoryActionLogic.canShowCreationControls(
             state: snap, currentFolderId: trashId,
-            isGlobalSearch: false, isRecentView: false))
+            isGlobalSearch: false, isRecentView: false
+        ))
         XCTAssertTrue(InventoryActionLogic.canShowCreationControls(
             state: snap, currentFolderId: userFolderId,
-            isGlobalSearch: false, isRecentView: false))
+            isGlobalSearch: false, isRecentView: false
+        ))
         XCTAssertFalse(InventoryActionLogic.canShowOutfitBanner(
-            state: snap, currentFolderId: cofSubId, wearableCount: 2))
+            state: snap, currentFolderId: cofSubId, wearableCount: 2
+        ))
         XCTAssertTrue(InventoryActionLogic.canShowOutfitBanner(
-            state: snap, currentFolderId: userFolderId, wearableCount: 2))
+            state: snap, currentFolderId: userFolderId, wearableCount: 2
+        ))
         XCTAssertFalse(InventoryActionLogic.canShowOutfitBanner(
-            state: snap, currentFolderId: userFolderId, wearableCount: 0))
+            state: snap, currentFolderId: userFolderId, wearableCount: 0
+        ))
     }
 
     func testBulkSelectionExcludesCurrentOutfit() {
@@ -395,10 +428,10 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertEqual(sel.selectedFolderIds, [userFolderId])
         XCTAssertEqual(sel.selectedItemIds, [shirtId])
         let only = InventoryBulkSelection(
-            selectedFolderIds: [cofSubId], selectedItemIds: [cofItemId])
+            selectedFolderIds: [cofSubId], selectedItemIds: [cofItemId]
+        )
         XCTAssertTrue(only.resolvedTargets(in: snap).isEmpty)
         XCTAssertFalse(only.canMoveToTrash(in: snap))
         XCTAssertFalse(only.canDeletePermanently(in: snap))
     }
-
 }
