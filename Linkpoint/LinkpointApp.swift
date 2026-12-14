@@ -26,6 +26,9 @@ import SwiftUI
 #if os(visionOS) && canImport(RealityKit)
     import RealityKit
 #endif
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Shared identifiers for visionOS spatial scenes.
 enum LinkpointXrSpace {
@@ -1107,6 +1110,36 @@ private enum SessionPresentedSheet: Identifiable {
     }
 }
 
+/// Observes UIKit keyboard show/hide notifications to update `isKeyboardVisible`
+/// on narrow screens without referencing UIKit symbols on non-UIKit builds.
+private struct KeyboardVisibilityObserverModifier: ViewModifier {
+    @Binding var isKeyboardVisible: Bool
+
+    func body(content: Content) -> some View {
+        #if canImport(UIKit)
+            content
+                .onReceive(
+                    NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)
+                ) { _ in
+                    isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(
+                        current: isKeyboardVisible,
+                        event: .willShow
+                    )
+                }
+                .onReceive(
+                    NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
+                ) { _ in
+                    isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(
+                        current: isKeyboardVisible,
+                        event: .willHide
+                    )
+                }
+        #else
+            content
+        #endif
+    }
+}
+
 /// Primary connected iOS session host: mounts `AppContentDispatcherView`
 /// inside the six-tab shell (`Chat`, `People`, `Radar`, `Map`, `World`,
 /// `More`), populates `AppContentShellInputs` and `MoreMountInputs` from
@@ -1126,6 +1159,7 @@ struct SessionShellHost: View {
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var presentedSheet: SessionPresentedSheet?
+    @State private var isKeyboardVisible = false
 
     private var gridLabel: String {
         SessionBridge.grids.first { $0.key == lifecycleStore.lastGridKey }?.label ?? lifecycleStore.lastGridKey
@@ -1157,7 +1191,7 @@ struct SessionShellHost: View {
             savedAccountCount: lifecycleStore.savedProfiles.count,
             accountLabel: session.displayName,
             gridLabel: gridLabel,
-            isKeyboardVisible: false,
+            isKeyboardVisible: isKeyboardVisible,
             onOpenBalance: {
                 commerceInventoryStore.refreshLindenBalance()
                 presentedSheet = .tool(.balance)
@@ -1228,6 +1262,13 @@ struct SessionShellHost: View {
         .onChange(of: groupTargetTrigger) { _, _ in
             selectedTab = .people
         }
+        .onDisappear {
+            isKeyboardVisible = AppContentDispatcher.nextKeyboardVisibility(
+                current: isKeyboardVisible,
+                event: .hostDidDisappear
+            )
+        }
+        .modifier(KeyboardVisibilityObserverModifier(isKeyboardVisible: $isKeyboardVisible))
         .sheet(item: $presentedSheet) { destination in
             sheetView(for: destination)
         }

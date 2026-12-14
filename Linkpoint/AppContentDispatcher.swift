@@ -1129,6 +1129,28 @@ enum AppContentDispatcher {
         }
         return "Linkpoint"
     }
+
+    /// Keyboard lifecycle events observed by `SessionShellHost` to hide
+    /// narrow-screen bottom bars while typing and restore them cleanly.
+    enum KeyboardVisibilityEvent: Equatable {
+        case willShow
+        case willHide
+        case hostDidDisappear
+    }
+
+    /// Pure state transition for `SessionShellHost.isKeyboardVisible`,
+    /// shared between the UIKit notification observer and unit tests.
+    static func nextKeyboardVisibility(
+        current: Bool,
+        event: KeyboardVisibilityEvent
+    ) -> Bool {
+        switch event {
+        case .willShow:
+            return true
+        case .willHide, .hostDidDisappear:
+            return false
+        }
+    }
 }
 
 #if canImport(UIKit)
