@@ -131,8 +131,10 @@
         private var sharedInstances: [String: LPFilamentMaterialInstance] = [:]
 
         // Shared procedural GPU geometry & placeholders
-        private let terrainVertexBuffer: LPFilamentVertexBuffer
-        private let terrainIndexBuffer: LPFilamentIndexBuffer
+        private var terrainVertexBuffer: LPFilamentVertexBuffer
+        private var terrainIndexBuffer: LPFilamentIndexBuffer
+        private var lastTerrainFingerprint: Int = 0
+        private var currentWaterHeight: Float = 20.0
         private let terrainEntity: LPFilamentEntity
         private let cubeVertexBuffer: LPFilamentVertexBuffer
         private let cubeIndexBuffer: LPFilamentIndexBuffer
@@ -539,6 +541,75 @@
             guard !isDestroyed else { return }
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+        }
+
+        override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
+            super.syncLiveScene(snapshot)
+            guard !isDestroyed else { return }
+            pipeline.syncScenePrims(scenePrims)
+            rebuildPrimEntities(from: scenePrims)
+            if !snapshot.terrainHeights.isEmpty {
+                rebuildTerrainBuffersIfNeeded(
+                    heights: snapshot.terrainHeights,
+                    waterHeight: snapshot.waterState.waterHeight
+                )
+            }
+            if abs(snapshot.waterState.waterHeight - currentWaterHeight) > 0.01 {
+                currentWaterHeight = snapshot.waterState.waterHeight
+                var waterTransform = matrix_identity_float4x4
+                waterTransform.columns.3 = SIMD4<Float>(0, 0, currentWaterHeight - 20.0, 1.0)
+                bridge.setTransformMatrix(waterTransform, on: waterEntity)
+            }
+        }
+
+        private func rebuildTerrainBuffersIfNeeded(heights: [Float], waterHeight: Float) {
+            var hasher = Hasher()
+            hasher.combine(heights.count)
+            hasher.combine(waterHeight.bitPattern)
+            let strideStep = max(heights.count / 32, 1)
+            var idx = 0
+            while idx < heights.count {
+                hasher.combine(heights[idx].bitPattern)
+                idx += strideStep
+            }
+            let fingerprint = hasher.finalize()
+            guard fingerprint != lastTerrainFingerprint else { return }
+
+            guard let mesh = WorldProceduralGeometry.buildHeightfieldTerrainMesh(
+                      heights: heights,
+                      waterHeight: waterHeight,
+                      maxCellsPerSide: 64
+                  ),
+                  mesh.vertices.count <= Int(UInt16.max),
+                  let newVB = Self.uploadRigidVertices(mesh.vertices, bridge: bridge),
+                  let newIB = Self.uploadIndices(mesh.indices, bridge: bridge),
+                  let terrainMi = sharedInstances["terrain"] else {
+                return
+            }
+
+            let oldVB = terrainVertexBuffer
+            let oldIB = terrainIndexBuffer
+            terrainVertexBuffer = newVB
+            terrainIndexBuffer = newIB
+            lastTerrainFingerprint = fingerprint
+
+            bridge.destroyRenderableComponent(on: terrainEntity)
+            bridge.buildRenderable(
+                on: terrainEntity,
+                vertexBuffer: newVB,
+                indexBuffer: newIB,
+                materialInstance: terrainMi,
+                boundsMin: SIMD3<Float>(0, 0, -64),
+                boundsMax: SIMD3<Float>(256, 256, 256),
+                layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                culling: true,
+                castShadows: true,
+                receiveShadows: true,
+                boneCount: 0
+            )
+            bridge.destroy(oldVB)
+            bridge.destroy(oldIB)
         }
 
         // MARK: - Frame Loop

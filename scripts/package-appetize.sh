@@ -56,9 +56,9 @@ if [ ! -d "$REPO_ROOT/Linkpoint/Frameworks/linkpoint_base.xcframework" ]; then
   sh "$REPO_ROOT/scripts/build-linkpoint-base-xcframework.sh" ${1:+"$1"}
 fi
 
-if [ ! -d "$REPO_ROOT/Linkpoint/Frameworks/Filament/lib/libfilament.xcframework" ]; then
-  echo "== Filament 1.81.0 iOS XCFrameworks missing — fetching"
-  sh "$REPO_ROOT/scripts/fetch-filament-ios-xcframeworks.sh"
+if [ ! -d "$REPO_ROOT/Linkpoint/Frameworks/Filament.xcframework" ]; then
+  echo "FAIL: checked-in Linkpoint/Frameworks/Filament.xcframework is missing" >&2
+  exit 1
 fi
 
 echo "== Building Linkpoint for iOS Simulator (Debug, unsigned)"

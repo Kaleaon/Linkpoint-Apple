@@ -3,7 +3,7 @@
 // Connects SceneStore, BackgroundFramePrepWorker, SharedSceneCuller,
 // SharedRenderResourcePool, SharedTextureStreamer, GpuTextureStore,
 // MeshLod, and SceneDiagnostics.buildSnapshot in a pure-Swift, unit-testable
-// coordinator driven by FilamentMetalView's CADisplayLink render loop.
+// coordinator prepared for Phase 2 FilamentWorldRenderEngine integration.
 
 import Foundation
 import simd

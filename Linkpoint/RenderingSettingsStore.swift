@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import simd
 import SwiftUI
 
 /// The outcome of a Language settings Apply (D-LANG-3): persisted and applied
@@ -35,11 +36,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         requested: .default,
         capability: RenderBackendProbe.detectMetalCapability()
     )
+    static let experimentalFilamentEngineDefaultsKey = "linkpoint.experimentalFilamentEngine"
+
+    /// Explicit opt-in flag keeping `FilamentWorldRenderEngine` selectable during
+    /// Phase 2 parity work while Phase 1 defaults to `MetalWorldRenderEngine`.
+    private(set) var experimentalFilamentEngineEnabled: Bool = UserDefaults.standard.bool(
+        forKey: RenderingSettingsStore.experimentalFilamentEngineDefaultsKey
+    )
+
+    func setExperimentalFilamentEngineEnabled(_ enabled: Bool) {
+        experimentalFilamentEngineEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.experimentalFilamentEngineDefaultsKey)
+    }
+
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
-    /// active region object updates and queried by the Filament Metal renderer.
+    /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
     @ObservationIgnored let sceneStore = SceneStore()
-    /// Latest live scene diagnostics snapshot published by the Filament Metal viewport
-    /// (`FilamentMetalRenderEngine` / `FilamentMetalHostView`) via `SceneDiagnostics.buildSnapshot`.
+    /// Latest camera eye position reported by `WorldViewportHostController` for LOD histograms.
+    @ObservationIgnored private(set) var latestCameraPosition = SIMD3<Float>(128, 128, 22)
+    /// Latest live scene diagnostics snapshot published by the active 3D viewport
+    /// (`WorldViewportHostView`) via `SceneDiagnostics.buildSnapshot`.
     private(set) var sceneDiagnostics: SceneDiagnosticsSnapshot?
     @ObservationIgnored let adaptiveQualitySession = AdaptiveQualitySession()
     private(set) var adaptiveQualityStatus: String = "Adaptive quality off"
@@ -540,7 +556,30 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         ))
     }
 
-    func refreshLodDebugSnapshot() {}
+    func noteLatestCameraPosition(_ position: SIMD3<Float>) {
+        latestCameraPosition = position
+    }
+
+    func refreshLodDebugSnapshot() {
+        #if canImport(UIKit)
+            guard sceneStore.objectCount > 0 else { return }
+            let counts = sceneStore.computeLodHistogram(
+                cameraPosition: latestCameraPosition,
+                drawDistance: Float(drawDistance),
+                lodFactor: lodFactor
+            )
+            let histogram = LodHistogram(
+                lowest: counts.lowest,
+                low: counts.low,
+                medium: counts.medium,
+                highLod: counts.highLod
+            )
+            lodDebugSnapshot = LodDebugSnapshot(
+                histogram: histogram,
+                selected: lodDebugSnapshot?.selected
+            )
+        #endif
+    }
 
     #if canImport(UIKit)
         func noteLodDebugSnapshot(_ snapshot: LodDebugSnapshot) {
@@ -1431,6 +1470,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             lodDebugSnapshot = nil
         #endif
         sceneStore.clear()
+        latestCameraPosition = SIMD3<Float>(128, 128, 22)
         sceneDiagnostics = nil
         cacheAccount = nil
         cacheManager = nil

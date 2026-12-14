@@ -70,6 +70,8 @@ final class SessionBridge {
     private var voiceLastGroupTarget: (id: String, name: String)?
     private var lastObservedRegionHandle: Int64?
     private var lastObservedParcelLocalId: Int?
+    private var lastIngestedSceneVersion: Int64 = -1
+    private var lastIngestedSceneIds: Set<Int64> = []
     private var voiceCameraForward: VoiceParityPolicy.Vec3?
     /// Dedicated iOS scene lifecycle coordinator (background diagnostics flush
     /// with bounded UIKit background task + foreground dead-session recovery).
@@ -233,6 +235,8 @@ final class SessionBridge {
 
     /// Clear all region objects on region change or logout.
     func clearSceneStore() {
+        lastIngestedSceneVersion = -1
+        lastIngestedSceneIds.removeAll()
         renderingSettingsStore.clearSceneStore()
     }
 
@@ -1679,6 +1683,8 @@ final class SessionBridge {
         voiceLastGroupTarget = nil
         lastObservedRegionHandle = nil
         lastObservedParcelLocalId = nil
+        lastIngestedSceneVersion = -1
+        lastIngestedSceneIds.removeAll()
         voiceCameraForward = nil
         voiceCoordinator.onDisconnect()
         session = nil
@@ -2766,6 +2772,7 @@ final class SessionBridge {
             if let region {
                 let handle = region.handle
                 if let previous = self.lastObservedRegionHandle, previous != handle {
+                    self.clearSceneStore()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
                         self.stopVoiceSpatialTick()
@@ -3546,6 +3553,13 @@ final class SessionBridge {
 
         var prims: [WorldRenderPrim] = []
         prims.reserveCapacity(rawObjects.count)
+        let shouldIngestSceneStore = sceneVersion != lastIngestedSceneVersion
+        var cullObjects: [SceneCullObject] = []
+        var currentSceneIds: Set<Int64> = []
+        if shouldIngestSceneStore {
+            cullObjects.reserveCapacity(rawObjects.count)
+            currentSceneIds.reserveCapacity(rawObjects.count)
+        }
         var wornHuds: [WorldHudRef] = []
         var hudTextureIds: [Int64: UUID] = [:]
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
@@ -3587,8 +3601,31 @@ final class SessionBridge {
             // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
 
+            let isHudObject = !obj.isAvatar && isHudAttachmentPoint(attachmentPoint)
+            if shouldIngestSceneStore {
+                let cullSculptKind: SceneSculptKind
+                if let sculpt = obj.sculpt {
+                    cullSculptKind = sculpt.kind == .mesh ? .mesh : .sculpt
+                } else {
+                    cullSculptKind = .prim
+                }
+                currentSceneIds.insert(localId)
+                cullObjects.append(SceneCullObject(
+                    localId: localId,
+                    fullId: fullId ?? UUID(),
+                    isAvatar: obj.isAvatar,
+                    parentId: parentId != 0 ? parentId : nil,
+                    attachmentPoint: attachmentPoint != 0 ? attachmentPoint : nil,
+                    isHud: isHudObject,
+                    position: worldPos,
+                    rotation: worldRot,
+                    scale: scale,
+                    sculptKind: cullSculptKind
+                ))
+            }
+
             // Worn HUD attachments on self avatar go into `wornHuds` + `hudTextureIds`.
-            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
+            if isHudObject && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
                 let hudLabel: String
                 if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     hudLabel = text
@@ -3713,6 +3750,19 @@ final class SessionBridge {
                 attachmentPoint: attachmentPoint,
                 hasSkin: obj.isAnimeshRoot || animeshRootIds.contains(localId)
             ))
+        }
+
+        if shouldIngestSceneStore {
+            for removedId in lastIngestedSceneIds where !currentSceneIds.contains(removedId) {
+                renderingSettingsStore.removeSceneObject(localId: removedId)
+            }
+            if cullObjects.count == 1, let only = cullObjects.first {
+                renderingSettingsStore.ingestSceneObject(only)
+            } else if !cullObjects.isEmpty {
+                renderingSettingsStore.ingestSceneObjects(cullObjects)
+            }
+            lastIngestedSceneVersion = sceneVersion
+            lastIngestedSceneIds = currentSceneIds
         }
 
         return WorldLiveSceneSnapshot(

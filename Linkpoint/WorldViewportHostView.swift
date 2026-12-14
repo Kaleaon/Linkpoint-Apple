@@ -83,7 +83,7 @@
             let resolvedStatus: RenderBackendStatus
 
             #if os(iOS)
-                if selection.backend == .metal {
+                if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
                     do {
                         createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
                         resolvedStatus = selection.status
@@ -106,7 +106,7 @@
                     }
                 } else {
                     do {
-                        createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                        createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                         resolvedStatus = selection.status
                     } catch {
                         let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -122,7 +122,7 @@
                 }
             #else
                 do {
-                    createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                    createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                     resolvedStatus = selection.status
                 } catch {
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -257,6 +257,7 @@
             lifecycleStore: SessionLifecycleStore
         ) {
             guard let engine else { return }
+            renderingStore.noteLatestCameraPosition(engine.cameraPose.eye)
             let heights = teleportStore.currentRegionTerrainHeights
             if lifecycleStore.hasLiveSession {
                 let snapshot = renderingStore.fetchLiveSceneSnapshot(terrainHeights: heights)
