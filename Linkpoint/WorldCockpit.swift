@@ -51,6 +51,29 @@
 
 import SwiftUI
 
+// MARK: - Canonical HUD SF Symbols
+
+/// Shared SF Symbol assignments across 3D HUD controls and map views so zoom,
+/// search, camera, and movement-style toggles stay distinct and consistent.
+enum WorldHudSymbols {
+    static let zoomOut = "minus.magnifyingglass"
+    static let zoomIn = "plus.magnifyingglass"
+    static let search = "magnifyingglass"
+    static let camera = "video.fill"
+    static let switchToDPad = "dpad.fill"
+    static let switchToJoystick = "gamecontroller.fill"
+
+    /// Core HUD action symbols that must remain mutually distinct.
+    static let distinctCoreSymbols: [String] = [
+        zoomOut,
+        zoomIn,
+        search,
+        camera,
+        switchToDPad,
+        switchToJoystick,
+    ]
+}
+
 // MARK: - Tools the cockpit can open (W5 + W8)
 
 /// The world tools the cockpit row opens. Android's
@@ -360,23 +383,26 @@ struct WorldEssentialsCockpit: View {
 /// Fullscreen / FullscreenExit by state. The world view places
 /// it TopEnd with 8 pt padding; this view is the button only.
 struct WorldZenToggle: View {
+    @Environment(\.linkpointTheme) private var theme
     @Binding var zenMode: Bool
     var onToggleZen: () -> Void = {}
 
     var body: some View {
-        Button {
-            zenMode.toggle()
-            onToggleZen()
-        } label: {
-            Image(systemName: zenMode
+        ThemedHudIconButton(
+            systemImage: zenMode
                 ? "arrow.down.right.and.arrow.up.left"
-                : "arrow.up.left.and.arrow.down.right")
-                .linkpointFont(.title3)
-        }
-        .buttonStyle(.bordered)
-        .frame(minWidth: 48, minHeight: 48)
-        .accessibilityLabel(zenMode ? "Exit Zen 3D mode" : "Enter Zen 3D mode")
-        .accessibilityIdentifier("world_zen_toggle")
+                : "arrow.up.left.and.arrow.down.right",
+            accessibilityLabel: zenMode ? "Exit Zen 3D mode" : "Enter Zen 3D mode",
+            accessibilityId: "world_zen_toggle",
+            active: zenMode,
+            selected: zenMode,
+            iconSize: 20,
+            onTap: {
+                zenMode.toggle()
+                onToggleZen()
+            }
+        )
+        .tint(theme.scheme.primary.color)
     }
 }
 

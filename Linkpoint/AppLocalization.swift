@@ -76,7 +76,6 @@ enum AppLocalization {
         case shellLanguagePushSending = "shell.language.push.sending"
         case shellLanguagePushNoCap = "shell.language.push.no_cap"
         case shellLanguagePushFailed = "shell.language.push.failed"
-        case shellLanguagePushPendingBase = "shell.language.push.pending_base"
         case shellLanguagePushNoSession = "shell.language.push.no_session"
 
         // MARK: - Shared shell / appearance

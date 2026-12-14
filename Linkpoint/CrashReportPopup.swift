@@ -96,11 +96,15 @@
 //   decoded round-trip, not the byte-identical encoding.
 // - D84.7 ROOT: Android's `Root.kt` mounts CrashDetectedDialog
 //   whenever the state is not DISCONNECTED (the login screen
-//   owns it while DISCONNECTED, so it never shows twice). iOS
-//   has ONE presentation site — the LoginView sheet — because
-//   ContentView shows LoginView for every non-connected state;
-//   there is no second mount to guard, so no Root change exists
-//   to mirror.
+//   owns it while DISCONNECTED, so it never shows twice). On
+//   iOS, automatic post-crash prompt presentation lives at the
+//   root on `ContentView` via `.crashPromptGate(coordinator:)`,
+//   following the `.appUpdateGate` pattern and serialized with
+//   update alerts through `LaunchModalCoordinator`. Explicit
+//   "Details" taps in `BugReportsView` present `CrashDetectedDialog`
+//   in a local child sheet so inspection works reliably during
+//   both login and connected sessions without colliding with the
+//   root coordinator.
 // - D84.8 THEMED CHROME: the merge's `ThemedToolChrome.kt`
 //   change is a 48 dp minimum on the panel close buttons only.
 //   The iOS floor is 44 pt (established shell-wide); the dialog
@@ -111,11 +115,12 @@
 //   unmounts it. A SwiftUI `.sheet` driven directly by the
 //   prompt binding would yank a nested share sheet out from
 //   under the user the moment the prompt clears. The iOS form
-//   drives the dialog from LoginView-local state
-//   (`crashDialogReport`), set on appear when the prompt logic
-//   holds; the dialog closes itself via `onClose` after every
-//   action. The prompt can clear underneath without tearing
-//   the share sheet down mid-share.
+//   drives the dialog from modifier-local state
+//   (`crashDialogReport` in `CrashPromptGateModifier`, or
+//   `detailCrashReport` in `BugReportsView`), set when the
+//   prompt logic holds and cleared by the dialog's own `onClose`.
+//   The prompt can clear underneath without tearing the share
+//   sheet down mid-share.
 //
 // UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator
 // exists on the Linux VM where this was written.
@@ -519,6 +524,15 @@ extension GitHubIssuePayload: Identifiable {
             return built
         }
 
+        private var isCollectorConfigured: Bool {
+            let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+            let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
+            return DiagnosticsSettings.isCollectorConfigured(
+                endpoint: endpoint,
+                authKey: DiagnosticsSettings.authKey
+            )
+        }
+
         var body: some View {
             NavigationStack {
                 ScrollView {
@@ -601,7 +615,14 @@ extension GitHubIssuePayload: Identifiable {
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
+                                .disabled(!isCollectorConfigured)
                                 .accessibilityIdentifier("crash_dialog_upload")
+                            }
+                            if !isCollectorConfigured {
+                                Text(L10n.Shell.Crash.collectorNotConfiguredGuidance.key)
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("crash_dialog_collector_guidance")
                             }
                             HStack(spacing: 8) {
                                 Button(L10n.Shell.Crash.copyMarkdown.key) {
@@ -717,6 +738,115 @@ extension GitHubIssuePayload: Identifiable {
         private static func dateString(epochMs: Int64) -> String {
             let date = Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000)
             return date.formatted(date: .abbreviated, time: .shortened)
+        }
+    }
+
+    /// Root-level post-crash prompt gate: mirrors `AppUpdateGateModifier`
+    /// so automatic post-crash prompts present at `ContentView` across both
+    /// login and connected sessions, serialized with update alerts via
+    /// `LaunchModalCoordinator` without colliding with open secondary sheets.
+    struct CrashPromptGateModifier: ViewModifier {
+        @ObservedObject var coordinator: LaunchModalCoordinator
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @State private var crashDialogReport: BugReport?
+        @State private var presentedCrashReportId: String?
+
+        private var isLoginWorking: Bool {
+            lifecycleStore.state == .working || lifecycleStore.isAutoReconnecting
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .sheet(item: $crashDialogReport, onDismiss: handleCrashSheetDismissed) { report in
+                    CrashDetectedDialog(report: report) { crashDialogReport = nil }
+                        .linkpointScreenSurface()
+                }
+                .onAppear {
+                    lifecycleStore.refreshDiagnosticsState()
+                    syncCrashPrompt()
+                }
+                .onChange(of: lifecycleStore.diagnosticsPendingCrashPrompt) { _, _ in
+                    syncCrashPrompt()
+                }
+                .onChange(of: lifecycleStore.state) { _, _ in
+                    syncCrashPrompt()
+                    presentActiveCrashModalIfReady()
+                }
+                .onChange(of: lifecycleStore.isAutoReconnecting) { _, _ in
+                    syncCrashPrompt()
+                    presentActiveCrashModalIfReady()
+                }
+                .onChange(of: coordinator.activeModal) { _, _ in
+                    presentActiveCrashModalIfReady()
+                }
+                .onChange(of: coordinator.isExternalOverlayOpen) { _, open in
+                    if !open {
+                        syncCrashPrompt()
+                        presentActiveCrashModalIfReady()
+                    }
+                }
+        }
+
+        private func syncCrashPrompt() {
+            guard crashDialogReport == nil else { return }
+            guard let prompt = lifecycleStore.diagnosticsPendingCrashPrompt else {
+                coordinator.cancelAll { modal in
+                    if case .crashReport = modal { return true }
+                    return false
+                }
+                return
+            }
+            guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
+                pendingCrash: prompt,
+                isLoginWorking: isLoginWorking,
+                isOverlayOpen: coordinator.isExternalOverlayOpen,
+                isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(prompt)
+            ) else { return }
+            coordinator.enqueue(.crashReport(prompt))
+            presentActiveCrashModalIfReady()
+        }
+
+        private func presentActiveCrashModalIfReady() {
+            guard crashDialogReport == nil else { return }
+            guard let activeReport = coordinator.activeCrashReport else { return }
+            guard LoginCrashPromptLogic.shouldShowPostCrashPopup(
+                pendingCrash: activeReport,
+                isLoginWorking: isLoginWorking,
+                isOverlayOpen: coordinator.isExternalOverlayOpen,
+                isUnacknowledged: AutoBugReporter.shared.isUnacknowledgedCrash(activeReport)
+            ) else { return }
+            presentedCrashReportId = activeReport.id
+            crashDialogReport = activeReport
+        }
+
+        private func handleCrashSheetDismissed() {
+            let dismissedId = presentedCrashReportId
+            presentedCrashReportId = nil
+            if let dismissedId {
+                if !AutoBugReporter.shared.isReportReviewed(dismissedId)
+                    || lifecycleStore.diagnosticsPendingCrashPrompt?.id == dismissedId {
+                    lifecycleStore.dismissCrashPrompt(reportId: dismissedId)
+                }
+                coordinator.cancelAll { modal in
+                    if case .crashReport(let report) = modal {
+                        return report.id == dismissedId
+                    }
+                    return false
+                }
+            } else {
+                coordinator.cancelAll { modal in
+                    if case .crashReport = modal { return true }
+                    return false
+                }
+            }
+        }
+    }
+
+    extension View {
+        /// Attach the root post-crash prompt gate, serialized with
+        /// `.appUpdateGate` through `coordinator`.
+        func crashPromptGate(coordinator: LaunchModalCoordinator) -> some View {
+            modifier(CrashPromptGateModifier(coordinator: coordinator))
         }
     }
 

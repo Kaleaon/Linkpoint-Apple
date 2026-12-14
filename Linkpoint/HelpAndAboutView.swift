@@ -1,0 +1,233 @@
+// Linkpoint for iOS — unified Help & About surface.
+//
+// Displays app version, active 3D render engine status, copyable and
+// shareable sanitized system info, GitHub support links, and direct
+// navigation to Session Diagnostics and Bug Reports across both login
+// and connected sessions.
+
+import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
+
+struct HelpAndAboutView: View {
+    let regionName: String
+    var embeddedInNavigationStack: Bool = false
+
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
+
+    @State private var showingDiagnosticsSheet = false
+    @State private var showingBugReportsSheet = false
+    @State private var showingShareSheet = false
+    @State private var copyConfirmation: String?
+
+    init(regionName: String = "", embeddedInNavigationStack: Bool = false) {
+        self.regionName = regionName
+        self.embeddedInNavigationStack = embeddedInNavigationStack
+    }
+
+    private static let githubRepoURL = URL(string: "https://github.com/Kaleaon/Linkpoint-Apple")
+    private static let githubIssuesURL = URL(string: "https://github.com/Kaleaon/Linkpoint-Apple/issues")
+
+    private var resolvedRegionLabel: String {
+        regionName.isEmpty ? L10n.Shell.Help.notConnected.localized(in: locale) : regionName
+    }
+
+    private var sanitizedSystemInfoText: String {
+        let lines = [
+            "Linkpoint iOS v\(installedAppVersion())",
+            "Device: \(GitHubBugReportBuilder.currentDeviceDescription())",
+            "Renderer: \(renderingSettingsStore.renderBackendStatus.statusLine)",
+            "Grid: \(lifecycleStore.lastGridKey)",
+            "Region: \(regionName.isEmpty ? "not connected" : regionName)",
+            "Queued bug reports: \(lifecycleStore.diagnosticsPendingCount) (crash reports: \(lifecycleStore.diagnosticsCrashCount))",
+        ]
+        return ReportRedactor.redact(lines.joined(separator: "\n"))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                infoRow(
+                    label: L10n.Shell.Help.versionLabel.key,
+                    value: installedAppVersion()
+                )
+                infoRow(
+                    label: L10n.Shell.Help.rendererLabel.key,
+                    value: renderingSettingsStore.renderBackendStatus.statusLine
+                )
+                infoRow(
+                    label: L10n.Shell.Help.gridLabel.key,
+                    value: lifecycleStore.lastGridKey
+                )
+                infoRow(
+                    label: L10n.Shell.Help.regionLabel.key,
+                    value: resolvedRegionLabel
+                )
+                Button {
+                    #if canImport(UIKit)
+                        UIPasteboard.general.string = sanitizedSystemInfoText
+                    #endif
+                    copyConfirmation = L10n.Shell.Help.systemInfoCopied.localized(in: locale)
+                } label: {
+                    Label(L10n.Shell.Help.copySystemInfo.key, systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel(L10n.Shell.Help.copySystemInfo.key)
+                .accessibilityIdentifier("help_copy_system_info_button")
+
+                Button {
+                    showingShareSheet = true
+                } label: {
+                    Label(L10n.Shell.Help.shareSystemInfo.key, systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L10n.Shell.Help.shareSystemInfo.key)
+                .accessibilityIdentifier("help_share_system_info_button")
+
+                if let copyConfirmation {
+                    Text(copyConfirmation)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("help_copy_confirmation")
+                }
+            } header: {
+                Text(L10n.Shell.Help.aboutSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button {
+                    showingDiagnosticsSheet = true
+                } label: {
+                    HStack {
+                        Label(L10n.Shell.Help.openDiagnostics.key, systemImage: "waveform.path.ecg")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Shell.Help.openDiagnostics.key)
+                .accessibilityIdentifier("help_open_diagnostics_button")
+
+                Button {
+                    showingBugReportsSheet = true
+                } label: {
+                    HStack {
+                        Label(L10n.Shell.Help.openBugReports.key, systemImage: "ladybug.fill")
+                        Spacer()
+                        if lifecycleStore.diagnosticsPendingCount > 0 {
+                            Text(verbatim: "\(lifecycleStore.diagnosticsPendingCount)")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Image(systemName: "chevron.right")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Shell.Help.openBugReports.key)
+                .accessibilityIdentifier("help_open_bug_reports_button")
+            } header: {
+                Text(L10n.Shell.Help.diagnosticsAndReportsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                if let issuesURL = Self.githubIssuesURL {
+                    Button {
+                        openURL(issuesURL)
+                    } label: {
+                        HStack {
+                            Label(L10n.Shell.Help.reportIssueOnGithub.key, systemImage: "exclamationmark.bubble")
+                            Spacer()
+                            Image(systemName: "arrow.up.right.square")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Shell.Help.reportIssueOnGithub.key)
+                    .accessibilityIdentifier("help_github_issues_button")
+                }
+
+                if let repoURL = Self.githubRepoURL {
+                    Button {
+                        openURL(repoURL)
+                    } label: {
+                        HStack {
+                            Label(L10n.Shell.Help.openGithubRepository.key, systemImage: "chevron.left.forwardslash.chevron.right")
+                            Spacer()
+                            Image(systemName: "arrow.up.right.square")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Shell.Help.openGithubRepository.key)
+                    .accessibilityIdentifier("help_github_repo_button")
+                }
+            } header: {
+                Text(L10n.Shell.Help.supportLinksSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Text(TpvDisclosure.text)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text(L10n.Shell.Help.disclosureSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onAppear {
+            lifecycleStore.refreshDiagnosticsState()
+        }
+        .sheet(isPresented: $showingDiagnosticsSheet) {
+            DiagnosticsSummaryView(regionName: regionName)
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $showingBugReportsSheet) {
+            BugReportsView()
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $showingShareSheet) {
+            CrashReportShareSheet(text: sanitizedSystemInfoText)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Help.title,
+            embeddedInNavigationStack: embeddedInNavigationStack
+        )
+        .accessibilityIdentifier("help_and_about_view")
+    }
+
+    private func infoRow(label: LocalizedStringKey, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .linkpointFont(.body)
+        }
+        .padding(.vertical, 2)
+    }
+}
