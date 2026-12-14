@@ -78,6 +78,7 @@ struct LoginView: View {
     @State private var customGrids: [CustomGridRecord]
     @State private var customGridName = ""
     @State private var customGridUri = ""
+    @State private var customGridError: String?
     @State private var customGridAllowInsecureHTTP = false
     @State private var pendingInsecureHTTPConfirmation: InsecureHTTPConfirmation?
     @State private var logoAnimationEnabled = true
@@ -129,8 +130,8 @@ struct LoginView: View {
         let storedCustomLabel = defaults.string(forKey: SessionBridge.Prefs.customGridLabel) ?? ""
         let initialGrid = SessionBridge.grid(
             forKey: gridKey,
-            customUrl: storedCustomUrl,
-            customLabel: storedCustomLabel
+            fallbackCustomUrl: storedCustomUrl.isEmpty ? nil : storedCustomUrl,
+            fallbackLabel: storedCustomLabel.isEmpty ? nil : storedCustomLabel
         )
         _grid = State(initialValue: initialGrid)
         _name = State(initialValue: defaults.string(forKey: SessionBridge.Prefs.rememberedName) ?? "")
@@ -159,6 +160,10 @@ struct LoginView: View {
         return false
     }
 
+    private var gridOrigin: LocalSimulatorAutoStartPolicy.GridOrigin {
+        SessionBridge.gridOrigin(for: grid)
+    }
+
     private var loginValidationInput: LoginFormValidator.Input {
         LoginFormValidator.Input(
             isWorking: working,
@@ -167,7 +172,9 @@ struct LoginView: View {
             tosAccepted: tosAccepted,
             customStartMode: customStartMode,
             customStartInput: customStartInput,
-            selectedDestination: selectedDest
+            selectedDestination: selectedDest,
+            gridKey: grid.key,
+            gridOrigin: gridOrigin
         )
     }
 
@@ -229,10 +236,26 @@ struct LoginView: View {
         "\(profile.name) · \(SessionBridge.displayLabel(forProfile: profile))"
     }
 
+    private func selectGrid(_ candidate: linkpoint_base.Grid) {
+        grid = candidate
+        let defaults = UserDefaults.standard
+        defaults.set(candidate.key, forKey: SessionBridge.Prefs.gridKey)
+        let customUrl = SessionBridge.gridOrigin(for: candidate) == .custom ? candidate.loginUrl : ""
+        defaults.set(customUrl, forKey: SessionBridge.Prefs.customGridUrl)
+    }
+
     private func saveCustomGridFromForm() {
         let trimmedName = customGridName.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedUri = customGridUri.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedUri.isEmpty else { return }
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            trimmedUri,
+            gridKey: CustomGridStore.legacyCustomKey,
+            allowInsecureHTTP: true
+        ).failureMessage {
+            customGridError = failureMessage
+            return
+        }
         guard let record = CustomGridStore.upsert(
             label: trimmedName,
             loginUrl: trimmedUri,
@@ -240,9 +263,9 @@ struct LoginView: View {
         ) else {
             return
         }
+        customGridError = nil
         customGrids = CustomGridStore.load()
-        grid = linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl)
-        UserDefaults.standard.set(record.key, forKey: SessionBridge.Prefs.gridKey)
+        selectGrid(linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl))
         customGridName = ""
         customGridUri = ""
         customGridAllowInsecureHTTP = false
@@ -253,11 +276,7 @@ struct LoginView: View {
         let deletedKey = grid.key
         guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
         customGrids = CustomGridStore.remove(key: deletedKey)
-        let fallback = SessionBridge.builtInGrids[0]
-        grid = fallback
-        if UserDefaults.standard.string(forKey: SessionBridge.Prefs.gridKey) == deletedKey {
-            UserDefaults.standard.set(fallback.key, forKey: SessionBridge.Prefs.gridKey)
-        }
+        selectGrid(SessionBridge.builtInGrids[0])
     }
 
     private func confirmInsecureHTTPLogin() {
@@ -508,22 +527,23 @@ struct LoginView: View {
                 .linkpointHeading(.h2)
             Menu {
                 ForEach(SessionBridge.builtInGrids, id: \.key) { candidate in
-                    Button(candidate.label) {
-                        grid = candidate
-                        UserDefaults.standard.set(candidate.key, forKey: SessionBridge.Prefs.gridKey)
-                    }
+                    Button(candidate.label) { selectGrid(candidate) }
                 }
                 if !customGrids.isEmpty {
                     Divider()
                     ForEach(customGrids) { record in
                         Button(record.label) {
-                            grid = linkpoint_base.Grid(key: record.key, label: record.label, loginUrl: record.loginUrl)
-                            UserDefaults.standard.set(record.key, forKey: SessionBridge.Prefs.gridKey)
+                            selectGrid(linkpoint_base.Grid(
+                                key: record.key,
+                                label: record.label,
+                                loginUrl: record.loginUrl
+                            ))
                         }
                     }
                 }
                 Divider()
                 Button(LocalizedStringKey("login.add_custom_grid")) {
+                    customGridError = nil
                     addingCustomGrid = true
                 }
             } label: {
@@ -557,6 +577,7 @@ struct LoginView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .disabled(working)
                     .accessibilityLabel(Text(L10n.Login.deleteCustomGrid.key))
+                    .accessibilityHint("Removes this saved custom grid from the grid picker.")
                     .accessibilityIdentifier("login_delete_custom_grid")
                 }
             }
@@ -594,6 +615,13 @@ struct LoginView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
+                    if let customGridError {
+                        Text(customGridError)
+                            .linkpointFont(13)
+                            .foregroundStyle(.red)
+                            .linkpointPoliteStatus(customGridError)
+                            .accessibilityIdentifier("login_custom_grid_error")
+                    }
                     AccessibleSwitchRow(
                         title: L10n.Login.allowInsecureHttp.localized(in: locale),
                         isOn: $customGridAllowInsecureHTTP,
@@ -617,6 +645,7 @@ struct LoginView: View {
                             addingCustomGrid = false
                             customGridName = ""
                             customGridUri = ""
+                            customGridError = nil
                             customGridAllowInsecureHTTP = false
                         }
                         .buttonStyle(.bordered)
@@ -734,14 +763,23 @@ struct LoginView: View {
             }
         }
 
-        AccessibleLabeledField(L10n.Login.password.key) {
-            SecureField(L10n.Login.password.key, text: $password)
+        let passwordLabelKey = LocalSimulatorAutoStartPolicy.passwordLabelKey(
+            gridKey: grid.key,
+            origin: gridOrigin
+        )
+        let passwordHintKey = LocalSimulatorAutoStartPolicy.passwordHintKey(
+            gridKey: grid.key,
+            origin: gridOrigin
+        )
+        AccessibleLabeledField(LocalizedStringKey(passwordLabelKey)) {
+            SecureField(LocalizedStringKey(passwordLabelKey), text: $password)
                 .textContentType(.password)
                 .focused($focusedField, equals: .password)
                 .disabled(working)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                .accessibilityHint(passwordHintKey.map { Text(LocalizedStringKey($0)) } ?? Text(verbatim: ""))
                 .submitLabel(.go)
                 .onSubmit {
                     if canSubmitLogin {
@@ -952,38 +990,40 @@ struct LoginView: View {
         // lands the field). The ToS link opens EXTERNALLY
         // via openURL — never in a floater or WKWebView
         // sheet (the U-64 rule, same as FORGOT PASSWORD?).
-        VStack(alignment: .leading, spacing: 8) {
-            if let termsUrl = GridTerms.termsUrl(forGridKey: grid.key) {
-                Button(L10n.Shell.Login.readTosGrid.formatted(in: locale, values: ["grid": grid.label])) {
-                    openURL(termsUrl)
-                }
-                .linkpointFont(15)
-                .disabled(working)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("login_tos_link")
-            } else {
-                Text(L10n.Shell.Login.readTosWebsite.formatted(in: locale, values: ["grid": grid.label]))
-                    .linkpointFont(13)
-                    .foregroundStyle(.secondary)
-            }
-            AccessibleSwitchRow(
-                title: L10n.Shell.Login.iAgreeToTheTerms.localized(in: locale),
-                isOn: Binding(
-                    get: { tosAccepted },
-                    set: { accepted in
-                        tosAccepted = accepted
-                        TosAcceptance.setAccepted(accepted, gridKey: grid.key)
-                        tosStatusAnnouncement = LoginGatingPolicy.tosAnnouncement(
-                            accepted: accepted,
-                            gridLabel: grid.label
-                        )
+        if LocalSimulatorAutoStartPolicy.requiresTermsAcceptance(gridKey: grid.key, origin: gridOrigin) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let termsUrl = GridTerms.termsUrl(forGridKey: grid.key) {
+                    Button(L10n.Shell.Login.readTosGrid.formatted(in: locale, values: ["grid": grid.label])) {
+                        openURL(termsUrl)
                     }
-                ),
-                enabled: !working,
-                accessibilityIdentifier: "login_tos_checkbox"
-            )
+                    .linkpointFont(15)
+                    .disabled(working)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("login_tos_link")
+                } else {
+                    Text(L10n.Shell.Login.readTosWebsite.formatted(in: locale, values: ["grid": grid.label]))
+                        .linkpointFont(13)
+                        .foregroundStyle(.secondary)
+                }
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Login.iAgreeToTheTerms.localized(in: locale),
+                    isOn: Binding(
+                        get: { tosAccepted },
+                        set: { accepted in
+                            tosAccepted = accepted
+                            TosAcceptance.setAccepted(accepted, gridKey: grid.key)
+                            tosStatusAnnouncement = LoginGatingPolicy.tosAnnouncement(
+                                accepted: accepted,
+                                gridLabel: grid.label
+                            )
+                        }
+                    ),
+                    enabled: !working,
+                    accessibilityIdentifier: "login_tos_checkbox"
+                )
+            }
+            .linkpointPoliteStatus(tosStatusAnnouncement)
         }
-        .linkpointPoliteStatus(tosStatusAnnouncement)
     }
 
     @ViewBuilder
@@ -1206,15 +1246,15 @@ struct LoginView: View {
     private func applyProfile(_ profile: LoginProfile?) {
         selectedProfile = profile
         guard let profile else { return }
-        name = profile.name
+        let migrated = CustomGridStore.migrateLegacyCustomProfile(profile)
         customGrids = CustomGridStore.load()
-        grid = SessionBridge.grid(forProfile: profile)
-        UserDefaults.standard.set(grid.key, forKey: SessionBridge.Prefs.gridKey)
-        if profile.start == "last" || profile.start == "home" {
+        name = migrated.name
+        selectGrid(SessionBridge.grid(forProfile: migrated))
+        if migrated.start == "last" || migrated.start == "home" {
             customStartMode = false
             selectedDest = nil
-            start = profile.start
-        } else if let dest = SlurlParser.parse(profile.start) {
+            start = migrated.start
+        } else if let dest = SlurlParser.parse(migrated.start) {
             customStartMode = true
             customStartInput = dest.toCoordinatePath()
             selectedDest = dest
@@ -1235,7 +1275,8 @@ struct LoginView: View {
     private func saveProfileFromForm() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let isCustomGrid = CustomGridRecord.isCustomGridKey(grid.key)
+        let isCustomGrid = gridOrigin == .custom
+            || CustomGridRecord.isCustomGridKey(grid.key)
             || grid.key == CustomGridResolver.customGridKey
         let profile = LoginProfile.sanitized(
             name: trimmed,
@@ -1268,6 +1309,7 @@ struct LoginView: View {
     private func removeSelectedProfile(_ profile: LoginProfile) {
         profiles = removeLoginProfile(profiles, name: profile.name, gridKey: profile.gridKey)
         LoginProfileStore.save(profiles)
+        MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
         }
