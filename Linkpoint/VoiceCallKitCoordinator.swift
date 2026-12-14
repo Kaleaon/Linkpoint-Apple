@@ -54,9 +54,10 @@
         /// Invoked on the main actor when the user ends an active call from CallKit UI.
         var onEndCall: (@MainActor () -> Void)?
 
-        /// Invoked on the main actor whenever the currently ringing invite changes
-        /// (new invite, superseded, accepted, rejected, timed out, or cleared).
-        var onRingingInviteChanged: (@MainActor (IncomingVoiceCall482?) -> Void)?
+        /// Invoked on the main actor whenever the ringing invite changes (ringing,
+        /// superseded, accepted, rejected, timed out, or cleared) so `VoiceStore`
+        /// stays synchronized with CallKit and notification actions.
+        var onRingingStateChanged: (@MainActor (IncomingVoiceCall482?) -> Void)?
 
         /// Whether a ringing or active CallKit call is currently tracked.
         var hasActiveOrRingingCall: Bool {
@@ -336,6 +337,7 @@
                 provider.reportCall(with: activeUUID, endedAt: Date(), reason: .remoteEnded)
             }
 
+            notifyRingingStateChanged(nil)
             audioSessionCoordinator.endVoiceAudioSession()
             notifyRingingInviteChanged()
         }
@@ -356,7 +358,7 @@
             lock.unlock()
 
             audioSessionCoordinator.endVoiceAudioSession()
-            notifyRingingInviteChanged()
+            notifyRingingStateChanged(nil)
             if hadActive {
                 Task { @MainActor [weak self] in
                     self?.onEndCall?()
@@ -490,46 +492,47 @@
             for event in events {
                 switch event {
                 case .ringing(let call):
+                    notifyRingingStateChanged(call)
                     presentRingingSurface(for: call)
                     scheduleRingTimeoutTimer()
                 case .superseded(let old):
                     dismissRingingSurface(for: old, reason: .unanswered)
                 case .timedOut(let call):
                     cancelRingTimeoutTimer()
+                    notifyRingingStateChanged(nil)
                     dismissRingingSurface(for: call, reason: .unanswered)
                     Task { @MainActor [weak self] in
                         self?.onDeclineInvite?(call)
                     }
                 case .rejected(let call):
                     cancelRingTimeoutTimer()
+                    notifyRingingStateChanged(nil)
                     dismissRingingSurface(for: call, reason: .declinedElsewhere)
                     Task { @MainActor [weak self] in
                         self?.onDeclineInvite?(call)
                     }
                 case .accepted(let call, let channelUri, let credentials, let label):
                     cancelRingTimeoutTimer()
+                    notifyRingingStateChanged(nil)
                     removeIncomingNotification(callId: call.callId)
                     Task { @MainActor [weak self] in
                         self?.onAcceptCall?(call, channelUri, credentials, label)
                     }
-                case .acceptResolutionFailed:
+                case .acceptResolutionFailed(let call):
                     // Invite remains ringing with its original deadline intact per
                     // IncomingVoiceCallLifecycle482.
-                    break
+                    notifyRingingStateChanged(call)
                 case .cleared(let call):
                     cancelRingTimeoutTimer()
+                    notifyRingingStateChanged(nil)
                     dismissRingingSurface(for: call, reason: .unanswered)
                 }
             }
-            notifyRingingInviteChanged()
         }
 
-        private func notifyRingingInviteChanged() {
-            lock.lock()
-            let current = lifecycle.ringing
-            lock.unlock()
+        private func notifyRingingStateChanged(_ ringing: IncomingVoiceCall482?) {
             Task { @MainActor [weak self] in
-                self?.onRingingInviteChanged?(current)
+                self?.onRingingStateChanged?(ringing)
             }
         }
 
@@ -703,7 +706,7 @@
         var onDeclineInvite: (@MainActor (IncomingVoiceCall482) -> Void)?
         var onMuteChanged: (@MainActor (Bool) -> Void)?
         var onEndCall: (@MainActor () -> Void)?
-        var onRingingInviteChanged: (@MainActor (IncomingVoiceCall482?) -> Void)?
+        var onRingingStateChanged: (@MainActor (IncomingVoiceCall482?) -> Void)?
 
         var hasActiveOrRingingCall: Bool {
             lock.lock()
@@ -725,10 +728,10 @@
         func receiveIncomingCallInvite(_ invite: IncomingVoiceCall482) {
             lock.lock()
             _ = lifecycle.onInvite(invite)
-            let current = lifecycle.ringing
+            let ringing = lifecycle.ringing
             lock.unlock()
             Task { @MainActor [weak self] in
-                self?.onRingingInviteChanged?(current)
+                self?.onRingingStateChanged?(ringing)
             }
         }
 
@@ -737,12 +740,11 @@
             let needsResolution = lifecycle.acceptNeedsCredentialResolution
             let ringing = lifecycle.ringing
             let events = needsResolution ? [] : lifecycle.accept(callId: callId)
-            let current = lifecycle.ringing
+            let updatedRinging = lifecycle.ringing
             lock.unlock()
-
             if !events.isEmpty {
                 Task { @MainActor [weak self] in
-                    self?.onRingingInviteChanged?(current)
+                    self?.onRingingStateChanged?(updatedRinging)
                 }
                 for event in events {
                     if case .accepted(let call, let channelUri, let credentials, let label) = event {
@@ -764,12 +766,14 @@
                     callId: ringing.callId,
                     resolved: resolved
                 )
-                let updatedRinging = self.lifecycle.ringing
+                let nextRinging = self.lifecycle.ringing
                 self.lock.unlock()
                 Task { @MainActor [weak self] in
-                    self?.onRingingInviteChanged?(updatedRinging)
-                    for event in resolvedEvents {
-                        if case .accepted(let call, let channelUri, let credentials, let label) = event {
+                    self?.onRingingStateChanged?(nextRinging)
+                }
+                for event in resolvedEvents {
+                    if case .accepted(let call, let channelUri, let credentials, let label) = event {
+                        Task { @MainActor [weak self] in
                             self?.onAcceptCall?(call, channelUri, credentials, label)
                         }
                     }
@@ -780,12 +784,14 @@
         func rejectIncomingCall(callId: String? = nil) {
             lock.lock()
             let events = lifecycle.reject(callId: callId)
-            let current = lifecycle.ringing
+            let updatedRinging = lifecycle.ringing
             lock.unlock()
             Task { @MainActor [weak self] in
-                self?.onRingingInviteChanged?(current)
-                for event in events {
-                    if case .rejected(let call) = event {
+                self?.onRingingStateChanged?(updatedRinging)
+            }
+            for event in events {
+                if case .rejected(let call) = event {
+                    Task { @MainActor [weak self] in
                         self?.onDeclineInvite?(call)
                     }
                 }
@@ -838,10 +844,10 @@
             _ = lifecycle.clear()
             hasActiveCall = false
             lock.unlock()
-            audioSessionCoordinator.endVoiceAudioSession()
             Task { @MainActor [weak self] in
-                self?.onRingingInviteChanged?(nil)
+                self?.onRingingStateChanged?(nil)
             }
+            audioSessionCoordinator.endVoiceAudioSession()
         }
     }
 #endif

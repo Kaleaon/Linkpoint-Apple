@@ -23,6 +23,9 @@ import linkpoint_base
 import simd
 import SwiftUI
 import UserNotifications
+#if canImport(Network)
+    import Network
+#endif
 #if canImport(UIKit)
     import UIKit
 #elseif canImport(AppKit)
@@ -51,10 +54,11 @@ final class SessionBridge {
     // MARK: - Core Session & Flow Collector Lifecycle
 
     private var session: ViewerSession?
-    private let http = linkpoint_base.HttpCFNetworkKt.createHttp()
     private let flowSubscriptions = FlowSubscriptionBag()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
+    let parcelAudioPlayer: ParcelAudioPlayerController
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -71,6 +75,23 @@ final class SessionBridge {
     private var lastObservedRegionHandle: Int64?
     private var lastObservedParcelLocalId: Int?
     private var voiceCameraForward: VoiceParityPolicy.Vec3?
+    /// Serialized, coalesced ICE-restart scheduler (mirror cycle 546).
+    private var iceRestartScheduler = IceRestartReconnectPolicy.Scheduler()
+    private var iceRestartTask: Task<Void, Never>?
+    private var iceDisconnectGraceTask: Task<Void, Never>?
+    private var isIceDisconnected = false
+    private var currentScenePhase: IceRestartReconnectPolicy.ScenePhase = .active
+    private var preservedVoiceIntent: (
+        gridKey: String,
+        preservedAtMs: Int,
+        spatialParcelId: Int?,
+        groupTarget: (id: String, name: String)?,
+        channelLabel: String
+    )?
+    #if canImport(Network)
+        private var networkPathMonitor: NWPathMonitor?
+        private var lastNetworkInterfaceType: NWInterface.InterfaceType?
+    #endif
     /// Dedicated iOS scene lifecycle coordinator (background diagnostics flush
     /// with bounded UIKit background task + foreground dead-session recovery).
     private lazy var lifecycleCoordinator = AppLifecycleCoordinator(
@@ -136,7 +157,7 @@ final class SessionBridge {
 
     typealias Prefs = SessionLifecycleStore.Prefs
 
-    static var grids: [linkpoint_base.Grid] {
+    static var builtInGrids: [linkpoint_base.Grid] {
         var all = [
             linkpoint_base.Grid(key: "agni", label: "Second Life (Main Grid - Agni)", loginUrl: "https://login.agni.lindenlab.com/cgi-bin/login.cgi"),
             linkpoint_base.Grid(key: "aditi", label: "Second Life Beta (Aditi)", loginUrl: "https://login.aditi.lindenlab.com/cgi-bin/login.cgi"),
@@ -150,12 +171,97 @@ final class SessionBridge {
         return all
     }
 
+    static var grids: [linkpoint_base.Grid] {
+        builtInGrids + CustomGridStore.load().map {
+            linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
+        }
+    }
+
     static func migratedGridKey(_ key: String) -> String {
         SessionLifecycleStore.migratedGridKey(key)
     }
 
-    static func grid(forKey key: String) -> linkpoint_base.Grid {
-        grids.first { $0.key == migratedGridKey(key) } ?? grids[0]
+    static func allGrids(defaults: UserDefaults = .standard) -> [linkpoint_base.Grid] {
+        builtInGrids + CustomGridStore.load(from: defaults).map {
+            linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
+        }
+    }
+
+    static func gridOrigin(forKey key: String) -> LocalSimulatorAutoStartPolicy.GridOrigin {
+        GridRegistry.gridOrigin(forKey: key)
+    }
+
+    static func gridOrigin(for grid: linkpoint_base.Grid) -> LocalSimulatorAutoStartPolicy.GridOrigin {
+        GridRegistry.gridOrigin(forKey: grid.key, loginUrl: grid.loginUrl)
+    }
+
+    /// Strict session lookup: returns `nil` for unknown or deleted grid keys
+    /// instead of falling back to Agni.
+    static func strictGrid(forKey key: String) -> linkpoint_base.Grid? {
+        let migrated = migratedGridKey(key)
+        return grids.first { $0.key == migrated }
+    }
+
+    /// Safe UI launch lookup: resolves built-in grids, `CustomGridStore`,
+    /// optional fallback custom URL, and falls back to Agni only when no
+    /// stored grid exists.
+    static func grid(
+        forKey key: String,
+        fallbackCustomUrl: String? = nil,
+        fallbackLabel: String? = nil,
+        defaults: UserDefaults = .standard
+    ) -> linkpoint_base.Grid {
+        let resolved = GridRegistry.resolve(
+            gridKey: key,
+            fallbackCustomUrl: fallbackCustomUrl,
+            fallbackLabel: fallbackLabel,
+            in: defaults
+        )
+        return linkpoint_base.Grid(
+            key: resolved.key,
+            label: resolved.label,
+            loginUrl: resolved.loginUrl
+        )
+    }
+
+    /// Resolves a saved profile's grid without silently reverting custom grids
+    /// to Agni when `profile.customUrl` is present.
+    static func grid(forProfile profile: LoginProfile) -> linkpoint_base.Grid {
+        if let resolved = strictGrid(forKey: profile.gridKey) {
+            return resolved
+        }
+        let normalizedUrl = CustomGridRecord.normalizeLoginURL(profile.customUrl)
+        if !normalizedUrl.isEmpty {
+            if let matched = CustomGridStore.record(forLoginURL: normalizedUrl) {
+                return linkpoint_base.Grid(key: matched.key, label: matched.label, loginUrl: matched.loginUrl)
+            }
+            let label = CustomGridRecord.derivedLabel(fromLoginURL: normalizedUrl)
+            return linkpoint_base.Grid(key: profile.gridKey, label: label, loginUrl: normalizedUrl)
+        }
+        return builtInGrids[0]
+    }
+
+    /// Resolves the user-facing grid label for a saved profile from
+    /// `CustomGridStore`, built-in grids, or `profile.customUrl`.
+    static func displayLabel(forProfile profile: LoginProfile) -> String {
+        CustomGridStore.displayLabel(
+            forProfile: profile,
+            builtInLabel: { key in
+                let migrated = migratedGridKey(key)
+                return builtInGrids.first { $0.key == migrated }?.label
+            }
+        )
+    }
+
+    static func endpointSecurityPolicy(for grid: linkpoint_base.Grid) -> EndpointSecurityPolicy {
+        let builtInPublicKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely"]
+        let isCustom = !builtInPublicKeys.contains(grid.key) && grid.key != LocalRegion.gridKey
+        return EndpointSecurityPolicy.policyForGrid(
+            key: grid.key,
+            localKey: LocalRegion.gridKey,
+            isCustom: isCustom,
+            loginUrl: grid.loginUrl
+        )
     }
 
     static var viewerVersion: String { SessionLifecycleStore.viewerVersion }
@@ -368,8 +474,21 @@ final class SessionBridge {
             motionGateway: motionGateway,
             streamingGateway: streamingGateway
         )
+        self.parcelAudioPlayer = ParcelAudioPlayerController(
+            audioSessionCoordinator: audioSessionCoordinator
+        )
 
         wireStoreCallbacks()
+        self.parcelAudioPlayer.attach(
+            teleportStore: teleportStore,
+            endpointPolicyProvider: { [weak self] in
+                self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            },
+            soundSettings: voiceStore.soundAudioSettings
+        )
+        self.audioSessionCoordinator.onMediaAudioStateChanged = { [weak self] state, suspension in
+            self?.parcelAudioPlayer.applyMediaAudioState(state, suspension: suspension)
+        }
         // Dispatch AVAudioSession interruption notifications to VoiceStore on MainActor.
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
@@ -380,6 +499,8 @@ final class SessionBridge {
                 self.voiceStore.applyVoiceMicrophoneMuted(muted)
                 self.session?.voice.setMicrophoneMuted(muted: muted)
                 self.voiceEngine?.setAllMicrophonesEnabled(VoiceParityPolicy.microphoneEnabled(muted: muted))
+            } else {
+                self.resumeDeferredIceRestartIfNeeded(trigger: .audioInterruptionEnded)
             }
         }
         #if os(iOS) || os(visionOS)
@@ -393,19 +514,31 @@ final class SessionBridge {
             }
         #endif
         // Register the LINKPOINT_VOICE_INCOMING_CALL notification category and
-        // bind CallKit mute, end-call, credential resolution, and incoming-call
-        // actions to the voice shell and linkpoint-base signaling verbs.
+        // bind CallKit credential resolution, accept, decline, ringing sync,
+        // mute, and end-call actions to the voice shell.
         self.voiceCallKitCoordinator.registerIncomingCallNotificationCategory()
         self.voiceCallKitCoordinator.credentialResolver = { [weak self] call in
-            await self?.resolveIncomingVoiceCallCredentials(for: call)
+            guard let self else { return nil }
+            let coreSession = await MainActor.run { self.session }
+            guard let coreSession, let sessionId = Uuid.companion.parse(text: call.sessionId.uuidString) else {
+                return nil
+            }
+            do {
+                guard let resolved = try await coreSession.voice.acceptVoiceCallInvite(sessionId: sessionId) else {
+                    return nil
+                }
+                return (channelUri: resolved.channelUri, credentials: resolved.channelCredentials)
+            } catch {
+                return nil
+            }
         }
         self.voiceCallKitCoordinator.onAcceptCall = { [weak self] call, channelUri, credentials, label in
             self?.voiceStore.clearRingingIncomingCall(matching: call.callId)
-            self?.joinMultiagentVoice(
+            self?.performMultiagentJoin(
                 sessionId: call.sessionId.uuidString.lowercased(),
-                label: label,
                 channelUri: channelUri,
                 credentials: credentials,
+                label: label,
                 isIceRetry: false,
                 reportOutgoingToCallKit: false
             )
@@ -413,8 +546,8 @@ final class SessionBridge {
         self.voiceCallKitCoordinator.onDeclineInvite = { [weak self] call in
             self?.declineIncomingVoiceCallInvite(call)
         }
-        self.voiceCallKitCoordinator.onRingingInviteChanged = { [weak self] invite in
-            self?.voiceStore.applyRingingIncomingCall(invite)
+        self.voiceCallKitCoordinator.onRingingStateChanged = { [weak self] ringing in
+            self?.voiceStore.syncRingingIncomingCall(ringing)
         }
         self.voiceCallKitCoordinator.onMuteChanged = { [weak self] muted in
             self?.setMicrophoneMuted(muted, fromCallKit: true)
@@ -422,6 +555,7 @@ final class SessionBridge {
         self.voiceCallKitCoordinator.onEndCall = { [weak self] in
             self?.leaveVoice(userInitiated: true, isDisconnect: false, fromCallKit: true)
         }
+        startNetworkHandoverMonitor()
         // Clear any volatile in-memory reconnect credential and end
         // any active background task immediately when the process
         // terminates (no password ever survives process lifetime).
@@ -587,6 +721,21 @@ final class SessionBridge {
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
+        renderingSettingsStore.onDispatchMovement = { [weak self] state in
+            guard let self,
+                  let session = self.session,
+                  self.lifecycleStore.hasLiveSession
+            else { return }
+            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
+            session.setMovement(
+                forward: Int32(state.forward),
+                strafe: Int32(state.strafe),
+                up: Int32(state.up),
+                yaw: state.yaw,
+                fly: state.fly,
+                fast: effectiveFast
+            )
+        }
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
@@ -697,6 +846,10 @@ final class SessionBridge {
         }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
+            self?.parcelAudioPlayer.applySoundAudioSettings(settings)
+        }
+        voiceStore.onReconnectVoice = { [weak self] in
+            self?.scheduleIceRestart(trigger: .touchReconnectVoice)
         }
 
         // Camera & Director wiring
@@ -961,15 +1114,18 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
-        commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
-            guard var components = URLComponents(string: capUrl) else {
+        commerceInventoryStore.onFetchNotecardText = { [weak self] assetId, capUrl, notecardSession, completion in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl) else {
                 completion(nil, InventoryBridgeError.badCapUrl)
                 return
             }
             var items = components.queryItems ?? []
             items.append(URLQueryItem(name: "notecard_id", value: assetId.uuidString.lowercased()))
             components.queryItems = items
-            guard let url = components.url else {
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil else {
                 completion(nil, InventoryBridgeError.badCapUrl)
                 return
             }
@@ -1035,6 +1191,108 @@ final class SessionBridge {
                     isAnimeshRoot: obj.isAnimeshRoot
                 )
             }
+        }
+        commerceInventoryStore.onRezzedObjectCandidates = { [weak self] in
+            guard let session = self?.session else { return [] }
+            return session.scene.snapshot().map { obj in
+                let objectName = obj.fullId.flatMap { session.propertiesStore.get(fullId: $0)?.name }
+                return RezzedObjectCandidate(
+                    localId: Int64(obj.localId),
+                    parentId: Int64(obj.parentId),
+                    isAvatar: obj.isAvatar,
+                    name: objectName
+                )
+            }
+        }
+        commerceInventoryStore.onRequestTaskInventory = { [weak self] localId in
+            guard let session = self?.session else { return false }
+            return session.requestTaskInventory(localId: localId)
+        }
+        commerceInventoryStore.onTaskInventoryItems = { [weak self] localId in
+            guard let session = self?.session,
+                  let fullId = session.scene.get(localId: localId)?.fullId,
+                  let items = session.taskInventoryFor(taskId: fullId)
+            else {
+                return nil
+            }
+            return items.compactMap { entry in
+                guard let id = UUID(uuidString: "\(entry.itemId)") else { return nil }
+                return TaskInventoryEntry(
+                    id: id,
+                    name: entry.name,
+                    assetType: Int(entry.assetType),
+                    canCopy: entry.canCopy,
+                    isScript: entry.isScript
+                )
+            }
+        }
+        commerceInventoryStore.onCopyTaskInventoryToFolder = { [weak self] localId, itemId, folderId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString),
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString)
+            else {
+                return false
+            }
+            return session.copyTaskInventoryToFolder(localId: localId, itemId: itemUuid, folderId: folderUuid)
+        }
+        commerceInventoryStore.onDeleteObject = { [weak self] localId, force in
+            guard let session = self?.session else { return false }
+            return session.deleteObject(localId: localId, force: force)
+        }
+        commerceInventoryStore.onCreateNotecard = { [weak self] folderId, name, body in
+            guard let session = self?.session,
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let created = try await session.createNotecardAsync(
+                folderId: folderUuid,
+                name: name,
+                bodyText: body,
+                description: ""
+            )
+            guard let createdId = UUID(uuidString: "\(created.id)") else { return nil }
+            let createdParentId = UUID(uuidString: "\(created.parentId)") ?? folderId
+            return InventoryItemInfo(
+                id: createdId,
+                parentId: createdParentId,
+                name: created.name,
+                assetType: Int(created.assetType),
+                description: created.description_,
+                assetId: created.assetId.flatMap { UUID(uuidString: "\($0)") },
+                invType: Int(created.invType),
+                flags: Int(created.flags),
+                creatorId: UUID(uuidString: "\(created.creatorId)") ?? InventoryStreaming.nullUuid,
+                ownerId: UUID(uuidString: "\(created.ownerId)") ?? InventoryStreaming.nullUuid,
+                groupId: UUID(uuidString: "\(created.groupId)") ?? InventoryStreaming.nullUuid,
+                groupOwned: created.groupOwned,
+                baseMask: UInt32(bitPattern: created.baseMask),
+                ownerMask: UInt32(bitPattern: created.ownerMask),
+                groupMask: UInt32(bitPattern: created.groupMask),
+                everyoneMask: UInt32(bitPattern: created.everyoneMask),
+                nextOwnerMask: UInt32(bitPattern: created.nextOwnerMask),
+                saleType: Int(created.saleType),
+                salePrice: Int(created.salePrice),
+                creationDate: created.creationDate
+            )
+        }
+        commerceInventoryStore.onSaveNotecardText = { [weak self] itemId, body in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let newAsset = try await session.saveNotecardText(itemId: itemUuid, bodyText: body)
+            return UUID(uuidString: "\(newAsset)")
+        }
+        commerceInventoryStore.onGiveInventoryItem = { [weak self] itemId, recipientId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString),
+                  let recipientUuid = Uuid.companion.parse(text: recipientId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            return session.giveInventoryItem(itemId: itemUuid, recipientId: recipientUuid)
         }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
@@ -1111,6 +1369,36 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: partnerId.uuidString) else { return false }
             session.sendInstantMessage(toId: id, text: text)
             return true
+        }
+        socialChatStore.socialActionsGateway = LiveSocialActionsGateway(sessionProvider: { [weak self] in
+            self?.session
+        })
+        socialChatStore.onSetVoicePeerMuted = { [weak self] agentId, muted in
+            guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
+            session.voice.setPeerMuted(agentId: id, muted: muted)
+        }
+        teleportStore.onRequestResidentProfile = { [weak self] agentId, name in
+            guard let self else {
+                return .disabled(reason: "Not connected to a session.")
+            }
+            let fallback = (name?.isEmpty == false ? name : nil) ?? agentId.uuidString
+            self.socialChatStore.openResidentProfile(id: agentId, fallbackName: fallback)
+            return .requestedProfile(agentId: agentId)
+        }
+        teleportStore.onMuteAvatar = { [weak self] agentId, name in
+            guard let self else {
+                return .disabled(reason: "Not connected to a session.")
+            }
+            let targetName = (name?.isEmpty == false ? name : nil) ?? agentId.uuidString
+            let outcome = self.socialChatStore.muteResident(agentId: agentId, name: targetName)
+            switch outcome {
+            case .succeeded:
+                return .mutedAvatar(agentId: agentId)
+            case .disconnected(let reason), .unsupported(let reason):
+                return .disabled(reason: reason)
+            case .rejected(let reason), .failed(let reason):
+                return .failed(reason: reason)
+            }
         }
         socialChatStore.onApplyOmnifilterSettings = { [weak self] prefs in
             self?.session?.updateOmnifilterSettings(settings: prefs.toBase())
@@ -1300,32 +1588,34 @@ final class SessionBridge {
         let phase = lifecycleStore.state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
         lifecycleStore.dismissSessionDisconnectNotice()
-        // TPV compliance (mirror cycle 110, Android
-        // ViewerHost.login, 41e8d244): never assert agree_to_tos
-        // on the user's behalf. Login may proceed only after the
-        // user accepted THIS grid's Terms of Service in-app
-        // (TosAcceptance, per grid, persisted); the login screen
-        // collects it, this gate is the backstop.
-        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
-            lifecycleStore.updateState(.failed(
-                message: "Please read and accept \(grid.label)'s Terms of Service on the login screen before logging in."
-            ))
-            return
-        }
-        // Transport security: require HTTPS for all non-loopback
-        // remote login endpoints unless explicitly confirmed by
-        // the user; allow HTTP only for loopback hosts and
-        // paired private-LAN LocalRegion endpoints.
-        if let failureMessage = LoginTransportSecurity.validateLoginURL(
-            grid.loginUrl,
+        let origin = Self.gridOrigin(for: grid)
+        // TPV compliance + local simulator auto-start policy + transport
+        // security: built-in LocalRegion allows passwordless login without
+        // ToS acceptance; external and custom grids enforce password, ToS,
+        // and HTTPS validation.
+        if case .reject(let message) = SessionLoginGate.validateLogin(
             gridKey: grid.key,
+            gridLabel: grid.label,
+            loginUrl: grid.loginUrl,
+            origin: origin,
+            password: password,
+            tosAccepted: TosAcceptance.isAccepted(gridKey: grid.key),
             allowInsecureHTTP: allowInsecureHTTP
-        ).failureMessage {
-            lifecycleStore.updateState(.failed(message: failureMessage))
+        ) {
+            lifecycleStore.updateState(.failed(message: message))
             return
         }
         let resolvedRememberName = rememberName ?? lifecycleStore.rememberName
-        let resolvedMfaToken = effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
+        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(
+            effectiveLoginMfaToken(phase: phase, mfaToken: mfaToken)
+        )
+        let resolvedMfaHash: String
+        if resolvedRememberName {
+            resolvedMfaHash = mfaHash(gridKey: grid.key, name: name)
+        } else {
+            deleteMfaHash(gridKey: grid.key, name: name)
+            resolvedMfaHash = ""
+        }
         lifecycleStore.updateState(.working)
         let request = LoginRequest(
             grid: grid,
@@ -1333,12 +1623,13 @@ final class SessionBridge {
             password: password,
             start: start,
             mfaToken: resolvedMfaToken,
-            mfaHash: mfaHash(gridKey: grid.key, name: name),
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
         )
-        LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
+        let loginHttp = Self.makeLoginHttpClient(for: grid)
+        LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
                 if let result {
@@ -1348,8 +1639,12 @@ final class SessionBridge {
                         start: start,
                         rememberName: resolvedRememberName,
                         password: password,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         result: result
                     )
+                } else if let tooLarge = Self.extractTooLargeError(from: error, adapter: loginHttp) {
+                    let failure = HttpResponseCapPolicy.loginFailure(for: tooLarge)
+                    self.lifecycleStore.updateState(.failed(message: failure.message))
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
@@ -1383,12 +1678,46 @@ final class SessionBridge {
             )))
             return
         }
+        guard let target = CustomGridStore.resolveReconnectTarget(
+            gridKey: context.gridKey,
+            retainedLabel: context.gridLabel,
+            retainedLoginUrl: context.loginUrl,
+            retainedAllowInsecureHTTP: context.allowInsecureHTTP,
+            builtInLookup: { key in
+                let migrated = Self.migratedGridKey(key)
+                return Self.builtInGrids.first { $0.key == migrated }.map { ($0.label, $0.loginUrl) }
+            }
+        ) else {
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: "The grid for this session is no longer available. Please log out and sign in again."
+            )))
+            return
+        }
+        let grid = linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl)
+        let origin = context.gridOrigin
         let providedPassword = (password?.isEmpty == false) ? password : nil
-        if let providedPassword {
+        if let providedPassword,
+           !LocalSimulatorAutoStartPolicy.isPasswordOptional(gridKey: grid.key, origin: origin) {
             context.updatePassword(providedPassword)
             reconnectContext = context
         }
-        guard let effectivePassword = providedPassword ?? context.password, !effectivePassword.isEmpty else {
+        let effectivePassword: String
+        switch SessionLoginGate.validateReconnect(
+            gridKey: grid.key,
+            gridLabel: grid.label,
+            origin: origin,
+            providedPassword: providedPassword,
+            retainedPassword: context.password,
+            tosAccepted: TosAcceptance.isAccepted(gridKey: grid.key)
+        ) {
+        case .allow(let resolvedPassword):
+            effectivePassword = resolvedPassword
+        case .needsPassword:
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
                 reasonKey: disconnected.reasonKey,
@@ -1398,16 +1727,30 @@ final class SessionBridge {
                 errorMessage: disconnected.errorMessage
             )))
             return
-        }
-        let grid = Self.grid(forKey: context.gridKey)
-        guard TosAcceptance.isAccepted(gridKey: grid.key) else {
+        case .reject(let message):
             lifecycleStore.updateState(.disconnected(DisconnectedSession(
                 session: disconnected.session,
                 reasonKey: disconnected.reasonKey,
                 isReconnecting: false,
-                needsPassword: !context.hasPassword,
+                needsPassword: context.needsPasswordToReconnect,
                 needsMfa: false,
-                errorMessage: "Please accept \(grid.label)'s Terms of Service before reconnecting."
+                errorMessage: message
+            )))
+            return
+        }
+        let transportGridKey = origin == .builtIn ? grid.key : CustomGridStore.legacyCustomKey
+        if let failureMessage = LoginTransportSecurity.validateLoginURL(
+            grid.loginUrl,
+            gridKey: transportGridKey,
+            allowInsecureHTTP: target.allowInsecureHTTP
+        ).failureMessage {
+            lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                session: disconnected.session,
+                reasonKey: disconnected.reasonKey,
+                isReconnecting: false,
+                needsPassword: context.needsPasswordToReconnect,
+                needsMfa: false,
+                errorMessage: failureMessage
             )))
             return
         }
@@ -1424,18 +1767,27 @@ final class SessionBridge {
             needsMfa: false,
             errorMessage: nil
         )))
+        let resolvedMfaToken = MfaHardeningPolicy.sanitizeMfaToken(mfaToken)
+        let resolvedMfaHash: String
+        if lifecycleStore.rememberName {
+            resolvedMfaHash = mfaHash(gridKey: grid.key, name: context.avatarName)
+        } else {
+            deleteMfaHash(gridKey: grid.key, name: context.avatarName)
+            resolvedMfaHash = ""
+        }
         let request = LoginRequest(
             grid: grid,
             username: context.avatarName,
             password: effectivePassword,
             start: context.startLocation,
-            mfaToken: mfaToken,
-            mfaHash: mfaHash(gridKey: grid.key, name: context.avatarName),
+            mfaToken: resolvedMfaToken,
+            mfaHash: resolvedMfaHash,
             deviceId: deviceId,
             platformVersion: PlatformBridge.platformVersionString,
             platform: PlatformBridge.platformName
         )
-        LoginClient.shared.login(http: http, req: request) { [weak self] result, error in
+        let loginHttp = Self.makeLoginHttpClient(for: grid)
+        LoginClient.shared.login(http: loginHttp, req: request) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
                 guard case .disconnected = self.lifecycleStore.state else { return }
@@ -1446,9 +1798,26 @@ final class SessionBridge {
                         start: context.startLocation,
                         rememberName: self.lifecycleStore.rememberName,
                         password: effectivePassword,
+                        allowInsecureHTTP: target.allowInsecureHTTP,
                         result: result,
                         reconnectingFrom: disconnected
                     )
+                } else if let tooLarge = Self.extractTooLargeError(from: error, adapter: loginHttp) {
+                    let failure = HttpResponseCapPolicy.loginFailure(for: tooLarge)
+                    let outcome = BackgroundGraceReconnectPolicy.handleReconnectFailure(
+                        code: failure.code,
+                        mfaRequired: failure.mfaRequired,
+                        message: failure.message,
+                        context: &self.reconnectContext
+                    )
+                    self.lifecycleStore.updateState(.disconnected(DisconnectedSession(
+                        session: disconnected.session,
+                        reasonKey: disconnected.reasonKey,
+                        isReconnecting: false,
+                        needsPassword: outcome.needsPassword,
+                        needsMfa: outcome.needsMfa,
+                        errorMessage: outcome.errorMessage
+                    )))
                 } else if let failure = error as? LoginFailure {
                     if failure.code == "critical_message" {
                         self.lifecycleStore.noteCriticalMessageSeen(forGridKey: grid.key)
@@ -1508,18 +1877,42 @@ final class SessionBridge {
         start: String,
         rememberName: Bool,
         password: String,
+        allowInsecureHTTP: Bool = false,
         result: LoginResult,
         reconnectingFrom: DisconnectedSession? = nil
     ) {
         lifecycleStore.setRememberName(rememberName)
-        if let hash = result.mfaHash, rememberName {
-            saveMfaHash(hash, gridKey: grid.key, name: name)
+        let existingMfaHash: String?
+        if rememberName {
+            switch KeychainStore.shared.readResult(
+                service: MfaHardeningPolicy.mfaHashService,
+                account: MfaHardeningPolicy.mfaHashAccount(gridKey: grid.key, name: name)
+            ) {
+            case .found(let value):
+                existingMfaHash = value
+            case .notFound, .failure:
+                existingMfaHash = nil
+            }
+        } else {
+            existingMfaHash = nil
         }
-        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start)
+        if let targetMfaHash = MfaHardeningPolicy.storedMfaHash(
+            remember: rememberName,
+            candidate: result.mfaHash,
+            existing: existingMfaHash
+        ) {
+            saveMfaHash(targetMfaHash, gridKey: grid.key, name: name)
+        } else if !rememberName || existingMfaHash != nil {
+            deleteMfaHash(gridKey: grid.key, name: name)
+        }
+        let origin = Self.gridOrigin(for: grid)
+        let customUrl = (origin == .custom || CustomGridRecord.isCustomGridKey(grid.key)) ? grid.loginUrl : ""
+        lifecycleStore.persistLoginSuccessPrefs(gridKey: grid.key, name: name, start: start, customUrl: customUrl)
 
+        let sessionHttp = makeSessionHttpClient(grid: grid, name: name)
         let session = ViewerSession(
-            http: http,
-            scope: ShellScopeKt.linkpointMainScope(),
+            http: sessionHttp,
+            scope: Self.makeSessionScope(),
             circuitFactory: { scope, host, port in
                 Circuit.companion.to(
                     scope: scope, host: host, port: port.int32Value,
@@ -1539,6 +1932,7 @@ final class SessionBridge {
         // U-32: install the concrete iOS WebRTC voice engine once per session
         // creation, immediately after `self.session` is assigned.
         self.stopVoiceSpatialTick()
+        self.cancelIceRestartTasks()
         self.voiceEngine?.releaseFactory()
         let engine = IosWebRtcVoiceEngine(audioSession: self.audioSessionCoordinator)
         engine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
@@ -1556,17 +1950,18 @@ final class SessionBridge {
         session.voice.engine = engine
         session.voice.gridKey = grid.key
         self.voiceEngine = engine
-        self.voiceGridKey = grid.key
-        self.voiceLastGroupTarget = nil
+        self.applyGridTransitionForVoice(nextGridKey: grid.key)
         self.lastObservedRegionHandle = nil
         self.lastObservedParcelLocalId = nil
         self.voiceCameraForward = nil
-        self.voiceCoordinator.onDisconnect()
+        self.voiceStore.applySupportsIncomingVoiceCallSignaling(session.voice.supportsIncomingVoiceCallSignaling)
         self.voiceStore.applyVoiceMicrophoneMuted(self.voiceCoordinator.microphoneMuted)
         self.voiceStore.updateVoiceSessionState(.idle)
         self.voiceStore.applyPushToTalkActive(false)
         self.voiceStore.applyVoiceActiveSpec(nil)
-        self.voiceStore.applyVoiceChannelLabel("Not connected")
+        if self.preservedVoiceIntent == nil {
+            self.voiceStore.applyVoiceChannelLabel("Not connected")
+        }
         self.voiceStore.applyVoiceStatusMessage(nil)
         self.voiceStore.applyVoiceListenOnly(false)
         self.voiceStore.applyVoiceAudioInterrupted(false)
@@ -1575,6 +1970,13 @@ final class SessionBridge {
         // Clear any residual state before subscribing.
         flowSubscriptions.cancelAll()
         clearCoreCaches()
+
+        // Compute and propagate the active grid's EndpointSecurityPolicy BEFORE
+        // subscribing to StateFlows so early capability emissions are filtered.
+        let gridPolicy = Self.endpointSecurityPolicy(for: grid)
+        lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
+        teleportStore.updateEndpointSecurityPolicy(gridPolicy)
+        commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
 
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
         // collectors — especially `session.voice.events` (replay = 0) — BEFORE
@@ -1605,7 +2007,7 @@ final class SessionBridge {
                             session: disconnected.session,
                             reasonKey: disconnected.reasonKey,
                             isReconnecting: false,
-                            needsPassword: !(self.reconnectContext?.hasPassword ?? false),
+                            needsPassword: self.reconnectContext?.needsPasswordToReconnect ?? true,
                             needsMfa: false,
                             errorMessage: "Could not connect: \(error.localizedDescription)"
                         )))
@@ -1614,24 +2016,44 @@ final class SessionBridge {
                         self.lifecycleStore.updateState(.failed(message: "Could not connect: \(error.localizedDescription)"))
                     }
                 } else {
+                    let credentialPlan = LocalSimulatorAutoStartPolicy.credentialPlan(
+                        gridKey: grid.key,
+                        origin: origin,
+                        enteredPassword: password,
+                        savePassword: false,
+                        remember: rememberName
+                    )
                     self.reconnectContext = BackgroundGraceReconnectPolicy.InMemoryReconnectContext(
                         gridKey: grid.key,
+                        gridLabel: grid.label,
+                        loginUrl: grid.loginUrl,
+                        gridOrigin: origin,
+                        allowInsecureHTTP: allowInsecureHTTP,
                         avatarName: name,
                         startLocation: start,
-                        password: password
+                        password: credentialPlan.retainedSecret
                     )
                     let agentUuid = UUID(uuidString: result.agentId)
                     self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
-                    self.teleportStore.bindSession(gridKey: grid.key, name: name)
+                    self.teleportStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        endpointSecurityPolicy: gridPolicy
+                    )
                     self.socialChatStore.bindSession(
                         gridKey: grid.key,
                         name: name,
                         agentId: result.agentId,
                         displayName: result.fullName
                     )
-                    self.commerceInventoryStore.bindSession(gridKey: grid.key, name: name, agentId: agentUuid)
+                    self.commerceInventoryStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        agentId: agentUuid,
+                        endpointSecurityPolicy: gridPolicy
+                    )
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
                     self.lifecycleStore.updateState(.connected(ConnectedSession(
@@ -1643,7 +2065,10 @@ final class SessionBridge {
                     self.backgroundController.recordConnectedLogin(
                         gridKey: grid.key,
                         name: name,
-                        secret: password
+                        secret: credentialPlan.retainedSecret,
+                        gridLabel: grid.label,
+                        loginUrl: grid.loginUrl,
+                        allowInsecureHTTP: allowInsecureHTTP
                     )
                     self.commerceInventoryStore.refreshLindenBalance()
 
@@ -1658,6 +2083,7 @@ final class SessionBridge {
                     DiagnosticsReporter.shared.setContext(key: "grid", value: grid.key)
                     DiagnosticsReporter.shared.setContext(key: "avatar", value: result.fullName)
                     self.lifecycleStore.flushBugReportsIfAutoSend()
+                    self.restorePreservedVoiceIntentIfUsable(reconnectGrid: grid.key)
                 }
             }
         }
@@ -1697,13 +2123,14 @@ final class SessionBridge {
     func clearLiveSessionState(nextState: LoginState = .idle) {
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
+        cancelIceRestartTasks()
+        applyVoiceIntentTeardown(.explicitLogout)
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
         clearCoreCaches()
         session?.voice.engine = nil
         voiceEngine?.releaseFactory()
         voiceEngine = nil
         voiceGridKey = nil
-        voiceLastGroupTarget = nil
         lastObservedRegionHandle = nil
         lastObservedParcelLocalId = nil
         voiceCameraForward = nil
@@ -1712,6 +2139,8 @@ final class SessionBridge {
         bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
+        parcelAudioPlayer.stopAndResetForLogout()
+        audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
 
@@ -1878,10 +2307,9 @@ final class SessionBridge {
         }
     }
 
-    /// Join a group (multi-agent) WebRTC voice channel by resolving credentials
-    /// through `ChatSessionRequest` and connecting `IosWebRtcVoiceEngine`.
+    /// Join a group (multi-agent) WebRTC voice channel via `ChatSessionRequest`.
     private func joinGroupVoice(groupId: String, groupName: String, isIceRetry: Bool = false) {
-        guard let session, let coreSessionId = Uuid.companion.parse(text: groupId) else {
+        guard let session, let coreGroupId = Uuid.companion.parse(text: groupId) else {
             voiceStore.applyVoiceStatusMessage("Invalid group for voice call.")
             return
         }
@@ -1892,40 +2320,42 @@ final class SessionBridge {
             voiceStore.applyVoiceStatusMessage(voiceStore.voiceAvailability.statusText)
             return
         }
-        let label = groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let resolvedName = groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Group Voice"
             : groupName
-        voiceLastGroupTarget = (id: groupId, name: label)
+        stopVoiceSpatialTick()
+        voiceLastGroupTarget = (id: groupId, name: resolvedName)
         voiceStore.applyVoiceStatusMessage(
-            isIceRetry ? "Retrying \(label) with TURN relay…" : "Joining \(label)…"
+            isIceRetry ? "Retrying group voice connection…" : "Joining \(resolvedName)…"
         )
         Task { @MainActor [weak self] in
             guard let self, self.session === session else { return }
+            await self.prepareMicrophonePermissionForJoin(session: session)
+            let groupTarget = VoiceParityCoordinator.GroupCallTarget(groupId: groupId, groupName: resolvedName)
+            let initialIce = self.voiceCoordinator.beginJoin(
+                spec: .multiagent,
+                gridKey: self.voiceGridKey,
+                isIceRetry: isIceRetry,
+                groupTarget: groupTarget
+            )
+            self.voiceEngine?.setInitialIceServersOverride(initialIce)
+            self.voiceStore.applyVoiceActiveSpec(.multiagent)
+            self.voiceStore.applyVoiceChannelLabel(
+                self.voiceStore.voiceListenOnly ? "\(resolvedName) (Listen-Only)" : resolvedName
+            )
+            self.voiceStore.applyVoiceFailure(nil)
+            self.voiceStore.updateVoiceSessionState(.connecting)
+            self.voiceCallKitCoordinator.reportOutgoingCallStarted(
+                label: resolvedName,
+                persistencePlan: self.makeVoicePersistencePlan(label: resolvedName, connecting: true)
+            )
             do {
-                guard let resolved = try await session.resolveVoiceCallCredentials(sessionId: coreSessionId),
-                      !resolved.channelUri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    guard self.session === session else { return }
-                    let failure = "Could not obtain voice channel credentials for \(label)."
-                    self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
-                    self.voiceStore.applyVoiceFailure(failure)
-                    self.voiceStore.applyVoiceStatusMessage(failure)
-                    return
-                }
-                guard self.session === session else { return }
-                self.joinMultiagentVoice(
-                    sessionId: resolved.sessionId.description,
-                    label: label,
-                    channelUri: resolved.channelUri,
-                    credentials: resolved.channelCredentials,
-                    isIceRetry: isIceRetry,
-                    reportOutgoingToCallKit: true
-                )
+                _ = try await session.voice.joinGroup(groupId: coreGroupId)
             } catch {
                 guard self.session === session else { return }
-                let failure = error.localizedDescription
-                self.voiceStore.updateVoiceSessionState(.failed, failure: failure)
-                self.voiceStore.applyVoiceFailure(failure)
-                self.voiceStore.applyVoiceStatusMessage(failure)
+                self.voiceCallKitCoordinator.endActiveCall(reason: .failed)
+                self.voiceStore.updateVoiceSessionState(.failed, failure: error.localizedDescription)
+                self.stopVoiceSpatialTick()
             }
         }
     }
@@ -1962,11 +2392,11 @@ final class SessionBridge {
                     return
                 }
                 guard self.session === session else { return }
-                self.joinMultiagentVoice(
+                self.performMultiagentJoin(
                     sessionId: resolved.sessionId.description,
-                    label: label,
                     channelUri: resolved.channelUri,
                     credentials: resolved.channelCredentials,
+                    label: label,
                     isIceRetry: false,
                     reportOutgoingToCallKit: true
                 )
@@ -1980,17 +2410,16 @@ final class SessionBridge {
         }
     }
 
-    /// Join a multi-agent (P2P or group) WebRTC voice channel with resolved
-    /// credentials, cleanly leaving any prior spatial channel, stopping the
-    /// 10 Hz spatial pose tick, and honoring listen-only fallback when
-    /// microphone permission is denied.
-    private func joinMultiagentVoice(
+    /// Join a multi-agent (P2P or group) WebRTC voice channel with already-resolved
+    /// channel URI and credentials, cleanly stopping the 10 Hz spatial pose tick
+    /// and honoring listen-only fallback when microphone permission is denied.
+    private func performMultiagentJoin(
         sessionId: String,
-        label: String,
         channelUri: String,
         credentials: String,
+        label: String,
         isIceRetry: Bool,
-        reportOutgoingToCallKit: Bool
+        reportOutgoingToCallKit: Bool = true
     ) {
         guard let session else {
             voiceStore.applyVoiceStatusMessage("Connect to a region before joining voice.")
@@ -2009,54 +2438,34 @@ final class SessionBridge {
             voiceStore.updateVoiceSessionState(.failed, failure: failure)
             return
         }
-
+        let resolvedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Voice Call"
+            : label
         stopVoiceSpatialTick()
-        voiceLastGroupTarget = (id: sessionId, name: label)
-        voiceStore.applyVoiceFailure(nil)
-
+        voiceLastGroupTarget = (id: sessionId, name: resolvedLabel)
         Task { @MainActor [weak self] in
             guard let self, self.session === session else { return }
-            let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
-            self.voiceStore.applyVoiceMicrophonePermissionDenied(!micGranted)
-            self.voiceStore.applyVoiceListenOnly(!micGranted)
-            if !micGranted {
-                let muted = self.voiceCoordinator.applyListenOnlyMute()
-                self.voiceStore.applyVoiceMicrophoneMuted(muted)
-                self.voiceStore.applyPushToTalkActive(false)
-                session.voice.setMicrophoneMuted(muted: true)
-                self.voiceEngine?.setAllMicrophonesEnabled(false)
-            } else {
-                _ = self.voiceCoordinator.setListenOnly(false)
-                session.voice.setMicrophoneMuted(muted: self.voiceStore.microphoneMuted)
-                self.voiceEngine?.setAllMicrophonesEnabled(
-                    VoiceParityPolicy.microphoneEnabled(muted: self.voiceStore.microphoneMuted)
-                )
-            }
-
-            let target = VoiceParityCoordinator.GroupCallTarget(groupId: sessionId, groupName: label)
+            await self.prepareMicrophonePermissionForJoin(session: session)
+            let groupTarget = VoiceParityCoordinator.GroupCallTarget(groupId: sessionId, groupName: resolvedLabel)
             let initialIce = self.voiceCoordinator.beginJoin(
                 spec: .multiagent,
-                gridKey: self.lifecycleStore.selectedGrid.key,
+                gridKey: self.voiceGridKey,
                 isIceRetry: isIceRetry,
-                groupTarget: target
+                groupTarget: groupTarget
             )
             self.voiceEngine?.setInitialIceServersOverride(initialIce)
             self.voiceStore.applyVoiceActiveSpec(.multiagent)
             self.voiceStore.applyVoiceChannelLabel(
-                self.voiceStore.voiceListenOnly ? "\(label) (Listen-Only)" : label
+                self.voiceStore.voiceListenOnly ? "\(resolvedLabel) (Listen-Only)" : resolvedLabel
             )
-            self.voiceStore.applyVoiceStatusMessage(
-                isIceRetry ? "Retrying \(label) with TURN relay…" : "Connecting to \(label)…"
-            )
+            self.voiceStore.applyVoiceFailure(nil)
             self.voiceStore.updateVoiceSessionState(.connecting)
-
             if reportOutgoingToCallKit {
                 self.voiceCallKitCoordinator.reportOutgoingCallStarted(
-                    label: label,
-                    persistencePlan: self.makeVoicePersistencePlan(label: label, connecting: true)
+                    label: resolvedLabel,
+                    persistencePlan: self.makeVoicePersistencePlan(label: resolvedLabel, connecting: true)
                 )
             }
-
             do {
                 try await session.voice.joinMultiagent(channel: trimmedUri, credentials: credentials)
             } catch {
@@ -2068,40 +2477,44 @@ final class SessionBridge {
         }
     }
 
-    private func resolveIncomingVoiceCallCredentials(
-        for call: IncomingVoiceCall482
-    ) async -> (channelUri: String, credentials: String)? {
-        guard let session,
-              let coreSessionId = Uuid.companion.parse(text: call.sessionId.uuidString) else {
-            return nil
-        }
-        do {
-            guard let resolved = try await session.resolveVoiceCallCredentials(sessionId: coreSessionId) else {
-                return nil
-            }
-            let uri = resolved.channelUri.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !uri.isEmpty else { return nil }
-            return (channelUri: uri, credentials: resolved.channelCredentials)
-        } catch {
-            return nil
+    private func prepareMicrophonePermissionForJoin(session: ViewerSession) async {
+        let micGranted = await AvAudioSessionCoordinator.requestMicrophonePermission()
+        voiceStore.applyVoiceMicrophonePermissionDenied(!micGranted)
+        voiceStore.applyVoiceListenOnly(!micGranted)
+        if !micGranted {
+            let muted = voiceCoordinator.applyListenOnlyMute()
+            voiceStore.applyVoiceMicrophoneMuted(muted)
+            voiceStore.applyPushToTalkActive(false)
+            session.voice.setMicrophoneMuted(muted: true)
+            voiceEngine?.setAllMicrophonesEnabled(false)
+        } else {
+            _ = voiceCoordinator.setListenOnly(false)
+            session.voice.setMicrophoneMuted(muted: voiceStore.microphoneMuted)
+            voiceEngine?.setAllMicrophonesEnabled(
+                VoiceParityPolicy.microphoneEnabled(muted: voiceStore.microphoneMuted)
+            )
         }
     }
 
-    private func declineIncomingVoiceCallInvite(_ call: IncomingVoiceCall482) {
-        voiceStore.clearRingingIncomingCall(matching: call.callId)
-        guard let session,
-              let coreSessionId = Uuid.companion.parse(text: call.sessionId.uuidString) else {
+    private func declineIncomingVoiceCallInvite(_ invite: IncomingVoiceCall482) {
+        voiceStore.clearRingingIncomingCall(matching: invite.callId)
+        guard let session, let sessionId = Uuid.companion.parse(text: invite.sessionId.uuidString) else {
             return
         }
-        Task { @MainActor [weak self] in
-            guard let self, self.session === session else { return }
-            _ = try? await session.declineVoiceCallInvite(sessionId: coreSessionId)
+        Task { @MainActor in
+            do {
+                _ = try await session.voice.declineVoiceCallInvite(sessionId: sessionId)
+            } catch {
+                // Best-effort decline verb.
+            }
         }
     }
 
-    /// Bridge entry point for incoming voice call invites emitted by
-    /// `linkpoint-base` on `session.voice.events` (ChatterBoxInvitation).
+    /// Bridge entry point for live `ChatterBoxInvitation` wire invites and
+    /// tests: forwards into both `VoiceStore` (in-app ringing banner) and
+    /// `VoiceCallKitCoordinator` (CallKit / time-sensitive notification).
     func receiveIncomingVoiceCallInvite(_ invite: IncomingVoiceCall482) {
+        _ = voiceStore.receiveIncomingVoiceCall(invite)
         voiceCallKitCoordinator.receiveIncomingCallInvite(invite)
     }
 
@@ -2128,10 +2541,12 @@ final class SessionBridge {
         if isDisconnect {
             voiceCoordinator.onDisconnect()
         } else if userInitiated {
+            applyVoiceIntentTeardown(.manualLeaveVoice)
             voiceCoordinator.onUserLeave()
         } else {
             voiceCoordinator.onInternalLeave()
         }
+        cancelIceRestartTasks()
         stopVoiceSpatialTick()
         voiceStore.applyPushToTalkActive(false)
         voiceStore.applyVoiceListenOnly(false)
@@ -2256,6 +2671,28 @@ final class SessionBridge {
         guard self.session === session else { return }
         if let mod = event as? linkpoint_base.VoiceEventSelfModeratorMuted {
             voiceStore.noteSelfModeratorMuted(mod.muted)
+        } else if let incoming = event as? linkpoint_base.VoiceEventIncomingVoiceCall {
+            guard let sessionUuid = UUID(uuidString: incoming.sessionId.description) else { return }
+            let callerUuid = incoming.callerId.flatMap { UUID(uuidString: $0.description) }
+            let invite = IncomingVoiceCall482(
+                callId: incoming.callId,
+                sessionId: sessionUuid,
+                callerId: callerUuid,
+                callerName: incoming.callerName,
+                sessionName: incoming.sessionName,
+                channelUri: incoming.channelUri,
+                channelCredentials: incoming.channelCredentials,
+                isGroupCall: incoming.isGroupCall,
+                receivedAtMonotonic: ProcessInfo.processInfo.systemUptime
+            )
+            receiveIncomingVoiceCallInvite(invite)
+        } else if event is linkpoint_base.VoiceEventIceConnectionDisconnected {
+            isIceDisconnected = true
+            scheduleIceRestart(trigger: .iceDisconnected)
+        } else if event is linkpoint_base.VoiceEventIceConnectionConnected {
+            isIceDisconnected = false
+            iceDisconnectGraceTask?.cancel()
+            iceDisconnectGraceTask = nil
         } else if event is linkpoint_base.VoiceEventIceConnectionFailed {
             let shouldRetry = voiceCoordinator.consumeIceFailureRetryIfAllowed(
                 sessionIsCurrent: self.session === session
@@ -2282,21 +2719,298 @@ final class SessionBridge {
             }
         } else if let trickle = event as? linkpoint_base.VoiceEventTrickleFailed {
             voiceStore.applyVoiceFailure(trickle.message)
-        } else if let incoming = event as? linkpoint_base.VoiceEventIncomingCall {
-            let sessionUUID = UUID(uuidString: incoming.sessionId.description) ?? UUID()
-            let callerUUID = incoming.callerId.flatMap { UUID(uuidString: $0.description) }
-            let invite = IncomingVoiceCall482(
-                callId: incoming.sessionId.description,
-                sessionId: sessionUUID,
-                callerId: callerUUID,
-                callerName: incoming.callerName,
-                sessionName: incoming.sessionName,
-                channelUri: incoming.channelUri,
-                channelCredentials: incoming.channelCredentials,
-                isGroupCall: incoming.isGroupCall,
-                receivedAtMonotonic: ProcessInfo.processInfo.systemUptime
+        }
+    }
+
+    // MARK: - ICE-Restart Reconnect & Grid-Aware Intent Preservation (Cycle 546)
+
+    private func startNetworkHandoverMonitor() {
+        #if canImport(Network)
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { [weak self] path in
+                guard path.status == .satisfied else { return }
+                let primaryType: NWInterface.InterfaceType?
+                if path.usesInterfaceType(.wifi) {
+                    primaryType = .wifi
+                } else if path.usesInterfaceType(.cellular) {
+                    primaryType = .cellular
+                } else if path.usesInterfaceType(.wiredEthernet) {
+                    primaryType = .wiredEthernet
+                } else {
+                    primaryType = nil
+                }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let previous = self.lastNetworkInterfaceType
+                    self.lastNetworkInterfaceType = primaryType
+                    if let previous, let primaryType, previous != primaryType {
+                        self.scheduleIceRestart(trigger: .networkHandover)
+                    }
+                }
+            }
+            monitor.start(queue: DispatchQueue(label: "app.linkpoint.viewer.voice.pathmonitor"))
+            networkPathMonitor = monitor
+        #endif
+    }
+
+    private func currentIceSessionState() -> IceRestartReconnectPolicy.SessionState {
+        switch voiceStore.voiceSessionState {
+        case .idle: return .idle
+        case .connecting: return .connecting
+        case .connected: return .connected
+        case .closing, .closed: return .closed
+        case .failed: return .failed
+        }
+    }
+
+    private func scheduleIceRestart(trigger: IceRestartReconnectPolicy.Trigger) {
+        _ = trigger
+        let decision = iceRestartScheduler.request(
+            state: currentIceSessionState(),
+            scene: currentScenePhase,
+            audioInterrupted: voiceStore.voiceAudioInterrupted
+        )
+        if case .startAttempt(let epoch) = decision {
+            startIceRestartAttempt(epoch: epoch)
+        }
+    }
+
+    private func resumeDeferredIceRestartIfNeeded(trigger: IceRestartReconnectPolicy.Trigger) {
+        _ = trigger
+        guard let decision = iceRestartScheduler.resumeDeferred(
+            state: currentIceSessionState(),
+            scene: currentScenePhase,
+            audioInterrupted: voiceStore.voiceAudioInterrupted,
+            iceReconnected: !isIceDisconnected
+        ) else {
+            return
+        }
+        if case .startAttempt(let epoch) = decision {
+            startIceRestartAttempt(epoch: epoch)
+        }
+    }
+
+    private func startIceRestartAttempt(epoch: Int) {
+        guard let session else {
+            _ = iceRestartScheduler.finish(
+                epoch: epoch,
+                iceReconnected: true,
+                state: currentIceSessionState(),
+                scene: currentScenePhase,
+                audioInterrupted: voiceStore.voiceAudioInterrupted
             )
-            receiveIncomingVoiceCallInvite(invite)
+            voiceStore.applyIceRestartInFlight(false)
+            return
+        }
+        voiceStore.applyIceRestartInFlight(true)
+        let preserved = IceRestartReconnectPolicy.PreservedUserState(
+            microphoneMuted: voiceStore.microphoneMuted,
+            pushToTalkEnabled: voiceStore.isPushToTalkActive,
+            listenOnly: voiceStore.voiceListenOnly,
+            perPeerVolumes: voiceStore.voicePeerGains.mapValues { Double($0) }
+        )
+
+        iceDisconnectGraceTask?.cancel()
+        let graceNs = UInt64(IceRestartReconnectPolicy.iceDisconnectGraceMs) * 1_000_000
+        iceDisconnectGraceTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: graceNs)
+            } catch {
+                return
+            }
+            guard let self else { return }
+            guard self.iceRestartScheduler.isCurrent(
+                epoch: epoch,
+                peerMatches: self.session === session
+            ) else { return }
+            self.iceRestartTask?.cancel()
+            self.handleIceRestartEscalation(
+                failure: .graceExpired,
+                cancelled: false,
+                preserving: preserved,
+                epoch: epoch
+            )
+        }
+
+        iceRestartTask?.cancel()
+        iceRestartTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let restarted = try await session.voice.restartIce().boolValue
+                guard self.iceRestartScheduler.isCurrent(
+                    epoch: epoch,
+                    peerMatches: self.session === session
+                ) else { return }
+                if restarted {
+                    self.iceDisconnectGraceTask?.cancel()
+                    self.iceDisconnectGraceTask = nil
+                    self.finishIceRestartAttempt(epoch: epoch)
+                } else {
+                    self.handleIceRestartEscalation(
+                        failure: .answerRejectedOrBlank,
+                        cancelled: false,
+                        preserving: preserved,
+                        epoch: epoch
+                    )
+                }
+            } catch is CancellationError {
+                guard self.iceRestartScheduler.isCurrent(
+                    epoch: epoch,
+                    peerMatches: self.session === session
+                ) else { return }
+                let outcome = IceRestartReconnectPolicy.escalation(
+                    for: nil,
+                    cancelled: true,
+                    preserving: preserved
+                )
+                if case .propagateCancellation = outcome {
+                    self.finishIceRestartAttempt(epoch: epoch)
+                }
+            } catch {
+                guard self.iceRestartScheduler.isCurrent(
+                    epoch: epoch,
+                    peerMatches: self.session === session
+                ) else { return }
+                self.handleIceRestartEscalation(
+                    failure: .renegotiationThrew(error.localizedDescription),
+                    cancelled: false,
+                    preserving: preserved,
+                    epoch: epoch
+                )
+            }
+        }
+    }
+
+    private func handleIceRestartEscalation(
+        failure: IceRestartReconnectPolicy.Failure,
+        cancelled: Bool,
+        preserving state: IceRestartReconnectPolicy.PreservedUserState,
+        epoch: Int
+    ) {
+        iceDisconnectGraceTask?.cancel()
+        iceDisconnectGraceTask = nil
+        let outcome = IceRestartReconnectPolicy.escalation(
+            for: failure,
+            cancelled: cancelled,
+            preserving: state
+        )
+        finishIceRestartAttempt(epoch: epoch)
+        guard case .reprovisionPreserving(let kept) = outcome else { return }
+
+        if case .multiagent = voiceCoordinator.activeSpec, let group = voiceLastGroupTarget {
+            joinGroupVoice(groupId: group.id, groupName: group.name, isIceRetry: true)
+        } else {
+            let parcelId: Int?
+            if case .local(let id) = voiceCoordinator.activeSpec {
+                parcelId = id
+            } else {
+                parcelId = nil
+            }
+            performSpatialJoin(parcelLocalId: parcelId, isIceRetry: true)
+        }
+        restorePreservedUserAudioState(kept)
+    }
+
+    private func restorePreservedUserAudioState(_ kept: IceRestartReconnectPolicy.PreservedUserState) {
+        voiceStore.applyVoiceListenOnly(kept.listenOnly)
+        if kept.listenOnly {
+            setMicrophoneMuted(true)
+        } else {
+            setMicrophoneMuted(kept.microphoneMuted)
+            if kept.pushToTalkEnabled {
+                setPushToTalk(true)
+            }
+        }
+        for (agentId, volume) in kept.perPeerVolumes {
+            voiceStore.setPeerGain(agentId: agentId, gain: Float(volume))
+        }
+    }
+
+    private func finishIceRestartAttempt(epoch: Int) {
+        let next = iceRestartScheduler.finish(
+            epoch: epoch,
+            iceReconnected: !isIceDisconnected,
+            state: currentIceSessionState(),
+            scene: currentScenePhase,
+            audioInterrupted: voiceStore.voiceAudioInterrupted
+        )
+        if case .startAttempt(let nextEpoch) = next {
+            startIceRestartAttempt(epoch: nextEpoch)
+        } else {
+            voiceStore.applyIceRestartInFlight(false)
+        }
+    }
+
+    private func cancelIceRestartTasks() {
+        iceRestartTask?.cancel()
+        iceRestartTask = nil
+        iceDisconnectGraceTask?.cancel()
+        iceDisconnectGraceTask = nil
+        isIceDisconnected = false
+        voiceStore.applyIceRestartInFlight(false)
+    }
+
+    private func applyGridTransitionForVoice(nextGridKey: String?) {
+        switch IceRestartReconnectPolicy.gridTransition(previous: voiceGridKey, next: nextGridKey) {
+        case .initialAdopt(let next):
+            voiceGridKey = next
+            voiceLastGroupTarget = nil
+            voiceCoordinator.onDisconnect()
+        case .sameGridPreserve(let key):
+            voiceGridKey = key
+        case .crossGridReset(_, let next):
+            applyVoiceIntentTeardown(.crossGridSwitch)
+            voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+            voiceCoordinator.onDisconnect()
+            voiceGridKey = next
+        case .rejectedBlankTarget:
+            break
+        }
+    }
+
+    private func applyVoiceIntentTeardown(_ kind: IceRestartReconnectPolicy.TeardownKind) {
+        let outcome = IceRestartReconnectPolicy.intentOutcome(kind)
+        if outcome.preserveRejoinIntent, let grid = voiceGridKey {
+            let nowMs = Int(Date().timeIntervalSince1970 * 1_000)
+            let spatialParcelId: Int?
+            if case .local(let id) = voiceCoordinator.activeSpec {
+                spatialParcelId = id
+            } else {
+                spatialParcelId = nil
+            }
+            let groupTarget = outcome.preserveMultiagentCall ? voiceLastGroupTarget : nil
+            if voiceCoordinator.activeSpec != nil || voiceCoordinator.spatialJoinDesired || groupTarget != nil {
+                preservedVoiceIntent = (
+                    gridKey: grid,
+                    preservedAtMs: nowMs,
+                    spatialParcelId: spatialParcelId,
+                    groupTarget: groupTarget,
+                    channelLabel: outcome.preserveChannelLabel ? voiceStore.voiceChannelLabel : "Not connected"
+                )
+            }
+        } else {
+            preservedVoiceIntent = nil
+            voiceLastGroupTarget = nil
+            voiceStore.applyVoiceChannelLabel("Not connected")
+        }
+    }
+
+    private func restorePreservedVoiceIntentIfUsable(reconnectGrid: String) {
+        guard let preserved = preservedVoiceIntent else { return }
+        preservedVoiceIntent = nil
+        let nowMs = Int(Date().timeIntervalSince1970 * 1_000)
+        guard IceRestartReconnectPolicy.preservedIntentUsable(
+            preservedAtMs: preserved.preservedAtMs,
+            nowMs: nowMs,
+            preservedGrid: preserved.gridKey,
+            reconnectGrid: reconnectGrid
+        ) else {
+            return
+        }
+        if let group = preserved.groupTarget {
+            joinGroupVoice(groupId: group.id, groupName: group.name, isIceRetry: false)
+        } else {
+            joinSpatialVoice(parcelLocalId: preserved.spatialParcelId, isIceRetry: false)
         }
     }
 
@@ -2455,6 +3169,8 @@ final class SessionBridge {
         switch phase {
         case .background:
             isSceneInBackground = true
+            currentScenePhase = .background
+            voiceStore.applyVoiceScenePhase(.background)
             bridgeLifecycleCoordinator.recordBackground()
             // Always pause the 10 Hz spatial pose tick and release push-to-talk
             // when backgrounded. During an active spatial or group voice call,
@@ -2474,6 +3190,9 @@ final class SessionBridge {
                     || voiceCoordinator.activeSpec != nil
             renderingSettingsStore.backgroundCacheEngine?.pause()
             commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+            commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary(
+                reason: "Unpacking was cancelled because the app moved to the background."
+            )
             renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
@@ -2487,6 +3206,8 @@ final class SessionBridge {
             }
         case .active:
             isSceneInBackground = false
+            currentScenePhase = .active
+            voiceStore.applyVoiceScenePhase(.active)
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundTaskTracker.handleBecomeActive(now: Date())
             #if canImport(UIKit)
@@ -2513,7 +3234,10 @@ final class SessionBridge {
             } else if session != nil, voiceStore.voiceSessionState.isConnected, voiceStore.voiceActiveSpec?.isLocal != false {
                 startVoiceSpatialTick()
             }
+            resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
+            currentScenePhase = .inactive
+            voiceStore.applyVoiceScenePhase(.inactive)
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
@@ -2553,6 +3277,35 @@ final class SessionBridge {
             },
             performRelogin: { [weak self] gridKey, name, secret, request in
                 guard let self else { return }
+                let retained = self.backgroundController.retainedLogin
+                guard let target = CustomGridStore.resolveReconnectTarget(
+                    gridKey: gridKey,
+                    retainedLabel: retained.gridLabel,
+                    retainedLoginUrl: retained.loginUrl,
+                    retainedAllowInsecureHTTP: retained.allowInsecureHTTP,
+                    builtInLookup: { key in
+                        let migrated = Self.migratedGridKey(key)
+                        return Self.builtInGrids.first { $0.key == migrated }.map { ($0.label, $0.loginUrl) }
+                    }
+                ) else {
+                    self.applyVoiceIntentTeardown(.logout)
+                    self.cancelIceRestartTasks()
+                    self.backgroundController.clearForLogoutOrAltSwitch()
+                    self.flowSubscriptions.cancelAll()
+                    self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
+                    self.clearCoreCaches()
+                    self.session?.voice.engine = nil
+                    self.voiceEngine?.releaseFactory()
+                    self.voiceEngine = nil
+                    self.session = nil
+                    self.lifecycleStore.setSessionDisconnectNotice(
+                        "The grid for this session is no longer available. Please sign in again."
+                    )
+                    self.lifecycleStore.updateState(.idle)
+                    return
+                }
+                self.applyVoiceIntentTeardown(.sameGridReconnect)
+                self.cancelIceRestartTasks()
                 self.flowSubscriptions.cancelAll()
                 self.voiceCallKitCoordinator.clearForLogoutOrDisconnect()
                 self.clearCoreCaches()
@@ -2562,12 +3315,13 @@ final class SessionBridge {
                 self.session = nil
                 self.lifecycleStore.updateState(.idle)
                 self.login(
-                    grid: Self.grid(forKey: gridKey),
+                    grid: linkpoint_base.Grid(key: target.key, label: target.label, loginUrl: target.loginUrl),
                     name: name,
                     password: secret,
                     start: request.start,
                     mfaToken: request.mfaToken,
-                    rememberName: self.lifecycleStore.rememberName
+                    rememberName: self.lifecycleStore.rememberName,
+                    allowInsecureHTTP: target.allowInsecureHTTP
                 )
             },
             onReloginStateChanged: { [weak self] active, statusText, attempt in
@@ -2824,7 +3578,9 @@ final class SessionBridge {
         foregroundWatchdogTask?.cancel()
         foregroundWatchdogTask = nil
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
+        commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
+        renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
         clearCoreCaches()
         if let liveSession = session {
@@ -2835,7 +3591,7 @@ final class SessionBridge {
             session: connectedSession,
             reasonKey: reasonKey,
             isReconnecting: false,
-            needsPassword: !(reconnectContext?.hasPassword ?? false),
+            needsPassword: reconnectContext?.needsPasswordToReconnect ?? true,
             needsMfa: false,
             errorMessage: nil
         )))
@@ -2853,6 +3609,126 @@ final class SessionBridge {
         }
         voiceStore.refreshModerationContext()
         commerceInventoryStore.refreshLindenBalance()
+    }
+
+    // MARK: - Social Packet Bridge Helpers
+
+    /// Forward a raw Low-321 `ChangeUserRights` packet body into
+    /// `SocialChatStore` for `RadarFriendList.applyingChangeUserRights`
+    /// reconciliation.
+    @discardableResult
+    func handleIncomingChangeUserRightsPacket(_ body: Data) -> Bool {
+        socialChatStore.applyChangeUserRightsPacket(body, selfAgentId: lifecycleStore.selfId)
+    }
+
+    /// Forward a raw Low-300 `TerminateFriendship` packet body into
+    /// `SocialChatStore` for `RadarWire.decodeTerminateFriendship`
+    /// reconciliation.
+    @discardableResult
+    func handleIncomingTerminateFriendshipPacket(_ body: Data) -> Bool {
+        socialChatStore.applyTerminateFriendshipPacket(body, selfAgentId: lifecycleStore.selfId)
+    }
+
+    /// Surface an incoming IM dialog-26 `TeleportRequestOffer` in the
+    /// pending offers flow.
+    func handleIncomingTeleportRequest(_ offer: TeleportRequestOffer) {
+        socialChatStore.receiveTeleportRequest(offer)
+    }
+
+    // MARK: - Private Live Social Actions Gateway
+
+    private struct LiveSocialActionsGateway: SocialActionsGateway {
+        let sessionProvider: () -> ViewerSession?
+
+        var capabilityStatus: CapabilityAvailability { .available }
+        var supportsTeleportRequest: Bool { false }
+
+        func offerTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: toId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.offerTeleport(toId: id, message: message)
+            return .succeeded(message: "Teleport offer sent.")
+        }
+
+        func requestTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+            _ = (toId, message)
+            guard hasSession, sessionProvider() != nil else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            return .unsupported(
+                reason: "Teleport requests (IM dialog 26) require a newer linkpoint-base runtime."
+            )
+        }
+
+        func offerFriendship(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: toId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.sendFriendRequest(toId: id, message: message)
+            return .succeeded(message: "Friend request sent.")
+        }
+
+        func terminateFriendship(friendId: UUID, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: friendId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.removeFriend(friendId: id)
+            return .succeeded(message: "Friend removed.")
+        }
+
+        func grantUserRights(friendId: UUID, rightsMask: Int, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: friendId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            let clamped = RadarFriendRights.clamped(rightsMask)
+            session.setFriendRights(friendId: id, rights: Int32(clamped))
+            return .succeeded(message: "Friend permissions updated.")
+        }
+
+        func muteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: agentId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.addMute(
+                type: linkpoint_base.MuteType.resident,
+                id: id,
+                name: name,
+                flags: linkpoint_base.MuteFlags.shared.ALL
+            )
+            return .succeeded(message: "Muted \(name).")
+        }
+
+        func unmuteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+            guard hasSession, let session = sessionProvider() else {
+                return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+            }
+            guard let id = Uuid.companion.parse(text: agentId.uuidString) else {
+                return .failed(reason: "Invalid resident UUID.")
+            }
+            session.removeMute(id: id, name: name)
+            return .succeeded(message: "Unmuted \(name).")
+        }
+
+        func requestMuteList(hasSession: Bool) {
+            guard hasSession, let session = sessionProvider() else { return }
+            session.requestMuteList()
+        }
     }
 
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
@@ -2888,6 +3764,23 @@ final class SessionBridge {
         ) { [weak self] parcelVoice in
             guard let self, self.session === session else { return }
             self.latestCoreParcelVoice = parcelVoice
+        }
+
+        FlowBridge.collectStateFlow(
+            session.voice.provisionedIceServers,
+            as: [linkpoint_base.IceServerConfig].self,
+            in: flowSubscriptions
+        ) { [weak self] coreServers in
+            guard let self, self.session === session, let coreServers, !coreServers.isEmpty else { return }
+            let mapped = coreServers.map {
+                VoiceParityPolicy.IceServer(
+                    urls: $0.urls,
+                    username: $0.username,
+                    credential: $0.credential
+                )
+            }
+            _ = self.voiceCoordinator.noteProvisionedIceServers(mapped)
+            self.voiceEngine?.cacheProvisionedIceServers(mapped)
         }
 
         FlowBridge.collectStateFlow(
@@ -3117,6 +4010,23 @@ final class SessionBridge {
                 )
             }
             socialChatStore?.applyFriends(friendRows)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.muteStore.entries,
+            as: [linkpoint_base.MuteEntry].self,
+            in: flowSubscriptions
+        ) { [weak socialChatStore] entries in
+            let list = entries ?? []
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            let residentMutes: [MutedResidentRecord] = list.compactMap { entry in
+                guard entry.type == linkpoint_base.MuteType.resident,
+                      let id = UUID(uuidString: "\(entry.id)") else {
+                    return nil
+                }
+                return MutedResidentRecord(id: id, name: entry.name, mutedAtMs: nowMs)
+            }
+            socialChatStore?.applyGridMuteEntries(residentMutes)
         }
 
         // 5. Chat, Groups, GroupStore (chats / notices / invites), Offers, FilterLog, Omnifilter
@@ -4040,11 +4950,267 @@ final class SessionBridge {
     }
 
     private func mfaHash(gridKey: String, name: String) -> String {
-        KeychainStore.shared.read(service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)") ?? ""
+        KeychainStore.shared.read(
+            service: MfaHardeningPolicy.mfaHashService,
+            account: MfaHardeningPolicy.mfaHashAccount(gridKey: gridKey, name: name)
+        ) ?? ""
     }
 
     private func saveMfaHash(_ hash: String, gridKey: String, name: String) {
-        KeychainStore.shared.write(hash, service: "linkpoint.mfa-hash", account: "\(gridKey):\(name)")
+        KeychainStore.shared.write(
+            hash,
+            service: MfaHardeningPolicy.mfaHashService,
+            account: MfaHardeningPolicy.mfaHashAccount(gridKey: gridKey, name: name)
+        )
+    }
+
+    private func deleteMfaHash(gridKey: String, name: String) {
+        KeychainStore.shared.delete(
+            service: MfaHardeningPolicy.mfaHashService,
+            account: MfaHardeningPolicy.mfaHashAccount(gridKey: gridKey, name: name)
+        )
+    }
+
+    // MARK: - Session Scope & CachingHttp Factories
+
+    /// Prefers `ShellScopeKt.linkpointSessionScope()` (`CoroutineScope(SupervisorJob() + Dispatchers.Default)`)
+    /// once `linkpoint-base` exports it, falling back to `ShellScopeKt.linkpointMainScope()`
+    /// against older pinned `linkpoint-base.rev` builds.
+    private static func makeSessionScope() -> Kotlinx_coroutines_coreCoroutineScope {
+        let selector = NSSelectorFromString("linkpointSessionScope")
+        if let scopeClass = ShellScopeKt.self as AnyClass as? NSObject.Type,
+           scopeClass.responds(to: selector),
+           let scope = scopeClass.perform(selector)?.takeUnretainedValue() as? Kotlinx_coroutines_coreCoroutineScope {
+            return scope
+        }
+        return ShellScopeKt.linkpointMainScope()
+    }
+
+    private static let builtInGridKeys: Set<String> = [
+        "agni",
+        "aditi",
+        "osgrid",
+        "kitely",
+        LocalRegion.gridKey,
+        "opensim-local",
+    ]
+
+    private static func endpointPolicy(for grid: linkpoint_base.Grid) -> EndpointSecurityPolicy {
+        let localKey = grid.key == LocalRegion.gridKey ? LocalRegion.gridKey : "opensim-local"
+        let isCustom = !builtInGridKeys.contains(grid.key)
+        return EndpointSecurityPolicy.policyForGrid(
+            key: grid.key,
+            localKey: localKey,
+            isCustom: isCustom,
+            loginUrl: grid.loginUrl
+        )
+    }
+
+    private static func makeLoginHttpClient(for grid: linkpoint_base.Grid) -> CachingHttpBridgeAdapter {
+        let disabledCache = DiskByteCache(
+            directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-login-nocache", isDirectory: true),
+            maxBytes: 0,
+            enabled: false
+        )
+        let client = CachingHttp(
+            diskCache: disabledCache,
+            endpointPolicy: endpointPolicy(for: grid)
+        )
+        return CachingHttpBridgeAdapter(
+            client: client,
+            defaultMaxResponseBytes: HttpResponseCapPolicy.maxLoginResponseBytes
+        )
+    }
+
+    private func makeSessionHttpClient(
+        grid: linkpoint_base.Grid,
+        name: String
+    ) -> CachingHttpBridgeAdapter {
+        let downloadsCache = renderingSettingsStore.ensureDownloadsCache(
+            gridKey: grid.key,
+            name: name
+        )
+        let client = CachingHttp(
+            diskCache: downloadsCache,
+            endpointPolicy: Self.endpointPolicy(for: grid)
+        )
+        return CachingHttpBridgeAdapter(
+            client: client,
+            defaultMaxResponseBytes: HttpResponseCapPolicy.defaultMaxResponseBytes
+        )
+    }
+
+    private static func extractTooLargeError(
+        from error: Error?,
+        adapter: CachingHttpBridgeAdapter
+    ) -> HttpResponseTooLarge? {
+        if let direct = error as? HttpResponseTooLarge {
+            return direct
+        }
+        if let nsError = error as NSError?,
+           let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? HttpResponseTooLarge {
+            return underlying
+        }
+        return adapter.takeLastTooLargeError()
+    }
+}
+
+/// Bridges `CachingHttp` (with `EndpointSecurityPolicy` and `HttpResponseCapPolicy`
+/// streaming bounds) into `linkpoint_base.Http`.
+private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @unchecked Sendable {
+    private let client: CachingHttp
+    private let defaultMaxResponseBytes: Int
+    private let errorLock = NSLock()
+    private var lastTooLargeError: HttpResponseTooLarge?
+
+    init(
+        client: CachingHttp,
+        defaultMaxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
+    ) {
+        self.client = client
+        self.defaultMaxResponseBytes = defaultMaxResponseBytes
+    }
+
+    func takeLastTooLargeError() -> HttpResponseTooLarge? {
+        errorLock.lock()
+        let captured = lastTooLargeError
+        lastTooLargeError = nil
+        errorLock.unlock()
+        return captured
+    }
+
+    private func recordIfTooLarge(_ error: Error) {
+        guard let tooLarge = error as? HttpResponseTooLarge else { return }
+        errorLock.lock()
+        lastTooLargeError = tooLarge
+        errorLock.unlock()
+    }
+
+    private func timeoutInterval(for timeoutMs: Int32) -> TimeInterval? {
+        timeoutMs > 0 ? TimeInterval(timeoutMs) / 1_000.0 : nil
+    }
+
+    func get(
+        url: String,
+        headers: [String: String],
+        timeoutMs: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client, defaultMaxResponseBytes] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.get(
+                    url: parsedUrl,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    func post(
+        url: String,
+        body: KotlinByteArray,
+        contentType: String,
+        headers: [String: String],
+        timeoutMs: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        let bodyData = Self.data(from: body)
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client, defaultMaxResponseBytes] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.post(
+                    url: parsedUrl,
+                    body: bodyData,
+                    contentType: contentType,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    func request(
+        method: String,
+        url: String,
+        body: KotlinByteArray?,
+        contentType: String?,
+        headers: [String: String],
+        timeoutMs: Int32,
+        completionHandler: @escaping (linkpoint_base.HttpResponse?, Error?) -> Void
+    ) {
+        let bodyData = body.map(Self.data(from:))
+        let timeout = timeoutInterval(for: timeoutMs)
+        Task { [client, defaultMaxResponseBytes] in
+            do {
+                let parsedUrl = try EndpointSecurityPolicy.parseHttpUrl(url)
+                let (status, data) = try await client.request(
+                    method: method,
+                    url: parsedUrl,
+                    body: bodyData,
+                    contentType: contentType,
+                    headers: headers,
+                    timeoutInterval: timeout,
+                    maxResponseBytes: defaultMaxResponseBytes
+                )
+                completionHandler(
+                    linkpoint_base.HttpResponse(
+                        status: Int32(status),
+                        body: Self.kotlinByteArray(from: data)
+                    ),
+                    nil
+                )
+            } catch {
+                self.recordIfTooLarge(error)
+                completionHandler(nil, error)
+            }
+        }
+    }
+
+    private static func data(from bytes: KotlinByteArray) -> Data {
+        let count = Int(bytes.size)
+        guard count > 0 else { return Data() }
+        var data = Data(count: count)
+        for index in 0 ..< count {
+            data[index] = UInt8(bitPattern: bytes.get(index: Int32(index)))
+        }
+        return data
+    }
+
+    private static func kotlinByteArray(from data: Data) -> KotlinByteArray {
+        let array = KotlinByteArray(size: Int32(data.count))
+        data.withUnsafeBytes { rawBuffer in
+            for (index, byte) in rawBuffer.enumerated() {
+                array.set(index: Int32(index), value: Int8(bitPattern: byte))
+            }
+        }
+        return array
     }
 }
 

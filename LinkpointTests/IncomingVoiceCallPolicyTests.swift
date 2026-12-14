@@ -244,6 +244,7 @@ final class IncomingVoiceCallPolicyTests: XCTestCase {
 
         var acceptedCallId: String?
         var rejectedCallId: String?
+        store.applySupportsIncomingVoiceCallSignaling(true)
         store.onAcceptIncomingVoiceCall = { callId in
             acceptedCallId = callId
         }

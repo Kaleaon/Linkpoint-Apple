@@ -164,7 +164,7 @@ struct RefractionPassEngine {
     /// pair. Nil in engines that predate the contract —
     /// the live engine supplies it; other constructors
     /// are a recorded catch-up, not a silent default.
-    var detachRenderTarget: ((AnyObject, AnyObject) -> Void)? = nil
+    var detachRenderTarget: ((AnyObject, AnyObject) -> Void)?
     /// Destroy a target (colour + depth textures with
     /// it).
     var destroyTarget: (AnyObject) -> Void
