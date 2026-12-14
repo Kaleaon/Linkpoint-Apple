@@ -58,10 +58,24 @@ import SwiftUI
 
         private func commonInit() {
             isOpaque = true
-            contentScaleFactor = UIScreen.main.scale
+            let scale = resolvedDisplayScale()
+            contentScaleFactor = scale
             metalLayer.pixelFormat = .bgra8Unorm
             metalLayer.framebufferOnly = true
-            metalLayer.contentsScale = contentScaleFactor
+            metalLayer.contentsScale = scale
+            _ = registerForTraitChanges([UITraitDisplayScale.self]) { (view: Self, _) in
+                view.setNeedsLayout()
+            }
+        }
+
+        private func resolvedDisplayScale() -> CGFloat {
+            if let windowScale = window?.windowScene?.screen.scale, windowScale > 0 {
+                return windowScale
+            }
+            if traitCollection.displayScale > 0 {
+                return traitCollection.displayScale
+            }
+            return 2.0
         }
 
         deinit {
@@ -188,7 +202,7 @@ import SwiftUI
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            let scale = window?.screen.scale ?? UIScreen.main.scale
+            let scale = resolvedDisplayScale()
             contentScaleFactor = scale
             metalLayer.contentsScale = scale
             let pixelSize = CGSize(
@@ -213,6 +227,7 @@ import SwiftUI
         override func didMoveToWindow() {
             super.didMoveToWindow()
             if window != nil {
+                setNeedsLayout()
                 attachWindowSwapChainIfReady()
                 if isActivePhase {
                     startDisplayLink()
