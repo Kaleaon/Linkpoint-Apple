@@ -97,6 +97,15 @@ struct SoundSettingsView: View {
                     enabled: !voiceStore.soundAudioSettings.mainMuted
                 )
 
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Sound.parcelMusicStream.localized(in: locale),
+                    isOn: Binding(
+                        get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
+                        set: { voiceStore.setParcelStreamEnabled($0) }
+                    )
+                )
+                .accessibilityIdentifier("sound_settings_parcel_stream_toggle")
+
                 AccessibleLabeledSlider(
                     label: L10n.Shell.Sound.parcelMediaStream.localized(in: locale),
                     value: Binding(
@@ -107,6 +116,7 @@ struct SoundSettingsView: View {
                     step: 0.05,
                     unit: .percent,
                     enabled: !voiceStore.soundAudioSettings.mainMuted
+                        && voiceStore.soundAudioSettings.parcelStreamEnabled
                 )
                 .accessibilityIdentifier("sound_settings_parcel_stream_volume")
 

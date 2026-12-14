@@ -768,9 +768,12 @@ extension LocalizedStrings.Shell {
         public static let channelShort = L10nKey(rawValue: "shell.chat.channel_short")
         public static let chatChannelTitle = L10nKey(rawValue: "shell.chat.chat_channel_title")
         public static let chatCommandsGtpGthFlr = L10nKey(rawValue: "shell.chat.chat_commands_gtp_gth_flr")
+        public static let chatRangeA11y = L10nKey(rawValue: "shell.chat.chat_range_a11y")
+        public static let chatRangeCycleHint = L10nKey(rawValue: "shell.chat.chat_range_cycle_hint")
         public static let customChannel = L10nKey(rawValue: "shell.chat.custom_channel")
         public static let emotePrefixA11y = L10nKey(rawValue: "shell.chat.emote_prefix_a11y")
         public static let filterByResidentChannelOr = L10nKey(rawValue: "shell.chat.filter_by_resident_channel_or")
+        public static let fullChat = L10nKey(rawValue: "shell.chat.full_chat")
         public static let localMessageA11y = L10nKey(rawValue: "shell.chat.local_message_a11y")
         public static let localMessageHint = L10nKey(rawValue: "shell.chat.local_message_hint")
         public static let logsA11y = L10nKey(rawValue: "shell.chat.logs_a11y")
@@ -779,6 +782,7 @@ extension LocalizedStrings.Shell {
         public static let mentionedYou = L10nKey(rawValue: "shell.chat.mentioned_you")
         public static let mentionedYouA11y = L10nKey(rawValue: "shell.chat.mentioned_you_a11y")
         public static let modeRangeA11y = L10nKey(rawValue: "shell.chat.mode_range_a11y")
+        public static let nearbyChat = L10nKey(rawValue: "shell.chat.nearby_chat")
         public static let nearbyEmptyState = L10nKey(rawValue: "shell.chat.nearby_empty_state")
         public static let objectBadge = L10nKey(rawValue: "shell.chat.object_badge")
         public static let openProfileForNameA11y = L10nKey(rawValue: "shell.chat.open_profile_for_name_a11y")
@@ -797,8 +801,9 @@ extension LocalizedStrings.Shell {
         public static let segmentGroups = L10nKey(rawValue: "shell.chat.segment_groups")
         public static let segmentLocal = L10nKey(rawValue: "shell.chat.segment_local")
         public static let segmentMessages = L10nKey(rawValue: "shell.chat.segment_messages")
+        public static let sendLocalChatA11y = L10nKey(rawValue: "shell.chat.send_local_chat_a11y")
         public static let sendLocalMessageA11y = L10nKey(rawValue: "shell.chat.send_local_message_a11y")
-        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, chatChannelTitle, chatCommandsGtpGthFlr, customChannel, emotePrefixA11y, filterByResidentChannelOr, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalMessageA11y]
+        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y]
     }
 
     public enum Common {
@@ -1181,9 +1186,12 @@ extension LocalizedStrings.Shell {
         public static let viewerNoticesCount = L10nKey(rawValue: "shell.docked.viewer_notices_count")
         public static let voiceChannel = L10nKey(rawValue: "shell.docked.voice_channel")
         public static let voiceModerator = L10nKey(rawValue: "shell.docked.voice_moderator")
+        public static let avatarPickFooter = L10nKey(rawValue: "shell.docked.avatar_pick_footer")
+        public static let objectActionsFooter = L10nKey(rawValue: "shell.docked.object_actions_footer")
+        public static let payLindenPendingUuid = L10nKey(rawValue: "shell.docked.pay_linden_pending_uuid")
         public static let yes = L10nKey(rawValue: "shell.docked.yes")
         public static let yourBalance = L10nKey(rawValue: "shell.docked.your_balance")
-        public static let allKeys: [L10nKey] = [acceptAttachment, accessMode, actions, activePreset, agent, areaFilter, areaFilterFooter, areaFilterPlaceholder, areaSearch, avatar, avatarPosition, back, buyObjectUnavailable, capabilities, captureLightingContext, chatMode, compiledMetalMaterials, connected, connection, consoleError, consoleInput, contents, coordX, coordY, coordZ, coordinates, copyAndWearUnavailable, copyItemUnavailable, copyToInventoryUnavailable, currentLocationHeader, currentParcelContext, currentRegion, customCameraPresets, decline, destinationSlurlA11y, deviceOnly, directorTracks, disconnected, dockedLayoutExperimentalTakesEffect, editorAvailability, enterConsoleCommand, filamentPin, filter, filterAll, filterAnimesh, filterAvatars, filterNearbyObjectsA11y, filterObjects, forward, grab, grabObjectA11y, grabbedName, grabbedObject, gridConsoleTitle, group, groupChatLivesInThe, groupNotice, groupNotices, groupNoticesCount, home, inWorldObject, inspectAndBuy, kind, landmarksCount, layoutAppliesWhenZenIs, liveControls, loadedNearbyObjects, local, localId, localRegion, localRegionFailed, localRegionHostingDevice, localRegionHostingLan, localRegionStarting, localRegionStopped, mapMode, matchesCount, materialEditorTitle, materialEditorUnavailable, materialPipeline, moreLegacy, nearbyAvatars, nearbyObjects, nearbyObjectsCount, nearbyObjectsFooter, no, noGroupNotices, noGroupNoticesYet, noLandmarksLoaded, noMatchingObjects, noNearbyObjects, noNearbyObjectsLoaded, noNearbyObjectsRefresh, noObjectsMatchFilter, noViewerAlerts, noViewerNotices, notConnected, noticesTitle, objectDetails, objectKindSingle, objectUuid, objectWithId, onDeviceLocalRegion, onDeviceLocalRegionFooter, output, overrideScope, panels, parcelAdminReadOnly, parcelAdministration, parcelDetails, parcelProperties, parcelPropertiesDetail, parcelTitle, payLindenEllipsis, photoToolsAvailability, photoToolsTitle, photoToolsUnavailable, posePipeline, poserTitle, poserUnavailableFooter, profileTitle, profileUnavailableDetail, profileUnavailableTitle, purchasePreview, quickActions, recentHistoryCount, refresh, refreshLandmarks, refreshLandmarksA11y, refreshNearbyObjects, refreshNearbyObjectsA11y, region, regionHandle, regionOrSlurl, release, releaseObjectA11y, releasedObject, removeItemUnavailable, renderBackend, replacesTheSessionWindowS, residentProfile, run, runCommandPrompt, saleTypeCopy, selectResidentProfileHint, selfAvatarOnly, session, sessionTelemetry, shareOnLan, skinningDistance, stopAllAnimations, stoppedAllAnimations, taskInventoryUnavailable, teleport, teleportBackHistoryA11y, teleportForwardHistoryA11y, teleportHomeA11y, teleportHomeRequiresSession, teleportProgress, teleportProgressFooter, teleportStatus, teleportToDestinationA11y, teleportToLandmarkA11y, teleportToNameA11y, teleportToRegionHeader, teleportingHome, teleportingTo, teleportingToCoords, teleportingToHome, tileCapableGrid, touch, touchObjectA11y, touchedName, touchedObject, unavailable, unknown, unknownRegion, vectorGrid, viewerNotices, viewerNoticesCount, voiceChannel, voiceModerator, yes, yourBalance]
+        public static let allKeys: [L10nKey] = [acceptAttachment, accessMode, actions, activePreset, agent, areaFilter, areaFilterFooter, areaFilterPlaceholder, areaSearch, avatar, avatarPickFooter, avatarPosition, back, buyObjectUnavailable, capabilities, captureLightingContext, chatMode, compiledMetalMaterials, connected, connection, consoleError, consoleInput, contents, coordX, coordY, coordZ, coordinates, copyAndWearUnavailable, copyItemUnavailable, copyToInventoryUnavailable, currentLocationHeader, currentParcelContext, currentRegion, customCameraPresets, decline, destinationSlurlA11y, deviceOnly, directorTracks, disconnected, dockedLayoutExperimentalTakesEffect, editorAvailability, enterConsoleCommand, filamentPin, filter, filterAll, filterAnimesh, filterAvatars, filterNearbyObjectsA11y, filterObjects, forward, grab, grabObjectA11y, grabbedName, grabbedObject, gridConsoleTitle, group, groupChatLivesInThe, groupNotice, groupNotices, groupNoticesCount, home, inWorldObject, inspectAndBuy, kind, landmarksCount, layoutAppliesWhenZenIs, liveControls, loadedNearbyObjects, local, localId, localRegion, localRegionFailed, localRegionHostingDevice, localRegionHostingLan, localRegionStarting, localRegionStopped, mapMode, matchesCount, materialEditorTitle, materialEditorUnavailable, materialPipeline, moreLegacy, nearbyAvatars, nearbyObjects, nearbyObjectsCount, nearbyObjectsFooter, no, noGroupNotices, noGroupNoticesYet, noLandmarksLoaded, noMatchingObjects, noNearbyObjects, noNearbyObjectsLoaded, noNearbyObjectsRefresh, noObjectsMatchFilter, noViewerAlerts, noViewerNotices, notConnected, noticesTitle, objectActionsFooter, objectDetails, objectKindSingle, objectUuid, objectWithId, onDeviceLocalRegion, onDeviceLocalRegionFooter, output, overrideScope, panels, parcelAdminReadOnly, parcelAdministration, parcelDetails, parcelProperties, parcelPropertiesDetail, parcelTitle, payLindenEllipsis, payLindenPendingUuid, photoToolsAvailability, photoToolsTitle, photoToolsUnavailable, posePipeline, poserTitle, poserUnavailableFooter, profileTitle, profileUnavailableDetail, profileUnavailableTitle, purchasePreview, quickActions, recentHistoryCount, refresh, refreshLandmarks, refreshLandmarksA11y, refreshNearbyObjects, refreshNearbyObjectsA11y, region, regionHandle, regionOrSlurl, release, releaseObjectA11y, releasedObject, removeItemUnavailable, renderBackend, replacesTheSessionWindowS, residentProfile, run, runCommandPrompt, saleTypeCopy, selectResidentProfileHint, selfAvatarOnly, session, sessionTelemetry, shareOnLan, skinningDistance, stopAllAnimations, stoppedAllAnimations, taskInventoryUnavailable, teleport, teleportBackHistoryA11y, teleportForwardHistoryA11y, teleportHomeA11y, teleportHomeRequiresSession, teleportProgress, teleportProgressFooter, teleportStatus, teleportToDestinationA11y, teleportToLandmarkA11y, teleportToNameA11y, teleportToRegionHeader, teleportingHome, teleportingTo, teleportingToCoords, teleportingToHome, tileCapableGrid, touch, touchObjectA11y, touchedName, touchedObject, unavailable, unknown, unknownRegion, vectorGrid, viewerNotices, viewerNoticesCount, voiceChannel, voiceModerator, yes, yourBalance]
     }
 
     public enum Gamepad {
@@ -1852,6 +1860,21 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [donTIncludeMeIn]
     }
 
+    public enum Rlva {
+        public static let activeRestrictions = L10nKey(rawValue: "shell.rlva.active_restrictions")
+        public static let activeRestrictionsByObject = L10nKey(rawValue: "shell.rlva.active_restrictions_by_object")
+        public static let allowed = L10nKey(rawValue: "shell.rlva.allowed")
+        public static let auditTitle = L10nKey(rawValue: "shell.rlva.audit_title")
+        public static let capabilityGates = L10nKey(rawValue: "shell.rlva.capability_gates")
+        public static let issuingObjects = L10nKey(rawValue: "shell.rlva.issuing_objects")
+        public static let noActiveRestrictions = L10nKey(rawValue: "shell.rlva.no_active_restrictions")
+        public static let overview = L10nKey(rawValue: "shell.rlva.overview")
+        public static let restricted = L10nKey(rawValue: "shell.rlva.restricted")
+        public static let rlvaStatus = L10nKey(rawValue: "shell.rlva.rlva_status")
+        public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
+    }
+
     public enum SavedAccounts {
         public static let signInWithRememberChecked = L10nKey(rawValue: "shell.saved_accounts.sign_in_with_remember_checked")
         public static let switchingOpensTheLoginForm = L10nKey(rawValue: "shell.saved_accounts.switching_opens_the_login_form")
@@ -1902,12 +1925,13 @@ extension LocalizedStrings.Shell {
         public static let openVoiceMixer = L10nKey(rawValue: "shell.sound.open_voice_mixer")
         public static let parcelMediaStream = L10nKey(rawValue: "shell.sound.parcel_media_stream")
         public static let parcelMediaUnavailable = L10nKey(rawValue: "shell.sound.parcel_media_unavailable")
+        public static let parcelMusicStream = L10nKey(rawValue: "shell.sound.parcel_music_stream")
         public static let spatialEarsAtCamera = L10nKey(rawValue: "shell.sound.spatial_ears_at_camera")
         public static let unavailable = L10nKey(rawValue: "shell.sound.unavailable")
         public static let voiceProcessingFooter = L10nKey(rawValue: "shell.sound.voice_processing_footer")
         public static let voiceSection = L10nKey(rawValue: "shell.sound.voice_section")
         public static let voiceVolume = L10nKey(rawValue: "shell.sound.voice_volume")
-        public static let allKeys: [L10nKey] = [disconnected, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, spatialEarsAtCamera, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
+        public static let allKeys: [L10nKey] = [disconnected, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, spatialEarsAtCamera, unavailable, voiceProcessingFooter, voiceSection, voiceVolume]
     }
 
     public enum SpotShadow {
@@ -2140,7 +2164,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

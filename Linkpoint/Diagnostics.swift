@@ -312,36 +312,88 @@ enum DiagnosticsSettings {
         set { UserDefaults.standard.set(newValue, forKey: endpointOverrideKey) }
     }
 
-    /// The override when set, else the build-configured Info.plist
-    /// endpoint. Empty when neither is configured.
+    #if DEBUG
+        static let allowsLoopbackEndpoints = true
+    #else
+        static let allowsLoopbackEndpoints = false
+    #endif
+
+    /// The override when set in DEBUG builds, else the build-configured
+    /// Info.plist endpoint. Release builds ignore `endpointOverride` so
+    /// UserDefaults cannot redirect diagnostics uploads away from the
+    /// build-configured collector. Empty when neither is configured.
     static var effectiveEndpoint: String {
-        let override = endpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
-        return override.isEmpty ? defaultEndpoint : override
+        #if DEBUG
+            let override = endpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+            return override.isEmpty ? defaultEndpoint : override
+        #else
+            return defaultEndpoint
+        #endif
     }
 
-    /// Validates a diagnostics collector endpoint using `URLComponents`.
-    /// Accepts only `https` with a non-empty host, or `http` with an exact
-    /// loopback host (`127.0.0.1`, `localhost`, or `::1`), and rejects any
-    /// URL with embedded credentials (`user` or `password`).
-    static func validatedEndpointURL(from raw: String) -> URL? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let components = URLComponents(string: trimmed),
-              components.user == nil,
-              components.password == nil,
+    /// Normalized `(scheme, host, effectivePort)` origin tuple used to ensure
+    /// `BUG_REPORT_KEY` is only sent to the exact build-configured collector origin.
+    static func normalizedOrigin(of url: URL) -> (scheme: String, host: String, port: Int)? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
               let scheme = components.scheme?.lowercased(),
-              let host = components.host?.lowercased(),
-              !host.isEmpty else {
+              scheme == "http" || scheme == "https",
+              let rawHost = components.host,
+              !rawHost.isEmpty else {
             return nil
         }
+        let host = EndpointSecurityPolicy.normalizedHost(rawHost)
+        guard !host.isEmpty else {
+            return nil
+        }
+        let port = components.port ?? (scheme == "https" ? 443 : 80)
+        return (scheme: scheme, host: host, port: port)
+    }
+
+    /// True when `target` matches the exact `(scheme, normalizedHost, effectivePort)`
+    /// origin of `defaultEndpoint`. Returns false when `defaultEndpoint` is empty or
+    /// invalid so `BUG_REPORT_KEY` is never attached to an overridden or unknown origin.
+    static func matchesDefaultCollectorOrigin(
+        _ target: URL,
+        defaultEndpoint: String = DiagnosticsSettings.defaultEndpoint
+    ) -> Bool {
+        guard let defaultURL = validatedEndpointURL(from: defaultEndpoint),
+              let targetOrigin = normalizedOrigin(of: target),
+              let defaultOrigin = normalizedOrigin(of: defaultURL) else {
+            return false
+        }
+        return targetOrigin.scheme == defaultOrigin.scheme
+            && targetOrigin.host == defaultOrigin.host
+            && targetOrigin.port == defaultOrigin.port
+    }
+
+    /// Validates a diagnostics collector endpoint using `EndpointSecurityPolicy`.
+    /// Accepts `https` targets that satisfy `EndpointSecurityPolicy.publicOnly`
+    /// (rejecting RFC 1918, link-local, CGNAT, ULA, and IPv4-mapped IPv6 literals),
+    /// or exact loopback hosts (`127.0.0.1`, `localhost`, `::1`) only when
+    /// `allowLoopback` is true (DEBUG builds). Rejects embedded credentials.
+    static func validatedEndpointURL(
+        from raw: String,
+        allowLoopback: Bool = DiagnosticsSettings.allowsLoopbackEndpoints
+    ) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = try? EndpointSecurityPolicy.parseHttpUrl(trimmed),
+              let scheme = url.scheme?.lowercased(),
+              let rawHost = url.host else {
+            return nil
+        }
+        let host = EndpointSecurityPolicy.normalizedHost(rawHost)
+        let isExactLoopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
         switch scheme {
         case "https":
-            return components.url
+            if allowLoopback && isExactLoopback {
+                return url
+            }
+            return try? EndpointSecurityPolicy.publicOnly.validateUrl(trimmed)
         case "http":
-            guard host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" else {
+            guard allowLoopback && isExactLoopback else {
                 return nil
             }
-            return components.url
+            return url
         default:
             return nil
         }
@@ -571,6 +623,20 @@ enum DiagnosticsStore {
     }
 }
 
+/// Refuses all HTTP redirects on diagnostics POST uploads so redirects
+/// cannot pivot requests to internal hosts or leak bearer credentials.
+final class DiagnosticsRedirectBlockingDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 /// Builds, queues and sends BugReports — the Swift mirror of the
 /// core DiagnosticsReporter (DiagnosticsReporter.kt). The split
 /// that makes crash reporting work is the same:
@@ -607,7 +673,8 @@ final class DiagnosticsReporter {
     private var fallbackPending: [String] = []
     private var flushing = false
     private var _lastFlushDescription = "Never flushed"
-    private let urlSession = URLSession(configuration: .ephemeral)
+    private let redirectDelegate: DiagnosticsRedirectBlockingDelegate
+    private let urlSession: URLSession
 
     /// The report's appVersion: Info.plist
     /// CFBundleShortVersionString (2.0.0 today).
@@ -615,7 +682,36 @@ final class DiagnosticsReporter {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0"
     }
 
-    private init() {}
+    private init() {
+        let delegate = DiagnosticsRedirectBlockingDelegate()
+        self.redirectDelegate = delegate
+        self.urlSession = URLSession(
+            configuration: .ephemeral,
+            delegate: delegate,
+            delegateQueue: nil
+        )
+    }
+
+    /// Builds a diagnostics upload `URLRequest`, attaching `Authorization: Bearer`
+    /// only when `url` matches the exact build-configured `defaultEndpoint` origin.
+    static func makeUploadRequest(
+        url: URL,
+        body: Data,
+        defaultEndpoint: String = DiagnosticsSettings.defaultEndpoint,
+        authKey: String = DiagnosticsSettings.authKey
+    ) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let trimmedKey = authKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedKey.isEmpty,
+           DiagnosticsSettings.matchesDefaultCollectorOrigin(url, defaultEndpoint: defaultEndpoint) {
+            request.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = body
+        request.timeoutInterval = Self.flushTimeoutSeconds
+        return request
+    }
 
     var lastFlushDescription: String {
         lock.lock()
@@ -803,7 +899,8 @@ final class DiagnosticsReporter {
             return 0
         }
         let authKey = DiagnosticsSettings.authKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !authKey.isEmpty else {
+        let matchesDefaultOrigin = DiagnosticsSettings.matchesDefaultCollectorOrigin(url)
+        if matchesDefaultOrigin && authKey.isEmpty {
             let remaining = pendingCount
             if remaining == 0 {
                 setLastFlushDescription("Nothing to send")
@@ -816,12 +913,7 @@ final class DiagnosticsReporter {
             guard let body = json.data(using: .utf8) else {
                 break
             }
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("Bearer \(authKey)", forHTTPHeaderField: "Authorization")
-            request.httpBody = body
-            request.timeoutInterval = Self.flushTimeoutSeconds
+            let request = Self.makeUploadRequest(url: url, body: body, authKey: authKey)
             do {
                 let (_, response) = try await urlSession.data(for: request)
                 guard let http = response as? HTTPURLResponse,

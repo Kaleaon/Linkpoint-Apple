@@ -301,34 +301,36 @@ struct ObjectInteractionSheetView: View {
                 }
 
                 Section {
-                    HStack(spacing: 10) {
-                        Button(L10n.Shell.Docked.touch.key) {
-                            commerceInventoryStore.touchObject(localId: object.localId)
-                            actionFeedback = L10n.Shell.Docked.touchedName.formatted(
-                                in: locale,
-                                values: ["name": objectTitle]
-                            )
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                    if !object.isAvatar {
+                        HStack(spacing: 10) {
+                            Button(L10n.Shell.Docked.touch.key) {
+                                commerceInventoryStore.touchObject(localId: object.localId)
+                                actionFeedback = L10n.Shell.Docked.touchedName.formatted(
+                                    in: locale,
+                                    values: ["name": objectTitle]
+                                )
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 48)
 
-                        Button(L10n.Shell.Docked.grab.key) {
-                            commerceInventoryStore.grabObject(localId: object.localId)
-                            actionFeedback = L10n.Shell.Docked.grabbedName.formatted(
-                                in: locale,
-                                values: ["name": objectTitle]
-                            )
+                            Button(L10n.Shell.Docked.grab.key) {
+                                commerceInventoryStore.grabObject(localId: object.localId)
+                                actionFeedback = L10n.Shell.Docked.grabbedName.formatted(
+                                    in: locale,
+                                    values: ["name": objectTitle]
+                                )
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                         }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                    }
 
-                    Button(L10n.Shell.Docked.purchasePreview.key) {
-                        showingBuySheet = true
+                        Button(L10n.Shell.Docked.purchasePreview.key) {
+                            showingBuySheet = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .accessibilityIdentifier("object_interaction_buy_preview")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .accessibilityIdentifier("object_interaction_buy_preview")
 
                     if let fullId = object.fullId, let uuid = UUID(uuidString: fullId) {
                         Button(L10n.Shell.Docked.payLindenEllipsis.key) {
@@ -338,10 +340,22 @@ struct ObjectInteractionSheetView: View {
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
+                    } else if object.isAvatar {
+                        Text(L10n.Shell.Docked.payLindenPendingUuid.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 } header: {
                     Text(L10n.Shell.Docked.actions.key)
                         .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    if object.isAvatar {
+                        Text(L10n.Shell.Docked.avatarPickFooter.key)
+                            .linkpointFont(.footnote)
+                    } else {
+                        Text(L10n.Shell.Docked.objectActionsFooter.key)
+                            .linkpointFont(.footnote)
+                    }
                 }
 
                 Section {
@@ -534,6 +548,7 @@ struct DockedAreaSearchPanelHost: View {
     @State private var queryText = ""
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
+    var onClose: (() -> Void)?
 
     private var filteredObjects: [TextModeObject] {
         let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -624,6 +639,14 @@ struct DockedAreaSearchPanelHost: View {
             .navigationTitle(L10n.Shell.Docked.areaSearch.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.close.key) {
+                            onClose()
+                        }
+                        .frame(minHeight: 48)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button(L10n.Shell.Docked.refresh.key) {
                         objects = commerceInventoryStore.nearbyObjects()
@@ -705,6 +728,7 @@ struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @State private var statusMessage: String?
+    var onClose: (() -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -751,6 +775,16 @@ struct DockedPoserPanelHost: View {
             .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Docked.poserTitle.key)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.close.key) {
+                            onClose()
+                        }
+                        .frame(minHeight: 48)
+                    }
+                }
+            }
         }
     }
 }

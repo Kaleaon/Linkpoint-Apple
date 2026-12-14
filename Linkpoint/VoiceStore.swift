@@ -450,6 +450,12 @@ final class VoiceStore {
         updateSoundAudioSettings(next)
     }
 
+    func setParcelStreamEnabled(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.parcelStreamEnabled = enabled
+        updateSoundAudioSettings(next)
+    }
+
     func setEarsAtCamera(_ enabled: Bool) {
         var next = soundAudioSettings
         next.earsAtCamera = enabled

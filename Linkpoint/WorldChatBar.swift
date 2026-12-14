@@ -1,0 +1,265 @@
+// WorldChatBar.swift — Floating bottom-center 3D viewport local chat bar
+// with collapsible 12-line mini-feed, Say/Shout/Whisper range toggle,
+// NavChrome styling from `WorldChatBarGeometry`, and `SocialChatStore` binding.
+
+#if canImport(UIKit)
+    import SwiftUI
+
+    /// Bottom-center 3D viewport local chat bar bound to `SocialChatStore`.
+    struct WorldChatBar: View {
+        @Environment(SocialChatStore.self) private var socialChatStore
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.locale) private var locale
+
+        @State private var draftText = ""
+        @State private var range: WorldChatRange = .say
+        @State private var feedExpanded = false
+        @State private var statusMessage: String?
+        @FocusState private var isInputFocused: Bool
+
+        /// Synchronizes `WorldInputFocusController.textInputFocused` while typing
+        /// so viewport keyboard movement shortcuts pause cleanly.
+        var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+        /// Fires after a line is accepted (`.sent`, `.consumed`, or `.macro`) so
+        /// the host can return focus to the 3D viewport.
+        var onMessageSent: () -> Void = {}
+        /// Optional callback to open the full local chat screen from the mini-feed header.
+        var onOpenFullChat: (() -> Void)?
+
+        private var recentEntries: [LocalChatEntry] {
+            WorldChatBarGeometry.recentEntries(
+                from: socialChatStore.localChatEntries,
+                limit: WorldChatBarGeometry.recentLineLimit
+            )
+        }
+
+        private var canSend: Bool {
+            !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        var body: some View {
+            let navChrome = theme.layout.navChrome
+            let pack = theme.layout
+            let scheme = theme.scheme
+            let fill = WorldChatBarGeometry.containerFill(navChrome: navChrome, scheme: scheme)
+            let border = WorldChatBarGeometry.border(
+                navChrome: navChrome,
+                scheme: scheme,
+                focused: isInputFocused
+            )
+            let barShape = WorldChatBarGeometry.barCornerRadii(navChrome: navChrome, pack: pack).shape()
+            let feedShape = WorldChatBarGeometry.feedCornerRadii(navChrome: navChrome, pack: pack).shape()
+            let elevation = WorldChatBarGeometry.tonalElevation(navChrome: navChrome)
+
+            VStack(alignment: .leading, spacing: 6) {
+                if feedExpanded {
+                    miniFeedView(
+                        scheme: scheme,
+                        fill: fill,
+                        border: border,
+                        feedShape: feedShape
+                    )
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(fill.color, in: RoundedRectangle(cornerRadius: 8))
+                        .linkpointPoliteStatus(statusMessage)
+                }
+
+                HStack(spacing: 6) {
+                    Button {
+                        feedExpanded.toggle()
+                    } label: {
+                        Image(systemName: feedExpanded ? "chevron.down" : "text.bubble.fill")
+                            .foregroundStyle(scheme.onSurface.color)
+                            .frame(minWidth: 48, minHeight: 48)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(feedExpanded ? "Hide nearby chat" : "Show nearby chat")
+                    .accessibilityIdentifier(WorldChatBarGeometry.historyToggleTestTag)
+
+                    rangeToggleButton(scheme: scheme)
+
+                    TextField(range.placeholder, text: $draftText)
+                        .focused($isInputFocused)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            sendCurrentLine()
+                        }
+                        .linkpointFont(.body)
+                        .foregroundStyle(scheme.onSurface.color)
+                        .frame(minHeight: 48)
+                        .accessibilityLabel(range.placeholder)
+                        .accessibilityIdentifier(WorldChatBarGeometry.inputTestTag)
+
+                    Button {
+                        sendCurrentLine()
+                    } label: {
+                        Image(systemName: "paperplane.fill")
+                            .foregroundStyle(
+                                canSend ? scheme.primary.color : scheme.onSurfaceVariant.color.opacity(0.5)
+                            )
+                            .frame(minWidth: 48, minHeight: 48)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend)
+                    .accessibilityLabel(L10n.Shell.Chat.sendLocalChatA11y.key)
+                    .accessibilityIdentifier(WorldChatBarGeometry.sendTestTag)
+                }
+                .padding(.horizontal, 6)
+                .background(fill.color, in: barShape)
+                .overlay(
+                    barShape
+                        .stroke(border.color, lineWidth: border.width)
+                )
+                .shadow(
+                    color: elevation > 0 ? Color.black.opacity(0.2) : .clear,
+                    radius: elevation,
+                    y: elevation > 0 ? 2 : 0
+                )
+                .accessibilityIdentifier(WorldChatBarGeometry.barTestTag)
+            }
+            .frame(maxWidth: WorldChatBarGeometry.maxWidth)
+            .onChange(of: isInputFocused) { _, focused in
+                onTextInputFocusChanged(focused)
+            }
+            .onDisappear {
+                if isInputFocused {
+                    onTextInputFocusChanged(false)
+                }
+            }
+        }
+
+        private func rangeToggleButton(scheme: LinkpointScheme) -> some View {
+            let accent = WorldChatBarGeometry.rangeAccent(range: range, scheme: scheme)
+            return Button {
+                range = range.next()
+            } label: {
+                Text(range.shortLabel)
+                    .linkpointFont(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(accent.foreground.color)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 48, minHeight: 48)
+                    .background(accent.background.color, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                L10n.Shell.Chat.chatRangeA11y.formatted(in: locale, values: ["range": range.shortLabel])
+            )
+            .accessibilityHint(L10n.Shell.Chat.chatRangeCycleHint.key)
+            .accessibilityIdentifier(WorldChatBarGeometry.rangeToggleTestTag)
+        }
+
+        private func miniFeedView(
+            scheme: LinkpointScheme,
+            fill: ChromeFill,
+            border: ChromeBorder,
+            feedShape: AnyChromeShape
+        ) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Text(L10n.Shell.Chat.nearbyChat.key)
+                        .linkpointFont(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(scheme.onSurface.color)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if let onOpenFullChat {
+                        Button(L10n.Shell.Chat.fullChat.key) {
+                            onOpenFullChat()
+                        }
+                        .linkpointFont(.caption)
+                        .foregroundStyle(scheme.primary.color)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier(WorldChatBarGeometry.openFullChatTestTag)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    scheme.surfaceContainerHighest.color.opacity(
+                        WorldChatBarGeometry.feedHeaderBackgroundAlpha
+                    )
+                )
+
+                if recentEntries.isEmpty {
+                    Text(WorldChatBarGeometry.emptyFeedText)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 10)
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 4) {
+                                ForEach(recentEntries) { entry in
+                                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                        Text("\(WorldChatBarGeometry.displaySender(for: entry)):")
+                                            .linkpointFont(.caption)
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(scheme.primary.color)
+                                        Text(entry.text)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(scheme.onSurface.color)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .id(entry.id)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                        }
+                        .frame(maxHeight: WorldChatBarGeometry.feedMaxHeight)
+                        .onChange(of: recentEntries.last?.id) { _, lastId in
+                            if let lastId {
+                                proxy.scrollTo(lastId, anchor: .bottom)
+                            }
+                        }
+                    }
+                }
+            }
+            .background(fill.color, in: feedShape)
+            .clipShape(feedShape)
+            .overlay(
+                feedShape
+                    .stroke(border.color, lineWidth: border.width)
+            )
+            .accessibilityIdentifier(WorldChatBarGeometry.feedTestTag)
+        }
+
+        private func sendCurrentLine() {
+            let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+
+            socialChatStore.sendChatLine(trimmed, speechRange: range.speechRange, channel: 0) { outcome in
+                switch outcome {
+                case .sent:
+                    draftText = ""
+                    statusMessage = nil
+                    isInputFocused = false
+                    onMessageSent()
+                case .consumed:
+                    draftText = ""
+                    statusMessage = "Command ran — the result is in chat."
+                    isInputFocused = false
+                    onMessageSent()
+                case .macro:
+                    draftText = ""
+                    statusMessage = "Macro ran — see the Automation console for the result."
+                    isInputFocused = false
+                    onMessageSent()
+                case .notConnected:
+                    statusMessage = "Not connected to Second Life."
+                case .empty:
+                    break
+                }
+            }
+        }
+    }
+#endif
