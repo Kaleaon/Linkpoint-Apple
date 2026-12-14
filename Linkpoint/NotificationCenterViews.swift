@@ -368,7 +368,7 @@ struct LoadUrlModalView: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
-                        Text("This link will open in your external browser outside Linkpoint.")
+                        Text(LocalizedStringKey("notif.external_browser_warning"))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -440,6 +440,8 @@ struct LoadUrlModalView: View {
 // MARK: - Script debit / elevated caution modal (NEVER suppressed by DND)
 
 struct ScriptDebitCautionModalView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
@@ -463,13 +465,13 @@ struct ScriptDebitCautionModalView: View {
                     .linkpointFont(.body)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Object: \(prompt.objectName.isEmpty ? "Scripted Object" : prompt.objectName)")
+                    Text(AppLocalization.string("script.debit.object_value", locale: locale, placeholders: ["name": prompt.objectName.isEmpty ? "Scripted Object" : prompt.objectName]))
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
-                    Text("Owner: \(prompt.objectOwner.isEmpty ? "Unknown" : prompt.objectOwner)")
+                    Text(AppLocalization.string("script.debit.owner_value", locale: locale, placeholders: ["name": prompt.objectOwner.isEmpty ? "Unknown" : prompt.objectOwner]))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
-                    Text("Requested: \(prompt.permissionLabels.joined(separator: ", "))")
+                    Text(AppLocalization.string("script.debit.requested_value", locale: locale, placeholders: ["permissions": prompt.permissionLabels.joined(separator: ", ")]))
                         .linkpointFont(.footnote)
                         .fontWeight(.semibold)
                         .foregroundStyle(.red)
@@ -485,7 +487,7 @@ struct ScriptDebitCautionModalView: View {
                         socialChatStore.answerScriptPermission(prompt, grant: false)
                         dismiss()
                     } label: {
-                        Text("Deny Permission")
+                        Text(LocalizedStringKey("notif.deny_permission"))
                             .fontWeight(.bold)
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
@@ -497,7 +499,7 @@ struct ScriptDebitCautionModalView: View {
                         socialChatStore.answerScriptPermission(prompt, grant: true)
                         dismiss()
                     } label: {
-                        Text("Grant")
+                        Text(LocalizedStringKey("shell_notification_center_grant"))
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)

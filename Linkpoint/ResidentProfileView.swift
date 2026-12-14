@@ -9,6 +9,8 @@
 import SwiftUI
 
 struct ResidentProfileView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
 
@@ -81,7 +83,7 @@ struct ResidentProfileView: View {
 
                     if let bio = profile.bio, !bio.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Bio")
+                            Text(LocalizedStringKey("profile.section.bio"))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             Text(bio)
@@ -89,11 +91,11 @@ struct ResidentProfileView: View {
                     } else {
                         switch profile.loadState {
                         case .pendingBaseVerb:
-                            Text("Grid profile bio, born-on date, and group list will load automatically once the linkpoint-base resident profile bridge verb is linked.")
+                            Text(LocalizedStringKey("profile.view.bio_pending"))
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         case .loaded:
-                            Text("No bio set on this resident's profile.")
+                            Text(LocalizedStringKey("profile.bio.empty"))
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
                         case .unavailable(let reason):
@@ -139,12 +141,12 @@ struct ResidentProfileView: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(profile.isOnline == true ? Color.green : Color.secondary)
             } else {
-                Text("Resident")
+                Text(LocalizedStringKey("contacts.field.resident"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
             if let distance = profile.distanceMeters {
-                Text("· \(Int(distance.rounded())) m away")
+                Text(AppLocalization.string("resident.distance_away_dot", locale: locale, placeholders: ["distance": "\(Int(distance.rounded()))"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }

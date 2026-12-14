@@ -35,6 +35,7 @@ import SwiftUI
 /// The inventory workspace: folder navigation, global search, and
 /// the organisation actions for one folder or item at a time.
 struct InventoryView: View {
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -390,7 +391,7 @@ struct InventoryView: View {
             Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
         } message: {
             if let parentId = createFolderParentId {
-                Text("Inside: \(snapshot.folders[parentId]?.name ?? "Inventory")")
+                Text(AppLocalization.string("inventory.inside_folder", locale: locale, placeholders: ["name": snapshot.folders[parentId]?.name ?? AppLocalization.string("screen.inventory", locale: locale)]))
             }
         }
         .alert(
@@ -436,7 +437,7 @@ struct InventoryView: View {
             Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
         } message: {
             if let target = confirmPermanentDelete {
-                Text("Permanently delete \"\(target.name)\"? This cannot be undone.")
+                Text(AppLocalization.string("inventory.delete.confirm_item", locale: locale, placeholders: ["name": target.name]))
             }
         }
         .alert("Empty Trash?", isPresented: Binding(
@@ -453,7 +454,7 @@ struct InventoryView: View {
             Button("Cancel", role: .cancel) { confirmEmptyTrashFolder = nil }
         } message: {
             if let folder = confirmEmptyTrashFolder {
-                Text("Permanently delete all items and folders inside \"\(folder.name)\"? This cannot be undone.")
+                Text(AppLocalization.string("inventory.delete.confirm_folder", locale: locale, placeholders: ["name": folder.name]))
             }
         }
         .alert("Delete Selected Permanently?", isPresented: $confirmBulkPermanentDelete) {
@@ -471,7 +472,7 @@ struct InventoryView: View {
             Button("Cancel", role: .cancel) { confirmBulkPermanentDelete = false }
         } message: {
             let count = bulkSelection.resolvedTargets(in: snapshot).count
-            Text("Permanently delete \(count) selected \(count == 1 ? "entry" : "entries")? This cannot be undone.")
+            Text(AppLocalization.string("inventory.delete.confirm_bulk", locale: locale, placeholders: ["count": "\(count)", "unit": count == 1 ? "entry" : "entries"]))
         }
         .alert("Teleport to Landmark?", isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
@@ -710,7 +711,7 @@ struct InventoryView: View {
             HStack(spacing: 10) {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Searching unloaded folders (\(deepSearchCompleted)/\(max(deepSearchTotal, deepSearchCompleted)))…")
+                    Text(AppLocalization.string("inventory.deep_search.progress", locale: locale, placeholders: ["completed": "\(deepSearchCompleted)", "total": "\(max(deepSearchTotal, deepSearchCompleted))"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if deepSearchTotal > 0 {
@@ -753,7 +754,7 @@ struct InventoryView: View {
         return VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                Text("\(bulkSelection.count) selected")
+                Text(AppLocalization.string("inventory.bulk.selected_count", locale: locale, placeholders: ["count": "\(bulkSelection.count)"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -822,8 +823,8 @@ struct InventoryView: View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
         return HStack(spacing: 8) {
             Picker("Inventory Mode", selection: $viewMode) {
-                Text("All").tag(InventoryRecentViewMode.all)
-                Text("Recent").tag(InventoryRecentViewMode.recent)
+                Text(LocalizedStringKey("settings_controller_mapping_dia_all")).tag(InventoryRecentViewMode.all)
+                Text(LocalizedStringKey("settings.recent")).tag(InventoryRecentViewMode.recent)
             }
             .pickerStyle(.segmented)
             .frame(minHeight: minTouch)
@@ -877,7 +878,7 @@ struct InventoryView: View {
                 .padding(.horizontal, 16)
             }
             if unloadedCount > 0 {
-                Text("\(unloadedCount) unloaded \(unloadedCount == 1 ? "folder" : "folders") not included in Recent.")
+                Text(AppLocalization.string("inventory.recent.unloaded_notice", locale: locale, placeholders: ["count": "\(unloadedCount)", "unit": unloadedCount == 1 ? "folder" : "folders"]))
                     .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -1529,7 +1530,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Wear")
+                                        Text(LocalizedStringKey("social_info_wear"))
                                         if let subtitle = wearableSpec.wearSubtitle {
                                             Text(subtitle)
                                                 .linkpointFont(.caption)
@@ -1549,7 +1550,7 @@ private struct InventoryActionSheetView: View {
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Take Off")
+                                        Text(LocalizedStringKey("social_info_take_off"))
                                         Text(wearableSpec.takeOffSubtitle)
                                             .linkpointFont(.caption)
                                             .foregroundStyle(
@@ -2019,8 +2020,8 @@ private struct InventoryAttachmentPickerSheet: View {
             List {
                 Section {
                     Picker("Attach Mode", selection: $picker.addMode) {
-                        Text("Add").tag(true)
-                        Text("Replace").tag(false)
+                        Text(LocalizedStringKey("shell.common.add")).tag(true)
+                        Text(LocalizedStringKey("shell.camera.replace")).tag(false)
                     }
                     .pickerStyle(.segmented)
                     .frame(minHeight: 44)
@@ -2031,7 +2032,7 @@ private struct InventoryAttachmentPickerSheet: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("inventory_attach_mode_helper")
                 } header: {
-                    Text("Mode")
+                    Text(LocalizedStringKey("inventory.field.mode"))
                 }
 
                 Section("Body Points") {
@@ -2189,7 +2190,7 @@ private struct InventoryGiveSheetView: View {
 
                 Section("Select Recipient") {
                     if recipients.isEmpty {
-                        Text("No friends or nearby residents available.")
+                        Text(LocalizedStringKey("inventory.give.no_recipients"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
                             .frame(minHeight: minTouch)

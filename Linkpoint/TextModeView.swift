@@ -247,7 +247,7 @@ struct TextModeView: View {
                 }
             }
         } header: {
-            Text("Nearby objects")
+            Text(LocalizedStringKey("more_objects_label"))
                 .accessibilityAddTraits(.isHeader)
         } footer: {
             Text(L10n.Shell.TextMode.objectsHaveNoNamesHere.key)

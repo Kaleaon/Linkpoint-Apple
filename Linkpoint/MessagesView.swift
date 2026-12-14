@@ -157,7 +157,7 @@ private struct ImConversationListView: View {
     var body: some View {
         List {
             if threads.isEmpty {
-                Text("No instant messages yet. Pick a resident in People to start a 1:1 conversation.")
+                Text(LocalizedStringKey("messages.empty_hint"))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(threads) { thread in
@@ -199,14 +199,14 @@ private struct ImConversationListView: View {
                                             .lineLimit(1)
                                             .truncationMode(.tail)
                                     } else {
-                                        Text("Tap to send a message")
+                                        Text(LocalizedStringKey("messages.tap_to_send"))
                                             .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
                                 Spacer()
                                 if isDetached {
-                                    Text("Detached")
+                                    Text(LocalizedStringKey("messages.detached"))
                                         .linkpointFont(.caption)
                                         .fontWeight(.semibold)
                                         .padding(.horizontal, 6)
@@ -242,6 +242,8 @@ private struct ImConversationListView: View {
 }
 
 private struct ImThreadDetailView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -316,7 +318,7 @@ private struct ImThreadDetailView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         if lines.isEmpty {
-                            Text("No messages with \(partnerName) in this session yet.")
+                            Text(AppLocalization.string("chat.im.empty_with_partner", locale: locale, placeholders: ["name": partnerName]))
                                 .foregroundStyle(.secondary)
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,7 +349,7 @@ private struct ImThreadDetailView: View {
                                         Button {
                                             openSenderProfile(for: line)
                                         } label: {
-                                            Text("\(line.fromName) mentioned you")
+                                            Text(AppLocalization.string("chat.mentioned_you", locale: locale, placeholders: ["name": line.fromName]))
                                                 .linkpointFont(.caption)
                                                 .fontWeight(.bold)
                                                 .foregroundStyle(Color.accentColor)

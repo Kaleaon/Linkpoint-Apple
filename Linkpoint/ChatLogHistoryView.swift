@@ -170,7 +170,7 @@ struct ChatLogHistoryView: View {
                 }
                 Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
-                Text("Delete all stored local chat, IM, and group transcripts for \(socialChatStore.chatLogAccountLabel)? This cannot be undone.")
+                Text(AppLocalization.string("chatlog.delete_all_confirm", locale: locale, placeholders: ["account": socialChatStore.chatLogAccountLabel]))
             }
             .fileExporter(
                 isPresented: $showingSaveExporter,
@@ -198,10 +198,10 @@ struct ChatLogHistoryView: View {
     private var headerRow: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Chat & IM Logs")
+                Text(LocalizedStringKey("social_presence_and_logs_chat_im_logs"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
-                Text("\(socialChatStore.chatLogAccountLabel) · \(allRecords.count) stored lines")
+                Text(AppLocalization.string("chatlog.account_line_count", locale: locale, placeholders: ["account": socialChatStore.chatLogAccountLabel, "count": "\(allRecords.count)"]))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -215,7 +215,7 @@ struct ChatLogHistoryView: View {
                 .accessibilityLabel("Save logs as text file")
             ShareLink(L10n.Shell.Common.share.key,
                       item: exportText,
-                      subject: Text("Linkpoint Chat Log — \(socialChatStore.chatLogAccountLabel)"))
+                      subject: Text(AppLocalization.string("chatlog.export_subject", locale: locale, placeholders: ["account": socialChatStore.chatLogAccountLabel])))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(filteredChronological.isEmpty)

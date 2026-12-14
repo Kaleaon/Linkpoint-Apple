@@ -257,6 +257,7 @@ struct InventoryTexturePreviewView: View {
 /// needs the base verbs, so the staged bridge reports the honest
 /// pending error through this dialog's error line.
 struct NotecardEditorView: View {
+    @Environment(\.locale) private var locale
     let mode: NotecardEditMode
     let onSave: (String, String) async throws -> Void
     let onSaved: (String) -> Void
@@ -309,7 +310,7 @@ struct NotecardEditorView: View {
                     .disabled(saving)
                     .accessibilityIdentifier("notecard_editor_body_input")
                 HStack {
-                    Text("\(NotecardEditorRules.byteCount(bodyText)) bytes UTF-8")
+                    Text(AppLocalization.string("notecard.bytes_utf8", locale: locale, placeholders: ["count": "\(NotecardEditorRules.byteCount(bodyText))"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()

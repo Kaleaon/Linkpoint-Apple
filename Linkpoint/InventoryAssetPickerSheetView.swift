@@ -78,7 +78,7 @@ struct InventoryAssetPickerSheetView: View {
             if loadingFolder {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Loading folder…")
+                    Text(LocalizedStringKey("inventory.picker.loading_folder"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }

@@ -1381,7 +1381,7 @@ public struct DockedSessionView: View {
                                 HStack {
                                     Text(LpLayoutModel.def(id)?.title ?? id)
                                     Spacer()
-                                    Text("Ready")
+                                    Text(LocalizedStringKey("docked.status.ready"))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }

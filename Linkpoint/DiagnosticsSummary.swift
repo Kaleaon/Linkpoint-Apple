@@ -102,7 +102,7 @@ struct DiagnosticsSummaryView: View {
                         .linkpointFont(.body)
                 }
             } header: {
-                Text("Session Diagnostics")
+                Text(LocalizedStringKey("diagnostics.session_title"))
                     .accessibilityAddTraits(.isHeader)
             }
         }

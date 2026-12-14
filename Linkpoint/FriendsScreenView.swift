@@ -16,6 +16,8 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 }
 
 struct FriendsScreenView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
@@ -44,8 +46,8 @@ struct FriendsScreenView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Picker("People Section", selection: $segment) {
-                    Text("Friends (\(socialChatStore.friendEntries.count))").tag(PeopleSegment.friends)
-                    Text("Nearby (\(socialChatStore.nearbyAvatars.count))").tag(PeopleSegment.nearby)
+                    Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendEntries.count)"])).tag(PeopleSegment.friends)
+                    Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyAvatars.count)"])).tag(PeopleSegment.nearby)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("people_segment_picker")
@@ -175,7 +177,7 @@ struct FriendsScreenView: View {
                                     Text(resident.displayName)
                                         .fontWeight(.semibold)
                                         .foregroundStyle(.primary)
-                                    Text("Distance: \(resident.distanceLabel)")
+                                    Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": resident.distanceLabel]))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }

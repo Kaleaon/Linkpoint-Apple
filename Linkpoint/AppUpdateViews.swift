@@ -202,7 +202,7 @@ struct UpdateSettingsView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Version \(installedAppVersion()) (build \(installedBuildNumber()))")
+                Text(AppLocalization.string("updates.version_build", locale: locale, placeholders: ["version": installedAppVersion(), "build": installedBuildNumber()]))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 // Not-Linden-Lab disclosure (TPV compliance,

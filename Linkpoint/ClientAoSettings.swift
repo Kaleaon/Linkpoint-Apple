@@ -150,7 +150,7 @@ struct ClientAoSettingsView: View {
                         adapter.reevaluate(profile: store.profile)
                     }
                 ), in: 5 ... 180, step: 5) {
-                    Text("Stand cycle: \(activeSet.standCycleSeconds)s")
+                    Text(AppLocalization.string("ao.stand_cycle_seconds", locale: locale, placeholders: ["seconds": "\(activeSet.standCycleSeconds)"]))
                 }
                 .frame(minHeight: 48)
                 .help("How long each stand animation plays before cycling to the next (5–180 seconds, the trunk drawer's slider range).")
@@ -182,7 +182,7 @@ struct ClientAoSettingsView: View {
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
                 if assigned.isEmpty {
-                    Text("No \(selectedSlot.label.lowercased()) animation assigned yet. Add one by asset UUID below — the inventory picker is follow-up.")
+                    Text(AppLocalization.string("ao.slot_empty_hint", locale: locale, placeholders: ["slot": selectedSlot.label.lowercased()]))
                         .linkpointFont(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -227,8 +227,8 @@ struct ClientAoSettingsView: View {
 
             Section(L10n.Shell.Ao.nowPlaying.key) {
                 if adapter.isConnected {
-                    Text("Slot: \(adapter.runtime.detectedSlot.shortLabel)")
-                    Text("Playing: \(adapter.runtime.playingName ?? "—")")
+                    Text(AppLocalization.string("ao.runtime.slot_value", locale: locale, placeholders: ["slot": adapter.runtime.detectedSlot.shortLabel]))
+                    Text(AppLocalization.string("ao.runtime.playing_value", locale: locale, placeholders: ["name": adapter.runtime.playingName ?? "—"]))
                 } else {
                     Text(L10n.Shell.Ao.notConnectedTheAoApplies.key)
                         .foregroundStyle(.secondary)

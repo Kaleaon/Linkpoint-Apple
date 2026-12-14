@@ -262,7 +262,7 @@ struct ShapeStudioSheet: View {
                     pendingLeaveAction = nil
                 }
             } message: {
-                Text("You have unsaved body shape edits. Save them to the grid or discard your changes?")
+                Text(LocalizedStringKey("shape.unsaved.message"))
             }
             .alert("Save Shape As", isPresented: $showingSaveAsAlert) {
                 TextField("Shape name", text: $saveAsNameDraft)
@@ -275,7 +275,7 @@ struct ShapeStudioSheet: View {
                 .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Creates a new Body Part wearable in your Body Parts folder, links it to your Current Outfit, and requests an SSA bake.")
+                Text(LocalizedStringKey("shape.save_as.message"))
             }
             .interactiveDismissDisabled(hasUnsavedChanges)
             .accessibilityIdentifier("shape_studio_sheet")
@@ -344,7 +344,7 @@ struct ShapeStudioSheet: View {
             if !canModifyWornShape {
                 Section {
                     Label {
-                        Text("This worn shape is no-modify or permissions are unloaded. Use Save As to create an editable copy.")
+                        Text(LocalizedStringKey("shape.no_modify_warning"))
                             .linkpointFont(.caption)
                             .foregroundStyle(Color.secondary)
                     } icon: {
@@ -360,7 +360,7 @@ struct ShapeStudioSheet: View {
                 Section {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Loading worn Shape asset\u{2026}")
+                        Text(LocalizedStringKey("shape.loading_worn"))
                             .linkpointFont(.subheadline)
                             .foregroundStyle(Color.secondary)
                     }
@@ -386,7 +386,7 @@ struct ShapeStudioSheet: View {
             Button {
                 Task { await performSaveInPlace() }
             } label: {
-                Text("Save")
+                Text(LocalizedStringKey("common.save"))
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
@@ -406,7 +406,7 @@ struct ShapeStudioSheet: View {
             Button {
                 openSaveAsPrompt()
             } label: {
-                Text("Save As\u{2026}")
+                Text(LocalizedStringKey("shape.action.save_as"))
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.borderedProminent)
@@ -417,7 +417,7 @@ struct ShapeStudioSheet: View {
             Button {
                 openSaveAsPrompt()
             } label: {
-                Text("Save As\u{2026}")
+                Text(LocalizedStringKey("shape.action.save_as"))
                     .frame(maxWidth: .infinity, minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
             }
             .buttonStyle(.bordered)

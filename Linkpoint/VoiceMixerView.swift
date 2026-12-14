@@ -85,7 +85,7 @@ struct VoiceMixerView: View {
                     .linkpointFont(.headline)
                     Spacer()
                     if voiceStore.voiceListenOnly {
-                        Text("Listen-only")
+                        Text(LocalizedStringKey("voice.mixer.listen_only"))
                             .linkpointFont(.caption, weight: .semibold)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -158,7 +158,7 @@ struct VoiceMixerView: View {
 
             if voiceStore.voiceMicrophonePermissionDenied {
                 HStack {
-                    Text("Microphone access is off in iOS Settings. Voice runs in listen-only mode.")
+                    Text(LocalizedStringKey("voice.mixer.mic_denied_note"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     Spacer()

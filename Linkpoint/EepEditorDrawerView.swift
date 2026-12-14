@@ -475,7 +475,7 @@ struct EepEditorDrawerView: View {
         if sessionState.isWorking {
             HStack(spacing: 8) {
                 ProgressView()
-                Text("Syncing EEP environment with grid…")
+                Text(LocalizedStringKey("eep.syncing"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }

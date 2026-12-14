@@ -201,7 +201,7 @@ private struct NearbyDirectoryRowView: View {
                                 .fontWeight(.semibold)
                                 .lineLimit(1)
                             if resident.isFriend {
-                                Text("Friend")
+                                Text(LocalizedStringKey("radar.badge.friend"))
                                     .linkpointFont(.caption2)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)

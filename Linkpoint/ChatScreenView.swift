@@ -193,7 +193,7 @@ private struct LocalChatPaneView: View {
                         draft = LocalChatInputParser.applyEmotePrefix(to: draft)
                         composerFocused = true
                     } label: {
-                        Text("/me")
+                        Text(LocalizedStringKey("chat.command.me"))
                             .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
                     }
@@ -329,7 +329,7 @@ private struct LocalChatTranscriptView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if lines.isEmpty {
-                        Text("Nearby local chat appears here while you are connected.")
+                        Text(LocalizedStringKey("chat.screen.empty_hint"))
                             .foregroundStyle(.secondary)
                             .padding(14)
                     } else {
@@ -364,6 +364,8 @@ private struct LocalChatTranscriptView: View {
 }
 
 private struct LocalChatRowView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let line: LocalChatEntry
 
@@ -391,7 +393,7 @@ private struct LocalChatRowView: View {
                     .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
 
                     if line.kind == .objectIm {
-                        Text("Object")
+                        Text(LocalizedStringKey("payment.modal.object"))
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
@@ -412,7 +414,7 @@ private struct LocalChatRowView: View {
                     Button {
                         socialChatStore.openResidentProfile(named: line.fromName, knownId: line.fromId)
                     } label: {
-                        Text("\(line.fromName) mentioned you")
+                        Text(AppLocalization.string("chat.mentioned_you", locale: locale, placeholders: ["name": line.fromName]))
                             .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Color.accentColor)

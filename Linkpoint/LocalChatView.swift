@@ -32,7 +32,7 @@ struct LocalChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         if entries.isEmpty {
-                            Text("Local chat messages from nearby residents, objects, and the simulator will appear here.")
+                            Text(LocalizedStringKey("chat.local.empty_hint"))
                                 .foregroundStyle(.secondary)
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,6 +154,8 @@ struct LocalChatView: View {
 }
 
 private struct LocalChatRowView: View {
+
+    @Environment(\.locale) private var locale
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
     let onOpenProfile: () -> Void
@@ -167,7 +169,7 @@ private struct LocalChatRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             if line.kind == .system {
                 HStack(spacing: 8) {
-                    Text("System")
+                    Text(LocalizedStringKey("chat.local.sender_system"))
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
@@ -190,7 +192,7 @@ private struct LocalChatRowView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open profile for \(line.fromName.isEmpty ? "Resident" : line.fromName)")
                     if line.kind == .objectIm {
-                        Text("Object")
+                        Text(LocalizedStringKey("payment.modal.object"))
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -209,7 +211,7 @@ private struct LocalChatRowView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                 if line.isMention {
                     Button(action: onOpenProfile) {
-                        Text("\(line.fromName) mentioned you")
+                        Text(AppLocalization.string("chat.mentioned_you", locale: locale, placeholders: ["name": line.fromName]))
                             .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Color.accentColor)

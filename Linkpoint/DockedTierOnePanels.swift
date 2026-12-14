@@ -81,6 +81,8 @@ struct DockedProfilePanelView: View {
 // MARK: - Notices Panel
 
 struct NoticesPanelView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -88,7 +90,7 @@ struct NoticesPanelView: View {
         List {
             Section {
                 if lifecycleStore.viewerNotices.isEmpty {
-                    Text("No active viewer notices.")
+                    Text(LocalizedStringKey("docked.notices.empty"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
@@ -133,13 +135,13 @@ struct NoticesPanelView: View {
                     }
                 }
             } header: {
-                Text("Viewer Notices (\(lifecycleStore.viewerNotices.count))")
+                Text(AppLocalization.string("docked.notices.viewer_header_count", locale: locale, placeholders: ["count": "\(lifecycleStore.viewerNotices.count)"]))
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 if socialChatStore.groupNotices.isEmpty {
-                    Text("No group notices received during this session.")
+                    Text(LocalizedStringKey("social_info_no_group_notices_received_during"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
@@ -151,7 +153,7 @@ struct NoticesPanelView: View {
                     }
                 }
             } header: {
-                Text("Group Notices (\(socialChatStore.groupNotices.count))")
+                Text(AppLocalization.string("docked.notices.group_header_count", locale: locale, placeholders: ["count": "\(socialChatStore.groupNotices.count)"]))
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -164,6 +166,8 @@ struct NoticesPanelView: View {
 // MARK: - Teleport Panel
 
 struct TeleportPanelView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -242,7 +246,7 @@ struct TeleportPanelView: View {
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Teleport Progress")
+                    Text(LocalizedStringKey("docked.teleport_progress"))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -287,7 +291,7 @@ struct TeleportPanelView: View {
                     .accessibilityLabel("Teleport forward in history")
                 }
             } header: {
-                Text("Current Location & Quick Actions")
+                Text(LocalizedStringKey("docked.current_location_quick_actions"))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -316,13 +320,13 @@ struct TeleportPanelView: View {
                 .disabled(!canSubmitDestination)
                 .accessibilityLabel("Teleport to entered destination")
             } header: {
-                Text("Teleport to Region or SLurl")
+                Text(LocalizedStringKey("docked.teleport_to_region_slurl"))
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 if landmarks.isEmpty {
-                    Text("No landmarks loaded from inventory yet.")
+                    Text(LocalizedStringKey("docked.landmarks.empty"))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
@@ -352,7 +356,7 @@ struct TeleportPanelView: View {
                 }
                 .accessibilityLabel("Refresh inventory landmarks")
             } header: {
-                Text("Landmarks (\(landmarks.count))")
+                Text(AppLocalization.string("docked.teleport.landmarks_count", locale: locale, placeholders: ["count": "\(landmarks.count)"]))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -391,7 +395,7 @@ struct TeleportPanelView: View {
                         .accessibilityLabel("Teleport to \(record.displayLabel)")
                     }
                 } header: {
-                    Text("Recent History (\(historyEntries.count))")
+                    Text(AppLocalization.string("docked.teleport.recent_history_count", locale: locale, placeholders: ["count": "\(historyEntries.count)"]))
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -446,6 +450,8 @@ private enum ObjectsPanelFilter: String, CaseIterable, Identifiable {
 }
 
 struct ObjectsPanelView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     @State private var objects: [TextModeObject] = []
@@ -499,17 +505,17 @@ struct ObjectsPanelView: View {
                     ForEach(filteredObjects) { object in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                Text("Object \(object.localId)")
+                                Text(AppLocalization.string("docked.objects.item_id", locale: locale, placeholders: ["id": "\(object.localId)"]))
                                     .linkpointFont(.body)
                                     .fontWeight(.medium)
                                 Spacer()
                                 if object.isAvatar {
-                                    Text("Avatar")
+                                    Text(LocalizedStringKey("docked.avatar"))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 if object.isAnimeshRoot {
-                                    Text("Animesh")
+                                    Text(LocalizedStringKey("docked.animesh"))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -552,10 +558,10 @@ struct ObjectsPanelView: View {
                     }
                 }
             } header: {
-                Text("Nearby Objects (\(filteredObjects.count))")
+                Text(AppLocalization.string("docked.objects.nearby_count", locale: locale, placeholders: ["count": "\(filteredObjects.count)"]))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("Objects are listed by local ID because ObjectUpdate traffic does not include object names.")
+                Text(LocalizedStringKey("docked.objects.local_id_note"))
                     .linkpointFont(.footnote)
             }
 
@@ -640,7 +646,7 @@ struct ParcelPanelView: View {
                     LabeledContent("Avatar Position", value: positionText)
                 }
             } header: {
-                Text("Current Region")
+                Text(LocalizedStringKey("docked.current_region"))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -651,7 +657,7 @@ struct ParcelPanelView: View {
                     systemImage: "map"
                 )
             } header: {
-                Text("Parcel Details")
+                Text(LocalizedStringKey("docked.parcel_details"))
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -662,10 +668,10 @@ struct ParcelPanelView: View {
                     value: localRegionRuntime.settings.shareable ? "Share on Wi-Fi/LAN" : "Device only"
                 )
             } header: {
-                Text("On-Device Local Region")
+                Text(LocalizedStringKey("docked.local_region.title"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("Open Offline Grid to manage on-device local region settings and LAN invite codes.")
+                Text(LocalizedStringKey("docked.local_region.hint"))
                     .linkpointFont(.footnote)
             }
         }

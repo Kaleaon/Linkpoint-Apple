@@ -444,7 +444,7 @@ struct WorldViewportView: View {
             Image(systemName: "cube.transparent")
                 .linkpointFont(.largeTitle)
                 .foregroundStyle(.secondary)
-            Text("3D Viewport Unavailable")
+            Text(LocalizedStringKey("world.viewport.unavailable"))
                 .linkpointFont(.headline)
             Text(reason)
                 .linkpointFont(.footnote)

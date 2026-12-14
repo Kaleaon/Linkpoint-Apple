@@ -141,6 +141,7 @@ struct MapTabView: View {
 /// tiles (`MapTileLoader` + `waterColor` fallback), teleport history
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @EnvironmentObject private var navigation: NavigationCoordinator
     @Environment(\.scenePhase) private var scenePhase
@@ -473,7 +474,7 @@ struct WorldMapView: View {
                                 .background(.quaternary, in: Capsule())
                         }
                         if let agents, agents > 0 {
-                            Text("\(agents) online")
+                            Text(AppLocalization.string("world_map.agents_online", locale: locale, placeholders: ["count": "\(agents)"]))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -606,9 +607,9 @@ struct MapLandmarksSectionView: View {
             Section("Saved Landmarks (\(landmarks.count))") {
                 if landmarks.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("No landmarks saved yet.")
+                        Text(LocalizedStringKey("map.landmarks.empty_title"))
                             .linkpointFont(.headline)
-                        Text("Create a landmark here or fetch your Landmarks folder in Inventory.")
+                        Text(LocalizedStringKey("map.landmarks.empty_hint"))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -675,10 +676,10 @@ struct MapDestinationGuideSectionView: View {
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Destination Guide Unavailable")
+                Text(LocalizedStringKey("map.destination_guide.unavailable_title"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
-                Text("No destination guide catalog is configured for this grid. Use Search or enter a region SLurl on the World Map.")
+                Text(LocalizedStringKey("map.destination_guide.unavailable_body"))
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -848,9 +849,9 @@ struct MapTeleportHistorySectionView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("No teleport history yet.")
+                        Text(LocalizedStringKey("map.history.empty_title"))
                             .linkpointFont(.headline)
-                        Text("Regions you visit during this session will appear here for one-tap return.")
+                        Text(LocalizedStringKey("map.history.empty_hint"))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }

@@ -46,7 +46,7 @@ struct SoundSettingsView: View {
                 .accessibilityIdentifier("sound_settings_open_voice_mixer")
 
                 HStack {
-                    Text("Microphone")
+                    Text(LocalizedStringKey("sound.section.microphone"))
                     Spacer()
                     Text(voiceStore.microphoneMuted ? "Muted" : "Live")
                         .linkpointFont(.footnote)
@@ -87,13 +87,13 @@ struct SoundSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Parcel media stream")
+                        Text(LocalizedStringKey("sound.parcel_media_stream"))
                         Spacer()
-                        Text("Unavailable")
+                        Text(LocalizedStringKey("common.unavailable"))
                             .linkpointFont(.caption, weight: .semibold)
                             .foregroundStyle(.secondary)
                     }
-                    Text("Parcel media stream playback is not yet available on iOS.")
+                    Text(LocalizedStringKey("sound.parcel_media_unavailable"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }

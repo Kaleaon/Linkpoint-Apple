@@ -17,6 +17,8 @@
 import SwiftUI
 
 struct BugReportsView: View {
+
+    @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
@@ -31,7 +33,7 @@ struct BugReportsView: View {
     var body: some View {
         List {
             Section(L10n.Shell.Common.status.key) {
-                Text("\(lifecycleStore.diagnosticsPendingCount) report(s) queued on this device")
+                Text(AppLocalization.string("diagnostics.queued_reports_count", locale: locale, placeholders: ["count": "\(lifecycleStore.diagnosticsPendingCount)"]))
                 Text(lifecycleStore.diagnosticsLastFlush)
                     .foregroundStyle(.secondary)
                 Text(collectorStatusText)

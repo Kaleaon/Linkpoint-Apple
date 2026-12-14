@@ -140,6 +140,18 @@ enum MoreSection: String, CaseIterable {
         }
     }
 
+    var titleKey: String {
+        switch self {
+        case .avatarCreation: return "more_section_avatar_creation"
+        case .worldSocial: return "more_section_world_social"
+        case .viewerSystem: return "more_section_viewer_system"
+        }
+    }
+
+    func localizedTitle(in locale: Locale) -> String {
+        AppLocalization.string(titleKey, locale: locale)
+    }
+
     /// Android `MoreScreen.entries.filter { it.section == section }`,
     /// in trunk order.
     var items: [MoreScreen] {
@@ -228,6 +240,73 @@ enum MoreScreen: String, CaseIterable {
         case .diagnostics: return "Connection health, logs & reports"
         case .developerSettings: return ""
         }
+    }
+
+    var labelKey: String {
+        switch self {
+        case .inventory: return "more_inventory_label"
+        case .outfits: return "more_outfits_label"
+        case .groups: return "more_groups_label"
+        case .gridSearch: return "more_grid_search_label"
+        case .gestures: return "more_gestures_label"
+        case .assetUpload: return "more_asset_upload_label"
+        case .controls: return "more_controls_label"
+        case .areaSearch: return "more_area_search_label"
+        case .objects: return "more_objects_label"
+        case .parcel: return "more_parcel_label"
+        case .sound: return "more_sound_label"
+        case .contacts: return "more_contacts_label"
+        case .blocked: return "more_blocked_label"
+        case .calendar: return "more_calendar_label"
+        case .settings: return "more_settings_label"
+        case .diagnostics: return "more_diagnostics_label"
+        case .developerSettings: return "more_developer_settings_label"
+        }
+    }
+
+    var shortTitleKey: String {
+        switch self {
+        case .inventory: return "more_inventory_label"
+        case .outfits: return "more_outfits_short"
+        case .groups: return "more_groups_label"
+        case .gridSearch: return "more_grid_search_short"
+        default: return labelKey
+        }
+    }
+
+    var subtitleKey: String? {
+        switch self {
+        case .inventory: return "more_inventory_subtitle"
+        case .outfits: return "more_outfits_subtitle"
+        case .groups: return "more_groups_subtitle"
+        case .gridSearch: return "more_grid_search_subtitle"
+        case .gestures: return "more_gestures_subtitle"
+        case .assetUpload: return "more_asset_upload_subtitle"
+        case .controls: return "more_controls_subtitle"
+        case .areaSearch: return "more_area_search_subtitle"
+        case .objects: return "more_objects_subtitle"
+        case .parcel: return "more_parcel_subtitle"
+        case .sound: return "more_sound_subtitle"
+        case .contacts: return "more_contacts_subtitle"
+        case .blocked: return "more_blocked_subtitle"
+        case .calendar: return "more_calendar_subtitle"
+        case .settings: return "more_settings_subtitle"
+        case .diagnostics: return "more_diagnostics_subtitle"
+        case .developerSettings: return nil
+        }
+    }
+
+    func localizedLabel(in locale: Locale) -> String {
+        AppLocalization.string(labelKey, locale: locale)
+    }
+
+    func localizedShortTitle(in locale: Locale) -> String {
+        AppLocalization.string(shortTitleKey, locale: locale)
+    }
+
+    func localizedSubtitle(in locale: Locale) -> String {
+        guard let subtitleKey else { return "" }
+        return AppLocalization.string(subtitleKey, locale: locale)
     }
 
     /// The Material icon translated to an SF Symbol (iOS
@@ -879,6 +958,7 @@ struct MoreSectionTitleView: View {
 /// with the host.
 struct MoreHubView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let accountLabel: String
     let presenceStatus: MorePresenceStatus
@@ -1026,11 +1106,11 @@ struct MoreHubView: View {
                     height: MoreHubStyle.tileIconBoxSize
                 )
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(theme.header(tile.shortTitle))
+                    Text(theme.header(tile.localizedShortTitle(in: locale)))
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .lineLimit(1)
-                    Text(tile.subtitle)
+                    Text(tile.localizedSubtitle(in: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .lineLimit(1)
@@ -1063,7 +1143,7 @@ struct MoreHubView: View {
             alignment: .leading,
             spacing: MoreHubStyle.sectionColumnSpacing
         ) {
-            MoreSectionTitleView(title: section.title)
+            MoreSectionTitleView(title: section.localizedTitle(in: locale))
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(items.indices, id: \.self) { index in
                     sectionRow(items[index])
@@ -1096,11 +1176,12 @@ struct MoreHubView: View {
                     .linkpointFont(MoreHubStyle.rowIconSize)
                     .foregroundStyle(theme.scheme.primary.color)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(screen.label)
+                    Text(screen.localizedLabel(in: locale))
                         .linkpointFont(.body)
                         .lineLimit(1)
-                    if !screen.subtitle.isEmpty {
-                        Text(screen.subtitle)
+                    let localizedSub = screen.localizedSubtitle(in: locale)
+                    if !localizedSub.isEmpty {
+                        Text(localizedSub)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .lineLimit(1)

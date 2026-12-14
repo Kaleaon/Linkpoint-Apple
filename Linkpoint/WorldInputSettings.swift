@@ -193,6 +193,7 @@ final class WorldRebindCapture: ObservableObject {
 /// settings persist only, and the input controller picks
 /// the new value up on the next apply.
 struct WorldInputSettingsView: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
     /// Routes movement control style changes through
@@ -263,7 +264,7 @@ struct WorldInputSettingsView: View {
         .alert(item: $conflict) { conflict in
             Alert(
                 title: Text(L10n.Shell.Controls.bindingAlreadyInUse.key),
-                message: Text("\(conflict.chord.displayLabel) is already bound to \(conflict.conflictingAction.label). Overwrite it?"),
+                message: Text(AppLocalization.string("controls.conflict.overwrite_prompt", locale: locale, placeholders: ["chord": conflict.chord.displayLabel, "action": conflict.conflictingAction.label])),
                 primaryButton: .default(Text(L10n.Shell.Controls.overwrite.key)) {
                     let next = config.withKeyBinding(
                         action: conflict.action, chord: conflict.chord,
@@ -324,7 +325,7 @@ struct WorldInputSettingsView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 if let action = capture.action {
-                    Text("Press a key for \(action.label) (\(capture.slot == 0 ? "Primary" : "Alternate")).")
+                    Text(AppLocalization.string("controls.capture.press_key", locale: locale, placeholders: ["action": action.label, "slot": capture.slot == 0 ? "Primary" : "Alternate"]))
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                 }
@@ -334,10 +335,10 @@ struct WorldInputSettingsView: View {
                 if let captured = capture.captured {
                     switch captured {
                     case .keyboard(let chord):
-                        Text("Captured: \(chord.displayLabel)")
+                        Text(AppLocalization.string("controls.capture.captured_value", locale: locale, placeholders: ["value": chord.displayLabel]))
                             .linkpointFont(.callout)
                     case .gamepad(let button):
-                        Text("Captured: \(button.displayLabel)")
+                        Text(AppLocalization.string("controls.capture.captured_value", locale: locale, placeholders: ["value": button.displayLabel]))
                             .linkpointFont(.callout)
                     }
                 }

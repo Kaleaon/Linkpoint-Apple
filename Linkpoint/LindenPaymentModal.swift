@@ -679,7 +679,12 @@ private extension Array {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(target.isResident ? "Recipient" : "Object")
+                                    Text(
+                                        AppLocalization.string(
+                                            target.isResident ? "payment.modal.recipient" : "payment.modal.object",
+                                            locale: locale
+                                        )
+                                    )
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                     Text(recipientName)
@@ -687,7 +692,12 @@ private extension Array {
                                         .lineLimit(2)
                                         .accessibilityLabel(
                                             recipientName == "—"
-                                                ? (target.isResident ? "Unknown recipient" : "Unknown object")
+                                                ? AppLocalization.string(
+                                                    target.isResident
+                                                        ? "payment.modal.unknown_recipient"
+                                                        : "payment.modal.unknown_object",
+                                                    locale: locale
+                                                )
                                                 : recipientName
                                         )
                                         .accessibilityIdentifier("payment_recipient_name")
@@ -744,7 +754,7 @@ private extension Array {
                                 .accessibilityIdentifier("payment_object_unavailable_message")
                             HStack {
                                 Spacer()
-                                Button("Close", action: onDismiss)
+                                Button(L10n.Common.close.key, action: onDismiss)
                                     .buttonStyle(.bordered)
                                     .controlSize(.large)
                                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -794,7 +804,12 @@ private extension Array {
                 }
                 .linkpointScreenSurface()
                 .linkpointFont(.body)
-                .navigationTitle(step == .confirm ? "Confirm L$ Payment" : "Pay L$")
+                .navigationTitle(
+                    AppLocalization.string(
+                        step == .confirm ? "payment.modal.confirm_title" : "payment.modal.pay_title",
+                        locale: locale
+                    )
+                )
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

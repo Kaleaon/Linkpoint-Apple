@@ -70,20 +70,20 @@ final class AppLocalizationTests: XCTestCase {
         return tokens
     }
 
-    /// Returns all non-empty string values for a localization entry
-    /// (either `stringUnit.value` or plural variation `stringUnit.value`s).
-    private func localizedStrings(
+    /// Returns all `(value, state)` pairs for a localization entry
+    /// (either `stringUnit` or plural variation `stringUnit`s).
+    private func localizedUnits(
         in localization: [String: Any],
         locale: String,
         key: String
-    ) -> [String] {
+    ) -> [(value: String, state: String?)] {
         if let unit = localization["stringUnit"] as? [String: Any],
            let value = unit["value"] as? String {
-            return [value]
+            return [(value, unit["state"] as? String)]
         }
         if let variations = localization["variations"] as? [String: Any],
            let plural = variations["plural"] as? [String: Any] {
-            var values: [String] = []
+            var units: [(value: String, state: String?)] = []
             XCTAssertNotNil(
                 plural["other"],
                 "Plural entry \(key) [\(locale)] missing 'other' variant"
@@ -98,12 +98,40 @@ final class AppLocalizationTests: XCTestCase {
                 if let variant = variantObj as? [String: Any],
                    let unit = variant["stringUnit"] as? [String: Any],
                    let value = unit["value"] as? String {
-                    values.append(value)
+                    units.append((value, unit["state"] as? String))
                 }
             }
-            return values
+            return units
         }
         return []
+    }
+
+    /// Returns all non-empty string values for a localization entry
+    /// (either `stringUnit.value` or plural variation `stringUnit.value`s).
+    private func localizedStrings(
+        in localization: [String: Any],
+        locale: String,
+        key: String
+    ) -> [String] {
+        localizedUnits(in: localization, locale: locale, key: key).map(\.value)
+    }
+
+    /// Loads all SwiftUI view source files under `Linkpoint/`
+    /// (files importing `SwiftUI` and declaring `: View`).
+    private func loadSwiftUIViewSources() throws -> [(name: String, text: String)] {
+        let linkpointDir = repoRootURL().appendingPathComponent("Linkpoint")
+        let urls = try FileManager.default
+            .contentsOfDirectory(at: linkpointDir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var sources: [(name: String, text: String)] = []
+        for url in urls {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            if text.contains("import SwiftUI"), text.contains(": View") {
+                sources.append((name: url.lastPathComponent, text: text))
+            }
+        }
+        return sources
     }
 
     // MARK: - Catalog structure & en/fr/ja parity
@@ -117,12 +145,13 @@ final class AppLocalizationTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(strings.count, 350)
 
-        // Every dotted key (U-63 core catalog + migrated core-surface keys)
-        // must have 100% en, fr, and ja parity with non-empty values.
-        let dottedKeys = strings.keys.filter { $0.contains(".") }.sorted()
+        let dottedKeys = strings.keys.filter { $0.contains(".") }
         XCTAssertGreaterThanOrEqual(dottedKeys.count, 350)
 
-        for key in dottedKeys {
+        // Every key in Localizable.xcstrings (both dotted and snake_case)
+        // must have 100% reviewed, non-empty en, fr, and ja translations
+        // with zero needs_review states.
+        for key in strings.keys.sorted() {
             guard let entry = strings[key],
                   let localizations = entry["localizations"] as? [String: [String: Any]] else {
                 XCTFail("Key '\(key)' missing localizations dictionary")
@@ -133,11 +162,16 @@ final class AppLocalizationTests: XCTestCase {
                     XCTFail("Key '\(key)' missing '\(lang)' localization")
                     continue
                 }
-                let values = localizedStrings(in: loc, locale: lang, key: key)
-                XCTAssertFalse(values.isEmpty, "Key '\(key)' [\(lang)] has no stringUnit or plural values")
-                for value in values {
+                let units = localizedUnits(in: loc, locale: lang, key: key)
+                XCTAssertFalse(units.isEmpty, "Key '\(key)' [\(lang)] has no stringUnit or plural values")
+                for unit in units {
+                    XCTAssertEqual(
+                        unit.state,
+                        "translated",
+                        "Key '\(key)' [\(lang)] must have state 'translated', found '\(unit.state ?? "nil")'"
+                    )
                     XCTAssertFalse(
-                        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        unit.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                         "Key '\(key)' [\(lang)] has empty translation"
                     )
                 }
@@ -188,17 +222,21 @@ final class AppLocalizationTests: XCTestCase {
                 continue
             }
             var tokensByLocale: [String: Set<String>] = [:]
+            var positionalByLocale: [String: Set<Int>] = [:]
             for (lang, loc) in localizations {
                 let values = localizedStrings(in: loc, locale: lang, key: key)
                 var localeTokens: Set<String> = []
+                var localePositional: Set<Int> = []
                 for value in values {
                     let found = extractBalancedPlaceholders(
                         from: value,
                         context: "\(key) [\(lang)]"
                     )
                     localeTokens.formUnion(found)
+                    localePositional.formUnion(LocalizationCatalogPolicy.positionalIndices(value))
                 }
                 tokensByLocale[lang] = localeTokens
+                positionalByLocale[lang] = localePositional
             }
             if let enTokens = tokensByLocale["en"] {
                 for lang in ["fr", "ja"] {
@@ -207,6 +245,17 @@ final class AppLocalizationTests: XCTestCase {
                             otherTokens,
                             enTokens,
                             "Placeholder mismatch for '\(key)' between en (\(enTokens)) and \(lang) (\(otherTokens))"
+                        )
+                    }
+                }
+            }
+            if let enPos = positionalByLocale["en"] {
+                for lang in ["fr", "ja"] {
+                    if let otherPos = positionalByLocale[lang] {
+                        XCTAssertEqual(
+                            otherPos,
+                            enPos,
+                            "Positional format specifier mismatch for '\(key)' between en (\(enPos)) and \(lang) (\(otherPos))"
                         )
                     }
                 }
@@ -336,28 +385,79 @@ final class AppLocalizationTests: XCTestCase {
         )
     }
 
-    // MARK: - Guardrail on migrated SwiftUI views
+    // MARK: - Guardrails on all SwiftUI views
 
     func testMigratedViewsDoNotCallUnscopedStringLocalized() throws {
-        let migratedFiles = [
-            "Linkpoint/LanguageSettingsView.swift",
-            "Linkpoint/LoginView.swift",
-            "Linkpoint/LinkpointApp.swift",
-            "Linkpoint/LindenPaymentModal.swift",
-            "Linkpoint/GroupChatView.swift",
-        ]
-        let root = repoRootURL()
-        for relativePath in migratedFiles {
-            let url = root.appendingPathComponent(relativePath)
-            let contents = try String(contentsOf: url, encoding: .utf8)
-            for (idx, line) in contents.components(separatedBy: "\n").enumerated() {
+        let viewSources = try loadSwiftUIViewSources()
+        XCTAssertGreaterThanOrEqual(
+            viewSources.count,
+            LocalizationCatalogPolicy.minimumUiFiles,
+            "Expected at least \(LocalizationCatalogPolicy.minimumUiFiles) SwiftUI view files under Linkpoint/"
+        )
+        for source in viewSources {
+            for (idx, line) in source.text.components(separatedBy: "\n").enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 if trimmed.hasPrefix("//") { continue }
                 XCTAssertFalse(
                     line.contains("String(localized:") && !line.contains("locale:"),
-                    "\(relativePath):\(idx + 1) calls unscoped String(localized:) without locale:, bypassing SwiftUI .environment(\\.locale)"
+                    "Linkpoint/\(source.name):\(idx + 1) calls unscoped String(localized:) without locale:, bypassing SwiftUI .environment(\\.locale)"
                 )
             }
         }
+    }
+
+    func testSwiftUIViewLocalizationCoverageRatchet() throws {
+        let viewSources = try loadSwiftUIViewSources()
+        XCTAssertGreaterThanOrEqual(
+            viewSources.count,
+            LocalizationCatalogPolicy.minimumUiFiles,
+            "Expected at least \(LocalizationCatalogPolicy.minimumUiFiles) SwiftUI view files under Linkpoint/"
+        )
+
+        let result = LocalizationCatalogPolicy.coverage(sources: viewSources)
+        let maxAllowedHardcodedLiterals = 13
+
+        XCTAssertGreaterThanOrEqual(
+            result.coverage,
+            LocalizationCatalogPolicy.minimumCoverage,
+            String(
+                format: "SwiftUI localization coverage %.2f%% fell below %.0f%% floor (%d localized, %d hardcoded). Sample offenders: %@",
+                result.coverage * 100,
+                LocalizationCatalogPolicy.minimumCoverage * 100,
+                result.localized,
+                result.hardcoded,
+                result.offenders.joined(separator: "; ")
+            )
+        )
+        XCTAssertLessThanOrEqual(
+            result.hardcoded,
+            maxAllowedHardcodedLiterals,
+            "Non-exempt hardcoded Text literal count regressed to \(result.hardcoded) (ratchet max \(maxAllowedHardcodedLiterals)). Sample offenders: \(result.offenders.joined(separator: "; "))"
+        )
+    }
+
+    func testPseudolocalizationPreservesPlaceholdersAndTabLabels() {
+        let samples = [
+            "Pay L$ {amount}",
+            "%1$lld unread notices in {name}",
+            "World",
+            "Chat",
+            "People",
+            "Map",
+            "More",
+        ]
+        for sample in samples {
+            let pseudo = LocalizationCatalogPolicy.pseudoLocalize(sample)
+            XCTAssertTrue(pseudo.hasPrefix("["), "Expected en-XA opening bracket for '\(sample)'")
+            XCTAssertTrue(pseudo.hasSuffix("]"), "Expected en-XA closing bracket for '\(sample)'")
+            XCTAssertGreaterThan(pseudo.count, sample.count)
+        }
+
+        let withNamed = LocalizationCatalogPolicy.pseudoLocalize("Teleport failed: {reason}")
+        XCTAssertTrue(withNamed.contains("{reason}"), "Pseudolocalization must preserve {reason}: \(withNamed)")
+
+        let withPositional = LocalizationCatalogPolicy.pseudoLocalize("Found %1$lld items for %2$@")
+        XCTAssertTrue(withPositional.contains("%1$lld"), "Pseudolocalization must preserve %1$lld: \(withPositional)")
+        XCTAssertTrue(withPositional.contains("%2$@"), "Pseudolocalization must preserve %2$@: \(withPositional)")
     }
 }

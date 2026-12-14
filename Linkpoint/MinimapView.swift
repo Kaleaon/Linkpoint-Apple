@@ -788,7 +788,7 @@ struct MinimapView: View {
                     )
                 }
                 if !canTeleport {
-                    Text("Teleport requires a known region name for this waypoint.")
+                    Text(LocalizedStringKey("minimap.waypoint.requires_region"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -809,12 +809,12 @@ struct MinimapView: View {
         let hasInput = !waypointXInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !waypointYInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Set waypoint by coordinates")
+            Text(LocalizedStringKey("minimap.waypoint.title"))
                 .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("X (0–256)")
+                    Text(LocalizedStringKey("minimap.waypoint.x_label"))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("0–256", text: $waypointXInput)
@@ -828,7 +828,7 @@ struct MinimapView: View {
                         .accessibilityIdentifier("minimap_waypoint_x_input")
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Y (0–256)")
+                    Text(LocalizedStringKey("minimap.waypoint.y_label"))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     TextField("0–256", text: $waypointYInput)
@@ -854,7 +854,7 @@ struct MinimapView: View {
                 .accessibilityIdentifier("minimap_set_waypoint_button")
             }
             if hasInput && parsedWaypointCoordinates == nil {
-                Text("Enter numeric X and Y coordinates between 0 and 256.")
+                Text(LocalizedStringKey("minimap.waypoint.invalid_coords"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.red)
             }
@@ -898,7 +898,7 @@ struct MinimapView: View {
             }
             if !slurlDestinationInput.isEmpty {
                 if let dest = parsedSlurlDestination {
-                    Text("Destination: \(dest.toDisplayLabel())")
+                    Text(AppLocalization.string("minimap.destination_value", locale: locale, placeholders: ["destination": dest.toDisplayLabel()]))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {

@@ -302,7 +302,7 @@ struct AssetUploadView: View {
                 accessibilityIdentifier: "upload_folder_current"
             )
             if !useCurrentFolder {
-                Text("Default: \(kind.defaultFolderLabel) (type \(kind.defaultFolderType))")
+                Text(AppLocalization.string("upload.default_folder_info", locale: locale, placeholders: ["folder": kind.defaultFolderLabel, "type": "\(kind.defaultFolderType)"]))
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("upload_folder_default")
@@ -497,17 +497,17 @@ struct ColladaToGltfPipelineCard: View {
                 AccessibleSectionHeader(stage.badgeLabel)
                 Spacer()
                 if let result = mesh.conversionResult {
-                    Text("\(result.totalTriangles) tris · \(result.totalVertices) verts")
+                    Text(AppLocalization.string("upload.mesh.geometry_counts", locale: locale, placeholders: ["tris": "\(result.totalTriangles)", "verts": "\(result.totalVertices)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             if !mesh.diagnostics.isHealthy {
-                Text("3D Pre-Flight Warning: \(mesh.diagnostics.anomalies.map { $0.label }.joined(separator: " · "))")
+                Text(AppLocalization.string("upload.mesh.preflight_warning", locale: locale, placeholders: ["anomalies": mesh.diagnostics.anomalies.map { $0.label }.joined(separator: " · ")]))
                     .linkpointFont(.callout)
                     .foregroundStyle(.orange)
             } else {
-                Text("Pre-flight: \(mesh.diagnostics.summaryMessage)")
+                Text(AppLocalization.string("upload.mesh.preflight_summary", locale: locale, placeholders: ["summary": mesh.diagnostics.summaryMessage]))
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
             }

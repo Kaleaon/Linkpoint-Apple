@@ -237,7 +237,7 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                 }
                 Button(L10n.Common.cancel.key, role: .cancel) {}
             } message: {
-                Text("This deletes cached local sounds, streaming segments, textures, meshes, animations, and downloads (\(usedText)).")
+                Text(AppLocalization.string("cache.clear_confirmation_detail", locale: locale, placeholders: ["size": usedText]))
             }
             .onAppear {
                 sliderMb = totalLimitMb

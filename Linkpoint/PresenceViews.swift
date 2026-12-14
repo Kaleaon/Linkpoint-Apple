@@ -330,7 +330,7 @@ final class PresenceAutoReplyPolicy {
                             }
                         }
                         .listRowBackground(Color.clear)
-                        Text("Away and Busy send throttled IM auto-replies (at most once every 10 minutes per resident) and auto-decline teleports when enabled. Simulator Away/Busy animations await linkpoint-base presence verbs.")
+                        Text(LocalizedStringKey("presence.away_busy_footer"))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }

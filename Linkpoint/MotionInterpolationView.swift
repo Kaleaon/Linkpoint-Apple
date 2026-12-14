@@ -53,6 +53,7 @@ import SwiftUI
 /// persist per account (`MotionInterpolationStore`) and push to
 /// the core once per login.
 struct MotionInterpolationView: View {
+    @Environment(\.locale) private var locale
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     var body: some View {
@@ -60,7 +61,7 @@ struct MotionInterpolationView: View {
             Section {
                 MotionSmoothingControlRows()
             } header: {
-                Text("MOTION SMOOTHING")
+                Text(LocalizedStringKey("shell.motion.motion_smoothing"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
                 Text("\(MotionInterpolation.m2HonestLine) The five rows show the shipped defaults as display values only — nothing here is saved, and no settings file is written. Capability `\(MotionInterpolation.capabilityKey)`: \(renderingSettingsStore.motionInterpolationAvailable ? "available" : "not available").")
@@ -68,21 +69,21 @@ struct MotionInterpolationView: View {
             }
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Frame tick")
+                    Text(LocalizedStringKey("shell.motion.frame_tick"))
                         .linkpointFont(.headline)
                         .linkpointHeading(.h3)
-                    Text("One motion tick per rendered frame, from the Filament render loop — the tick takes no time argument; the core owns the clock. No 3D view exists yet, so no tick is running: this is the call site the world view will drive, not a live tick.")
+                    Text(LocalizedStringKey("shell.motion.one_motion_tick_per_rendered"))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
-                    Text("Tick state: \(renderingSettingsStore.motionTickStateLabel)")
+                    Text(AppLocalization.string("motion.tick_state_value", locale: locale, placeholders: ["state": renderingSettingsStore.motionTickStateLabel]))
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("RENDER LOOP")
+                Text(LocalizedStringKey("shell.motion.render_loop"))
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text("Own avatar is never predicted — it moves only on the simulator's echo. Forward extrapolation only, no snapshot buffer, no render delay.")
+                Text(LocalizedStringKey("shell.motion.own_avatar_is_never_predicted"))
                     .linkpointFont(.footnote)
             }
         }
@@ -137,7 +138,7 @@ struct MotionSmoothingControlRows: View {
             )
             .disabled(true)
             .accessibilityLabel("Interpolation time, disabled")
-            Text("How long to extrapolate object motion after the last packet. Extrapolation tapers from 1 s and stops at 3 s — the intended mapping, not the shipped viewers' crossed one.")
+            Text(LocalizedStringKey("shell.motion.how_long_to_extrapolate_object_2"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -145,7 +146,7 @@ struct MotionSmoothingControlRows: View {
         // 1 decimal, default 1.
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Interpolation phase out")
+                Text(LocalizedStringKey("shell.motion.interpolation_phase_out"))
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(settings.phaseOut)) s")
                     .linkpointFont(.body, monospacedDigit: true)
@@ -159,7 +160,7 @@ struct MotionSmoothingControlRows: View {
             )
             .disabled(true)
             .accessibilityLabel("Interpolation phase out, disabled")
-            Text("Seconds to phase out interpolated motion. The taper curve between 1 s and 3 s is pinned by the core claim, not by this view.")
+            Text(LocalizedStringKey("shell.motion.seconds_to_phase_out_interpolated"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -167,7 +168,7 @@ struct MotionSmoothingControlRows: View {
         // seconds, 1 decimal, default 1.
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Region crossing interpolation time")
+                Text(LocalizedStringKey("shell.motion.region_crossing_interpolation_time"))
                 Spacer()
                 Text("\(MotionInterpolation.jsonNumber(settings.regionCrossingTime)) s")
                     .linkpointFont(.body, monospacedDigit: true)
@@ -181,7 +182,7 @@ struct MotionSmoothingControlRows: View {
             )
             .disabled(true)
             .accessibilityLabel("Region crossing interpolation time, disabled")
-            Text("How long to extrapolate object motion after crossing regions — never longer than this, even if the interpolation time would allow more.")
+            Text(LocalizedStringKey("shell.motion.how_long_to_extrapolate_object"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }

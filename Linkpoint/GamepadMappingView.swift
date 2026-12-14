@@ -85,6 +85,7 @@ import SwiftUI
 /// until the world view exists the settings persist only, and the
 /// input controller picks the new value up on the next apply.
 struct GamepadMappingDiagramView: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
 
@@ -161,7 +162,7 @@ struct GamepadMappingDiagramView: View {
             }
 
             Section {
-                Text("The diagram edits the same bindings the Controls pane owns — they persist per account and apply live to world input. Press buttons or move sticks on a connected controller to highlight them live via GameController, or tap any button to rebind it.")
+                Text(LocalizedStringKey("gamepad.diagram.footer"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -465,11 +466,11 @@ struct GamepadMappingDiagramView: View {
             List {
                 Section {
                     if let currentAction {
-                        Text("Press any physical gamepad button now to bind it to \(currentAction.label), or pick an action below.")
+                        Text(AppLocalization.string("gamepad.bind.press_button_for_action", locale: locale, placeholders: ["action": currentAction.label]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Press a physical gamepad button to select it, or pick an action below to bind \(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel).")
+                        Text(AppLocalization.string("gamepad.bind.press_or_pick_action", locale: locale, placeholders: ["button": GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel]))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }

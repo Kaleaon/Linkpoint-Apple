@@ -156,7 +156,7 @@ struct GridSearchView: View {
                                 }
                                 Spacer()
                                 if person.isFriend {
-                                    Text("Friend")
+                                    Text(LocalizedStringKey("radar.badge.friend"))
                                         .linkpointFont(.caption)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
@@ -213,7 +213,7 @@ struct GridSearchView: View {
                                 }
                                 Spacer()
                                 if group.isMember {
-                                    Text("Member")
+                                    Text(LocalizedStringKey("grid_search.badge.member"))
                                         .linkpointFont(.caption)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)

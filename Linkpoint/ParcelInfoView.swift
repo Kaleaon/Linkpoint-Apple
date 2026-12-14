@@ -5,6 +5,8 @@
 import SwiftUI
 
 struct ParcelInfoView: View {
+
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -53,7 +55,7 @@ struct ParcelInfoView: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Read-Only Mode")
+                                Text(LocalizedStringKey("parcel.read_only_mode"))
                                     .linkpointFont(.subheadline)
                                     .fontWeight(.semibold)
                                 Text(ParcelAdminGatingPolicy.readOnlyNotice)
@@ -84,7 +86,7 @@ struct ParcelInfoView: View {
                         }
                         if !parcel.descriptionText.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Description")
+                                Text(LocalizedStringKey("commerce_mesh_upload_description"))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                 Text(parcel.descriptionText)
@@ -94,7 +96,7 @@ struct ParcelInfoView: View {
                             .padding(.vertical, 4)
                         }
                     } header: {
-                        Text("Parcel Details")
+                        Text(LocalizedStringKey("docked.parcel_details"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -109,7 +111,7 @@ struct ParcelInfoView: View {
                             infoRow("For Sale", value: "L$ \(salePrice)")
                         }
                     } header: {
-                        Text("Ownership")
+                        Text(LocalizedStringKey("parcel.section.ownership"))
                             .accessibilityAddTraits(.isHeader)
                     }
 
@@ -122,7 +124,7 @@ struct ParcelInfoView: View {
                                 infoRow("Parcel Media", value: mediaUrl)
                             }
                         } header: {
-                            Text("Media & Audio")
+                            Text(LocalizedStringKey("parcel.section.media_audio"))
                                 .accessibilityAddTraits(.isHeader)
                         }
                     }
@@ -139,7 +141,7 @@ struct ParcelInfoView: View {
                                 .frame(minHeight: 44)
                             }
                         } header: {
-                            Text("Parcel Flags")
+                            Text(LocalizedStringKey("parcel.section.flags"))
                                 .accessibilityAddTraits(.isHeader)
                         }
                     }
@@ -150,7 +152,7 @@ struct ParcelInfoView: View {
                                 .linkpointFont(.body)
                                 .foregroundStyle(.secondary)
                             if let regionName, !regionName.isEmpty {
-                                Text("Current region: \(regionName)")
+                                Text(AppLocalization.string("parcel.current_region_value", locale: locale, placeholders: ["region": regionName]))
                                     .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -158,7 +160,7 @@ struct ParcelInfoView: View {
                         .padding(.vertical, 8)
                         .accessibilityIdentifier("parcel_waiting_message")
                     } header: {
-                        Text("Parcel Details")
+                        Text(LocalizedStringKey("docked.parcel_details"))
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -185,10 +187,10 @@ struct ParcelInfoView: View {
                     .disabled(!controlState.returnEnabled)
                     .accessibilityIdentifier("parcel_return_disabled_button")
                 } header: {
-                    Text("Administration")
+                    Text(LocalizedStringKey("parcel.section.administration"))
                         .accessibilityAddTraits(.isHeader)
                 } footer: {
-                    Text("Parcel editing, access-list updates, and object returns are disabled until parcel mutation and group-power APIs are supported in the shared viewer core.")
+                    Text(LocalizedStringKey("parcel.read_only_note"))
                         .linkpointFont(.footnote)
                 }
             }

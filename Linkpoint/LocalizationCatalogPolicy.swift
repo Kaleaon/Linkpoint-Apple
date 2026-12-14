@@ -431,6 +431,9 @@ enum LocalizationCatalogPolicy {
             localized += occurrences(
                 of: "LocalizedStrings.", in: src.text
             )
+            localized += occurrences(
+                of: "AppLocalization.", in: src.text
+            )
             for lit in textLiterals(in: src.text)
                 where isNonExemptLiteral(lit) {
                 hardcoded += 1
