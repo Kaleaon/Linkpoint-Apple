@@ -677,6 +677,21 @@ final class SessionBridge {
         renderingSettingsStore.onVerifiedHeadingYaw = { [weak self] bodyYaw in
             self?.teleportStore.noteVerifiedHeadingYaw(bodyYaw)
         }
+        renderingSettingsStore.onDispatchMovement = { [weak self] state in
+            guard let self,
+                  let session = self.session,
+                  self.lifecycleStore.hasLiveSession
+            else { return }
+            let effectiveFast = state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun
+            session.setMovement(
+                forward: Int32(state.forward),
+                strafe: Int32(state.strafe),
+                up: Int32(state.up),
+                yaw: state.yaw,
+                fly: state.fly,
+                fast: effectiveFast
+            )
+        }
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
@@ -3396,6 +3411,7 @@ final class SessionBridge {
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
+        renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
         clearCoreCaches()
         if let liveSession = session {
