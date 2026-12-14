@@ -1,5 +1,9 @@
-@testable import Linkpoint
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 /// Mirror cycle 587: Android PR #697 inline Buy L$
 /// shortfall actions, iOS parameters.
